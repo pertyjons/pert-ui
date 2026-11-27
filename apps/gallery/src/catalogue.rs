@@ -38,6 +38,11 @@ pub(crate) enum Page {
     Text,
     Fonts,
     Theme,
+    SurfaceEditor,
+    PaletteEditor,
+    MetricEditor,
+    TypeEditor,
+    Presets,
     Images,
     Shapes,
     Gradients,
@@ -348,8 +353,8 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 page: Page::Theme,
                 key: "theme",
                 title: "Themes",
-                components: "Palette ColorRole Density",
-                help: "Override the active accent, switch mode and return. Each mode keeps its own palette.",
+                components: "ColorRole Density Group",
+                help: "Compare semantic colors, panel edges and resize boundaries.",
             },
             Entry {
                 page: Page::Images,
@@ -422,6 +427,47 @@ pub(crate) const CATEGORIES: &[Category] = &[
             },
         ],
     },
+    Category {
+        key: "appearance-editor",
+        title: "Theme editor",
+        pages: &[
+            Entry {
+                page: Page::SurfaceEditor,
+                key: "theme-editor",
+                title: "Surface paints",
+                components: "PaintRole PaintGroup Container Gradient",
+                help: "Choose a surface in the preview to edit its fill, or apply one recipe to a whole family.",
+            },
+            Entry {
+                page: Page::Presets,
+                key: "theme-presets",
+                title: "Presets",
+                components: "ThemeMode ThemePaint Palette ColorPicker",
+                help: "Apply a preset across the gallery or restore the active mode.",
+            },
+            Entry {
+                page: Page::PaletteEditor,
+                key: "theme-palette",
+                title: "Palette",
+                components: "ColorRole Palette",
+                help: "Choose a color swatch to edit its role in the current mode.",
+            },
+            Entry {
+                page: Page::MetricEditor,
+                key: "theme-metrics",
+                title: "Shape & measurements",
+                components: "ThemeMetrics MetricRole Density",
+                help: "Choose a measurement to edit its logical-pixel value in the active density.",
+            },
+            Entry {
+                page: Page::TypeEditor,
+                key: "theme-type",
+                title: "Typeface & glyphs",
+                components: "FontRole Icon",
+                help: "Assign a typeface or change the glyph for an icon role.",
+            },
+        ],
+    },
 ];
 
 pub(crate) fn destination(page: Page) -> Option<(&'static Category, &'static Entry)> {
@@ -443,6 +489,7 @@ pub(crate) fn related(page: Page) -> &'static [(&'static str, Page, Option<&'sta
             ("Tree", Collections, Some("collections-tree")),
             ("Table", Collections, Some("collections-table")),
         ],
+        Theme => &[("Open theme editor", SurfaceEditor, None)],
         Files => &[("File dialog", FileDialog, None)],
         FileDialog => &[("File browser", Files, None)],
         Editing => &[("Sign-in form", SignIn, None)],

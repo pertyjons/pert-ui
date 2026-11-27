@@ -55,7 +55,12 @@ sample for details, using Tab and Enter or Space from the keyboard.
 | Lists, tables & files › Virtual list | `virtual` | Jump to the last keyed row, then back to the first. Only nearby rows are mounted. |
 | Text, graphics & appearance › Typography & drawing | `text` | Resize the window to wrap a label. Compare the bundled type styles and the custom drawing below. |
 | Text, graphics & appearance › Fonts & icons | `fonts` | Change the default font, inspect a truncated label and compare icons inside rich text. |
-| Text, graphics & appearance › Themes | `theme` | Override the active accent, switch mode and return. Each mode keeps its own palette. |
+| Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |
+| Theme editor › Surface paints | `theme-editor` | Choose a surface in the preview to edit its fill, or apply one recipe to a whole family. |
+| Theme editor › Presets | `theme-presets` | Apply a preset across the gallery or restore the active mode. |
+| Theme editor › Palette | `theme-palette` | Choose a color swatch to edit its role in the current mode. |
+| Theme editor › Shape & measurements | `theme-metrics` | Choose a measurement to edit its logical-pixel value in the active density. |
+| Theme editor › Typeface & glyphs | `theme-type` | Assign a typeface or change the glyph for an icon role. |
 | Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins and caps, then zoom to inspect their edges. |
 | Text, graphics & appearance › Gradients | `gradients` | Compare the linear and radial swatches, then move the sun in Horizon to change the composed scene. |
@@ -172,9 +177,41 @@ and repository, and **Help** also opens
 dialogs on keyboard shortcuts and on using the gallery. F10 reaches the bar from
 focused content. Zoom controls (−, +, reset to 100%, and the current percentage)
 sit at the right end of the status bar; zoom ranges from 75 to 200%. The Themes
-tab displays semantic accent roles, lets you override the active
-primary/foreground pair, and resets the current palette. Switching mode preserves
+example displays semantic accent roles. In Theme editor › Presets you can
+seed both palettes, override the active primary/foreground pair or reset the current palette. Switching mode preserves
 overrides separately for each mode.
+
+The **Theme editor** top-level tab opens with live swatches for every surface state.
+Select a swatch caption to target it, or apply a draft to a family. **Palette** edits
+each color (including alpha) for the active mode. **Shape & measurements** lists
+the current values for the active density. **Typeface & glyphs** assigns bundled
+fonts to text roles and Material glyphs to icon roles.
+
+The studio presets select their own light or dark mode. Compare flat and glossy
+controls independently of floating titles, then restore the built-in theme for
+that mode. The flat examples draw on the [Dracula palette](https://draculatheme.com/contribute)
+and [VS Code Light Modern](https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/light_modern.json).
+Classic Aqua uses a blue gloss inspired by early macOS.
+
+In **Surface paints**, choose a geometry and edit the start and end colors.
+**Custom angle** sets a linear ramp around the chosen center. Its angle runs
+clockwise from right and its length is measured in logical pixels, so it keeps
+the same angle on wide buttons and tall surfaces. **Ellipse** positions the
+center and sizes each radius as a percentage of the surface width or height.
+The inner radius sets where the transition starts as a percentage of the outer
+ellipse. Choose Oklab, linear RGB or sRGB interpolation and hold, repeat or
+mirror the ramp outside its stops.
+Enable **Middle stop** to add a color at a position from 1 to 99 percent.
+The swatch previews each edit. **Apply to controls** sets the gradient on
+buttons and framed choice controls. **Apply to titles** sets it on floating
+window headers. **Apply to panels** changes groups, opted-in containers and shared popup frames. Each assignment takes
+a copy for the active mode, so later edits can be applied independently.
+**Apply to every surface** replaces group recipes, clears individual exceptions
+and sets the ungrouped states. **Clear selected family's finish** returns
+that family to its palette defaults while keeping its individual exceptions.
+For an exception, select a preview caption and use **Apply to selected surface**. An
+individual state takes precedence over its group. **Clear surface override**
+reveals the current group finish, or the palette color for an ungrouped state.
 
 The Themes page also compares nested/untitled/frameless groups, a content Divider,
 and fixed versus draggable boundaries. Page margins and section gaps follow the
@@ -340,7 +377,7 @@ such as `tool-windows`, or `-` for the first page) and asks for a capture throug
 the public capture contract, which the CPU renderer answers. `TARGET` is `window`,
 `region:X,Y,WIDTH,HEIGHT` in logical pixels, `path:KEY/KEY/…` for an
 addressable key path, or `key:KEY` for the one shown component with that key,
-found through inspection. The optional Violet palette is the Themes page's
+found through inspection. The optional Violet palette is the Presets page's
 dark Violet preset; the default is the built-in dark palette. The printed line
 names the captured region and whether it was clipped. An AI assistant or a
 script can use it to look at a page or a single component:

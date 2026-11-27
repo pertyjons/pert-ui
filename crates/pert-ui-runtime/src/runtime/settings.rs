@@ -218,6 +218,8 @@ impl<T: Clone + PartialEq + 'static> Observed<T> {
 pub(crate) struct SettingsSignals {
     pub(crate) theme_mode: Observed<crate::ThemeMode>,
     pub(crate) density: Observed<crate::Density>,
+    pub(crate) metrics: Observed<crate::ThemeMetrics>,
+    pub(crate) palette: Observed<crate::Palette>,
     pub(crate) zoom: Observed<UiZoom>,
     pub(crate) motion: Observed<MotionPreference>,
     pub(crate) text_rendering: Observed<TextRenderingMode>,

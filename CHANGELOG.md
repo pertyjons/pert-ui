@@ -23,6 +23,13 @@ history (this file at commit f5fde76).
 
 - The gallery groups examples by task. Search by component name, follow related
   examples and open focused pages such as Buttons, Sign-in form and File dialog.
+  The Theme editor tab previews the resolved surface states and edits presets,
+  palettes, density measurements, typefaces and icon glyphs.
+- `Container::background_paint` accepts colors and local gradients. Use
+  `Container::background_paint_role` to follow a theme surface.
+  `PaintGroup::PanelSurface` shares recipes across `PaintRole::PanelBackground`
+  and `PopupBackground`. Editors can enumerate `ColorRole::ALL`, `MetricRole::ALL`
+  and `PaintRole::ALL` and observe the active values with `ThemeManager::{palette_binding,metrics_binding}`.
 
 - Numeric controls reset to the exact typed default with Backspace and knobs
   also do so on double-click, including for power and logarithmic mappings.

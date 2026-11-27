@@ -139,7 +139,6 @@ pub struct Group {
     inner: Container,
     padding: Spacing,
     framed: bool,
-    background: Cell<Option<Color>>,
 }
 description_debug!(Group);
 impl Group {
@@ -149,9 +148,8 @@ impl Group {
             title: String::new(),
             padding: Spacing::Theme(MetricRole::GroupPadding),
             framed: true,
-            background: Cell::new(None),
             inner: Container::new(content)
-                .background_role(ColorRole::Surface)
+                .background_paint_role(PaintRole::PanelBackground)
                 .padding(MetricRole::GroupPadding),
         }
     }
@@ -200,7 +198,6 @@ impl Component for Group {
             inner,
             padding,
             framed,
-            background: _,
         } = next;
         // The heading label is a descendant and reconciles itself; the title
         // kept here is the group's accessible name, read at inspection.
@@ -249,14 +246,7 @@ impl Component for Group {
         self.inner.arrange(cx, size)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let size = painter.size();
-        let shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
-        painter.fill_shape(
-            Rect::from_size(size),
-            shape,
-            painter.color(ColorRole::Surface),
-        )?;
-        Ok(())
+        self.inner.paint_background(painter, true)
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
@@ -270,12 +260,10 @@ impl Component for Group {
             let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
             painter.stroke_shape(Rect::from_size(size), shape, width, painter.color(role))?;
         }
-        self.background.set(Some(painter.color(ColorRole::Surface)));
-        Ok(())
+        self.inner.paint_foreground(painter)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = self.inner.inspect();
-        details.box_model.background = self.background.get().map(Into::into);
         details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.title.as_str()));
         details
     }

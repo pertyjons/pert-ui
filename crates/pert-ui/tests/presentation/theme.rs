@@ -1018,3 +1018,114 @@ fn foreground_paint_role_reads_commit_on_success_and_follow_visibility() -> Resu
     assert!(!ui.needs_paint());
     Ok(())
 }
+
+#[test]
+fn container_paint_sources_replace_one_another_and_panel_group_is_opt_in() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(320., 180., 1.)?)?;
+    let theme = ui.theme();
+    let role = PaintRole::PanelBackground;
+    let recipe = ThemePaint::linear(
+        ThemePoint::fraction(0., 0.)?,
+        ThemePoint::fraction(1., 0.)?,
+        [(0., ThemeSource::BASE), (1., Color::WHITE.into())],
+    )?;
+    let local = Gradient::linear(
+        Point::default(),
+        Point::new(10., 0.)?,
+        [(0., Color::WHITE), (1., Color::ACCENT)],
+    )?;
+    let base = || Container::default().preferred_size(Size::from([80, 20]));
+    ui.mount_tree(
+        Column::new([
+            base()
+                .background_paint(local.clone())
+                .background_paint_role(role)
+                .key("theme"),
+            base()
+                .background_paint_role(role)
+                .background_paint(local.clone())
+                .key("local"),
+            base()
+                .background_paint_role(role)
+                .background_role(ColorRole::Error)
+                .key("color"),
+            base().key("transparent"),
+            Group::new(Label::new("Group").key("label")).key("group"),
+        ])
+        .key("column"),
+    )?;
+    theme.set_group_paint(theme.mode()?, PaintGroup::PanelSurface, recipe)?;
+    draw(&mut ui);
+    let background = |ui: &Runtime, key: &str| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|item| item.key == key)
+            .unwrap()
+            .details
+            .box_model
+            .background
+    };
+    assert!(matches!(
+        background(&ui, "theme"),
+        Some(PaintInspection::Linear { .. })
+    ));
+    assert!(matches!(
+        background(&ui, "group"),
+        Some(PaintInspection::Linear { .. })
+    ));
+    assert_eq!(
+        background(&ui, "local"),
+        Some(PaintInspection::from(&Paint::from(local)))
+    );
+    assert_eq!(
+        background(&ui, "color"),
+        Some(theme.palette(theme.mode()?)?.color(ColorRole::Error).into())
+    );
+    assert_eq!(background(&ui, "transparent"), None);
+    theme.reset_group_paint(theme.mode()?, PaintGroup::PanelSurface)?;
+    draw(&mut ui);
+    assert_eq!(
+        background(&ui, "theme"),
+        Some(
+            theme
+                .palette(theme.mode()?)?
+                .color(ColorRole::Surface)
+                .into()
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn metrics_observer_tracks_active_profile_only() -> Result {
+    let ui = Runtime::new();
+    let theme = ui.theme();
+    let snapshot = theme.metrics_binding()?;
+    let before = snapshot.get()?;
+    let edited = theme
+        .metrics(Density::Compact)?
+        .with_metric(MetricRole::BorderWidth, 3.into())?;
+    theme.set_metrics(Density::Compact, edited)?;
+    assert_eq!(snapshot.get()?, before);
+    theme.set_density(Density::Compact)?;
+    assert_eq!(snapshot.get()?, edited);
+    theme.set_metrics(Density::Compact, before)?;
+    assert_eq!(snapshot.get()?, before);
+    Ok(())
+}
+
+#[test]
+fn palette_editor_observes_active_values_across_mode_changes() -> Result {
+    let ui = Runtime::new();
+    let theme = ui.theme();
+    let observed = theme.palette_binding()?;
+    theme.set_color(ThemeMode::Light, ColorRole::Surface, Color::ACCENT)?;
+    assert_eq!(observed.get()?, Palette::dark());
+    theme.set_mode(ThemeMode::Light)?;
+    assert_eq!(observed.get()?.color(ColorRole::Surface), Color::ACCENT);
+    theme.set_palette(ThemeMode::Light, Palette::light())?;
+    assert_eq!(observed.get()?, Palette::light());
+    Ok(())
+}

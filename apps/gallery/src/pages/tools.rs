@@ -1,4 +1,8 @@
 //! Theme, workspace, profiler and debug overlay examples.
+pub(crate) mod appearance;
+pub(crate) mod gradient_editor;
+pub(crate) mod theme_studio;
+
 use crate::gallery::{label, page, section, stage};
 use pert_ui::prelude::*;
 use pert_ui::{
@@ -265,7 +269,7 @@ pub(crate) fn workspace_page(ui: &Runtime) -> Element {
         ),
     ])
 }
-pub(crate) fn themes(ui: &Runtime) -> Element {
+pub(crate) fn palette_seeds(ui: &Runtime) -> Element {
     let theme = ui.theme();
     let reset = theme.clone();
     // The seeds the pickers edit and the presets write. They start at the
@@ -342,6 +346,54 @@ pub(crate) fn themes(ui: &Runtime) -> Element {
         ),
         apply,
     ];
+    section(
+        "palette-seeds",
+        "Palette seeds",
+        [
+            label(
+                "seeds-help",
+                "Seed both palettes from a brand color. Accents take its hue, neutrals a tint of it, and every color keeps its built-in contrast. Compare the Red seed with the Error fill. Pick your own primary, and optionally a secondary, then apply them; without a secondary seed, the secondary accent keeps its built-in hue offset from the primary.",
+            ),
+            Element::new("seeds", Wrap::new(seeds)),
+            Element::new("custom-seeds", Wrap::new(custom)),
+            Element::new(
+                "override-primary",
+                Button::new("Use secondary as primary", move |_| {
+                    let mode = theme.mode()?;
+                    let palette = theme.palette(mode)?;
+                    theme
+                        .set_palette(
+                            mode,
+                            palette
+                                .with_color(ColorRole::Primary, palette.color(ColorRole::Secondary))
+                                .with_color(
+                                    ColorRole::OnPrimary,
+                                    palette.color(ColorRole::OnSecondary),
+                                ),
+                        )
+                        .map(|_| ())
+                }),
+            ),
+            Element::new(
+                "reset-palette",
+                Button::new("Reset current palette", move |_| {
+                    let mode = reset.mode()?;
+                    reset
+                        .set_palette(
+                            mode,
+                            match mode {
+                                ThemeMode::Dark => Palette::dark(),
+                                ThemeMode::Light => Palette::light(),
+                            },
+                        )
+                        .map(|_| ())
+                }),
+            ),
+        ],
+    )
+}
+
+pub(crate) fn themes() -> Element {
     let roles = [
         ("Primary", ColorRole::Primary, ColorRole::OnPrimary),
         ("Secondary", ColorRole::Secondary, ColorRole::OnSecondary),
@@ -466,45 +518,6 @@ pub(crate) fn themes(ui: &Runtime) -> Element {
                         .background_role(role),
                 )
             })),
-        ),
-        label(
-            "seeds-help",
-            "Seed both palettes from a brand color. Accents take its hue, neutrals a tint of it, and every color keeps its built-in contrast. Compare the Red seed with the Error fill. Pick your own primary, and optionally a secondary, then apply them; without a secondary seed, the secondary accent keeps its built-in hue offset from the primary.",
-        ),
-        Element::new("seeds", Wrap::new(seeds)),
-        Element::new("custom-seeds", Wrap::new(custom)),
-        Element::new(
-            "override-primary",
-            Button::new("Use secondary as primary", move |_| {
-                let mode = theme.mode()?;
-                let palette = theme.palette(mode)?;
-                theme
-                    .set_palette(
-                        mode,
-                        palette
-                            .with_color(ColorRole::Primary, palette.color(ColorRole::Secondary))
-                            .with_color(
-                                ColorRole::OnPrimary,
-                                palette.color(ColorRole::OnSecondary),
-                            ),
-                    )
-                    .map(|_| ())
-            }),
-        ),
-        Element::new(
-            "reset-palette",
-            Button::new("Reset current palette", move |_| {
-                let mode = reset.mode()?;
-                reset
-                    .set_palette(
-                        mode,
-                        match mode {
-                            ThemeMode::Dark => Palette::dark(),
-                            ThemeMode::Light => Palette::light(),
-                        },
-                    )
-                    .map(|_| ())
-            }),
         ),
     ])
 }

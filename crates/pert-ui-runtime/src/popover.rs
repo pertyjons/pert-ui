@@ -110,7 +110,7 @@ fn children(anchor: Element, content: Element) -> Vec<Element> {
 /// consumers through `Container::border_role`.
 pub(crate) fn transient_panel(content: Element) -> Container {
     Container::new(content)
-        .background_role(ColorRole::Surface)
+        .background_paint_role(crate::PaintRole::PopupBackground)
         .border_role(ColorRole::PanelBorder)
         // A surface floats above unrelated content, so it must not inherit the
         // owner's cursor: a menu over a text field would show the editor caret.

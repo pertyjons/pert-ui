@@ -1573,6 +1573,11 @@ share `HeaderSurface` across the base and hovered drag area. Both resolve
 against the entire header, with the hover paint composited over the base inside
 the drag area. An explicit window title paint owns both states.
 
+Groups and opted-in containers use `PanelBackground`, and shared transient panel
+frames use `PopupBackground`. Both inherit `PanelSurface` and fall back to
+the Surface palette color. A container stays transparent by default. A fixed
+background, a palette role or binding, and a surface role replace each other.
+
 A role override takes precedence over a group recipe. Resetting it reveals the
 current group recipe, or the role's solid palette color if the group is unset.
 Base stops follow the role's state-specific palette color. Tone stops adjust

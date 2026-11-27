@@ -12,9 +12,8 @@ Give each independently themeable component part and state a typed PaintRole.
 Its library definition selects its default ColorRole and an optional PaintGroup.
 Authors normally set a recipe once per group and mode. The first consumers
 share ControlSurface across Button, Select and MultiSelect frames and use
-HeaderSurface for floating titles. Reserve PanelSurface (e.g. panel and menu
-backgrounds) and AccentSurface (e.g. progress fills and active slider tracks)
-as design categories until they have consumers. Membership is explicit, so a
+HeaderSurface for floating titles. PanelSurface now serves group and container panels and shared transient frames.
+AccentSurface remains reserved for future consumers such as progress fills and active slider tracks. Membership is explicit, so a
 shared ColorRole or drawing helper alone never enrolls another surface.
 For example, notification actions, number-field step buttons and toggles keep
 their palette fills in this milestone. The custom-widget example reproduces a

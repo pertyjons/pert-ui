@@ -158,7 +158,7 @@ fn gallery_theme_controls_switch_modes_and_preserve_overrides() {
     ui.paint().unwrap();
     choose_setting(&mut ui, 0, 1);
     assert_eq!(ui.theme().mode().unwrap(), ThemeMode::Light);
-    open(&mut ui, &root, "theme");
+    open(&mut ui, &root, "theme-presets");
     ui.paint().unwrap();
     let apply = find(&ui, &root, "override-primary");
     click(&mut ui, &apply);
@@ -193,7 +193,7 @@ fn gallery_theme_controls_switch_modes_and_preserve_overrides() {
 #[test]
 fn gallery_seed_presets_seed_both_palettes_and_blue_restores_them() {
     let (mut ui, root) = mounted();
-    open(&mut ui, &root, "theme");
+    open(&mut ui, &root, "theme-presets");
     ui.paint().unwrap();
     let red = find(&ui, &root, "seed-red");
     click(&mut ui, &red);
@@ -226,7 +226,7 @@ fn gallery_seed_presets_seed_both_palettes_and_blue_restores_them() {
 #[test]
 fn gallery_seed_pickers_apply_a_chosen_primary_and_an_optional_secondary() {
     let (mut ui, root) = mounted();
-    open(&mut ui, &root, "theme");
+    open(&mut ui, &root, "theme-presets");
     ui.paint().unwrap();
     let secondary_disabled = |ui: &Runtime| {
         ui.inspect()
@@ -428,4 +428,290 @@ fn the_debug_overlay_page_marks_its_broken_sample_and_costs_no_frames() {
     ui.paint().unwrap();
     choose_setting(&mut ui, 3, 0);
     assert_eq!(ui.debug_overlay(), DebugOverlay::Off);
+}
+
+#[test]
+fn theme_studio_applies_presets_across_pages_and_edits_each_surface_independently() {
+    use pert_ui::PaintGroup::{ControlSurface, HeaderSurface};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-presets");
+    let theme = ui.theme();
+    let activate = |ui: &mut Runtime, key| {
+        let button = find(ui, &root, key);
+        click(ui, &button);
+    };
+    let finishes = |mode| {
+        [ControlSurface, HeaderSurface]
+            .map(|group| theme.group_paint_override(mode, group).unwrap().is_some())
+    };
+    activate(&mut ui, "studio-aqua");
+    assert_eq!(theme.mode().unwrap(), ThemeMode::Light);
+    assert_eq!(finishes(ThemeMode::Light), [true, true]);
+    activate(&mut ui, "flat-controls");
+    assert_eq!(finishes(ThemeMode::Light), [false, true]);
+    activate(&mut ui, "gloss-controls");
+    activate(&mut ui, "flat-titles");
+    assert_eq!(finishes(ThemeMode::Light), [true, false]);
+    open(&mut ui, &root, "buttons");
+    assert_eq!(
+        theme
+            .palette(ThemeMode::Light)
+            .unwrap()
+            .color(ColorRole::Button)
+            .to_hex(),
+        "#96cefa"
+    );
+    open(&mut ui, &root, "theme-presets");
+    activate(&mut ui, "studio-dracula");
+    assert_eq!(theme.mode().unwrap(), ThemeMode::Dark);
+    let dark = theme.palette(ThemeMode::Dark).unwrap();
+    assert_eq!(dark.color(ColorRole::Background).to_hex(), "#282a36");
+    assert_eq!(finishes(ThemeMode::Dark), [false, false]);
+    assert_eq!(finishes(ThemeMode::Light), [true, false]);
+    activate(&mut ui, "studio-code");
+    assert_eq!(theme.mode().unwrap(), ThemeMode::Light);
+    assert_eq!(
+        theme
+            .palette(ThemeMode::Light)
+            .unwrap()
+            .color(ColorRole::Primary)
+            .to_hex(),
+        "#005fb8"
+    );
+    assert_eq!(finishes(ThemeMode::Light), [false, false]);
+    activate(&mut ui, "gloss-titles");
+    assert_eq!(finishes(ThemeMode::Light), [false, true]);
+    activate(&mut ui, "restore-studio");
+    assert_eq!(finishes(ThemeMode::Light), [false, false]);
+    assert_eq!(theme.palette(ThemeMode::Light).unwrap(), Palette::light());
+    assert_eq!(theme.palette(ThemeMode::Dark).unwrap(), dark);
+}
+
+#[test]
+fn gradient_editor_assigns_independent_copies_of_the_current_draft() {
+    use pert_ui::{PaintGroup, ThemePaint, ThemePoint};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    let theme = ui.theme();
+    let controls = find(&ui, &root, "assign-controls");
+    let titles = find(&ui, &root, "assign-titles");
+    let assigned = |mode, group| theme.group_paint_override(mode, group).unwrap();
+    let mode = ThemeMode::Dark;
+    let first = Color::from_srgb8(50, 90, 150, 255);
+    let last = Color::from_srgb8(72, 142, 143, 255);
+    let linear = ThemePaint::linear(
+        ThemePoint::fraction(0., 0.).unwrap(),
+        ThemePoint::fraction(1., 0.).unwrap(),
+        [(0., first.into()), (1., last.into())],
+    )
+    .unwrap();
+    click(&mut ui, &controls);
+    assert_eq!(
+        assigned(mode, PaintGroup::ControlSurface),
+        Some(linear.clone())
+    );
+    assert_eq!(assigned(mode, PaintGroup::HeaderSurface), None);
+    let select_from_end = |ui: &mut Runtime, key, previous: bool| {
+        let control = find(ui, &root, key);
+        let anchor = find(ui, &control, "select");
+        click(ui, &anchor);
+        press(ui, KeyCode::End);
+        if previous {
+            press(ui, KeyCode::ArrowUp);
+        }
+        press(ui, KeyCode::Enter);
+    };
+    let increment = |ui: &mut Runtime, key| {
+        ui.focus(&find(ui, &root, key)).unwrap();
+        press(ui, KeyCode::ArrowUp);
+    };
+    select_from_end(&mut ui, "gradient-direction", true);
+    increment(&mut ui, "gradient-angle");
+    increment(&mut ui, "gradient-length");
+    select_from_end(&mut ui, "gradient-space", false);
+    select_from_end(&mut ui, "gradient-extend", false);
+    click(&mut ui, &titles);
+    let (sin, cos) = 46_f32.to_radians().sin_cos();
+    let endpoint = |half: f32| {
+        ThemePoint::new(
+            pert_ui::ThemeCoord::new(0.5, half * cos).unwrap(),
+            pert_ui::ThemeCoord::new(0.5, half * sin).unwrap(),
+        )
+    };
+    let angled = ThemePaint::linear(
+        endpoint(-40.5),
+        endpoint(40.5),
+        [(0., first.into()), (1., last.into())],
+    )
+    .unwrap()
+    .with_space(pert_ui::GradientSpace::Srgb)
+    .with_extend(pert_ui::GradientExtend::Reflect);
+    assert_eq!(assigned(mode, PaintGroup::HeaderSurface), Some(angled));
+    let toggle = find(&ui, &root, "gradient-use-middle");
+    ui.focus(&toggle).unwrap();
+    press(&mut ui, KeyCode::Space);
+    let position = find(&ui, &root, "gradient-position");
+    ui.focus(&position).unwrap();
+    press(&mut ui, KeyCode::ArrowUp);
+    select_from_end(&mut ui, "gradient-direction", false);
+    increment(&mut ui, "gradient-radius-x");
+    increment(&mut ui, "gradient-center-y");
+    increment(&mut ui, "gradient-inner");
+    click(&mut ui, &titles);
+    let radial = ThemePaint::radial(
+        ThemePoint::fraction(0.5, 0.51).unwrap(),
+        ThemePoint::fraction(0.51, 0.5).unwrap(),
+        0.01,
+        [
+            (0., first.into()),
+            (0.51, Color::from_srgb8(104, 100, 164, 255).into()),
+            (1., last.into()),
+        ],
+    )
+    .unwrap()
+    .with_space(pert_ui::GradientSpace::Srgb)
+    .with_extend(pert_ui::GradientExtend::Reflect);
+    assert_eq!(
+        assigned(mode, PaintGroup::HeaderSurface),
+        Some(radial.clone())
+    );
+    assert_eq!(assigned(mode, PaintGroup::ControlSurface), Some(linear));
+    theme.set_mode(ThemeMode::Light).unwrap();
+    click(&mut ui, &controls);
+    assert_eq!(
+        assigned(ThemeMode::Light, PaintGroup::ControlSurface),
+        Some(radial)
+    );
+    assert_eq!(assigned(ThemeMode::Light, PaintGroup::HeaderSurface), None);
+    let tile = find(&ui, &root, "surface-FloatingTitleHover");
+    let choose = find(&ui, &tile, "choose");
+    click(&mut ui, &choose);
+    let apply = find(&ui, &root, "assign-role");
+    click(&mut ui, &apply);
+    let override_paint = || {
+        theme
+            .paint_override(ThemeMode::Light, pert_ui::PaintRole::FloatingTitleHover)
+            .unwrap()
+    };
+    assert_eq!(
+        override_paint(),
+        assigned(ThemeMode::Light, PaintGroup::ControlSurface)
+    );
+    let clear = find(&ui, &root, "clear-role");
+    click(&mut ui, &clear);
+    assert_eq!(override_paint(), None);
+}
+
+#[test]
+fn editor_overview_shows_every_role_and_updates_inherited_panel_paints() {
+    use pert_ui::{PaintInspection, PaintRole};
+    let (mut ui, root) = mounted();
+    ui.set_viewport(pert_ui::Viewport::new(1280., 960., 1.).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "theme-editor");
+    for role in PaintRole::ALL {
+        let tile = find(&ui, &root, &format!("surface-{role:?}"));
+        assert!(ui.bounds(&find(&ui, &tile, "fill")).unwrap().is_some());
+    }
+    let panel = find(&ui, &root, "surface-PanelBackground");
+    let fill = ui.inspection_id(&find(&ui, &panel, "fill")).unwrap();
+    let sample = |ui: &mut Runtime| {
+        ui.paint().unwrap();
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|item| item.id == fill)
+            .unwrap()
+            .details
+            .box_model
+            .background
+    };
+    assert!(matches!(
+        sample(&mut ui),
+        Some(PaintInspection::Solid { .. })
+    ));
+    let apply = find(&ui, &root, "assign-panels");
+    click(&mut ui, &apply);
+    assert!(matches!(
+        sample(&mut ui),
+        Some(PaintInspection::Linear { .. })
+    ));
+    let select = find(&ui, &panel, "choose");
+    click(&mut ui, &select);
+    let reset = find(&ui, &root, "reset-selected-family");
+    click(&mut ui, &reset);
+    assert!(matches!(
+        sample(&mut ui),
+        Some(PaintInspection::Solid { .. })
+    ));
+    let all = find(&ui, &root, "assign-every-surface");
+    click(&mut ui, &all);
+    let theme = ui.theme();
+    let mode = theme.mode().unwrap();
+    for &role in PaintRole::ALL {
+        let entry = theme.paint_override(mode, role).unwrap();
+        if let Some(group) = role.group() {
+            assert!(entry.is_none());
+            assert!(theme.group_paint_override(mode, group).unwrap().is_some());
+        } else {
+            assert!(entry.is_some());
+        }
+    }
+}
+
+#[test]
+fn metric_dialog_edits_the_opened_density_and_restores_its_default() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-metrics");
+    let theme = ui.theme();
+    let density = theme.density().unwrap();
+    let role = MetricRole::CornerRadius;
+    let current = || theme.metrics(density).unwrap().metric(role);
+    let before = current();
+    let edit = find(&ui, &root, "edit-CornerRadius");
+    click(&mut ui, &edit);
+    let pixels = find(&ui, &root, "edit-pixels");
+    ui.focus(&pixels).unwrap();
+    press(&mut ui, KeyCode::ArrowUp);
+    let apply = find(&ui, &root, "apply-metric");
+    click(&mut ui, &apply);
+    assert!(current() > before);
+    click(&mut ui, &edit);
+    let reset = find(&ui, &root, "restore-metric");
+    click(&mut ui, &reset);
+    assert_eq!(current(), before);
+}
+
+#[test]
+fn palette_editor_recaptures_role_and_mode_on_each_opening() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-palette");
+    let theme = ui.theme();
+    let role = ColorRole::OnButton;
+    let mode = ThemeMode::Dark;
+    theme.set_color(mode, role, Color::WHITE).unwrap();
+    settle(&mut ui);
+    let tile = find(&ui, &find(&ui, &root, "color-grid"), "OnButton");
+    let edit = find(&ui, &tile, "edit-color");
+    click(&mut ui, &edit);
+    let cancel = find(&ui, &root, "cancel-color");
+    click(&mut ui, &cancel);
+    assert_eq!(theme.palette(mode).unwrap().color(role), Color::WHITE);
+    click(&mut ui, &edit);
+    let reset = find(&ui, &root, "restore-color");
+    click(&mut ui, &reset);
+    assert_eq!(
+        theme.palette(mode).unwrap().color(role),
+        Palette::dark().color(role)
+    );
+    click(&mut ui, &edit);
+    let apply = find(&ui, &root, "apply-color");
+    click(&mut ui, &apply);
+    theme
+        .set_color(mode, ColorRole::OnSurface, Color::WHITE)
+        .unwrap();
+    assert_eq!(
+        theme.palette(mode).unwrap().color(role),
+        Palette::dark().color(role)
+    );
 }

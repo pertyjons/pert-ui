@@ -70,14 +70,15 @@ impl From<Length> for f32 {
 #[derive(Default)]
 pub struct Container {
     children: Vec<Element>,
-    background: Option<Color>,
+    background: Option<crate::Paint>,
+    paint_role: Option<crate::PaintRole>,
     background_role: Option<crate::ColorRole>,
     background_binding: Option<crate::ReadSignal<crate::ColorRole>>,
     /// The role the binding held at the last update.
     bound_role: Option<crate::ColorRole>,
     border_role: Option<crate::ColorRole>,
-    pending_background: std::cell::Cell<Option<Color>>,
-    painted_background: std::cell::Cell<Option<Color>>,
+    pending_background: std::cell::Cell<Option<crate::Paint>>,
+    painted_background: std::cell::RefCell<Option<crate::Paint>>,
     painted_border: std::cell::Cell<Option<(f32, Color)>>,
     padding: Option<Spacing>,
     resolved_padding: std::cell::Cell<Option<f32>>,
@@ -87,6 +88,31 @@ pub struct Container {
 }
 description_debug!(Container);
 impl Container {
+    pub(crate) fn paint_background(
+        &self,
+        painter: &mut Painter,
+        rounded: bool,
+    ) -> Result<(), DrawError> {
+        let bounds = Rect::from_size(painter.size());
+        let fill = if let Some(role) = self.paint_role {
+            painter.resolve_paint(role, bounds)
+        } else {
+            self.background.clone().or_else(|| {
+                self.background_role
+                    .or(self.bound_role)
+                    .map(|role| painter.color(role).into())
+            })
+        };
+        if let Some(paint) = &fill {
+            if rounded {
+                painter.fill_shape(bounds, panel_shape(painter)?, paint.clone())?;
+            } else {
+                painter.fill_rect(bounds, paint.clone());
+            }
+        }
+        self.pending_background.set(fill);
+        Ok(())
+    }
     /// Wraps a child without changing its appearance or intrinsic size.
     pub fn new(child: Element) -> Self {
         Self {
@@ -106,19 +132,46 @@ impl Container {
         self.cursor = Some(icon);
         self
     }
-    /// Fills the allocated rectangle with a validated linear color.
+    /// Fills the allocated rectangle with a validated linear color, replacing
+    /// an earlier background, role or binding.
+    pub fn background(self, color: Color) -> Self {
+        self.background_paint(color)
+    }
+    /// Fills the allocated rectangle with a solid color or a local-coordinate gradient.
+    /// Gradient geometry uses logical pixels relative to the allocation's origin.
+    /// For a gradient that resizes with the box, use [`Self::background_paint_role`].
     ///
     /// Replaces an earlier background, role or role binding.
-    pub fn background(mut self, color: Color) -> Self {
-        self.background = Some(color);
+    pub fn background_paint(mut self, paint: impl Into<crate::Paint>) -> Self {
+        self.background = Some(paint.into());
+        self.paint_role = None;
         self.background_role = None;
         self.background_binding = None;
+        self
+    }
+    /// Fills the allocation with the active mode's resolved surface treatment.
+    /// The recipe is placed relative to this box and follows role and group changes.
+    /// Uses the palette fallback for an unassigned role. Like the other background
+    /// builders, replaces any previous fill or binding. Containers start transparent.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Container, Element, Label, PaintRole};
+    /// let panel = Container::new(Element::new("name", Label::new("Details")))
+    ///     .background_paint_role(PaintRole::PanelBackground);
+    /// ```
+    pub fn background_paint_role(mut self, role: crate::PaintRole) -> Self {
+        self.background = None;
+        self.background_binding = None;
+        self.background_role = None;
+        self.paint_role = Some(role);
         self
     }
     /// Fills with a theme role, replacing a literal background override.
     /// Changes to this role automatically repaint the container; default is transparent.
     /// Replaces an earlier background, role or role binding.
     pub fn background_role(mut self, role: crate::ColorRole) -> Self {
+        self.paint_role = None;
         self.background_role = Some(role);
         self.background = None;
         self.background_binding = None;
@@ -153,6 +206,7 @@ impl Container {
         mut self,
         role: impl Into<crate::ReadSignal<crate::ColorRole>>,
     ) -> Self {
+        self.paint_role = None;
         self.background_binding = Some(role.into());
         self.background = None;
         self.background_role = None;
@@ -222,10 +276,12 @@ impl Component for Container {
         let rebound =
             !crate::ReadSignal::same_optional(&self.background_binding, &next.background_binding);
         let paint = self.background != next.background
+            || self.paint_role != next.paint_role
             || self.background_role != next.background_role
             || rebound
             || self.border_role != next.border_role
             || self.cursor != next.cursor;
+        self.paint_role = next.paint_role;
         self.background = next.background;
         self.background_role = next.background_role;
         if rebound {
@@ -338,21 +394,7 @@ impl Component for Container {
         Ok(())
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let color = self.background.or_else(|| {
-            self.background_role
-                .or(self.bound_role)
-                .map(|role| painter.color(role))
-        });
-        self.pending_background.set(color);
-        if let (Some(color), size) = (color, painter.size()) {
-            let bounds = Rect::from_size(size);
-            if self.border_role.is_some() {
-                painter.fill_shape(bounds, panel_shape(painter)?, color)?;
-            } else {
-                painter.fill_rect(bounds, color);
-            }
-        }
-        Ok(())
+        self.paint_background(painter, self.border_role.is_some())
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         if let (Some(role), size) = (self.border_role, painter.size()) {
@@ -364,13 +406,13 @@ impl Component for Container {
         } else {
             self.painted_border.set(None);
         }
-        self.painted_background.set(self.pending_background.get());
+        *self.painted_background.borrow_mut() = self.pending_background.take();
         Ok(())
     }
     fn inspect(&self) -> crate::ComponentDetails {
         let mut details = crate::ComponentDetails::default();
         details.box_model.padding = self.resolved_padding.get().map(|value| [value; 4]);
-        details.box_model.background = self.painted_background.get().map(Into::into);
+        details.box_model.background = self.painted_background.borrow().as_ref().map(Into::into);
         details.box_model.border =
             self.painted_border
                 .get()

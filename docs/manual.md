@@ -104,3 +104,12 @@ state. Install a `ThemePaint::solid(ThemeSource::BASE)` override on
 `PaintRole::ButtonFramePressed` for a flat pressed button. On the Windows page, **Toggle title gradient**
 changes shared headers and **Toggle flat title hover** changes just their hover
 overlay. Out-1 keeps its own title treatment.
+
+### Painting a container
+
+Use `Container::background_paint(gradient)` for a gradient in local logical pixels.
+Use `Container::background_paint_role(PaintRole::PanelBackground)` for a
+reusable panel whose fill follows the active theme and fits the box.
+In **Theme editor › Surface paints**, **Apply to panels** changes this role
+and the shared popup frame. The overview shows each resolved surface, including
+individual overrides, in the active mode.

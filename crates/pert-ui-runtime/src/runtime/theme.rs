@@ -248,6 +248,9 @@ const _: () = assert!(
     "metric roles no longer fit one u64 dependency mask"
 );
 impl MetricRole {
+    /// All supported roles for palette or metrics editors, in declaration order.
+    pub const ALL: &'static [Self] = &METRIC_ROLES;
+
     /// This role's bit in a metric dependency mask.
     pub(crate) const fn mask(self) -> u64 {
         1 << self as usize
@@ -698,6 +701,9 @@ const _: () = assert!(
     "color roles no longer fit one u64 dependency mask"
 );
 impl ColorRole {
+    /// All supported roles for palette or metrics editors, in declaration order.
+    pub const ALL: &'static [Self] = &COLOR_ROLES;
+
     /// This role's bit in a color dependency mask.
     pub(crate) const fn mask(self) -> u64 {
         1 << self as usize
@@ -1228,8 +1234,10 @@ impl ThemeManager {
         let before = state.active_metrics();
         state.density = density;
         state.notify_metrics(before);
+        let metrics = state.active_metrics();
         drop(state);
         self.shared.settings_signals.density.publish(density);
+        self.shared.settings_signals.metrics.publish(metrics);
         Ok(true)
     }
     /// Observes the selected density: a read-only signal that every change
@@ -1254,6 +1262,21 @@ impl ThemeManager {
             .density
             .read(&self.shared, density))
     }
+    /// Observes the complete metrics of the active density, including edits and
+    /// density switches. Editors can derive numeric readouts from this signal.
+    /// Ordinary components subscribe to individual roles through their paint or
+    /// measurement context. The signal is allocated only when observed.
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after shutdown.
+    pub fn metrics_binding(&self) -> Result<ReadSignal<ThemeMetrics>, RuntimeError> {
+        self.shared.readable()?;
+        Ok(self
+            .shared
+            .settings_signals
+            .metrics
+            .read(&self.shared, self.shared.theme.borrow().active_metrics()))
+    }
     /// Replaces one density's validated metrics. Inactive presets schedule no work.
     /// Supply `ThemeMetrics::for_density` to reset a preset. Returns whether stored
     /// values changed.
@@ -1276,6 +1299,11 @@ impl ThemeManager {
         let before = state.active_metrics();
         *state.metrics.get_mut(density) = metrics;
         state.notify_metrics(before);
+        let active = state.density == density;
+        drop(state);
+        if active {
+            self.shared.settings_signals.metrics.publish(metrics);
+        }
         Ok(true)
     }
 
@@ -1313,7 +1341,9 @@ impl ThemeManager {
         let paints = state.paints();
         state.mode = mode;
         self.notify(&mut state, before, paints);
+        let palette = state.active();
         drop(state);
+        self.shared.settings_signals.palette.publish(palette);
         self.shared.settings_signals.theme_mode.publish(mode);
         Ok(true)
     }
@@ -1332,6 +1362,20 @@ impl ThemeManager {
             .settings_signals
             .theme_mode
             .read(&self.shared, mode))
+    }
+    /// Observes the active palette after mode switches, seed changes and individual
+    /// color overrides. Editors can derive color readouts or swatches from this
+    /// signal. Ordinary painters track individual roles through [`crate::Painter::color`].
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after shutdown.
+    pub fn palette_binding(&self) -> Result<ReadSignal<Palette>, RuntimeError> {
+        self.shared.readable()?;
+        Ok(self
+            .shared
+            .settings_signals
+            .palette
+            .read(&self.shared, self.shared.theme.borrow().active()))
     }
     /// Replaces one mode's complete palette. Returns whether its stored value changed.
     /// To reset overrides, supply [`Palette::dark`] or [`Palette::light`].
@@ -1356,6 +1400,8 @@ impl ThemeManager {
         state.mode_paints_mut(mode).refresh(&before, &palette);
         if mode == state.mode {
             self.notify(&mut state, before, paints);
+            drop(state);
+            self.shared.settings_signals.palette.publish(palette);
         }
         Ok(true)
     }

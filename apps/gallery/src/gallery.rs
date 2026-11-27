@@ -301,7 +301,18 @@ impl Gallery {
                     Page::Virtual => virtual_list(ui, &status)?,
                     Page::Text => typography()?,
                     Page::Fonts => fonts_and_icons(ui)?,
-                    Page::Theme => themes(ui),
+                    Page::Theme => themes(),
+                    Page::SurfaceEditor => {
+                        page([crate::pages::tools::gradient_editor::editor(ui, &status)?])
+                    }
+                    Page::Presets => page([
+                        crate::pages::tools::theme_studio::studio(ui)?,
+                        crate::pages::tools::palette_seeds(ui),
+                    ]),
+                    Page::PaletteEditor => crate::pages::tools::appearance::palette(ui)?,
+                    Page::MetricEditor => crate::pages::tools::appearance::metrics(ui)?,
+                    Page::TypeEditor => crate::pages::tools::appearance::typography(ui, &status)?,
+
                     Page::Images => images(ui)?,
                     Page::Shapes => vector_shapes(),
                     Page::Gradients => crate::pages::gradients::gradients(ui, self.sun_id.clone())?,

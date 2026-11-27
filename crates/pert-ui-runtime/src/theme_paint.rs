@@ -13,6 +13,8 @@ pub enum PaintGroup {
     ControlSurface,
     /// Decorated floating titles and their hover overlays.
     HeaderSurface,
+    /// Group panels, opted-in containers and shared transient panel frames.
+    PanelSurface,
 }
 
 macro_rules! roles {
@@ -22,7 +24,8 @@ macro_rules! roles {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum PaintRole { $( $(#[$doc])* $role ),+ }
         impl PaintRole {
-            pub(crate) const ALL: &'static [Self] = &[$(Self::$role),+];
+            /// All independently themeable surfaces in declaration order.
+            pub const ALL: &'static [Self] = &[$(Self::$role),+];
             /// Palette source for the default solid and state-relative recipe stops.
             #[must_use]
             pub const fn base(self) -> ColorRole {
@@ -37,7 +40,7 @@ macro_rules! roles {
         }
     }
 }
-use PaintGroup::{ControlSurface, HeaderSurface};
+use PaintGroup::{ControlSurface, HeaderSurface, PanelSurface};
 roles! {
     /// Resting framed button.
     ButtonFrame => (Button, Some(ControlSurface)),
@@ -59,6 +62,10 @@ roles! {
     MultiSelectFrameHover => (ButtonHover, Some(ControlSurface)),
     /// Inactive multiple-choice anchor.
     MultiSelectFrameDisabled => (Surface, None),
+    /// Group background and the default opt-in role for application panels.
+    PanelBackground => (Surface, Some(PanelSurface)),
+    /// Shared frame behind transient panel content.
+    PopupBackground => (Surface, Some(PanelSurface)),
     /// Entire decorated floating header.
     FloatingTitle => (SurfaceContainer, Some(HeaderSurface)),
     /// Hovered drag area, using the whole header for gradient placement.

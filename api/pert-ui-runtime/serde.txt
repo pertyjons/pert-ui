@@ -695,6 +695,7 @@ pub pert_ui_runtime::component::ColorRole::TextSelection
 pub pert_ui_runtime::component::ColorRole::Warning
 pub pert_ui_runtime::component::ColorRole::WarningContainer
 impl pert_ui_runtime::ColorRole
+pub const pert_ui_runtime::ColorRole::ALL: &'static [Self]
 pub const fn pert_ui_runtime::ColorRole::follows(self) -> core::option::Option<Self>
 impl core::clone::Clone for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::clone(&self) -> Self
@@ -1805,6 +1806,8 @@ pub pert_ui_runtime::component::MetricRole::ScrollbarThumb
 pub pert_ui_runtime::component::MetricRole::SectionGap
 pub pert_ui_runtime::component::MetricRole::TabGap
 pub pert_ui_runtime::component::MetricRole::TabHeight
+impl pert_ui_runtime::MetricRole
+pub const pert_ui_runtime::MetricRole::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::MetricRole
@@ -1917,10 +1920,13 @@ pub pert_ui_runtime::component::PaintRole::FloatingTitleHover
 pub pert_ui_runtime::component::PaintRole::MultiSelectFrame
 pub pert_ui_runtime::component::PaintRole::MultiSelectFrameDisabled
 pub pert_ui_runtime::component::PaintRole::MultiSelectFrameHover
+pub pert_ui_runtime::component::PaintRole::PanelBackground
+pub pert_ui_runtime::component::PaintRole::PopupBackground
 pub pert_ui_runtime::component::PaintRole::SelectFrame
 pub pert_ui_runtime::component::PaintRole::SelectFrameDisabled
 pub pert_ui_runtime::component::PaintRole::SelectFrameHover
 impl pert_ui_runtime::PaintRole
+pub const pert_ui_runtime::PaintRole::ALL: &'static [Self]
 pub const fn pert_ui_runtime::PaintRole::base(self) -> pert_ui_runtime::ColorRole
 pub const fn pert_ui_runtime::PaintRole::group(self) -> core::option::Option<pert_ui_runtime::PaintGroup>
 impl core::clone::Clone for pert_ui_runtime::PaintRole
@@ -14635,6 +14641,7 @@ pub pert_ui_runtime::prelude::ColorRole::TextSelection
 pub pert_ui_runtime::prelude::ColorRole::Warning
 pub pert_ui_runtime::prelude::ColorRole::WarningContainer
 impl pert_ui_runtime::ColorRole
+pub const pert_ui_runtime::ColorRole::ALL: &'static [Self]
 pub const fn pert_ui_runtime::ColorRole::follows(self) -> core::option::Option<Self>
 impl core::clone::Clone for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::clone(&self) -> Self
@@ -15588,6 +15595,8 @@ pub pert_ui_runtime::prelude::MetricRole::ScrollbarThumb
 pub pert_ui_runtime::prelude::MetricRole::SectionGap
 pub pert_ui_runtime::prelude::MetricRole::TabGap
 pub pert_ui_runtime::prelude::MetricRole::TabHeight
+impl pert_ui_runtime::MetricRole
+pub const pert_ui_runtime::MetricRole::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::MetricRole
@@ -17458,6 +17467,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Constraints
 pub struct pert_ui_runtime::prelude::Container
 impl pert_ui_runtime::Container
 pub fn pert_ui_runtime::Container::background(self, pert_ui_runtime::Color) -> Self
+pub fn pert_ui_runtime::Container::background_paint(self, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
+pub fn pert_ui_runtime::Container::background_paint_role(self, pert_ui_runtime::PaintRole) -> Self
 pub fn pert_ui_runtime::Container::background_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::Container::background_role_signal(self, impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ColorRole>>) -> Self
 pub fn pert_ui_runtime::Container::border_role(self, pert_ui_runtime::ColorRole) -> Self
@@ -27013,6 +27024,7 @@ pub pert_ui_runtime::ColorRole::TextSelection
 pub pert_ui_runtime::ColorRole::Warning
 pub pert_ui_runtime::ColorRole::WarningContainer
 impl pert_ui_runtime::ColorRole
+pub const pert_ui_runtime::ColorRole::ALL: &'static [Self]
 pub const fn pert_ui_runtime::ColorRole::follows(self) -> core::option::Option<Self>
 impl core::clone::Clone for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::clone(&self) -> Self
@@ -29694,6 +29706,8 @@ pub pert_ui_runtime::MetricRole::ScrollbarThumb
 pub pert_ui_runtime::MetricRole::SectionGap
 pub pert_ui_runtime::MetricRole::TabGap
 pub pert_ui_runtime::MetricRole::TabHeight
+impl pert_ui_runtime::MetricRole
+pub const pert_ui_runtime::MetricRole::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::MetricRole
@@ -29912,6 +29926,7 @@ impl<G> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Paint<G> where
 #[non_exhaustive] pub enum pert_ui_runtime::PaintGroup
 pub pert_ui_runtime::PaintGroup::ControlSurface
 pub pert_ui_runtime::PaintGroup::HeaderSurface
+pub pert_ui_runtime::PaintGroup::PanelSurface
 impl core::clone::Clone for pert_ui_runtime::PaintGroup
 pub fn pert_ui_runtime::PaintGroup::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::PaintGroup
@@ -29976,10 +29991,13 @@ pub pert_ui_runtime::PaintRole::FloatingTitleHover
 pub pert_ui_runtime::PaintRole::MultiSelectFrame
 pub pert_ui_runtime::PaintRole::MultiSelectFrameDisabled
 pub pert_ui_runtime::PaintRole::MultiSelectFrameHover
+pub pert_ui_runtime::PaintRole::PanelBackground
+pub pert_ui_runtime::PaintRole::PopupBackground
 pub pert_ui_runtime::PaintRole::SelectFrame
 pub pert_ui_runtime::PaintRole::SelectFrameDisabled
 pub pert_ui_runtime::PaintRole::SelectFrameHover
 impl pert_ui_runtime::PaintRole
+pub const pert_ui_runtime::PaintRole::ALL: &'static [Self]
 pub const fn pert_ui_runtime::PaintRole::base(self) -> pert_ui_runtime::ColorRole
 pub const fn pert_ui_runtime::PaintRole::group(self) -> core::option::Option<pert_ui_runtime::PaintGroup>
 impl core::clone::Clone for pert_ui_runtime::PaintRole
@@ -34113,6 +34131,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Constraints
 pub struct pert_ui_runtime::Container
 impl pert_ui_runtime::Container
 pub fn pert_ui_runtime::Container::background(self, pert_ui_runtime::Color) -> Self
+pub fn pert_ui_runtime::Container::background_paint(self, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
+pub fn pert_ui_runtime::Container::background_paint_role(self, pert_ui_runtime::PaintRole) -> Self
 pub fn pert_ui_runtime::Container::background_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::Container::background_role_signal(self, impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ColorRole>>) -> Self
 pub fn pert_ui_runtime::Container::border_role(self, pert_ui_runtime::ColorRole) -> Self
@@ -42899,10 +42919,12 @@ pub fn pert_ui_runtime::ThemeManager::density(&self) -> core::result::Result<per
 pub fn pert_ui_runtime::ThemeManager::density_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::Density>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::group_paint_override(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup) -> core::result::Result<core::option::Option<pert_ui_runtime::ThemePaint>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::metrics(&self, pert_ui_runtime::Density) -> core::result::Result<pert_ui_runtime::ThemeMetrics, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::metrics_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::ThemeMetrics>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::mode(&self) -> core::result::Result<pert_ui_runtime::ThemeMode, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::mode_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::ThemeMode>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::paint_override(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole) -> core::result::Result<core::option::Option<pert_ui_runtime::ThemePaint>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::palette(&self, pert_ui_runtime::ThemeMode) -> core::result::Result<pert_ui_runtime::Palette, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::palette_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::Palette>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::reset_group_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::reset_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_color(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::ColorRole, pert_ui_runtime::Color) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
