@@ -875,9 +875,9 @@ fn toolbar_overflow_reports_its_painted_frame_and_resets_inherited_cursor() {
         .details;
     assert_eq!(
         details.box_model.background,
-        Some(Palette::dark().color(ColorRole::Surface).channels())
+        Some(Palette::dark().color(ColorRole::Surface).into())
     );
-    let border = details.box_model.border.unwrap();
+    let border = details.box_model.border.as_ref().unwrap();
     assert_eq!(
         border.width,
         ui.theme()
@@ -886,8 +886,8 @@ fn toolbar_overflow_reports_its_painted_frame_and_resets_inherited_cursor() {
             .metric(MetricRole::BorderWidth)
     );
     assert_eq!(
-        border.color,
-        Palette::dark().color(ColorRole::PanelBorder).channels()
+        border.paint,
+        Palette::dark().color(ColorRole::PanelBorder).into()
     );
 }
 

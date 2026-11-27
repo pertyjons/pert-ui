@@ -43,6 +43,7 @@ fn boundary_side(phase:f32, displacement:vec2f, axis:vec4f, coeff:vec2f)->f32 {
 fn gradient_color(index:u32,pixel:vec2f)->vec4f {
     let coeff=gradients[index].coefficients;
     let settings=gradients[index].settings;
+    if settings.x==0u {return vec4f(coeff.rgb*coeff.a,coeff.a);}
     let axis=gradients[index].axis;
     let inner=axis.z;
     let delta=(pixel-coeff.xy)*coeff.zw;

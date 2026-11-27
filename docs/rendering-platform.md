@@ -407,7 +407,11 @@ component's logical coordinates. Clipping, rounding the shape and resizing
 its bounds preserve the paint coordinates. Pad extends the endpoint colors,
 Repeat tiles the interval, and Reflect reverses alternating intervals.
 The default uses premultiplied Oklab interpolation and frame-anchored RGB
-dithering. Frame preparation reports unrepresentable geometry. See the
+dithering. Use `Gradient::prepare_paint` to replay recorded gradients. Direct gradients
+report unrepresentable geometry. Theme gradients use an undithered solid of
+their final resolved stop when a frame exceeds the numeric domain. Placement
+and range policy participate in positioned identity. Stop uploads can be shared
+across placements and policies. See the
 [gradient specification](../plans/rendering/gradient-spec.md) for the design
 and the [prototype measurements](../plans/rendering/gradient-probe/README.md)
 for the original isolated workload. Conic paint remains experimental.

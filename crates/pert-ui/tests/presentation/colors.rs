@@ -293,6 +293,7 @@ fn a_static_swatch_is_an_image_with_no_tab_stop() {
     let color = Color::from_hex("#2090a0").unwrap();
     let (mut ui, root) = swatch_ui(ColorSwatch::new(color));
     let swatch = widget(&ui, &root, "swatch");
+    ui.paint().unwrap();
     let details = inspection(&ui).details;
     let semantics = details.semantics.unwrap();
     assert_eq!(semantics.role, SemanticRole::Image);
@@ -303,7 +304,7 @@ fn a_static_swatch_is_an_image_with_no_tab_stop() {
         details.properties["color"],
         InspectValue::Text("#2090a0".into())
     );
-    assert_eq!(details.box_model.background, Some(color.channels()));
+    assert_eq!(details.box_model.background, Some(color.into()));
     let [_, _, width, height] = ui.bounds(&swatch).unwrap().unwrap().values();
     assert_eq!(width, height, "the default swatch is square");
 

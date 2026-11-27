@@ -7,6 +7,20 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Share per-mode `ThemePaint` recipes across control frames and floating headers
+  with `ThemeManager::{set_group_paint,group_paint_override,reset_group_paint}`.
+  Use `set_paint`, `paint_override` and `reset_paint` for individual `PaintRole`
+  exceptions. `PaintGroup`, `ThemeSource`, `ThemeCoord` and `ThemePoint` describe
+  membership, colors and placement. Invalid tone adjustments return `ThemePaintError`.
+  Custom components draw the same treatment with `Painter::resolve_paint`.
+- Inspection schema 20 replaces RGBA backgrounds and `BorderInspection::color`
+  with `PaintInspection` backgrounds and `BorderInspection::paint`. Read gradient
+  stops from `InspectedRamp` or uniform channels with `solid_color`. Borrow
+  or clone a `BorderInspection` when reading it from a shared snapshot.
+- Backend authors replay gradients with `Gradient::prepare_paint` and
+  `PreparedPaint`. `Gradient::range_policy` exposes the strict or last-stop
+  `GradientRangePolicy`; `geometry` exposes logical placement.
+
 - The gallery groups examples by task. Search by component name, follow related
   examples and open focused pages such as Buttons, Sign-in form and File dialog.
 
@@ -14,7 +28,7 @@ history (this file at commit f5fde76).
   also do so on double-click, including for power and logarithmic mappings.
 - Added `Choice::with_description`, `ChoiceOption::with_description` and
   their `description` accessors. Open selects show the highlighted option’s help.
-  Inspection readers must accept schema 19 to read `SemanticItem::description`.
+  `SemanticItem::description` exposes the help to inspection readers.
 
 - Added linear and concentric radial `Gradient` paints for rectangular fills,
   shape fills and borders, and `FloatingWindow::title_paint`. `GradientSpace`

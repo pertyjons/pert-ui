@@ -61,6 +61,9 @@ pub enum DrawError {
     /// Gradient resource is absent from the owning scene.
     #[error("missing gradient resource {0:?}")]
     MissingGradient(crate::GradientId),
+    /// Invalid state-relative theme paint source.
+    #[error(transparent)]
+    ThemePaint(#[from] crate::ThemePaintError),
     /// Gradient description or placement is invalid.
     #[error(transparent)]
     Gradient(#[from] crate::GradientError),
@@ -1479,6 +1482,8 @@ pub struct Painter {
     pub(crate) metric_roles: std::cell::Cell<u64>,
     /// Whether this drawing read the window extent through [`Self::viewport`].
     pub(crate) viewport_read: std::cell::Cell<bool>,
+    pub(crate) paints: std::rc::Rc<Vec<(crate::ThemePaint, crate::theme_paint::Resolved)>>,
+    pub(crate) paint_roles: std::cell::Cell<u64>,
     pub(crate) palette: crate::Palette,
     pub(crate) roles: std::cell::Cell<u64>,
     pub(crate) size: crate::Size,
@@ -1498,6 +1503,42 @@ impl std::fmt::Debug for Painter {
     }
 }
 impl Painter {
+    /// Resolves a component-state fill against its unclipped local rectangle.
+    /// Subscribe even for an empty rectangle, which returns `None`. Positive
+    /// bounds use the role override, group recipe or default palette source.
+    /// A collapsed theme gradient uses its final stop as a solid.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Component, DrawError, Element, PaintGroup, PaintRole, Painter, Rect,
+    ///     Runtime, RuntimeError, ThemeMode, ThemePaint, ThemePoint, ThemeSource, UpdateContext, Viewport};
+    /// struct Sample;
+    /// impl Component for Sample {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(),RuntimeError> { Ok(()) }
+    ///     fn paint(&self, p:&mut Painter)->Result<(),DrawError>{
+    ///         let bounds=Rect::from_size(p.size());
+    ///         if let Some(fill)=p.resolve_paint(PaintRole::ButtonFrame,bounds) {
+    ///             p.fill_rect(bounds,fill);
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
+    /// let mut ui=Runtime::new();
+    /// ui.set_viewport(Viewport::new(80.,24.,1.)?)?;
+    /// let raised=ThemePaint::linear(ThemePoint::fraction(0.,0.)?,ThemePoint::fraction(0.,1.)?,
+    ///     [(0.,ThemeSource::base_tone(0.08)?),(1.,ThemeSource::BASE)])?;
+    /// ui.theme().set_group_paint(ThemeMode::Dark,PaintGroup::ControlSurface,raised)?;
+    /// ui.mount_tree(Element::new("sample",Sample))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert_eq!(ui.paint()?.gradients().len(),1);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn resolve_paint(&self, role: crate::PaintRole, rect: Rect) -> Option<crate::Paint> {
+        self.paint_roles.set(self.paint_roles.get() | role.mask());
+        self.paints[role as usize].1.place(rect)
+    }
+
     /// Prepares text for presentation inside geometry already reserved in layout.
     /// Use `MeasureContext::text` when content affects preferred size. This method
     /// tracks the style's size as a paint dependency; it never requests layout or

@@ -382,6 +382,36 @@ pub(crate) fn gradients(ui: &mut Runtime, id: ParameterId) -> Result<Element, Ap
         },
     );
     let mut sections = swatches()?;
+    let raised = pert_ui::ThemePaint::linear(
+        pert_ui::ThemePoint::fraction(0., 0.)?,
+        pert_ui::ThemePoint::fraction(0., 1.)?,
+        [
+            (0., pert_ui::ThemeSource::base_tone(0.08)?),
+            (1., pert_ui::ThemeSource::base_tone(-0.12)?),
+        ],
+    )?;
+    let theme = ui.theme();
+    let reset = theme.clone();
+    sections.push(section(
+        "control-theme",
+        "Control surfaces",
+        [
+            Button::new("Apply raised controls", move |_| {
+                theme.set_group_paint(
+                    theme.mode()?,
+                    pert_ui::PaintGroup::ControlSurface,
+                    raised.clone(),
+                )?;
+                Ok(())
+            })
+            .key("apply-control-theme"),
+            Button::new("Restore control surfaces", move |_| {
+                reset.reset_group_paint(reset.mode()?, pert_ui::PaintGroup::ControlSurface)?;
+                Ok(())
+            })
+            .key("reset-control-theme"),
+        ],
+    ));
     sections.push(section(
         "landscape-demo",
         "Horizon",

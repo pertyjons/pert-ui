@@ -135,12 +135,8 @@ pub struct BoxModelInspection {
         serde(default, with = "crate::serde_float::option_array4")
     )]
     pub foreground: Option<[f32; 4]>,
-    /// Effective background color `[red, green, blue, alpha]`, each in `0..=1`.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, with = "crate::serde_float::option_array4")
-    )]
-    pub background: Option<[f32; 4]>,
+    /// Effective component-local background paint of the last recorded box.
+    pub background: Option<crate::PaintInspection>,
     /// Painted outline stroke, absent until a border is actually painted.
     pub border: Option<BorderInspection>,
 }
@@ -152,7 +148,7 @@ pub struct BoxModelInspection {
 /// the next paint.
 ///
 /// With the `serde` feature it implements `Serialize` and `Deserialize`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(
     feature = "serde",
     derive(serde::Deserialize, serde::Serialize),
@@ -162,9 +158,8 @@ pub struct BorderInspection {
     /// Stroke width in logical pixels, from the effective `MetricRole::BorderWidth`.
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
     pub width: f32,
-    /// Stroke color `[red, green, blue, alpha]`, each in `0..=1`.
-    #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::array4"))]
-    pub color: [f32; 4],
+    /// Effective component-local border paint.
+    pub paint: crate::PaintInspection,
 }
 
 /// What kind of thing a component is to a person or a tool, independent of how
@@ -1238,14 +1233,14 @@ impl InspectionSnapshot {
     /// crate version. With the `serde` feature, deserializing a snapshot or a
     /// [`QueryResult`](crate::QueryResult) whose `schema_version` is any other
     /// revision fails with the message "inspection schema version 18 is not
-    /// supported (this build writes 19)", naming the version found; unknown
+    /// supported (this build writes 20)", naming the version found; unknown
     /// fields are rejected as before. A document whose version is not its
     /// first field, as a format or an intermediate map may reorder it, can
     /// fail on an unknown or missing field of the other revision first. An
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 19;
+    pub const SCHEMA_VERSION: u32 = 20;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;

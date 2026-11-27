@@ -1233,6 +1233,152 @@ fn linear(code: u8) -> f64 {
     }
 }
 
+/// Strict and theme gradients at the same position share only the stop upload.
+fn check_theme_ramp_identity(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui_runtime::{Gradient, IntoElement, PaintRole, ThemeMode, ThemePaint, ThemePoint};
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(64., 64., 1.)?)?;
+    let stops = [(0., Color::ACCENT), (1., Color::WHITE)];
+    let ramp = ThemePaint::linear(
+        ThemePoint::fraction(0., 0.)?,
+        ThemePoint::fraction(1., 0.)?,
+        stops.map(|(t, c)| (t, c.into())),
+    )?;
+    ui.theme()
+        .set_paint(ThemeMode::Dark, PaintRole::ButtonFrame, ramp)?;
+    ui.mount_tree(
+        Fixture(Box::new(move |p| {
+            let rect = Rect::new(0., 0., 20., 12.)?;
+            let direct = Gradient::linear(Point::default(), Point::new(20., 0.)?, stops)?;
+            p.fill_rect(rect, direct);
+            if let Some(fill) = p.resolve_paint(PaintRole::ButtonFrame, rect) {
+                p.fill_rect(rect, fill);
+            }
+            Ok(())
+        }))
+        .key("identity"),
+    )?;
+    ui.flush(std::time::Duration::ZERO)?;
+    let scene = ui.paint()?;
+    assert_eq!(scene.gradients().len(), 2);
+    assert_eq!(
+        scene.gradients()[0].ramp_key(),
+        scene.gradients()[1].ramp_key()
+    );
+    let mapping = FrameMapping::new(SIZE, SIZE, scene.viewport())?;
+    let result = renderer.gradients.prepare(
+        &renderer.device,
+        &renderer.queue,
+        &renderer.pipelines.shapes.gradient_layout,
+        scene.gradients(),
+        Some(&mapping),
+        64,
+    );
+    assert!(matches!(
+        result,
+        Err(RenderError::Limit(LimitError::GradientRecords { .. }))
+    ));
+    renderer.render_offscreen(scene)?;
+    // Each placement occupies 48 bytes and each of the two stops occupies 48 bytes.
+    assert_eq!(renderer.gradients.record_sizes(), (96, 96));
+    Ok(())
+}
+/// Checks policy-aware replay of owned scenes, including fill and border separately.
+fn theme_range_cases(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui_runtime::{
+        Gradient, PaintRole, PreparedPaint, ThemeCoord, ThemeMode, ThemePaint, ThemePoint,
+        ThemeSource,
+    };
+    let end_color = Color::from_linear(0.2, 0.4, 0.6, 0.75)?;
+    let start_color = Color::from_linear(0.5, 0.1, 0.2, 0.5)?;
+    let colors = [(0., start_color), (0.02, start_color), (1., end_color)];
+    let stops = colors.map(|(t, c)| (t, ThemeSource::from(c)));
+    let logical = |x, y| -> Result<ThemePoint, pert_ui_runtime::GradientError> {
+        Ok(ThemePoint::new(
+            ThemeCoord::new(0., x)?,
+            ThemeCoord::new(0., y)?,
+        ))
+    };
+    let mut cpu = pert_ui_cpu::CpuRenderer::new();
+    for (dx, dy, large) in [(1. / 32768., 0., false), (20., 20., true)] {
+        let mut ui = Runtime::new();
+        let role = PaintRole::ButtonFrame;
+        let theme = ui.theme();
+        let mode = ThemeMode::Dark;
+        let recipe = ThemePaint::linear(logical(0., 0.)?, logical(dx, dy)?, stops)?;
+        let strict = Gradient::linear(Point::default(), Point::new(dx, dy)?, colors)?;
+        let base = Size::new(SIZE as f32, SIZE as f32)?;
+        let viewport = |n, scale| Viewport::new(n, n, scale);
+        ui.set_viewport(viewport(SIZE as f32, 1.)?)?;
+        theme.set_paint(mode, role, recipe)?;
+        ui.mount_tree(Element::new(
+            "theme-range",
+            Fixture(Box::new(move |p| {
+                let bounds = Rect::from_size(base);
+                if let Some(paint) = p.resolve_paint(role, bounds) {
+                    for (left, fill, border) in [
+                        (2., paint.clone(), Color::WHITE.into()),
+                        (32., Color::SURFACE.into(), paint),
+                    ] {
+                        p.draw_shape(
+                            Rect::new(left, 3., 25., 30.)?,
+                            Shape::rounded(Length::from(4)),
+                            ShapeStyle::fill(fill).with_border(Length::from(3), border),
+                        )?;
+                    }
+                }
+                Ok(())
+            })),
+        ))?;
+        ui.flush(std::time::Duration::ZERO)?;
+        let scene = ui.paint()?;
+        let mapping = FrameMapping::new(SIZE, SIZE, scene.viewport())?;
+        let grad = &scene.gradients()[0];
+        assert!(matches!(
+            grad.prepare_paint(&mapping)?,
+            PreparedPaint::Gradient(_)
+        ));
+        assert_eq!(grad.ramp_key(), strict.ramp_key());
+        assert_ne!(grad, &strict);
+        renderer.resize(PhysicalExtent::new(SIZE, SIZE))?;
+        renderer.render_offscreen(scene.clone())?;
+        let (n, scale) = if large { (1024, 1.) } else { (SIZE, 0.25) };
+        ui.set_viewport(viewport(n as f32, scale)?)?;
+        ui.flush(std::time::Duration::ZERO)?;
+        let fallback_scene = ui.paint()?;
+        let extent = fallback_scene.viewport().frame_extent();
+        let mapping =
+            FrameMapping::new(extent.width(), extent.height(), fallback_scene.viewport())?;
+        assert!(strict.prepare_paint(&mapping).is_err());
+        assert_eq!(
+            grad.prepare_paint(&mapping)?,
+            PreparedPaint::Solid(end_color)
+        );
+        renderer.resize(extent)?;
+        let gpu = renderer.render_offscreen(if large { fallback_scene.clone() } else { scene })?;
+        assert_eq!(renderer.gradients.uploaded().1, 0);
+        let software = cpu.render(&fallback_scene)?;
+        theme.set_paint(mode, role, ThemePaint::solid(end_color))?;
+        ui.flush(std::time::Duration::ZERO)?;
+        let solid = ui.paint()?;
+        if !large {
+            ui.set_viewport(viewport(SIZE as f32, 1.)?)?;
+            ui.flush(std::time::Duration::ZERO)?;
+        }
+        let gpu_reference = renderer.render_offscreen(ui.paint()?)?;
+        assert!(
+            gpu.pixels() == gpu_reference.pixels(),
+            "themed fallback differs from GPU solid"
+        );
+        assert!(
+            software.pixels() == cpu.render(&solid)?.pixels(),
+            "themed fallback differs from CPU solid"
+        );
+    }
+    renderer.resize(PhysicalExtent::new(SIZE, SIZE))?;
+    Ok(())
+}
+
 struct Parity {
     error: Option<Box<dyn std::error::Error>>,
 }
@@ -1274,6 +1420,8 @@ impl ApplicationHandler<Notice> for Parity {
                     assert_eq!((placement, stops), (4, 0));
                 }
             }
+            check_theme_ramp_identity(&mut renderer)?;
+            theme_range_cases(&mut renderer)?;
             let mut cpu = pert_ui_cpu::CpuRenderer::new();
             let mut failures = Vec::new();
             let mut edge_tier = 0;

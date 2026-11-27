@@ -96,6 +96,7 @@ pub(crate) fn paint_checkerboard(painter: &mut Painter, rect: Rect) -> Result<()
 /// activation.
 #[must_use]
 pub struct ColorSwatch {
+    painted: std::cell::Cell<Option<Color>>,
     color: Color,
     source: Option<ReadSignal<Color>>,
     /// The described name; `None` when unset.
@@ -115,6 +116,7 @@ impl ColorSwatch {
     pub fn new(color: Color) -> Self {
         Self {
             color,
+            painted: std::cell::Cell::new(None),
             source: None,
             name: None,
             shown_name: None,
@@ -323,23 +325,28 @@ impl Component for ColorSwatch {
         }
         if self.input.focused && self.interactive() {
             // Focus replaces the resting outline over any application color.
-            return painter.focus_ring(rect, Shape::RECTANGLE);
-        }
-        let role = if self.input.pressed() {
-            ColorRole::ButtonPressed
-        } else if !self.enabled {
-            ColorRole::Muted
-        } else if self.input.hovered && self.interactive() {
-            ColorRole::OnSurface
+            painter.focus_ring(rect, Shape::RECTANGLE)?;
         } else {
-            ColorRole::Outline
-        };
-        painter.stroke_shape(
-            rect,
-            Shape::RECTANGLE,
-            Length::new(painter.metric(MetricRole::BorderWidth))?,
-            painter.color(role),
-        )?;
+            let role = if self.input.pressed() {
+                ColorRole::ButtonPressed
+            } else if !self.enabled {
+                ColorRole::Muted
+            } else if self.input.hovered && self.interactive() {
+                ColorRole::OnSurface
+            } else {
+                ColorRole::Outline
+            };
+            painter.stroke_shape(
+                rect,
+                Shape::RECTANGLE,
+                Length::new(painter.metric(MetricRole::BorderWidth))?,
+                painter.color(role),
+            )?;
+        }
+        self.painted.set(
+            (self.color.alpha() > 0. && size.width() > 0. && size.height() > 0.)
+                .then_some(self.color),
+        );
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
@@ -348,7 +355,7 @@ impl Component for ColorSwatch {
         details
             .properties
             .insert("color".into(), InspectValue::Text(hex.clone()));
-        details.box_model.background = Some(self.color.channels());
+        details.box_model.background = self.painted.get().map(Into::into);
         let semantics = if self.action.is_some() {
             details
                 .properties

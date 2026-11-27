@@ -229,13 +229,20 @@ pub use file_browser::{
 mod color_swatch;
 pub use color_swatch::ColorSwatch;
 mod drawing;
+mod inspection_paint;
+pub use inspection_paint::{InspectedRamp, PaintInspection};
 mod gradient;
+mod theme_paint;
 pub use drawing::{
     Color, DisplayList, DrawCommand, DrawError, HexColorError, MaskId, MaskImage, OpaqueColor,
     Painter, PhysicalExtent, Rect, TranslucentColorError, Viewport,
 };
 pub use gradient::{
-    Gradient, GradientError, GradientExtend, GradientId, GradientMapping, GradientSpace,
+    Gradient, GradientError, GradientExtend, GradientId, GradientMapping, GradientRangePolicy,
+    GradientSpace, PreparedPaint,
+};
+pub use theme_paint::{
+    PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePoint, ThemeSource,
 };
 mod image;
 pub use image::{Image, ImageFit};
@@ -644,9 +651,9 @@ pub mod component {
     };
     #[doc(no_inline)]
     pub use crate::{
-        BorderInspection, BoxModelInspection, InspectValue, OverlapPolicy, SemanticAction,
-        SemanticItem, SemanticRole, SemanticValue, Semantics, ShortcutBinding, ShortcutScope,
-        ValidationHints,
+        BorderInspection, BoxModelInspection, GradientExtend, GradientRangePolicy, GradientSpace,
+        InspectValue, InspectedRamp, OverlapPolicy, PaintInspection, SemanticAction, SemanticItem,
+        SemanticRole, SemanticValue, Semantics, ShortcutBinding, ShortcutScope, ValidationHints,
     };
     #[doc(no_inline)]
     pub use crate::{ClickCounter, DraftAlign, DraftEditor, DraftEditorController, DraftSelection};
@@ -654,9 +661,9 @@ pub mod component {
     pub use crate::{
         Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand, FillRule,
         Icon, IconSource, ImageId, ImageSampling, Length, LineCap, LineJoin, MaskId, MaskImage,
-        MetricRole, Painter, Path, PathBuilder, PathElement, QuarterTurn, RasterImage, RichText,
-        Shape, ShapeStyle, StrokeStyle, TextLayout, TextOverflow, TextStyle, VectorGeometry,
-        VectorId,
+        MetricRole, PaintRole, Painter, Path, PathBuilder, PathElement, QuarterTurn, RasterImage,
+        RichText, Shape, ShapeStyle, StrokeStyle, TextLayout, TextOverflow, TextStyle,
+        VectorGeometry, VectorId,
     };
     #[doc(no_inline)]
     pub use crate::{
@@ -929,9 +936,10 @@ pub mod inspection {
         BorderInspection, BoxModelInspection, Capture, CaptureError, CaptureRequest, CaptureTarget,
         ComponentDetails, ComponentInspection, DebugMode, DebugOverlay, Depth, Detail,
         DiagnosticCommand, DragInspection, EventHistory, EventKind, EventRecord, EventStatus,
-        FailurePhase, FailureSite, FlushReport, FrameError, FrameImage, InspectValue,
-        InspectionClient, InspectionQuery, InspectionReply, InspectionService, InspectionSnapshot,
-        Invalidation, KeyEvent, LimitError, NativeWindowId, OverlapPolicy, ParameterInspection,
+        FailurePhase, FailureSite, FlushReport, FrameError, FrameImage, GradientExtend,
+        GradientRangePolicy, GradientSpace, InspectValue, InspectedRamp, InspectionClient,
+        InspectionQuery, InspectionReply, InspectionService, InspectionSnapshot, Invalidation,
+        KeyEvent, LimitError, NativeWindowId, OverlapPolicy, PaintInspection, ParameterInspection,
         Pending, ProfileOperation, ProfileSample, ProfileSnapshot, ProfileStats, QueryResult, Rect,
         RequestError, ResourceKind, Selector, SemanticAction, SemanticItem, SemanticRole,
         SemanticValue, Semantics, ShortcutBinding, ShortcutScope, SourceInspection, ValidationCode,

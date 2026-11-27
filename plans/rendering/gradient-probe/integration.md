@@ -149,3 +149,42 @@ This resolves the zoom presentation uncertainty above. The performance
 measurements support merging the linear and radial gradient implementation
 for the measured workloads. Other adapters and platforms require their own
 native evidence.
+
+## Shared theme recipes
+
+On 2026-11-27 the shared-paint implementation was compared with
+`ceb55e6` on Fedora 45 GNOME/Wayland, Intel UHD Graphics 770, Vulkan.
+Both builds used the same release probe. In separate instrumented runs the
+per-frame counts and content hashes matched for vertex, shape, stroke,
+texture and gradient uploads throughout the mixer, diagram and card
+workloads with solid defaults. Gradient uploads were zero in these scenes.
+
+The native replay check placed strict and theme gradients with identical
+geometry and stops into one scene. It observed two placement records sharing
+one stop upload. Changing to an out-of-range mapping uploaded no stops.
+CPU and wgpu each matched their own solid reference byte for byte for both
+fill and border, on a short axis and on a noncollapsed diagonal with a
+narrow stop interval. The title and control capture tests exercise the public
+facade, including hover, per-instance overrides and group reset.
+
+Uninstrumented timings below are medians of four process medians in
+milliseconds, with baseline and candidate order alternating. The mixer and
+diagram recheck used cores 10 and 12 after the initial series on cores 6
+and 8 showed large fluctuations. Card samples used cores 6 and 8.
+[Per-process measurements](results/theme-paint-timing.tsv) include both series.
+
+| Workload | Baseline CPU | Candidate CPU | Baseline GPU | Candidate GPU | Baseline present | Candidate present |
+|---|---:|---:|---:|---:|---:|---:|
+| mixer: one tick per frame | 2.48 | 2.44 | 3.39 | 2.63 | 0.60 | 0.58 |
+| diagram: live zoom steps | 4.04 | 3.92 | 5.14 | 5.07 | 1.02 | 1.00 |
+| diagram: settled zoom in and out | 5.44 | 4.45 | 6.96 | 6.86 | 1.03 | 1.10 |
+| diagram: pan 7 px per frame | 4.59 | 4.42 | 5.44 | 5.16 | 1.78 | 1.77 |
+| cards: pan steps | 11.01 | 7.74 | 5.51 | 4.22 | 1.12 | 1.01 |
+| cards: zoom out further steps | 7.76 | 4.11 | 8.95 | 5.13 | 3.06 | 1.92 |
+
+Other jobs were using the machine throughout. The first series gave diagram
+pan CPU medians of 6.06 and 8.38 ms respectively. Even the baseline alone
+ranged from 4.27 to 7.62 ms across those four runs, and some mixer attempts
+timed out before reporting and had to be repeated. These measurements leave
+the 5% timing comparison unresolved. The existing RENDER-05 investigation
+remains open. Native parity on Windows and macOS remains unverified.

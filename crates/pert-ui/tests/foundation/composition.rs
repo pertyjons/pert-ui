@@ -931,7 +931,7 @@ fn inspection_reports_the_painted_border_stroke_and_omits_an_unpainted_one() {
         painted.components[1].details.box_model.border,
         Some(BorderInspection {
             width,
-            color: Palette::dark().color(ColorRole::PanelBorder).channels(),
+            paint: Palette::dark().color(ColorRole::PanelBorder).into(),
         })
     );
     assert_eq!(

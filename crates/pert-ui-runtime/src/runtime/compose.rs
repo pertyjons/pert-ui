@@ -132,6 +132,8 @@ impl Runtime {
                     metrics: self.shared.theme.borrow().active_metrics(),
                     metric_roles: Cell::new(0),
                     viewport_read: Cell::new(false),
+                    paints: self.shared.theme.borrow().paints(),
+                    paint_roles: Cell::new(0),
                     palette,
                     roles: Cell::new(0),
                     size,
@@ -157,10 +159,11 @@ impl Runtime {
                         return Err(error);
                     }
                 };
-                self.shared
-                    .theme
-                    .borrow_mut()
-                    .subscribe(&entry.node, painter.roles.get());
+                self.shared.theme.borrow_mut().subscribe(
+                    &entry.node,
+                    painter.roles.get(),
+                    painter.paint_roles.get(),
+                );
                 entry.node.focus_reader.set(painter.focus_read.get());
                 entry.node.metric_paint.set(painter.metric_roles.get());
                 entry.node.viewport_paint.set(painter.viewport_read.get());

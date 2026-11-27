@@ -11,7 +11,7 @@ fn background(ui: &Runtime) -> Option<[f32; 4]> {
         .components
         .into_iter()
         .find(|component| component.key == "strip")
-        .and_then(|component| component.details.box_model.background)
+        .and_then(|component| component.details.box_model.background?.solid_color())
 }
 
 /// The current palette's color for `role`.

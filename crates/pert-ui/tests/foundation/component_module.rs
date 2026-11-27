@@ -149,7 +149,7 @@ mod widget {
                 },
                 box_model: BoxModelInspection {
                     border: Some(BorderInspection {
-                        color: [0.0, 0.0, 0.0, 1.0],
+                        paint: Color::from_srgb8(0, 0, 0, 255).into(),
                         width: 1.0,
                     }),
                     ..BoxModelInspection::default()

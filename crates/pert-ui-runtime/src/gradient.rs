@@ -7,6 +7,7 @@ use std::{
 
 /// Space in which premultiplied stop components are interpolated.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GradientSpace {
     /// Perceptual Oklab. Converted back to linear sRGB and clipped before blending.
     #[default]
@@ -19,6 +20,7 @@ pub enum GradientSpace {
 
 /// Mapping of positions outside the gradient interval.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GradientExtend {
     /// Hold the nearest endpoint.
     #[default]
@@ -56,7 +58,7 @@ impl GradientId {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct Stops {
+pub(crate) struct Stops {
     original: Vec<(f32, Color)>,
     prepared: Vec<[f32; 4]>,
     space: GradientSpace,
@@ -72,7 +74,7 @@ pub(crate) fn lab([r, g, b]: [f64; 3]) -> [f64; 3] {
         0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
     ]
 }
-fn from_lab([light, a, b]: [f32; 3]) -> [f32; 3] {
+pub(crate) fn from_lab([light, a, b]: [f32; 3]) -> [f32; 3] {
     let l = (light + 0.39633778 * a + 0.21580376 * b).powi(3);
     let m = (light - 0.105561346 * a - 0.06385417 * b).powi(3);
     let s = (light - 0.08948418 * a - 1.2914855 * b).powi(3);
@@ -83,17 +85,24 @@ fn from_lab([light, a, b]: [f32; 3]) -> [f32; 3] {
     ]
     .map(|v| v.clamp(0., 1.))
 }
+pub(crate) fn validate_stops<T>(stops: &[(f32, T)]) -> Result<(), GradientError> {
+    if !(2..=Gradient::MAX_STOPS).contains(&stops.len())
+        || stops.iter().any(|(t, _)| !(0. ..=1.).contains(t))
+        || stops.windows(2).any(|w| w[0].0 > w[1].0)
+    {
+        return Err(GradientError::Stops);
+    }
+    Ok(())
+}
 impl Stops {
+    pub(crate) fn matches(&self, stops: &[(f32, Color)], space: GradientSpace) -> bool {
+        self.space == space && self.original == stops
+    }
     fn new(stops: &[(f32, Color)], space: GradientSpace) -> Result<Arc<Self>, GradientError> {
-        if !(2..=Gradient::MAX_STOPS).contains(&stops.len())
-            || stops.iter().any(|(t, _)| !(0. ..=1.).contains(t))
-            || stops.windows(2).any(|w| w[0].0 > w[1].0)
-        {
-            return Err(GradientError::Stops);
-        }
+        validate_stops(stops)?;
         Ok(Self::prepare(stops, space))
     }
-    fn prepare(stops: &[(f32, Color)], space: GradientSpace) -> Arc<Self> {
+    pub(crate) fn prepare(stops: &[(f32, Color)], space: GradientSpace) -> Arc<Self> {
         let mut hash = DefaultHasher::new();
         space.hash(&mut hash);
         let prepared = stops
@@ -121,6 +130,24 @@ impl Stops {
             key: hash.finish(),
         })
     }
+}
+
+/// Behavior when a frame cannot represent a gradient accurately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum GradientRangePolicy {
+    /// Report the range error for directly authored gradients.
+    Strict,
+    /// Use the final stop as a solid for a theme-generated gradient.
+    LastStop,
+}
+/// Frame-specific source for rendering a recorded gradient.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PreparedPaint {
+    /// Sample the gradient with these projection coefficients.
+    Gradient(GradientMapping),
+    /// Draw this straight linear color through ordinary solid compositing.
+    Solid(Color),
 }
 
 /// Frame-specific projection prepared from a validated gradient. The position
@@ -157,6 +184,7 @@ impl GradientMapping {
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gradient {
+    policy: GradientRangePolicy,
     geometry: [f64; 4],
     inner: Option<f32>,
     extend: GradientExtend,
@@ -183,6 +211,7 @@ impl Gradient {
         }
         Ok(Self {
             geometry: [x, y, dx, dy],
+            policy: GradientRangePolicy::Strict,
             inner: None,
             extend: GradientExtend::Pad,
             stops: Stops::new(stops.as_ref(), GradientSpace::Oklab)?,
@@ -206,6 +235,7 @@ impl Gradient {
         }
         Ok(Self {
             geometry: [center.x(), center.y(), radii.width(), radii.height()].map(f64::from),
+            policy: GradientRangePolicy::Strict,
             inner: Some(inner),
             extend: GradientExtend::Pad,
             stops: Stops::new(stops.as_ref(), GradientSpace::Oklab)?,
@@ -255,6 +285,42 @@ impl Gradient {
         self.stops.key
     }
 
+    pub(crate) fn themed(
+        geometry: [f64; 4],
+        inner: Option<f32>,
+        extend: GradientExtend,
+        stops: Arc<Stops>,
+    ) -> Self {
+        Self {
+            geometry,
+            inner,
+            extend,
+            stops,
+            policy: GradientRangePolicy::LastStop,
+        }
+    }
+    /// Position and axis displacement (or ellipse radii) in logical coordinates.
+    #[must_use]
+    pub fn geometry(&self) -> [f64; 4] {
+        self.geometry
+    }
+    /// Behavior at the frame-dependent numeric limit.
+    #[must_use]
+    pub fn range_policy(&self) -> GradientRangePolicy {
+        self.policy
+    }
+    /// Prepares a recorded gradient for drawing, applying its range policy.
+    ///
+    /// # Errors
+    /// Returns the strict preparation error for explicitly authored gradients.
+    pub fn prepare_paint(&self, mapping: &FrameMapping) -> Result<PreparedPaint, GradientError> {
+        match self.prepare(mapping) {
+            Err(GradientError::OutOfRange) if self.policy == GradientRangePolicy::LastStop => Ok(
+                PreparedPaint::Solid(self.stops.original[self.stops.original.len() - 1].1),
+            ),
+            result => result.map(PreparedPaint::Gradient),
+        }
+    }
     pub(crate) fn placed(&self, origin: (f64, f64), view: f32) -> Self {
         let [x, y, dx, dy] = self.geometry.map(|v| v * f64::from(view));
         Self {
@@ -263,6 +329,7 @@ impl Gradient {
         }
     }
     /// Prepares a window-space scene gradient for physical-pixel evaluation.
+    /// For backend replay use [`Self::prepare_paint`] to apply the recorded range policy.
     /// Returns the pixel origin and two coefficients. For a linear gradient
     /// take their dot product with displacement; for an ellipse multiply
     /// displacement componentwise and take the length before applying `inner`.
@@ -449,6 +516,7 @@ impl crate::resources::SceneResource for Gradient {
         let mut h = DefaultHasher::new();
         self.stops.key.hash(&mut h);
         self.extend.hash(&mut h);
+        self.policy.hash(&mut h);
         self.inner
             .map(|v| if v == 0. { 0 } else { v.to_bits() })
             .hash(&mut h);

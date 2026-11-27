@@ -436,13 +436,17 @@ type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 /// A disabled framed button uses the neutral inactive-control frame: `Surface`
 /// fill, `Muted` content and an inward `Outline` at `BorderWidth`, with the same
 /// size and corner radius. These roles are shared with fields and panels;
-/// overriding `Button` changes enabled buttons only. A zero border width omits
+/// an override of the Button palette color also reaches other surfaces using that token. A zero border width omits
 /// the outline; a width reaching half the smaller extent fills the shape, as
 /// for an editable field's frame. Custom themes own their contrast choices.
 /// Disabled [`Select`](crate::Select) and
 /// [`MultiSelect`](crate::MultiSelect) anchors use the same frame.
 ///
-/// Inspection reports the colors the button last painted in its box model:
+/// Enabled frames inherit [`PaintGroup::ControlSurface`](crate::PaintGroup::ControlSurface).
+/// Override a [`PaintRole`](crate::PaintRole) for one frame state. The disabled
+/// frame accepts its own override and retains the inactive outline.
+///
+/// Inspection reports the paints the button last used in its box model:
 /// `background` and `border` for a painted frame, `foreground` for its
 /// caption. They are absent before the first paint and stay as painted until
 /// the next paint replaces them; a frameless button reports a background only
@@ -489,35 +493,35 @@ pub struct Button {
     input: ActivationState,
     prepared: RefCell<Option<TextLayout>>,
     frameless: bool,
-    /// The colors the last paint used, which inspection reports; `None`
+    /// The paints the last frame used, which inspection reports; `None`
     /// before the first paint.
-    painted: Cell<Option<Painted>>,
+    painted: RefCell<Option<Painted>>,
 }
 description_debug!(Button);
 
-/// The colors one paint of a control used, each absent when not painted.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// The paints one frame of a control used, each absent when not painted.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Painted {
-    pub(crate) background: Option<Color>,
+    pub(crate) background: Option<crate::Paint>,
     pub(crate) foreground: Option<Color>,
     pub(crate) border: Option<(f32, Color)>,
 }
 impl Painted {
-    /// Reports the colors in a box model, replacing what it held.
-    pub(crate) fn report(painted: Option<Self>, box_model: &mut BoxModelInspection) {
-        let painted = painted.unwrap_or_default();
-        box_model.background = painted.background.map(Color::channels);
+    /// Reports the paints in a box model, replacing what it held.
+    pub(crate) fn report(painted: Option<&Self>, box_model: &mut BoxModelInspection) {
+        let empty = Self::default();
+        let painted = painted.unwrap_or(&empty);
+        box_model.background = painted.background.as_ref().map(Into::into);
         box_model.foreground = painted.foreground.map(Color::channels);
         box_model.border = painted.border.map(|(width, color)| BorderInspection {
             width,
-            color: color.channels(),
+            paint: color.into(),
         });
     }
 }
 
-/// Paints a control's frame and returns what it painted: `fill` when the
-/// control is enabled, or, with `fill` `None`, the neutral inactive-control
-/// frame, a `Surface` fill and an inward `Outline` border. Button and the
+/// Paints a control's state-specific frame. Inactive controls keep their inward
+/// outline even when the theme supplies a custom fill. Button and the
 /// Select and MultiSelect anchors share it, so their disabled treatment
 /// cannot drift apart.
 ///
@@ -528,17 +532,25 @@ impl Painted {
 pub(crate) fn control_frame(
     p: &mut Painter,
     rect: Rect,
-    fill: Option<ColorRole>,
+    role: crate::PaintRole,
     focus_ring: bool,
 ) -> Result<Painted, DrawError> {
     let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
-    let background = p.color(fill.unwrap_or(ColorRole::Surface));
+    let Some(background) = p.resolve_paint(role, rect) else {
+        return Ok(Painted::default());
+    };
     // A zero border width paints no outline, so none is reported.
     let width = p.metric(MetricRole::BorderWidth);
-    let border = (fill.is_none() && width > 0.0).then(|| (width, p.color(ColorRole::Outline)));
+    let border = (matches!(
+        role,
+        crate::PaintRole::ButtonFrameDisabled
+            | crate::PaintRole::SelectFrameDisabled
+            | crate::PaintRole::MultiSelectFrameDisabled
+    ) && width > 0.0)
+        .then(|| (width, p.color(ColorRole::Outline)));
     // Fill and outline are one silhouette, so no fill shows outside the
     // border's curve.
-    let mut style = ShapeStyle::fill(background);
+    let mut style = ShapeStyle::fill(background.clone());
     if let Some((width, color)) = border {
         style = style.with_border(Length::new(width)?, color);
     } else if focus_ring {
@@ -589,7 +601,7 @@ impl Button {
             input: ActivationState::default(),
             prepared: RefCell::new(None),
             frameless: false,
-            painted: Cell::new(None),
+            painted: RefCell::new(None),
         }
     }
     /// Creates an icon-only button with a human-readable action name for inspection.
@@ -900,15 +912,15 @@ impl Component for Button {
             painted = control_frame(
                 painter,
                 rect,
-                self.enabled.then(|| {
-                    if self.input.pressed() {
-                        ColorRole::ButtonPressed
-                    } else if self.input.hovered {
-                        ColorRole::ButtonHover
-                    } else {
-                        ColorRole::Button
-                    }
-                }),
+                if !self.enabled {
+                    crate::PaintRole::ButtonFrameDisabled
+                } else if self.input.pressed() {
+                    crate::PaintRole::ButtonFramePressed
+                } else if self.input.hovered {
+                    crate::PaintRole::ButtonFrameHover
+                } else {
+                    crate::PaintRole::ButtonFrame
+                },
                 self.input.focused,
             )?;
         } else if self.input.focused {
@@ -935,7 +947,7 @@ impl Component for Button {
             )?;
             painted.foreground = Some(foreground);
         }
-        self.painted.set(Some(painted));
+        self.painted.replace(Some(painted));
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
@@ -950,7 +962,7 @@ impl Component for Button {
         details.validation.interactive = self.enabled;
         // The colors of the last paint: absent before the first, and as
         // painted until the next paint replaces them.
-        Painted::report(self.painted.get(), &mut details.box_model);
+        Painted::report(self.painted.borrow().as_ref(), &mut details.box_model);
         details.semantics = Some(
             Semantics::new(SemanticRole::Button)
                 .name(self.caption.text())

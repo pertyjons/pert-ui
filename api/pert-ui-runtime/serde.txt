@@ -701,6 +701,8 @@ pub fn pert_ui_runtime::ColorRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ColorRole
 impl core::cmp::PartialEq for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::ColorRole> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::ColorRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for pert_ui_runtime::ColorRole
@@ -1058,6 +1060,7 @@ pub pert_ui_runtime::component::DrawError::Path(pert_ui_runtime::PathError)
 pub pert_ui_runtime::component::DrawError::PendingUpdates
 pub pert_ui_runtime::component::DrawError::Runtime(pert_ui_runtime::RuntimeError)
 pub pert_ui_runtime::component::DrawError::Stroke(pert_ui_runtime::StrokePrepareError)
+pub pert_ui_runtime::component::DrawError::ThemePaint(pert_ui_runtime::ThemePaintError)
 pub pert_ui_runtime::component::DrawError::TooComplex
 impl core::clone::Clone for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::clone(&self) -> Self
@@ -1110,6 +1113,8 @@ impl core::convert::From<pert_ui_runtime::TextEditError> for pert_ui_runtime::Dr
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextEditError) -> Self
 impl core::convert::From<pert_ui_runtime::TextError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextError) -> Self
+impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::error::Error for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui_runtime::DrawError
@@ -1289,6 +1294,87 @@ impl core::marker::Unpin for pert_ui_runtime::FocusDirection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FocusDirection
+pub enum pert_ui_runtime::component::GradientExtend
+pub pert_ui_runtime::component::GradientExtend::Pad
+pub pert_ui_runtime::component::GradientExtend::Reflect
+pub pert_ui_runtime::component::GradientExtend::Repeat
+impl core::clone::Clone for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::GradientExtend
+impl core::cmp::PartialEq for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::GradientExtend
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientExtend
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::GradientExtend
+impl core::marker::Send for pert_ui_runtime::GradientExtend
+impl core::marker::Sync for pert_ui_runtime::GradientExtend
+impl core::marker::Unpin for pert_ui_runtime::GradientExtend
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientExtend
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientExtend
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientExtend
+pub enum pert_ui_runtime::component::GradientRangePolicy
+pub pert_ui_runtime::component::GradientRangePolicy::LastStop
+pub pert_ui_runtime::component::GradientRangePolicy::Strict
+impl core::clone::Clone for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::GradientRangePolicy
+impl core::cmp::PartialEq for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::GradientRangePolicy
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientRangePolicy
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Send for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Sync for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Unpin for pert_ui_runtime::GradientRangePolicy
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientRangePolicy
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientRangePolicy
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientRangePolicy
+pub enum pert_ui_runtime::component::GradientSpace
+pub pert_ui_runtime::component::GradientSpace::Linear
+pub pert_ui_runtime::component::GradientSpace::Oklab
+pub pert_ui_runtime::component::GradientSpace::Srgb
+impl core::clone::Clone for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::GradientSpace
+impl core::cmp::PartialEq for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::GradientSpace
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientSpace
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::GradientSpace
+impl core::marker::Send for pert_ui_runtime::GradientSpace
+impl core::marker::Sync for pert_ui_runtime::GradientSpace
+impl core::marker::Unpin for pert_ui_runtime::GradientSpace
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientSpace
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientSpace
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientSpace
 #[non_exhaustive] pub enum pert_ui_runtime::component::Icon
 pub pert_ui_runtime::component::Icon::Add
 pub pert_ui_runtime::component::Icon::Back
@@ -1785,6 +1871,76 @@ impl core::marker::Unpin for pert_ui_runtime::OverlapPolicy
 impl core::marker::UnsafeUnpin for pert_ui_runtime::OverlapPolicy
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::OverlapPolicy
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::OverlapPolicy
+pub enum pert_ui_runtime::component::PaintInspection
+pub pert_ui_runtime::component::PaintInspection::Linear
+pub pert_ui_runtime::component::PaintInspection::Linear::axis: [f64; 2]
+pub pert_ui_runtime::component::PaintInspection::Linear::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::component::PaintInspection::Linear::start: [f64; 2]
+pub pert_ui_runtime::component::PaintInspection::Radial
+pub pert_ui_runtime::component::PaintInspection::Radial::center: [f64; 2]
+pub pert_ui_runtime::component::PaintInspection::Radial::inner: f32
+pub pert_ui_runtime::component::PaintInspection::Radial::radii: [f64; 2]
+pub pert_ui_runtime::component::PaintInspection::Radial::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::component::PaintInspection::Solid
+pub pert_ui_runtime::component::PaintInspection::Solid::color: [f32; 4]
+impl pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::solid_color(&self) -> core::option::Option<[f32; 4]>
+impl core::clone::Clone for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::eq(&self, &Self) -> bool
+impl core::convert::From<&pert_ui_runtime::Paint> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(&pert_ui_runtime::Paint) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_runtime::Color) -> Self
+impl core::fmt::Debug for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
+impl serde_core::ser::Serialize for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::PaintInspection
+impl core::marker::Send for pert_ui_runtime::PaintInspection
+impl core::marker::Sync for pert_ui_runtime::PaintInspection
+impl core::marker::Unpin for pert_ui_runtime::PaintInspection
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintInspection
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintInspection
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintInspection
+#[non_exhaustive] pub enum pert_ui_runtime::component::PaintRole
+pub pert_ui_runtime::component::PaintRole::ButtonFrame
+pub pert_ui_runtime::component::PaintRole::ButtonFrameDisabled
+pub pert_ui_runtime::component::PaintRole::ButtonFrameHover
+pub pert_ui_runtime::component::PaintRole::ButtonFramePressed
+pub pert_ui_runtime::component::PaintRole::FloatingTitle
+pub pert_ui_runtime::component::PaintRole::FloatingTitleHover
+pub pert_ui_runtime::component::PaintRole::MultiSelectFrame
+pub pert_ui_runtime::component::PaintRole::MultiSelectFrameDisabled
+pub pert_ui_runtime::component::PaintRole::MultiSelectFrameHover
+pub pert_ui_runtime::component::PaintRole::SelectFrame
+pub pert_ui_runtime::component::PaintRole::SelectFrameDisabled
+pub pert_ui_runtime::component::PaintRole::SelectFrameHover
+impl pert_ui_runtime::PaintRole
+pub const fn pert_ui_runtime::PaintRole::base(self) -> pert_ui_runtime::ColorRole
+pub const fn pert_ui_runtime::PaintRole::group(self) -> core::option::Option<pert_ui_runtime::PaintGroup>
+impl core::clone::Clone for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PaintRole
+impl core::cmp::PartialEq for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::PaintRole
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintRole
+impl core::marker::Freeze for pert_ui_runtime::PaintRole
+impl core::marker::Send for pert_ui_runtime::PaintRole
+impl core::marker::Sync for pert_ui_runtime::PaintRole
+impl core::marker::Unpin for pert_ui_runtime::PaintRole
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintRole
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintRole
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintRole
 pub enum pert_ui_runtime::component::PathElement
 pub pert_ui_runtime::component::PathElement::Close
 pub pert_ui_runtime::component::PathElement::Cubic(pert_ui_runtime::Point, pert_ui_runtime::Point, pert_ui_runtime::Point)
@@ -2623,7 +2779,7 @@ impl<'a> core::marker::UnsafeUnpin for pert_ui_runtime::ArrangeContext<'a>
 impl<'a> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ArrangeContext<'a>
 impl<'a> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ArrangeContext<'a>
 pub struct pert_ui_runtime::component::BorderInspection
-pub pert_ui_runtime::component::BorderInspection::color: [f32; 4]
+pub pert_ui_runtime::component::BorderInspection::paint: pert_ui_runtime::PaintInspection
 pub pert_ui_runtime::component::BorderInspection::width: f32
 impl core::clone::Clone for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::clone(&self) -> Self
@@ -2631,7 +2787,6 @@ impl core::cmp::PartialEq for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for pert_ui_runtime::BorderInspection
 impl core::marker::StructuralPartialEq for pert_ui_runtime::BorderInspection
 impl serde_core::ser::Serialize for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
@@ -2645,7 +2800,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::BorderInspection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::BorderInspection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::BorderInspection
 pub struct pert_ui_runtime::component::BoxModelInspection
-pub pert_ui_runtime::component::BoxModelInspection::background: core::option::Option<[f32; 4]>
+pub pert_ui_runtime::component::BoxModelInspection::background: core::option::Option<pert_ui_runtime::PaintInspection>
 pub pert_ui_runtime::component::BoxModelInspection::border: core::option::Option<pert_ui_runtime::BorderInspection>
 pub pert_ui_runtime::component::BoxModelInspection::border_box: core::option::Option<[f32; 4]>
 pub pert_ui_runtime::component::BoxModelInspection::foreground: core::option::Option<[f32; 4]>
@@ -2757,6 +2912,10 @@ impl core::cmp::PartialEq for pert_ui_runtime::Color
 pub fn pert_ui_runtime::Color::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::Paint
 pub fn pert_ui_runtime::Paint::from(pert_ui_runtime::Color) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_runtime::Color) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::Color) -> Self
 impl core::convert::From<pert_ui_runtime::OpaqueColor> for pert_ui_runtime::Color
 pub fn pert_ui_runtime::Color::from(pert_ui_runtime::OpaqueColor) -> Self
 impl core::convert::TryFrom<pert_ui_runtime::Color> for pert_ui_runtime::OpaqueColor
@@ -3317,6 +3476,29 @@ impl core::marker::Unpin for pert_ui_runtime::ImageId
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ImageId
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ImageId
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ImageId
+pub struct pert_ui_runtime::component::InspectedRamp
+pub pert_ui_runtime::component::InspectedRamp::extend: pert_ui_runtime::GradientExtend
+pub pert_ui_runtime::component::InspectedRamp::range_policy: pert_ui_runtime::GradientRangePolicy
+pub pert_ui_runtime::component::InspectedRamp::space: pert_ui_runtime::GradientSpace
+pub pert_ui_runtime::component::InspectedRamp::stops: alloc::vec::Vec<(f32, [f32; 4])>
+impl core::clone::Clone for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::InspectedRamp
+impl serde_core::ser::Serialize for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::InspectedRamp
+impl core::marker::Send for pert_ui_runtime::InspectedRamp
+impl core::marker::Sync for pert_ui_runtime::InspectedRamp
+impl core::marker::Unpin for pert_ui_runtime::InspectedRamp
+impl core::marker::UnsafeUnpin for pert_ui_runtime::InspectedRamp
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InspectedRamp
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InspectedRamp
 pub struct pert_ui_runtime::component::KeyEvent
 pub pert_ui_runtime::component::KeyEvent::code: pert_ui_runtime::KeyCode
 pub pert_ui_runtime::component::KeyEvent::transition: pert_ui_runtime::KeyTransition
@@ -3598,6 +3780,7 @@ pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_u
 pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
+pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_runtime::Rect) -> core::option::Option<pert_ui_runtime::Paint>
 pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_runtime::Size
 pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
@@ -9777,6 +9960,7 @@ pub pert_ui_runtime::host::DrawError::Path(pert_ui_runtime::PathError)
 pub pert_ui_runtime::host::DrawError::PendingUpdates
 pub pert_ui_runtime::host::DrawError::Runtime(pert_ui_runtime::RuntimeError)
 pub pert_ui_runtime::host::DrawError::Stroke(pert_ui_runtime::StrokePrepareError)
+pub pert_ui_runtime::host::DrawError::ThemePaint(pert_ui_runtime::ThemePaintError)
 pub pert_ui_runtime::host::DrawError::TooComplex
 impl core::clone::Clone for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::clone(&self) -> Self
@@ -9829,6 +10013,8 @@ impl core::convert::From<pert_ui_runtime::TextEditError> for pert_ui_runtime::Dr
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextEditError) -> Self
 impl core::convert::From<pert_ui_runtime::TextError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextError) -> Self
+impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::error::Error for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui_runtime::DrawError
@@ -11455,6 +11641,87 @@ impl core::marker::Unpin for pert_ui_runtime::FrameError
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FrameError
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FrameError
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FrameError
+pub enum pert_ui_runtime::inspection::GradientExtend
+pub pert_ui_runtime::inspection::GradientExtend::Pad
+pub pert_ui_runtime::inspection::GradientExtend::Reflect
+pub pert_ui_runtime::inspection::GradientExtend::Repeat
+impl core::clone::Clone for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::GradientExtend
+impl core::cmp::PartialEq for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::GradientExtend
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientExtend
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::GradientExtend
+impl core::marker::Send for pert_ui_runtime::GradientExtend
+impl core::marker::Sync for pert_ui_runtime::GradientExtend
+impl core::marker::Unpin for pert_ui_runtime::GradientExtend
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientExtend
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientExtend
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientExtend
+pub enum pert_ui_runtime::inspection::GradientRangePolicy
+pub pert_ui_runtime::inspection::GradientRangePolicy::LastStop
+pub pert_ui_runtime::inspection::GradientRangePolicy::Strict
+impl core::clone::Clone for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::GradientRangePolicy
+impl core::cmp::PartialEq for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::GradientRangePolicy
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientRangePolicy
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Send for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Sync for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Unpin for pert_ui_runtime::GradientRangePolicy
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientRangePolicy
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientRangePolicy
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientRangePolicy
+pub enum pert_ui_runtime::inspection::GradientSpace
+pub pert_ui_runtime::inspection::GradientSpace::Linear
+pub pert_ui_runtime::inspection::GradientSpace::Oklab
+pub pert_ui_runtime::inspection::GradientSpace::Srgb
+impl core::clone::Clone for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::GradientSpace
+impl core::cmp::PartialEq for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::GradientSpace
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientSpace
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::GradientSpace
+impl core::marker::Send for pert_ui_runtime::GradientSpace
+impl core::marker::Sync for pert_ui_runtime::GradientSpace
+impl core::marker::Unpin for pert_ui_runtime::GradientSpace
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientSpace
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientSpace
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientSpace
 pub enum pert_ui_runtime::inspection::InspectValue
 pub pert_ui_runtime::inspection::InspectValue::Bool(bool)
 pub pert_ui_runtime::inspection::InspectValue::List(alloc::vec::Vec<pert_ui_runtime::InspectValue>)
@@ -11584,6 +11851,42 @@ impl core::marker::Unpin for pert_ui_runtime::OverlapPolicy
 impl core::marker::UnsafeUnpin for pert_ui_runtime::OverlapPolicy
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::OverlapPolicy
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::OverlapPolicy
+pub enum pert_ui_runtime::inspection::PaintInspection
+pub pert_ui_runtime::inspection::PaintInspection::Linear
+pub pert_ui_runtime::inspection::PaintInspection::Linear::axis: [f64; 2]
+pub pert_ui_runtime::inspection::PaintInspection::Linear::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::inspection::PaintInspection::Linear::start: [f64; 2]
+pub pert_ui_runtime::inspection::PaintInspection::Radial
+pub pert_ui_runtime::inspection::PaintInspection::Radial::center: [f64; 2]
+pub pert_ui_runtime::inspection::PaintInspection::Radial::inner: f32
+pub pert_ui_runtime::inspection::PaintInspection::Radial::radii: [f64; 2]
+pub pert_ui_runtime::inspection::PaintInspection::Radial::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::inspection::PaintInspection::Solid
+pub pert_ui_runtime::inspection::PaintInspection::Solid::color: [f32; 4]
+impl pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::solid_color(&self) -> core::option::Option<[f32; 4]>
+impl core::clone::Clone for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::eq(&self, &Self) -> bool
+impl core::convert::From<&pert_ui_runtime::Paint> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(&pert_ui_runtime::Paint) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_runtime::Color) -> Self
+impl core::fmt::Debug for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
+impl serde_core::ser::Serialize for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::PaintInspection
+impl core::marker::Send for pert_ui_runtime::PaintInspection
+impl core::marker::Sync for pert_ui_runtime::PaintInspection
+impl core::marker::Unpin for pert_ui_runtime::PaintInspection
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintInspection
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintInspection
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintInspection
 pub enum pert_ui_runtime::inspection::ProfileOperation
 pub pert_ui_runtime::inspection::ProfileOperation::Application
 pub pert_ui_runtime::inspection::ProfileOperation::Arrange
@@ -11957,7 +12260,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::WaitError
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::WaitError
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::WaitError
 pub struct pert_ui_runtime::inspection::BorderInspection
-pub pert_ui_runtime::inspection::BorderInspection::color: [f32; 4]
+pub pert_ui_runtime::inspection::BorderInspection::paint: pert_ui_runtime::PaintInspection
 pub pert_ui_runtime::inspection::BorderInspection::width: f32
 impl core::clone::Clone for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::clone(&self) -> Self
@@ -11965,7 +12268,6 @@ impl core::cmp::PartialEq for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for pert_ui_runtime::BorderInspection
 impl core::marker::StructuralPartialEq for pert_ui_runtime::BorderInspection
 impl serde_core::ser::Serialize for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
@@ -11979,7 +12281,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::BorderInspection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::BorderInspection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::BorderInspection
 pub struct pert_ui_runtime::inspection::BoxModelInspection
-pub pert_ui_runtime::inspection::BoxModelInspection::background: core::option::Option<[f32; 4]>
+pub pert_ui_runtime::inspection::BoxModelInspection::background: core::option::Option<pert_ui_runtime::PaintInspection>
 pub pert_ui_runtime::inspection::BoxModelInspection::border: core::option::Option<pert_ui_runtime::BorderInspection>
 pub pert_ui_runtime::inspection::BoxModelInspection::border_box: core::option::Option<[f32; 4]>
 pub pert_ui_runtime::inspection::BoxModelInspection::foreground: core::option::Option<[f32; 4]>
@@ -12258,6 +12560,29 @@ impl core::marker::Unpin for pert_ui_runtime::FrameImage
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FrameImage
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FrameImage
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FrameImage
+pub struct pert_ui_runtime::inspection::InspectedRamp
+pub pert_ui_runtime::inspection::InspectedRamp::extend: pert_ui_runtime::GradientExtend
+pub pert_ui_runtime::inspection::InspectedRamp::range_policy: pert_ui_runtime::GradientRangePolicy
+pub pert_ui_runtime::inspection::InspectedRamp::space: pert_ui_runtime::GradientSpace
+pub pert_ui_runtime::inspection::InspectedRamp::stops: alloc::vec::Vec<(f32, [f32; 4])>
+impl core::clone::Clone for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::InspectedRamp
+impl serde_core::ser::Serialize for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::InspectedRamp
+impl core::marker::Send for pert_ui_runtime::InspectedRamp
+impl core::marker::Sync for pert_ui_runtime::InspectedRamp
+impl core::marker::Unpin for pert_ui_runtime::InspectedRamp
+impl core::marker::UnsafeUnpin for pert_ui_runtime::InspectedRamp
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InspectedRamp
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InspectedRamp
 pub struct pert_ui_runtime::inspection::InspectionClient
 impl pert_ui_runtime::InspectionClient
 pub fn pert_ui_runtime::InspectionClient::capture(&self, pert_ui_runtime::CaptureRequest) -> core::result::Result<pert_ui_runtime::Pending<core::result::Result<pert_ui_runtime::Capture, pert_ui_runtime::CaptureError>>, pert_ui_runtime::RequestError>
@@ -14316,6 +14641,8 @@ pub fn pert_ui_runtime::ColorRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ColorRole
 impl core::cmp::PartialEq for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::ColorRole> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::ColorRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for pert_ui_runtime::ColorRole
@@ -16834,6 +17161,10 @@ impl core::cmp::PartialEq for pert_ui_runtime::Color
 pub fn pert_ui_runtime::Color::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::Paint
 pub fn pert_ui_runtime::Paint::from(pert_ui_runtime::Color) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_runtime::Color) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::Color) -> Self
 impl core::convert::From<pert_ui_runtime::OpaqueColor> for pert_ui_runtime::Color
 pub fn pert_ui_runtime::Color::from(pert_ui_runtime::OpaqueColor) -> Self
 impl core::convert::TryFrom<pert_ui_runtime::Color> for pert_ui_runtime::OpaqueColor
@@ -17012,7 +17343,7 @@ pub fn pert_ui_runtime::ColorSwatch::update(&mut self, &mut pert_ui_runtime::Upd
 pub fn pert_ui_runtime::ColorSwatch::visibility_changed(&mut self, bool)
 pub fn pert_ui_runtime::ColorSwatch::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::ColorSwatch::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-impl core::marker::Freeze for pert_ui_runtime::ColorSwatch
+impl !core::marker::Freeze for pert_ui_runtime::ColorSwatch
 impl !core::marker::Send for pert_ui_runtime::ColorSwatch
 impl !core::marker::Sync for pert_ui_runtime::ColorSwatch
 impl core::marker::Unpin for pert_ui_runtime::ColorSwatch
@@ -23921,6 +24252,7 @@ pub pert_ui_runtime::testing::DrawError::Path(pert_ui_runtime::PathError)
 pub pert_ui_runtime::testing::DrawError::PendingUpdates
 pub pert_ui_runtime::testing::DrawError::Runtime(pert_ui_runtime::RuntimeError)
 pub pert_ui_runtime::testing::DrawError::Stroke(pert_ui_runtime::StrokePrepareError)
+pub pert_ui_runtime::testing::DrawError::ThemePaint(pert_ui_runtime::ThemePaintError)
 pub pert_ui_runtime::testing::DrawError::TooComplex
 impl core::clone::Clone for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::clone(&self) -> Self
@@ -23973,6 +24305,8 @@ impl core::convert::From<pert_ui_runtime::TextEditError> for pert_ui_runtime::Dr
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextEditError) -> Self
 impl core::convert::From<pert_ui_runtime::TextError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextError) -> Self
+impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::error::Error for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui_runtime::DrawError
@@ -26685,6 +27019,8 @@ pub fn pert_ui_runtime::ColorRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ColorRole
 impl core::cmp::PartialEq for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::ColorRole> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::ColorRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::ColorRole
 pub fn pert_ui_runtime::ColorRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::hash::Hash for pert_ui_runtime::ColorRole
@@ -27509,6 +27845,7 @@ pub pert_ui_runtime::DrawError::Path(pert_ui_runtime::PathError)
 pub pert_ui_runtime::DrawError::PendingUpdates
 pub pert_ui_runtime::DrawError::Runtime(pert_ui_runtime::RuntimeError)
 pub pert_ui_runtime::DrawError::Stroke(pert_ui_runtime::StrokePrepareError)
+pub pert_ui_runtime::DrawError::ThemePaint(pert_ui_runtime::ThemePaintError)
 pub pert_ui_runtime::DrawError::TooComplex
 impl core::clone::Clone for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::clone(&self) -> Self
@@ -27561,6 +27898,8 @@ impl core::convert::From<pert_ui_runtime::TextEditError> for pert_ui_runtime::Dr
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextEditError) -> Self
 impl core::convert::From<pert_ui_runtime::TextError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::TextError) -> Self
+impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
 impl core::error::Error for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui_runtime::DrawError
@@ -28391,6 +28730,10 @@ impl core::hash::Hash for pert_ui_runtime::GradientExtend
 pub fn pert_ui_runtime::GradientExtend::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_runtime::GradientExtend
 impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientExtend
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::GradientExtend::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for pert_ui_runtime::GradientExtend
 impl core::marker::Send for pert_ui_runtime::GradientExtend
 impl core::marker::Sync for pert_ui_runtime::GradientExtend
@@ -28398,6 +28741,31 @@ impl core::marker::Unpin for pert_ui_runtime::GradientExtend
 impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientExtend
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientExtend
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientExtend
+pub enum pert_ui_runtime::GradientRangePolicy
+pub pert_ui_runtime::GradientRangePolicy::LastStop
+pub pert_ui_runtime::GradientRangePolicy::Strict
+impl core::clone::Clone for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::GradientRangePolicy
+impl core::cmp::PartialEq for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::GradientRangePolicy
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientRangePolicy
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientRangePolicy
+pub fn pert_ui_runtime::GradientRangePolicy::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Send for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Sync for pert_ui_runtime::GradientRangePolicy
+impl core::marker::Unpin for pert_ui_runtime::GradientRangePolicy
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientRangePolicy
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientRangePolicy
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientRangePolicy
 pub enum pert_ui_runtime::GradientSpace
 pub pert_ui_runtime::GradientSpace::Linear
 pub pert_ui_runtime::GradientSpace::Oklab
@@ -28415,6 +28783,10 @@ impl core::hash::Hash for pert_ui_runtime::GradientSpace
 pub fn pert_ui_runtime::GradientSpace::hash<__H: core::hash::Hasher>(&self, &mut __H)
 impl core::marker::Copy for pert_ui_runtime::GradientSpace
 impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientSpace
+impl serde_core::ser::Serialize for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::GradientSpace::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 impl core::marker::Freeze for pert_ui_runtime::GradientSpace
 impl core::marker::Send for pert_ui_runtime::GradientSpace
 impl core::marker::Sync for pert_ui_runtime::GradientSpace
@@ -29516,6 +29888,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::OverlapPolicy
 #[non_exhaustive] pub enum pert_ui_runtime::Paint<G>
 pub pert_ui_runtime::Paint::Gradient(G)
 pub pert_ui_runtime::Paint::Solid(pert_ui_runtime::Color)
+impl core::convert::From<&pert_ui_runtime::Paint> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(&pert_ui_runtime::Paint) -> Self
 impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::Paint
 pub fn pert_ui_runtime::Paint::from(pert_ui_runtime::Color) -> Self
 impl core::convert::From<pert_ui_runtime::Gradient> for pert_ui_runtime::Paint
@@ -29535,6 +29909,97 @@ impl<G> core::marker::Unpin for pert_ui_runtime::Paint<G> where G: core::marker:
 impl<G> core::marker::UnsafeUnpin for pert_ui_runtime::Paint<G> where G: core::marker::UnsafeUnpin
 impl<G> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Paint<G> where G: core::panic::unwind_safe::RefUnwindSafe
 impl<G> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Paint<G> where G: core::panic::unwind_safe::UnwindSafe
+#[non_exhaustive] pub enum pert_ui_runtime::PaintGroup
+pub pert_ui_runtime::PaintGroup::ControlSurface
+pub pert_ui_runtime::PaintGroup::HeaderSurface
+impl core::clone::Clone for pert_ui_runtime::PaintGroup
+pub fn pert_ui_runtime::PaintGroup::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PaintGroup
+impl core::cmp::PartialEq for pert_ui_runtime::PaintGroup
+pub fn pert_ui_runtime::PaintGroup::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PaintGroup
+pub fn pert_ui_runtime::PaintGroup::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::PaintGroup
+pub fn pert_ui_runtime::PaintGroup::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::PaintGroup
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintGroup
+impl core::marker::Freeze for pert_ui_runtime::PaintGroup
+impl core::marker::Send for pert_ui_runtime::PaintGroup
+impl core::marker::Sync for pert_ui_runtime::PaintGroup
+impl core::marker::Unpin for pert_ui_runtime::PaintGroup
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintGroup
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintGroup
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintGroup
+pub enum pert_ui_runtime::PaintInspection
+pub pert_ui_runtime::PaintInspection::Linear
+pub pert_ui_runtime::PaintInspection::Linear::axis: [f64; 2]
+pub pert_ui_runtime::PaintInspection::Linear::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::PaintInspection::Linear::start: [f64; 2]
+pub pert_ui_runtime::PaintInspection::Radial
+pub pert_ui_runtime::PaintInspection::Radial::center: [f64; 2]
+pub pert_ui_runtime::PaintInspection::Radial::inner: f32
+pub pert_ui_runtime::PaintInspection::Radial::radii: [f64; 2]
+pub pert_ui_runtime::PaintInspection::Radial::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::PaintInspection::Solid
+pub pert_ui_runtime::PaintInspection::Solid::color: [f32; 4]
+impl pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::solid_color(&self) -> core::option::Option<[f32; 4]>
+impl core::clone::Clone for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::eq(&self, &Self) -> bool
+impl core::convert::From<&pert_ui_runtime::Paint> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(&pert_ui_runtime::Paint) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_runtime::Color) -> Self
+impl core::fmt::Debug for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
+impl serde_core::ser::Serialize for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::PaintInspection
+impl core::marker::Send for pert_ui_runtime::PaintInspection
+impl core::marker::Sync for pert_ui_runtime::PaintInspection
+impl core::marker::Unpin for pert_ui_runtime::PaintInspection
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintInspection
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintInspection
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintInspection
+#[non_exhaustive] pub enum pert_ui_runtime::PaintRole
+pub pert_ui_runtime::PaintRole::ButtonFrame
+pub pert_ui_runtime::PaintRole::ButtonFrameDisabled
+pub pert_ui_runtime::PaintRole::ButtonFrameHover
+pub pert_ui_runtime::PaintRole::ButtonFramePressed
+pub pert_ui_runtime::PaintRole::FloatingTitle
+pub pert_ui_runtime::PaintRole::FloatingTitleHover
+pub pert_ui_runtime::PaintRole::MultiSelectFrame
+pub pert_ui_runtime::PaintRole::MultiSelectFrameDisabled
+pub pert_ui_runtime::PaintRole::MultiSelectFrameHover
+pub pert_ui_runtime::PaintRole::SelectFrame
+pub pert_ui_runtime::PaintRole::SelectFrameDisabled
+pub pert_ui_runtime::PaintRole::SelectFrameHover
+impl pert_ui_runtime::PaintRole
+pub const fn pert_ui_runtime::PaintRole::base(self) -> pert_ui_runtime::ColorRole
+pub const fn pert_ui_runtime::PaintRole::group(self) -> core::option::Option<pert_ui_runtime::PaintGroup>
+impl core::clone::Clone for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::PaintRole
+impl core::cmp::PartialEq for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::PaintRole
+pub fn pert_ui_runtime::PaintRole::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::PaintRole
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintRole
+impl core::marker::Freeze for pert_ui_runtime::PaintRole
+impl core::marker::Send for pert_ui_runtime::PaintRole
+impl core::marker::Sync for pert_ui_runtime::PaintRole
+impl core::marker::Unpin for pert_ui_runtime::PaintRole
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintRole
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintRole
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintRole
 pub enum pert_ui_runtime::PathElement
 pub pert_ui_runtime::PathElement::Close
 pub pert_ui_runtime::PathElement::Cubic(pert_ui_runtime::Point, pert_ui_runtime::Point, pert_ui_runtime::Point)
@@ -29670,6 +30135,24 @@ impl core::marker::Unpin for pert_ui_runtime::PointerKind
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PointerKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PointerKind
+pub enum pert_ui_runtime::PreparedPaint
+pub pert_ui_runtime::PreparedPaint::Gradient(pert_ui_runtime::GradientMapping)
+pub pert_ui_runtime::PreparedPaint::Solid(pert_ui_runtime::Color)
+impl core::clone::Clone for pert_ui_runtime::PreparedPaint
+pub fn pert_ui_runtime::PreparedPaint::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::PreparedPaint
+pub fn pert_ui_runtime::PreparedPaint::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::PreparedPaint
+pub fn pert_ui_runtime::PreparedPaint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::PreparedPaint
+impl core::marker::StructuralPartialEq for pert_ui_runtime::PreparedPaint
+impl core::marker::Freeze for pert_ui_runtime::PreparedPaint
+impl core::marker::Send for pert_ui_runtime::PreparedPaint
+impl core::marker::Sync for pert_ui_runtime::PreparedPaint
+impl core::marker::Unpin for pert_ui_runtime::PreparedPaint
+impl core::marker::UnsafeUnpin for pert_ui_runtime::PreparedPaint
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PreparedPaint
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PreparedPaint
 pub enum pert_ui_runtime::PresentationAction
 pub pert_ui_runtime::PresentationAction::Activate(pert_ui_runtime::NativeWindowId)
 pub pert_ui_runtime::PresentationAction::Close(pert_ui_runtime::NativeWindowId)
@@ -31284,6 +31767,29 @@ impl core::marker::Unpin for pert_ui_runtime::ThemeMode
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemeMode
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemeMode
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemeMode
+pub enum pert_ui_runtime::ThemePaintError
+pub pert_ui_runtime::ThemePaintError::Tone
+impl core::clone::Clone for pert_ui_runtime::ThemePaintError
+pub fn pert_ui_runtime::ThemePaintError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ThemePaintError
+impl core::cmp::PartialEq for pert_ui_runtime::ThemePaintError
+pub fn pert_ui_runtime::ThemePaintError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::ThemePaintError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::ThemePaintError) -> Self
+impl core::error::Error for pert_ui_runtime::ThemePaintError
+impl core::fmt::Debug for pert_ui_runtime::ThemePaintError
+pub fn pert_ui_runtime::ThemePaintError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_runtime::ThemePaintError
+pub fn pert_ui_runtime::ThemePaintError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ThemePaintError
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemePaintError
+impl core::marker::Freeze for pert_ui_runtime::ThemePaintError
+impl core::marker::Send for pert_ui_runtime::ThemePaintError
+impl core::marker::Sync for pert_ui_runtime::ThemePaintError
+impl core::marker::Unpin for pert_ui_runtime::ThemePaintError
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemePaintError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemePaintError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemePaintError
 #[non_exhaustive] pub enum pert_ui_runtime::TicketStatus
 pub pert_ui_runtime::TicketStatus::Current
 pub pert_ui_runtime::TicketStatus::Foreign
@@ -32213,7 +32719,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::Border
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Border
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Border
 pub struct pert_ui_runtime::BorderInspection
-pub pert_ui_runtime::BorderInspection::color: [f32; 4]
+pub pert_ui_runtime::BorderInspection::paint: pert_ui_runtime::PaintInspection
 pub pert_ui_runtime::BorderInspection::width: f32
 impl core::clone::Clone for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::clone(&self) -> Self
@@ -32221,7 +32727,6 @@ impl core::cmp::PartialEq for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::eq(&self, &Self) -> bool
 impl core::fmt::Debug for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for pert_ui_runtime::BorderInspection
 impl core::marker::StructuralPartialEq for pert_ui_runtime::BorderInspection
 impl serde_core::ser::Serialize for pert_ui_runtime::BorderInspection
 pub fn pert_ui_runtime::BorderInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
@@ -32254,7 +32759,7 @@ impl core::marker::UnsafeUnpin for pert_ui_runtime::Boundary
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Boundary
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Boundary
 pub struct pert_ui_runtime::BoxModelInspection
-pub pert_ui_runtime::BoxModelInspection::background: core::option::Option<[f32; 4]>
+pub pert_ui_runtime::BoxModelInspection::background: core::option::Option<pert_ui_runtime::PaintInspection>
 pub pert_ui_runtime::BoxModelInspection::border: core::option::Option<pert_ui_runtime::BorderInspection>
 pub pert_ui_runtime::BoxModelInspection::border_box: core::option::Option<[f32; 4]>
 pub pert_ui_runtime::BoxModelInspection::foreground: core::option::Option<[f32; 4]>
@@ -33012,6 +33517,10 @@ impl core::cmp::PartialEq for pert_ui_runtime::Color
 pub fn pert_ui_runtime::Color::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::Paint
 pub fn pert_ui_runtime::Paint::from(pert_ui_runtime::Color) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::PaintInspection
+pub fn pert_ui_runtime::PaintInspection::from(pert_ui_runtime::Color) -> Self
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::Color) -> Self
 impl core::convert::From<pert_ui_runtime::OpaqueColor> for pert_ui_runtime::Color
 pub fn pert_ui_runtime::Color::from(pert_ui_runtime::OpaqueColor) -> Self
 impl core::convert::TryFrom<pert_ui_runtime::Color> for pert_ui_runtime::OpaqueColor
@@ -33190,7 +33699,7 @@ pub fn pert_ui_runtime::ColorSwatch::update(&mut self, &mut pert_ui_runtime::Upd
 pub fn pert_ui_runtime::ColorSwatch::visibility_changed(&mut self, bool)
 pub fn pert_ui_runtime::ColorSwatch::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::ColorSwatch::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-impl core::marker::Freeze for pert_ui_runtime::ColorSwatch
+impl !core::marker::Freeze for pert_ui_runtime::ColorSwatch
 impl !core::marker::Send for pert_ui_runtime::ColorSwatch
 impl !core::marker::Sync for pert_ui_runtime::ColorSwatch
 impl core::marker::Unpin for pert_ui_runtime::ColorSwatch
@@ -35843,11 +36352,14 @@ impl pert_ui_runtime::Gradient
 pub const pert_ui_runtime::Gradient::MAX_STOPS: usize
 pub fn pert_ui_runtime::Gradient::components(&self) -> &[[f32; 4]]
 pub fn pert_ui_runtime::Gradient::extend(&self) -> pert_ui_runtime::GradientExtend
+pub fn pert_ui_runtime::Gradient::geometry(&self) -> [f64; 4]
 pub fn pert_ui_runtime::Gradient::inner(&self) -> core::option::Option<f32>
 pub fn pert_ui_runtime::Gradient::linear(pert_ui_runtime::Point, pert_ui_runtime::Point, impl core::convert::AsRef<[(f32, pert_ui_runtime::Color)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
 pub fn pert_ui_runtime::Gradient::prepare(&self, &pert_ui_runtime::FrameMapping) -> core::result::Result<pert_ui_runtime::GradientMapping, pert_ui_runtime::GradientError>
+pub fn pert_ui_runtime::Gradient::prepare_paint(&self, &pert_ui_runtime::FrameMapping) -> core::result::Result<pert_ui_runtime::PreparedPaint, pert_ui_runtime::GradientError>
 pub fn pert_ui_runtime::Gradient::radial(pert_ui_runtime::Point, pert_ui_runtime::Size, f32, impl core::convert::AsRef<[(f32, pert_ui_runtime::Color)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
 pub fn pert_ui_runtime::Gradient::ramp_key(&self) -> u64
+pub fn pert_ui_runtime::Gradient::range_policy(&self) -> pert_ui_runtime::GradientRangePolicy
 pub fn pert_ui_runtime::Gradient::sample(&self, pert_ui_runtime::GradientMapping, u32, u32) -> [f32; 4]
 pub fn pert_ui_runtime::Gradient::space(&self) -> pert_ui_runtime::GradientSpace
 pub fn pert_ui_runtime::Gradient::stops(&self) -> &[(f32, pert_ui_runtime::Color)]
@@ -37158,6 +37670,29 @@ impl core::marker::Unpin for pert_ui_runtime::InputRejection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::InputRejection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InputRejection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InputRejection
+pub struct pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::InspectedRamp::extend: pert_ui_runtime::GradientExtend
+pub pert_ui_runtime::InspectedRamp::range_policy: pert_ui_runtime::GradientRangePolicy
+pub pert_ui_runtime::InspectedRamp::space: pert_ui_runtime::GradientSpace
+pub pert_ui_runtime::InspectedRamp::stops: alloc::vec::Vec<(f32, [f32; 4])>
+impl core::clone::Clone for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::InspectedRamp
+impl serde_core::ser::Serialize for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::InspectedRamp
+pub fn pert_ui_runtime::InspectedRamp::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_runtime::InspectedRamp
+impl core::marker::Send for pert_ui_runtime::InspectedRamp
+impl core::marker::Sync for pert_ui_runtime::InspectedRamp
+impl core::marker::Unpin for pert_ui_runtime::InspectedRamp
+impl core::marker::UnsafeUnpin for pert_ui_runtime::InspectedRamp
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InspectedRamp
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InspectedRamp
 pub struct pert_ui_runtime::InspectionClient
 impl pert_ui_runtime::InspectionClient
 pub fn pert_ui_runtime::InspectionClient::capture(&self, pert_ui_runtime::CaptureRequest) -> core::result::Result<pert_ui_runtime::Pending<core::result::Result<pert_ui_runtime::Capture, pert_ui_runtime::CaptureError>>, pert_ui_runtime::RequestError>
@@ -38682,6 +39217,7 @@ pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_u
 pub fn pert_ui_runtime::Painter::icon_turned(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub const fn pert_ui_runtime::Painter::pixel_scale(&self) -> f64
+pub fn pert_ui_runtime::Painter::resolve_paint(&self, pert_ui_runtime::PaintRole, pert_ui_runtime::Rect) -> core::option::Option<pert_ui_runtime::Paint>
 pub fn pert_ui_runtime::Painter::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::Painter::size(&self) -> pert_ui_runtime::Size
 pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::DrawError>
@@ -42339,18 +42875,42 @@ impl core::marker::Unpin for pert_ui_runtime::TextSpan
 impl core::marker::UnsafeUnpin for pert_ui_runtime::TextSpan
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextSpan
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextSpan
+pub struct pert_ui_runtime::ThemeCoord
+impl pert_ui_runtime::ThemeCoord
+pub fn pert_ui_runtime::ThemeCoord::new(f32, f32) -> core::result::Result<Self, pert_ui_runtime::GradientError>
+impl core::clone::Clone for pert_ui_runtime::ThemeCoord
+pub fn pert_ui_runtime::ThemeCoord::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ThemeCoord
+pub fn pert_ui_runtime::ThemeCoord::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ThemeCoord
+pub fn pert_ui_runtime::ThemeCoord::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ThemeCoord
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemeCoord
+impl core::marker::Freeze for pert_ui_runtime::ThemeCoord
+impl core::marker::Send for pert_ui_runtime::ThemeCoord
+impl core::marker::Sync for pert_ui_runtime::ThemeCoord
+impl core::marker::Unpin for pert_ui_runtime::ThemeCoord
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemeCoord
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemeCoord
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemeCoord
 pub struct pert_ui_runtime::ThemeManager
 impl pert_ui_runtime::ThemeManager
 pub fn pert_ui_runtime::ThemeManager::density(&self) -> core::result::Result<pert_ui_runtime::Density, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::density_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::Density>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::group_paint_override(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup) -> core::result::Result<core::option::Option<pert_ui_runtime::ThemePaint>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::metrics(&self, pert_ui_runtime::Density) -> core::result::Result<pert_ui_runtime::ThemeMetrics, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::mode(&self) -> core::result::Result<pert_ui_runtime::ThemeMode, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::mode_binding(&self) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::ThemeMode>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::paint_override(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole) -> core::result::Result<core::option::Option<pert_ui_runtime::ThemePaint>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::palette(&self, pert_ui_runtime::ThemeMode) -> core::result::Result<pert_ui_runtime::Palette, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::reset_group_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::reset_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_color(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::ColorRole, pert_ui_runtime::Color) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_density(&self, pert_ui_runtime::Density) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::set_group_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintGroup, pert_ui_runtime::ThemePaint) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_metrics(&self, pert_ui_runtime::Density, pert_ui_runtime::ThemeMetrics) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_mode(&self, pert_ui_runtime::ThemeMode) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::ThemeManager::set_paint(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::PaintRole, pert_ui_runtime::ThemePaint) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::ThemeManager::set_palette(&self, pert_ui_runtime::ThemeMode, pert_ui_runtime::Palette) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_runtime::ThemeManager
 pub fn pert_ui_runtime::ThemeManager::clone(&self) -> Self
@@ -42385,6 +42945,69 @@ impl core::marker::Unpin for pert_ui_runtime::ThemeMetrics
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemeMetrics
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemeMetrics
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemeMetrics
+pub struct pert_ui_runtime::ThemePaint(_)
+impl pert_ui_runtime::ThemePaint
+pub fn pert_ui_runtime::ThemePaint::linear(pert_ui_runtime::ThemePoint, pert_ui_runtime::ThemePoint, impl core::convert::AsRef<[(f32, pert_ui_runtime::ThemeSource)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
+pub fn pert_ui_runtime::ThemePaint::radial(pert_ui_runtime::ThemePoint, pert_ui_runtime::ThemePoint, f32, impl core::convert::AsRef<[(f32, pert_ui_runtime::ThemeSource)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
+pub fn pert_ui_runtime::ThemePaint::solid(impl core::convert::Into<pert_ui_runtime::ThemeSource>) -> Self
+pub fn pert_ui_runtime::ThemePaint::with_extend(self, pert_ui_runtime::GradientExtend) -> Self
+pub fn pert_ui_runtime::ThemePaint::with_space(self, pert_ui_runtime::GradientSpace) -> Self
+impl core::clone::Clone for pert_ui_runtime::ThemePaint
+pub fn pert_ui_runtime::ThemePaint::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ThemePaint
+pub fn pert_ui_runtime::ThemePaint::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ThemePaint
+pub fn pert_ui_runtime::ThemePaint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemePaint
+impl core::marker::Freeze for pert_ui_runtime::ThemePaint
+impl core::marker::Send for pert_ui_runtime::ThemePaint
+impl core::marker::Sync for pert_ui_runtime::ThemePaint
+impl core::marker::Unpin for pert_ui_runtime::ThemePaint
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemePaint
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemePaint
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemePaint
+pub struct pert_ui_runtime::ThemePoint
+impl pert_ui_runtime::ThemePoint
+pub fn pert_ui_runtime::ThemePoint::fraction(f32, f32) -> core::result::Result<Self, pert_ui_runtime::GradientError>
+pub const fn pert_ui_runtime::ThemePoint::new(pert_ui_runtime::ThemeCoord, pert_ui_runtime::ThemeCoord) -> Self
+impl core::clone::Clone for pert_ui_runtime::ThemePoint
+pub fn pert_ui_runtime::ThemePoint::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ThemePoint
+pub fn pert_ui_runtime::ThemePoint::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ThemePoint
+pub fn pert_ui_runtime::ThemePoint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ThemePoint
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemePoint
+impl core::marker::Freeze for pert_ui_runtime::ThemePoint
+impl core::marker::Send for pert_ui_runtime::ThemePoint
+impl core::marker::Sync for pert_ui_runtime::ThemePoint
+impl core::marker::Unpin for pert_ui_runtime::ThemePoint
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemePoint
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemePoint
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemePoint
+pub struct pert_ui_runtime::ThemeSource(_)
+impl pert_ui_runtime::ThemeSource
+pub const pert_ui_runtime::ThemeSource::BASE: Self
+pub fn pert_ui_runtime::ThemeSource::base_tone(f32) -> core::result::Result<Self, pert_ui_runtime::ThemePaintError>
+impl core::clone::Clone for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::Color> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::Color) -> Self
+impl core::convert::From<pert_ui_runtime::ColorRole> for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::from(pert_ui_runtime::ColorRole) -> Self
+impl core::fmt::Debug for pert_ui_runtime::ThemeSource
+pub fn pert_ui_runtime::ThemeSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ThemeSource
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemeSource
+impl core::marker::Freeze for pert_ui_runtime::ThemeSource
+impl core::marker::Send for pert_ui_runtime::ThemeSource
+impl core::marker::Sync for pert_ui_runtime::ThemeSource
+impl core::marker::Unpin for pert_ui_runtime::ThemeSource
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemeSource
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemeSource
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemeSource
 pub struct pert_ui_runtime::Toast
 impl pert_ui_runtime::Toast
 pub fn pert_ui_runtime::Toast::action(self, impl core::convert::Into<pert_ui_runtime::TextSource>, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self

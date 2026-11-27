@@ -92,3 +92,15 @@ to `FloatingWindow::title_paint`. A title 320 logical pixels wide then shows
 40 pixels of transition followed by 280 pixels of the final color. Dragging
 the window moves the paint with the title, and resizing preserves the
 transition width. The Gradients gallery page shows the fixed-width transition.
+
+### Sharing a gradient across controls
+
+On the Gradients gallery page, **Apply raised controls** installs a
+`PaintGroup::ControlSurface` recipe in the active theme mode. Buttons and
+framed choice anchors inherit it throughout the gallery. **Restore control
+surfaces** removes the group recipe. Use `ThemeSource::BASE` or
+`ThemeSource::base_tone` for stops that follow each control's interaction
+state. Install a `ThemePaint::solid(ThemeSource::BASE)` override on
+`PaintRole::ButtonFramePressed` for a flat pressed button. On the Windows page, **Toggle title gradient**
+changes shared headers and **Toggle flat title hover** changes just their hover
+overlay. Out-1 keeps its own title treatment.

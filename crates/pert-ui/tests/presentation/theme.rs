@@ -55,7 +55,7 @@ fn mount(ui: &mut Runtime, key: &str, role: ColorRole, foreground: bool) -> Moun
     (id, signal, paints, fail)
 }
 fn draw(ui: &mut Runtime) -> DisplayList {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap()
 }
 
@@ -819,5 +819,202 @@ fn modal_surfaces_draw_the_scrim_role_and_follow_its_override() -> Result {
         .set_color(ThemeMode::Dark, ColorRole::Scrim, scrim)?;
     let scene = draw(&mut ui);
     assert_eq!((veils(&scene, scrim), veils(&scene, veil)), (1, 0));
+    Ok(())
+}
+
+#[cfg(feature = "cpu")]
+fn interior_samples(frame: &FrameImage, [x, y, w, h]: [f32; 4]) -> [[u8; 4]; 2] {
+    [y + 4., y + h - 5.].map(|row| {
+        let column = (x + w * 0.25) as usize;
+        let i = 4 * (row as usize * frame.width() as usize + column);
+        frame.pixels()[i..i + 4].try_into().unwrap()
+    })
+}
+
+#[test]
+fn one_control_recipe_and_one_flat_pressed_exception() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 240., 1.)?)?;
+    let choices = || [Choice::new(0, "Low"), Choice::new(1, "High")];
+    let root = ui.mount_tree(
+        Column::new([
+            Button::new("Apply", |_| Ok(())).key("button"),
+            Select::new(&ui, ui.signal(0), choices())?.key("single"),
+            MultiSelect::new(&ui, ui.signal(Vec::new()), choices())?.key("multi"),
+        ])
+        .key("controls"),
+    )?;
+    let button = ui.find_descendant(&root, "button")?.unwrap();
+    let theme = ui.theme();
+    let mode = ThemeMode::Dark;
+    let original = draw(&mut ui);
+    let raised = ThemePaint::linear(
+        ThemePoint::fraction(0., 0.)?,
+        ThemePoint::fraction(0., 1.)?,
+        [(0., ThemeSource::BASE), (1., ThemeSource::base_tone(-0.1)?)],
+    )?;
+    theme.set_group_paint(ThemeMode::Light, PaintGroup::ControlSurface, raised.clone())?;
+    assert!(!ui.needs_paint());
+    theme.set_group_paint(mode, PaintGroup::ControlSurface, raised.clone())?;
+    draw(&mut ui);
+    let backgrounds = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .filter_map(|c| c.details.box_model.background)
+            .collect::<Vec<_>>()
+    };
+    let button_color = Palette::dark().color(ColorRole::Button).channels();
+    let shared=backgrounds(&ui).into_iter().filter(|paint|{
+        matches!(paint,PaintInspection::Linear{ramp,..} if ramp.stops[0].1==button_color)
+    }).count();
+    assert_eq!(shared, 3);
+    #[cfg(feature = "cpu")]
+    {
+        let frame = pert_ui::cpu::CpuRenderer::new().render(&ui.paint()?)?;
+        for component in ui.inspect().components {
+            let model = component.details.box_model;
+            if matches!(model.background, Some(PaintInspection::Linear { .. })) {
+                let bounds = model.border_box.unwrap();
+                let [top, bottom] = interior_samples(&frame, bounds);
+                assert!(
+                    top[0] > bottom[0],
+                    "{}: {top:?} vs {bottom:?}",
+                    component.key
+                );
+            }
+        }
+    }
+    let bounds = ui.bounds(&button)?.unwrap();
+    let point = Point::new(
+        bounds.x() + bounds.width() / 2.,
+        bounds.y() + bounds.height() / 2.,
+    )?;
+    ui.pointer_input(PointerEvent::new(point, PointerKind::Move))?;
+    assert!(
+        draw(&mut ui)
+            .gradients()
+            .iter()
+            .any(|g| g.stops()[0].1 == Palette::dark().color(ColorRole::ButtonHover))
+    );
+    ui.pointer_input(PointerEvent::new(
+        point,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    assert!(
+        draw(&mut ui)
+            .gradients()
+            .iter()
+            .any(|g| g.stops()[0].1 == Palette::dark().color(ColorRole::ButtonPressed))
+    );
+    let role = PaintRole::ButtonFramePressed;
+    theme.set_paint(mode, role, ThemePaint::solid(ThemeSource::BASE))?;
+    draw(&mut ui);
+    #[cfg(feature = "cpu")]
+    {
+        let frame = pert_ui::cpu::CpuRenderer::new().render(&ui.paint()?)?;
+        let [top, bottom] = interior_samples(&frame, bounds.values());
+        assert_eq!(top, bottom);
+    }
+    let updated = raised.with_extend(GradientExtend::Reflect);
+    theme.set_group_paint(mode, PaintGroup::ControlSurface, updated.clone())?;
+    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 2);
+    ui.paint()?;
+    assert!(backgrounds(&ui).contains(&Palette::dark().color(ColorRole::ButtonPressed).into()));
+    theme.reset_paint(mode, role)?;
+    let scene = draw(&mut ui);
+    assert!(
+        scene
+            .gradients()
+            .iter()
+            .any(|g| g.extend() == GradientExtend::Reflect
+                && g.stops()[0].1 == Palette::dark().color(ColorRole::ButtonPressed))
+    );
+    assert_eq!(theme.paint_override(mode, role)?, None);
+    assert_eq!(
+        theme.group_paint_override(mode, PaintGroup::ControlSurface)?,
+        Some(updated)
+    );
+    theme.reset_group_paint(mode, PaintGroup::ControlSurface)?;
+    ui.pointer_input(PointerEvent::new(
+        point,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    ui.pointer_input(PointerEvent::new(Point::new(400., 300.)?, PointerKind::Move).outside())?;
+    pert_ui::testing::Driver::new(&mut ui).clear_focus()?;
+    assert_eq!(draw(&mut ui), original);
+    Ok(())
+}
+
+#[test]
+fn foreground_paint_role_reads_commit_on_success_and_follow_visibility() -> Result {
+    struct Reader {
+        role: Rc<Cell<PaintRole>>,
+        fail: Rc<Cell<bool>>,
+        calls: Rc<Cell<usize>>,
+    }
+    impl Component for Reader {
+        fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint_foreground(&self, p: &mut Painter) -> std::result::Result<(), DrawError> {
+            self.calls.set(self.calls.get() + 1);
+            assert!(
+                p.resolve_paint(self.role.get(), Rect::from_size(Size::ZERO))
+                    .is_none()
+            );
+            if self.fail.get() {
+                Err(DrawError::InvalidColor)
+            } else {
+                Ok(())
+            }
+        }
+    }
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(80., 40., 1.)?)?;
+    let role = Rc::new(Cell::new(PaintRole::FloatingTitle));
+    let fail = Rc::new(Cell::new(false));
+    let calls = Rc::new(Cell::new(0));
+    let id = ui.mount_tree(
+        Reader {
+            role: role.clone(),
+            fail: fail.clone(),
+            calls: calls.clone(),
+        }
+        .key("reader"),
+    )?;
+    draw(&mut ui);
+    let theme = ui.theme();
+    let mode = ThemeMode::Dark;
+    let literal = ThemePaint::solid(Color::ACCENT);
+    theme.set_group_paint(mode, PaintGroup::ControlSurface, literal.clone())?;
+    assert!(!ui.needs_paint());
+    theme.set_group_paint(mode, PaintGroup::HeaderSurface, literal.clone())?;
+    role.set(PaintRole::ButtonFramePressed);
+    fail.set(true);
+    ui.flush(ui.now())?;
+    assert_eq!(ui.paint(), Err(DrawError::InvalidColor));
+    fail.set(false);
+    draw(&mut ui);
+    theme.reset_group_paint(mode, PaintGroup::HeaderSurface)?;
+    assert!(!ui.needs_paint());
+    theme.set_color(mode, ColorRole::Primary, Color::MUTED)?;
+    assert!(!ui.needs_paint(), "literal stops mask the palette");
+    theme.reset_group_paint(mode, PaintGroup::ControlSurface)?;
+    draw(&mut ui);
+    theme.set_color(mode, ColorRole::Primary, Color::WHITE)?;
+    draw(&mut ui);
+    assert_eq!(calls.get(), 5);
+    ui.set_visible(&id, false)?;
+    draw(&mut ui);
+    theme.set_paint(mode, role.get(), literal)?;
+    assert!(!ui.needs_paint());
+    ui.set_visible(&id, true)?;
+    draw(&mut ui);
+    assert_eq!(calls.get(), 6);
+    ui.unmount(&id)?;
+    draw(&mut ui);
+    theme.reset_paint(mode, role.get())?;
+    assert!(!ui.needs_paint());
     Ok(())
 }

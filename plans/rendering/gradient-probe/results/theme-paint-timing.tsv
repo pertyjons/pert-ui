@@ -1,0 +1,481 @@
+series	pair	build	scenario	metric	milliseconds
+mixer-diagram	1	base	mixer: one tick per frame	cpu_median_ms	2.435937
+mixer-diagram	1	base	mixer: one tick per frame	present_median_ms	0.699158
+mixer-diagram	1	base	mixer: one tick per frame	gpu_median_ms	4.748419
+mixer-diagram	1	base	diagram: live zoom steps	cpu_median_ms	7.746468
+mixer-diagram	1	base	diagram: live zoom steps	present_median_ms	1.053069
+mixer-diagram	1	base	diagram: live zoom steps	gpu_median_ms	7.810715
+mixer-diagram	1	base	diagram: live zoom settle frame	cpu_median_ms	6.202003
+mixer-diagram	1	base	diagram: live zoom settle frame	present_median_ms	0.652411
+mixer-diagram	1	base	diagram: live zoom settle frame	gpu_median_ms	4.909719
+mixer-diagram	1	base	diagram: settled zoom in and out	cpu_median_ms	7.168861000000001
+mixer-diagram	1	base	diagram: settled zoom in and out	present_median_ms	1.1291280000000001
+mixer-diagram	1	base	diagram: settled zoom in and out	gpu_median_ms	9.762216
+mixer-diagram	1	base	diagram: pan 7 px per frame	cpu_median_ms	7.515503
+mixer-diagram	1	base	diagram: pan 7 px per frame	present_median_ms	1.8568879999999999
+mixer-diagram	1	base	diagram: pan 7 px per frame	gpu_median_ms	8.007345
+mixer-diagram	2	base	mixer: one tick per frame	cpu_median_ms	2.331911
+mixer-diagram	2	base	mixer: one tick per frame	present_median_ms	0.661022
+mixer-diagram	2	base	mixer: one tick per frame	gpu_median_ms	4.45439
+mixer-diagram	2	base	diagram: live zoom steps	cpu_median_ms	4.228268
+mixer-diagram	2	base	diagram: live zoom steps	present_median_ms	1.0856489999999999
+mixer-diagram	2	base	diagram: live zoom steps	gpu_median_ms	7.212218
+mixer-diagram	2	base	diagram: live zoom settle frame	cpu_median_ms	3.6337840000000003
+mixer-diagram	2	base	diagram: live zoom settle frame	present_median_ms	0.590264
+mixer-diagram	2	base	diagram: live zoom settle frame	gpu_median_ms	4.9631240000000005
+mixer-diagram	2	base	diagram: settled zoom in and out	cpu_median_ms	3.995958
+mixer-diagram	2	base	diagram: settled zoom in and out	present_median_ms	1.0804829999999999
+mixer-diagram	2	base	diagram: settled zoom in and out	gpu_median_ms	7.4237269999999995
+mixer-diagram	2	base	diagram: pan 7 px per frame	cpu_median_ms	4.614246
+mixer-diagram	2	base	diagram: pan 7 px per frame	present_median_ms	1.794482
+mixer-diagram	2	base	diagram: pan 7 px per frame	gpu_median_ms	6.238057
+mixer-diagram	3	base	mixer: one tick per frame	cpu_median_ms	2.4448209999999997
+mixer-diagram	3	base	mixer: one tick per frame	present_median_ms	0.560796
+mixer-diagram	3	base	mixer: one tick per frame	gpu_median_ms	2.6635809999999998
+mixer-diagram	3	base	diagram: live zoom steps	cpu_median_ms	3.753712
+mixer-diagram	3	base	diagram: live zoom steps	present_median_ms	0.943485
+mixer-diagram	3	base	diagram: live zoom steps	gpu_median_ms	5.321036
+mixer-diagram	3	base	diagram: live zoom settle frame	cpu_median_ms	3.287928
+mixer-diagram	3	base	diagram: live zoom settle frame	present_median_ms	0.538423
+mixer-diagram	3	base	diagram: live zoom settle frame	gpu_median_ms	5.435969
+mixer-diagram	3	base	diagram: settled zoom in and out	cpu_median_ms	3.8301250000000002
+mixer-diagram	3	base	diagram: settled zoom in and out	present_median_ms	0.9949799999999999
+mixer-diagram	3	base	diagram: settled zoom in and out	gpu_median_ms	4.899401999999999
+mixer-diagram	3	base	diagram: pan 7 px per frame	cpu_median_ms	4.272511
+mixer-diagram	3	base	diagram: pan 7 px per frame	present_median_ms	1.663471
+mixer-diagram	3	base	diagram: pan 7 px per frame	gpu_median_ms	4.996938
+mixer-diagram	4	base	mixer: one tick per frame	cpu_median_ms	2.4784669999999998
+mixer-diagram	4	base	mixer: one tick per frame	present_median_ms	0.6497459999999999
+mixer-diagram	4	base	mixer: one tick per frame	gpu_median_ms	4.655153
+mixer-diagram	4	base	diagram: live zoom steps	cpu_median_ms	7.868643
+mixer-diagram	4	base	diagram: live zoom steps	present_median_ms	1.223846
+mixer-diagram	4	base	diagram: live zoom steps	gpu_median_ms	8.434311999999998
+mixer-diagram	4	base	diagram: live zoom settle frame	cpu_median_ms	6.307315
+mixer-diagram	4	base	diagram: live zoom settle frame	present_median_ms	0.5859949999999999
+mixer-diagram	4	base	diagram: live zoom settle frame	gpu_median_ms	8.928458000000001
+mixer-diagram	4	base	diagram: settled zoom in and out	cpu_median_ms	6.819405
+mixer-diagram	4	base	diagram: settled zoom in and out	present_median_ms	1.055339
+mixer-diagram	4	base	diagram: settled zoom in and out	gpu_median_ms	7.458979
+mixer-diagram	4	base	diagram: pan 7 px per frame	cpu_median_ms	7.6237900000000005
+mixer-diagram	4	base	diagram: pan 7 px per frame	present_median_ms	1.821929
+mixer-diagram	4	base	diagram: pan 7 px per frame	gpu_median_ms	7.8546689999999995
+mixer-diagram	1	feature	mixer: one tick per frame	cpu_median_ms	2.462062
+mixer-diagram	1	feature	mixer: one tick per frame	present_median_ms	0.656559
+mixer-diagram	1	feature	mixer: one tick per frame	gpu_median_ms	4.513614
+mixer-diagram	1	feature	diagram: live zoom steps	cpu_median_ms	8.182084
+mixer-diagram	1	feature	diagram: live zoom steps	present_median_ms	1.168666
+mixer-diagram	1	feature	diagram: live zoom steps	gpu_median_ms	8.594993
+mixer-diagram	1	feature	diagram: live zoom settle frame	cpu_median_ms	5.973288
+mixer-diagram	1	feature	diagram: live zoom settle frame	present_median_ms	0.620668
+mixer-diagram	1	feature	diagram: live zoom settle frame	gpu_median_ms	5.940761
+mixer-diagram	1	feature	diagram: settled zoom in and out	cpu_median_ms	8.721254
+mixer-diagram	1	feature	diagram: settled zoom in and out	present_median_ms	1.24411
+mixer-diagram	1	feature	diagram: settled zoom in and out	gpu_median_ms	6.841756
+mixer-diagram	1	feature	diagram: pan 7 px per frame	cpu_median_ms	9.519454
+mixer-diagram	1	feature	diagram: pan 7 px per frame	present_median_ms	1.85754
+mixer-diagram	1	feature	diagram: pan 7 px per frame	gpu_median_ms	8.730872000000002
+mixer-diagram	2	feature	mixer: one tick per frame	cpu_median_ms	2.489916
+mixer-diagram	2	feature	mixer: one tick per frame	present_median_ms	0.611897
+mixer-diagram	2	feature	mixer: one tick per frame	gpu_median_ms	3.9066789999999996
+mixer-diagram	2	feature	diagram: live zoom steps	cpu_median_ms	4.058758
+mixer-diagram	2	feature	diagram: live zoom steps	present_median_ms	1.047547
+mixer-diagram	2	feature	diagram: live zoom steps	gpu_median_ms	5.088812
+mixer-diagram	2	feature	diagram: live zoom settle frame	cpu_median_ms	3.246251
+mixer-diagram	2	feature	diagram: live zoom settle frame	present_median_ms	0.612891
+mixer-diagram	2	feature	diagram: live zoom settle frame	gpu_median_ms	4.949127
+mixer-diagram	2	feature	diagram: settled zoom in and out	cpu_median_ms	3.795386
+mixer-diagram	2	feature	diagram: settled zoom in and out	present_median_ms	1.045941
+mixer-diagram	2	feature	diagram: settled zoom in and out	gpu_median_ms	5.079731
+mixer-diagram	2	feature	diagram: pan 7 px per frame	cpu_median_ms	7.5869159999999995
+mixer-diagram	2	feature	diagram: pan 7 px per frame	present_median_ms	3.072246
+mixer-diagram	2	feature	diagram: pan 7 px per frame	gpu_median_ms	8.737429
+mixer-diagram	3	feature	mixer: one tick per frame	cpu_median_ms	2.480896
+mixer-diagram	3	feature	mixer: one tick per frame	present_median_ms	0.687827
+mixer-diagram	3	feature	mixer: one tick per frame	gpu_median_ms	4.564572999999999
+mixer-diagram	3	feature	diagram: live zoom steps	cpu_median_ms	7.105308
+mixer-diagram	3	feature	diagram: live zoom steps	present_median_ms	1.1949319999999999
+mixer-diagram	3	feature	diagram: live zoom steps	gpu_median_ms	9.787307
+mixer-diagram	3	feature	diagram: live zoom settle frame	cpu_median_ms	9.385381
+mixer-diagram	3	feature	diagram: live zoom settle frame	present_median_ms	0.592661
+mixer-diagram	3	feature	diagram: live zoom settle frame	gpu_median_ms	5.176915
+mixer-diagram	3	feature	diagram: settled zoom in and out	cpu_median_ms	4.5704910000000005
+mixer-diagram	3	feature	diagram: settled zoom in and out	present_median_ms	1.093152
+mixer-diagram	3	feature	diagram: settled zoom in and out	gpu_median_ms	7.1110690000000005
+mixer-diagram	3	feature	diagram: pan 7 px per frame	cpu_median_ms	6.9785200000000005
+mixer-diagram	3	feature	diagram: pan 7 px per frame	present_median_ms	1.8323
+mixer-diagram	3	feature	diagram: pan 7 px per frame	gpu_median_ms	9.743255
+mixer-diagram	4	feature	mixer: one tick per frame	cpu_median_ms	2.463546
+mixer-diagram	4	feature	mixer: one tick per frame	present_median_ms	0.62442
+mixer-diagram	4	feature	mixer: one tick per frame	gpu_median_ms	4.390181
+mixer-diagram	4	feature	diagram: live zoom steps	cpu_median_ms	6.803132
+mixer-diagram	4	feature	diagram: live zoom steps	present_median_ms	1.70058
+mixer-diagram	4	feature	diagram: live zoom steps	gpu_median_ms	8.710924
+mixer-diagram	4	feature	diagram: live zoom settle frame	cpu_median_ms	7.056436
+mixer-diagram	4	feature	diagram: live zoom settle frame	present_median_ms	1.016837
+mixer-diagram	4	feature	diagram: live zoom settle frame	gpu_median_ms	8.20559
+mixer-diagram	4	feature	diagram: settled zoom in and out	cpu_median_ms	9.504721
+mixer-diagram	4	feature	diagram: settled zoom in and out	present_median_ms	1.272451
+mixer-diagram	4	feature	diagram: settled zoom in and out	gpu_median_ms	8.465181000000001
+mixer-diagram	4	feature	diagram: pan 7 px per frame	cpu_median_ms	9.172673
+mixer-diagram	4	feature	diagram: pan 7 px per frame	present_median_ms	1.898851
+mixer-diagram	4	feature	diagram: pan 7 px per frame	gpu_median_ms	8.968900999999999
+cards	1	base	cards: pan steps	cpu_median_ms	11.238563
+cards	1	base	cards: pan steps	present_median_ms	1.1014849999999998
+cards	1	base	cards: pan steps	gpu_median_ms	5.666469
+cards	1	base	cards: pan rest frame	cpu_median_ms	11.268858
+cards	1	base	cards: pan rest frame	present_median_ms	0.839708
+cards	1	base	cards: pan rest frame	gpu_median_ms	5.115799
+cards	1	base	cards: pan back steps	cpu_median_ms	12.172798
+cards	1	base	cards: pan back steps	present_median_ms	1.137826
+cards	1	base	cards: pan back steps	gpu_median_ms	6.275574
+cards	1	base	cards: pan back rest frame	cpu_median_ms	11.39971
+cards	1	base	cards: pan back rest frame	present_median_ms	0.7823730000000001
+cards	1	base	cards: pan back rest frame	gpu_median_ms	4.0044889999999995
+cards	1	base	cards: zoom in steps	cpu_median_ms	11.442431
+cards	1	base	cards: zoom in steps	present_median_ms	0.748119
+cards	1	base	cards: zoom in steps	gpu_median_ms	6.615839
+cards	1	base	cards: zoom in rest frame	cpu_median_ms	5.615616999999999
+cards	1	base	cards: zoom in rest frame	present_median_ms	0.579324
+cards	1	base	cards: zoom in rest frame	gpu_median_ms	5.147319
+cards	1	base	cards: zoom out steps	cpu_median_ms	9.983685000000001
+cards	1	base	cards: zoom out steps	present_median_ms	0.8337439999999999
+cards	1	base	cards: zoom out steps	gpu_median_ms	5.595828
+cards	1	base	cards: zoom out rest frame	cpu_median_ms	12.058665
+cards	1	base	cards: zoom out rest frame	present_median_ms	4.604317999999999
+cards	1	base	cards: zoom out rest frame	gpu_median_ms	8.668746
+cards	1	base	cards: zoom out further steps	cpu_median_ms	8.535174
+cards	1	base	cards: zoom out further steps	present_median_ms	3.589886
+cards	1	base	cards: zoom out further steps	gpu_median_ms	9.328713
+cards	1	base	cards: zoom out further rest frame	cpu_median_ms	5.340409
+cards	1	base	cards: zoom out further rest frame	present_median_ms	15.135038999999999
+cards	1	base	cards: zoom out further rest frame	gpu_median_ms	5.843577
+cards	2	base	cards: pan steps	cpu_median_ms	10.783528
+cards	2	base	cards: pan steps	present_median_ms	1.131016
+cards	2	base	cards: pan steps	gpu_median_ms	5.400092000000001
+cards	2	base	cards: pan rest frame	cpu_median_ms	13.503233
+cards	2	base	cards: pan rest frame	present_median_ms	0.742995
+cards	2	base	cards: pan rest frame	gpu_median_ms	4.876085
+cards	2	base	cards: pan back steps	cpu_median_ms	11.936096000000001
+cards	2	base	cards: pan back steps	present_median_ms	1.053015
+cards	2	base	cards: pan back steps	gpu_median_ms	5.369529
+cards	2	base	cards: pan back rest frame	cpu_median_ms	8.842798
+cards	2	base	cards: pan back rest frame	present_median_ms	0.777014
+cards	2	base	cards: pan back rest frame	gpu_median_ms	5.1040149999999995
+cards	2	base	cards: zoom in steps	cpu_median_ms	12.649731000000001
+cards	2	base	cards: zoom in steps	present_median_ms	0.624078
+cards	2	base	cards: zoom in steps	gpu_median_ms	4.396305
+cards	2	base	cards: zoom in rest frame	cpu_median_ms	5.438165
+cards	2	base	cards: zoom in rest frame	present_median_ms	0.483187
+cards	2	base	cards: zoom in rest frame	gpu_median_ms	4.920399
+cards	2	base	cards: zoom out steps	cpu_median_ms	10.624545000000001
+cards	2	base	cards: zoom out steps	present_median_ms	0.8241700000000001
+cards	2	base	cards: zoom out steps	gpu_median_ms	4.750802999999999
+cards	2	base	cards: zoom out rest frame	cpu_median_ms	22.954743999999998
+cards	2	base	cards: zoom out rest frame	present_median_ms	1.568388
+cards	2	base	cards: zoom out rest frame	gpu_median_ms	7.621363
+cards	2	base	cards: zoom out further steps	cpu_median_ms	10.609453
+cards	2	base	cards: zoom out further steps	present_median_ms	5.959777
+cards	2	base	cards: zoom out further steps	gpu_median_ms	10.238353
+cards	2	base	cards: zoom out further rest frame	cpu_median_ms	7.9302269999999995
+cards	2	base	cards: zoom out further rest frame	present_median_ms	14.49822
+cards	2	base	cards: zoom out further rest frame	gpu_median_ms	9.839704
+cards	3	base	cards: pan steps	cpu_median_ms	9.37333
+cards	3	base	cards: pan steps	present_median_ms	0.9947650000000001
+cards	3	base	cards: pan steps	gpu_median_ms	5.390581999999999
+cards	3	base	cards: pan rest frame	cpu_median_ms	12.32794
+cards	3	base	cards: pan rest frame	present_median_ms	0.7262730000000001
+cards	3	base	cards: pan rest frame	gpu_median_ms	5.318194
+cards	3	base	cards: pan back steps	cpu_median_ms	10.677913
+cards	3	base	cards: pan back steps	present_median_ms	0.9929030000000001
+cards	3	base	cards: pan back steps	gpu_median_ms	5.054825
+cards	3	base	cards: pan back rest frame	cpu_median_ms	19.53507
+cards	3	base	cards: pan back rest frame	present_median_ms	0.806524
+cards	3	base	cards: pan back rest frame	gpu_median_ms	3.28968
+cards	3	base	cards: zoom in steps	cpu_median_ms	5.720279
+cards	3	base	cards: zoom in steps	present_median_ms	0.6087370000000001
+cards	3	base	cards: zoom in steps	gpu_median_ms	3.329314
+cards	3	base	cards: zoom in rest frame	cpu_median_ms	2.747347
+cards	3	base	cards: zoom in rest frame	present_median_ms	0.425151
+cards	3	base	cards: zoom in rest frame	gpu_median_ms	3.465079
+cards	3	base	cards: zoom out steps	cpu_median_ms	5.158063
+cards	3	base	cards: zoom out steps	present_median_ms	0.583168
+cards	3	base	cards: zoom out steps	gpu_median_ms	3.108174
+cards	3	base	cards: zoom out rest frame	cpu_median_ms	7.715587
+cards	3	base	cards: zoom out rest frame	present_median_ms	1.521068
+cards	3	base	cards: zoom out rest frame	gpu_median_ms	3.06933
+cards	3	base	cards: zoom out further steps	cpu_median_ms	4.097054
+cards	3	base	cards: zoom out further steps	present_median_ms	2.04599
+cards	3	base	cards: zoom out further steps	gpu_median_ms	4.147473
+cards	3	base	cards: zoom out further rest frame	cpu_median_ms	2.489774
+cards	3	base	cards: zoom out further rest frame	present_median_ms	5.387098
+cards	3	base	cards: zoom out further rest frame	gpu_median_ms	7.447345
+cards	4	base	cards: pan steps	cpu_median_ms	11.448735999999998
+cards	4	base	cards: pan steps	present_median_ms	1.275059
+cards	4	base	cards: pan steps	gpu_median_ms	5.621715
+cards	4	base	cards: pan rest frame	cpu_median_ms	11.736104000000001
+cards	4	base	cards: pan rest frame	present_median_ms	0.7841130000000001
+cards	4	base	cards: pan rest frame	gpu_median_ms	3.530385
+cards	4	base	cards: pan back steps	cpu_median_ms	11.843229000000001
+cards	4	base	cards: pan back steps	present_median_ms	1.156518
+cards	4	base	cards: pan back steps	gpu_median_ms	5.312798
+cards	4	base	cards: pan back rest frame	cpu_median_ms	12.878664
+cards	4	base	cards: pan back rest frame	present_median_ms	0.968507
+cards	4	base	cards: pan back rest frame	gpu_median_ms	8.651581
+cards	4	base	cards: zoom in steps	cpu_median_ms	11.065801
+cards	4	base	cards: zoom in steps	present_median_ms	0.780675
+cards	4	base	cards: zoom in steps	gpu_median_ms	5.314896
+cards	4	base	cards: zoom in rest frame	cpu_median_ms	5.651968
+cards	4	base	cards: zoom in rest frame	present_median_ms	0.470258
+cards	4	base	cards: zoom in rest frame	gpu_median_ms	2.671545
+cards	4	base	cards: zoom out steps	cpu_median_ms	10.053941
+cards	4	base	cards: zoom out steps	present_median_ms	0.7737700000000001
+cards	4	base	cards: zoom out steps	gpu_median_ms	5.005735
+cards	4	base	cards: zoom out rest frame	cpu_median_ms	11.585198
+cards	4	base	cards: zoom out rest frame	present_median_ms	1.5271620000000001
+cards	4	base	cards: zoom out rest frame	gpu_median_ms	7.945505000000001
+cards	4	base	cards: zoom out further steps	cpu_median_ms	6.9753799999999995
+cards	4	base	cards: zoom out further steps	present_median_ms	2.521435
+cards	4	base	cards: zoom out further steps	gpu_median_ms	8.580798000000001
+cards	4	base	cards: zoom out further rest frame	cpu_median_ms	8.258691
+cards	4	base	cards: zoom out further rest frame	present_median_ms	16.833793
+cards	4	base	cards: zoom out further rest frame	gpu_median_ms	14.380225999999999
+cards	1	feature	cards: pan steps	cpu_median_ms	12.118274999999999
+cards	1	feature	cards: pan steps	present_median_ms	1.120481
+cards	1	feature	cards: pan steps	gpu_median_ms	6.423588
+cards	1	feature	cards: pan rest frame	cpu_median_ms	18.652742
+cards	1	feature	cards: pan rest frame	present_median_ms	6.707783999999999
+cards	1	feature	cards: pan rest frame	gpu_median_ms	8.741485
+cards	1	feature	cards: pan back steps	cpu_median_ms	12.325792
+cards	1	feature	cards: pan back steps	present_median_ms	1.2692750000000002
+cards	1	feature	cards: pan back steps	gpu_median_ms	6.643594
+cards	1	feature	cards: pan back rest frame	cpu_median_ms	11.212599
+cards	1	feature	cards: pan back rest frame	present_median_ms	0.800452
+cards	1	feature	cards: pan back rest frame	gpu_median_ms	5.717405
+cards	1	feature	cards: zoom in steps	cpu_median_ms	11.52556
+cards	1	feature	cards: zoom in steps	present_median_ms	0.6817909999999999
+cards	1	feature	cards: zoom in steps	gpu_median_ms	4.953515
+cards	1	feature	cards: zoom in rest frame	cpu_median_ms	5.539657
+cards	1	feature	cards: zoom in rest frame	present_median_ms	0.543802
+cards	1	feature	cards: zoom in rest frame	gpu_median_ms	3.563044
+cards	1	feature	cards: zoom out steps	cpu_median_ms	10.667273
+cards	1	feature	cards: zoom out steps	present_median_ms	0.8379530000000001
+cards	1	feature	cards: zoom out steps	gpu_median_ms	6.120099000000001
+cards	1	feature	cards: zoom out rest frame	cpu_median_ms	11.530451000000001
+cards	1	feature	cards: zoom out rest frame	present_median_ms	1.577784
+cards	1	feature	cards: zoom out rest frame	gpu_median_ms	6.897079000000001
+cards	1	feature	cards: zoom out further steps	cpu_median_ms	3.960621
+cards	1	feature	cards: zoom out further steps	present_median_ms	1.905195
+cards	1	feature	cards: zoom out further steps	gpu_median_ms	5.609191
+cards	1	feature	cards: zoom out further rest frame	cpu_median_ms	2.340954
+cards	1	feature	cards: zoom out further rest frame	present_median_ms	5.4138
+cards	1	feature	cards: zoom out further rest frame	gpu_median_ms	4.721841
+cards	2	feature	cards: pan steps	cpu_median_ms	9.905225999999999
+cards	2	feature	cards: pan steps	present_median_ms	1.033399
+cards	2	feature	cards: pan steps	gpu_median_ms	5.071484
+cards	2	feature	cards: pan rest frame	cpu_median_ms	10.434086
+cards	2	feature	cards: pan rest frame	present_median_ms	0.802465
+cards	2	feature	cards: pan rest frame	gpu_median_ms	5.0157989999999995
+cards	2	feature	cards: pan back steps	cpu_median_ms	11.484014
+cards	2	feature	cards: pan back steps	present_median_ms	1.048909
+cards	2	feature	cards: pan back steps	gpu_median_ms	5.488649
+cards	2	feature	cards: pan back rest frame	cpu_median_ms	11.269197
+cards	2	feature	cards: pan back rest frame	present_median_ms	0.756795
+cards	2	feature	cards: pan back rest frame	gpu_median_ms	5.005287
+cards	2	feature	cards: zoom in steps	cpu_median_ms	10.973865
+cards	2	feature	cards: zoom in steps	present_median_ms	0.725086
+cards	2	feature	cards: zoom in steps	gpu_median_ms	5.131728000000001
+cards	2	feature	cards: zoom in rest frame	cpu_median_ms	5.002892999999999
+cards	2	feature	cards: zoom in rest frame	present_median_ms	0.5152979999999999
+cards	2	feature	cards: zoom in rest frame	gpu_median_ms	6.10488
+cards	2	feature	cards: zoom out steps	cpu_median_ms	8.100533
+cards	2	feature	cards: zoom out steps	present_median_ms	0.80541
+cards	2	feature	cards: zoom out steps	gpu_median_ms	4.743561000000001
+cards	2	feature	cards: zoom out rest frame	cpu_median_ms	13.602979
+cards	2	feature	cards: zoom out rest frame	present_median_ms	4.378255
+cards	2	feature	cards: zoom out rest frame	gpu_median_ms	3.561098
+cards	2	feature	cards: zoom out further steps	cpu_median_ms	9.636497
+cards	2	feature	cards: zoom out further steps	present_median_ms	2.6061520000000002
+cards	2	feature	cards: zoom out further steps	gpu_median_ms	9.762979999999999
+cards	2	feature	cards: zoom out further rest frame	cpu_median_ms	8.340847
+cards	2	feature	cards: zoom out further rest frame	present_median_ms	20.458187
+cards	2	feature	cards: zoom out further rest frame	gpu_median_ms	14.250451
+cards	3	feature	cards: pan steps	cpu_median_ms	5.431889
+cards	3	feature	cards: pan steps	present_median_ms	0.914382
+cards	3	feature	cards: pan steps	gpu_median_ms	3.0235570000000003
+cards	3	feature	cards: pan rest frame	cpu_median_ms	5.611981
+cards	3	feature	cards: pan rest frame	present_median_ms	0.675549
+cards	3	feature	cards: pan rest frame	gpu_median_ms	2.942174
+cards	3	feature	cards: pan back steps	cpu_median_ms	5.365324
+cards	3	feature	cards: pan back steps	present_median_ms	0.899685
+cards	3	feature	cards: pan back steps	gpu_median_ms	3.003572
+cards	3	feature	cards: pan back rest frame	cpu_median_ms	5.120038
+cards	3	feature	cards: pan back rest frame	present_median_ms	0.59225
+cards	3	feature	cards: pan back rest frame	gpu_median_ms	2.90938
+cards	3	feature	cards: zoom in steps	cpu_median_ms	5.365785
+cards	3	feature	cards: zoom in steps	present_median_ms	0.49956700000000004
+cards	3	feature	cards: zoom in steps	gpu_median_ms	2.9484480000000004
+cards	3	feature	cards: zoom in rest frame	cpu_median_ms	2.559777
+cards	3	feature	cards: zoom in rest frame	present_median_ms	0.408814
+cards	3	feature	cards: zoom in rest frame	gpu_median_ms	2.934851
+cards	3	feature	cards: zoom out steps	cpu_median_ms	4.85021
+cards	3	feature	cards: zoom out steps	present_median_ms	0.570169
+cards	3	feature	cards: zoom out steps	gpu_median_ms	2.9824040000000003
+cards	3	feature	cards: zoom out rest frame	cpu_median_ms	5.5533600000000005
+cards	3	feature	cards: zoom out rest frame	present_median_ms	1.312016
+cards	3	feature	cards: zoom out rest frame	gpu_median_ms	3.155726
+cards	3	feature	cards: zoom out further steps	cpu_median_ms	3.85771
+cards	3	feature	cards: zoom out further steps	present_median_ms	1.944118
+cards	3	feature	cards: zoom out further steps	gpu_median_ms	3.88934
+cards	3	feature	cards: zoom out further rest frame	cpu_median_ms	2.457816
+cards	3	feature	cards: zoom out further rest frame	present_median_ms	5.073894
+cards	3	feature	cards: zoom out further rest frame	gpu_median_ms	4.370332
+cards	4	feature	cards: pan steps	cpu_median_ms	5.578512
+cards	4	feature	cards: pan steps	present_median_ms	0.9827130000000001
+cards	4	feature	cards: pan steps	gpu_median_ms	3.361304
+cards	4	feature	cards: pan rest frame	cpu_median_ms	6.107834
+cards	4	feature	cards: pan rest frame	present_median_ms	0.79702
+cards	4	feature	cards: pan rest frame	gpu_median_ms	7.8955150000000005
+cards	4	feature	cards: pan back steps	cpu_median_ms	5.88118
+cards	4	feature	cards: pan back steps	present_median_ms	1.012855
+cards	4	feature	cards: pan back steps	gpu_median_ms	3.3958600000000003
+cards	4	feature	cards: pan back rest frame	cpu_median_ms	5.553904999999999
+cards	4	feature	cards: pan back rest frame	present_median_ms	0.7466
+cards	4	feature	cards: pan back rest frame	gpu_median_ms	2.968292
+cards	4	feature	cards: zoom in steps	cpu_median_ms	7.049926
+cards	4	feature	cards: zoom in steps	present_median_ms	0.62797
+cards	4	feature	cards: zoom in steps	gpu_median_ms	3.409816
+cards	4	feature	cards: zoom in rest frame	cpu_median_ms	2.719495
+cards	4	feature	cards: zoom in rest frame	present_median_ms	0.456457
+cards	4	feature	cards: zoom in rest frame	gpu_median_ms	2.889449
+cards	4	feature	cards: zoom out steps	cpu_median_ms	8.027248
+cards	4	feature	cards: zoom out steps	present_median_ms	0.651792
+cards	4	feature	cards: zoom out steps	gpu_median_ms	3.247533
+cards	4	feature	cards: zoom out rest frame	cpu_median_ms	14.319349
+cards	4	feature	cards: zoom out rest frame	present_median_ms	2.423629
+cards	4	feature	cards: zoom out rest frame	gpu_median_ms	7.210996
+cards	4	feature	cards: zoom out further steps	cpu_median_ms	4.2594449999999995
+cards	4	feature	cards: zoom out further steps	present_median_ms	1.654191
+cards	4	feature	cards: zoom out further steps	gpu_median_ms	4.6493
+cards	4	feature	cards: zoom out further rest frame	cpu_median_ms	2.399319
+cards	4	feature	cards: zoom out further rest frame	present_median_ms	4.995108
+cards	4	feature	cards: zoom out further rest frame	gpu_median_ms	4.623608000000001
+recheck	1	base	mixer: one tick per frame	cpu_median_ms	2.449024
+recheck	1	base	mixer: one tick per frame	present_median_ms	0.651847
+recheck	1	base	mixer: one tick per frame	gpu_median_ms	4.450498
+recheck	1	base	diagram: live zoom steps	cpu_median_ms	3.954313
+recheck	1	base	diagram: live zoom steps	present_median_ms	1.048359
+recheck	1	base	diagram: live zoom steps	gpu_median_ms	5.011823000000001
+recheck	1	base	diagram: live zoom settle frame	cpu_median_ms	3.184387
+recheck	1	base	diagram: live zoom settle frame	present_median_ms	0.586788
+recheck	1	base	diagram: live zoom settle frame	gpu_median_ms	4.652624
+recheck	1	base	diagram: settled zoom in and out	cpu_median_ms	6.909862
+recheck	1	base	diagram: settled zoom in and out	present_median_ms	1.1476570000000001
+recheck	1	base	diagram: settled zoom in and out	gpu_median_ms	6.507029
+recheck	1	base	diagram: pan 7 px per frame	cpu_median_ms	4.086816
+recheck	1	base	diagram: pan 7 px per frame	present_median_ms	1.685066
+recheck	1	base	diagram: pan 7 px per frame	gpu_median_ms	4.92223
+recheck	2	base	mixer: one tick per frame	cpu_median_ms	2.559298
+recheck	2	base	mixer: one tick per frame	present_median_ms	0.601018
+recheck	2	base	mixer: one tick per frame	gpu_median_ms	3.39479
+recheck	2	base	diagram: live zoom steps	cpu_median_ms	4.050777999999999
+recheck	2	base	diagram: live zoom steps	present_median_ms	1.030995
+recheck	2	base	diagram: live zoom steps	gpu_median_ms	5.161266
+recheck	2	base	diagram: live zoom settle frame	cpu_median_ms	3.52951
+recheck	2	base	diagram: live zoom settle frame	present_median_ms	0.588372
+recheck	2	base	diagram: live zoom settle frame	gpu_median_ms	5.526167
+recheck	2	base	diagram: settled zoom in and out	cpu_median_ms	3.970724
+recheck	2	base	diagram: settled zoom in and out	present_median_ms	1.0466220000000002
+recheck	2	base	diagram: settled zoom in and out	gpu_median_ms	7.407488
+recheck	2	base	diagram: pan 7 px per frame	cpu_median_ms	4.621111
+recheck	2	base	diagram: pan 7 px per frame	present_median_ms	1.7830759999999999
+recheck	2	base	diagram: pan 7 px per frame	gpu_median_ms	5.218255
+recheck	3	base	mixer: one tick per frame	cpu_median_ms	2.494185
+recheck	3	base	mixer: one tick per frame	present_median_ms	0.5952489999999999
+recheck	3	base	mixer: one tick per frame	gpu_median_ms	3.3804529999999997
+recheck	3	base	diagram: live zoom steps	cpu_median_ms	7.084824
+recheck	3	base	diagram: live zoom steps	present_median_ms	0.964998
+recheck	3	base	diagram: live zoom steps	gpu_median_ms	7.907476999999999
+recheck	3	base	diagram: live zoom settle frame	cpu_median_ms	6.316596
+recheck	3	base	diagram: live zoom settle frame	present_median_ms	0.597238
+recheck	3	base	diagram: live zoom settle frame	gpu_median_ms	7.2426
+recheck	3	base	diagram: settled zoom in and out	cpu_median_ms	7.184143
+recheck	3	base	diagram: settled zoom in and out	present_median_ms	1.017553
+recheck	3	base	diagram: settled zoom in and out	gpu_median_ms	7.892279
+recheck	3	base	diagram: pan 7 px per frame	cpu_median_ms	8.979109000000001
+recheck	3	base	diagram: pan 7 px per frame	present_median_ms	1.894024
+recheck	3	base	diagram: pan 7 px per frame	gpu_median_ms	8.015405
+recheck	4	base	mixer: one tick per frame	cpu_median_ms	2.46807
+recheck	4	base	mixer: one tick per frame	present_median_ms	0.60076
+recheck	4	base	mixer: one tick per frame	gpu_median_ms	2.667684
+recheck	4	base	diagram: live zoom steps	cpu_median_ms	4.037009
+recheck	4	base	diagram: live zoom steps	present_median_ms	1.0139610000000001
+recheck	4	base	diagram: live zoom steps	gpu_median_ms	5.117969
+recheck	4	base	diagram: live zoom settle frame	cpu_median_ms	3.377598
+recheck	4	base	diagram: live zoom settle frame	present_median_ms	0.508158
+recheck	4	base	diagram: live zoom settle frame	gpu_median_ms	4.927561
+recheck	4	base	diagram: settled zoom in and out	cpu_median_ms	3.8682730000000003
+recheck	4	base	diagram: settled zoom in and out	present_median_ms	0.9959910000000001
+recheck	4	base	diagram: settled zoom in and out	gpu_median_ms	5.021936999999999
+recheck	4	base	diagram: pan 7 px per frame	cpu_median_ms	4.559352
+recheck	4	base	diagram: pan 7 px per frame	present_median_ms	1.773438
+recheck	4	base	diagram: pan 7 px per frame	gpu_median_ms	5.667908
+recheck	1	feature	mixer: one tick per frame	cpu_median_ms	2.31601
+recheck	1	feature	mixer: one tick per frame	present_median_ms	0.559147
+recheck	1	feature	mixer: one tick per frame	gpu_median_ms	2.531644
+recheck	1	feature	diagram: live zoom steps	cpu_median_ms	3.755858
+recheck	1	feature	diagram: live zoom steps	present_median_ms	1.0141609999999999
+recheck	1	feature	diagram: live zoom steps	gpu_median_ms	5.518693
+recheck	1	feature	diagram: live zoom settle frame	cpu_median_ms	3.117381
+recheck	1	feature	diagram: live zoom settle frame	present_median_ms	0.5467920000000001
+recheck	1	feature	diagram: live zoom settle frame	gpu_median_ms	4.726597
+recheck	1	feature	diagram: settled zoom in and out	cpu_median_ms	3.973377
+recheck	1	feature	diagram: settled zoom in and out	present_median_ms	1.0598459999999998
+recheck	1	feature	diagram: settled zoom in and out	gpu_median_ms	5.409895
+recheck	1	feature	diagram: pan 7 px per frame	cpu_median_ms	4.220485
+recheck	1	feature	diagram: pan 7 px per frame	present_median_ms	1.740441
+recheck	1	feature	diagram: pan 7 px per frame	gpu_median_ms	5.1760649999999995
+recheck	2	feature	mixer: one tick per frame	cpu_median_ms	2.41784
+recheck	2	feature	mixer: one tick per frame	present_median_ms	0.573677
+recheck	2	feature	mixer: one tick per frame	gpu_median_ms	2.583491
+recheck	2	feature	diagram: live zoom steps	cpu_median_ms	3.8922689999999998
+recheck	2	feature	diagram: live zoom steps	present_median_ms	0.9456990000000001
+recheck	2	feature	diagram: live zoom steps	gpu_median_ms	4.935359999999999
+recheck	2	feature	diagram: live zoom settle frame	cpu_median_ms	3.329726
+recheck	2	feature	diagram: live zoom settle frame	present_median_ms	0.555744
+recheck	2	feature	diagram: live zoom settle frame	gpu_median_ms	6.579701
+recheck	2	feature	diagram: settled zoom in and out	cpu_median_ms	3.885131
+recheck	2	feature	diagram: settled zoom in and out	present_median_ms	1.086578
+recheck	2	feature	diagram: settled zoom in and out	gpu_median_ms	5.4508730000000005
+recheck	2	feature	diagram: pan 7 px per frame	cpu_median_ms	4.423828
+recheck	2	feature	diagram: pan 7 px per frame	present_median_ms	1.705793
+recheck	2	feature	diagram: pan 7 px per frame	gpu_median_ms	4.9474990000000005
+recheck	3	feature	mixer: one tick per frame	cpu_median_ms	2.465924
+recheck	3	feature	mixer: one tick per frame	present_median_ms	0.608864
+recheck	3	feature	mixer: one tick per frame	gpu_median_ms	3.46502
+recheck	3	feature	diagram: live zoom steps	cpu_median_ms	3.93829
+recheck	3	feature	diagram: live zoom steps	present_median_ms	0.986374
+recheck	3	feature	diagram: live zoom steps	gpu_median_ms	5.0566379999999995
+recheck	3	feature	diagram: live zoom settle frame	cpu_median_ms	4.208729
+recheck	3	feature	diagram: live zoom settle frame	present_median_ms	0.57767
+recheck	3	feature	diagram: live zoom settle frame	gpu_median_ms	5.614023
+recheck	3	feature	diagram: settled zoom in and out	cpu_median_ms	4.923655
+recheck	3	feature	diagram: settled zoom in and out	present_median_ms	1.115111
+recheck	3	feature	diagram: settled zoom in and out	gpu_median_ms	8.276554
+recheck	3	feature	diagram: pan 7 px per frame	cpu_median_ms	4.560088
+recheck	3	feature	diagram: pan 7 px per frame	present_median_ms	1.851199
+recheck	3	feature	diagram: pan 7 px per frame	gpu_median_ms	5.1406979999999995
+recheck	4	feature	mixer: one tick per frame	cpu_median_ms	2.502304
+recheck	4	feature	mixer: one tick per frame	present_median_ms	0.59133
+recheck	4	feature	mixer: one tick per frame	gpu_median_ms	2.681413
+recheck	4	feature	diagram: live zoom steps	cpu_median_ms	3.956005
+recheck	4	feature	diagram: live zoom steps	present_median_ms	1.015946
+recheck	4	feature	diagram: live zoom steps	gpu_median_ms	5.08239
+recheck	4	feature	diagram: live zoom settle frame	cpu_median_ms	3.49959
+recheck	4	feature	diagram: live zoom settle frame	present_median_ms	0.591956
+recheck	4	feature	diagram: live zoom settle frame	gpu_median_ms	7.467899
+recheck	4	feature	diagram: settled zoom in and out	cpu_median_ms	5.122757
+recheck	4	feature	diagram: settled zoom in and out	present_median_ms	1.264783
+recheck	4	feature	diagram: settled zoom in and out	gpu_median_ms	8.81321
+recheck	4	feature	diagram: pan 7 px per frame	cpu_median_ms	4.419989
+recheck	4	feature	diagram: pan 7 px per frame	present_median_ms	1.790033
+recheck	4	feature	diagram: pan 7 px per frame	gpu_median_ms	5.208878

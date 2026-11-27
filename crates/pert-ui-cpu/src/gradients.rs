@@ -16,14 +16,15 @@ impl ShapePaint {
         Ok(match paint {
             None => Self::Solid([0.; 4]),
             Some(Paint::Solid(color)) => Self::Solid(premultiplied(color)),
-            Some(Paint::Gradient(id)) => Self::Gradient(
-                id,
-                scene
-                    .gradient(id)
-                    .ok_or(CpuRenderError::InvalidReference)?
-                    .prepare(mapping)
-                    .map_err(DrawError::from)?,
-            ),
+            Some(Paint::Gradient(id)) => match scene
+                .gradient(id)
+                .ok_or(CpuRenderError::InvalidReference)?
+                .prepare_paint(mapping)
+                .map_err(DrawError::from)?
+            {
+                pert_ui_runtime::PreparedPaint::Gradient(params) => Self::Gradient(id, params),
+                pert_ui_runtime::PreparedPaint::Solid(color) => Self::Solid(premultiplied(color)),
+            },
             _ => return Err(CpuRenderError::Unsupported),
         })
     }

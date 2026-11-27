@@ -76,6 +76,7 @@ pub struct Container {
     /// The role the binding held at the last update.
     bound_role: Option<crate::ColorRole>,
     border_role: Option<crate::ColorRole>,
+    pending_background: std::cell::Cell<Option<Color>>,
     painted_background: std::cell::Cell<Option<Color>>,
     painted_border: std::cell::Cell<Option<(f32, Color)>>,
     padding: Option<Spacing>,
@@ -342,7 +343,7 @@ impl Component for Container {
                 .or(self.bound_role)
                 .map(|role| painter.color(role))
         });
-        self.painted_background.set(color);
+        self.pending_background.set(color);
         if let (Some(color), size) = (color, painter.size()) {
             let bounds = Rect::from_size(size);
             if self.border_role.is_some() {
@@ -358,25 +359,24 @@ impl Component for Container {
             let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
             let color = painter.color(role);
             painter.stroke_shape(Rect::from_size(size), panel_shape(painter)?, width, color)?;
-            self.painted_border.set(Some((width.get(), color)));
+            self.painted_border
+                .set((width.get() > 0.).then_some((width.get(), color)));
         } else {
             self.painted_border.set(None);
         }
+        self.painted_background.set(self.pending_background.get());
         Ok(())
     }
     fn inspect(&self) -> crate::ComponentDetails {
         let mut details = crate::ComponentDetails::default();
         details.box_model.padding = self.resolved_padding.get().map(|value| [value; 4]);
-        details.box_model.background = self
-            .background
-            .or(self.painted_background.get())
-            .map(Color::channels);
+        details.box_model.background = self.painted_background.get().map(Into::into);
         details.box_model.border =
             self.painted_border
                 .get()
                 .map(|(width, color)| crate::BorderInspection {
                     width,
-                    color: color.channels(),
+                    paint: color.into(),
                 });
         details
     }

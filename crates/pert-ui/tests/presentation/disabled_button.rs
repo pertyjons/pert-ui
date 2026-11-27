@@ -354,9 +354,12 @@ fn painted(ui: &Runtime, id: &WidgetId) -> TestResult<Colors> {
         .ok_or("inspected")?;
     let model = component.details.box_model;
     Ok((
-        model.background,
+        model.background.as_ref().and_then(|p| p.solid_color()),
         model.foreground,
-        model.border.map(|border| border.color),
+        model
+            .border
+            .as_ref()
+            .and_then(|border| border.paint.solid_color()),
     ))
 }
 

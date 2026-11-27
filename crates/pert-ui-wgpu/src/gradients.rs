@@ -74,7 +74,7 @@ impl Table {
         let mut indices = std::collections::HashMap::<u64, Vec<(&Gradient, u32)>>::new();
         for gradient in gradients {
             let mapping = gradient
-                .prepare(mapping)
+                .prepare_paint(mapping)
                 .map_err(pert_ui_runtime::DrawError::from)?;
             let entries = indices.entry(gradient.ramp_key()).or_default();
             let first = if let Some((_, first)) = entries
@@ -97,12 +97,21 @@ impl Table {
                 entries.push((gradient, first));
                 first
             };
-            let [x, y] = mapping.axis();
+            let (coefficients, axis, count) = match mapping {
+                pert_ui_runtime::PreparedPaint::Gradient(params) => {
+                    let [x, y] = params.axis();
+                    (
+                        params.coefficients(),
+                        [x, y, gradient.inner().unwrap_or(-1.), 0.],
+                        gradient.stops().len() as u32,
+                    )
+                }
+                pert_ui_runtime::PreparedPaint::Solid(color) => (color.channels(), [0.; 4], 0),
+            };
             paints.extend(
-                mapping
-                    .coefficients()
+                coefficients
                     .into_iter()
-                    .chain([x, y, gradient.inner().unwrap_or(-1.), 0.])
+                    .chain(axis)
                     .flat_map(f32::to_le_bytes),
             );
             let space = match gradient.space() {
@@ -116,7 +125,7 @@ impl Table {
                 GradientExtend::Reflect => 2,
             };
             paints.extend(
-                [gradient.stops().len() as u32, space, extend, first]
+                [count, space, extend, first]
                     .into_iter()
                     .flat_map(u32::to_le_bytes),
             );
@@ -151,6 +160,10 @@ impl Table {
             }));
         }
         Ok(())
+    }
+    #[cfg(test)]
+    pub(super) fn record_sizes(&self) -> (usize, usize) {
+        (self.paints.previous.len(), self.ramps.previous.len())
     }
     #[cfg(test)]
     pub(super) fn uploaded(&self) -> (usize, usize) {

@@ -708,6 +708,16 @@ pub(crate) fn floating_windows(ui: &Runtime) -> Result<Element, AppError> {
         Label::new("Quick controls — drag here"),
     ))
     .fixed_size(Size::from([280, 110]))?;
+    let header_theme = ui.theme();
+    let hover_theme = ui.theme();
+    let header_recipe = pert_ui::ThemePaint::linear(
+        pert_ui::ThemePoint::fraction(0., 0.)?,
+        pert_ui::ThemePoint::fraction(1., 0.)?,
+        [
+            (0., pert_ui::ThemeSource::base_tone(0.12)?),
+            (1., pert_ui::ThemeSource::BASE),
+        ],
+    )?;
     let restore_message = message.clone();
     Ok(Element::new(
         "windows-page",
@@ -726,6 +736,36 @@ pub(crate) fn floating_windows(ui: &Runtime) -> Result<Element, AppError> {
                                     "window-resize-permission",
                                     Checkbox::new(lock, "Allow Out-1 resizing"),
                                 ),
+                                Button::new("Toggle title gradient", move |_| {
+                                    let mode = header_theme.mode()?;
+                                    let group = pert_ui::PaintGroup::HeaderSurface;
+                                    if header_theme.group_paint_override(mode, group)?.is_some() {
+                                        header_theme.reset_group_paint(mode, group)?;
+                                    } else {
+                                        header_theme.set_group_paint(
+                                            mode,
+                                            group,
+                                            header_recipe.clone(),
+                                        )?;
+                                    }
+                                    Ok(())
+                                })
+                                .key("toggle-header-gradient"),
+                                Button::new("Toggle flat title hover", move |_| {
+                                    let mode = hover_theme.mode()?;
+                                    let role = pert_ui::PaintRole::FloatingTitleHover;
+                                    if hover_theme.paint_override(mode, role)?.is_some() {
+                                        hover_theme.reset_paint(mode, role)?;
+                                    } else {
+                                        hover_theme.set_paint(
+                                            mode,
+                                            role,
+                                            pert_ui::ThemePaint::solid(pert_ui::ThemeSource::BASE),
+                                        )?;
+                                    }
+                                    Ok(())
+                                })
+                                .key("toggle-header-hover"),
                                 Element::new(
                                     "restore-windows",
                                     Button::new("Restore minimized", move |_| {

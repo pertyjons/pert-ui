@@ -275,7 +275,7 @@ impl Component for Group {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = self.inner.inspect();
-        details.box_model.background = self.background.get().map(Color::channels);
+        details.box_model.background = self.background.get().map(Into::into);
         details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.title.as_str()));
         details
     }

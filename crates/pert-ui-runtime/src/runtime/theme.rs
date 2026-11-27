@@ -2,11 +2,67 @@
 use super::{Node, Runtime, RuntimeError, Shared};
 use crate::{Color, Invalidation, OpaqueColor, ReadSignal};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     rc::{Rc, Weak},
 };
 
 mod seed;
+use crate::theme_paint::Resolved;
+use crate::{PaintGroup, PaintRole, ThemePaint, ThemeSource};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum PaintTarget {
+    Role(PaintRole),
+    Group(PaintGroup),
+}
+
+type Overrides = HashMap<PaintTarget, ThemePaint>;
+
+fn recipe(table: &Overrides, role: PaintRole) -> ThemePaint {
+    table
+        .get(&PaintTarget::Role(role))
+        .or_else(|| {
+            role.group()
+                .and_then(|group| table.get(&PaintTarget::Group(group)))
+        })
+        .cloned()
+        .unwrap_or_else(|| ThemePaint::solid(ThemeSource::BASE))
+}
+
+type PaintTable = Rc<Vec<(ThemePaint, Resolved)>>;
+
+struct ModePaints {
+    overrides: Overrides,
+    entries: PaintTable,
+}
+impl ModePaints {
+    fn new(palette: &Palette) -> Self {
+        let entries = PaintRole::ALL
+            .iter()
+            .map(|role| {
+                (
+                    ThemePaint::solid(ThemeSource::BASE),
+                    Resolved::Solid(palette.color(role.base())),
+                )
+            })
+            .collect();
+        Self {
+            overrides: Overrides::new(),
+            entries: Rc::new(entries),
+        }
+    }
+    fn refresh(&mut self, before: &Palette, after: &Palette) {
+        for &role in PaintRole::ALL {
+            let next = recipe(&self.overrides, role);
+            let (previous, prepared) = &self.entries[role as usize];
+            if previous == &next && !next.colors_changed(role, before, after) {
+                continue;
+            }
+            let resolved = next.resolve_with(role, after, Some(prepared));
+            Rc::make_mut(&mut self.entries)[role as usize] = (next, resolved);
+        }
+    }
+}
 
 /// Explicit color scheme. Dark is the default; OS preference detection is not implicit.
 ///
@@ -982,7 +1038,9 @@ pub(super) struct State {
     mode: ThemeMode,
     dark: Palette,
     light: Palette,
-    pub(super) subscribers: BTreeMap<u64, (Weak<Node>, u64)>,
+    pub(super) subscribers: BTreeMap<u64, (Weak<Node>, u64, u64)>,
+    dark_paints: ModePaints,
+    light_paints: ModePaints,
 }
 impl Default for State {
     fn default() -> Self {
@@ -994,6 +1052,8 @@ impl Default for State {
             dark: Palette::dark(),
             light: Palette::light(),
             subscribers: BTreeMap::new(),
+            dark_paints: ModePaints::new(&Palette::dark()),
+            light_paints: ModePaints::new(&Palette::light()),
         }
     }
 }
@@ -1050,26 +1110,46 @@ impl State {
             ThemeMode::Light => self.light,
         }
     }
-    pub(super) fn subscribe(&mut self, node: &Rc<Node>, roles: u64) {
-        if roles == 0 {
+    pub(super) fn subscribe(&mut self, node: &Rc<Node>, roles: u64, paints: u64) {
+        if roles == 0 && paints == 0 {
             self.subscribers.remove(&node.serial);
         } else {
             self.subscribers
-                .insert(node.serial, (Rc::downgrade(node), roles));
+                .insert(node.serial, (Rc::downgrade(node), roles, paints));
         }
     }
-    fn notify(&mut self, before: Palette) {
+    fn mode_paints(&self, mode: ThemeMode) -> &ModePaints {
+        match mode {
+            ThemeMode::Dark => &self.dark_paints,
+            ThemeMode::Light => &self.light_paints,
+        }
+    }
+    pub(super) fn paints(&self) -> PaintTable {
+        self.mode_paints(self.mode).entries.clone()
+    }
+    fn mode_paints_mut(&mut self, mode: ThemeMode) -> &mut ModePaints {
+        match mode {
+            ThemeMode::Dark => &mut self.dark_paints,
+            ThemeMode::Light => &mut self.light_paints,
+        }
+    }
+    fn notify(&mut self, before: Palette, previous: PaintTable) {
         let after = self.active();
         let changed = COLOR_ROLES
             .iter()
             .filter(|role| before.color(**role) != after.color(**role))
             .fold(0, |mask, role| mask | role.mask());
-        if changed == 0 {
+        let active = self.paints();
+        let paint_changed = PaintRole::ALL
+            .iter()
+            .filter(|role| previous[**role as usize] != active[**role as usize])
+            .fold(0, |mask, role| mask | role.mask());
+        if changed == 0 && paint_changed == 0 {
             return;
         }
-        self.subscribers.retain(|_, (weak, roles)| {
+        self.subscribers.retain(|_, (weak, roles, paints)| {
             if let Some(node) = weak.upgrade() {
-                if changed & *roles != 0 {
+                if changed & *roles != 0 || paint_changed & *paints != 0 {
                     node.invalidate(Invalidation::Paint);
                 }
                 true
@@ -1080,7 +1160,7 @@ impl State {
     }
 }
 
-/// Shared UI-thread handle to one runtime's color palettes and density presets.
+/// Shared UI-thread handle to one runtime's palettes, surface recipes and density presets.
 ///
 /// Obtain through [`Runtime::theme`]. Clones share configuration, with no global
 /// theme or worker/callback-safe endpoint. Setters are allowed in initialization, event
@@ -1091,7 +1171,9 @@ impl State {
 /// Metric edits refresh their layout or paint readers; measurement dependencies are
 /// recollected independently for limits, measure and arrange callbacks.
 /// Mutations compare fixed-size token arrays and visit subscribers on the UI thread.
-/// Editing an inactive palette schedules no presentation work.
+/// Each mode retains its own paint overrides across palette edits. Install a
+/// [`PaintGroup`] recipe once, then use [`Self::set_paint`] for individual
+/// state exceptions. Editing an inactive mode schedules no presentation work.
 ///
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
@@ -1228,8 +1310,9 @@ impl ThemeManager {
             return Ok(false);
         }
         let before = state.active();
+        let paints = state.paints();
         state.mode = mode;
-        self.notify(&mut state, before);
+        self.notify(&mut state, before, paints);
         drop(state);
         self.shared.settings_signals.theme_mode.publish(mode);
         Ok(true)
@@ -1264,12 +1347,16 @@ impl ThemeManager {
         if state.palette(mode) == palette {
             return Ok(false);
         }
-        let before = state.active();
+        let before = state.palette(mode);
+        let paints = state.paints();
         match mode {
             ThemeMode::Dark => state.dark = palette,
             ThemeMode::Light => state.light = palette,
         }
-        self.notify(&mut state, before);
+        state.mode_paints_mut(mode).refresh(&before, &palette);
+        if mode == state.mode {
+            self.notify(&mut state, before, paints);
+        }
         Ok(true)
     }
     /// Overrides one role in one mode; other values and the active mode are preserved.
@@ -1289,7 +1376,112 @@ impl ThemeManager {
     ) -> Result<bool, RuntimeError> {
         self.set_palette(mode, self.palette(mode)?.with_color(role, color))
     }
-    fn notify(&self, state: &mut State, before: Palette) {
+    /// Returns the owned explicit group recipe in this mode, if set.
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after shutdown.
+    pub fn group_paint_override(
+        &self,
+        mode: ThemeMode,
+        group: PaintGroup,
+    ) -> Result<Option<ThemePaint>, RuntimeError> {
+        self.shared.readable()?;
+        Ok(self
+            .shared
+            .theme
+            .borrow()
+            .mode_paints(mode)
+            .overrides
+            .get(&PaintTarget::Group(group))
+            .cloned())
+    }
+    /// Replaces the group recipe in one mode. Returns whether the stored override changed.
+    ///
+    /// # Errors
+    /// Uses the same phase and shutdown checks as [`Self::set_palette`].
+    pub fn set_group_paint(
+        &self,
+        mode: ThemeMode,
+        group: PaintGroup,
+        paint: ThemePaint,
+    ) -> Result<bool, RuntimeError> {
+        self.change_paint(mode, PaintTarget::Group(group), Some(paint))
+    }
+    /// Removes the explicit group recipe, revealing the inherited treatment. Returns whether an override existed.
+    ///
+    /// # Errors
+    /// Uses the same phase and shutdown checks as [`Self::set_palette`].
+    pub fn reset_group_paint(
+        &self,
+        mode: ThemeMode,
+        group: PaintGroup,
+    ) -> Result<bool, RuntimeError> {
+        self.change_paint(mode, PaintTarget::Group(group), None)
+    }
+    /// Returns the owned explicit role recipe in this mode, if set.
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after shutdown.
+    pub fn paint_override(
+        &self,
+        mode: ThemeMode,
+        role: PaintRole,
+    ) -> Result<Option<ThemePaint>, RuntimeError> {
+        self.shared.readable()?;
+        Ok(self
+            .shared
+            .theme
+            .borrow()
+            .mode_paints(mode)
+            .overrides
+            .get(&PaintTarget::Role(role))
+            .cloned())
+    }
+    /// Replaces the role recipe in one mode. Returns whether the stored override changed.
+    ///
+    /// # Errors
+    /// Uses the same phase and shutdown checks as [`Self::set_palette`].
+    pub fn set_paint(
+        &self,
+        mode: ThemeMode,
+        role: PaintRole,
+        paint: ThemePaint,
+    ) -> Result<bool, RuntimeError> {
+        self.change_paint(mode, PaintTarget::Role(role), Some(paint))
+    }
+    /// Removes the explicit role recipe, revealing the inherited treatment. Returns whether an override existed.
+    ///
+    /// # Errors
+    /// Uses the same phase and shutdown checks as [`Self::set_palette`].
+    pub fn reset_paint(&self, mode: ThemeMode, role: PaintRole) -> Result<bool, RuntimeError> {
+        self.change_paint(mode, PaintTarget::Role(role), None)
+    }
+    fn change_paint(
+        &self,
+        mode: ThemeMode,
+        target: PaintTarget,
+        paint: Option<ThemePaint>,
+    ) -> Result<bool, RuntimeError> {
+        self.shared.writable()?;
+        let mut state = self.shared.theme.borrow_mut();
+        let palette = state.palette(mode);
+        let previous = state.paints();
+        let table = &mut state.mode_paints_mut(mode).overrides;
+        if table.get(&target) == paint.as_ref() {
+            return Ok(false);
+        }
+        if let Some(paint) = paint {
+            table.insert(target, paint);
+        } else {
+            table.remove(&target);
+        }
+        state.mode_paints_mut(mode).refresh(&palette, &palette);
+        if state.mode == mode {
+            state.notify(palette, previous);
+        }
+        Ok(true)
+    }
+    fn notify(&self, state: &mut State, before: Palette, paints: PaintTable) {
         if before.color(ColorRole::Background) != state.active().color(ColorRole::Background) {
             for window in self
                 .shared
@@ -1301,7 +1493,7 @@ impl ThemeManager {
                 window.scene_dirty.set(true);
             }
         }
-        state.notify(before);
+        state.notify(before, paints);
     }
 }
 impl Runtime {

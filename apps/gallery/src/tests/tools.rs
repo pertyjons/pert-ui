@@ -54,6 +54,20 @@ fn reset_sun_gradient_fill_follows_hover_and_keyboard_focus() {
 fn gradient_gallery_controls_change_the_rendered_landscape() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "gradients");
+    let theme = ui.theme();
+    let mode = theme.mode().unwrap();
+    let group = pert_ui::PaintGroup::ControlSurface;
+    for (key, installed) in [
+        ("apply-control-theme", true),
+        ("reset-control-theme", false),
+    ] {
+        let control = find(&ui, &root, key);
+        click(&mut ui, &control);
+        assert_eq!(
+            theme.group_paint_override(mode, group).unwrap().is_some(),
+            installed
+        );
+    }
     let button = find(&ui, &root, "next-sky");
     let slider = find(&ui, &root, "sun-position");
     let landscape = find(&ui, &root, "landscape");

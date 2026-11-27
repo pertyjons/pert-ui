@@ -1,16 +1,21 @@
 # Phase 2 proposal: gradient paints
 
-**Status (2026-11-24).** The prototype branch implements linear and
-concentric radial paints for rectangle and shape fills, shape borders and
-floating-window titles. The gallery Gradients page exercises both renderers.
-The remaining paint targets and conic geometry below describe proposed
-extensions. The [prototype report](gradient-probe/README.md) covers the
-isolated experiment. The [integration report](gradient-probe/integration.md)
-tracks production measurements and the merge decision.
+**Status (2026-11-26).** The current library implements linear and
+concentric radial paints for rectangles, shape fills and shape borders,
+including per-instance floating-window titles. RecordedPaint is a solid
+or a list-local GradientId. The scene interns positioned gradients and the
+wgpu upload shares stop data independently of placement. The gallery
+Gradients page exercises both renderers. The geometry, recording and
+delivery sections below preserve the original renderer proposal, including
+experiments. Conic geometry, gradient masks and vector strokes, and picker
+migration remain future work. The [prototype report](gradient-probe/README.md)
+and [integration measurements](gradient-probe/integration.md) record what
+was tested. The theme milestone below was implemented on 2026-11-27.
+The [palette contract](../../docs/contracts.md#theme-paints) describes its public behavior.
 
-## What an application can draw
+## Original renderer proposal
 
-A custom component can fill a rectangle or vector path, stroke a polyline,
+The proposed drawing API would let a component fill a rectangle or vector path, stroke a polyline,
 tint mask coverage, or give a rounded panel independent gradient fill and
 border paints through the public facade. A meter can anchor one ramp to
 its full track and crop the filled part as the reading changes. This
@@ -46,7 +51,7 @@ Document migration from Copy to Clone for Paint, Border and ShapeStyle,
 and the loss of const construction for the `ShapeStyle` fill and border constructors and
 replacement builders. Keep `Border::new(width, paint)` const where possible.
 
-## Geometry and color contract
+## Proposed geometry and color contract
 
 - Linear uses `t = dot(pixel − start, axis) / dot(axis, axis)` with
   `axis = end − start` and the pixel center in local logical coordinates.
@@ -82,7 +87,7 @@ replacement builders. Keep `Border::new(width, paint)` const where possible.
   opaque blue, equal-alpha black to white in all spaces, and an interior
   color requiring gamut clipping.
 
-## Recording, composition and rendering
+## Proposed recording, composition and rendering
 
 1. Separate authoring ownership from recorded references. In the public
    DisplayList, use a small RecordedPaint containing a solid or a ramp ID
@@ -155,37 +160,44 @@ replacement builders. Keep `Border::new(width, paint)` const where possible.
 
 ## Theme, inspection and first consumer
 
-Use typed paint roles for button fills and the decorated floating Window
-title surface, with defaults keyed by role and checked for completeness.
-Preserve the existing button state colors and the title surface's
-SurfaceContainer base and SurfaceHover overlay in their existing bounds.
-Allow independent rest and hover overrides. Implement the title example
-through these roles as well as a custom Painter. Relative geometry normally
-uses fractions of the supplied local rect. For a fixed-width transition,
-allow an endpoint offset in logical lengths from the rect's local left edge
-(positive x points right in both LTR and RTL). This extends the phase 0 fraction-only
-theme sketch; neither form depends on physical pixels or window position.
-Stops can be literal colors or ColorRole references. Track paint-role reads
-even for literal paints so replacing an override invalidates its readers.
-Keep paint overrides in theme-manager state per mode, preserving Palette's
-solid-color value semantics. Resolve per mode and track every color role read;
-replacement and reset follow palette override semantics. A zero-size
-target records nothing. Expose the same role resolution to custom
-components. Keep seeded, light and dark solid defaults and existing
-contrast behavior. When checking gradient contrast against a uniform
-foreground on a known backdrop, use the minimum over every composited
-segment, both sides of jumps and interior luminance crossings. Unknown
-backdrops cannot yield a guaranteed ratio.
+The [theme implementation specification](theme-paint-implementation.md)
+defines the proposed authoring contract. Assign a recipe once per group and
+mode. ControlSurface covers enabled Button, Select and MultiSelect frames.
+HeaderSurface covers the floating title base and hover overlay. Both use the
+whole header for gradient placement, with the overlay drawn only in the drag area. Panel and
+accent groups can follow when their surfaces adopt paint roles. A recipe
+can shade each part’s own state-specific palette color with a signed Oklab
+lightness adjustment that preserves alpha. Fixed literal stops give the same
+colors across states.
+A single control recipe thus styles rest and hover across controls and pressed
+feedback on Button. Disabled frames default to solid and remain individually
+themeable. A part/state override wins over its group, including an explicit
+solid base color. Removing the override reveals the current group recipe.
+Without either entry the role uses its ordinary palette color. Each reader
+resolves it against its own unclipped local rectangle. Empty boxes draw
+nothing. A degenerate or numerically unrepresentable theme ramp on a
+positive box uses the final stop color. Even a noncollapsed diagonal ramp can
+reach this fallback when frame-dependent phase uncertainty exceeds the limit
+for its narrowest stop interval. Custom components
+use the same resolver. Keep color roles available for palette generation,
+uniform text, icons and literal or palette-derived gradient stops.
 
-Advance InspectionSnapshot's schema from 18 to 19 (use the next free
-version if another change lands first) for owned descriptions of the last
-painted effective foreground, background and border. A gradient has no
-single effective RGBA; describe its kind, resolved logical window geometry,
-ordered original stops, interpolation and extend. Preserve absent/unmeasured
-values and the distinction between absence and an observed gradient.
-Retain border width and carry its paint. Validate closed DTOs and version
-handling, with round-trip and rejection tests. Capture continues reading
-actual rendered pixels.
+The design review on 2026-11-26 identified three integration constraints.
+An explicit title paint already owns the complete title treatment, including
+hover behavior. Sharing a drawing helper between button and choice controls
+does not give those controls the same theme identity. Inspection already uses
+schema 19 and stores solid RGBA in box-model fields. The implementation
+specification defines precedence, state mapping and the schema migration.
+
+Further components can adopt paint roles for their independently styled
+surfaces and borders. For each adoption, document its group eligibility, default, state,
+reference rectangle, existing local overrides and observable inspection
+semantics. Text, icons, masks and arbitrary strokes require their own
+paint-capable drawing paths before themes can promise gradients there.
+Existing solid contrast guarantees apply to built-in defaults. An arbitrary
+gradient override carries no contrast guarantee. A future contrast checker
+would need the composited backdrop and an interior minimum over each
+segment, including hard-stop limits. Endpoint checks alone are insufficient.
 
 Migrate the color picker's alpha strip first. Compare alpha, checkerboard
 compositing, endpoints and pointer-to-value mapping at fractional scale.
@@ -228,10 +240,9 @@ a separate equivalence test warrants replacing them.
   exact solid tier. Revisit limits or evaluation if the probe misses a gate.
   Exercise detached scenes, retained repaint, culled resources and cropped
   captures. An unchanged scene must produce identical captures.
-- **Consumer slice.** Ship role resolution, inspection migration, picker
-  migration, a facade-only custom-widget example and gallery coverage.
-  Verify reset, theme switching, schema rejection, no hidden-view repaint
-  and the gray-text/black-to-white interior contrast minimum. Repeat the
+- **Consumer slices.** Deliver theme roles, inspection migration, a facade-only
+  custom-widget example and gallery coverage under the linked specification.
+  Deliver the picker migration separately with its pixel and input checks. Repeat the
   benchmarks; investigate solid-path regressions outside baseline noise
   before merge, including the existing RENDER-05 workloads.
 - Follow the [repository verification gates](../../AGENTS.md) for the
@@ -254,5 +265,26 @@ performance thresholds remain proposals pending measurement.
 In a second review Claude found no blocker to the probe and confirmed the
 40-pixel title example. It requested a banding metric, a dithered parity
 threshold and an explicit RTL anchor. The dither gate and theme coordinates
-above now specify these. Full implementation awaits the probe results and
-maintainer approval.
+above now specify these. The subsequent Linux measurements and their scope are recorded
+in the [integration report](gradient-probe/integration.md).
+
+On 2026-11-26 Claude Code reviewed this plan and the theme implementation
+specification against the current runtime and renderers. The first review
+requested changes to resizing through a degenerate gradient, high-edge
+anchoring, dependency tracking and role scope. A fresh review of both
+documents at that stage approved implementation and found no remaining blocker.
+Its follow-up recommendations are incorporated in the specification,
+including the public backend preparation contract, separate placement and
+stop identities, and exact solid-reference tests for frame-specific fallback.
+The review assessed the design. Implementation and execution evidence are pending.
+
+Claude Code reviewed the subsequent shared-recipe revision and recommended
+changes before implementation. The revised plan aligns title hover placement
+with its base, distinguishes state-relative from literal stops, uses Oklab
+lightness for tone adjustments and adds a large-frame fallback test. The
+component table identifies the first participating surfaces. This review
+covers design only. The revised acceptance checks await implementation.
+A focused Claude re-review found both high-severity design issues resolved
+and no blocking inconsistency in shared recipes. Its remaining clarifications
+are recorded in the implementation plan: translucent title layers composite
+in draw order, and each draw independently applies the frame-range policy.

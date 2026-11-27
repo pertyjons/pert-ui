@@ -1055,7 +1055,7 @@ struct Trigger<T> {
     placeholder: RichText,
     prepared: RefCell<Option<(TextLayout, TextLayout)>>,
     /// The colors the last paint used, which inspection reports.
-    painted: Cell<Option<crate::controls::Painted>>,
+    painted: RefCell<Option<crate::controls::Painted>>,
 }
 impl<T: Clone + Eq + Hash + 'static> Trigger<T> {
     /// Leading padding, trailing padding with the chevron, and vertical padding.
@@ -1244,11 +1244,13 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         let mut painted = crate::controls::control_frame(
             p,
             frame,
-            self.focusable.then_some(if self.input.hovered {
-                ColorRole::ButtonHover
+            if !self.focusable {
+                PaintRole::MultiSelectFrameDisabled
+            } else if self.input.hovered {
+                PaintRole::MultiSelectFrameHover
             } else {
-                ColorRole::Button
-            }),
+                PaintRole::MultiSelectFrame
+            },
             // The caption is drawn before this control's focus ring.
             false,
         )?;
@@ -1281,12 +1283,12 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         }
         // Recorded once every paint operation succeeded, so a failed paint
         // leaves the previous record.
-        self.painted.set(Some(painted));
+        self.painted.replace(Some(painted));
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();
-        crate::controls::Painted::report(self.painted.get(), &mut details.box_model);
+        crate::controls::Painted::report(self.painted.borrow().as_ref(), &mut details.box_model);
         let labels: Vec<&str> = self
             .chips
             .iter()
@@ -1767,7 +1769,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
             chosen: Vec::new(),
             placeholder,
             prepared: RefCell::new(None),
-            painted: Cell::new(None),
+            painted: RefCell::new(None),
         };
         let panel = Panel {
             shared: self.shared.clone(),

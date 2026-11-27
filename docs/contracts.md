@@ -1563,6 +1563,23 @@ readers of roles whose resolved color changed; a changed resolved
 `Background` also marks every window's scene for presentation, since the
 scene carries it, even without a component that reads the role.
 
+### Theme paints
+
+Each mode stores its group and role recipes separately from its palette.
+Enabled Button, Select and MultiSelect frames share `ControlSurface`. Disabled
+frames have separate roles and use solid Surface by default. The inline Select
+toolbar highlight keeps its own palette treatment. Decorated floating headers
+share `HeaderSurface` across the base and hovered drag area. Both resolve
+against the entire header, with the hover paint composited over the base inside
+the drag area. An explicit window title paint owns both states.
+
+A role override takes precedence over a group recipe. Resetting it reveals the
+current group recipe, or the role's solid palette color if the group is unset.
+Base stops follow the role's state-specific palette color. Tone stops adjust
+Oklab lightness and preserve alpha. Literal stops keep their authored color.
+A mode switch or palette edit refreshes readers of changed treatments at paint
+granularity. Applications reinstall recipes on startup.
+
 ## Workspace persistence
 
 `Workspace` captures deterministic arrangement separately from application

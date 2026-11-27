@@ -174,7 +174,8 @@ type FrameHandler =
 /// Title/corner dragging captures the pointer: motion is tentative and primary
 /// release commits once. Escape, focus/context loss, hiding, removal, scale changes
 /// or locking an active resize cancel it. A programmatic geometry replacement wins.
-/// The movable title uses SurfaceHover and the enabled corner grip uses
+/// The movable title uses [`PaintRole::FloatingTitleHover`](crate::PaintRole::FloatingTitleHover)
+/// over the base, defaulting to SurfaceHover. The enabled corner grip uses
 /// ResizeHandleHover while hovered; neither changes frame geometry.
 /// Focus the frame and use Alt+arrows to move eight logical pixels per key event;
 /// Alt+Shift+arrows resizes an open, resize-enabled frame. OS repeats step again.
@@ -1217,15 +1218,23 @@ impl Component for WindowFrame {
                 Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
                 p.color(ColorRole::Surface),
             )?;
-            p.fill_shape(
-                Rect::new(0.0, 0.0, g.size.width(), g.title.y() + g.title.height())?,
-                Shape::rounded_top(Length::new(p.metric(MetricRole::CornerRadius))?),
-                self.title_paint
-                    .clone()
-                    .unwrap_or_else(|| p.color(ColorRole::SurfaceContainer).into()),
-            )?;
-            if self.title_paint.is_none() && self.hover == Some(false) {
-                p.fill_rect(g.title, p.color(ColorRole::SurfaceHover));
+            let header = Rect::new(0., 0., g.size.width(), g.title.y() + g.title.height())?;
+            if let Some(paint) = self
+                .title_paint
+                .clone()
+                .or_else(|| p.resolve_paint(crate::PaintRole::FloatingTitle, header))
+            {
+                p.fill_shape(
+                    header,
+                    Shape::rounded_top(Length::new(p.metric(MetricRole::CornerRadius))?),
+                    paint,
+                )?;
+            }
+            if self.title_paint.is_none()
+                && self.hover == Some(false)
+                && let Some(overlay) = p.resolve_paint(crate::PaintRole::FloatingTitleHover, header)
+            {
+                p.fill_rect(g.title, overlay);
             }
         }
         if self.hover == Some(true) {

@@ -1166,7 +1166,6 @@ impl Component for OverflowColumn {
             crate::choice_controls::rounded(p.metric(MetricRole::CornerRadius))?,
             color,
         )?;
-        self.painted_background.set(Some(color));
         Ok(())
     }
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
@@ -1178,18 +1177,21 @@ impl Component for OverflowColumn {
             width,
             color,
         )?;
-        self.painted_border.set(Some((width.get(), color)));
+        self.painted_background
+            .set(Some(p.color(ColorRole::Surface)));
+        self.painted_border
+            .set((width.get() > 0.).then_some((width.get(), color)));
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        d.box_model.background = self.painted_background.get().map(Color::channels);
+        d.box_model.background = self.painted_background.get().map(Into::into);
         d.box_model.border = self
             .painted_border
             .get()
             .map(|(width, color)| BorderInspection {
                 width,
-                color: color.channels(),
+                paint: color.into(),
             });
         d.properties.insert(
             "groups".into(),

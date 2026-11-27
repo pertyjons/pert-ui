@@ -477,9 +477,20 @@ fn same_array(a: Option<[f32; 4]>, b: Option<[f32; 4]>) -> bool {
     a.map(|v| v.map(f32::to_bits)) == b.map(|v| v.map(f32::to_bits))
 }
 
-fn same_border(a: Option<crate::BorderInspection>, b: Option<crate::BorderInspection>) -> bool {
-    a.map(|v| (v.width.to_bits(), v.color.map(f32::to_bits)))
-        == b.map(|v| (v.width.to_bits(), v.color.map(f32::to_bits)))
+// Paint observations only contribute a validity diagnostic to this cache.
+// A stable invalid observation can contain NaN, which compares unequal to itself.
+fn same_paint(a: Option<&crate::PaintInspection>, b: Option<&crate::PaintInspection>) -> bool {
+    a == b || matches!((a,b),(Some(left),Some(right)) if !left.valid() && !right.valid())
+}
+
+fn same_border(a: Option<&crate::BorderInspection>, b: Option<&crate::BorderInspection>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            a.width.to_bits() == b.width.to_bits() && same_paint(Some(&a.paint), Some(&b.paint))
+        }
+        (None, None) => true,
+        _ => false,
+    }
 }
 
 fn same_node(a: &NodeData, b: &NodeData) -> bool {
@@ -496,8 +507,11 @@ fn same_node(a: &NodeData, b: &NodeData) -> bool {
         && same_array(a.box_model.margin, b.box_model.margin)
         && same_array(a.box_model.padding, b.box_model.padding)
         && same_array(a.box_model.foreground, b.box_model.foreground)
-        && same_array(a.box_model.background, b.box_model.background)
-        && same_border(a.box_model.border, b.box_model.border)
+        && same_paint(
+            a.box_model.background.as_ref(),
+            b.box_model.background.as_ref(),
+        )
+        && same_border(a.box_model.border.as_ref(), b.box_model.border.as_ref())
         && same_array(a.hints.clip, b.hints.clip)
         && a.hints.overlap == b.hints.overlap
         && a.hints.interactive == b.hints.interactive
@@ -755,6 +769,7 @@ fn check(nodes: &BTreeMap<u64, NodeData>) -> Vec<ValidationIssue> {
         if node
             .box_model
             .border
+            .as_ref()
             .is_some_and(|border| !border.width.is_finite() || border.width < 0.0)
         {
             emit(
@@ -762,15 +777,32 @@ fn check(nodes: &BTreeMap<u64, NodeData>) -> Vec<ValidationIssue> {
                 "border width must be finite and nonnegative.",
             );
         }
-        for (name, color) in [
-            ("foreground", node.box_model.foreground),
-            ("background", node.box_model.background),
-            ("border", node.box_model.border.map(|border| border.color)),
+        for (name, invalid) in [
+            (
+                "foreground",
+                node.box_model
+                    .foreground
+                    .is_some_and(|v| v.iter().any(|x| !(0. ..=1.).contains(x))),
+            ),
+            (
+                "background",
+                node.box_model
+                    .background
+                    .as_ref()
+                    .is_some_and(|p| !p.valid()),
+            ),
+            (
+                "border",
+                node.box_model
+                    .border
+                    .as_ref()
+                    .is_some_and(|b| !b.paint.valid()),
+            ),
         ] {
-            if color.is_some_and(|v| v.iter().any(|x| !x.is_finite() || !(0.0..=1.0).contains(x))) {
+            if invalid {
                 emit(
                     ValidationCode::InvalidColor,
-                    &format!("{name} RGBA channels must be finite and within 0..=1."),
+                    &format!("{name} must describe a valid paint with finite unit RGBA channels."),
                 );
             }
         }
@@ -1421,7 +1453,7 @@ mod tests {
         let mut invalid = node();
         invalid.box_model.border_box = Some([0.0, 0.0, f32::NAN, 1.0]);
         invalid.box_model.margin = Some([f32::INFINITY; 4]);
-        invalid.box_model.background = Some([2.0; 4]);
+        invalid.box_model.background = Some(crate::PaintInspection::Solid { color: [2.0; 4] });
         invalid.hints.clip = Some([0.0, 0.0, -1.0, 1.0]);
         let codes: BTreeSet<_> = check(&BTreeMap::from([(1, invalid)]))
             .iter()
@@ -1439,7 +1471,9 @@ mod tests {
         let mut bordered = node();
         bordered.box_model.border = Some(crate::BorderInspection {
             width: -1.0,
-            color: [f32::NAN, 0.0, 0.0, 1.0],
+            paint: crate::PaintInspection::Solid {
+                color: [f32::NAN, 0., 0., 1.],
+            },
         });
         let codes: BTreeSet<_> = check(&BTreeMap::from([(1, bordered)]))
             .iter()

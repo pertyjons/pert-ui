@@ -1070,7 +1070,7 @@ struct SelectAnchor<T> {
     placeholder: TextSource,
     caption: RefCell<Option<TextLayout>>,
     /// The colors the last paint used, which inspection reports.
-    painted: Cell<Option<crate::controls::Painted>>,
+    painted: RefCell<Option<crate::controls::Painted>>,
 }
 impl<T: Clone + Eq + 'static> SelectAnchor<T> {
     /// The keys a closed trigger with a session keeps: Escape cancels the
@@ -1436,6 +1436,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             if self.input.focused {
                 focus_ring(p, rect)?;
             }
+            self.painted.replace(None);
             return Ok(());
         }
         // A disabled anchor uses the inactive-control frame a disabled Button
@@ -1443,11 +1444,13 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let mut painted = crate::controls::control_frame(
             p,
             rect,
-            self.focusable().then_some(if self.input.hovered {
-                ColorRole::ButtonHover
+            if !self.focusable() {
+                PaintRole::SelectFrameDisabled
+            } else if self.input.hovered {
+                PaintRole::SelectFrameHover
             } else {
-                ColorRole::Button
-            }),
+                PaintRole::SelectFrame
+            },
             // The caption is drawn before this control's focus ring.
             false,
         )?;
@@ -1472,14 +1475,14 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         }
         // Recorded once every paint operation succeeded, so a failed paint
         // leaves the previous record.
-        self.painted.set(Some(painted));
+        self.painted.replace(Some(painted));
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         // A framed anchor's colors as last painted; an inline anchor paints
         // no frame and reports none.
-        crate::controls::Painted::report(self.painted.get(), &mut d.box_model);
+        crate::controls::Painted::report(self.painted.borrow().as_ref(), &mut d.box_model);
         d.properties
             .insert("text".into(), InspectValue::Text(self.text.plain_text()));
         if self.inline {
@@ -1706,7 +1709,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
             hint: None,
             placeholder: TextSource::from(crate::StringRole::SelectPlaceholder),
             caption: RefCell::new(None),
-            painted: Cell::new(None),
+            painted: RefCell::new(None),
             parameter_name: None,
         };
         Self {
@@ -2312,7 +2315,7 @@ mod paint_failure_tests {
             .components
             .into_iter()
             .find(|component| component.id == inspection)
-            .and_then(|component| component.details.box_model.background)
+            .and_then(|component| component.details.box_model.background?.solid_color())
     }
 
     /// The descendant of `control` (or itself) that reports a painted frame.
