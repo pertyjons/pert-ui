@@ -60,10 +60,13 @@ corner, angle or width costs what a repeated one does. Both renderers draw `Draw
 (`PreparedShape`): the CPU renderer evaluates the reference per pixel, and
 the wgpu renderer evaluates the same formulas in its fragment stage from
 records in a storage buffer, which needs core wgpu features only. Both
-skip evaluating much of a rectangle's uniform interior: the CPU renderer
-fills each row's `PreparedShape::solid_run` as a run, and the wgpu renderer
-draws a `PreparedShape::solid_box` of 4096 pixels or more as a quad of one
-color through its fill pipeline and evaluates the strips around it. The
+skip evaluating much of a rectangle's uniform pixels. A snapped edge is a
+whole pixel, so a pixel no corner reaches has coverages of exactly 0 or 1:
+the CPU renderer draws a row's border and interior there as runs, leaves out
+what lies outside, and near a corner fills `PreparedShape::solid_run` and
+evaluates only the rest. The wgpu renderer draws a `PreparedShape::solid_box` of 4096 pixels or more as a quad of one
+color through its fill pipeline and evaluates the strips around it, unless
+its fill or border is a gradient. The
 wgpu renderer evaluates a rectangle with a smaller box, or none, over its
 whole span, interior included, since such a box would cost more as a draw
 of its own. Runs and boxes are conservative, so some uniform pixels are

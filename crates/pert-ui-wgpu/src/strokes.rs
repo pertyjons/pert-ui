@@ -86,7 +86,12 @@ pub(super) fn encode(
     let mut segments = Vec::with_capacity(stroke.segments().len() * SEGMENT_BYTES);
     for segment in stroke.segments() {
         miters |= (segment.flags >> 6) & 3 == 3;
-        segments.extend(record(segment).iter().flat_map(|value| value.to_le_bytes()));
+        let mut bytes = [0; SEGMENT_BYTES];
+        let values = bytes.as_chunks_mut::<4>().0.iter_mut();
+        for (bytes, value) in values.zip(record(segment)) {
+            *bytes = value.to_le_bytes();
+        }
+        segments.extend_from_slice(&bytes);
     }
     Ok(Some(Encoded {
         span: stroke.span(),
@@ -278,11 +283,12 @@ impl Frame {
             let t = (1.0 - 2.0 * f64::from(run[1]) / height) as f32;
             let r = (2.0 * f64::from(run[2]) / width - 1.0) as f32;
             let b = (1.0 - 2.0 * f64::from(run[3]) / height) as f32;
-            for [x, y] in [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]] {
-                for value in [x, y].into_iter().chain(stroke.color).chain(offset) {
-                    vertices.extend_from_slice(&value.to_ne_bytes());
-                }
-            }
+            let ([red, green, blue, alpha], [u, v]) = (stroke.color, offset);
+            push_quad(
+                vertices,
+                [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
+                    .map(|[x, y]| [x, y, red, green, blue, alpha, u, v]),
+            );
         }
         Ok(self.page)
     }

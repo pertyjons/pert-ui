@@ -98,3 +98,71 @@ strips without corners, and, for the GPU, retaining encoded geometry across
 a pure translation. In the full run the diagram pan's present median is 0.82
 to 0.84 ms (0.72 before) and the cards' GPU steps are about 5 % above
 `before`, as recorded above.
+
+## 2026-12-01: cheaper runs, clear and encoding
+
+The same harness on the same machine (Fedora 45, Mesa and adapter as above).
+`results/2026-12-01` holds `before` (38a9cf9), `base` (the working tree
+before these changes, 0.3.127) and `final` (with them), five rounds each in
+alternating order, pinned to core 6. Unrelated simulations ran on other cores
+throughout (1-minute load 6 to 13), so this is **not** a quiet run and its
+absolute times are not comparable with the sections above. Compare
+labels within it. A/A controls, the same binary against itself, gave medians
+within 0.5 % for CPU frames in 30 rounds and within 1 % for GPU frames, and
+within 7 % for present times, whose single frames vary more. `before` draws an older mixer, diagram editor and
+gallery, so a row against it also holds what those examples gained since.
+
+What changed, and what each part gave in CPU frames against `base`:
+
+| Change | Mixer | Diagram pan | Cause found by |
+|---|---|---|---|
+| A rectangle's rows drawn as runs where no corner reaches (`pert-ui-cpu`'s `runs.rs`) | 0.967 | 0.974 | Counting: a meter's track evaluated 584 of 588 pixels to find no coverage |
+| The frame cleared by filling pixels instead of appending four bytes at a time | 0.842 | 0.837 | Reading; it is part of every frame, shapes or not |
+| Both | 0.809 | 0.810 | |
+| Clearing by copying one row, against both | 0.958 | 0.949 | |
+
+So most of the CPU gain is the clear, which was as slow before phase 1; the
+shapes' own share is the first row. In the wgpu renderer quads and shape
+records are encoded into the frame's buffers without allocations for each
+command, a quad or record at a time, and the upload range is found in blocks of 64 bytes instead of byte by
+byte. Nothing of the encoding is retained across a translation: what was slow
+was the encoding itself.
+
+| Median, ms (range) | `before` | `base` | `final` |
+|---|---|---|---|
+| Mixer, CPU | 1.133 (1.131–1.135) | 1.269 (1.269–1.271) | 1.002 (1.000–1.004) |
+| Diagram pan, CPU | 3.480 (3.468–3.525) | 2.330 (2.325–2.337) | 1.822 (1.811–1.864) |
+| Cards, zoom out further, CPU | 2.023 (2.012–2.093) | 2.107 (2.104–2.111) | 1.517 (1.513–1.521) |
+| Diagram pan, present | 0.592 (0.583–0.596) | 0.740 (0.732–0.765) | 0.389 (0.383–0.405) |
+| Cards pan, present | 0.464 (0.450–0.479) | 0.378 (0.375–0.389) | 0.340 (0.333–0.343) |
+| Cards pan, GPU | 2.093 (2.064–2.109) | 2.178 (2.174–2.191) | 2.175 (2.173–2.183) |
+| Cards zoom in, GPU | 2.049 (2.044–2.070) | 2.143 (2.136–2.144) | 2.145 (2.137–2.150) |
+| Cards zoom out further, GPU | 2.201 (2.173–2.207) | 2.119 (2.115–2.123) | 2.111 (2.104–2.117) |
+
+By the phase 1 rule no row of `final` is slower than `base`, and 186 are
+faster. A review repair after these rounds checks
+shape records against the budget in a scratch buffer before the frame takes
+them. Six more rounds of the mixer and diagram against `base`, with `final`
+and the repaired `final2`, gave the diagram pan's present time 0.579 and
+0.584 of `base`, the live zoom's 0.809 and 0.815, and the mixer's CPU frame
+0.810 and 0.802. Over every page and series the CPU frame is 12.6 % faster in median,
+at least 5 %. Single `gpu_warm` pages at scale 1 lie at about 2.7 or 4.2 ms
+from run to run; `page/workspace/1` was high in five of five runs of `final`
+and in one of five of `base`. Measured alone in ten rounds it was high in six
+of `final`, and in six and four of two series of `base`: both modes occur
+without the change. What causes them is not known. Against `before`, 120 rows
+count as slower, 112 of them of pages, whose content has changed since. The
+others are the cards' zoom-in rest frame (GPU, median and p95) and six of the
+J1 page's composition; all eight are the same in `base`.
+
+**The GPU part is not resolved.** The cards' pans and zooms remain 4 to 5 %
+slower than before phase 1 (0.08 ms, below the rule's limit except the rest
+frame named above), and zoomed out further they are 4 % faster. Three changes
+to the shape pipeline were measured with the cards or the diagram and left
+out, since none moved the GPU median by more than 1 %, about the A/A spread:
+
+| Variant | Change | GPU median against the same encoding |
+|---|---|---|
+| lazy | The fragment stage reads each record group through the buffer instead of copying the record | 1.00 to 1.01 |
+| edge | A rectangle's quad covers its edges instead of its span, a pixel less on each side | 1.00 to 1.01 |
+| skip | The corner loop is skipped for a pixel no corner reaches | 0.99 to 1.00 |

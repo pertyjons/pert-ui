@@ -21,6 +21,12 @@ history (this file at commit f5fde76).
   `PreparedPaint`. `Gradient::range_policy` exposes the strict or last-stop
   `GradientRangePolicy`; `geometry` exposes logical placement.
 
+- `ColorPicker`'s channel fields share its width and wrap into two columns or
+  one instead of being clipped. Its natural width with text entry is now 280
+  logical pixels with alpha and 240 without, at the standard density.
+- The CPU renderer draws frames faster, and the wgpu renderer encodes changed
+  scenes faster; pixels are unchanged.
+
 - The gallery groups examples by task. Search by component name, follow related
   examples and open focused pages such as Buttons, Sign-in form and File dialog.
 - The Theme editor tab edits the gallery live, with undo and redo. Choose a

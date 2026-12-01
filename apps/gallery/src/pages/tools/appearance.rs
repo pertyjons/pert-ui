@@ -213,39 +213,26 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
     let ratio = ReadSignal::combine((&selected, &palette), |(role, palette)| {
         contrast(*role, palette)
     })?;
+    // A picker for each role of each mode: what was typed for one color and
+    // not saved does not stay for the next one, even when their colors are
+    // equal. `Follow` below writes it together with the color, so a new
+    // picker never starts from the previous role's.
+    let edited = ui.signal((selected.get()?, theme.mode()?));
     let picker = {
-        let (desk, selected) = (desk.clone(), selected.clone());
-        ColorPicker::new(&draft)
-            .alpha(true)
-            .text_entry(false)
-            .name("Role color")
-            .on_change(move |cx, color| {
-                let role = selected.get()?;
-                let mode = desk.theme().mode()?;
-                desk.edit(
-                    cx.now(),
-                    Edit::Step(format!("color {mode:?} {role:?}")),
-                    |theme| theme.set_color(mode, role, color).map(|_| ()),
-                )
-            })
-    };
-    let hex = ui.signal(draft.get()?.to_hex());
-    let typed = {
-        let (desk, selected) = (desk.clone(), selected.clone());
-        let (hex, draft) = (hex.clone(), draft.clone());
-        InlineText::new(hex.clone()).on_save(move |cx, text| match Color::from_hex(text.trim()) {
-            Ok(color) => {
-                let role = selected.get()?;
-                let mode = desk.theme().mode()?;
-                hex.set(color.to_hex())?;
-                desk.edit(cx.now(), Edit::Once, |theme| {
-                    theme.set_color(mode, role, color).map(|_| ())
+        let (desk, draft) = (desk.clone(), draft.clone());
+        Dynamic::new(&edited, move |_, &(role, mode)| {
+            let desk = desk.clone();
+            ColorPicker::new(&draft)
+                .alpha(true)
+                .name("Role color")
+                .on_change(move |cx, color| {
+                    desk.edit(
+                        cx.now(),
+                        Edit::Step(format!("color {mode:?} {role:?}")),
+                        |theme| theme.set_color(mode, role, color).map(|_| ()),
+                    )
                 })
-            }
-            Err(error) => {
-                desk.say(format!("Kept the color: {error}."))?;
-                hex.set(draft.get()?.to_hex())
-            }
+                .key(format!("{mode:?}-{role:?}"))
         })
     };
     let restore = {
@@ -260,10 +247,10 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
         })
         .leading_icon(Icon::Refresh)
     };
-    let current = {
-        let selected = &selected;
-        ReadSignal::combine((selected, &palette), |(role, palette)| palette.color(*role))?
-    };
+    let current = ReadSignal::combine(
+        (&selected, &theme.mode_binding()?, &palette),
+        |(role, mode, palette)| (*role, *mode, palette.color(*role)),
+    )?;
     let editor = Group::titled(
         "Edit color",
         Column::new([
@@ -272,22 +259,17 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
                 .key("editing-color"),
             detail("color-state", state),
             detail("color-contrast", ratio),
-            picker.key("edit-rgba"),
-            Wrap::new([
-                detail("hex-title", "Hex"),
-                typed.key("edit-hex").with_label("Hex color"),
-                restore.key("restore-color"),
-            ])
-            .key("color-row"),
+            picker.key("edit-rgba").structural(),
+            Wrap::new([restore.key("restore-color")]).key("color-row"),
         ])
         .align(Align::Stretch)
         .key("content"),
     )
     .key("color-editor");
     let shown = draft.clone();
-    let editor = Follow::new(current, editor, move |_, color| {
-        hex.set_changed(color.to_hex())?;
-        shown.set_changed(*color).map(|_| ())
+    let editor = Follow::new(current, editor, move |_, &(role, mode, color)| {
+        shown.set_changed(color)?;
+        edited.set_changed((role, mode)).map(|_| ())
     });
     let columns = Beside::new(
         lists.key("color-grid"),

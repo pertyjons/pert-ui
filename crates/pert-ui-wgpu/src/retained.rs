@@ -2,16 +2,23 @@
 //! shape records or prepared stroke.
 use super::*;
 
-// One command's encoding: its vertices, its shape records and their batches
-// in draw order (a rectangle's strips are records and its solid box a fill
-// quad), or its prepared stroke, whose vertices and batch depend on where the
-// frame places it.
-type Chunk = (
-    std::sync::Arc<[u8]>,
-    std::sync::Arc<[u8]>,
-    [Option<Batch>; 2],
-    Option<std::sync::Arc<strokes::Encoded>>,
-);
+// One command's encoding: where its vertices and its shape records lie in the
+// frame's bytes and records, and their batches in draw order, counted from
+// there (a rectangle's strips are records and its solid box a fill quad); or
+// its prepared stroke, whose vertices and batch depend on where the frame
+// places it.
+#[derive(Clone)]
+struct Chunk {
+    bytes: std::ops::Range<usize>,
+    records: std::ops::Range<usize>,
+    batches: [Option<Batch>; 2],
+    stroke: Option<std::sync::Arc<strokes::Encoded>>,
+}
+
+// How many vertices or shape records a buffer holds.
+fn count(bytes: usize, size: usize) -> Result<u32, LimitError> {
+    u32::try_from(bytes / size).map_err(|_| LimitError::VertexCount)
+}
 
 #[derive(Default)]
 pub(super) struct RetainedGeometry {
@@ -62,55 +69,79 @@ impl RetainedGeometry {
             viewport: Some(scene.viewport()),
             mapping,
             bytes: Vec::with_capacity(self.bytes.len()),
-            records: Vec::new(),
+            records: Vec::with_capacity(self.records.len()),
             strokes: strokes::Frame::new(mapping.as_ref()),
             chunks: Vec::with_capacity(scene.commands().len()),
             commands: Vec::with_capacity(scene.commands().len()),
             vectors: Vec::with_capacity(scene.commands().len()),
             ..Default::default()
         };
+        // A command's records are held here until they are within the budget.
+        let mut fresh = Vec::new();
+        let mut batches = Vec::with_capacity(2);
         for (index, command) in scene.commands().iter().enumerate() {
             let vector = match command {
                 DrawCommand::DrawVector { vector, .. } => scene.vector(*vector),
                 _ => None,
             };
+            let (bytes, records) = (next.bytes.len(), next.records.len());
             let chunk = if self.viewport == next.viewport
                 && self.mapping == next.mapping
                 && self.commands.get(index) == Some(command)
                 && self.vectors.get(index).map(Option::as_ref) == Some(vector)
             {
-                self.chunks[index].clone()
+                let chunk = &self.chunks[index];
+                next.bytes
+                    .extend_from_slice(&self.bytes[chunk.bytes.clone()]);
+                let kept = &self.records[chunk.records.clone()];
+                shapes::check_records(records + kept.len(), record_budget)?;
+                next.records.extend_from_slice(kept);
+                Chunk {
+                    bytes: bytes..next.bytes.len(),
+                    records: records..next.records.len(),
+                    ..chunk.clone()
+                }
             } else {
                 #[cfg(test)]
                 {
                     next.encoded_commands += 1;
                 }
-                let mut records = Vec::new();
+                batches.clear();
+                fresh.clear();
                 let mut stroke = None;
-                let (bytes, batches) = geometry_commands(
+                geometry_commands(
                     scene,
                     std::slice::from_ref(command),
                     mapping.as_ref(),
-                    &mut records,
+                    &mut next.bytes,
+                    &mut fresh,
+                    &mut batches,
                     &mut stroke,
                 )?;
-                (
-                    bytes.into(),
-                    records.into(),
-                    {
-                        // A shape with a solid box has two batches, any other
-                        // command at most one.
-                        let mut batches = batches.into_iter();
-                        let chunk = [batches.next(), batches.next()];
-                        debug_assert!(batches.next().is_none());
-                        chunk
-                    },
-                    stroke.map(std::sync::Arc::new),
-                )
+                // A shape with a solid box has two batches, any other command
+                // at most one.
+                debug_assert!(batches.len() <= 2);
+                shapes::check_records(records + fresh.len(), record_budget)?;
+                next.records.extend_from_slice(&fresh);
+                let vertices = count(bytes, 32)?;
+                let mut relative = batches.drain(..).map(|Batch { range, source }| {
+                    // `fresh` holds this command's records alone.
+                    let start = if source.counts_records() { 0 } else { vertices };
+                    Batch {
+                        range: range.start - start..range.end - start,
+                        source,
+                    }
+                });
+                Chunk {
+                    bytes: bytes..next.bytes.len(),
+                    records: records..next.records.len(),
+                    batches: [relative.next(), relative.next()],
+                    stroke: stroke.map(std::sync::Arc::new),
+                }
             };
             // A stroke's quads are appended where the frame places it, and
             // its batch is the range they take.
-            let placed = match (&chunk.3, mapping.as_ref()) {
+            let placed = match (&chunk.stroke, mapping.as_ref()) {
                 (Some(stroke), Some(mapping)) => {
                     let start = next.bytes.len() / 32;
                     let page =
@@ -136,13 +167,11 @@ impl RetainedGeometry {
                 }
             }
             // A shape's batch counts records, any other one vertices.
-            let records = u32::try_from(next.records.len() / shapes::RECORD_BYTES)
-                .map_err(|_| LimitError::VertexCount)?;
-            let vertices =
-                u32::try_from(next.bytes.len() / 32).map_err(|_| LimitError::VertexCount)?;
-            for batch in chunk.2.iter().flatten() {
-                let offset = if matches!(batch.source, Source::Shape | Source::GradientShape) {
-                    records
+            let first = count(chunk.records.start, shapes::RECORD_BYTES)?;
+            let vertices = count(chunk.bytes.start, 32)?;
+            for batch in chunk.batches.iter().flatten() {
+                let offset = if batch.source.counts_records() {
+                    first
                 } else {
                     vertices
                 };
@@ -163,9 +192,6 @@ impl RetainedGeometry {
                     });
                 }
             }
-            next.bytes.extend_from_slice(&chunk.0);
-            shapes::check_records(next.records.len() + chunk.1.len(), record_budget)?;
-            next.records.extend_from_slice(&chunk.1);
             next.commands.push(*command);
             next.vectors.push(vector.cloned());
             next.chunks.push(chunk);
@@ -176,23 +202,46 @@ impl RetainedGeometry {
 // Queue writes require 4-byte alignment. Deletion at the end needs no upload:
 // draw ranges, not stale capacity, decide which vertices are visible.
 pub(super) fn changed_bytes(before: &[u8], after: &[u8]) -> std::ops::Range<usize> {
-    let prefix = before.iter().zip(after).take_while(|(a, b)| a == b).count();
+    let prefix = common_prefix(before, after);
     if prefix == after.len() {
         return 0..0;
     }
     let suffix = if before.len() == after.len() {
-        before[prefix..]
-            .iter()
-            .rev()
-            .zip(after[prefix..].iter().rev())
-            .take_while(|(a, b)| a == b)
-            .count()
+        common_suffix(&before[prefix..], &after[prefix..])
     } else {
         0
     };
     let start = prefix / 4 * 4;
     let end = (after.len() - suffix).div_ceil(4) * 4;
     start..end.min(after.len())
+}
+
+// Equal bytes are passed in blocks, and the first block that differs is
+// searched byte by byte.
+const BLOCK: usize = 64;
+
+fn common_prefix(a: &[u8], b: &[u8]) -> usize {
+    let equal = |a: &[u8], b: &[u8]| a.iter().zip(b).take_while(|(a, b)| a == b).count();
+    let blocks = a.as_chunks::<BLOCK>().0.iter();
+    let start = BLOCK
+        * blocks
+            .zip(b.as_chunks::<BLOCK>().0)
+            .take_while(|(a, b)| a == b)
+            .count();
+    start + equal(&a[start..], &b[start..])
+}
+
+// `a` and `b` have the same length.
+fn common_suffix(a: &[u8], b: &[u8]) -> usize {
+    let blocks = a.as_rchunks::<BLOCK>().1.iter().rev();
+    let end = BLOCK
+        * blocks
+            .zip(b.as_rchunks::<BLOCK>().1.iter().rev())
+            .take_while(|(a, b)| a == b)
+            .count();
+    let (a, b) = (&a[..a.len() - end], &b[..b.len() - end]);
+    let equal = a.iter().rev().zip(b.iter().rev());
+    end + equal.take_while(|(a, b)| a == b).count()
 }
 
 #[cfg(test)]
@@ -331,5 +380,29 @@ mod tests {
         assert_eq!(changed_bytes(&[1; 8], &[1; 4]), 0..0);
         assert_eq!(changed_bytes(&[1; 4], &[1; 8]), 4..8);
         assert_eq!(changed_bytes(&[0; 8], &[0, 1, 0, 0, 0, 0, 0, 0]), 0..4);
+    }
+
+    #[test]
+    fn changed_ranges_are_exact_across_blocks() {
+        for length in (0..=4 * BLOCK).step_by(4) {
+            let before = vec![0; length];
+            assert_eq!(changed_bytes(&before, &before), 0..0);
+            for first in 0..length {
+                for last in [first, first + 1, first + BLOCK, length - 1] {
+                    let last = last.min(length - 1);
+                    let mut after = before.clone();
+                    (after[first], after[last]) = (1, 1);
+                    assert_eq!(
+                        changed_bytes(&before, &after),
+                        first / 4 * 4..last / 4 * 4 + 4,
+                        "{length}: {first} {last}"
+                    );
+                }
+            }
+        }
+        // Growth uploads from the first difference, and shrinking nothing
+        // when the rest is equal.
+        assert_eq!(changed_bytes(&[1; 100], &[1; 200]), 100..200);
+        assert_eq!(changed_bytes(&[1; 200], &[1; 100]), 0..0);
     }
 }

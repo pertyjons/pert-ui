@@ -1155,6 +1155,7 @@ fn the_palette_editor_edits_the_chosen_color_of_the_active_mode() {
     // A mode switch elsewhere retargets the same role.
     theme.set_mode(ThemeMode::Light).unwrap();
     settle(&mut ui);
+    let hue = find(&ui, &view, "hue");
     ui.focus(&hue).unwrap();
     press(&mut ui, KeyCode::ArrowRight);
     assert_ne!(
@@ -1162,4 +1163,75 @@ fn the_palette_editor_edits_the_chosen_color_of_the_active_mode() {
         Palette::light().color(ColorRole::Secondary)
     );
     assert_eq!(color(ThemeMode::Dark, ColorRole::Secondary), built_in);
+}
+
+#[test]
+fn a_palette_colors_picker_does_not_start_from_the_previous_color() {
+    // Black has no hue or saturation of its own, so a picker that had shown
+    // another color first would keep that one's.
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-palette");
+    let view = page(&ui, &root, "theme-palette");
+    let theme = ui.theme();
+    let blue = Color::from_hex("#0000ff").unwrap();
+    for (role, color) in [
+        (ColorRole::Primary, blue),
+        (ColorRole::OnPrimary, Color::from_hex("#000000").unwrap()),
+    ] {
+        theme.set_color(ThemeMode::Dark, role, color).unwrap();
+    }
+    for key in ["Primary", "OnPrimary"] {
+        let tile = find(&ui, &view, key);
+        ui.reveal(&tile).unwrap();
+        settle(&mut ui);
+        click(&mut ui, &tile);
+    }
+    let area = find(&ui, &view, "area");
+    ui.focus(&area).unwrap();
+    press(&mut ui, KeyCode::ArrowUp);
+    let [red, green, blue, _] = theme
+        .palette(ThemeMode::Dark)
+        .unwrap()
+        .color(ColorRole::OnPrimary)
+        .to_srgb8();
+    assert!(
+        red > 0 && red == green && green == blue,
+        "{red} {green} {blue}"
+    );
+}
+
+#[test]
+fn text_typed_for_one_palette_color_does_not_stay_for_the_next() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-palette");
+    let view = page(&ui, &root, "theme-palette");
+    let theme = ui.theme();
+    let role = |role| theme.palette(ThemeMode::Dark).unwrap().color(role);
+    // Two roles of one color, so that only the role changes.
+    assert_eq!(role(ColorRole::OnPrimary), role(ColorRole::OnSecondary));
+    let choose = |ui: &mut Runtime, key: &str| {
+        let tile = find(ui, &view, key);
+        ui.reveal(&tile).unwrap();
+        settle(ui);
+        click(ui, &tile);
+    };
+    let hex = |ui: &Runtime| find(ui, &find(ui, &view, "hex"), "input");
+    choose(&mut ui, "OnPrimary");
+    let field = hex(&ui);
+    let shown = |ui: &Runtime, field| {
+        let id = ui.inspection_id(field).unwrap();
+        let result = ui.query(&InspectionQuery::components(Selector::id(id)).detail(Detail::Full));
+        result.components[0].details.properties["text"].clone()
+    };
+    let saved = shown(&ui, &field);
+    ui.reveal(&field).unwrap();
+    ui.focus(&field).unwrap();
+    ui.text_command(&field, TextCommand::SelectAll).unwrap();
+    ui.text_input("#zz").unwrap();
+    settle(&mut ui);
+    assert_eq!(shown(&ui, &field), InspectValue::Text("#zz".into()));
+    choose(&mut ui, "OnSecondary");
+    assert_eq!(text(&ui, "editing-color"), ["Text on secondary"]);
+    let field = hex(&ui);
+    assert_eq!(shown(&ui, &field), saved);
 }

@@ -1,0 +1,1830 @@
+page/layout/1	rects	99
+page/layout/1	masks_drawn	131
+page/layout/1	other_commands	0
+page/layout/1	mask_resources	46
+page/layout/1	mask_kib	111.103515625
+page/layout/1	compose_cold_ms	1.989083
+page/layout/1	compose_warm_ms	0.078086
+page/layout/1	cpu_median_ms	7.798416
+page/layout/1	present_cold_ms	1.512245
+page/layout/1	present_warm_median_ms	0.5321170000000001
+page/layout/1	gpu_first_ms	5.960134
+page/layout/1	gpu_warm_median_ms	3.6228800000000003
+page/layout/1	gpu_warm_p95_ms	4.688613
+page/splits/1	rects	99
+page/splits/1	masks_drawn	136
+page/splits/1	other_commands	0
+page/splits/1	mask_resources	42
+page/splits/1	mask_kib	94.7236328125
+page/splits/1	compose_cold_ms	1.761529
+page/splits/1	compose_warm_ms	0.073884
+page/splits/1	cpu_median_ms	7.546578
+page/splits/1	present_cold_ms	0.694687
+page/splits/1	present_warm_median_ms	0.305276
+page/splits/1	gpu_first_ms	3.180262
+page/splits/1	gpu_warm_median_ms	4.471164
+page/splits/1	gpu_warm_p95_ms	4.61769
+page/shells/1	rects	125
+page/shells/1	masks_drawn	173
+page/shells/1	other_commands	0
+page/shells/1	mask_resources	46
+page/shells/1	mask_kib	116.3095703125
+page/shells/1	compose_cold_ms	1.8005630000000001
+page/shells/1	compose_warm_ms	0.067295
+page/shells/1	cpu_median_ms	8.613055
+page/shells/1	present_cold_ms	0.71667
+page/shells/1	present_warm_median_ms	0.312944
+page/shells/1	gpu_first_ms	5.975831
+page/shells/1	gpu_warm_median_ms	4.317228999999999
+page/shells/1	gpu_warm_p95_ms	4.780076
+page/scroll/1	rects	121
+page/scroll/1	masks_drawn	165
+page/scroll/1	other_commands	0
+page/scroll/1	mask_resources	47
+page/scroll/1	mask_kib	103.720703125
+page/scroll/1	compose_cold_ms	1.726309
+page/scroll/1	compose_warm_ms	0.065828
+page/scroll/1	cpu_median_ms	6.8495800000000004
+page/scroll/1	present_cold_ms	0.7555660000000001
+page/scroll/1	present_warm_median_ms	0.319419
+page/scroll/1	gpu_first_ms	5.450063
+page/scroll/1	gpu_warm_median_ms	4.361723
+page/scroll/1	gpu_warm_p95_ms	4.383107
+page/sections/1	rects	103
+page/sections/1	masks_drawn	153
+page/sections/1	other_commands	0
+page/sections/1	mask_resources	46
+page/sections/1	mask_kib	152.015625
+page/sections/1	compose_cold_ms	2.089786
+page/sections/1	compose_warm_ms	0.06109
+page/sections/1	cpu_median_ms	8.868698
+page/sections/1	present_cold_ms	0.707632
+page/sections/1	present_warm_median_ms	0.302757
+page/sections/1	gpu_first_ms	5.41186
+page/sections/1	gpu_warm_median_ms	4.554091
+page/sections/1	gpu_warm_p95_ms	4.579728
+page/tool-windows/1	rects	101
+page/tool-windows/1	masks_drawn	150
+page/tool-windows/1	other_commands	0
+page/tool-windows/1	mask_resources	53
+page/tool-windows/1	mask_kib	173.3603515625
+page/tool-windows/1	compose_cold_ms	2.4161400000000004
+page/tool-windows/1	compose_warm_ms	0.063483
+page/tool-windows/1	cpu_median_ms	9.995039
+page/tool-windows/1	present_cold_ms	0.707166
+page/tool-windows/1	present_warm_median_ms	0.291649
+page/tool-windows/1	gpu_first_ms	5.719671
+page/tool-windows/1	gpu_warm_median_ms	4.214949
+page/tool-windows/1	gpu_warm_p95_ms	4.680886
+page/transforms/1	rects	144
+page/transforms/1	masks_drawn	171
+page/transforms/1	other_commands	0
+page/transforms/1	mask_resources	44
+page/transforms/1	mask_kib	188.2822265625
+page/transforms/1	compose_cold_ms	2.459983
+page/transforms/1	compose_warm_ms	0.064938
+page/transforms/1	cpu_median_ms	10.851209
+page/transforms/1	present_cold_ms	0.733722
+page/transforms/1	present_warm_median_ms	0.303313
+page/transforms/1	gpu_first_ms	5.983595
+page/transforms/1	gpu_warm_median_ms	4.744132
+page/transforms/1	gpu_warm_p95_ms	4.776695
+page/state/1	rects	134
+page/state/1	masks_drawn	178
+page/state/1	other_commands	0
+page/state/1	mask_resources	47
+page/state/1	mask_kib	144.943359375
+page/state/1	compose_cold_ms	2.140677
+page/state/1	compose_warm_ms	0.065354
+page/state/1	cpu_median_ms	8.642152
+page/state/1	present_cold_ms	0.72034
+page/state/1	present_warm_median_ms	0.293939
+page/state/1	gpu_first_ms	5.597422
+page/state/1	gpu_warm_median_ms	4.519203
+page/state/1	gpu_warm_p95_ms	4.578717
+page/navigation/1	rects	115
+page/navigation/1	masks_drawn	164
+page/navigation/1	other_commands	0
+page/navigation/1	mask_resources	51
+page/navigation/1	mask_kib	216.064453125
+page/navigation/1	compose_cold_ms	3.121687
+page/navigation/1	compose_warm_ms	0.068224
+page/navigation/1	cpu_median_ms	11.143742
+page/navigation/1	present_cold_ms	0.743208
+page/navigation/1	present_warm_median_ms	0.312086
+page/navigation/1	gpu_first_ms	5.804138
+page/navigation/1	gpu_warm_median_ms	4.627417
+page/navigation/1	gpu_warm_p95_ms	4.63502
+page/text/1	rects	116
+page/text/1	masks_drawn	180
+page/text/1	other_commands	0
+page/text/1	mask_resources	62
+page/text/1	mask_kib	133.787109375
+page/text/1	compose_cold_ms	2.2743379999999997
+page/text/1	compose_warm_ms	0.06830699999999999
+page/text/1	cpu_median_ms	8.061005
+page/text/1	present_cold_ms	1.1528370000000001
+page/text/1	present_warm_median_ms	0.312438
+page/text/1	gpu_first_ms	5.604519
+page/text/1	gpu_warm_median_ms	4.408052
+page/text/1	gpu_warm_p95_ms	4.432379999999999
+page/controls/1	rects	113
+page/controls/1	masks_drawn	195
+page/controls/1	other_commands	0
+page/controls/1	mask_resources	50
+page/controls/1	mask_kib	78.5927734375
+page/controls/1	compose_cold_ms	1.37867
+page/controls/1	compose_warm_ms	0.064544
+page/controls/1	cpu_median_ms	5.673713
+page/controls/1	present_cold_ms	0.742961
+page/controls/1	present_warm_median_ms	0.30132
+page/controls/1	gpu_first_ms	5.130673
+page/controls/1	gpu_warm_median_ms	4.170567
+page/controls/1	gpu_warm_p95_ms	4.2085539999999995
+page/input/1	rects	123
+page/input/1	masks_drawn	177
+page/input/1	other_commands	0
+page/input/1	mask_resources	46
+page/input/1	mask_kib	177.5048828125
+page/input/1	compose_cold_ms	2.427035
+page/input/1	compose_warm_ms	0.063301
+page/input/1	cpu_median_ms	10.169218
+page/input/1	present_cold_ms	0.694739
+page/input/1	present_warm_median_ms	0.29912500000000003
+page/input/1	gpu_first_ms	5.561402
+page/input/1	gpu_warm_median_ms	4.52241
+page/input/1	gpu_warm_p95_ms	4.672759999999999
+page/families/1	rects	161
+page/families/1	masks_drawn	254
+page/families/1	other_commands	0
+page/families/1	mask_resources	54
+page/families/1	mask_kib	55.435546875
+page/families/1	compose_cold_ms	1.257536
+page/families/1	compose_warm_ms	0.071335
+page/families/1	cpu_median_ms	4.8092500000000005
+page/families/1	present_cold_ms	0.808378
+page/families/1	present_warm_median_ms	0.389818
+page/families/1	gpu_first_ms	5.072206
+page/families/1	gpu_warm_median_ms	4.251275
+page/families/1	gpu_warm_p95_ms	4.280977
+page/toolbar/1	rects	203
+page/toolbar/1	masks_drawn	331
+page/toolbar/1	other_commands	0
+page/toolbar/1	mask_resources	89
+page/toolbar/1	mask_kib	194.115234375
+page/toolbar/1	compose_cold_ms	3.1073910000000002
+page/toolbar/1	compose_warm_ms	0.081761
+page/toolbar/1	cpu_median_ms	10.024837
+page/toolbar/1	present_cold_ms	1.079909
+page/toolbar/1	present_warm_median_ms	0.38799
+page/toolbar/1	gpu_first_ms	5.294739
+page/toolbar/1	gpu_warm_median_ms	4.151303
+page/toolbar/1	gpu_warm_p95_ms	4.545013
+page/fields/1	rects	100
+page/fields/1	masks_drawn	148
+page/fields/1	other_commands	0
+page/fields/1	mask_resources	42
+page/fields/1	mask_kib	82.28515625
+page/fields/1	compose_cold_ms	1.4041080000000001
+page/fields/1	compose_warm_ms	0.057485999999999995
+page/fields/1	cpu_median_ms	5.923266
+page/fields/1	present_cold_ms	0.665663
+page/fields/1	present_warm_median_ms	0.272871
+page/fields/1	gpu_first_ms	5.251671
+page/fields/1	gpu_warm_median_ms	4.298334
+page/fields/1	gpu_warm_p95_ms	4.338666
+page/forms/1	rects	104
+page/forms/1	masks_drawn	150
+page/forms/1	other_commands	0
+page/forms/1	mask_resources	45
+page/forms/1	mask_kib	80.888671875
+page/forms/1	compose_cold_ms	1.400063
+page/forms/1	compose_warm_ms	0.057981
+page/forms/1	cpu_median_ms	5.376817
+page/forms/1	present_cold_ms	0.62516
+page/forms/1	present_warm_median_ms	0.290358
+page/forms/1	gpu_first_ms	4.947271
+page/forms/1	gpu_warm_median_ms	4.132204000000001
+page/forms/1	gpu_warm_p95_ms	4.150812999999999
+page/properties/1	rects	121
+page/properties/1	masks_drawn	192
+page/properties/1	other_commands	0
+page/properties/1	mask_resources	65
+page/properties/1	mask_kib	126.4443359375
+page/properties/1	compose_cold_ms	2.5183969999999998
+page/properties/1	compose_warm_ms	0.065041
+page/properties/1	cpu_median_ms	8.092688
+page/properties/1	present_cold_ms	1.0348300000000001
+page/properties/1	present_warm_median_ms	0.307266
+page/properties/1	gpu_first_ms	6.034033
+page/properties/1	gpu_warm_median_ms	4.630864
+page/properties/1	gpu_warm_p95_ms	4.643622
+page/progress/1	rects	120
+page/progress/1	masks_drawn	181
+page/progress/1	other_commands	0
+page/progress/1	mask_resources	56
+page/progress/1	mask_kib	172.3681640625
+page/progress/1	compose_cold_ms	2.2677449999999997
+page/progress/1	compose_warm_ms	0.062814
+page/progress/1	cpu_median_ms	8.82692
+page/progress/1	present_cold_ms	0.758827
+page/progress/1	present_warm_median_ms	0.29981
+page/progress/1	gpu_first_ms	5.191735
+page/progress/1	gpu_warm_median_ms	4.003715
+page/progress/1	gpu_warm_p95_ms	4.432885
+page/colors/1	rects	248
+page/colors/1	masks_drawn	143
+page/colors/1	other_commands	0
+page/colors/1	mask_resources	41
+page/colors/1	mask_kib	146.234375
+page/colors/1	compose_cold_ms	2.202192
+page/colors/1	compose_warm_ms	0.065157
+page/colors/1	cpu_median_ms	19.855693000000002
+page/colors/1	present_cold_ms	0.818481
+page/colors/1	present_warm_median_ms	0.28926199999999996
+page/colors/1	gpu_first_ms	5.4570549999999995
+page/colors/1	gpu_warm_median_ms	4.610672
+page/colors/1	gpu_warm_p95_ms	4.62446
+page/chips/1	rects	104
+page/chips/1	masks_drawn	205
+page/chips/1	other_commands	0
+page/chips/1	mask_resources	61
+page/chips/1	mask_kib	161.806640625
+page/chips/1	compose_cold_ms	2.389651
+page/chips/1	compose_warm_ms	0.06862199999999999
+page/chips/1	cpu_median_ms	9.310302
+page/chips/1	present_cold_ms	0.799002
+page/chips/1	present_warm_median_ms	0.306075
+page/chips/1	gpu_first_ms	5.784903
+page/chips/1	gpu_warm_median_ms	4.557053
+page/chips/1	gpu_warm_p95_ms	4.567291
+page/editing/1	rects	102
+page/editing/1	masks_drawn	137
+page/editing/1	other_commands	0
+page/editing/1	mask_resources	40
+page/editing/1	mask_kib	165.2421875
+page/editing/1	compose_cold_ms	2.134323
+page/editing/1	compose_warm_ms	0.064118
+page/editing/1	cpu_median_ms	7.609292
+page/editing/1	present_cold_ms	0.744845
+page/editing/1	present_warm_median_ms	0.279878
+page/editing/1	gpu_first_ms	5.490851
+page/editing/1	gpu_warm_median_ms	4.367443000000001
+page/editing/1	gpu_warm_p95_ms	4.377838000000001
+page/numbers/1	rects	104
+page/numbers/1	masks_drawn	149
+page/numbers/1	other_commands	0
+page/numbers/1	mask_resources	48
+page/numbers/1	mask_kib	154.455078125
+page/numbers/1	compose_cold_ms	2.466542
+page/numbers/1	compose_warm_ms	0.058971
+page/numbers/1	cpu_median_ms	8.578531
+page/numbers/1	present_cold_ms	0.713416
+page/numbers/1	present_warm_median_ms	0.273945
+page/numbers/1	gpu_first_ms	3.292536
+page/numbers/1	gpu_warm_median_ms	4.46345
+page/numbers/1	gpu_warm_p95_ms	4.4761180000000005
+page/fonts/1	rects	124
+page/fonts/1	masks_drawn	221
+page/fonts/1	other_commands	0
+page/fonts/1	mask_resources	85
+page/fonts/1	mask_kib	145.390625
+page/fonts/1	compose_cold_ms	2.292353
+page/fonts/1	compose_warm_ms	0.079942
+page/fonts/1	cpu_median_ms	8.100563
+page/fonts/1	present_cold_ms	1.400429
+page/fonts/1	present_warm_median_ms	0.30317099999999997
+page/fonts/1	gpu_first_ms	5.137988
+page/fonts/1	gpu_warm_median_ms	4.414336
+page/fonts/1	gpu_warm_p95_ms	4.426572999999999
+page/text-rendering/1	rects	77
+page/text-rendering/1	masks_drawn	115
+page/text-rendering/1	other_commands	0
+page/text-rendering/1	mask_resources	40
+page/text-rendering/1	mask_kib	134.11328125
+page/text-rendering/1	compose_cold_ms	1.732406
+page/text-rendering/1	compose_warm_ms	0.055606
+page/text-rendering/1	cpu_median_ms	7.426429
+page/text-rendering/1	present_cold_ms	0.667065
+page/text-rendering/1	present_warm_median_ms	0.250494
+page/text-rendering/1	gpu_first_ms	5.258042
+page/text-rendering/1	gpu_warm_median_ms	4.338264
+page/text-rendering/1	gpu_warm_p95_ms	4.358231
+page/surfaces/1	rects	99
+page/surfaces/1	masks_drawn	135
+page/surfaces/1	other_commands	0
+page/surfaces/1	mask_resources	35
+page/surfaces/1	mask_kib	68.388671875
+page/surfaces/1	compose_cold_ms	1.137699
+page/surfaces/1	compose_warm_ms	0.059656
+page/surfaces/1	cpu_median_ms	5.239076
+page/surfaces/1	present_cold_ms	0.651182
+page/surfaces/1	present_warm_median_ms	0.265893
+page/surfaces/1	gpu_first_ms	4.856076
+page/surfaces/1	gpu_warm_median_ms	2.649044
+page/surfaces/1	gpu_warm_p95_ms	2.799126
+page/windows/1	rects	153
+page/windows/1	masks_drawn	225
+page/windows/1	other_commands	0
+page/windows/1	mask_resources	52
+page/windows/1	mask_kib	69.6865234375
+page/windows/1	compose_cold_ms	1.394036
+page/windows/1	compose_warm_ms	0.071795
+page/windows/1	cpu_median_ms	6.437979
+page/windows/1	present_cold_ms	0.814864
+page/windows/1	present_warm_median_ms	0.308763
+page/windows/1	gpu_first_ms	3.37956
+page/windows/1	gpu_warm_median_ms	3.0790499999999996
+page/windows/1	gpu_warm_p95_ms	4.6316
+page/menus/1	rects	58
+page/menus/1	masks_drawn	84
+page/menus/1	other_commands	0
+page/menus/1	mask_resources	31
+page/menus/1	mask_kib	135.9794921875
+page/menus/1	compose_cold_ms	1.7516
+page/menus/1	compose_warm_ms	0.052542
+page/menus/1	cpu_median_ms	6.836722
+page/menus/1	present_cold_ms	0.565983
+page/menus/1	present_warm_median_ms	0.234321
+page/menus/1	gpu_first_ms	4.6273979999999995
+page/menus/1	gpu_warm_median_ms	2.5684869999999997
+page/menus/1	gpu_warm_p95_ms	2.712546
+page/virtual/1	rects	106
+page/virtual/1	masks_drawn	163
+page/virtual/1	other_commands	0
+page/virtual/1	mask_resources	43
+page/virtual/1	mask_kib	101.06640625
+page/virtual/1	compose_cold_ms	1.523492
+page/virtual/1	compose_warm_ms	0.061535
+page/virtual/1	cpu_median_ms	6.669912
+page/virtual/1	present_cold_ms	0.703733
+page/virtual/1	present_warm_median_ms	0.276335
+page/virtual/1	gpu_first_ms	3.216802
+page/virtual/1	gpu_warm_median_ms	4.256692999999999
+page/virtual/1	gpu_warm_p95_ms	4.360755
+page/collections/1	rects	98
+page/collections/1	masks_drawn	162
+page/collections/1	other_commands	0
+page/collections/1	mask_resources	63
+page/collections/1	mask_kib	180.72265625
+page/collections/1	compose_cold_ms	2.651717
+page/collections/1	compose_warm_ms	0.088165
+page/collections/1	cpu_median_ms	9.661384
+page/collections/1	present_cold_ms	0.8065
+page/collections/1	present_warm_median_ms	0.285439
+page/collections/1	gpu_first_ms	5.454727
+page/collections/1	gpu_warm_median_ms	4.501604
+page/collections/1	gpu_warm_p95_ms	4.559694
+page/files/1	rects	102
+page/files/1	masks_drawn	161
+page/files/1	other_commands	0
+page/files/1	mask_resources	56
+page/files/1	mask_kib	160.7548828125
+page/files/1	compose_cold_ms	2.335559
+page/files/1	compose_warm_ms	0.06618099999999999
+page/files/1	cpu_median_ms	9.425279999999999
+page/files/1	present_cold_ms	0.7803140000000001
+page/files/1	present_warm_median_ms	0.28495400000000004
+page/files/1	gpu_first_ms	5.92223
+page/files/1	gpu_warm_median_ms	4.662948
+page/files/1	gpu_warm_p95_ms	4.688199
+page/dragdrop/1	rects	102
+page/dragdrop/1	masks_drawn	148
+page/dragdrop/1	other_commands	0
+page/dragdrop/1	mask_resources	53
+page/dragdrop/1	mask_kib	164.048828125
+page/dragdrop/1	compose_cold_ms	2.114328
+page/dragdrop/1	compose_warm_ms	0.065345
+page/dragdrop/1	cpu_median_ms	9.058461
+page/dragdrop/1	present_cold_ms	0.730304
+page/dragdrop/1	present_warm_median_ms	0.297797
+page/dragdrop/1	gpu_first_ms	5.731984
+page/dragdrop/1	gpu_warm_median_ms	4.5942810000000005
+page/dragdrop/1	gpu_warm_p95_ms	4.605289
+page/live/1	rects	343
+page/live/1	masks_drawn	446
+page/live/1	other_commands	0
+page/live/1	mask_resources	102
+page/live/1	mask_kib	191.5595703125
+page/live/1	compose_cold_ms	2.4578059999999997
+page/live/1	compose_warm_ms	0.134406
+page/live/1	cpu_median_ms	10.462501000000001
+page/live/1	present_cold_ms	1.830568
+page/live/1	present_warm_median_ms	0.445099
+page/live/1	gpu_first_ms	6.1152180000000005
+page/live/1	gpu_warm_median_ms	4.874703
+page/live/1	gpu_warm_p95_ms	4.9001019999999995
+page/meters/1	rects	82
+page/meters/1	masks_drawn	106
+page/meters/1	other_commands	0
+page/meters/1	mask_resources	32
+page/meters/1	mask_kib	79.2734375
+page/meters/1	compose_cold_ms	1.112911
+page/meters/1	compose_warm_ms	0.054623000000000005
+page/meters/1	cpu_median_ms	5.091232000000001
+page/meters/1	present_cold_ms	0.59603
+page/meters/1	present_warm_median_ms	0.254841
+page/meters/1	gpu_first_ms	4.622164
+page/meters/1	gpu_warm_median_ms	2.496464
+page/meters/1	gpu_warm_p95_ms	2.686884
+page/images/1	rects	97
+page/images/1	masks_drawn	132
+page/images/1	other_commands	0
+page/images/1	mask_resources	41
+page/images/1	mask_kib	134.66015625
+page/images/1	compose_cold_ms	1.84528
+page/images/1	compose_warm_ms	0.063157
+page/images/1	cpu_median_ms	10.576018
+page/images/1	present_cold_ms	0.6744779999999999
+page/images/1	present_warm_median_ms	0.292543
+page/images/1	gpu_first_ms	3.28575
+page/images/1	gpu_warm_median_ms	4.41107
+page/images/1	gpu_warm_p95_ms	4.445142
+page/shapes/1	rects	75
+page/shapes/1	masks_drawn	106
+page/shapes/1	other_commands	0
+page/shapes/1	mask_resources	31
+page/shapes/1	mask_kib	81.384765625
+page/shapes/1	compose_cold_ms	1.183856
+page/shapes/1	compose_warm_ms	0.0553
+page/shapes/1	cpu_median_ms	7.260726
+page/shapes/1	present_cold_ms	1.076536
+page/shapes/1	present_warm_median_ms	0.257611
+page/shapes/1	gpu_first_ms	5.329623000000001
+page/shapes/1	gpu_warm_median_ms	4.272867
+page/shapes/1	gpu_warm_p95_ms	4.285471
+page/theme/1	rects	101
+page/theme/1	masks_drawn	137
+page/theme/1	other_commands	0
+page/theme/1	mask_resources	51
+page/theme/1	mask_kib	186.2412109375
+page/theme/1	compose_cold_ms	2.373058
+page/theme/1	compose_warm_ms	0.062048
+page/theme/1	cpu_median_ms	9.100242
+page/theme/1	present_cold_ms	0.8756309999999999
+page/theme/1	present_warm_median_ms	0.300359
+page/theme/1	gpu_first_ms	5.426051999999999
+page/theme/1	gpu_warm_median_ms	4.374911
+page/theme/1	gpu_warm_p95_ms	4.4071359999999995
+page/workspace/1	rects	82
+page/workspace/1	masks_drawn	121
+page/workspace/1	other_commands	0
+page/workspace/1	mask_resources	43
+page/workspace/1	mask_kib	78.974609375
+page/workspace/1	compose_cold_ms	1.379053
+page/workspace/1	compose_warm_ms	0.056803
+page/workspace/1	cpu_median_ms	5.124804
+page/workspace/1	present_cold_ms	0.649479
+page/workspace/1	present_warm_median_ms	0.26935000000000003
+page/workspace/1	gpu_first_ms	4.8840710000000005
+page/workspace/1	gpu_warm_median_ms	4.074049
+page/workspace/1	gpu_warm_p95_ms	4.091704
+page/profiling/1	rects	75
+page/profiling/1	masks_drawn	107
+page/profiling/1	other_commands	0
+page/profiling/1	mask_resources	32
+page/profiling/1	mask_kib	92.728515625
+page/profiling/1	compose_cold_ms	1.270567
+page/profiling/1	compose_warm_ms	0.054342999999999995
+page/profiling/1	cpu_median_ms	5.669292
+page/profiling/1	present_cold_ms	0.545393
+page/profiling/1	present_warm_median_ms	0.25950700000000004
+page/profiling/1	gpu_first_ms	5.084949
+page/profiling/1	gpu_warm_median_ms	4.108652
+page/profiling/1	gpu_warm_p95_ms	4.168015
+page/overlay/1	rects	73
+page/overlay/1	masks_drawn	111
+page/overlay/1	other_commands	0
+page/overlay/1	mask_resources	34
+page/overlay/1	mask_kib	155.1748046875
+page/overlay/1	compose_cold_ms	1.8025719999999998
+page/overlay/1	compose_warm_ms	0.054926
+page/overlay/1	cpu_median_ms	7.801876
+page/overlay/1	present_cold_ms	0.5655830000000001
+page/overlay/1	present_warm_median_ms	0.268533
+page/overlay/1	gpu_first_ms	5.314881
+page/overlay/1	gpu_warm_median_ms	4.23295
+page/overlay/1	gpu_warm_p95_ms	4.249313
+page/layout/1.25	rects	99
+page/layout/1.25	masks_drawn	131
+page/layout/1.25	other_commands	0
+page/layout/1.25	mask_resources	46
+page/layout/1.25	mask_kib	171.734375
+page/layout/1.25	compose_cold_ms	1.98414
+page/layout/1.25	compose_warm_ms	0.060816999999999996
+page/layout/1.25	cpu_median_ms	11.872224000000001
+page/layout/1.25	present_cold_ms	1.097598
+page/layout/1.25	present_warm_median_ms	0.288357
+page/layout/1.25	gpu_first_ms	8.073436
+page/layout/1.25	gpu_warm_median_ms	6.524063
+page/layout/1.25	gpu_warm_p95_ms	6.567637
+page/splits/1.25	rects	99
+page/splits/1.25	masks_drawn	136
+page/splits/1.25	other_commands	0
+page/splits/1.25	mask_resources	42
+page/splits/1.25	mask_kib	147.6513671875
+page/splits/1.25	compose_cold_ms	1.7709080000000001
+page/splits/1.25	compose_warm_ms	0.058374
+page/splits/1.25	cpu_median_ms	11.296074999999998
+page/splits/1.25	present_cold_ms	0.672881
+page/splits/1.25	present_warm_median_ms	0.27569600000000005
+page/splits/1.25	gpu_first_ms	7.707227
+page/splits/1.25	gpu_warm_median_ms	6.336500999999999
+page/splits/1.25	gpu_warm_p95_ms	6.682047
+page/shells/1.25	rects	125
+page/shells/1.25	masks_drawn	173
+page/shells/1.25	other_commands	0
+page/shells/1.25	mask_resources	46
+page/shells/1.25	mask_kib	179.8603515625
+page/shells/1.25	compose_cold_ms	1.899218
+page/shells/1.25	compose_warm_ms	0.06378
+page/shells/1.25	cpu_median_ms	13.583459000000001
+page/shells/1.25	present_cold_ms	0.773625
+page/shells/1.25	present_warm_median_ms	0.31666
+page/shells/1.25	gpu_first_ms	8.695221
+page/shells/1.25	gpu_warm_median_ms	7.062972
+page/shells/1.25	gpu_warm_p95_ms	7.0773399999999995
+page/scroll/1.25	rects	121
+page/scroll/1.25	masks_drawn	165
+page/scroll/1.25	other_commands	0
+page/scroll/1.25	mask_resources	47
+page/scroll/1.25	mask_kib	161.56640625
+page/scroll/1.25	compose_cold_ms	1.8326040000000001
+page/scroll/1.25	compose_warm_ms	0.063527
+page/scroll/1.25	cpu_median_ms	10.88308
+page/scroll/1.25	present_cold_ms	0.805678
+page/scroll/1.25	present_warm_median_ms	0.295433
+page/scroll/1.25	gpu_first_ms	7.707456
+page/scroll/1.25	gpu_warm_median_ms	6.500152
+page/scroll/1.25	gpu_warm_p95_ms	6.511182
+page/sections/1.25	rects	103
+page/sections/1.25	masks_drawn	153
+page/sections/1.25	other_commands	0
+page/sections/1.25	mask_resources	46
+page/sections/1.25	mask_kib	236.02734375
+page/sections/1.25	compose_cold_ms	2.2660169999999997
+page/sections/1.25	compose_warm_ms	0.059460000000000006
+page/sections/1.25	cpu_median_ms	14.06225
+page/sections/1.25	present_cold_ms	0.753594
+page/sections/1.25	present_warm_median_ms	0.300825
+page/sections/1.25	gpu_first_ms	8.416859
+page/sections/1.25	gpu_warm_median_ms	6.632156
+page/sections/1.25	gpu_warm_p95_ms	6.727748
+page/tool-windows/1.25	rects	101
+page/tool-windows/1.25	masks_drawn	150
+page/tool-windows/1.25	other_commands	0
+page/tool-windows/1.25	mask_resources	53
+page/tool-windows/1.25	mask_kib	272.400390625
+page/tool-windows/1.25	compose_cold_ms	2.682067
+page/tool-windows/1.25	compose_warm_ms	0.062014999999999994
+page/tool-windows/1.25	cpu_median_ms	15.495895
+page/tool-windows/1.25	present_cold_ms	0.775285
+page/tool-windows/1.25	present_warm_median_ms	0.289795
+page/tool-windows/1.25	gpu_first_ms	8.325405
+page/tool-windows/1.25	gpu_warm_median_ms	5.499010999999999
+page/tool-windows/1.25	gpu_warm_p95_ms	6.669237
+page/transforms/1.25	rects	144
+page/transforms/1.25	masks_drawn	171
+page/transforms/1.25	other_commands	0
+page/transforms/1.25	mask_resources	44
+page/transforms/1.25	mask_kib	295.5234375
+page/transforms/1.25	compose_cold_ms	2.7307040000000002
+page/transforms/1.25	compose_warm_ms	0.064104
+page/transforms/1.25	cpu_median_ms	17.289517
+page/transforms/1.25	present_cold_ms	0.773798
+page/transforms/1.25	present_warm_median_ms	0.300402
+page/transforms/1.25	gpu_first_ms	8.477037
+page/transforms/1.25	gpu_warm_median_ms	6.964613
+page/transforms/1.25	gpu_warm_p95_ms	6.988971
+page/state/1.25	rects	134
+page/state/1.25	masks_drawn	178
+page/state/1.25	other_commands	0
+page/state/1.25	mask_resources	47
+page/state/1.25	mask_kib	224.5263671875
+page/state/1.25	compose_cold_ms	2.352978
+page/state/1.25	compose_warm_ms	0.06394899999999999
+page/state/1.25	cpu_median_ms	14.130054
+page/state/1.25	present_cold_ms	0.770302
+page/state/1.25	present_warm_median_ms	0.302993
+page/state/1.25	gpu_first_ms	8.039157999999999
+page/state/1.25	gpu_warm_median_ms	6.606929
+page/state/1.25	gpu_warm_p95_ms	6.690547
+page/navigation/1.25	rects	115
+page/navigation/1.25	masks_drawn	164
+page/navigation/1.25	other_commands	0
+page/navigation/1.25	mask_resources	51
+page/navigation/1.25	mask_kib	339.6083984375
+page/navigation/1.25	compose_cold_ms	3.339984
+page/navigation/1.25	compose_warm_ms	0.063882
+page/navigation/1.25	cpu_median_ms	17.947238000000002
+page/navigation/1.25	present_cold_ms	0.780217
+page/navigation/1.25	present_warm_median_ms	0.289051
+page/navigation/1.25	gpu_first_ms	8.276031999999999
+page/navigation/1.25	gpu_warm_median_ms	6.72229
+page/navigation/1.25	gpu_warm_p95_ms	6.832968
+page/text/1.25	rects	116
+page/text/1.25	masks_drawn	180
+page/text/1.25	other_commands	0
+page/text/1.25	mask_resources	62
+page/text/1.25	mask_kib	209.712890625
+page/text/1.25	compose_cold_ms	2.476304
+page/text/1.25	compose_warm_ms	0.06394999999999999
+page/text/1.25	cpu_median_ms	12.742473
+page/text/1.25	present_cold_ms	1.1848340000000002
+page/text/1.25	present_warm_median_ms	0.297184
+page/text/1.25	gpu_first_ms	7.783595
+page/text/1.25	gpu_warm_median_ms	6.528445
+page/text/1.25	gpu_warm_p95_ms	6.5491
+page/controls/1.25	rects	113
+page/controls/1.25	masks_drawn	195
+page/controls/1.25	other_commands	0
+page/controls/1.25	mask_resources	50
+page/controls/1.25	mask_kib	124.61328125
+page/controls/1.25	compose_cold_ms	1.508404
+page/controls/1.25	compose_warm_ms	0.06271499999999999
+page/controls/1.25	cpu_median_ms	8.905184
+page/controls/1.25	present_cold_ms	0.75623
+page/controls/1.25	present_warm_median_ms	0.312496
+page/controls/1.25	gpu_first_ms	7.317688
+page/controls/1.25	gpu_warm_median_ms	6.225518
+page/controls/1.25	gpu_warm_p95_ms	6.238226
+page/input/1.25	rects	123
+page/input/1.25	masks_drawn	177
+page/input/1.25	other_commands	0
+page/input/1.25	mask_resources	46
+page/input/1.25	mask_kib	278.3623046875
+page/input/1.25	compose_cold_ms	2.727399
+page/input/1.25	compose_warm_ms	0.062242000000000006
+page/input/1.25	cpu_median_ms	16.180446
+page/input/1.25	present_cold_ms	0.772516
+page/input/1.25	present_warm_median_ms	0.304228
+page/input/1.25	gpu_first_ms	8.309064
+page/input/1.25	gpu_warm_median_ms	6.455892
+page/input/1.25	gpu_warm_p95_ms	6.80142
+page/families/1.25	rects	161
+page/families/1.25	masks_drawn	254
+page/families/1.25	other_commands	0
+page/families/1.25	mask_resources	54
+page/families/1.25	mask_kib	89.453125
+page/families/1.25	compose_cold_ms	1.3345690000000001
+page/families/1.25	compose_warm_ms	0.069387
+page/families/1.25	cpu_median_ms	7.441898
+page/families/1.25	present_cold_ms	0.842113
+page/families/1.25	present_warm_median_ms	0.335944
+page/families/1.25	gpu_first_ms	4.426488999999999
+page/families/1.25	gpu_warm_median_ms	6.202246
+page/families/1.25	gpu_warm_p95_ms	6.2293579999999995
+page/toolbar/1.25	rects	203
+page/toolbar/1.25	masks_drawn	331
+page/toolbar/1.25	other_commands	0
+page/toolbar/1.25	mask_resources	89
+page/toolbar/1.25	mask_kib	306.4140625
+page/toolbar/1.25	compose_cold_ms	3.422259
+page/toolbar/1.25	compose_warm_ms	0.081183
+page/toolbar/1.25	cpu_median_ms	16.107983
+page/toolbar/1.25	present_cold_ms	1.150587
+page/toolbar/1.25	present_warm_median_ms	0.388746
+page/toolbar/1.25	gpu_first_ms	7.984089
+page/toolbar/1.25	gpu_warm_median_ms	6.7162999999999995
+page/toolbar/1.25	gpu_warm_p95_ms	6.767838
+page/fields/1.25	rects	100
+page/fields/1.25	masks_drawn	148
+page/fields/1.25	other_commands	0
+page/fields/1.25	mask_resources	42
+page/fields/1.25	mask_kib	129.8642578125
+page/fields/1.25	compose_cold_ms	1.6070010000000001
+page/fields/1.25	compose_warm_ms	0.058165
+page/fields/1.25	cpu_median_ms	9.583642999999999
+page/fields/1.25	present_cold_ms	0.711194
+page/fields/1.25	present_warm_median_ms	0.28409300000000004
+page/fields/1.25	gpu_first_ms	7.41573
+page/fields/1.25	gpu_warm_median_ms	6.365977999999999
+page/fields/1.25	gpu_warm_p95_ms	6.428204
+page/forms/1.25	rects	104
+page/forms/1.25	masks_drawn	150
+page/forms/1.25	other_commands	0
+page/forms/1.25	mask_resources	45
+page/forms/1.25	mask_kib	127.671875
+page/forms/1.25	compose_cold_ms	1.596911
+page/forms/1.25	compose_warm_ms	0.059484
+page/forms/1.25	cpu_median_ms	8.543817
+page/forms/1.25	present_cold_ms	0.6658649999999999
+page/forms/1.25	present_warm_median_ms	0.283568
+page/forms/1.25	gpu_first_ms	7.061169
+page/forms/1.25	gpu_warm_median_ms	6.111808
+page/forms/1.25	gpu_warm_p95_ms	6.132404
+page/properties/1.25	rects	121
+page/properties/1.25	masks_drawn	192
+page/properties/1.25	other_commands	0
+page/properties/1.25	mask_resources	65
+page/properties/1.25	mask_kib	200.87109375
+page/properties/1.25	compose_cold_ms	3.0346729999999997
+page/properties/1.25	compose_warm_ms	0.064621
+page/properties/1.25	cpu_median_ms	13.114723999999999
+page/properties/1.25	present_cold_ms	1.10378
+page/properties/1.25	present_warm_median_ms	0.30643
+page/properties/1.25	gpu_first_ms	8.109622
+page/properties/1.25	gpu_warm_median_ms	6.470532
+page/properties/1.25	gpu_warm_p95_ms	6.76798
+page/progress/1.25	rects	121
+page/progress/1.25	masks_drawn	183
+page/progress/1.25	other_commands	0
+page/progress/1.25	mask_resources	56
+page/progress/1.25	mask_kib	267.1572265625
+page/progress/1.25	compose_cold_ms	2.5993850000000003
+page/progress/1.25	compose_warm_ms	0.064942
+page/progress/1.25	cpu_median_ms	14.362326
+page/progress/1.25	present_cold_ms	0.830542
+page/progress/1.25	present_warm_median_ms	0.30842400000000003
+page/progress/1.25	gpu_first_ms	7.80067
+page/progress/1.25	gpu_warm_median_ms	6.54
+page/progress/1.25	gpu_warm_p95_ms	6.578875
+page/colors/1.25	rects	248
+page/colors/1.25	masks_drawn	143
+page/colors/1.25	other_commands	0
+page/colors/1.25	mask_resources	41
+page/colors/1.25	mask_kib	227.853515625
+page/colors/1.25	compose_cold_ms	2.497012
+page/colors/1.25	compose_warm_ms	0.06570400000000001
+page/colors/1.25	cpu_median_ms	32.499624999999995
+page/colors/1.25	present_cold_ms	0.906118
+page/colors/1.25	present_warm_median_ms	0.29034200000000004
+page/colors/1.25	gpu_first_ms	8.029719
+page/colors/1.25	gpu_warm_median_ms	6.832238
+page/colors/1.25	gpu_warm_p95_ms	6.836136
+page/chips/1.25	rects	104
+page/chips/1.25	masks_drawn	206
+page/chips/1.25	other_commands	0
+page/chips/1.25	mask_resources	62
+page/chips/1.25	mask_kib	256.7939453125
+page/chips/1.25	compose_cold_ms	2.7445109999999997
+page/chips/1.25	compose_warm_ms	0.069464
+page/chips/1.25	cpu_median_ms	15.195086
+page/chips/1.25	present_cold_ms	0.8813230000000001
+page/chips/1.25	present_warm_median_ms	0.322314
+page/chips/1.25	gpu_first_ms	8.174805000000001
+page/chips/1.25	gpu_warm_median_ms	6.626167
+page/chips/1.25	gpu_warm_p95_ms	6.738090000000001
+page/editing/1.25	rects	102
+page/editing/1.25	masks_drawn	137
+page/editing/1.25	other_commands	0
+page/editing/1.25	mask_resources	40
+page/editing/1.25	mask_kib	257.736328125
+page/editing/1.25	compose_cold_ms	2.359159
+page/editing/1.25	compose_warm_ms	0.06153
+page/editing/1.25	cpu_median_ms	12.671152999999999
+page/editing/1.25	present_cold_ms	0.803207
+page/editing/1.25	present_warm_median_ms	0.284337
+page/editing/1.25	gpu_first_ms	4.677522
+page/editing/1.25	gpu_warm_median_ms	6.469171
+page/editing/1.25	gpu_warm_p95_ms	6.495814
+page/numbers/1.25	rects	104
+page/numbers/1.25	masks_drawn	149
+page/numbers/1.25	other_commands	0
+page/numbers/1.25	mask_resources	48
+page/numbers/1.25	mask_kib	242.6982421875
+page/numbers/1.25	compose_cold_ms	2.8520440000000002
+page/numbers/1.25	compose_warm_ms	0.061163999999999996
+page/numbers/1.25	cpu_median_ms	14.319656
+page/numbers/1.25	present_cold_ms	0.751279
+page/numbers/1.25	present_warm_median_ms	0.275382
+page/numbers/1.25	gpu_first_ms	8.11304
+page/numbers/1.25	gpu_warm_median_ms	6.293546
+page/numbers/1.25	gpu_warm_p95_ms	6.639379
+page/fonts/1.25	rects	124
+page/fonts/1.25	masks_drawn	221
+page/fonts/1.25	other_commands	0
+page/fonts/1.25	mask_resources	85
+page/fonts/1.25	mask_kib	224.642578125
+page/fonts/1.25	compose_cold_ms	2.575412
+page/fonts/1.25	compose_warm_ms	0.078222
+page/fonts/1.25	cpu_median_ms	13.227476
+page/fonts/1.25	present_cold_ms	1.28384
+page/fonts/1.25	present_warm_median_ms	0.326376
+page/fonts/1.25	gpu_first_ms	7.371031
+page/fonts/1.25	gpu_warm_median_ms	6.537872999999999
+page/fonts/1.25	gpu_warm_p95_ms	6.551094
+page/text-rendering/1.25	rects	77
+page/text-rendering/1.25	masks_drawn	115
+page/text-rendering/1.25	other_commands	0
+page/text-rendering/1.25	mask_resources	40
+page/text-rendering/1.25	mask_kib	207.7880859375
+page/text-rendering/1.25	compose_cold_ms	1.987601
+page/text-rendering/1.25	compose_warm_ms	0.057959
+page/text-rendering/1.25	cpu_median_ms	12.420574
+page/text-rendering/1.25	present_cold_ms	0.734526
+page/text-rendering/1.25	present_warm_median_ms	0.25653699999999996
+page/text-rendering/1.25	gpu_first_ms	8.087389
+page/text-rendering/1.25	gpu_warm_median_ms	6.467696
+page/text-rendering/1.25	gpu_warm_p95_ms	6.498279
+page/surfaces/1.25	rects	99
+page/surfaces/1.25	masks_drawn	136
+page/surfaces/1.25	other_commands	0
+page/surfaces/1.25	mask_resources	36
+page/surfaces/1.25	mask_kib	119.84765625
+page/surfaces/1.25	compose_cold_ms	1.3976819999999999
+page/surfaces/1.25	compose_warm_ms	0.060788
+page/surfaces/1.25	cpu_median_ms	8.45567
+page/surfaces/1.25	present_cold_ms	0.689721
+page/surfaces/1.25	present_warm_median_ms	0.311646
+page/surfaces/1.25	gpu_first_ms	7.4115969999999995
+page/surfaces/1.25	gpu_warm_median_ms	6.230645
+page/surfaces/1.25	gpu_warm_p95_ms	6.251017
+page/windows/1.25	rects	153
+page/windows/1.25	masks_drawn	225
+page/windows/1.25	other_commands	0
+page/windows/1.25	mask_resources	52
+page/windows/1.25	mask_kib	109.6220703125
+page/windows/1.25	compose_cold_ms	1.5590700000000002
+page/windows/1.25	compose_warm_ms	0.07306599999999999
+page/windows/1.25	cpu_median_ms	10.263342
+page/windows/1.25	present_cold_ms	0.910179
+page/windows/1.25	present_warm_median_ms	0.32656599999999997
+page/windows/1.25	gpu_first_ms	8.533433
+page/windows/1.25	gpu_warm_median_ms	6.521878
+page/windows/1.25	gpu_warm_p95_ms	6.873437
+page/menus/1.25	rects	58
+page/menus/1.25	masks_drawn	84
+page/menus/1.25	other_commands	0
+page/menus/1.25	mask_resources	31
+page/menus/1.25	mask_kib	211.248046875
+page/menus/1.25	compose_cold_ms	1.9417499999999999
+page/menus/1.25	compose_warm_ms	0.05204
+page/menus/1.25	cpu_median_ms	11.018432
+page/menus/1.25	present_cold_ms	0.59225
+page/menus/1.25	present_warm_median_ms	0.232681
+page/menus/1.25	gpu_first_ms	7.0080350000000005
+page/menus/1.25	gpu_warm_median_ms	6.017627999999999
+page/menus/1.25	gpu_warm_p95_ms	6.0273200000000005
+page/virtual/1.25	rects	106
+page/virtual/1.25	masks_drawn	163
+page/virtual/1.25	other_commands	0
+page/virtual/1.25	mask_resources	43
+page/virtual/1.25	mask_kib	156.12109375
+page/virtual/1.25	compose_cold_ms	1.707076
+page/virtual/1.25	compose_warm_ms	0.061354
+page/virtual/1.25	cpu_median_ms	10.781081
+page/virtual/1.25	present_cold_ms	0.7610549999999999
+page/virtual/1.25	present_warm_median_ms	0.278928
+page/virtual/1.25	gpu_first_ms	7.670432
+page/virtual/1.25	gpu_warm_median_ms	6.082915000000001
+page/virtual/1.25	gpu_warm_p95_ms	6.404537
+page/collections/1.25	rects	98
+page/collections/1.25	masks_drawn	167
+page/collections/1.25	other_commands	0
+page/collections/1.25	mask_resources	68
+page/collections/1.25	mask_kib	288.50390625
+page/collections/1.25	compose_cold_ms	3.1370310000000003
+page/collections/1.25	compose_warm_ms	0.088834
+page/collections/1.25	cpu_median_ms	15.644923000000002
+page/collections/1.25	present_cold_ms	0.904065
+page/collections/1.25	present_warm_median_ms	0.295463
+page/collections/1.25	gpu_first_ms	4.875397
+page/collections/1.25	gpu_warm_median_ms	5.836247999999999
+page/collections/1.25	gpu_warm_p95_ms	6.352589
+page/files/1.25	rects	102
+page/files/1.25	masks_drawn	161
+page/files/1.25	other_commands	0
+page/files/1.25	mask_resources	56
+page/files/1.25	mask_kib	251.28515625
+page/files/1.25	compose_cold_ms	2.74318
+page/files/1.25	compose_warm_ms	0.06806
+page/files/1.25	cpu_median_ms	15.461103
+page/files/1.25	present_cold_ms	0.82242
+page/files/1.25	present_warm_median_ms	0.30448
+page/files/1.25	gpu_first_ms	5.022211
+page/files/1.25	gpu_warm_median_ms	6.906073
+page/files/1.25	gpu_warm_p95_ms	6.943555
+page/dragdrop/1.25	rects	102
+page/dragdrop/1.25	masks_drawn	148
+page/dragdrop/1.25	other_commands	0
+page/dragdrop/1.25	mask_resources	53
+page/dragdrop/1.25	mask_kib	253.03515625
+page/dragdrop/1.25	compose_cold_ms	2.4269209999999997
+page/dragdrop/1.25	compose_warm_ms	0.06576
+page/dragdrop/1.25	cpu_median_ms	14.616465
+page/dragdrop/1.25	present_cold_ms	0.7974129999999999
+page/dragdrop/1.25	present_warm_median_ms	0.286171
+page/dragdrop/1.25	gpu_first_ms	8.634832
+page/dragdrop/1.25	gpu_warm_median_ms	6.810813
+page/dragdrop/1.25	gpu_warm_p95_ms	6.832862
+page/live/1.25	rects	352
+page/live/1.25	masks_drawn	446
+page/live/1.25	other_commands	0
+page/live/1.25	mask_resources	102
+page/live/1.25	mask_kib	298.203125
+page/live/1.25	compose_cold_ms	2.823839
+page/live/1.25	compose_warm_ms	0.134658
+page/live/1.25	cpu_median_ms	17.340614000000002
+page/live/1.25	present_cold_ms	1.895818
+page/live/1.25	present_warm_median_ms	0.446624
+page/live/1.25	gpu_first_ms	7.989591000000001
+page/live/1.25	gpu_warm_median_ms	6.9559940000000005
+page/live/1.25	gpu_warm_p95_ms	7.053111
+page/meters/1.25	rects	82
+page/meters/1.25	masks_drawn	106
+page/meters/1.25	other_commands	0
+page/meters/1.25	mask_resources	32
+page/meters/1.25	mask_kib	122.271484375
+page/meters/1.25	compose_cold_ms	1.252921
+page/meters/1.25	compose_warm_ms	0.054
+page/meters/1.25	cpu_median_ms	8.111495
+page/meters/1.25	present_cold_ms	0.6570560000000001
+page/meters/1.25	present_warm_median_ms	0.25141399999999997
+page/meters/1.25	gpu_first_ms	6.752177
+page/meters/1.25	gpu_warm_median_ms	5.986701
+page/meters/1.25	gpu_warm_p95_ms	6.0475069999999995
+page/images/1.25	rects	97
+page/images/1.25	masks_drawn	132
+page/images/1.25	other_commands	0
+page/images/1.25	mask_resources	41
+page/images/1.25	mask_kib	208.2978515625
+page/images/1.25	compose_cold_ms	2.076807
+page/images/1.25	compose_warm_ms	0.061316999999999997
+page/images/1.25	cpu_median_ms	16.591651
+page/images/1.25	present_cold_ms	0.712474
+page/images/1.25	present_warm_median_ms	0.282952
+page/images/1.25	gpu_first_ms	7.52811
+page/images/1.25	gpu_warm_median_ms	6.224871
+page/images/1.25	gpu_warm_p95_ms	6.568545
+page/shapes/1.25	rects	75
+page/shapes/1.25	masks_drawn	106
+page/shapes/1.25	other_commands	0
+page/shapes/1.25	mask_resources	31
+page/shapes/1.25	mask_kib	125.5087890625
+page/shapes/1.25	compose_cold_ms	1.328545
+page/shapes/1.25	compose_warm_ms	0.055387
+page/shapes/1.25	cpu_median_ms	11.651499
+page/shapes/1.25	present_cold_ms	1.279299
+page/shapes/1.25	present_warm_median_ms	0.26745
+page/shapes/1.25	gpu_first_ms	7.845341
+page/shapes/1.25	gpu_warm_median_ms	6.39816
+page/shapes/1.25	gpu_warm_p95_ms	6.425529
+page/theme/1.25	rects	106
+page/theme/1.25	masks_drawn	147
+page/theme/1.25	other_commands	0
+page/theme/1.25	mask_resources	51
+page/theme/1.25	mask_kib	287.615234375
+page/theme/1.25	compose_cold_ms	2.821736
+page/theme/1.25	compose_warm_ms	0.06639199999999999
+page/theme/1.25	cpu_median_ms	15.332695000000001
+page/theme/1.25	present_cold_ms	0.85451
+page/theme/1.25	present_warm_median_ms	0.297807
+page/theme/1.25	gpu_first_ms	4.616489
+page/theme/1.25	gpu_warm_median_ms	5.421424
+page/theme/1.25	gpu_warm_p95_ms	6.498955
+page/workspace/1.25	rects	82
+page/workspace/1.25	masks_drawn	121
+page/workspace/1.25	other_commands	0
+page/workspace/1.25	mask_resources	43
+page/workspace/1.25	mask_kib	122.763671875
+page/workspace/1.25	compose_cold_ms	1.556308
+page/workspace/1.25	compose_warm_ms	0.056478
+page/workspace/1.25	cpu_median_ms	8.150207
+page/workspace/1.25	present_cold_ms	0.682709
+page/workspace/1.25	present_warm_median_ms	0.27949399999999996
+page/workspace/1.25	gpu_first_ms	7.165979999999999
+page/workspace/1.25	gpu_warm_median_ms	6.04363
+page/workspace/1.25	gpu_warm_p95_ms	6.063675
+page/profiling/1.25	rects	75
+page/profiling/1.25	masks_drawn	107
+page/profiling/1.25	other_commands	0
+page/profiling/1.25	mask_resources	32
+page/profiling/1.25	mask_kib	143.1669921875
+page/profiling/1.25	compose_cold_ms	1.454337
+page/profiling/1.25	compose_warm_ms	0.055405
+page/profiling/1.25	cpu_median_ms	9.152099
+page/profiling/1.25	present_cold_ms	0.613253
+page/profiling/1.25	present_warm_median_ms	0.24696700000000002
+page/profiling/1.25	gpu_first_ms	7.231501000000001
+page/profiling/1.25	gpu_warm_median_ms	6.1261
+page/profiling/1.25	gpu_warm_p95_ms	6.140975
+page/overlay/1.25	rects	73
+page/overlay/1.25	masks_drawn	111
+page/overlay/1.25	other_commands	0
+page/overlay/1.25	mask_resources	34
+page/overlay/1.25	mask_kib	241.015625
+page/overlay/1.25	compose_cold_ms	2.102151
+page/overlay/1.25	compose_warm_ms	0.054664
+page/overlay/1.25	cpu_median_ms	12.821404999999999
+page/overlay/1.25	present_cold_ms	0.611144
+page/overlay/1.25	present_warm_median_ms	0.25928799999999996
+page/overlay/1.25	gpu_first_ms	7.156464000000001
+page/overlay/1.25	gpu_warm_median_ms	6.263592
+page/overlay/1.25	gpu_warm_p95_ms	6.284287
+page/layout/2	rects	99
+page/layout/2	masks_drawn	131
+page/layout/2	other_commands	0
+page/layout/2	mask_resources	46
+page/layout/2	mask_kib	440.4365234375
+page/layout/2	compose_cold_ms	2.927639
+page/layout/2	compose_warm_ms	0.062277
+page/layout/2	cpu_median_ms	27.853749
+page/layout/2	present_cold_ms	1.186393
+page/layout/2	present_warm_median_ms	0.28204100000000004
+page/layout/2	gpu_first_ms	11.070561
+page/layout/2	gpu_warm_median_ms	9.246718
+page/layout/2	gpu_warm_p95_ms	9.785129999999999
+page/splits/2	rects	99
+page/splits/2	masks_drawn	136
+page/splits/2	other_commands	0
+page/splits/2	mask_resources	42
+page/splits/2	mask_kib	377.53125
+page/splits/2	compose_cold_ms	2.5866190000000002
+page/splits/2	compose_warm_ms	0.05827
+page/splits/2	cpu_median_ms	27.383854
+page/splits/2	present_cold_ms	0.7697700000000001
+page/splits/2	present_warm_median_ms	0.288459
+page/splits/2	gpu_first_ms	10.901986
+page/splits/2	gpu_warm_median_ms	9.64842
+page/splits/2	gpu_warm_p95_ms	9.916381
+page/shells/2	rects	125
+page/shells/2	masks_drawn	173
+page/shells/2	other_commands	0
+page/shells/2	mask_resources	46
+page/shells/2	mask_kib	461.3857421875
+page/shells/2	compose_cold_ms	2.830491
+page/shells/2	compose_warm_ms	0.06567300000000001
+page/shells/2	cpu_median_ms	32.313679
+page/shells/2	present_cold_ms	0.838764
+page/shells/2	present_warm_median_ms	0.29775999999999997
+page/shells/2	gpu_first_ms	11.657442
+page/shells/2	gpu_warm_median_ms	9.838121
+page/shells/2	gpu_warm_p95_ms	10.025295
+page/scroll/2	rects	121
+page/scroll/2	masks_drawn	165
+page/scroll/2	other_commands	0
+page/scroll/2	mask_resources	47
+page/scroll/2	mask_kib	413.1416015625
+page/scroll/2	compose_cold_ms	2.670264
+page/scroll/2	compose_warm_ms	0.065797
+page/scroll/2	cpu_median_ms	26.119926000000003
+page/scroll/2	present_cold_ms	0.846664
+page/scroll/2	present_warm_median_ms	0.294157
+page/scroll/2	gpu_first_ms	10.589970000000001
+page/scroll/2	gpu_warm_median_ms	9.158456000000001
+page/scroll/2	gpu_warm_p95_ms	9.583554
+page/sections/2	rects	103
+page/sections/2	masks_drawn	153
+page/sections/2	other_commands	0
+page/sections/2	mask_resources	46
+page/sections/2	mask_kib	601.8984375
+page/sections/2	compose_cold_ms	3.387203
+page/sections/2	compose_warm_ms	0.061500000000000006
+page/sections/2	cpu_median_ms	33.547303
+page/sections/2	present_cold_ms	0.848288
+page/sections/2	present_warm_median_ms	0.294377
+page/sections/2	gpu_first_ms	11.340005
+page/sections/2	gpu_warm_median_ms	9.463836
+page/sections/2	gpu_warm_p95_ms	9.958886
+page/tool-windows/2	rects	101
+page/tool-windows/2	masks_drawn	150
+page/tool-windows/2	other_commands	0
+page/tool-windows/2	mask_resources	53
+page/tool-windows/2	mask_kib	686.8359375
+page/tool-windows/2	compose_cold_ms	3.948226
+page/tool-windows/2	compose_warm_ms	0.06297
+page/tool-windows/2	cpu_median_ms	36.92642
+page/tool-windows/2	present_cold_ms	0.889219
+page/tool-windows/2	present_warm_median_ms	0.301733
+page/tool-windows/2	gpu_first_ms	11.588158
+page/tool-windows/2	gpu_warm_median_ms	9.783818
+page/tool-windows/2	gpu_warm_p95_ms	9.922846000000002
+page/transforms/2	rects	144
+page/transforms/2	masks_drawn	171
+page/transforms/2	other_commands	0
+page/transforms/2	mask_resources	44
+page/transforms/2	mask_kib	751.7451171875
+page/transforms/2	compose_cold_ms	4.010172
+page/transforms/2	compose_warm_ms	0.064409
+page/transforms/2	cpu_median_ms	40.056982
+page/transforms/2	present_cold_ms	0.895356
+page/transforms/2	present_warm_median_ms	0.29187199999999996
+page/transforms/2	gpu_first_ms	12.068925
+page/transforms/2	gpu_warm_median_ms	9.792192
+page/transforms/2	gpu_warm_p95_ms	10.254888
+page/state/2	rects	134
+page/state/2	masks_drawn	178
+page/state/2	other_commands	0
+page/state/2	mask_resources	47
+page/state/2	mask_kib	575.4443359375
+page/state/2	compose_cold_ms	3.4895519999999998
+page/state/2	compose_warm_ms	0.06494399999999999
+page/state/2	cpu_median_ms	32.766292
+page/state/2	present_cold_ms	0.874524
+page/state/2	present_warm_median_ms	0.30936199999999997
+page/state/2	gpu_first_ms	11.362482
+page/state/2	gpu_warm_median_ms	9.570798
+page/state/2	gpu_warm_p95_ms	9.927076
+page/navigation/2	rects	115
+page/navigation/2	masks_drawn	164
+page/navigation/2	other_commands	0
+page/navigation/2	mask_resources	51
+page/navigation/2	mask_kib	862.505859375
+page/navigation/2	compose_cold_ms	5.271866
+page/navigation/2	compose_warm_ms	0.072783
+page/navigation/2	cpu_median_ms	41.801264999999994
+page/navigation/2	present_cold_ms	0.934106
+page/navigation/2	present_warm_median_ms	0.312823
+page/navigation/2	gpu_first_ms	11.165829
+page/navigation/2	gpu_warm_median_ms	9.765621000000001
+page/navigation/2	gpu_warm_p95_ms	10.123847
+page/text/2	rects	116
+page/text/2	masks_drawn	180
+page/text/2	other_commands	0
+page/text/2	mask_resources	62
+page/text/2	mask_kib	531.5439453125
+page/text/2	compose_cold_ms	3.667731
+page/text/2	compose_warm_ms	0.06758700000000001
+page/text/2	cpu_median_ms	30.433811000000002
+page/text/2	present_cold_ms	1.290132
+page/text/2	present_warm_median_ms	0.29802300000000004
+page/text/2	gpu_first_ms	10.459502
+page/text/2	gpu_warm_median_ms	9.245346999999999
+page/text/2	gpu_warm_p95_ms	9.599264
+page/controls/2	rects	113
+page/controls/2	masks_drawn	195
+page/controls/2	other_commands	0
+page/controls/2	mask_resources	50
+page/controls/2	mask_kib	311.4130859375
+page/controls/2	compose_cold_ms	2.17435
+page/controls/2	compose_warm_ms	0.064115
+page/controls/2	cpu_median_ms	21.482556
+page/controls/2	present_cold_ms	0.8576849999999999
+page/controls/2	present_warm_median_ms	0.292891
+page/controls/2	gpu_first_ms	10.358115
+page/controls/2	gpu_warm_median_ms	9.088348
+page/controls/2	gpu_warm_p95_ms	9.359835
+page/input/2	rects	123
+page/input/2	masks_drawn	177
+page/input/2	other_commands	0
+page/input/2	mask_resources	46
+page/input/2	mask_kib	706.96875
+page/input/2	compose_cold_ms	4.211397000000001
+page/input/2	compose_warm_ms	0.066238
+page/input/2	cpu_median_ms	38.303522
+page/input/2	present_cold_ms	0.857298
+page/input/2	present_warm_median_ms	0.307465
+page/input/2	gpu_first_ms	11.692426000000001
+page/input/2	gpu_warm_median_ms	9.772473999999999
+page/input/2	gpu_warm_p95_ms	10.050142999999998
+page/families/2	rects	161
+page/families/2	masks_drawn	254
+page/families/2	other_commands	0
+page/families/2	mask_resources	54
+page/families/2	mask_kib	219.7333984375
+page/families/2	compose_cold_ms	1.8324909999999999
+page/families/2	compose_warm_ms	0.06924599999999999
+page/families/2	cpu_median_ms	18.174470000000003
+page/families/2	present_cold_ms	0.9515199999999999
+page/families/2	present_warm_median_ms	0.33183799999999997
+page/families/2	gpu_first_ms	9.918304
+page/families/2	gpu_warm_median_ms	9.123819
+page/families/2	gpu_warm_p95_ms	9.274274
+page/toolbar/2	rects	203
+page/toolbar/2	masks_drawn	331
+page/toolbar/2	other_commands	0
+page/toolbar/2	mask_resources	89
+page/toolbar/2	mask_kib	774.28515625
+page/toolbar/2	compose_cold_ms	5.030041
+page/toolbar/2	compose_warm_ms	0.082558
+page/toolbar/2	cpu_median_ms	37.567961
+page/toolbar/2	present_cold_ms	1.248296
+page/toolbar/2	present_warm_median_ms	0.40298100000000003
+page/toolbar/2	gpu_first_ms	11.026332
+page/toolbar/2	gpu_warm_median_ms	9.410502
+page/toolbar/2	gpu_warm_p95_ms	9.755418
+page/fields/2	rects	100
+page/fields/2	masks_drawn	148
+page/fields/2	other_commands	0
+page/fields/2	mask_resources	42
+page/fields/2	mask_kib	327.884765625
+page/fields/2	compose_cold_ms	2.292155
+page/fields/2	compose_warm_ms	0.059931
+page/fields/2	cpu_median_ms	23.230418
+page/fields/2	present_cold_ms	0.834445
+page/fields/2	present_warm_median_ms	0.27563099999999996
+page/fields/2	gpu_first_ms	10.501804
+page/fields/2	gpu_warm_median_ms	9.403343
+page/fields/2	gpu_warm_p95_ms	9.610603000000001
+page/forms/2	rects	104
+page/forms/2	masks_drawn	150
+page/forms/2	other_commands	0
+page/forms/2	mask_resources	45
+page/forms/2	mask_kib	322.55078125
+page/forms/2	compose_cold_ms	2.2917620000000003
+page/forms/2	compose_warm_ms	0.058313000000000004
+page/forms/2	cpu_median_ms	20.756674
+page/forms/2	present_cold_ms	0.78979
+page/forms/2	present_warm_median_ms	0.299666
+page/forms/2	gpu_first_ms	9.981283000000001
+page/forms/2	gpu_warm_median_ms	9.060554999999999
+page/forms/2	gpu_warm_p95_ms	9.262713
+page/properties/2	rects	121
+page/properties/2	masks_drawn	192
+page/properties/2	other_commands	0
+page/properties/2	mask_resources	65
+page/properties/2	mask_kib	501.7763671875
+page/properties/2	compose_cold_ms	5.201102
+page/properties/2	compose_warm_ms	0.067969
+page/properties/2	cpu_median_ms	31.369784
+page/properties/2	present_cold_ms	1.227195
+page/properties/2	present_warm_median_ms	0.30439099999999997
+page/properties/2	gpu_first_ms	11.696287
+page/properties/2	gpu_warm_median_ms	9.818615
+page/properties/2	gpu_warm_p95_ms	9.991464
+page/progress/2	rects	120
+page/progress/2	masks_drawn	183
+page/progress/2	other_commands	0
+page/progress/2	mask_resources	56
+page/progress/2	mask_kib	682.0576171875
+page/progress/2	compose_cold_ms	3.8374759999999997
+page/progress/2	compose_warm_ms	0.065362
+page/progress/2	cpu_median_ms	34.308291
+page/progress/2	present_cold_ms	0.9558639999999999
+page/progress/2	present_warm_median_ms	0.30919399999999997
+page/progress/2	gpu_first_ms	11.088394999999998
+page/progress/2	gpu_warm_median_ms	9.341325
+page/progress/2	gpu_warm_p95_ms	9.789676
+page/colors/2	rects	248
+page/colors/2	masks_drawn	143
+page/colors/2	other_commands	0
+page/colors/2	mask_resources	41
+page/colors/2	mask_kib	579.408203125
+page/colors/2	compose_cold_ms	3.714163
+page/colors/2	compose_warm_ms	0.065654
+page/colors/2	cpu_median_ms	79.589616
+page/colors/2	present_cold_ms	1.0629039999999998
+page/colors/2	present_warm_median_ms	0.301957
+page/colors/2	gpu_first_ms	11.552078999999999
+page/colors/2	gpu_warm_median_ms	9.761324
+page/colors/2	gpu_warm_p95_ms	10.043852000000001
+page/chips/2	rects	104
+page/chips/2	masks_drawn	206
+page/chips/2	other_commands	0
+page/chips/2	mask_resources	62
+page/chips/2	mask_kib	653.6201171875
+page/chips/2	compose_cold_ms	4.171218
+page/chips/2	compose_warm_ms	0.072551
+page/chips/2	cpu_median_ms	35.977852
+page/chips/2	present_cold_ms	0.997976
+page/chips/2	present_warm_median_ms	0.32858
+page/chips/2	gpu_first_ms	11.460512000000001
+page/chips/2	gpu_warm_median_ms	9.695924999999999
+page/chips/2	gpu_warm_p95_ms	10.015045
+page/editing/2	rects	102
+page/editing/2	masks_drawn	137
+page/editing/2	other_commands	0
+page/editing/2	mask_resources	40
+page/editing/2	mask_kib	659.0595703125
+page/editing/2	compose_cold_ms	3.643405
+page/editing/2	compose_warm_ms	0.064397
+page/editing/2	cpu_median_ms	29.659154
+page/editing/2	present_cold_ms	0.900717
+page/editing/2	present_warm_median_ms	0.276349
+page/editing/2	gpu_first_ms	10.884609999999999
+page/editing/2	gpu_warm_median_ms	9.353242
+page/editing/2	gpu_warm_p95_ms	9.685910000000002
+page/numbers/2	rects	104
+page/numbers/2	masks_drawn	149
+page/numbers/2	other_commands	0
+page/numbers/2	mask_resources	48
+page/numbers/2	mask_kib	616.4072265625
+page/numbers/2	compose_cold_ms	4.219106999999999
+page/numbers/2	compose_warm_ms	0.061511
+page/numbers/2	cpu_median_ms	33.233936
+page/numbers/2	present_cold_ms	0.8740319999999999
+page/numbers/2	present_warm_median_ms	0.295233
+page/numbers/2	gpu_first_ms	11.311092
+page/numbers/2	gpu_warm_median_ms	9.490858
+page/numbers/2	gpu_warm_p95_ms	9.818624
+page/fonts/2	rects	124
+page/fonts/2	masks_drawn	221
+page/fonts/2	other_commands	0
+page/fonts/2	mask_resources	85
+page/fonts/2	mask_kib	570.6689453125
+page/fonts/2	compose_cold_ms	3.781424
+page/fonts/2	compose_warm_ms	0.08283700000000001
+page/fonts/2	cpu_median_ms	31.16654
+page/fonts/2	present_cold_ms	1.421086
+page/fonts/2	present_warm_median_ms	0.324813
+page/fonts/2	gpu_first_ms	10.610975999999999
+page/fonts/2	gpu_warm_median_ms	9.434064000000001
+page/fonts/2	gpu_warm_p95_ms	9.65721
+page/text-rendering/2	rects	77
+page/text-rendering/2	masks_drawn	115
+page/text-rendering/2	other_commands	0
+page/text-rendering/2	mask_resources	40
+page/text-rendering/2	mask_kib	532.6015625
+page/text-rendering/2	compose_cold_ms	2.9277029999999997
+page/text-rendering/2	compose_warm_ms	0.058492
+page/text-rendering/2	cpu_median_ms	28.935935999999998
+page/text-rendering/2	present_cold_ms	0.838943
+page/text-rendering/2	present_warm_median_ms	0.26144599999999996
+page/text-rendering/2	gpu_first_ms	10.85657
+page/text-rendering/2	gpu_warm_median_ms	9.198572
+page/text-rendering/2	gpu_warm_p95_ms	9.654988
+page/surfaces/2	rects	99
+page/surfaces/2	masks_drawn	136
+page/surfaces/2	other_commands	0
+page/surfaces/2	mask_resources	36
+page/surfaces/2	mask_kib	306.044921875
+page/surfaces/2	compose_cold_ms	2.014054
+page/surfaces/2	compose_warm_ms	0.062435
+page/surfaces/2	cpu_median_ms	20.540213
+page/surfaces/2	present_cold_ms	0.8085469999999999
+page/surfaces/2	present_warm_median_ms	0.28403100000000003
+page/surfaces/2	gpu_first_ms	10.435514999999999
+page/surfaces/2	gpu_warm_median_ms	9.069066000000001
+page/surfaces/2	gpu_warm_p95_ms	9.380984999999999
+page/windows/2	rects	153
+page/windows/2	masks_drawn	225
+page/windows/2	other_commands	0
+page/windows/2	mask_resources	52
+page/windows/2	mask_kib	278.140625
+page/windows/2	compose_cold_ms	2.271842
+page/windows/2	compose_warm_ms	0.073443
+page/windows/2	cpu_median_ms	25.357346
+page/windows/2	present_cold_ms	0.9877020000000001
+page/windows/2	present_warm_median_ms	0.3363
+page/windows/2	gpu_first_ms	11.638994
+page/windows/2	gpu_warm_median_ms	9.851128000000001
+page/windows/2	gpu_warm_p95_ms	10.135881
+page/menus/2	rects	58
+page/menus/2	masks_drawn	84
+page/menus/2	other_commands	0
+page/menus/2	mask_resources	31
+page/menus/2	mask_kib	541.158203125
+page/menus/2	compose_cold_ms	2.987433
+page/menus/2	compose_warm_ms	0.05554
+page/menus/2	cpu_median_ms	26.569651
+page/menus/2	present_cold_ms	0.723908
+page/menus/2	present_warm_median_ms	0.24011
+page/menus/2	gpu_first_ms	10.120911
+page/menus/2	gpu_warm_median_ms	8.943249
+page/menus/2	gpu_warm_p95_ms	9.234388
+page/virtual/2	rects	106
+page/virtual/2	masks_drawn	163
+page/virtual/2	other_commands	0
+page/virtual/2	mask_resources	43
+page/virtual/2	mask_kib	400.703125
+page/virtual/2	compose_cold_ms	2.5879179999999997
+page/virtual/2	compose_warm_ms	0.064282
+page/virtual/2	cpu_median_ms	25.974933
+page/virtual/2	present_cold_ms	0.875919
+page/virtual/2	present_warm_median_ms	0.28404599999999997
+page/virtual/2	gpu_first_ms	11.064204
+page/virtual/2	gpu_warm_median_ms	9.415301
+page/virtual/2	gpu_warm_p95_ms	9.689232
+page/collections/2	rects	98
+page/collections/2	masks_drawn	162
+page/collections/2	other_commands	0
+page/collections/2	mask_resources	63
+page/collections/2	mask_kib	715.0126953125
+page/collections/2	compose_cold_ms	4.538356
+page/collections/2	compose_warm_ms	0.087843
+page/collections/2	cpu_median_ms	36.904435
+page/collections/2	present_cold_ms	0.9946219999999999
+page/collections/2	present_warm_median_ms	0.301931
+page/collections/2	gpu_first_ms	11.022649000000001
+page/collections/2	gpu_warm_median_ms	9.727095
+page/collections/2	gpu_warm_p95_ms	10.110843
+page/files/2	rects	102
+page/files/2	masks_drawn	161
+page/files/2	other_commands	0
+page/files/2	mask_resources	56
+page/files/2	mask_kib	636.8603515625
+page/files/2	compose_cold_ms	3.9794950000000004
+page/files/2	compose_warm_ms	0.070634
+page/files/2	cpu_median_ms	36.113515
+page/files/2	present_cold_ms	0.953257
+page/files/2	present_warm_median_ms	0.289641
+page/files/2	gpu_first_ms	11.785524
+page/files/2	gpu_warm_median_ms	9.687735
+page/files/2	gpu_warm_p95_ms	10.157904
+page/dragdrop/2	rects	102
+page/dragdrop/2	masks_drawn	148
+page/dragdrop/2	other_commands	0
+page/dragdrop/2	mask_resources	53
+page/dragdrop/2	mask_kib	649.41796875
+page/dragdrop/2	compose_cold_ms	3.687775
+page/dragdrop/2	compose_warm_ms	0.067885
+page/dragdrop/2	cpu_median_ms	35.400242999999996
+page/dragdrop/2	present_cold_ms	0.950792
+page/dragdrop/2	present_warm_median_ms	0.28767099999999995
+page/dragdrop/2	gpu_first_ms	11.592406
+page/dragdrop/2	gpu_warm_median_ms	9.69782
+page/dragdrop/2	gpu_warm_p95_ms	9.995832
+page/live/2	rects	352
+page/live/2	masks_drawn	446
+page/live/2	other_commands	0
+page/live/2	mask_resources	102
+page/live/2	mask_kib	760.900390625
+page/live/2	compose_cold_ms	3.9118549999999996
+page/live/2	compose_warm_ms	0.132333
+page/live/2	cpu_median_ms	40.804444000000004
+page/live/2	present_cold_ms	2.038589
+page/live/2	present_warm_median_ms	0.448633
+page/live/2	gpu_first_ms	11.428898
+page/live/2	gpu_warm_median_ms	9.908948
+page/live/2	gpu_warm_p95_ms	10.22983
+page/meters/2	rects	82
+page/meters/2	masks_drawn	106
+page/meters/2	other_commands	0
+page/meters/2	mask_resources	32
+page/meters/2	mask_kib	314.1748046875
+page/meters/2	compose_cold_ms	1.836641
+page/meters/2	compose_warm_ms	0.056773
+page/meters/2	cpu_median_ms	19.834484999999997
+page/meters/2	present_cold_ms	0.735112
+page/meters/2	present_warm_median_ms	0.249831
+page/meters/2	gpu_first_ms	10.075446
+page/meters/2	gpu_warm_median_ms	8.91163
+page/meters/2	gpu_warm_p95_ms	9.07791
+page/images/2	rects	97
+page/images/2	masks_drawn	132
+page/images/2	other_commands	0
+page/images/2	mask_resources	41
+page/images/2	mask_kib	533.8173828125
+page/images/2	compose_cold_ms	3.075397
+page/images/2	compose_warm_ms	0.06145899999999999
+page/images/2	cpu_median_ms	40.650275
+page/images/2	present_cold_ms	0.814607
+page/images/2	present_warm_median_ms	0.280569
+page/images/2	gpu_first_ms	10.678163
+page/images/2	gpu_warm_median_ms	9.268301
+page/images/2	gpu_warm_p95_ms	9.681737
+page/shapes/2	rects	75
+page/shapes/2	masks_drawn	106
+page/shapes/2	other_commands	0
+page/shapes/2	mask_resources	31
+page/shapes/2	mask_kib	322.30859375
+page/shapes/2	compose_cold_ms	1.987659
+page/shapes/2	compose_warm_ms	0.057382
+page/shapes/2	cpu_median_ms	28.386552
+page/shapes/2	present_cold_ms	1.8085200000000001
+page/shapes/2	present_warm_median_ms	0.26108099999999995
+page/shapes/2	gpu_first_ms	10.509533
+page/shapes/2	gpu_warm_median_ms	9.096693
+page/shapes/2	gpu_warm_p95_ms	9.507809
+page/theme/2	rects	106
+page/theme/2	masks_drawn	147
+page/theme/2	other_commands	0
+page/theme/2	mask_resources	51
+page/theme/2	mask_kib	738.7177734375
+page/theme/2	compose_cold_ms	4.321738000000001
+page/theme/2	compose_warm_ms	0.066695
+page/theme/2	cpu_median_ms	35.358321
+page/theme/2	present_cold_ms	0.985886
+page/theme/2	present_warm_median_ms	0.311846
+page/theme/2	gpu_first_ms	10.908253
+page/theme/2	gpu_warm_median_ms	9.415199000000001
+page/theme/2	gpu_warm_p95_ms	9.578164000000001
+page/workspace/2	rects	82
+page/workspace/2	masks_drawn	121
+page/workspace/2	other_commands	0
+page/workspace/2	mask_resources	43
+page/workspace/2	mask_kib	314.2939453125
+page/workspace/2	compose_cold_ms	2.270648
+page/workspace/2	compose_warm_ms	0.060086
+page/workspace/2	cpu_median_ms	19.988213000000002
+page/workspace/2	present_cold_ms	0.802354
+page/workspace/2	present_warm_median_ms	0.257258
+page/workspace/2	gpu_first_ms	9.792389
+page/workspace/2	gpu_warm_median_ms	8.918121
+page/workspace/2	gpu_warm_p95_ms	9.124823000000001
+page/profiling/2	rects	75
+page/profiling/2	masks_drawn	107
+page/profiling/2	other_commands	0
+page/profiling/2	mask_resources	32
+page/profiling/2	mask_kib	367.533203125
+page/profiling/2	compose_cold_ms	2.1369800000000003
+page/profiling/2	compose_warm_ms	0.057559
+page/profiling/2	cpu_median_ms	22.13656
+page/profiling/2	present_cold_ms	0.6980759999999999
+page/profiling/2	present_warm_median_ms	0.26545399999999997
+page/profiling/2	gpu_first_ms	10.304741
+page/profiling/2	gpu_warm_median_ms	9.035988999999999
+page/profiling/2	gpu_warm_p95_ms	9.241222
+page/overlay/2	rects	73
+page/overlay/2	masks_drawn	111
+page/overlay/2	other_commands	0
+page/overlay/2	mask_resources	34
+page/overlay/2	mask_kib	617.0302734375
+page/overlay/2	compose_cold_ms	3.1234
+page/overlay/2	compose_warm_ms	0.055432
+page/overlay/2	cpu_median_ms	30.29683
+page/overlay/2	present_cold_ms	0.710858
+page/overlay/2	present_warm_median_ms	0.268804
+page/overlay/2	gpu_first_ms	10.338460000000001
+page/overlay/2	gpu_warm_median_ms	9.182409000000002
+page/overlay/2	gpu_warm_p95_ms	9.381304
+mixer: one tick per frame	frames	300
+mixer: one tick per frame	compose_first_ms	0.026937000000000003
+mixer: one tick per frame	compose_median_ms	0.043216000000000004
+mixer: one tick per frame	compose_p95_ms	0.056091
+mixer: one tick per frame	cpu_median_ms	1.1322400000000001
+mixer: one tick per frame	present_frames	300
+mixer: one tick per frame	present_median_ms	0.238895
+mixer: one tick per frame	present_p95_ms	0.25880800000000004
+mixer: one tick per frame	gpu_median_ms	1.928388
+mixer: one tick per frame	gpu_p95_ms	1.9507400000000001
+mixer: one tick per frame	mask_resources_median	19
+mixer: one tick per frame	mask_kib_median	18.8447265625
+mixer: one tick per frame	new_masks_median	0
+mixer: one tick per frame	new_masks_total	0
+mixer: one tick per frame	new_mask_kib_total	0
+mixer: one tick per frame	other_commands_max	0
+diagram: live zoom steps	frames	30
+diagram: live zoom steps	compose_first_ms	0.307794
+diagram: live zoom steps	compose_median_ms	0.228108
+diagram: live zoom steps	compose_p95_ms	0.307794
+diagram: live zoom steps	cpu_median_ms	3.040348
+diagram: live zoom steps	present_frames	30
+diagram: live zoom steps	present_median_ms	0.384938
+diagram: live zoom steps	present_p95_ms	0.813729
+diagram: live zoom steps	gpu_median_ms	3.491956
+diagram: live zoom steps	gpu_p95_ms	3.609915
+diagram: live zoom steps	mask_resources_median	33
+diagram: live zoom steps	mask_kib_median	23.1376953125
+diagram: live zoom steps	new_masks_median	1
+diagram: live zoom steps	new_masks_total	35
+diagram: live zoom steps	new_mask_kib_total	26.2900390625
+diagram: live zoom steps	other_commands_max	0
+diagram: live zoom settle frame	frames	1
+diagram: live zoom settle frame	compose_first_ms	0.098105
+diagram: live zoom settle frame	compose_median_ms	0.098105
+diagram: live zoom settle frame	compose_p95_ms	0.098105
+diagram: live zoom settle frame	cpu_median_ms	2.8216550000000002
+diagram: live zoom settle frame	present_frames	1
+diagram: live zoom settle frame	present_median_ms	0.245114
+diagram: live zoom settle frame	present_p95_ms	0.245114
+diagram: live zoom settle frame	gpu_median_ms	3.446055
+diagram: live zoom settle frame	gpu_p95_ms	3.446055
+diagram: live zoom settle frame	mask_resources_median	29
+diagram: live zoom settle frame	mask_kib_median	21.869140625
+diagram: live zoom settle frame	new_masks_median	0
+diagram: live zoom settle frame	new_masks_total	0
+diagram: live zoom settle frame	new_mask_kib_total	0
+diagram: live zoom settle frame	other_commands_max	0
+diagram: settled zoom in and out	frames	16
+diagram: settled zoom in and out	compose_first_ms	0.32896200000000003
+diagram: settled zoom in and out	compose_median_ms	0.225627
+diagram: settled zoom in and out	compose_p95_ms	0.333334
+diagram: settled zoom in and out	cpu_median_ms	3.029581
+diagram: settled zoom in and out	present_frames	16
+diagram: settled zoom in and out	present_median_ms	0.419039
+diagram: settled zoom in and out	present_p95_ms	0.772089
+diagram: settled zoom in and out	gpu_median_ms	3.506406
+diagram: settled zoom in and out	gpu_p95_ms	3.600301
+diagram: settled zoom in and out	mask_resources_median	33
+diagram: settled zoom in and out	mask_kib_median	26.001953125
+diagram: settled zoom in and out	new_masks_median	4
+diagram: settled zoom in and out	new_masks_total	58
+diagram: settled zoom in and out	new_mask_kib_total	73.90625
+diagram: settled zoom in and out	other_commands_max	0
+diagram: pan 7 px per frame	frames	60
+diagram: pan 7 px per frame	compose_first_ms	0.136939
+diagram: pan 7 px per frame	compose_median_ms	0.154407
+diagram: pan 7 px per frame	compose_p95_ms	0.16373200000000002
+diagram: pan 7 px per frame	cpu_median_ms	3.470488
+diagram: pan 7 px per frame	present_frames	60
+diagram: pan 7 px per frame	present_median_ms	0.5916250000000001
+diagram: pan 7 px per frame	present_p95_ms	0.755837
+diagram: pan 7 px per frame	gpu_median_ms	3.51694
+diagram: pan 7 px per frame	gpu_p95_ms	3.557905
+diagram: pan 7 px per frame	mask_resources_median	33
+diagram: pan 7 px per frame	mask_kib_median	22.35546875
+diagram: pan 7 px per frame	new_masks_median	0
+diagram: pan 7 px per frame	new_masks_total	0
+diagram: pan 7 px per frame	new_mask_kib_total	0
+diagram: pan 7 px per frame	other_commands_max	0
+cards: pan steps	end_scale	1
+cards: pan back steps	end_scale	1
+cards: zoom in steps	end_scale	8
+cards: zoom out steps	end_scale	0.999998152256012
+cards: zoom out further steps	end_scale	0.125
+cards: pan steps	frames	60
+cards: pan steps	compose_first_ms	0.4552
+cards: pan steps	compose_median_ms	0.462819
+cards: pan steps	compose_p95_ms	0.606464
+cards: pan steps	cpu_median_ms	3.4014230000000003
+cards: pan steps	present_frames	60
+cards: pan steps	present_median_ms	0.479095
+cards: pan steps	present_p95_ms	0.651682
+cards: pan steps	gpu_median_ms	2.092793
+cards: pan steps	gpu_p95_ms	2.13203
+cards: pan steps	mask_resources_median	29
+cards: pan steps	mask_kib_median	46.0703125
+cards: pan steps	new_masks_median	0
+cards: pan steps	new_masks_total	36
+cards: pan steps	new_mask_kib_total	65.7421875
+cards: pan steps	other_commands_max	0
+cards: pan rest frame	frames	1
+cards: pan rest frame	compose_first_ms	0.065483
+cards: pan rest frame	compose_median_ms	0.065483
+cards: pan rest frame	compose_p95_ms	0.065483
+cards: pan rest frame	cpu_median_ms	3.674723
+cards: pan rest frame	present_frames	1
+cards: pan rest frame	present_median_ms	0.32798499999999997
+cards: pan rest frame	present_p95_ms	0.32798499999999997
+cards: pan rest frame	gpu_median_ms	2.0811699999999997
+cards: pan rest frame	gpu_p95_ms	2.0811699999999997
+cards: pan rest frame	mask_resources_median	29
+cards: pan rest frame	mask_kib_median	46.0703125
+cards: pan rest frame	new_masks_median	0
+cards: pan rest frame	new_masks_total	0
+cards: pan rest frame	new_mask_kib_total	0
+cards: pan rest frame	other_commands_max	0
+cards: pan back steps	frames	60
+cards: pan back steps	compose_first_ms	0.429365
+cards: pan back steps	compose_median_ms	0.46524
+cards: pan back steps	compose_p95_ms	0.48495699999999997
+cards: pan back steps	cpu_median_ms	3.4315040000000003
+cards: pan back steps	present_frames	60
+cards: pan back steps	present_median_ms	0.48268099999999997
+cards: pan back steps	present_p95_ms	0.555403
+cards: pan back steps	gpu_median_ms	2.106568
+cards: pan back steps	gpu_p95_ms	2.136116
+cards: pan back steps	mask_resources_median	29
+cards: pan back steps	mask_kib_median	46.0703125
+cards: pan back steps	new_masks_median	0
+cards: pan back steps	new_masks_total	36
+cards: pan back steps	new_mask_kib_total	63.28125
+cards: pan back steps	other_commands_max	0
+cards: pan back rest frame	frames	1
+cards: pan back rest frame	compose_first_ms	0.064829
+cards: pan back rest frame	compose_median_ms	0.064829
+cards: pan back rest frame	compose_p95_ms	0.064829
+cards: pan back rest frame	cpu_median_ms	3.429211
+cards: pan back rest frame	present_frames	1
+cards: pan back rest frame	present_median_ms	0.33897499999999997
+cards: pan back rest frame	present_p95_ms	0.33897499999999997
+cards: pan back rest frame	gpu_median_ms	2.0641819999999997
+cards: pan back rest frame	gpu_p95_ms	2.0641819999999997
+cards: pan back rest frame	mask_resources_median	29
+cards: pan back rest frame	mask_kib_median	43.609375
+cards: pan back rest frame	new_masks_median	0
+cards: pan back rest frame	new_masks_total	0
+cards: pan back rest frame	new_mask_kib_total	0
+cards: pan back rest frame	other_commands_max	0
+cards: zoom in steps	frames	60
+cards: zoom in steps	compose_first_ms	5.27629
+cards: zoom in steps	compose_median_ms	0.548281
+cards: zoom in steps	compose_p95_ms	0.568542
+cards: zoom in steps	cpu_median_ms	3.614559
+cards: zoom in steps	present_frames	60
+cards: zoom in steps	present_median_ms	0.21499400000000002
+cards: zoom in steps	present_p95_ms	0.432328
+cards: zoom in steps	gpu_median_ms	2.0704320000000003
+cards: zoom in steps	gpu_p95_ms	2.131815
+cards: zoom in steps	mask_resources_median	9
+cards: zoom in steps	mask_kib_median	9.828125
+cards: zoom in steps	new_masks_median	0
+cards: zoom in steps	new_masks_total	28
+cards: zoom in steps	new_mask_kib_total	46.587890625
+cards: zoom in steps	other_commands_max	0
+cards: zoom in rest frame	frames	1
+cards: zoom in rest frame	compose_first_ms	5.769558
+cards: zoom in rest frame	compose_median_ms	5.769558
+cards: zoom in rest frame	compose_p95_ms	5.769558
+cards: zoom in rest frame	cpu_median_ms	1.6177730000000001
+cards: zoom in rest frame	present_frames	1
+cards: zoom in rest frame	present_median_ms	0.180394
+cards: zoom in rest frame	present_p95_ms	0.180394
+cards: zoom in rest frame	gpu_median_ms	2.069398
+cards: zoom in rest frame	gpu_p95_ms	2.069398
+cards: zoom in rest frame	mask_resources_median	0
+cards: zoom in rest frame	mask_kib_median	0
+cards: zoom in rest frame	new_masks_median	0
+cards: zoom in rest frame	new_masks_total	0
+cards: zoom in rest frame	new_mask_kib_total	0
+cards: zoom in rest frame	other_commands_max	0
+cards: zoom out steps	frames	60
+cards: zoom out steps	compose_first_ms	5.402306
+cards: zoom out steps	compose_median_ms	0.551309
+cards: zoom out steps	compose_p95_ms	1.1353929999999999
+cards: zoom out steps	cpu_median_ms	3.325069
+cards: zoom out steps	present_frames	60
+cards: zoom out steps	present_median_ms	0.24491299999999996
+cards: zoom out steps	present_p95_ms	0.49807599999999996
+cards: zoom out steps	gpu_median_ms	2.109191
+cards: zoom out steps	gpu_p95_ms	2.179374
+cards: zoom out steps	mask_resources_median	9
+cards: zoom out steps	mask_kib_median	530.2265625
+cards: zoom out steps	new_masks_median	0
+cards: zoom out steps	new_masks_total	29
+cards: zoom out steps	new_mask_kib_total	2524.40625
+cards: zoom out steps	other_commands_max	0
+cards: zoom out rest frame	frames	1
+cards: zoom out rest frame	compose_first_ms	5.212282
+cards: zoom out rest frame	compose_median_ms	5.212282
+cards: zoom out rest frame	compose_p95_ms	5.212282
+cards: zoom out rest frame	cpu_median_ms	3.791543
+cards: zoom out rest frame	present_frames	1
+cards: zoom out rest frame	present_median_ms	0.725473
+cards: zoom out rest frame	present_p95_ms	0.725473
+cards: zoom out rest frame	gpu_median_ms	2.297793
+cards: zoom out rest frame	gpu_p95_ms	2.297793
+cards: zoom out rest frame	mask_resources_median	29
+cards: zoom out rest frame	mask_kib_median	43.609375
+cards: zoom out rest frame	new_masks_median	29
+cards: zoom out rest frame	new_masks_total	29
+cards: zoom out rest frame	new_mask_kib_total	43.609375
+cards: zoom out rest frame	other_commands_max	0
+cards: zoom out further steps	frames	60
+cards: zoom out further steps	compose_first_ms	5.220893
+cards: zoom out further steps	compose_median_ms	0.691165
+cards: zoom out further steps	compose_p95_ms	0.8851479999999999
+cards: zoom out further steps	cpu_median_ms	2.092943
+cards: zoom out further steps	present_frames	60
+cards: zoom out further steps	present_median_ms	1.111023
+cards: zoom out further steps	present_p95_ms	1.734749
+cards: zoom out further steps	gpu_median_ms	2.172972
+cards: zoom out further steps	gpu_p95_ms	2.531114
+cards: zoom out further steps	mask_resources_median	96
+cards: zoom out further steps	mask_kib_median	155.634765625
+cards: zoom out further steps	new_masks_median	0
+cards: zoom out further steps	new_masks_total	131
+cards: zoom out further steps	new_mask_kib_total	214.4384765625
+cards: zoom out further steps	other_commands_max	0
+cards: zoom out further rest frame	frames	1
+cards: zoom out further rest frame	compose_first_ms	6.230426
+cards: zoom out further rest frame	compose_median_ms	6.230426
+cards: zoom out further rest frame	compose_p95_ms	6.230426
+cards: zoom out further rest frame	cpu_median_ms	1.006453
+cards: zoom out further rest frame	present_frames	1
+cards: zoom out further rest frame	present_median_ms	3.032772
+cards: zoom out further rest frame	present_p95_ms	3.032772
+cards: zoom out further rest frame	gpu_median_ms	3.1183009999999998
+cards: zoom out further rest frame	gpu_p95_ms	3.1183009999999998
+cards: zoom out further rest frame	mask_resources_median	133
+cards: zoom out further rest frame	mask_kib_median	5.1904296875
+cards: zoom out further rest frame	new_masks_median	133
+cards: zoom out further rest frame	new_masks_total	133
+cards: zoom out further rest frame	new_mask_kib_total	5.1904296875
+cards: zoom out further rest frame	other_commands_max	0
+knob: gallery input page, Shift+Up (whole display list)	frames	200
+knob: gallery input page, Shift+Up (whole display list)	compose_first_ms	1.693385
+knob: gallery input page, Shift+Up (whole display list)	compose_median_ms	1.790489
+knob: gallery input page, Shift+Up (whole display list)	compose_p95_ms	1.923092
+knob: gallery input page, Shift+Up (whole display list)	cpu_median_ms	6.723772
+knob: gallery input page, Shift+Up (whole display list)	present_frames	200
+knob: gallery input page, Shift+Up (whole display list)	present_median_ms	0.47324
+knob: gallery input page, Shift+Up (whole display list)	present_p95_ms	0.539147
+knob: gallery input page, Shift+Up (whole display list)	gpu_median_ms	3.449729
+knob: gallery input page, Shift+Up (whole display list)	gpu_p95_ms	3.510132
+knob: gallery input page, Shift+Up (whole display list)	mask_resources_median	47
+knob: gallery input page, Shift+Up (whole display list)	mask_kib_median	73.87109375
+knob: gallery input page, Shift+Up (whole display list)	new_masks_median	5
+knob: gallery input page, Shift+Up (whole display list)	new_masks_total	994
+knob: gallery input page, Shift+Up (whole display list)	new_mask_kib_total	2460.6728515625
+knob: gallery input page, Shift+Up (whole display list)	other_commands_max	0
+knob: isolated, no readout, host writes	frames	200
+knob: isolated, no readout, host writes	compose_first_ms	0.277185
+knob: isolated, no readout, host writes	compose_median_ms	0.289061
+knob: isolated, no readout, host writes	compose_p95_ms	0.296271
+knob: isolated, no readout, host writes	cpu_median_ms	0.12704900000000002
+knob: isolated, no readout, host writes	present_frames	200
+knob: isolated, no readout, host writes	present_median_ms	0.18634
+knob: isolated, no readout, host writes	present_p95_ms	0.197032
+knob: isolated, no readout, host writes	gpu_median_ms	0.7606229999999999
+knob: isolated, no readout, host writes	gpu_p95_ms	0.7817879999999999
+knob: isolated, no readout, host writes	mask_resources_median	2
+knob: isolated, no readout, host writes	mask_kib_median	2.53125
+knob: isolated, no readout, host writes	new_masks_median	1
+knob: isolated, no readout, host writes	new_masks_total	196
+knob: isolated, no readout, host writes	new_mask_kib_total	248.0625
+knob: isolated, no readout, host writes	other_commands_max	0
+J1 `navigation`: resize +7 px per frame	frames	30
+J1 `navigation`: resize +7 px per frame	compose_first_ms	2.411503
+J1 `navigation`: resize +7 px per frame	compose_median_ms	2.7905759999999997
+J1 `navigation`: resize +7 px per frame	compose_p95_ms	4.534401000000001
+J1 `navigation`: resize +7 px per frame	cpu_median_ms	11.572336
+J1 `navigation`: resize +7 px per frame	present_frames	30
+J1 `navigation`: resize +7 px per frame	present_median_ms	1.722739
+J1 `navigation`: resize +7 px per frame	present_p95_ms	1.841296
+J1 `navigation`: resize +7 px per frame	gpu_median_ms	6.04397
+J1 `navigation`: resize +7 px per frame	gpu_p95_ms	14.162631
+J1 `navigation`: resize +7 px per frame	mask_resources_median	55
+J1 `navigation`: resize +7 px per frame	mask_kib_median	218.263671875
+J1 `navigation`: resize +7 px per frame	new_masks_median	1
+J1 `navigation`: resize +7 px per frame	new_masks_total	23
+J1 `navigation`: resize +7 px per frame	new_mask_kib_total	1361.65234375
+J1 `navigation`: resize +7 px per frame	other_commands_max	0
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	frames	4
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	compose_first_ms	7.968217999999999
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	compose_median_ms	9.498201
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	compose_p95_ms	10.074328000000001
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	cpu_median_ms	35.093128
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	present_frames	4
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	present_median_ms	4.168102
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	present_p95_ms	5.136077
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	gpu_median_ms	9.728274
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	gpu_p95_ms	12.179597000000001
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	mask_resources_median	51
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	mask_kib_median	660.4189453125
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	new_masks_median	49
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	new_masks_total	198
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	new_mask_kib_total	2342.1904296875
+J1 `navigation`: scale 1 → 1.25 → 1.5 → 1.75 → 2	other_commands_max	0

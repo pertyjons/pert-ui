@@ -196,9 +196,20 @@ pub(super) fn append(
         }
         let mut groups = groups;
         groups[0] = ndc(part);
-        let values = groups.iter().flatten().map(|value| value.to_le_bytes());
-        let flags = meta.iter().map(|value| value.to_le_bytes());
-        records.extend(values.chain(flags).flatten());
+        let mut record = [0; RECORD_BYTES];
+        let (values, flags) = record.split_at_mut(RECORD_BYTES - 16);
+        for (bytes, value) in values
+            .as_chunks_mut()
+            .0
+            .iter_mut()
+            .zip(groups.as_flattened())
+        {
+            *bytes = value.to_le_bytes();
+        }
+        for (bytes, value) in flags.as_chunks_mut().0.iter_mut().zip(meta) {
+            *bytes = value.to_le_bytes();
+        }
+        records.extend_from_slice(&record);
         count += 1;
     };
     let large = |[left, top, right, bottom]: &[u32; 4]| {
@@ -835,12 +846,14 @@ mod tests {
             assert_eq!(ranges(&cache), ranges(&fresh));
             // Both match encoding the whole scene at once, which places
             // every batch without rebasing a retained slot.
-            let mut records = Vec::new();
-            let (bytes, batches) = geometry_commands(
+            let (mut bytes, mut records, mut batches) = (Vec::new(), Vec::new(), Vec::new());
+            geometry_commands(
                 scene,
                 scene.commands(),
                 mapping.as_ref(),
+                &mut bytes,
                 &mut records,
+                &mut batches,
                 &mut None,
             )?;
             let whole: Vec<_> = batches

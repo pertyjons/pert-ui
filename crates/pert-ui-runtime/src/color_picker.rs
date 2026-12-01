@@ -341,8 +341,11 @@ enum Part {
 /// area, `MetricRole::ColorAreaSize` high, the hue strip and the alpha strip,
 /// each `MetricRole::ColorStripThickness` high, then the entry. Every part
 /// fills the picker's width, which is the larger of the area size and the
-/// entry's preferred width, limited by the space available. Each part and
-/// each field is one Tab stop, in that order.
+/// entry's preferred width, limited by the space available. The channel
+/// fields share that width equally: in one row while each is at least
+/// `MetricRole::ControlWidth` wide, otherwise in two columns, and in one
+/// column when two do not fit either. Each part and each field is one Tab
+/// stop, in that order.
 ///
 /// # Inspection
 ///
@@ -710,8 +713,110 @@ fn entry_row(model: &Rc<Model>) -> Result<Column, RuntimeError> {
             "hex",
             Field::new(Element::new("input", hex)).label(model.text(StringRole::ColorHex)),
         ),
-        Element::new("channels", Row::new(channels)),
-    ]))
+        Element::new("channels", ChannelFields(channels)),
+    ])
+    .align(Align::Stretch))
+}
+
+/// The channel fields in equal columns: one row when every field then is at
+/// least a themed `ControlWidth` wide, otherwise two columns, otherwise one.
+/// A field's own hard minimum is honored too. Without a limit it prefers one
+/// row of such fields, so the editors' preferred width, which suits longer
+/// text, does not decide the picker's.
+struct ChannelFields(Vec<Element>);
+impl ChannelFields {
+    /// The narrowest field: themed, and no field's hard minimum.
+    fn floor(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+        (0..cx.len()).try_fold(cx.metric(MetricRole::ControlWidth), |floor, index| {
+            Ok(floor.max(cx.limits(index)?.minimum().width()))
+        })
+    }
+    /// The width of `columns` fields of `floor` and the gaps between them,
+    /// at most the largest size: `f64` does not overflow on the way. Rounded
+    /// once, so a width of exactly this extent holds the columns.
+    fn extent(columns: usize, floor: f32, gap: f32) -> f32 {
+        let gaps = f64::from(gap) * columns.saturating_sub(1) as f64;
+        (f64::from(floor) * columns as f64 + gaps).min(f64::from(f32::MAX)) as f32
+    }
+    /// The columns, the field width and each row's height at `width`.
+    fn rows(
+        cx: &MeasureContext<'_>,
+        width: f32,
+        gap: f32,
+    ) -> Result<(usize, f32, Vec<f32>), RuntimeError> {
+        let floor = Self::floor(cx)?;
+        let columns = [cx.len(), 2]
+            .into_iter()
+            .find(|columns| *columns <= cx.len() && Self::extent(*columns, floor, gap) <= width)
+            .unwrap_or(1);
+        let gaps = f64::from(gap) * (columns - 1) as f64;
+        let field = ((f64::from(width) - gaps) / columns as f64).max(0.0) as f32;
+        let mut heights = vec![0.0_f32; cx.len().div_ceil(columns)];
+        for index in 0..cx.len() {
+            let size = cx.measure(index, Constraints::new(Some(field), None)?)?;
+            let row = &mut heights[index / columns];
+            *row = row.max(size.height());
+        }
+        Ok((columns, field, heights))
+    }
+}
+impl Component for ChannelFields {
+    fn reconcile(&mut self, _: Self) -> Option<Invalidation> {
+        None
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        // One column is the narrowest arrangement, as wide as its widest field
+        // must be; the height depends on the width, so it sets no minimum.
+        let width = (0..cx.len()).try_fold(0.0_f32, |width, index| {
+            Ok::<_, RuntimeError>(width.max(cx.limits(index)?.minimum().width()))
+        })?;
+        Ok(SizeLimits::at_least(Size::new(width, 0.0)?))
+    }
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
+        if cx.is_empty() {
+            return Ok(Size::ZERO);
+        }
+        let gap = cx.metric(MetricRole::ItemGap);
+        let natural = Self::extent(cx.len(), Self::floor(cx)?, gap);
+        let width = available
+            .width()
+            .map_or(natural, |limit| limit.min(natural));
+        // What this width needs. A parent that then allocates more keeps the
+        // columns, which are all in one row at the natural width, and wraps
+        // no label more.
+        let (_, _, heights) = Self::rows(cx, width, gap)?;
+        let gaps = gap * heights.len().saturating_sub(1) as f32;
+        Ok(Size::new(width, heights.iter().sum::<f32>() + gaps)?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        if cx.is_empty() {
+            return Ok(());
+        }
+        let gap = cx.measurement().metric(MetricRole::ItemGap);
+        let (columns, field, heights) = Self::rows(cx.measurement(), size.width(), gap)?;
+        let mut top = 0.0_f32;
+        for (row, height) in heights.into_iter().enumerate() {
+            for column in 0..columns.min(cx.len() - row * columns) {
+                let left = (f64::from(field) + f64::from(gap)) * column as f64;
+                cx.place(
+                    row * columns + column,
+                    rect(left as f32, top, field, height)?,
+                )?;
+            }
+            top += height + gap;
+        }
+        Ok(())
+    }
 }
 
 impl Component for ColorPicker {

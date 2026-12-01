@@ -117,18 +117,15 @@ impl Frame {
         let span = shape.span();
         let mut fill = Samples::new(scene, fill, span);
         let mut border = Samples::new(scene, border, span);
-        for y in span[1]..span[3] {
-            for x in span[0]..span[2] {
-                let coverage = shape.coverage(x, y);
-                if coverage.outer() > 0. {
-                    let f = fill.at(x, y);
-                    let b = border.at(x, y);
-                    let band = coverage.border();
-                    let inside = coverage.outer() - b[3] * band;
-                    let source = std::array::from_fn(|i| b[i] * band + f[i] * inside);
-                    self.blend(y as usize * self.width + x as usize, source);
-                }
+        runs::for_each(shape, |y, columns, coverage| {
+            let (outer, band) = (coverage.outer(), coverage.border());
+            for x in columns {
+                let f = fill.at(x, y);
+                let b = border.at(x, y);
+                let inside = outer - b[3] * band;
+                let source = std::array::from_fn(|i| b[i] * band + f[i] * inside);
+                self.blend(y as usize * self.width + x as usize, source);
             }
-        }
+        });
     }
 }

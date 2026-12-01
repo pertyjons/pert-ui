@@ -37,6 +37,12 @@ enum Source {
     Mask(usize),
     Image { index: usize, filter: usize },
 }
+impl Source {
+    // Whether a batch of this source counts shape records, not vertices.
+    const fn counts_records(self) -> bool {
+        matches!(self, Self::Shape | Self::GradientShape)
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 struct Batch {
     range: std::ops::Range<u32>,
@@ -1016,31 +1022,45 @@ fn frame_mapping(
 
 #[cfg(test)]
 fn geometry(scene: &DisplayList) -> Result<(Vec<u8>, Vec<Batch>), RenderError> {
+    let (mut bytes, mut batches) = (Vec::new(), Vec::new());
     geometry_commands(
         scene,
         scene.commands(),
         frame_mapping(scene, scene.viewport().frame_extent()).as_ref(),
+        &mut bytes,
         &mut Vec::new(),
+        &mut batches,
         &mut None,
-    )
+    )?;
+    Ok((bytes, batches))
 }
-// Encodes `commands`: vertices for quads, and the records appended to
-// `records` for each shape, whose batch is a range of record indices counted
-// from `records`' start. A stroke is prepared into `stroke`, which holds the
+// Appends one quad, two triangles of 32-byte vertices.
+fn push_quad(bytes: &mut Vec<u8>, vertices: [[f32; 8]; 6]) {
+    let mut quad = [0; 6 * 32];
+    let values = quad.as_chunks_mut::<4>().0.iter_mut();
+    for (bytes, value) in values.zip(vertices.as_flattened()) {
+        *bytes = value.to_ne_bytes();
+    }
+    bytes.extend_from_slice(&quad);
+}
+// Encodes `commands`: vertices appended to `bytes` for quads, and records
+// appended to `records` for each shape, whose batch is a range of record
+// indices counted from `records`' start, as any other batch's is of vertices
+// from `bytes`' start. A stroke is prepared into `stroke`, which holds the
 // last one: it has neither vertices nor a batch until the frame places it.
 fn geometry_commands(
     scene: &DisplayList,
     commands: &[DrawCommand],
     mapping: Option<&pert_ui_runtime::FrameMapping>,
+    bytes: &mut Vec<u8>,
     records: &mut Vec<u8>,
+    batches: &mut Vec<Batch>,
     stroke: &mut Option<strokes::Encoded>,
-) -> Result<(Vec<u8>, Vec<Batch>), RenderError> {
+) -> Result<(), RenderError> {
     let width = f64::from(scene.viewport().width());
     let height = f64::from(scene.viewport().height());
-    let mut bytes = Vec::new();
-    let mut batches: Vec<Batch> = Vec::new();
     if width == 0.0 || height == 0.0 {
-        return Ok((bytes, batches));
+        return Ok(());
     }
     for command in commands {
         if let DrawCommand::DrawShape {
@@ -1087,11 +1107,12 @@ fn geometry_commands(
                 let straight = solid_box.straight();
                 let start = u32::try_from(bytes.len() / 32).map_err(|_| LimitError::VertexCount)?;
                 let end = start.checked_add(6).ok_or(LimitError::VertexCount)?;
-                for [x, y] in [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]] {
-                    for value in [x, y].into_iter().chain(straight).chain([0.0, 0.0]) {
-                        bytes.extend_from_slice(&value.to_ne_bytes());
-                    }
-                }
+                let [red, green, blue, alpha] = straight;
+                push_quad(
+                    bytes,
+                    [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
+                        .map(|[x, y]| [x, y, red, green, blue, alpha, 0.0, 0.0]),
+                );
                 if let Some(last) = batches.last_mut()
                     && last.source == Source::Fill
                 {
@@ -1194,22 +1215,22 @@ fn geometry_commands(
         let end = start.checked_add(6).ok_or(LimitError::VertexCount)?;
         // `u`/`v` are fractions of the destination; a quarter turn maps them to
         // the upright source, so a clip crops the turned picture consistently.
-        for [x, y, u, v] in [
-            [l, t, u0, v0],
-            [l, b, u0, v1],
-            [r, t, u1, v0],
-            [r, t, u1, v0],
-            [l, b, u0, v1],
-            [r, b, u1, v1],
-        ] {
-            for value in [x, y]
-                .into_iter()
-                .chain(color.channels())
-                .chain(turn.source(u, v))
-            {
-                bytes.extend_from_slice(&value.to_ne_bytes());
-            }
-        }
+        let [red, green, blue, alpha] = color.channels();
+        push_quad(
+            bytes,
+            [
+                [l, t, u0, v0],
+                [l, b, u0, v1],
+                [r, t, u1, v0],
+                [r, t, u1, v0],
+                [l, b, u0, v1],
+                [r, b, u1, v1],
+            ]
+            .map(|[x, y, u, v]| {
+                let [u, v] = turn.source(u, v);
+                [x, y, red, green, blue, alpha, u, v]
+            }),
+        );
         if let Some(last) = batches.last_mut()
             && last.source == source
         {
@@ -1221,7 +1242,7 @@ fn geometry_commands(
             });
         }
     }
-    Ok((bytes, batches))
+    Ok(())
 }
 #[cfg(test)]
 fn vertices(scene: &DisplayList) -> Result<Vec<u8>, RenderError> {

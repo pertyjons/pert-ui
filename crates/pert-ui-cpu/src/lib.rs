@@ -8,6 +8,7 @@ use pert_ui_runtime::{
 };
 
 mod gradients;
+mod runs;
 mod srgb;
 use gradients::ShapePaint;
 
@@ -257,8 +258,11 @@ impl CpuRenderer {
         pixels
             .try_reserve_exact(bytes as usize)
             .map_err(|_| CpuRenderError::AllocationFailed { bytes })?;
-        for _ in 0..u64::from(width) * u64::from(height) {
-            pixels.extend_from_slice(&clear);
+        // One row of the clear color, copied to the others.
+        let row = width as usize * 4;
+        pixels.extend(std::iter::repeat_n(clear, width as usize).flatten());
+        for _ in 1..height {
+            pixels.extend_from_within(..row);
         }
         let mut frame = Frame {
             pixels,
@@ -437,35 +441,15 @@ impl Frame {
             let inside = outer - border[3] * band;
             std::array::from_fn(|channel| border[channel] * band + fill[channel] * inside)
         };
-        let [x0, y0, x1, y1] = shape.span();
         let mut memo = None;
-        for row in y0..y1 {
-            // The solid run inside a rectangle has one source, so it is
-            // filled as a run; only the pixels outside it evaluate the
-            // distance.
-            let [first, past] = shape.solid_run(row).unwrap_or([x1, x1]);
-            for column in (x0..first).chain(past..x1) {
-                let coverage = shape.coverage(column, row);
-                if coverage.outer() > 0.0 {
-                    let column = column as usize;
-                    self.fill_run(
-                        row as usize,
-                        column..column + 1,
-                        source(coverage),
-                        &mut memo,
-                    );
-                }
-            }
-            if past > first {
-                let source = source(shape.coverage(first, row));
-                self.fill_run(
-                    row as usize,
-                    first as usize..past as usize,
-                    source,
-                    &mut memo,
-                );
-            }
-        }
+        runs::for_each(shape, |row, columns, coverage| {
+            self.fill_run(
+                row as usize,
+                columns.start as usize..columns.end as usize,
+                source(coverage),
+                &mut memo,
+            );
+        });
     }
 
     /// Draws a stroke from its prepared coverage: the premultiplied color

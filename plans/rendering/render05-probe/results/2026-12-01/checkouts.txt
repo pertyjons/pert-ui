@@ -1,0 +1,5 @@
+before=38a9cf9
+base=b145aa83a9bcef51afd728965d2f75ed6a86e4c4 (tree: the working tree before the changes, version 0.3.127)
+final=049c86ef868d082033a80ab618a8a64ecc2dd948 (tree: with them)
+runs pinned to core 6, order reversed every other round, not through quiet-run.sh
+final2=7d93a55e0f1a88ab77147696fed93e8e01997222 (tree: with the review repairs; its six extra rounds are in the README)

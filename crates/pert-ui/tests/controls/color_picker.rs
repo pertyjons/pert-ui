@@ -1749,3 +1749,179 @@ fn revoking_the_picker_keeps_its_fields_drafts() {
     assert_eq!(shown_text(&ui, &hex_field), "#0000ff");
     assert_eq!(shown_text(&ui, &red), "12");
 }
+
+/// The bounds of the channel fields in order, for a picker laid out by a
+/// column that stretches it across `width`.
+fn channel_bounds(width: f32, alpha: bool) -> (Setup, Vec<Rect>) {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(width, 1200.0, 1.0).unwrap())
+        .unwrap();
+    let color = ui.signal(Color::from_hex("#2090a0").unwrap());
+    let root = ui
+        .mount_tree(Element::new(
+            "page",
+            Column::new([Element::new(
+                "picker",
+                ColorPicker::new(color.clone()).alpha(alpha),
+            )])
+            .align(Align::Stretch),
+        ))
+        .unwrap();
+    settle(&mut ui);
+    let keys: &[&str] = if alpha {
+        &["r", "g", "b", "a"]
+    } else {
+        &["r", "g", "b"]
+    };
+    let bounds = keys
+        .iter()
+        .map(|key| ui.bounds(&find(&ui, &root, key)).unwrap().unwrap())
+        .collect();
+    (Setup { ui, color, root }, bounds)
+}
+
+#[test]
+fn channel_fields_share_the_width_and_wrap_before_they_are_clipped() {
+    // (picker width, with alpha, columns): four or three `ControlWidth`s of 64
+    // with gaps between them, then two, then one.
+    for (width, alpha, columns) in [
+        (1200.0, true, 4),
+        (500.0, true, 4),
+        (280.0, true, 4),
+        (270.0, true, 2),
+        (192.0, true, 2),
+        (140.0, true, 2),
+        (120.0, true, 1),
+        (40.0, true, 1),
+        (500.0, false, 3),
+        (208.0, false, 3),
+        (200.0, false, 2),
+        (120.0, false, 1),
+    ] {
+        let (Setup { ui, root, .. }, fields) = channel_bounds(width, alpha);
+        let top = fields[0].y();
+        let first_row = fields.iter().filter(|field| field.y() == top).count();
+        assert_eq!(first_row, columns, "{width} {alpha}");
+        for (index, field) in fields.iter().enumerate() {
+            let right = field.x() + field.width();
+            assert!(right <= width + 0.01, "{width} {alpha}: {field:?}");
+            assert_eq!(field.width(), fields[0].width(), "{width} {alpha}");
+            assert!(field.height() > 0.0);
+            // Columns line up, and a later row starts below an earlier one.
+            assert_eq!(field.x(), fields[index % columns].x(), "{width} {alpha}");
+            if index >= columns {
+                let above = fields[index - columns];
+                assert!(field.y() >= above.y() + above.height(), "{width} {alpha}");
+            }
+        }
+        // The last row ends at the edge of the row it fills, and the picker
+        // is tall enough to hold every row.
+        let full = fields[columns - 1];
+        assert!((full.x() + full.width() - width).abs() < 0.01, "{width}");
+        let picker = ui.bounds(&find(&ui, &root, "picker")).unwrap().unwrap();
+        let last = fields[fields.len() - 1];
+        assert!(last.y() + last.height() <= picker.y() + picker.height() + 0.01);
+    }
+}
+
+#[test]
+fn the_channel_fields_do_not_widen_an_unconstrained_picker() {
+    // Four fields of `ControlWidth` and three gaps, and without alpha the hex
+    // field's preferred width, instead of four text fields' preferred widths.
+    for (alpha, width) in [(true, 280.0), (false, 240.0)] {
+        let Setup { ui, root, .. } = setup("#2090a0", |color| ColorPicker::new(color).alpha(alpha));
+        let picker = ui.bounds(&find(&ui, &root, "picker")).unwrap().unwrap();
+        assert_eq!(picker.width(), width, "alpha {alpha}");
+    }
+}
+
+#[test]
+fn a_narrow_pickers_wrapped_channel_edits_the_color() {
+    let (mut setup, _) = channel_bounds(160.0, true);
+    let input = find(&setup.ui, &find(&setup.ui, &setup.root, "a"), "input");
+    setup.ui.focus(&input).unwrap();
+    setup
+        .ui
+        .text_command(&input, TextCommand::SelectAll)
+        .unwrap();
+    setup.ui.text_input("128").unwrap();
+    key(&mut setup.ui, KeyCode::Enter);
+    assert_eq!(hex(&setup.color), "#2090a080");
+}
+
+#[test]
+fn wrapping_channel_labels_stay_inside_a_start_aligned_picker() {
+    // The column offers 500, and the picker takes its natural 280, where a
+    // field is 64 wide and the label wraps.
+    let Setup { mut ui, root, .. } = setup("#2090a0", |color| ColorPicker::new(color).alpha(true));
+    let height = |ui: &Runtime, key: &str| {
+        let bounds = ui.bounds(&find(ui, &root, key)).unwrap().unwrap();
+        (bounds.y(), bounds.y() + bounds.height(), bounds.width())
+    };
+    let before = height(&ui, "r");
+    ui.ui_settings()
+        .set_strings(
+            UiStrings::english()
+                .with_text(StringRole::ColorRed, "A long red component")
+                .unwrap(),
+        )
+        .unwrap();
+    settle(&mut ui);
+    let (red, green) = (height(&ui, "r"), height(&ui, "g"));
+    assert!(red.1 - red.0 > before.1 - before.0, "the label wraps");
+    let (picker, other) = (height(&ui, "picker"), height(&ui, "other"));
+    assert_eq!(picker.2, 280.0);
+    for field in [red, green] {
+        assert!(
+            field.1 <= picker.1 + 0.01 && field.1 <= other.0,
+            "{field:?}"
+        );
+    }
+    // The wrapped label does not take the space of its input.
+    let input = |key: &str| {
+        let field = find(&ui, &root, key);
+        ui.bounds(&find(&ui, &field, "input")).unwrap().unwrap()
+    };
+    assert_eq!(input("r").height(), input("g").height());
+}
+
+#[test]
+fn extreme_metrics_keep_a_representable_picker() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(500.0, 600.0, 1.0).unwrap())
+        .unwrap();
+    let color = ui.signal(Color::from_hex("#2090a0").unwrap());
+    // A row measures its children without a width limit.
+    let picker = Element::new("picker", ColorPicker::new(color).alpha(true));
+    let root = ui
+        .mount_tree(Element::new("page", Row::new([picker])))
+        .unwrap();
+    // The gaps alone, and a width that rounds down from the fields and gaps.
+    for (width, gap) in [
+        (f32::MAX, 8.0),
+        (f32::MAX, 2.0e31),
+        (64.0, 8.0_f32.next_up()),
+    ] {
+        let theme = ui.theme();
+        let density = theme.density().unwrap();
+        let metrics = [
+            (MetricRole::ControlWidth, width),
+            (MetricRole::ItemGap, gap),
+        ]
+        .into_iter()
+        .fold(theme.metrics(density).unwrap(), |metrics, (role, value)| {
+            metrics
+                .with_metric(role, Length::new(value).unwrap())
+                .unwrap()
+        });
+        theme.set_metrics(density, metrics).unwrap();
+        settle(&mut ui);
+        let bounds = |key: &str| ui.bounds(&find(&ui, &root, key)).unwrap().unwrap();
+        let picker = bounds("picker");
+        assert!(picker.width().is_finite() && picker.height().is_finite());
+        if width == 64.0 {
+            // The natural width holds the one row it was measured for.
+            assert_eq!(bounds("a").y(), bounds("r").y());
+        }
+    }
+}
