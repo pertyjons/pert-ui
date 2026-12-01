@@ -251,6 +251,7 @@ impl Gallery {
         workload
             .spawn(producer, None)
             .map_err(ApplicationError::new)?;
+        let desk = crate::pages::tools::desk::ThemeDesk::new(ui, &status)?;
         let mut categories = Vec::new();
         for category in crate::catalogue::CATEGORIES {
             let mut pages = Vec::new();
@@ -291,7 +292,7 @@ impl Gallery {
                     Page::Menus => menu_bar(ui)?,
                     Page::Popups => crate::pages::controls::popups(ui)?,
                     Page::Surfaces => transient_surfaces(ui)?,
-                    Page::Windows => floating_windows(ui)?,
+                    Page::Windows => floating_windows(ui, &desk)?,
                     Page::ToolWindows => tool_windows(ui)?,
                     Page::Progress => progress(ui),
                     Page::Collections => collections(ui)?,
@@ -303,19 +304,22 @@ impl Gallery {
                     Page::Fonts => fonts_and_icons(ui)?,
                     Page::Theme => themes(),
                     Page::SurfaceEditor => {
-                        page([crate::pages::tools::gradient_editor::editor(ui, &status)?])
+                        page([crate::pages::tools::gradient_editor::editor(ui, &desk)?])
                     }
                     Page::Presets => page([
-                        crate::pages::tools::theme_studio::studio(ui)?,
-                        crate::pages::tools::palette_seeds(ui),
+                        desk.toolbar(ui)?,
+                        crate::pages::tools::theme_studio::studio(&desk)?,
+                        crate::pages::tools::palette_seeds(ui, &desk),
                     ]),
-                    Page::PaletteEditor => crate::pages::tools::appearance::palette(ui)?,
-                    Page::MetricEditor => crate::pages::tools::appearance::metrics(ui)?,
+                    Page::PaletteEditor => crate::pages::tools::appearance::palette(ui, &desk)?,
+                    Page::MetricEditor => crate::pages::tools::appearance::metrics(ui, &desk)?,
                     Page::TypeEditor => crate::pages::tools::appearance::typography(ui, &status)?,
 
                     Page::Images => images(ui)?,
                     Page::Shapes => vector_shapes(),
-                    Page::Gradients => crate::pages::gradients::gradients(ui, self.sun_id.clone())?,
+                    Page::Gradients => {
+                        crate::pages::gradients::gradients(ui, self.sun_id.clone(), &desk)?
+                    }
                     Page::Meters => workload.widgets_element()?,
                     Page::Workspace => workspace_page(ui),
                     Page::Profiling => profiling(ui),

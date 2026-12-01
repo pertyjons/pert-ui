@@ -81,3 +81,14 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
   a cheaper evaluation of strips without corners (CPU and GPU), and
   retaining encoded geometry across a pure translation, for the fill quads
   of the diagram's boxes that are encoded again when every node moves.
+- [ ] 2026-11-30 `plans/rendering-capabilities.md` status line and phase 2 row —
+  Public API and documentation: both describe gradients as a prototype, and the
+  row places the linear and radial paints "on the prototype branch". They have
+  been on `main` since 79ace27, and shared theme paints are implemented on
+  `theme/shared-surface-paints`. State what is on `main`, and what phase 2
+  still leaves open.
+- [ ] 2026-11-30 `crates/pert-ui-runtime/src/color_picker.rs` `entry_row` —
+  Improvement (layout): the channel inputs stand in a `Row`, so with alpha the
+  picker wants about 990 logical pixels and a narrower column clips the last
+  channels (seen in the gallery's palette editor, which turns text entry off
+  and shows its own hex field). Let the channels wrap or share the width.

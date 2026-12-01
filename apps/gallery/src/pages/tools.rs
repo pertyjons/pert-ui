@@ -1,9 +1,13 @@
 //! Theme, workspace, profiler and debug overlay examples.
 pub(crate) mod appearance;
+pub(crate) mod desk;
 pub(crate) mod gradient_editor;
+mod paint_model;
+mod paint_widgets;
 pub(crate) mod theme_studio;
 
 use crate::gallery::{label, page, section, stage};
+use desk::{Edit, Follow, Seeds, ThemeDesk};
 use pert_ui::prelude::*;
 use pert_ui::{
     OpaqueColor, Palette, ProfileSnapshot, SplitAxis, SplitPane, ThemeManager, ThemeMode,
@@ -269,14 +273,12 @@ pub(crate) fn workspace_page(ui: &Runtime) -> Element {
         ),
     ])
 }
-pub(crate) fn palette_seeds(ui: &Runtime) -> Element {
-    let theme = ui.theme();
-    let reset = theme.clone();
-    // The seeds the pickers edit and the presets write. They start at the
-    // built-in dark accents, which seed the dark palette unchanged.
-    let primary = ui.signal(Palette::dark().color(ColorRole::Primary));
-    let secondary = ui.signal(Palette::dark().color(ColorRole::Secondary));
-    let use_secondary = ui.signal(false);
+pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
+    // The controls' own values, which follow the seeds the desk undoes.
+    let start = Seeds::built_in();
+    let primary = ui.signal(start.primary);
+    let secondary = ui.signal(start.secondary);
+    let use_secondary = ui.signal(start.use_secondary);
     // Linear RGB seeds; Blue restores the built-in palettes. Red sits near the
     // Error hue on purpose, to show what luminance contrast does not measure.
     let seeds = [
@@ -287,108 +289,105 @@ pub(crate) fn palette_seeds(ui: &Runtime) -> Element {
         ("seed-gray", "Gray", Some([0.20, 0.20, 0.20])),
     ]
     .map(|(key, name, seed)| {
-        let (theme, primary, use_secondary) =
-            (theme.clone(), primary.clone(), use_secondary.clone());
+        let desk = desk.clone();
         Element::new(
             key,
-            Button::new(name, move |_| {
-                use_secondary.set(false)?;
-                match seed {
-                    Some([red, green, blue]) => {
-                        let seed = Color::from_linear(red, green, blue, 1.0)
-                            .map_err(ApplicationError::new)?;
-                        primary.set(seed)?;
-                        apply_seeds(&theme, seed, None)
+            Button::new(name, move |cx| {
+                let seed = seed
+                    .map(|[red, green, blue]| Color::from_linear(red, green, blue, 1.0))
+                    .transpose()
+                    .map_err(ApplicationError::new)?;
+                let seeds = desk.seeds().clone();
+                desk.edit(cx.now(), Edit::Once, |theme| {
+                    let built_in = Seeds::built_in();
+                    seeds.set_changed(Seeds {
+                        primary: seed.unwrap_or(built_in.primary),
+                        secondary: seeds.get()?.secondary,
+                        use_secondary: false,
+                    })?;
+                    match seed {
+                        Some(seed) => apply_seeds(theme, seed, None),
+                        None => {
+                            theme.set_palette(ThemeMode::Dark, Palette::dark())?;
+                            theme.set_palette(ThemeMode::Light, Palette::light())?;
+                            Ok(())
+                        }
                     }
-                    None => {
-                        primary.set(Palette::dark().color(ColorRole::Primary))?;
-                        theme.set_palette(ThemeMode::Dark, Palette::dark())?;
-                        theme.set_palette(ThemeMode::Light, Palette::light())?;
-                        Ok(())
-                    }
-                }
+                })
             }),
         )
     });
+    // Every change of the seeds applies them, so there is nothing to confirm.
     let apply = {
-        let (theme, primary, secondary, use_secondary) = (
-            theme.clone(),
+        let (desk, primary, secondary, use_secondary) = (
+            desk.clone(),
             primary.clone(),
             secondary.clone(),
             use_secondary.clone(),
         );
-        Element::new(
-            "apply-seeds",
-            Button::new("Apply seeds", move |_| {
-                let secondary = use_secondary.get()?.then(|| secondary.get()).transpose()?;
-                apply_seeds(&theme, primary.get()?, secondary)
-            }),
-        )
+        move |cx: &EventContext, step: &str| {
+            let seeds = Seeds {
+                primary: primary.get()?,
+                secondary: secondary.get()?,
+                use_secondary: use_secondary.get()?,
+            };
+            let stored = desk.seeds().clone();
+            desk.edit(cx.now(), Edit::Step(step.to_owned()), |theme| {
+                stored.set_changed(seeds)?;
+                let secondary = seeds.use_secondary.then_some(seeds.secondary);
+                apply_seeds(theme, seeds.primary, secondary)
+            })
+        }
     };
+    let follow = {
+        let (primary, secondary, use_secondary) =
+            (primary.clone(), secondary.clone(), use_secondary.clone());
+        move |_: &mut EventContext, seeds: &Seeds| {
+            primary.set_changed(seeds.primary)?;
+            secondary.set_changed(seeds.secondary)?;
+            use_secondary.set_changed(seeds.use_secondary)?;
+            Ok(())
+        }
+    };
+    let (first, second, toggled) = (apply.clone(), apply.clone(), apply);
     let custom = [
-        label("primary-seed-label", "Primary"),
+        label("primary-seed-label", "Your color"),
         Element::new(
             "primary-seed",
             ColorPicker::new(primary)
                 .name("Primary seed")
+                .on_change(move |cx, _| first(cx, "primary seed"))
                 .into_popover(),
         ),
         Element::new(
             "use-secondary",
-            Checkbox::new(use_secondary.clone(), "Secondary seed"),
+            Checkbox::new(use_secondary.clone(), "Second color")
+                .on_change(move |cx, _| toggled(cx, "use secondary")),
         ),
         Element::new(
             "secondary-seed",
             ColorPicker::new(secondary)
                 .name("Secondary seed")
                 .enabled(use_secondary.read_only())
+                .on_change(move |cx, _| second(cx, "secondary seed"))
                 .into_popover(),
         ),
-        apply,
     ];
     section(
         "palette-seeds",
-        "Palette seeds",
+        "Make a theme from one color",
         [
             label(
                 "seeds-help",
-                "Seed both palettes from a brand color. Accents take its hue, neutrals a tint of it, and every color keeps its built-in contrast. Compare the Red seed with the Error fill. Pick your own primary, and optionally a secondary, then apply them; without a secondary seed, the secondary accent keeps its built-in hue offset from the primary.",
+                "Both palettes take their hues from the color and keep the built-in contrast. Start from one of these or pick your own; a second color is optional.",
             ),
             Element::new("seeds", Wrap::new(seeds)),
-            Element::new("custom-seeds", Wrap::new(custom)),
-            Element::new(
-                "override-primary",
-                Button::new("Use secondary as primary", move |_| {
-                    let mode = theme.mode()?;
-                    let palette = theme.palette(mode)?;
-                    theme
-                        .set_palette(
-                            mode,
-                            palette
-                                .with_color(ColorRole::Primary, palette.color(ColorRole::Secondary))
-                                .with_color(
-                                    ColorRole::OnPrimary,
-                                    palette.color(ColorRole::OnSecondary),
-                                ),
-                        )
-                        .map(|_| ())
-                }),
-            ),
-            Element::new(
-                "reset-palette",
-                Button::new("Reset current palette", move |_| {
-                    let mode = reset.mode()?;
-                    reset
-                        .set_palette(
-                            mode,
-                            match mode {
-                                ThemeMode::Dark => Palette::dark(),
-                                ThemeMode::Light => Palette::light(),
-                            },
-                        )
-                        .map(|_| ())
-                }),
-            ),
+            Follow::new(
+                desk.seeds().read_only(),
+                Element::new("custom-seeds", Wrap::new(custom)),
+                follow,
+            )
+            .key("seed-controls"),
         ],
     )
 }

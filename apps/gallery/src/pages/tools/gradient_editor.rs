@@ -1,587 +1,1325 @@
-//! A live gradient draft shared by the preview and the group assignment buttons.
+//! The surface editor: choose a surface, shape its fill on the canvas, and see
+//! every edit in the gallery at once.
+use super::desk::{Beside, Edit, Follow, ThemeDesk, cell, groups};
+use super::paint_model::{
+    FAMILIES, Place, Recipe, STATES, Shape, Target, color_of, quick_starts, solid_color,
+};
+use super::paint_widgets::{ColorBar, Face, PaintCanvas, Tile, ToneSlider};
 use crate::gallery::{label, section};
+use pert_ui::windowing::{FloatingWindow, WindowLayer};
 use pert_ui::{
-    AppError, Gradient, GradientError, GradientExtend, GradientSpace, PaintGroup, PaintRole,
-    ThemeCoord, ThemePaint, ThemePoint, component::*, prelude::*,
+    AppError, Gradient, GradientExtend, GradientSpace, OpaqueColor, PaintGroup, PaintRole, Palette,
+    ThemeSource, ThemeSourceKind, component::*, prelude::*,
 };
+use std::{cell::RefCell, rc::Rc};
 
-pub(super) const SURFACES: &[(PaintRole, &str)] = {
-    use PaintRole::*;
-    &[
-        (ButtonFrame, "Button · resting"),
-        (ButtonFrameHover, "Button · hovered"),
-        (ButtonFramePressed, "Button · pressed"),
-        (ButtonFrameDisabled, "Button · disabled"),
-        (SelectFrame, "Select · resting"),
-        (SelectFrameHover, "Select · hovered"),
-        (SelectFrameDisabled, "Select · disabled"),
-        (MultiSelectFrame, "Multi-select · resting"),
-        (MultiSelectFrameHover, "Multi-select · hovered"),
-        (MultiSelectFrameDisabled, "Multi-select · disabled"),
-        (PanelBackground, "Panel / container"),
-        (PopupBackground, "Popup · background"),
-        (FloatingTitle, "Floating title · resting"),
-        (FloatingTitleHover, "Floating title · hovered"),
-    ]
-};
-
-// The public list also includes future roles, which get a fallback caption.
-fn surface_title(role: PaintRole) -> String {
-    SURFACES
-        .iter()
-        .find(|(candidate, _)| *candidate == role)
-        .map_or_else(|| format!("{role:?}"), |(_, name)| (*name).to_owned())
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Direction {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Automatic,
     Solid,
-    Horizontal,
-    Vertical,
-    Diagonal,
-    Angled,
+    Linear,
     Radial,
 }
-
-// A point relative to the surface, with optional offsets in logical pixels.
-#[derive(Clone, Copy, PartialEq)]
-struct Placement {
-    fraction: [f32; 2],
-    offset: [f32; 2],
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ColorFrom {
+    Surface,
+    Palette,
+    Custom,
 }
-
-impl Placement {
-    fn relative(x: f32, y: f32) -> Self {
-        Self {
-            fraction: [x, y],
-            offset: [0.; 2],
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Direction {
+    Across,
+    Down,
+    Diagonal,
+    Angle,
+    Free,
+}
+impl Direction {
+    fn of(shape: Shape) -> Self {
+        if shape == Shape::across(1., 0.) {
+            Self::Across
+        } else if shape == Shape::across(0., 1.) {
+            Self::Down
+        } else if shape == Shape::across(1., 1.) {
+            Self::Diagonal
+        } else if shape.fixed().is_some() {
+            Self::Angle
+        } else {
+            Self::Free
         }
     }
-    fn theme(self) -> Result<ThemePoint, GradientError> {
-        Ok(ThemePoint::new(
-            ThemeCoord::new(self.fraction[0], self.offset[0])?,
-            ThemeCoord::new(self.fraction[1], self.offset[1])?,
-        ))
+}
+
+/// The numbers of the fine-tuning section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Number {
+    StartX,
+    StartY,
+    EndX,
+    EndY,
+    CenterX,
+    CenterY,
+    RadiusX,
+    RadiusY,
+    Inner,
+    Angle,
+    Length,
+}
+impl Number {
+    const ALL: [Self; 11] = [
+        Self::StartX,
+        Self::StartY,
+        Self::EndX,
+        Self::EndY,
+        Self::CenterX,
+        Self::CenterY,
+        Self::RadiusX,
+        Self::RadiusY,
+        Self::Inner,
+        Self::Angle,
+        Self::Length,
+    ];
+    /// Key, label, unit and range.
+    fn field(self) -> (&'static str, &'static str, &'static str, i64, i64) {
+        match self {
+            Self::StartX => ("start-x", "Start X", "%", -100, 200),
+            Self::StartY => ("start-y", "Start Y", "%", -100, 200),
+            Self::EndX => ("end-x", "End X", "%", -100, 200),
+            Self::EndY => ("end-y", "End Y", "%", -100, 200),
+            Self::CenterX => ("center-x", "Center X", "%", -100, 200),
+            Self::CenterY => ("center-y", "Center Y", "%", -100, 200),
+            Self::RadiusX => ("radius-x", "Width", "%", 1, 300),
+            Self::RadiusY => ("radius-y", "Height", "%", 1, 300),
+            Self::Inner => ("inner", "Hold center", "%", 0, 99),
+            Self::Angle => ("angle", "Angle", "°", 0, 359),
+            Self::Length => ("length", "Length", "px", 1, 4096),
+        }
     }
-    fn at(self, size: Size) -> [f32; 2] {
-        [
-            self.fraction[0] * size.width() + self.offset[0],
-            self.fraction[1] * size.height() + self.offset[1],
-        ]
+    fn applies(self, shape: Shape) -> bool {
+        let fixed = shape.fixed().is_some();
+        match self {
+            Self::StartX | Self::StartY | Self::EndX | Self::EndY => {
+                matches!(shape, Shape::Linear { .. }) && !fixed
+            }
+            Self::CenterX | Self::CenterY => fixed || matches!(shape, Shape::Radial { .. }),
+            Self::RadiusX | Self::RadiusY | Self::Inner => matches!(shape, Shape::Radial { .. }),
+            Self::Angle | Self::Length => fixed,
+        }
+    }
+    fn read(self, shape: Shape) -> Option<i64> {
+        let percent = |v: f32| (v * 100.).round() as i64;
+        let value = match (shape, shape.fixed(), self) {
+            (_, Some((center, _)), Self::CenterX) => percent(center.fraction[0]),
+            (_, Some((center, _)), Self::CenterY) => percent(center.fraction[1]),
+            (_, Some((_, [x, y])), Self::Angle) => {
+                (y.atan2(x).to_degrees().round() as i64).rem_euclid(360)
+            }
+            (_, Some((_, [x, y])), Self::Length) => (2. * x.hypot(y)).round() as i64,
+            (Shape::Linear { from, .. }, None, Self::StartX) => percent(from.fraction[0]),
+            (Shape::Linear { from, .. }, None, Self::StartY) => percent(from.fraction[1]),
+            (Shape::Linear { to, .. }, None, Self::EndX) => percent(to.fraction[0]),
+            (Shape::Linear { to, .. }, None, Self::EndY) => percent(to.fraction[1]),
+            (Shape::Radial { center, .. }, _, Self::CenterX) => percent(center.fraction[0]),
+            (Shape::Radial { center, .. }, _, Self::CenterY) => percent(center.fraction[1]),
+            (Shape::Radial { radii, .. }, _, Self::RadiusX) => percent(radii.fraction[0]),
+            (Shape::Radial { radii, .. }, _, Self::RadiusY) => percent(radii.fraction[1]),
+            (Shape::Radial { inner, .. }, _, Self::Inner) => percent(inner),
+            _ => return None,
+        };
+        Some(value)
+    }
+    fn write(self, shape: Shape, value: i64) -> Shape {
+        let fraction = value as f32 / 100.;
+        let moved = |place: Place, axis: usize| {
+            let mut place = place;
+            place.fraction[axis] = fraction;
+            place
+        };
+        if let Some((center, half)) = shape.fixed() {
+            let [x, y] = half;
+            let polar = |angle: f32, radius: f32| [radius * angle.cos(), radius * angle.sin()];
+            return match self {
+                Self::CenterX => Shape::from_fixed(moved(center, 0), half),
+                Self::CenterY => Shape::from_fixed(moved(center, 1), half),
+                Self::Angle => {
+                    Shape::from_fixed(center, polar((value as f32).to_radians(), x.hypot(y)))
+                }
+                Self::Length => Shape::from_fixed(center, polar(y.atan2(x), value as f32 / 2.)),
+                _ => shape,
+            };
+        }
+        match (shape, self) {
+            (Shape::Linear { from, to }, Self::StartX) => Shape::Linear {
+                from: moved(from, 0),
+                to,
+            },
+            (Shape::Linear { from, to }, Self::StartY) => Shape::Linear {
+                from: moved(from, 1),
+                to,
+            },
+            (Shape::Linear { from, to }, Self::EndX) => Shape::Linear {
+                from,
+                to: moved(to, 0),
+            },
+            (Shape::Linear { from, to }, Self::EndY) => Shape::Linear {
+                from,
+                to: moved(to, 1),
+            },
+            (
+                Shape::Radial {
+                    center,
+                    radii,
+                    inner,
+                },
+                _,
+            ) => {
+                let (mut center, mut radii, mut inner) = (center, radii, inner);
+                match self {
+                    Self::CenterX => center = moved(center, 0),
+                    Self::CenterY => center = moved(center, 1),
+                    Self::RadiusX => radii = moved(radii, 0),
+                    Self::RadiusY => radii = moved(radii, 1),
+                    Self::Inner => inner = fraction,
+                    _ => {}
+                }
+                Shape::Radial {
+                    center,
+                    radii,
+                    inner,
+                }
+            }
+            _ => shape,
+        }
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum Geometry {
-    Solid,
-    Linear {
-        from: Placement,
-        to: Placement,
-    },
-    Ellipse {
-        center: Placement,
-        radii: Placement,
-        inner: f32,
-    },
+/// The controls' own signals, which [`Editor::sync`] keeps equal to the recipe.
+struct Fields {
+    kind: Signal<Kind>,
+    direction: Signal<Direction>,
+    color_from: Signal<ColorFrom>,
+    tone: Signal<f32>,
+    tone_percent: Signal<i64>,
+    role: Signal<ColorRole>,
+    color: Signal<Color>,
+    position: Signal<i64>,
+    space: Signal<GradientSpace>,
+    extend: Signal<GradientExtend>,
+    numbers: Vec<(Number, Signal<i64>)>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-struct Draft {
-    geometry: Geometry,
-    space: GradientSpace,
-    extend: GradientExtend,
-    start: Color,
-    middle: Option<(f32, Color)>,
-    end: Color,
+struct Inner {
+    desk: ThemeDesk,
+    palette: ReadSignal<Palette>,
+    target: Signal<Target>,
+    recipe: Signal<Recipe>,
+    stop: Signal<usize>,
+    editable: Signal<bool>,
+    /// Surfaces with a fill of their own in the active mode.
+    marks: Signal<Vec<PaintRole>>,
+    /// Families with a fill in the active mode.
+    families: Signal<Vec<PaintGroup>>,
+    fields: Fields,
+    /// The ramp a switch to Solid or Automatic left, while nothing else has
+    /// happened, so that a detour loses nothing.
+    left: RefCell<Option<Left>>,
 }
 
-impl Draft {
-    fn stops(self) -> impl Iterator<Item = (f32, Color)> {
-        std::iter::once((0., self.start))
-            .chain(self.middle)
-            .chain([(1., self.end)])
+struct Left {
+    mode: ThemeMode,
+    target: Target,
+    recipe: Recipe,
+    chapter: u64,
+}
+
+/// The editor's state: the theme holds the fills, and this follows it.
+#[derive(Clone)]
+pub(super) struct Editor(Rc<Inner>);
+
+impl Editor {
+    fn new(ui: &Runtime, desk: &ThemeDesk) -> Result<Self, RuntimeError> {
+        let start = Recipe::new(Shape::Solid, [(0., ThemeSource::BASE)]);
+        let editor = Self(Rc::new(Inner {
+            palette: desk.theme().palette_binding()?,
+            target: ui.signal(Target::Family(PaintGroup::ControlSurface)),
+            recipe: ui.signal(start),
+            stop: ui.signal(0),
+            editable: ui.signal(false),
+            marks: ui.signal(Vec::new()),
+            families: ui.signal(Vec::new()),
+            fields: Fields {
+                kind: ui.signal(Kind::Automatic),
+                direction: ui.signal(Direction::Down),
+                color_from: ui.signal(ColorFrom::Surface),
+                tone: ui.signal(0.),
+                tone_percent: ui.signal(0),
+                role: ui.signal(ColorRole::Primary),
+                color: ui.signal(Color::WHITE),
+                position: ui.signal(0),
+                space: ui.signal(GradientSpace::default()),
+                extend: ui.signal(GradientExtend::default()),
+                numbers: Number::ALL
+                    .into_iter()
+                    .map(|number| (number, ui.signal(number.field().3.max(0))))
+                    .collect(),
+            },
+            left: RefCell::default(),
+            desk: desk.clone(),
+        }));
+        editor.reload()?;
+        Ok(editor)
     }
-
-    fn recipe(self) -> Result<ThemePaint, GradientError> {
-        let stops: Vec<_> = self.stops().map(|(at, color)| (at, color.into())).collect();
-        let paint = match self.geometry {
-            Geometry::Solid => return Ok(ThemePaint::solid(self.start)),
-            Geometry::Linear { from, to } => ThemePaint::linear(from.theme()?, to.theme()?, stops),
-            Geometry::Ellipse {
-                center,
-                radii,
-                inner,
-            } => ThemePaint::radial(center.theme()?, radii.theme()?, inner, stops),
-        }?;
-        Ok(paint.with_space(self.space).with_extend(self.extend))
+    pub(super) fn desk(&self) -> &ThemeDesk {
+        &self.0.desk
     }
-}
-
-struct Preview {
-    draft: ReadSignal<Draft>,
-    current: Draft,
-}
-
-impl Component for Preview {
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.current = cx.read_paint(&self.draft)?;
+    pub(super) fn recipe(&self) -> ReadSignal<Recipe> {
+        self.0.recipe.read_only()
+    }
+    pub(super) fn target(&self) -> ReadSignal<Target> {
+        self.0.target.read_only()
+    }
+    pub(super) fn stop(&self) -> ReadSignal<usize> {
+        self.0.stop.read_only()
+    }
+    pub(super) fn editable(&self) -> ReadSignal<bool> {
+        self.0.editable.read_only()
+    }
+    pub(super) fn palette(&self) -> ReadSignal<Palette> {
+        self.0.palette.clone()
+    }
+    pub(super) fn tone(&self) -> ReadSignal<f32> {
+        self.0.fields.tone.read_only()
+    }
+    /// The undo step of one control on the current target.
+    pub(super) fn step(&self, control: &str) -> Edit {
+        let place = (
+            self.mode().ok(),
+            self.0.target.get().ok(),
+            self.0.stop.get().ok(),
+        );
+        Edit::Step(format!("{place:?} {control}"))
+    }
+    fn mode(&self) -> Result<ThemeMode, RuntimeError> {
+        self.0.desk.theme().mode()
+    }
+    /// Reads the target's fill from the theme.
+    fn reload(&self) -> Result<(), RuntimeError> {
+        let theme = self.0.desk.theme();
+        let (mode, target) = (self.mode()?, self.0.target.get()?);
+        let recipe = Recipe::read(&target.effective(theme, mode)?);
+        let own = target.own(theme, mode)?.is_some();
+        let mut marks = Vec::new();
+        for &role in PaintRole::ALL {
+            if theme.paint_override(mode, role)?.is_some() {
+                marks.push(role);
+            }
+        }
+        let mut families = Vec::new();
+        for group in groups() {
+            if theme.group_paint_override(mode, group)?.is_some() {
+                families.push(group);
+            }
+        }
+        self.0.marks.set_changed(marks)?;
+        self.0.families.set_changed(families)?;
+        self.0.editable.set_changed(own && recipe.is_ramp())?;
+        let last = recipe.stops.len().saturating_sub(1);
+        self.0.stop.set_changed(self.0.stop.get()?.min(last))?;
+        self.0.fields.kind.set_changed(match (own, recipe.shape) {
+            (false, _) => Kind::Automatic,
+            (true, Shape::Solid) => Kind::Solid,
+            (true, Shape::Linear { .. }) => Kind::Linear,
+            (true, Shape::Radial { .. }) => Kind::Radial,
+        })?;
+        self.0.recipe.set_changed(recipe)?;
+        self.sync()
+    }
+    /// Shows the recipe in the controls.
+    fn sync(&self) -> Result<(), RuntimeError> {
+        let fields = &self.0.fields;
+        let recipe = self.0.recipe.get()?;
+        fields.direction.set_changed(Direction::of(recipe.shape))?;
+        fields.space.set_changed(recipe.space)?;
+        fields.extend.set_changed(recipe.extend)?;
+        for (number, signal) in &fields.numbers {
+            if let Some(value) = number.read(recipe.shape) {
+                let (_, _, _, low, high) = number.field();
+                signal.set_changed(value.clamp(low, high))?;
+            }
+        }
+        if let Some(&(at, source)) = recipe.stops.get(self.0.stop.get()?) {
+            let role = self.0.target.get()?.sample();
+            let color = color_of(source, role, self.0.desk.theme());
+            fields.position.set_changed((at * 100.).round() as i64)?;
+            fields.color.set_changed(color)?;
+            fields.color_from.set_changed(match source.kind() {
+                ThemeSourceKind::Base(_) => ColorFrom::Surface,
+                ThemeSourceKind::Role(_) => ColorFrom::Palette,
+                _ => ColorFrom::Custom,
+            })?;
+            let tone = match source.kind() {
+                ThemeSourceKind::Base(tone) => tone,
+                _ => 0.,
+            };
+            fields.tone.set_changed(tone)?;
+            fields
+                .tone_percent
+                .set_changed((tone * 100.).round() as i64)?;
+            if let ThemeSourceKind::Role(role) = source.kind() {
+                fields.role.set_changed(role)?;
+            }
+        }
         Ok(())
     }
-
-    fn inspect(&self) -> ComponentDetails {
-        let kind = match self.current.geometry {
-            Geometry::Solid => "Solid",
-            Geometry::Linear { .. } => "Linear gradient",
-            Geometry::Ellipse { .. } => "Elliptical gradient",
-        };
-        let colors = if matches!(self.current.geometry, Geometry::Solid) {
-            self.current.start.to_hex()
-        } else {
-            self.current
-                .stops()
-                .map(|(at, color)| format!("{} at {:.0}%", color.to_hex(), at * 100.))
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
-        ComponentDetails {
-            semantics: Some(Semantics::new(SemanticRole::Image).name(format!("{kind}: {colors}"))),
-            ..ComponentDetails::default()
+    fn choose(&self, target: Target) -> Result<(), RuntimeError> {
+        self.0.target.set_changed(target)?;
+        self.0.stop.set_changed(0)?;
+        self.reload()
+    }
+    fn install(&self, cx: &EventContext, step: Edit, recipe: &Recipe) -> Result<(), RuntimeError> {
+        match recipe.paint() {
+            Ok(paint) => {
+                let (mode, target) = (self.mode()?, self.0.target.get()?);
+                self.0.desk.edit(cx.now(), step, |theme| {
+                    target.install(theme, mode, Some(paint))
+                })?;
+                self.reload()
+            }
+            Err(error) => {
+                self.0
+                    .desk
+                    .say(format!("Kept the previous fill: {error}."))?;
+                self.reload()
+            }
         }
     }
-
-    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(space.width().unwrap_or(420.).min(420.), 84.)?)
+    /// Edits the target's fill, which becomes its own.
+    pub(super) fn change(
+        &self,
+        cx: &EventContext,
+        step: Edit,
+        change: impl FnOnce(&mut Recipe),
+    ) -> Result<(), RuntimeError> {
+        self.reload()?;
+        let mut recipe = self.0.recipe.get()?;
+        change(&mut recipe);
+        self.install(cx, step, &recipe)
     }
-
-    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let size = p.size();
-        if size.width() == 0. || size.height() == 0. {
-            return Ok(());
-        }
-        let stops: Vec<_> = self.current.stops().collect();
-        let gradient = match self.current.geometry {
-            Geometry::Solid => {
-                p.fill_rect(Rect::from_size(size), self.current.start);
+    /// Takes a drag back, with the color that was chosen when it began.
+    pub(super) fn abandon(&self, gesture: &Edit, stop: usize) -> Result<(), RuntimeError> {
+        self.0.desk.abandon(gesture)?;
+        self.0.stop.set_changed(stop)?;
+        self.reload()
+    }
+    fn set_kind(&self, cx: &EventContext, kind: Kind) -> Result<(), RuntimeError> {
+        self.reload()?;
+        let (mode, target) = (self.mode()?, self.0.target.get()?);
+        let current = self.0.recipe.get()?;
+        let own_ramp = self.0.editable.get()?;
+        let left = own_ramp.then(|| current.clone());
+        let ramp = |shape: Shape| -> Result<Recipe, RuntimeError> {
+            let chapter = self.0.desk.chapter();
+            let base = if own_ramp {
+                Some(current.clone())
+            } else {
+                let left = self.0.left.borrow();
+                let left = left.as_ref().filter(|left| {
+                    (left.mode, left.target, left.chapter) == (mode, target, chapter)
+                });
+                // Without one, start from the ramp that is followed, if any.
+                match left {
+                    Some(left) => Some(left.recipe.clone()),
+                    None => current.is_ramp().then(|| current.clone()),
+                }
+            };
+            match base {
+                Some(recipe)
+                    if matches!(recipe.shape, Shape::Linear { .. })
+                        == matches!(shape, Shape::Linear { .. }) =>
+                {
+                    Ok(recipe)
+                }
+                Some(recipe) => Ok(Recipe { shape, ..recipe }),
+                None => current
+                    .ramp_from_solid(shape)
+                    .map_err(|error| ApplicationError::new(error).into()),
+            }
+        };
+        let recipe = match kind {
+            Kind::Automatic => {
+                self.0.desk.edit(cx.now(), Edit::Once, |theme| {
+                    target.install(theme, mode, None)
+                })?;
+                self.leave(mode, target, left);
+                return self.reload();
+            }
+            Kind::Solid => {
+                let at = self
+                    .0
+                    .stop
+                    .get()?
+                    .min(current.stops.len().saturating_sub(1));
+                let source = current
+                    .stops
+                    .get(at)
+                    .map_or(ThemeSource::BASE, |stop| stop.1);
+                let solid = Recipe::new(Shape::Solid, [(0., source)]);
+                self.install(cx, Edit::Once, &solid)?;
+                self.leave(mode, target, left);
                 return Ok(());
             }
-            Geometry::Linear { from, to } => {
-                let [x, y] = from.at(size);
-                let [u, v] = to.at(size);
-                Gradient::linear(Point::new(x, y)?, Point::new(u, v)?, stops)
+            Kind::Linear => ramp(Shape::across(0., 1.))?,
+            Kind::Radial => ramp(Shape::CENTERED)?,
+        };
+        self.install(cx, Edit::Once, &recipe)
+    }
+    /// Remembers the target's own ramp, which a switch of kind just replaced.
+    fn leave(&self, mode: ThemeMode, target: Target, ramp: Option<Recipe>) {
+        if let Some(recipe) = ramp {
+            self.0.left.replace(Some(Left {
+                mode,
+                target,
+                recipe,
+                chapter: self.0.desk.chapter(),
+            }));
+        }
+    }
+    fn set_direction(&self, cx: &EventContext, direction: Direction) -> Result<(), RuntimeError> {
+        self.change(cx, Edit::Once, |recipe| {
+            recipe.shape = match direction {
+                Direction::Across => Shape::across(1., 0.),
+                Direction::Down => Shape::across(0., 1.),
+                Direction::Diagonal => Shape::across(1., 1.),
+                Direction::Angle => match recipe.shape.fixed() {
+                    Some((center, half)) => Shape::from_fixed(center, half),
+                    None => {
+                        let reach = 40. * std::f32::consts::FRAC_1_SQRT_2;
+                        Shape::from_fixed(Place::at(0.5, 0.5), [reach, reach])
+                    }
+                },
+                // Free is the result of moving a handle. From another direction
+                // it only frees the endpoints.
+                Direction::Free => match recipe.shape {
+                    Shape::Linear { .. } if recipe.shape.fixed().is_some() => Shape::Linear {
+                        from: Place::at(0.25, 0.25),
+                        to: Place::at(0.75, 0.75),
+                    },
+                    shape => shape,
+                },
+            };
+        })
+    }
+    pub(super) fn choose_stop(&self, index: usize) -> Result<(), RuntimeError> {
+        self.0.stop.set_changed(index)?;
+        self.sync()
+    }
+    pub(super) fn move_stop(
+        &self,
+        cx: &EventContext,
+        step: Edit,
+        at: f32,
+    ) -> Result<(), RuntimeError> {
+        self.reload()?;
+        let mut recipe = self.0.recipe.get()?;
+        let index = self.0.stop.get()?;
+        if index >= recipe.stops.len() {
+            return Ok(());
+        }
+        let moved = recipe.move_stop(index, at);
+        self.0.stop.set_changed(moved)?;
+        self.install(cx, step, &recipe)
+    }
+    pub(super) fn add_stop(
+        &self,
+        cx: &EventContext,
+        step: Edit,
+        at: f32,
+    ) -> Result<bool, RuntimeError> {
+        self.reload()?;
+        let mut recipe = self.0.recipe.get()?;
+        if recipe.stops.len() >= Gradient::MAX_STOPS {
+            self.0.desk.say(format!(
+                "A gradient holds at most {} colors.",
+                Gradient::MAX_STOPS
+            ))?;
+            return Ok(false);
+        }
+        let index = recipe.add_stop(at.clamp(0., 1.));
+        self.0.stop.set_changed(index)?;
+        self.install(cx, step, &recipe)?;
+        Ok(true)
+    }
+    /// Adds a color halfway to the next one, or to the previous for the last.
+    pub(super) fn add_after(&self, cx: &EventContext) -> Result<bool, RuntimeError> {
+        let stops = self.0.recipe.get()?.stops;
+        let index = self.0.stop.get()?.min(stops.len().saturating_sub(1));
+        let Some(&(at, _)) = stops.get(index) else {
+            return Ok(false);
+        };
+        let other = stops
+            .get(index + 1)
+            .or_else(|| index.checked_sub(1).and_then(|before| stops.get(before)));
+        let middle = other.map_or(0.5, |&(other, _)| (at + other) / 2.);
+        self.add_stop(cx, Edit::Once, middle)
+    }
+    pub(super) fn remove_stop(&self, cx: &EventContext) -> Result<(), RuntimeError> {
+        self.reload()?;
+        let mut recipe = self.0.recipe.get()?;
+        let index = self.0.stop.get()?;
+        if recipe.stops.len() <= 2 || index >= recipe.stops.len() {
+            return self.0.desk.say("A gradient needs at least two colors.");
+        }
+        recipe.stops.remove(index);
+        self.0.stop.set_changed(index.min(recipe.stops.len() - 1))?;
+        self.install(cx, Edit::Once, &recipe)
+    }
+    fn set_source(
+        &self,
+        cx: &EventContext,
+        step: Edit,
+        source: ThemeSource,
+    ) -> Result<(), RuntimeError> {
+        let index = self.0.stop.get()?;
+        self.change(cx, step, |recipe| {
+            if let Some(stop) = recipe.stops.get_mut(index) {
+                stop.1 = source;
             }
-            Geometry::Ellipse {
-                center,
-                radii,
-                inner,
-            } => {
-                let [x, y] = center.at(size);
-                let [rx, ry] = radii.at(size);
-                Gradient::radial(Point::new(x, y)?, Size::new(rx, ry)?, inner, stops)
+        })
+    }
+    pub(super) fn set_tone(
+        &self,
+        cx: &EventContext,
+        step: Edit,
+        tone: f32,
+    ) -> Result<(), RuntimeError> {
+        let tone = (tone.clamp(-1., 1.) * 100.).round() / 100.;
+        let source = ThemeSource::base_tone(tone).map_err(ApplicationError::new)?;
+        self.set_source(cx, step, source)
+    }
+    /// Changes where the color comes from while it keeps looking the same,
+    /// as far as the new origin allows.
+    fn set_color_from(&self, cx: &EventContext, from: ColorFrom) -> Result<(), RuntimeError> {
+        let source = match from {
+            ColorFrom::Surface => ThemeSource::BASE,
+            ColorFrom::Palette => self.0.fields.role.get()?.into(),
+            ColorFrom::Custom => self.0.fields.color.get()?.into(),
+        };
+        self.set_source(cx, Edit::Once, source)
+    }
+    /// Copies the shown fill to a family, or to every surface.
+    fn copy_to(&self, cx: &EventContext, group: Option<PaintGroup>) -> Result<(), RuntimeError> {
+        self.reload()?;
+        self.0.desk.turn_page();
+        let mode = self.mode()?;
+        let paint = self
+            .0
+            .recipe
+            .get()?
+            .paint()
+            .map_err(ApplicationError::new)?;
+        self.0.desk.edit(cx.now(), Edit::Once, |theme| {
+            if let Some(group) = group {
+                return Target::Family(group).install(theme, mode, Some(paint));
             }
-        }?
-        .with_space(self.current.space)
-        .with_extend(self.current.extend);
-        p.fill_rect(Rect::from_size(size), gradient);
-        Ok(())
+            for group in groups() {
+                theme.set_group_paint(mode, group, paint.clone())?;
+            }
+            for &role in PaintRole::ALL {
+                match role.group() {
+                    Some(_) => theme.reset_paint(mode, role)?,
+                    None => theme.set_paint(mode, role, paint.clone())?,
+                };
+            }
+            Ok(())
+        })?;
+        self.0.desk.say(match group {
+            Some(group) => format!(
+                "Used this fill on {} in {mode:?} mode.",
+                Target::Family(group).title()
+            ),
+            None => format!("Used this fill on every surface in {mode:?} mode."),
+        })?;
+        self.reload()
+    }
+    /// Removes the fills that keep members from following their family.
+    fn rejoin(&self, cx: &EventContext) -> Result<(), RuntimeError> {
+        let Target::Family(group) = self.0.target.get()? else {
+            return Ok(());
+        };
+        self.0.desk.turn_page();
+        let mode = self.mode()?;
+        self.0.desk.edit(cx.now(), Edit::Once, |theme| {
+            for &role in PaintRole::ALL {
+                if role.group() == Some(group) {
+                    theme.reset_paint(mode, role)?;
+                }
+            }
+            Ok(())
+        })?;
+        self.reload()
     }
 }
 
-pub(crate) fn editor(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
-    let start = ui.signal(Color::from_srgb8(50, 90, 150, 255));
-    let middle = ui.signal(Color::from_srgb8(104, 100, 164, 255));
-    let end = ui.signal(Color::from_srgb8(72, 142, 143, 255));
-    let use_middle = ui.signal(false);
-    let position = ui.signal(50_i64);
-    let direction = ui.signal(Direction::Horizontal);
-    let angle = ui.signal(45_i64);
-    let length = ui.signal(80_i64);
-    let cx = ui.signal(50_i64);
-    let cy = ui.signal(50_i64);
-    let rx = ui.signal(50_i64);
-    let ry = ui.signal(50_i64);
-    let inner = ui.signal(0_i64);
-    let space = ui.signal(GradientSpace::Oklab);
-    let extend = ui.signal(GradientExtend::Pad);
-    let geometry = ReadSignal::combine(
-        (&direction, &angle, &length, &cx, &cy, &rx, &ry, &inner),
-        |&(direction, degrees, length, cx, cy, rx, ry, inner)| {
-            let percent = |n: i64| n as f32 / 100.;
-            let center = Placement::relative(percent(cx), percent(cy));
-            match direction {
-                Direction::Solid => Geometry::Solid,
-                Direction::Radial => Geometry::Ellipse {
-                    center,
-                    radii: Placement::relative(percent(rx), percent(ry)),
-                    inner: percent(inner),
-                },
-                Direction::Angled => {
-                    let (sin, cos) = (degrees as f32).to_radians().sin_cos();
-                    let half = length as f32 / 2.;
-                    Geometry::Linear {
-                        from: Placement {
-                            offset: [-half * cos, -half * sin],
-                            ..center
-                        },
-                        to: Placement {
-                            offset: [half * cos, half * sin],
-                            ..center
-                        },
-                    }
-                }
-                Direction::Horizontal | Direction::Vertical | Direction::Diagonal => {
-                    Geometry::Linear {
-                        from: Placement::relative(0., 0.),
-                        to: Placement::relative(
-                            f32::from(direction != Direction::Vertical),
-                            f32::from(direction != Direction::Horizontal),
-                        ),
-                    }
-                }
-            }
-        },
-    )?;
-    let angled = direction.map(|d| *d == Direction::Angled)?;
-    let ellipse = direction.map(|d| *d == Direction::Radial)?;
-    let positioned = direction.map(|d| matches!(d, Direction::Angled | Direction::Radial))?;
-    let number = |key, title, value: Signal<i64>, low, high| -> Result<Element, AppError> {
-        Ok(Element::new(
-            key,
-            InlineInteger::new(value)
-                .label(title)
-                .range(low, high)?
-                .stepper(true),
-        ))
-    };
-    let placement = Column::new([
-        Element::new(
-            "angle-settings",
-            View::new(Element::new(
-                "fields",
-                Wrap::new([
-                    number("gradient-angle", "Angle (°)", angle, 0, 360)?,
-                    number("gradient-length", "Length (px)", length, 1, 2048)?,
-                ]),
-            ))
-            .visible_signal(angled),
-        ),
-        Element::new(
-            "center-settings",
-            View::new(Element::new(
-                "fields",
-                Wrap::new([
-                    number("gradient-center-x", "Center X (%)", cx, 0, 100)?,
-                    number("gradient-center-y", "Center Y (%)", cy, 0, 100)?,
-                ]),
-            ))
-            .visible_signal(positioned),
-        ),
-        Element::new(
-            "ellipse-settings",
-            View::new(Element::new(
-                "fields",
-                Wrap::new([
-                    number("gradient-radius-x", "Radius X (%)", rx, 1, 200)?,
-                    number("gradient-radius-y", "Radius Y (%)", ry, 1, 200)?,
-                    number("gradient-inner", "Inner radius (%)", inner, 0, 99)?,
-                ]),
-            ))
-            .visible_signal(ellipse),
-        ),
-    ]);
-    let draft = ReadSignal::combine(
-        (
-            &start,
-            &middle,
-            &end,
-            &use_middle,
-            &position,
-            geometry,
-            &space,
-            &extend,
-        ),
-        |&(start, color, end, enabled, percent, geometry, space, extend)| Draft {
-            geometry,
-            space,
-            extend,
-            start,
-            middle: enabled.then_some((percent as f32 / 100., color)),
-            end,
-        },
-    )?;
-    let picker = |key, title, color: &Signal<Color>, enabled: Permission| {
-        Element::new(
-            key,
-            Row::new([
-                label("caption", title),
-                Element::new(
-                    "picker",
-                    ColorPicker::new(color)
-                        .name(title)
-                        .enabled(enabled)
-                        .into_popover(),
-                ),
-            ])
-            .gap(MetricRole::ItemGap),
-        )
-    };
-    let ramp = direction.map(|geometry| *geometry != Direction::Solid)?;
-    let middle_enabled = Permission::from(use_middle.read_only()).and(ramp.clone());
-    let colors = [
-        picker(
-            "gradient-start",
-            "Start color",
-            &start,
-            Permission::allowed(),
-        ),
-        picker("gradient-end", "End color", &end, ramp.clone().into()),
-        Element::new(
-            "gradient-use-middle",
-            Checkbox::new(&use_middle, "Middle stop").enabled(ramp.clone()),
-        ),
-        picker(
-            "gradient-middle",
-            "Middle color",
-            &middle,
-            middle_enabled.clone(),
-        ),
-        Element::new(
-            "gradient-position",
-            InlineInteger::new(position)
-                .label("Middle (%)")
-                .range(1, 99)?
-                .stepper(true)
-                .enabled(middle_enabled),
-        ),
-    ];
-    let assignments = [
-        (
-            "assign-controls",
-            "Apply to controls",
-            PaintGroup::ControlSurface,
-        ),
-        (
-            "assign-titles",
-            "Apply to titles",
-            PaintGroup::HeaderSurface,
-        ),
-        ("assign-panels", "Apply to panels", PaintGroup::PanelSurface),
-    ]
-    .map(|(key, title, group)| {
-        let theme = ui.theme();
-        let draft = draft.clone();
-        let status = status.clone();
-        Button::new(title, move |_| {
-            let paint = draft.get()?.recipe().map_err(ApplicationError::new)?;
-            let mode = theme.mode()?;
-            theme.set_group_paint(mode, group, paint)?;
-            status.set(format!("Applied the paint to {group:?} in {mode:?} mode."))
-        })
+fn button(
+    title: impl Into<pert_ui::TextSource>,
+    editor: &Editor,
+    action: impl Fn(&Editor, &EventContext) -> Result<(), RuntimeError> + 'static,
+) -> Button {
+    let editor = editor.clone();
+    Button::new(title, move |cx| action(&editor, cx))
+}
+
+/// Content that takes no space while `shown` is false.
+fn when(key: &str, shown: ReadSignal<bool>, content: Element) -> Element {
+    View::new(content)
+        .visible_signal(shown)
         .key(key)
-    });
-    let all = {
-        let theme = ui.theme();
-        let draft = draft.clone();
-        let status = status.clone();
-        Button::new("Apply to every surface", move |_| {
-            let mode = theme.mode()?;
-            let recipe = draft.get()?.recipe().map_err(ApplicationError::new)?;
-            let mut groups = Vec::new();
-            for &role in PaintRole::ALL {
-                if let Some(group) = role.group() {
-                    if !groups.contains(&group) {
-                        theme.set_group_paint(mode, group, recipe.clone())?;
-                        groups.push(group);
-                    }
-                    theme.reset_paint(mode, role)?;
+        .structural()
+}
+fn caption(key: &str, text: impl Into<pert_ui::TextSource>) -> Element {
+    Label::new(text).style(TextStyle::Caption).key(key)
+}
+
+const LIST_WIDTH: f32 = 476.;
+const NAME_WIDTH: u16 = 84;
+const TILE_WIDTH: u16 = 80;
+
+/// Step one: the families and the surfaces they hold.
+fn surfaces(editor: &Editor) -> Result<Element, AppError> {
+    let target = editor.target();
+    let mut blocks = Vec::new();
+    for (group, rows) in FAMILIES {
+        let family = Target::Family(*group);
+        let (chooser, group) = (editor.clone(), *group);
+        let head = Button::new(
+            target.map(move |current| {
+                if *current == family {
+                    RichText::new().icon(Icon::Check).gap().text(family.title())
                 } else {
-                    theme.set_paint(mode, role, recipe.clone())?;
+                    RichText::from(family.title())
                 }
-            }
-            status.set(format!(
-                "Applied the paint to every surface in {mode:?} mode."
-            ))
-        })
-        .key("assign-every-surface")
-    };
-    let selected = ui.signal(PaintRole::ButtonFrame);
-    let tiles = PaintRole::ALL
-        .iter()
-        .map(|&role| -> Result<Element, RuntimeError> {
-            let title = surface_title(role);
-            let selected = selected.clone();
-            let caption = selected.map(move |current| {
-                if *current == role {
-                    RichText::new().icon(Icon::Check).gap().text(title.clone())
-                } else {
-                    RichText::from(title.clone())
-                }
-            })?;
-            let sample = Container::default()
-                .background_paint_role(role)
-                .preferred_size(Size::from([150, 25]));
-            let sample = if role == PaintRole::FloatingTitleHover {
-                Container::new(sample.key("overlay"))
-                    .background_paint_role(PaintRole::FloatingTitle)
+            })?,
+            move |_| chooser.choose(family),
+        )
+        .key("choose-family");
+        let state = editor.0.families.map(move |families| {
+            if families.contains(&group) {
+                "Custom fill".to_owned()
             } else {
-                sample
-            };
-            Ok(Element::new(
-                format!("surface-{role:?}"),
-                Column::new([
-                    sample.border_role(ColorRole::Outline).key("fill"),
-                    Button::new(caption, move |_| selected.set(role))
-                        .frameless()
-                        .key("choose"),
-                ]),
-            ))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let role_actions = [
-        {
-            let selected = selected.clone();
-            let draft = draft.clone();
-            let theme = ui.theme();
-            let status = status.clone();
-            Button::new("Apply to selected surface", move |_| {
-                let role = selected.get()?;
-                let mode = theme.mode()?;
-                theme.set_paint(
-                    mode,
-                    role,
-                    draft.get()?.recipe().map_err(ApplicationError::new)?,
-                )?;
-                status.set(format!("Applied the paint to {role:?} in {mode:?} mode."))
-            })
-            .key("assign-role")
-        },
-        {
-            let theme = ui.theme();
-            let status = status.clone();
-            let selected = selected.clone();
-            Button::new("Clear surface override", move |_| {
-                let mode = theme.mode()?;
-                let role = selected.get()?;
-                theme.reset_paint(mode, role)?;
-                status.set(format!("Cleared the {role:?} override in {mode:?} mode."))
-            })
-            .key("clear-role")
-        },
-    ];
-    let group_reset = {
-        let theme = ui.theme();
-        let status = status.clone();
-        let selected = selected.clone();
-        let grouped = selected.map(|role| role.group().is_some())?;
-        Button::new("Clear selected family's finish", move |_| {
-            if let Some(group) = selected.get()?.group() {
-                let mode = theme.mode()?;
-                theme.reset_group_paint(mode, group)?;
-                status.set(format!(
-                    "Restored the {group:?} palette fills in {mode:?} mode."
-                ))?;
+                "Theme color".to_owned()
             }
-            Ok(())
-        })
-        .enabled(grouped)
-        .key("reset-selected-family")
-    };
-    let active = ui
-        .theme()
-        .mode_binding()?
-        .map(|mode| format!("{mode:?} mode"))?;
-    let target = selected.map(|role| format!("Selected surface · {}", surface_title(*role)))?;
-    let overview = section(
+        })?;
+        let mut lines = vec![Wrap::new([head, caption("family-state", state)]).key("family")];
+        for (name, states) in *rows {
+            let mut cells = vec![cell("name", NAME_WIDTH, caption("text", *name))];
+            for (column, role) in states.iter().enumerate() {
+                let Some(role) = *role else {
+                    cells.push(cell(
+                        &format!("none-{column}"),
+                        TILE_WIDTH,
+                        caption("none", ""),
+                    ));
+                    continue;
+                };
+                let surface = Target::Surface(role);
+                let chooser = editor.clone();
+                let under =
+                    (role == PaintRole::FloatingTitleHover).then_some(PaintRole::FloatingTitle);
+                cells.push(
+                    Tile::new(
+                        Face::Surface(role, under),
+                        surface.title(),
+                        Size::from([TILE_WIDTH, 30]),
+                        editor.palette(),
+                        move |_| chooser.choose(surface),
+                    )
+                    .chosen(target.map(move |current| *current == surface)?)
+                    .marked(editor.0.marks.map(move |marks| marks.contains(&role))?)
+                    .key(format!("surface-{role:?}")),
+                );
+            }
+            lines.push(Row::new(cells).align(Align::Center).key(*name));
+        }
+        blocks.push(
+            Column::new(lines)
+                .gap(Length::from(2))
+                .key(format!("family-{group:?}")),
+        );
+    }
+    let heads = std::iter::once(cell("none", NAME_WIDTH, caption("text", ""))).chain(
+        STATES
+            .iter()
+            .map(|state| cell(state, TILE_WIDTH, caption("text", *state))),
+    );
+    Ok(section(
         "surface-overview",
-        "Current surface fills",
-        [
-            label("mode", active),
-            Element::new("surface-grid", Wrap::new(tiles)),
-        ],
-    );
-    let draft_editor = section(
-        "gradient-editor",
-        "Draft paint",
-        [
-            label("editing-target", target),
-            Element::new(
-                "gradient-direction",
-                InlineSelect::new(
-                    ui,
-                    direction,
-                    [
-                        Choice::new(Direction::Solid, "Solid color"),
-                        Choice::new(Direction::Horizontal, "Left to right"),
-                        Choice::new(Direction::Vertical, "Top to bottom"),
-                        Choice::new(Direction::Diagonal, "Diagonal"),
-                        Choice::new(Direction::Angled, "Custom angle"),
-                        Choice::new(Direction::Radial, "Ellipse"),
-                    ],
-                )?
-                .label("Geometry"),
-            ),
-            Element::new("gradient-placement", placement),
-            Element::new(
-                "gradient-sampling",
-                Wrap::new([
-                    InlineSelect::new(
-                        ui,
-                        space,
-                        [
-                            Choice::new(GradientSpace::Oklab, "Oklab"),
-                            Choice::new(GradientSpace::Linear, "Linear RGB"),
-                            Choice::new(GradientSpace::Srgb, "sRGB"),
-                        ],
-                    )?
-                    .enabled(ramp.clone())
-                    .label("Interpolation")
-                    .key("gradient-space"),
-                    InlineSelect::new(
-                        ui,
-                        extend,
-                        [
-                            Choice::new(GradientExtend::Pad, "Hold ends"),
-                            Choice::new(GradientExtend::Repeat, "Repeat"),
-                            Choice::new(GradientExtend::Reflect, "Mirror"),
-                        ],
-                    )?
-                    .enabled(ramp)
-                    .label("Outside stops")
-                    .key("gradient-extend"),
-                ]),
-            ),
-            Element::new("gradient-stops", Wrap::new(colors)),
-            Element::new(
-                "gradient-preview",
-                Preview {
-                    current: draft.get()?,
-                    draft,
-                },
-            ),
-            label(
-                "gradient-assignment-help",
-                "Choose a family, or replace every surface fill in this mode (including individual overrides).",
-            ),
-            Element::new(
-                "gradient-assignments",
-                Wrap::new(assignments.into_iter().chain([all, group_reset])),
-            ),
-            label(
-                "gradient-role-help",
-                "An individual override takes precedence over the family finish.",
-            ),
-            Element::new("gradient-role-actions", Wrap::new(role_actions)),
-        ],
-    );
-    let limits = SizeLimits::new(Size::ZERO, Constraints::new(Some(534.), None)?)?;
-    Ok(Element::new(
-        "paint-workspace",
-        Form::new([
-            Container::new(overview)
-                .size_limits(limits)
-                .key("surface-list"),
-            Container::new(draft_editor)
-                .size_limits(limits)
-                .key("draft-controls"),
-        ]),
+        "1. Choose what to style",
+        std::iter::once(caption(
+            "surface-help",
+            "A family button styles its states together, except disabled ones. A swatch styles that state alone; a dot marks a fill of its own.",
+        ))
+        .chain([Row::new(heads).key("state-heads")])
+        .chain(blocks),
     ))
+}
+
+/// Working controls, so hover and press can be tried while editing.
+fn samples(ui: &Runtime) -> Result<Element, AppError> {
+    let choice = ui.signal(1_u8);
+    let controls = Wrap::new([
+        Button::new("Try me", |_| Ok(())).key("sample-button"),
+        Button::new("Disabled", |_| Ok(()))
+            .disabled()
+            .key("sample-disabled"),
+        Select::new(
+            ui,
+            choice,
+            [
+                Choice::new(1, "First choice"),
+                Choice::new(2, "Second choice"),
+            ],
+        )?
+        .key("sample-select")
+        .with_label("Sample choice"),
+    ]);
+    let window = FloatingWindow::new(
+        ui,
+        "sample-window",
+        "Window title",
+        Container::new(controls.key("sample-controls"))
+            .padding(MetricRole::GroupPadding)
+            .key("sample-body"),
+    )
+    .fixed_size(Size::from([420, 96]))?
+    .closable(false)
+    .movable(false);
+    Ok(section(
+        "live-sample",
+        "Live sample",
+        [
+            Container::new(WindowLayer::new([window]).key("sample-layer"))
+                .preferred_size(Size::from([430, 104]))
+                .key("sample-stage"),
+        ],
+    ))
+}
+
+/// The color of the chosen stop.
+fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
+    let fields = &editor.0.fields;
+    let from = |kind| fields.color_from.map(move |from| *from == kind);
+    let title = ReadSignal::combine((&editor.0.recipe, &editor.0.stop), |(recipe, stop)| {
+        if recipe.is_ramp() {
+            format!("Color {} of {}", stop + 1, recipe.stops.len())
+        } else {
+            "Color".to_owned()
+        }
+    })?;
+    let origin = {
+        let editor = editor.clone();
+        SegmentedControl::new(
+            &fields.color_from,
+            [
+                Choice::new(ColorFrom::Surface, "Surface color"),
+                Choice::new(ColorFrom::Palette, "Palette color"),
+                Choice::new(ColorFrom::Custom, "Custom color"),
+            ],
+        )?
+        .on_change(move |cx, from| editor.set_color_from(cx, *from))
+    };
+    let tone = {
+        let editor = editor.clone();
+        InlineInteger::new(&fields.tone_percent)
+            .label("Lightness")
+            .unit("%")
+            .range(-100, 100)?
+            .stepper(true)
+            .on_save(move |cx, value| {
+                let step = editor.step("tone-number");
+                editor.set_tone(cx, step, value as f32 / 100.)
+            })
+    };
+    let role = {
+        let editor = editor.clone();
+        Select::new(
+            ui,
+            &fields.role,
+            ColorRole::ALL
+                .iter()
+                .map(|&role| Choice::new(role, super::appearance::role_title(role))),
+        )?
+        .on_change(move |cx, role| {
+            let step = editor.step("role");
+            editor.set_source(cx, step, (*role).into())
+        })
+    };
+    let color = {
+        let editor = editor.clone();
+        ColorPicker::new(&fields.color)
+            .alpha(true)
+            .name("Custom color")
+            .on_change(move |cx, color| {
+                let step = editor.step("color");
+                editor.set_source(cx, step, color.into())
+            })
+            .into_popover()
+    };
+    let hex = fields.color.map(|color| color.to_hex())?;
+    let position = {
+        let editor = editor.clone();
+        InlineInteger::new(&fields.position)
+            .label("Position")
+            .unit("%")
+            .range(0, 100)?
+            .stepper(true)
+            .on_save(move |cx, value| {
+                let step = editor.step("position");
+                editor.move_stop(cx, step, value as f32 / 100.)
+            })
+    };
+    let removable = editor.0.recipe.map(|recipe| recipe.stops.len() > 2)?;
+    let room = editor
+        .0
+        .recipe
+        .map(|recipe| recipe.stops.len() < Gradient::MAX_STOPS)?;
+    let actions = Wrap::new([
+        position.key("stop-position"),
+        button("Add color", editor, |editor, cx| {
+            editor.add_after(cx).map(|_| ())
+        })
+        .leading_icon(Icon::Add)
+        .enabled(room)
+        .key("add-stop"),
+        button("Remove", editor, Editor::remove_stop)
+            .leading_icon(Icon::Delete)
+            .enabled(removable)
+            .key("remove-stop"),
+        button("Reverse", editor, |editor, cx| {
+            let last = editor.0.recipe.get()?.stops.len().saturating_sub(1);
+            let stop = editor.0.stop.get()?;
+            editor.0.stop.set_changed(last.saturating_sub(stop))?;
+            editor.change(cx, Edit::Once, Recipe::reverse)
+        })
+        .leading_icon(Icon::Repeat)
+        .key("reverse-stops"),
+    ]);
+    Ok(Column::new([
+        // Outside a Wrap, which would let the segments leave a narrow page.
+        Label::new(title).key("stop-title"),
+        origin.key("color-from").with_label("Color source"),
+        when(
+            "surface-color",
+            from(ColorFrom::Surface)?,
+            Wrap::new([
+                caption("darker", "Darker"),
+                ToneSlider::new(editor).key("tone"),
+                caption("lighter", "Lighter"),
+                tone.key("tone-number"),
+            ])
+            .key("tone-row"),
+        ),
+        when(
+            "palette-color",
+            from(ColorFrom::Palette)?,
+            Wrap::new([role.key("stop-role").with_label("Palette color")]).key("role-row"),
+        ),
+        when(
+            "custom-color",
+            from(ColorFrom::Custom)?,
+            Wrap::new([color.key("stop-color"), label("stop-hex", hex)]).key("color-row"),
+        ),
+        when(
+            "stop-actions",
+            editor.editable(),
+            actions.key("stop-action-row"),
+        ),
+    ])
+    .key("stop-editor"))
+}
+
+/// Exact numbers and sampling, out of the way until wanted.
+fn fine_tuning(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
+    let fields = &editor.0.fields;
+    let mut numbers = Vec::new();
+    for (number, signal) in &fields.numbers {
+        let number = *number;
+        let (key, title, unit, low, high) = number.field();
+        let edited = editor.clone();
+        let field = InlineInteger::new(signal)
+            .label(title)
+            .unit(unit)
+            .range(low, high)?
+            .stepper(true)
+            .on_save(move |cx, value| {
+                let step = edited.step(key);
+                edited.change(cx, step, |recipe| {
+                    recipe.shape = number.write(recipe.shape, value);
+                })
+            });
+        numbers.push(when(
+            &format!("{key}-field"),
+            editor
+                .0
+                .recipe
+                .map(move |recipe| number.applies(recipe.shape))?,
+            field.key(format!("number-{key}")),
+        ));
+    }
+    let space = {
+        let editor = editor.clone();
+        InlineSelect::new(
+            ui,
+            &fields.space,
+            [
+                Choice::new(GradientSpace::Oklab, "Even (Oklab)"),
+                Choice::new(GradientSpace::Linear, "Light (linear RGB)"),
+                Choice::new(GradientSpace::Srgb, "Classic (sRGB)"),
+            ],
+        )?
+        .label("Blend colors")
+        .on_change(move |cx, space| editor.change(cx, Edit::Once, |recipe| recipe.space = *space))
+    };
+    let extend = {
+        let editor = editor.clone();
+        InlineSelect::new(
+            ui,
+            &fields.extend,
+            [
+                Choice::new(GradientExtend::Pad, "Hold the end colors"),
+                Choice::new(GradientExtend::Repeat, "Repeat"),
+                Choice::new(GradientExtend::Reflect, "Mirror"),
+            ],
+        )?
+        .label("Beyond the ends")
+        .on_change(move |cx, extend| {
+            editor.change(cx, Edit::Once, |recipe| recipe.extend = *extend)
+        })
+    };
+    Ok(Collapsible::new(
+        "Exact values and blending",
+        Column::new([
+            Wrap::new(numbers).key("numbers"),
+            Wrap::new([space.key("gradient-space"), extend.key("gradient-extend")]).key("sampling"),
+        ])
+        .key("exact-values"),
+    )
+    .expanded(false)
+    .persist(false)
+    .key("fine-tuning"))
+}
+
+/// Step two: the fill of the chosen surface.
+fn fill_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
+    let fields = &editor.0.fields;
+    let heading = editor.0.target.map(|target| target.title())?;
+    let explanation = ReadSignal::combine((&editor.0.target, &fields.kind), |(target, kind)| {
+        let automatic = *kind == Kind::Automatic;
+        match target {
+            Target::Family(_) if automatic => {
+                "Each state shows its palette color. Pick a look or a fill to style the family."
+                    .to_owned()
+            }
+            Target::Family(_) => "Shared by every state without a fill of its own.".to_owned(),
+            Target::Surface(role) => match (role.group(), automatic) {
+                (Some(group), true) => format!(
+                    "Follows {}. An edit here gives it a fill of its own.",
+                    Target::Family(group).title()
+                ),
+                (None, true) => {
+                    "Shows its palette color. An edit here gives it a fill of its own.".to_owned()
+                }
+                (Some(group), false) => format!(
+                    "Has its own fill. Choose Automatic to follow {} again.",
+                    Target::Family(group).title()
+                ),
+                (None, false) => {
+                    "Has its own fill. Choose Automatic to show its palette color again.".to_owned()
+                }
+            },
+        }
+    })?;
+    let separate =
+        ReadSignal::combine(
+            (&editor.0.target, &editor.0.marks),
+            |(target, marks)| match target {
+                Target::Family(group) => marks
+                    .iter()
+                    .filter(|role| role.group() == Some(*group))
+                    .count(),
+                Target::Surface(_) => 0,
+            },
+        )?;
+    let kind = {
+        let editor = editor.clone();
+        SegmentedControl::new(
+            &fields.kind,
+            [
+                Choice::new(Kind::Automatic, "Automatic"),
+                Choice::new(Kind::Solid, "Solid"),
+                Choice::new(Kind::Linear, "Linear gradient"),
+                Choice::new(Kind::Radial, "Radial gradient"),
+            ],
+        )?
+        .on_change(move |cx, kind| editor.set_kind(cx, *kind))
+    };
+    let direction = {
+        let editor = editor.clone();
+        SegmentedControl::new(
+            &fields.direction,
+            [
+                Choice::new(Direction::Across, "Across"),
+                Choice::new(Direction::Down, "Down"),
+                Choice::new(Direction::Diagonal, "Diagonal"),
+                Choice::new(Direction::Angle, "Fixed angle"),
+                Choice::new(Direction::Free, "Free"),
+            ],
+        )?
+        .on_change(move |cx, direction| editor.set_direction(cx, *direction))
+    };
+    let mut looks = Vec::new();
+    for (key, name, recipe) in quick_starts()? {
+        let paint = recipe.paint()?;
+        let same = recipe.clone();
+        let chosen =
+            ReadSignal::combine((&editor.0.recipe, &fields.kind), move |(current, kind)| {
+                *kind != Kind::Automatic && *current == same
+            })?;
+        let editor = editor.clone();
+        let (palette, target) = (editor.palette(), editor.target());
+        looks.push(
+            Tile::new(
+                Face::Recipe(paint, target),
+                name,
+                Size::from([66, 38]),
+                palette,
+                move |cx| {
+                    editor.0.stop.set_changed(0)?;
+                    editor.install(cx, Edit::Once, &recipe)
+                },
+            )
+            .captioned()
+            .chosen(chosen)
+            .key(key),
+        );
+    }
+    let copies = [
+        ("assign-controls", Some(PaintGroup::ControlSurface)),
+        ("assign-panels", Some(PaintGroup::PanelSurface)),
+        ("assign-titles", Some(PaintGroup::HeaderSurface)),
+        ("assign-every-surface", None),
+    ]
+    .map(|(key, group)| {
+        let title = group.map_or("Everything".to_owned(), |group| {
+            Target::Family(group).title()
+        });
+        button(title, editor, move |editor, cx| editor.copy_to(cx, group)).key(key)
+    });
+    let linear = fields.kind.map(|kind| *kind == Kind::Linear)?;
+    let own = fields.kind.map(|kind| *kind != Kind::Automatic)?;
+    let readable = ReadSignal::combine(
+        (&editor.0.recipe, &editor.0.target, editor.palette()),
+        |(recipe, target, palette)| readability(recipe, *target, palette),
+    )?;
+    let hard_to_read = readable.map(|warning| !warning.is_empty())?;
+    Ok(section(
+        "gradient-editor",
+        "2. Shape the fill",
+        [
+            Wrap::new([
+                Label::new(heading)
+                    .style(TextStyle::Heading)
+                    .key("editing-target"),
+                caption("editing-state", explanation),
+            ])
+            .key("editing"),
+            when(
+                "separate-states",
+                separate.map(|count| *count > 0)?,
+                Wrap::new([
+                    caption(
+                        "separate-count",
+                        separate.map(|count| match count {
+                            1 => "1 state keeps its own fill.".to_owned(),
+                            count => format!("{count} states keep their own fill."),
+                        })?,
+                    ),
+                    button("Let them follow", editor, Editor::rejoin).key("rejoin"),
+                ])
+                .key("separate-row"),
+            ),
+            kind.key("fill-kind").with_label("Fill"),
+            Wrap::new(looks).key("looks"),
+            PaintCanvas::new(editor).key("paint-canvas"),
+            when("direction-row", linear, direction.key("gradient-direction").with_label("Direction")),
+            when(
+                "stops-row",
+                editor.editable(),
+                Column::new([
+                    ColorBar::new(editor).key("color-bar"),
+                    caption(
+                        "bar-help",
+                        "Click the bar to add a color, drag a handle to move it, press Delete to remove it.",
+                    ),
+                ])
+                .key("color-stops"),
+            ),
+            when("color-section", own, stop_editor(ui, editor)?),
+            when(
+                "readability",
+                hard_to_read,
+                Label::new(readable)
+                    .leading_icon(Icon::Warning)
+                    .key("readability-warning"),
+            ),
+            when(
+                "tuning-section",
+                editor.editable(),
+                fine_tuning(ui, editor)?,
+            ),
+            Wrap::new(
+                std::iter::once(caption("copy-title", "Use this fill on")).chain(copies),
+            )
+            .key("copy-row"),
+        ],
+    ))
+}
+
+/// Warns when the text of a surface is hard to read on one of its colors. A
+/// family is judged in every state it has.
+fn readability(recipe: &Recipe, target: Target, palette: &Palette) -> String {
+    const MINIMUM: f32 = 3.;
+    let roles: Vec<_> = match target {
+        Target::Surface(role) => vec![role],
+        Target::Family(group) => PaintRole::ALL
+            .iter()
+            .copied()
+            .filter(|role| role.group() == Some(group))
+            .collect(),
+    };
+    let worst = roles
+        .into_iter()
+        .filter_map(|role| {
+            let ink = match role {
+                PaintRole::ButtonFrame
+                | PaintRole::ButtonFrameHover
+                | PaintRole::SelectFrame
+                | PaintRole::SelectFrameHover
+                | PaintRole::MultiSelectFrame
+                | PaintRole::MultiSelectFrameHover => ColorRole::OnButton,
+                PaintRole::ButtonFramePressed => ColorRole::OnButtonPressed,
+                PaintRole::PanelBackground | PaintRole::PopupBackground => ColorRole::OnSurface,
+                PaintRole::FloatingTitle | PaintRole::FloatingTitleHover => {
+                    ColorRole::OnSurfaceContainer
+                }
+                _ => return None,
+            };
+            let ink = OpaqueColor::try_from(palette.color(ink)).ok()?;
+            recipe
+                .stops
+                .iter()
+                .map(|&(_, source)| solid_color(source, role, palette))
+                .filter_map(|color| OpaqueColor::try_from(color).ok())
+                .map(|color| (ink.contrast_ratio(color), role))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    match worst {
+        Some((ratio, role)) if ratio < MINIMUM => format!(
+            "Text on {} may be hard to read: its weakest color gives {ratio:.1}:1, and 4.5:1 reads well.",
+            Target::Surface(role).title()
+        ),
+        _ => String::new(),
+    }
+}
+
+pub(crate) fn editor(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+    let editor = Editor::new(ui, desk)?;
+    let columns = Beside::new(
+        Column::new([surfaces(&editor)?, samples(ui)?])
+            .gap(MetricRole::SectionGap)
+            .align(Align::Stretch)
+            .key("surface-column")
+            .structural(),
+        LIST_WIDTH,
+        fill_editor(ui, &editor)?,
+        480.,
+    );
+    let external = ReadSignal::combine(
+        (
+            desk.revision(),
+            desk.theme().mode_binding()?,
+            editor.palette(),
+        ),
+        |values| *values,
+    )?;
+    Ok(Follow::new(
+        external,
+        Column::new([
+            desk.toolbar(ui)?,
+            columns.key("paint-workspace").structural(),
+        ])
+        .gap(MetricRole::SectionGap)
+        .align(Align::Stretch)
+        .key("surface-editor")
+        .structural(),
+        move |_, _| editor.reload(),
+    )
+    .key("surface-editor-page")
+    .structural())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pert_ui::{Paint, ThemePaint};
+
+    #[test]
+    fn every_exact_value_reads_back_what_it_wrote() {
+        for shape in [
+            Shape::across(1., 0.),
+            Shape::CENTERED,
+            Shape::from_fixed(Place::at(0.5, 0.5), [30., 40.]),
+        ] {
+            for number in Number::ALL {
+                assert_eq!(number.applies(shape), number.read(shape).is_some());
+                if number.applies(shape) {
+                    let written = number.write(shape, 37);
+                    assert_eq!(number.read(written), Some(37), "{number:?} of {shape:?}");
+                } else {
+                    assert_eq!(number.write(shape, 37), shape, "{number:?} of {shape:?}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn built_in_fills_are_readable_and_a_clashing_one_is_reported() {
+        for mode in [ThemeMode::Dark, ThemeMode::Light] {
+            let palette = super::super::desk::built_in(mode);
+            let flat = Recipe::new(Shape::Solid, [(0., ThemeSource::BASE)]);
+            for group in groups() {
+                assert_eq!(readability(&flat, Target::Family(group), &palette), "");
+            }
+            for (key, _, recipe) in quick_starts().unwrap() {
+                for group in groups() {
+                    let warning = readability(&recipe, Target::Family(group), &palette);
+                    assert_eq!(warning, "", "{key} on {group:?} in {mode:?} mode");
+                }
+            }
+            let ink: ThemeSource = ColorRole::OnButton.into();
+            let clash = Recipe::new(Shape::Solid, [(0., ink)]);
+            let target = Target::Surface(PaintRole::ButtonFrame);
+            assert!(readability(&clash, target, &palette).contains("Button · resting"));
+        }
+    }
+    #[test]
+    fn a_resolved_preview_color_is_the_paint_the_theme_would_draw() {
+        let palette = Palette::dark();
+        let role = PaintRole::ButtonFrameHover;
+        let source = ThemeSource::base_tone(0.1).unwrap();
+        let bounds = Rect::from_size(Size::from([4, 4]));
+        assert_eq!(
+            ThemePaint::solid(source).resolve(role, &palette, bounds),
+            Some(Paint::Solid(solid_color(source, role, &palette)))
+        );
+    }
 }

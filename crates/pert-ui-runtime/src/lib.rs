@@ -242,7 +242,8 @@ pub use gradient::{
     GradientSpace, PreparedPaint,
 };
 pub use theme_paint::{
-    PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePoint, ThemeSource,
+    PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePaintGeometry, ThemePoint,
+    ThemeSource, ThemeSourceKind,
 };
 mod image;
 pub use image::{Image, ImageFit};

@@ -1,5 +1,6 @@
 //! Interactive gradient controls, a layered landscape and material samples.
 use crate::gallery::{page, section};
+use crate::pages::tools::desk::ThemeDesk;
 use pert_ui::{AppError, Gradient, GradientExtend, component::*, parameter::*, prelude::*};
 
 struct Swatch(Gradient);
@@ -328,7 +329,11 @@ impl Component for GradientControl {
 
 const INITIAL_SUN: f32 = 0.68;
 
-pub(crate) fn gradients(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError> {
+pub(crate) fn gradients(
+    ui: &mut Runtime,
+    id: ParameterId,
+    desk: &ThemeDesk,
+) -> Result<Element, AppError> {
     let palette = ui.signal(Sky::Afterglow);
     let (position, host) = ui.parameter(
         id,
@@ -390,24 +395,25 @@ pub(crate) fn gradients(ui: &mut Runtime, id: ParameterId) -> Result<Element, Ap
             (1., pert_ui::ThemeSource::base_tone(-0.12)?),
         ],
     )?;
-    let theme = ui.theme();
-    let reset = theme.clone();
+    // The theme editor's handle, so that its undo and display cover these too.
+    let (apply, reset) = (desk.clone(), desk.clone());
+    let group = pert_ui::PaintGroup::ControlSurface;
     sections.push(section(
         "control-theme",
         "Control surfaces",
         [
-            Button::new("Apply raised controls", move |_| {
-                theme.set_group_paint(
-                    theme.mode()?,
-                    pert_ui::PaintGroup::ControlSurface,
-                    raised.clone(),
-                )?;
-                Ok(())
+            Button::new("Apply raised controls", move |cx| {
+                apply.replace(cx.now(), |theme| {
+                    theme
+                        .set_group_paint(theme.mode()?, group, raised.clone())
+                        .map(|_| ())
+                })
             })
             .key("apply-control-theme"),
-            Button::new("Restore control surfaces", move |_| {
-                reset.reset_group_paint(reset.mode()?, pert_ui::PaintGroup::ControlSurface)?;
-                Ok(())
+            Button::new("Restore control surfaces", move |cx| {
+                reset.replace(cx.now(), |theme| {
+                    theme.reset_group_paint(theme.mode()?, group).map(|_| ())
+                })
             })
             .key("reset-control-theme"),
         ],

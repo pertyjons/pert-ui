@@ -31808,6 +31808,49 @@ impl core::marker::Unpin for pert_ui_runtime::ThemePaintError
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemePaintError
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemePaintError
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemePaintError
+#[non_exhaustive] pub enum pert_ui_runtime::ThemePaintGeometry
+pub pert_ui_runtime::ThemePaintGeometry::Linear
+pub pert_ui_runtime::ThemePaintGeometry::Linear::end: pert_ui_runtime::ThemePoint
+pub pert_ui_runtime::ThemePaintGeometry::Linear::start: pert_ui_runtime::ThemePoint
+pub pert_ui_runtime::ThemePaintGeometry::Radial
+pub pert_ui_runtime::ThemePaintGeometry::Radial::center: pert_ui_runtime::ThemePoint
+pub pert_ui_runtime::ThemePaintGeometry::Radial::inner: f32
+pub pert_ui_runtime::ThemePaintGeometry::Radial::radii: pert_ui_runtime::ThemePoint
+pub pert_ui_runtime::ThemePaintGeometry::Solid
+impl core::clone::Clone for pert_ui_runtime::ThemePaintGeometry
+pub fn pert_ui_runtime::ThemePaintGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ThemePaintGeometry
+pub fn pert_ui_runtime::ThemePaintGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ThemePaintGeometry
+pub fn pert_ui_runtime::ThemePaintGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ThemePaintGeometry
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemePaintGeometry
+impl core::marker::Freeze for pert_ui_runtime::ThemePaintGeometry
+impl core::marker::Send for pert_ui_runtime::ThemePaintGeometry
+impl core::marker::Sync for pert_ui_runtime::ThemePaintGeometry
+impl core::marker::Unpin for pert_ui_runtime::ThemePaintGeometry
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemePaintGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemePaintGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemePaintGeometry
+#[non_exhaustive] pub enum pert_ui_runtime::ThemeSourceKind
+pub pert_ui_runtime::ThemeSourceKind::Base(f32)
+pub pert_ui_runtime::ThemeSourceKind::Literal(pert_ui_runtime::Color)
+pub pert_ui_runtime::ThemeSourceKind::Role(pert_ui_runtime::ColorRole)
+impl core::clone::Clone for pert_ui_runtime::ThemeSourceKind
+pub fn pert_ui_runtime::ThemeSourceKind::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ThemeSourceKind
+pub fn pert_ui_runtime::ThemeSourceKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ThemeSourceKind
+pub fn pert_ui_runtime::ThemeSourceKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ThemeSourceKind
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemeSourceKind
+impl core::marker::Freeze for pert_ui_runtime::ThemeSourceKind
+impl core::marker::Send for pert_ui_runtime::ThemeSourceKind
+impl core::marker::Sync for pert_ui_runtime::ThemeSourceKind
+impl core::marker::Unpin for pert_ui_runtime::ThemeSourceKind
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemeSourceKind
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemeSourceKind
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemeSourceKind
 #[non_exhaustive] pub enum pert_ui_runtime::TicketStatus
 pub pert_ui_runtime::TicketStatus::Current
 pub pert_ui_runtime::TicketStatus::Foreign
@@ -42897,7 +42940,9 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextSpan
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextSpan
 pub struct pert_ui_runtime::ThemeCoord
 impl pert_ui_runtime::ThemeCoord
+pub const fn pert_ui_runtime::ThemeCoord::fraction(self) -> f32
 pub fn pert_ui_runtime::ThemeCoord::new(f32, f32) -> core::result::Result<Self, pert_ui_runtime::GradientError>
+pub const fn pert_ui_runtime::ThemeCoord::offset(self) -> f32
 impl core::clone::Clone for pert_ui_runtime::ThemeCoord
 pub fn pert_ui_runtime::ThemeCoord::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::ThemeCoord
@@ -42969,9 +43014,14 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemeMetrics
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemeMetrics
 pub struct pert_ui_runtime::ThemePaint(_)
 impl pert_ui_runtime::ThemePaint
+pub fn pert_ui_runtime::ThemePaint::extend(&self) -> pert_ui_runtime::GradientExtend
+pub const fn pert_ui_runtime::ThemePaint::geometry(&self) -> pert_ui_runtime::ThemePaintGeometry
 pub fn pert_ui_runtime::ThemePaint::linear(pert_ui_runtime::ThemePoint, pert_ui_runtime::ThemePoint, impl core::convert::AsRef<[(f32, pert_ui_runtime::ThemeSource)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
 pub fn pert_ui_runtime::ThemePaint::radial(pert_ui_runtime::ThemePoint, pert_ui_runtime::ThemePoint, f32, impl core::convert::AsRef<[(f32, pert_ui_runtime::ThemeSource)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
+pub fn pert_ui_runtime::ThemePaint::resolve(&self, pert_ui_runtime::PaintRole, &pert_ui_runtime::Palette, pert_ui_runtime::Rect) -> core::option::Option<pert_ui_runtime::Paint>
 pub fn pert_ui_runtime::ThemePaint::solid(impl core::convert::Into<pert_ui_runtime::ThemeSource>) -> Self
+pub fn pert_ui_runtime::ThemePaint::space(&self) -> pert_ui_runtime::GradientSpace
+pub fn pert_ui_runtime::ThemePaint::stops(&self) -> &[(f32, pert_ui_runtime::ThemeSource)]
 pub fn pert_ui_runtime::ThemePaint::with_extend(self, pert_ui_runtime::GradientExtend) -> Self
 pub fn pert_ui_runtime::ThemePaint::with_space(self, pert_ui_runtime::GradientSpace) -> Self
 impl core::clone::Clone for pert_ui_runtime::ThemePaint
@@ -42992,6 +43042,8 @@ pub struct pert_ui_runtime::ThemePoint
 impl pert_ui_runtime::ThemePoint
 pub fn pert_ui_runtime::ThemePoint::fraction(f32, f32) -> core::result::Result<Self, pert_ui_runtime::GradientError>
 pub const fn pert_ui_runtime::ThemePoint::new(pert_ui_runtime::ThemeCoord, pert_ui_runtime::ThemeCoord) -> Self
+pub const fn pert_ui_runtime::ThemePoint::x(self) -> pert_ui_runtime::ThemeCoord
+pub const fn pert_ui_runtime::ThemePoint::y(self) -> pert_ui_runtime::ThemeCoord
 impl core::clone::Clone for pert_ui_runtime::ThemePoint
 pub fn pert_ui_runtime::ThemePoint::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::ThemePoint
@@ -43011,6 +43063,7 @@ pub struct pert_ui_runtime::ThemeSource(_)
 impl pert_ui_runtime::ThemeSource
 pub const pert_ui_runtime::ThemeSource::BASE: Self
 pub fn pert_ui_runtime::ThemeSource::base_tone(f32) -> core::result::Result<Self, pert_ui_runtime::ThemePaintError>
+pub const fn pert_ui_runtime::ThemeSource::kind(self) -> pert_ui_runtime::ThemeSourceKind
 impl core::clone::Clone for pert_ui_runtime::ThemeSource
 pub fn pert_ui_runtime::ThemeSource::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::ThemeSource

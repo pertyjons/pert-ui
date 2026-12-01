@@ -432,32 +432,32 @@ pub(crate) const CATEGORIES: &[Category] = &[
         title: "Theme editor",
         pages: &[
             Entry {
-                page: Page::SurfaceEditor,
-                key: "theme-editor",
-                title: "Surface paints",
-                components: "PaintRole PaintGroup Container Gradient",
-                help: "Choose a surface in the preview to edit its fill, or apply one recipe to a whole family.",
-            },
-            Entry {
                 page: Page::Presets,
                 key: "theme-presets",
                 title: "Presets",
                 components: "ThemeMode ThemePaint Palette ColorPicker",
-                help: "Apply a preset across the gallery or restore the active mode.",
+                help: "Press a theme to try it, or make one from a color of your own.",
             },
             Entry {
                 page: Page::PaletteEditor,
                 key: "theme-palette",
                 title: "Palette",
                 components: "ColorRole Palette",
-                help: "Choose a color swatch to edit its role in the current mode.",
+                help: "Choose a color on the left and change it on the right. The gallery changes as you edit.",
+            },
+            Entry {
+                page: Page::SurfaceEditor,
+                key: "theme-editor",
+                title: "Surfaces & gradients",
+                components: "PaintRole PaintGroup Container Gradient",
+                help: "Choose a surface, then pick a look or drag the handles. The gallery changes as you edit.",
             },
             Entry {
                 page: Page::MetricEditor,
                 key: "theme-metrics",
                 title: "Shape & measurements",
                 components: "ThemeMetrics MetricRole Density",
-                help: "Choose a measurement to edit its logical-pixel value in the active density.",
+                help: "Change a measurement in place. Each density keeps its own values.",
             },
             Entry {
                 page: Page::TypeEditor,

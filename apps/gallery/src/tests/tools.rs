@@ -1,7 +1,7 @@
 //! Theme, workspace, profiler and debug overlay examples.
 use super::support::*;
 use pert_ui::prelude::*;
-use pert_ui::testing::HostIntegration;
+use pert_ui::testing::*;
 use pert_ui::{DebugOverlay, Palette, TextEditError, ThemeMode, ValidationCode, Workspace};
 
 #[test]
@@ -160,13 +160,11 @@ fn gallery_theme_controls_switch_modes_and_preserve_overrides() {
     assert_eq!(ui.theme().mode().unwrap(), ThemeMode::Light);
     open(&mut ui, &root, "theme-presets");
     ui.paint().unwrap();
-    let apply = find(&ui, &root, "override-primary");
+    let view = page(&ui, &root, "theme-presets");
+    let apply = find(&ui, &view, "studio-code");
     click(&mut ui, &apply);
     let palette = ui.theme().palette(ThemeMode::Light).unwrap();
-    assert_eq!(
-        palette.color(ColorRole::Primary),
-        palette.color(ColorRole::Secondary)
-    );
+    assert_ne!(palette, Palette::light());
     choose_setting(&mut ui, 0, 0);
     assert_eq!(
         ui.theme().palette(ThemeMode::Dark).unwrap(),
@@ -174,7 +172,7 @@ fn gallery_theme_controls_switch_modes_and_preserve_overrides() {
     );
     choose_setting(&mut ui, 0, 1);
     assert_eq!(ui.theme().palette(ThemeMode::Light).unwrap(), palette);
-    let reset = find(&ui, &root, "reset-palette");
+    let reset = find(&ui, &view, "reset-mode");
     click(&mut ui, &reset);
     assert_eq!(
         ui.theme().palette(ThemeMode::Light).unwrap(),
@@ -252,8 +250,6 @@ fn gallery_seed_pickers_apply_a_chosen_primary_and_an_optional_secondary() {
     press(&mut ui, KeyCode::Home);
     press(&mut ui, KeyCode::Escape);
     settle(&mut ui);
-    let apply = find(&ui, &root, "apply-seeds");
-    click(&mut ui, &apply);
     let primary_only =
         [ThemeMode::Dark, ThemeMode::Light].map(|mode| ui.theme().palette(mode).unwrap());
     for palette in &primary_only {
@@ -267,7 +263,6 @@ fn gallery_seed_pickers_apply_a_chosen_primary_and_an_optional_secondary() {
     press(&mut ui, KeyCode::Space);
     settle(&mut ui);
     assert_eq!(secondary_disabled(&ui), Some(false));
-    click(&mut ui, &apply);
     let dark = ui.theme().palette(ThemeMode::Dark).unwrap();
     assert_ne!(dark, primary_only[0]);
     assert_eq!(
@@ -430,14 +425,38 @@ fn the_debug_overlay_page_marks_its_broken_sample_and_costs_no_frames() {
     assert_eq!(ui.debug_overlay(), DebugOverlay::Off);
 }
 
+/// Presses, drags through `path` and releases, in a component's own pixels.
+fn drag(ui: &mut Runtime, id: &WidgetId, path: &[[f32; 2]]) {
+    ui.paint().unwrap();
+    let origin = ui.bounds(id).unwrap().unwrap();
+    let mut send = |at: [f32; 2], kind| {
+        let point = Point::new(origin.x() + at[0], origin.y() + at[1]).unwrap();
+        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+        settle(ui);
+    };
+    send(path[0], PointerKind::Move);
+    send(path[0], PointerKind::Press(PointerButton::Primary));
+    for at in &path[1..] {
+        send(*at, PointerKind::Move);
+    }
+    let last = path[path.len() - 1];
+    send(last, PointerKind::Release(PointerButton::Primary));
+}
+fn tall(ui: &mut Runtime) {
+    ui.set_viewport(Viewport::new(1280., 1400., 1.).unwrap())
+        .unwrap();
+    settle(ui);
+}
+
 #[test]
-fn theme_studio_applies_presets_across_pages_and_edits_each_surface_independently() {
+fn ready_made_themes_apply_across_pages_and_undo_returns_to_the_previous_one() {
     use pert_ui::PaintGroup::{ControlSurface, HeaderSurface};
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "theme-presets");
+    let view = page(&ui, &root, "theme-presets");
     let theme = ui.theme();
     let activate = |ui: &mut Runtime, key| {
-        let button = find(ui, &root, key);
+        let button = find(ui, &view, key);
         click(ui, &button);
     };
     let finishes = |mode| {
@@ -447,271 +466,700 @@ fn theme_studio_applies_presets_across_pages_and_edits_each_surface_independentl
     activate(&mut ui, "studio-aqua");
     assert_eq!(theme.mode().unwrap(), ThemeMode::Light);
     assert_eq!(finishes(ThemeMode::Light), [true, true]);
-    activate(&mut ui, "flat-controls");
-    assert_eq!(finishes(ThemeMode::Light), [false, true]);
-    activate(&mut ui, "gloss-controls");
-    activate(&mut ui, "flat-titles");
-    assert_eq!(finishes(ThemeMode::Light), [true, false]);
-    open(&mut ui, &root, "buttons");
-    assert_eq!(
-        theme
-            .palette(ThemeMode::Light)
-            .unwrap()
-            .color(ColorRole::Button)
-            .to_hex(),
-        "#96cefa"
-    );
-    open(&mut ui, &root, "theme-presets");
+    let aqua = theme.palette(ThemeMode::Light).unwrap();
+    assert_eq!(aqua.color(ColorRole::Button).to_hex(), "#96cefa");
     activate(&mut ui, "studio-dracula");
     assert_eq!(theme.mode().unwrap(), ThemeMode::Dark);
-    let dark = theme.palette(ThemeMode::Dark).unwrap();
-    assert_eq!(dark.color(ColorRole::Background).to_hex(), "#282a36");
-    assert_eq!(finishes(ThemeMode::Dark), [false, false]);
-    assert_eq!(finishes(ThemeMode::Light), [true, false]);
+    let dracula = theme.palette(ThemeMode::Dark).unwrap();
+    assert_eq!(dracula.color(ColorRole::Background).to_hex(), "#282a36");
+    assert_eq!(finishes(ThemeMode::Light), [true, true]);
     activate(&mut ui, "studio-code");
-    assert_eq!(theme.mode().unwrap(), ThemeMode::Light);
+    assert_eq!(finishes(ThemeMode::Light), [false, false]);
+    // Undo walks back through the themes and shows the mode each changed.
+    activate(&mut ui, "undo");
+    assert_eq!(theme.mode().unwrap(), ThemeMode::Dark);
+    assert_eq!(theme.palette(ThemeMode::Light).unwrap(), aqua);
+    assert_eq!(finishes(ThemeMode::Light), [true, true]);
+    activate(&mut ui, "undo");
+    assert_eq!(theme.palette(ThemeMode::Dark).unwrap(), Palette::dark());
+    assert_eq!(theme.palette(ThemeMode::Light).unwrap(), aqua);
+    activate(&mut ui, "redo");
+    assert_eq!(theme.palette(ThemeMode::Dark).unwrap(), dracula);
+    activate(&mut ui, "reset-mode");
+    let mode = theme.mode().unwrap();
     assert_eq!(
+        theme.palette(mode).unwrap(),
+        match mode {
+            ThemeMode::Dark => Palette::dark(),
+            ThemeMode::Light => Palette::light(),
+        }
+    );
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
+fn the_fill_editor_shows_the_chosen_surface_and_edits_it_at_once() {
+    use pert_ui::{PaintGroup, PaintRole, ThemePaintGeometry};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    let theme = ui.theme();
+    let mode = ThemeMode::Dark;
+    let press_key = |ui: &mut Runtime, key: &str| {
+        let button = find(ui, &view, key);
+        click(ui, &button);
+    };
+    let family = || {
         theme
-            .palette(ThemeMode::Light)
+            .group_paint_override(mode, PaintGroup::ControlSurface)
+            .unwrap()
+    };
+    let own = |role| theme.paint_override(mode, role).unwrap();
+    // A look applies to the family that is chosen from the start.
+    press_key(&mut ui, "quick-raised");
+    let raised = family().expect("the family follows the look");
+    assert_eq!(text(&ui, "editing-target"), ["Buttons & choices"]);
+    // Choosing a state shows its inherited fill without changing anything.
+    press_key(&mut ui, "surface-ButtonFrameHover");
+    assert_eq!(text(&ui, "editing-target"), ["Button · hovered"]);
+    assert_eq!(own(PaintRole::ButtonFrameHover), None);
+    assert_eq!(family().as_ref(), Some(&raised));
+    // Its first edit gives it a fill of its own and leaves the family alone.
+    press_key(&mut ui, "quick-sheen");
+    let sheen = own(PaintRole::ButtonFrameHover).expect("its own fill");
+    assert_ne!(sheen, raised);
+    assert_eq!(family().as_ref(), Some(&raised));
+    // Another surface and back: the editor shows what the theme holds.
+    press_key(&mut ui, "surface-ButtonFrame");
+    press_key(&mut ui, "surface-ButtonFrameHover");
+    press_key(&mut ui, "reverse-stops");
+    let reversed = own(PaintRole::ButtonFrameHover).unwrap();
+    assert_eq!(reversed.geometry(), sheen.geometry());
+    assert_eq!(reversed.stops().len(), sheen.stops().len());
+    press_key(&mut ui, "undo");
+    assert_eq!(own(PaintRole::ButtonFrameHover), Some(sheen.clone()));
+    // Automatic follows the family again, and the ramp waits for its return.
+    let kind = find(&ui, &view, "fill-kind");
+    let choose = |ui: &mut Runtime, steps: usize| {
+        ui.focus(&kind).unwrap();
+        press(ui, KeyCode::Home);
+        for _ in 0..steps {
+            press(ui, KeyCode::ArrowRight);
+        }
+    };
+    choose(&mut ui, 0);
+    assert_eq!(own(PaintRole::ButtonFrameHover), None);
+    choose(&mut ui, 2);
+    assert_eq!(
+        own(PaintRole::ButtonFrameHover).unwrap().geometry(),
+        sheen.geometry()
+    );
+    // A radial fill keeps the colors.
+    choose(&mut ui, 3);
+    let radial = own(PaintRole::ButtonFrameHover).unwrap();
+    assert!(matches!(
+        radial.geometry(),
+        ThemePaintGeometry::Radial { .. }
+    ));
+    assert_eq!(radial.stops(), sheen.stops());
+    assert!(ui.validation_report().issues.is_empty());
+    assert!(ui.next_deadline().is_none());
+}
+
+#[test]
+fn dragging_handles_changes_the_fill_as_one_undo_step() {
+    use pert_ui::{PaintGroup, ThemePaintGeometry};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    let theme = ui.theme();
+    let family = || {
+        theme
+            .group_paint_override(ThemeMode::Dark, PaintGroup::ControlSurface)
+            .unwrap()
+            .expect("a family fill")
+    };
+    let raised = find(&ui, &view, "quick-raised");
+    click(&mut ui, &raised);
+    let before = family();
+    // The color bar: drag the last stop to the middle, in several moves.
+    let bar = find(&ui, &view, "color-bar");
+    ui.paint().unwrap();
+    let size = ui.bounds(&bar).unwrap().unwrap();
+    let (left, width) = (12., size.width() - 24.);
+    drag(
+        &mut ui,
+        &bar,
+        &[
+            [left + width, 40.],
+            [left + 0.75 * width, 40.],
+            [left + 0.5 * width, 40.],
+        ],
+    );
+    assert_eq!(family().stops()[1].0, 0.5);
+    assert_eq!(family().stops()[1].1, before.stops()[1].1);
+    // Pressing an empty part adds a color, Delete removes it, two always stay.
+    drag(&mut ui, &bar, &[[left + 0.9 * width, 16.]]);
+    assert_eq!(family().stops().len(), 3);
+    assert!((family().stops()[2].0 - 0.9).abs() < 0.01);
+    press(&mut ui, KeyCode::Delete);
+    press(&mut ui, KeyCode::Delete);
+    assert_eq!(family().stops().len(), 2);
+    // Each of those was one step.
+    let undo = find(&ui, &view, "undo");
+    click(&mut ui, &undo);
+    assert_eq!(family().stops().len(), 3);
+    click(&mut ui, &undo);
+    assert_eq!(family().stops().len(), 2);
+    click(&mut ui, &undo);
+    assert_eq!(family(), before);
+    // The canvas: aim the ramp by its end handle.
+    let canvas = find(&ui, &view, "paint-canvas");
+    ui.paint().unwrap();
+    let size = ui.bounds(&canvas).unwrap().unwrap();
+    let (right, bottom) = (size.width() - 14., size.height() - 14.);
+    drag(
+        &mut ui,
+        &canvas,
+        &[[14., bottom], [300., 60.], [right, bottom]],
+    );
+    let aimed = |paint: &pert_ui::ThemePaint| match paint.geometry() {
+        ThemePaintGeometry::Linear { start, end } => [start, end]
+            .map(|point| [point.x().fraction(), point.y().fraction()].map(|v| (v * 100.).round())),
+        other => panic!("expected a linear fill, not {other:?}"),
+    };
+    assert_eq!(aimed(&family()), [[0., 0.], [100., 100.]]);
+    // Arrow keys move the chosen handle without the pointer.
+    press(&mut ui, KeyCode::ArrowLeft);
+    assert_eq!(aimed(&family())[1], [99., 100.]);
+    // Escape takes an unfinished drag back and keeps what could be redone.
+    click(&mut ui, &undo);
+    let redo = find(&ui, &view, "redo");
+    ui.focus(&canvas).unwrap();
+    settle(&mut ui);
+    let kept = family();
+    let at = |x: f32, y: f32| Point::new(size.x() + x, size.y() + y).unwrap();
+    let send = |ui: &mut Runtime, point, kind| {
+        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+        settle(ui);
+    };
+    send(&mut ui, at(14., 14.), PointerKind::Move);
+    send(
+        &mut ui,
+        at(14., 14.),
+        PointerKind::Press(PointerButton::Primary),
+    );
+    send(&mut ui, at(200., 40.), PointerKind::Move);
+    assert_ne!(family(), kept);
+    press(&mut ui, KeyCode::Escape);
+    assert_eq!(family(), kept);
+    send(
+        &mut ui,
+        at(200., 40.),
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(family(), kept);
+    // So does losing the component's input, here by leaving the page.
+    send(&mut ui, at(14., 14.), PointerKind::Move);
+    send(
+        &mut ui,
+        at(14., 14.),
+        PointerKind::Press(PointerButton::Primary),
+    );
+    send(&mut ui, at(200., 40.), PointerKind::Move);
+    assert_ne!(family(), kept);
+    open(&mut ui, &root, "theme-palette");
+    assert_eq!(family(), kept);
+    open(&mut ui, &root, "theme-editor");
+    click(&mut ui, &redo);
+    assert_ne!(family(), kept, "the redo step survived both drags");
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
+fn a_pinned_handle_moves_from_where_it_is() {
+    use pert_ui::{PaintGroup, ThemePaintGeometry};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    let theme = ui.theme();
+    let radius = || {
+        let paint = theme
+            .group_paint_override(ThemeMode::Dark, PaintGroup::ControlSurface)
+            .unwrap()
+            .unwrap();
+        let ThemePaintGeometry::Radial { radii, .. } = paint.geometry() else {
+            panic!("expected a radial fill");
+        };
+        radii.y().fraction()
+    };
+    let spot = find(&ui, &view, "quick-spot");
+    click(&mut ui, &spot);
+    let before = radius();
+    // The vertical radius lies below the preview and waits at its edge.
+    let canvas = find(&ui, &view, "paint-canvas");
+    ui.paint().unwrap();
+    let size = ui.bounds(&canvas).unwrap().unwrap();
+    let (x, y) = (size.width() / 2., size.height() - 5.);
+    drag(&mut ui, &canvas, &[[x, y], [x + 40., y]]);
+    assert!((radius() - before).abs() < 1e-4, "{before} {}", radius());
+    let tenth = 0.1 * (size.height() - 28.);
+    drag(&mut ui, &canvas, &[[x, y], [x, y - tenth]]);
+    assert!(
+        (radius() - (before - 0.1)).abs() < 1e-3,
+        "{before} {}",
+        radius()
+    );
+}
+
+#[test]
+fn undo_restores_only_what_a_step_changed_and_where_it_is_seen() {
+    use pert_ui::{Density, PaintGroup};
+    let (mut ui, root) = mounted();
+    let theme = ui.theme();
+    let family = |mode| {
+        theme
+            .group_paint_override(mode, PaintGroup::ControlSurface)
+            .unwrap()
+    };
+    // A preset that only switches the mode is a step too.
+    open(&mut ui, &root, "theme-presets");
+    let presets = page(&ui, &root, "theme-presets");
+    let light = find(&ui, &presets, "studio-light");
+    let undo = find(&ui, &presets, "undo");
+    let redo = find(&ui, &presets, "redo");
+    click(&mut ui, &light);
+    assert_eq!(theme.mode().unwrap(), ThemeMode::Light);
+    click(&mut ui, &undo);
+    assert_eq!(theme.mode().unwrap(), ThemeMode::Dark);
+    // A change made past the editor survives an undo of something else.
+    let red = find(&ui, &presets, "seed-red");
+    click(&mut ui, &red);
+    let past = pert_ui::ThemePaint::solid(ColorRole::Primary);
+    theme
+        .set_group_paint(ThemeMode::Dark, PaintGroup::ControlSurface, past.clone())
+        .unwrap();
+    settle(&mut ui);
+    click(&mut ui, &undo);
+    assert_eq!(theme.palette(ThemeMode::Dark).unwrap(), Palette::dark());
+    assert_eq!(family(ThemeMode::Dark), Some(past));
+    // Redo shows the mode the step was made in, wherever undo was pressed.
+    let dracula = find(&ui, &presets, "studio-dracula");
+    click(&mut ui, &dracula);
+    theme.set_mode(ThemeMode::Light).unwrap();
+    settle(&mut ui);
+    click(&mut ui, &undo);
+    click(&mut ui, &redo);
+    assert_eq!(theme.mode().unwrap(), ThemeMode::Dark);
+    // The seeds follow: a second color builds on the restored primary.
+    let green = find(&ui, &presets, "seed-green");
+    click(&mut ui, &red);
+    let primary = || {
+        theme
+            .palette(ThemeMode::Dark)
             .unwrap()
             .color(ColorRole::Primary)
-            .to_hex(),
-        "#005fb8"
-    );
-    assert_eq!(finishes(ThemeMode::Light), [false, false]);
-    activate(&mut ui, "gloss-titles");
-    assert_eq!(finishes(ThemeMode::Light), [false, true]);
-    activate(&mut ui, "restore-studio");
-    assert_eq!(finishes(ThemeMode::Light), [false, false]);
-    assert_eq!(theme.palette(ThemeMode::Light).unwrap(), Palette::light());
-    assert_eq!(theme.palette(ThemeMode::Dark).unwrap(), dark);
+    };
+    let seeded = primary();
+    click(&mut ui, &green);
+    assert_ne!(primary(), seeded);
+    click(&mut ui, &undo);
+    let second = find(&ui, &presets, "use-secondary");
+    ui.focus(&second).unwrap();
+    press(&mut ui, KeyCode::Space);
+    assert_eq!(primary(), seeded);
+    // Steps in two densities never merge.
+    open(&mut ui, &root, "theme-metrics");
+    let metrics = page(&ui, &root, "theme-metrics");
+    let edit = find(&ui, &metrics, "edit-CornerRadius");
+    let radius = |density| {
+        theme
+            .metrics(density)
+            .unwrap()
+            .metric(MetricRole::CornerRadius)
+    };
+    for density in [Density::Standard, Density::Compact] {
+        theme.set_density(density).unwrap();
+        settle(&mut ui);
+        ui.focus(&edit).unwrap();
+        press(&mut ui, KeyCode::ArrowUp);
+        assert_eq!(radius(density), 5.);
+    }
+    let undo = find(&ui, &metrics, "undo");
+    click(&mut ui, &undo);
+    assert_eq!(radius(Density::Compact), 4.);
+    assert_eq!(radius(Density::Standard), 5.);
 }
 
 #[test]
-fn gradient_editor_assigns_independent_copies_of_the_current_draft() {
-    use pert_ui::{PaintGroup, ThemePaint, ThemePoint};
+fn the_fill_editor_follows_other_pages_and_does_not_revive_undone_ramps() {
+    use pert_ui::{Gradient, PaintGroup};
     let (mut ui, root) = mounted();
-    open(&mut ui, &root, "theme-editor");
     let theme = ui.theme();
-    let controls = find(&ui, &root, "assign-controls");
-    let titles = find(&ui, &root, "assign-titles");
-    let assigned = |mode, group| theme.group_paint_override(mode, group).unwrap();
-    let mode = ThemeMode::Dark;
-    let first = Color::from_srgb8(50, 90, 150, 255);
-    let last = Color::from_srgb8(72, 142, 143, 255);
-    let linear = ThemePaint::linear(
-        ThemePoint::fraction(0., 0.).unwrap(),
-        ThemePoint::fraction(1., 0.).unwrap(),
-        [(0., first.into()), (1., last.into())],
-    )
-    .unwrap();
-    click(&mut ui, &controls);
-    assert_eq!(
-        assigned(mode, PaintGroup::ControlSurface),
-        Some(linear.clone())
-    );
-    assert_eq!(assigned(mode, PaintGroup::HeaderSurface), None);
-    let select_from_end = |ui: &mut Runtime, key, previous: bool| {
-        let control = find(ui, &root, key);
-        let anchor = find(ui, &control, "select");
-        click(ui, &anchor);
-        press(ui, KeyCode::End);
-        if previous {
-            press(ui, KeyCode::ArrowUp);
-        }
-        press(ui, KeyCode::Enter);
-    };
-    let increment = |ui: &mut Runtime, key| {
-        ui.focus(&find(ui, &root, key)).unwrap();
-        press(ui, KeyCode::ArrowUp);
-    };
-    select_from_end(&mut ui, "gradient-direction", true);
-    increment(&mut ui, "gradient-angle");
-    increment(&mut ui, "gradient-length");
-    select_from_end(&mut ui, "gradient-space", false);
-    select_from_end(&mut ui, "gradient-extend", false);
-    click(&mut ui, &titles);
-    let (sin, cos) = 46_f32.to_radians().sin_cos();
-    let endpoint = |half: f32| {
-        ThemePoint::new(
-            pert_ui::ThemeCoord::new(0.5, half * cos).unwrap(),
-            pert_ui::ThemeCoord::new(0.5, half * sin).unwrap(),
-        )
-    };
-    let angled = ThemePaint::linear(
-        endpoint(-40.5),
-        endpoint(40.5),
-        [(0., first.into()), (1., last.into())],
-    )
-    .unwrap()
-    .with_space(pert_ui::GradientSpace::Srgb)
-    .with_extend(pert_ui::GradientExtend::Reflect);
-    assert_eq!(assigned(mode, PaintGroup::HeaderSurface), Some(angled));
-    let toggle = find(&ui, &root, "gradient-use-middle");
-    ui.focus(&toggle).unwrap();
-    press(&mut ui, KeyCode::Space);
-    let position = find(&ui, &root, "gradient-position");
-    ui.focus(&position).unwrap();
-    press(&mut ui, KeyCode::ArrowUp);
-    select_from_end(&mut ui, "gradient-direction", false);
-    increment(&mut ui, "gradient-radius-x");
-    increment(&mut ui, "gradient-center-y");
-    increment(&mut ui, "gradient-inner");
-    click(&mut ui, &titles);
-    let radial = ThemePaint::radial(
-        ThemePoint::fraction(0.5, 0.51).unwrap(),
-        ThemePoint::fraction(0.51, 0.5).unwrap(),
-        0.01,
-        [
-            (0., first.into()),
-            (0.51, Color::from_srgb8(104, 100, 164, 255).into()),
-            (1., last.into()),
-        ],
-    )
-    .unwrap()
-    .with_space(pert_ui::GradientSpace::Srgb)
-    .with_extend(pert_ui::GradientExtend::Reflect);
-    assert_eq!(
-        assigned(mode, PaintGroup::HeaderSurface),
-        Some(radial.clone())
-    );
-    assert_eq!(assigned(mode, PaintGroup::ControlSurface), Some(linear));
-    theme.set_mode(ThemeMode::Light).unwrap();
-    click(&mut ui, &controls);
-    assert_eq!(
-        assigned(ThemeMode::Light, PaintGroup::ControlSurface),
-        Some(radial)
-    );
-    assert_eq!(assigned(ThemeMode::Light, PaintGroup::HeaderSurface), None);
-    let tile = find(&ui, &root, "surface-FloatingTitleHover");
-    let choose = find(&ui, &tile, "choose");
-    click(&mut ui, &choose);
-    let apply = find(&ui, &root, "assign-role");
-    click(&mut ui, &apply);
-    let override_paint = || {
+    let family = || {
         theme
-            .paint_override(ThemeMode::Light, pert_ui::PaintRole::FloatingTitleHover)
+            .group_paint_override(ThemeMode::Dark, PaintGroup::ControlSurface)
             .unwrap()
     };
-    assert_eq!(
-        override_paint(),
-        assigned(ThemeMode::Light, PaintGroup::ControlSurface)
-    );
-    let clear = find(&ui, &root, "clear-role");
-    click(&mut ui, &clear);
-    assert_eq!(override_paint(), None);
+    open(&mut ui, &root, "gradients");
+    let raised = find(&ui, &root, "apply-control-theme");
+    click(&mut ui, &raised);
+    let applied = family().unwrap();
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    let reverse = find(&ui, &view, "reverse-stops");
+    click(&mut ui, &reverse);
+    let reversed = family().unwrap();
+    assert_eq!(reversed.geometry(), applied.geometry());
+    assert_eq!(reversed.stops()[0].1, applied.stops()[1].1);
+    let undo = find(&ui, &view, "undo");
+    click(&mut ui, &undo);
+    click(&mut ui, &undo);
+    assert_eq!(family(), None);
+    let kind = find(&ui, &view, "fill-kind");
+    ui.focus(&kind).unwrap();
+    press(&mut ui, KeyCode::Home);
+    press(&mut ui, KeyCode::ArrowRight);
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_ne!(family().unwrap().stops(), applied.stops());
+    // A full gradient refuses another color and leaves the others in place.
+    let bar = find(&ui, &view, "color-bar");
+    ui.focus(&bar).unwrap();
+    for _ in 0..2 * Gradient::MAX_STOPS {
+        press(&mut ui, KeyCode::Enter);
+    }
+    let full = family().unwrap();
+    assert_eq!(full.stops().len(), Gradient::MAX_STOPS);
+    ui.paint().unwrap();
+    let width = ui.bounds(&bar).unwrap().unwrap().width() - 24.;
+    let free = (0..100)
+        .map(|n| n as f32 / 100.)
+        .find(|at| {
+            full.stops()
+                .iter()
+                .all(|(stop, _)| ((stop - at) * width).abs() > 12.)
+        })
+        .expect("an empty part of the bar");
+    let x = 12. + free * width;
+    drag(&mut ui, &bar, &[[x, 16.], [x + 5., 16.]]);
+    assert_eq!(family(), Some(full.clone()));
+    // A held tile activates once, for the input that pressed it.
+    let soft = find(&ui, &view, "quick-soft");
+    ui.focus(&soft).unwrap();
+    ui.key_input(KeyCode::Space, KeyAction::Press).unwrap();
+    settle(&mut ui);
+    assert_eq!(family(), Some(full.clone()), "a press activates nothing");
+    ui.key_input(KeyCode::Space, KeyAction::Release).unwrap();
+    settle(&mut ui);
+    assert_ne!(family(), Some(full));
+    // Escape takes a press back.
+    let soft_fill = family();
+    let gloss = find(&ui, &view, "quick-gloss");
+    ui.focus(&gloss).unwrap();
+    ui.key_input(KeyCode::Space, KeyAction::Press).unwrap();
+    press(&mut ui, KeyCode::Escape);
+    ui.key_input(KeyCode::Space, KeyAction::Release).unwrap();
+    settle(&mut ui);
+    assert_eq!(family(), soft_fill);
+    // A reset forgets the ramp a detour left, even when it changes nothing.
+    click(&mut ui, &gloss);
+    let glossy = family().unwrap();
+    let choose = |ui: &mut Runtime, steps: usize| {
+        ui.focus(&kind).unwrap();
+        press(ui, KeyCode::Home);
+        for _ in 0..steps {
+            press(ui, KeyCode::ArrowRight);
+        }
+    };
+    choose(&mut ui, 2);
+    assert_eq!(family(), Some(glossy.clone()));
+    choose(&mut ui, 0);
+    let reset = find(&ui, &view, "reset-mode");
+    click(&mut ui, &reset);
+    choose(&mut ui, 2);
+    assert_ne!(family().unwrap().stops(), glossy.stops());
 }
 
 #[test]
-fn editor_overview_shows_every_role_and_updates_inherited_panel_paints() {
-    use pert_ui::{PaintInspection, PaintRole};
+fn a_drag_taken_back_or_returned_to_its_start_leaves_no_trace() {
+    use pert_ui::PaintGroup;
     let (mut ui, root) = mounted();
-    ui.set_viewport(pert_ui::Viewport::new(1280., 960., 1.).unwrap())
-        .unwrap();
     open(&mut ui, &root, "theme-editor");
-    for role in PaintRole::ALL {
-        let tile = find(&ui, &root, &format!("surface-{role:?}"));
-        assert!(ui.bounds(&find(&ui, &tile, "fill")).unwrap().is_some());
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    let theme = ui.theme();
+    let family = || {
+        theme
+            .group_paint_override(ThemeMode::Dark, PaintGroup::ControlSurface)
+            .unwrap()
+            .unwrap()
+    };
+    for key in ["quick-gloss", "quick-raised"] {
+        let look = find(&ui, &view, key);
+        click(&mut ui, &look);
     }
-    let panel = find(&ui, &root, "surface-PanelBackground");
-    let fill = ui.inspection_id(&find(&ui, &panel, "fill")).unwrap();
-    let sample = |ui: &mut Runtime| {
+    let undo = find(&ui, &view, "undo");
+    click(&mut ui, &undo);
+    let before = family();
+    let bar = find(&ui, &view, "color-bar");
+    ui.paint().unwrap();
+    let bounds = ui.bounds(&bar).unwrap().unwrap();
+    let width = bounds.width() - 24.;
+    let x = |at: f32| 12. + at * width;
+    // Out and back to the start, by the same handle.
+    let first = [[x(0.), 40.], [x(0.3), 40.], [x(0.), 40.]];
+    drag(&mut ui, &bar, &first);
+    assert_eq!(family(), before);
+    // Past a neighbor and taken back: the same color is still chosen.
+    let send = |ui: &mut Runtime, at: f32, kind| {
+        let point = Point::new(bounds.x() + x(at), bounds.y() + 40.).unwrap();
+        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+        settle(ui);
+    };
+    send(&mut ui, 0., PointerKind::Press(PointerButton::Primary));
+    send(&mut ui, 0.8, PointerKind::Move);
+    assert_ne!(family(), before);
+    assert_eq!(text(&ui, "stop-title"), ["Color 3 of 4"]);
+    press(&mut ui, KeyCode::Escape);
+    send(&mut ui, 0.8, PointerKind::Release(PointerButton::Primary));
+    assert_eq!(family(), before);
+    assert_eq!(text(&ui, "stop-title"), ["Color 1 of 4"]);
+    let redo = find(&ui, &view, "redo");
+    click(&mut ui, &redo);
+    assert_ne!(family(), before, "the redo step survived");
+}
+
+#[test]
+fn a_stop_takes_its_color_from_the_surface_the_palette_or_a_picker() {
+    use pert_ui::{PaintGroup, ThemeSourceKind};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    let theme = ui.theme();
+    let first = || {
+        theme
+            .group_paint_override(ThemeMode::Dark, PaintGroup::ControlSurface)
+            .unwrap()
+            .unwrap()
+            .stops()[0]
+            .1
+            .kind()
+    };
+    let soft = find(&ui, &view, "quick-soft");
+    click(&mut ui, &soft);
+    // Lightness follows the slider: keys step it and Backspace clears it.
+    let tone = find(&ui, &view, "tone");
+    ui.focus(&tone).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(first(), ThemeSourceKind::Base(0.05));
+    press(&mut ui, KeyCode::Backspace);
+    assert_eq!(first(), ThemeSourceKind::Base(0.));
+    ui.paint().unwrap();
+    let width = ui.bounds(&tone).unwrap().unwrap().width();
+    drag(&mut ui, &tone, &[[width / 2., 16.], [width - 10., 16.]]);
+    assert_eq!(first(), ThemeSourceKind::Base(0.3));
+    let from = find(&ui, &view, "color-from");
+    ui.focus(&from).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    assert!(matches!(first(), ThemeSourceKind::Role(_)));
+    press(&mut ui, KeyCode::ArrowRight);
+    let ThemeSourceKind::Literal(color) = first() else {
+        panic!("expected the palette color as a custom one");
+    };
+    // A custom color starts as what was shown, so nothing jumps.
+    assert_eq!(
+        color,
+        theme
+            .palette(ThemeMode::Dark)
+            .unwrap()
+            .color(ColorRole::Primary)
+    );
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
+fn every_part_of_the_fill_editor_fits_a_narrow_window() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    let view = page(&ui, &root, "theme-editor");
+    for (width, scale) in [(1280., 1.), (320., 1.25)] {
+        ui.set_viewport(Viewport::new(width, 640., scale).unwrap())
+            .unwrap();
+        settle(&mut ui);
+        for key in ["quick-raised", "quick-spot"] {
+            let look = find(&ui, &view, key);
+            click(&mut ui, &look);
+            for steps in 0..3 {
+                let from = find(&ui, &view, "color-from");
+                ui.focus(&from).unwrap();
+                press(&mut ui, KeyCode::Home);
+                for _ in 0..steps {
+                    press(&mut ui, KeyCode::ArrowRight);
+                }
+                let tuning = find(&ui, &view, "fine-tuning");
+                click(&mut ui, &tuning);
+                ui.paint().unwrap();
+                let issues = ui.validation_report().issues;
+                assert!(issues.is_empty(), "{key} at {width}: {issues:?}");
+            }
+        }
+        assert!(ui.next_deadline().is_none());
+    }
+}
+
+#[test]
+fn every_surface_shows_its_fill_and_states_can_rejoin_their_family() {
+    use pert_ui::{PaintGroup, PaintInspection, PaintRole};
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    for role in PaintRole::ALL {
+        let tile = find(&ui, &view, &format!("surface-{role:?}"));
+        assert!(ui.bounds(&tile).unwrap().is_some(), "{role:?}");
+    }
+    let press_key = |ui: &mut Runtime, key: &str| {
+        let button = find(ui, &view, key);
+        click(ui, &button);
+    };
+    let theme = ui.theme();
+    let mode = theme.mode().unwrap();
+    // The sample button is an ordinary one, so it shows what the theme draws.
+    let sample = find(&ui, &view, "sample-button");
+    let sample = ui.inspection_id(&sample).unwrap();
+    let background = |ui: &mut Runtime| {
         ui.paint().unwrap();
         ui.inspect()
             .components
             .into_iter()
-            .find(|item| item.id == fill)
+            .find(|item| item.id == sample)
             .unwrap()
             .details
             .box_model
             .background
     };
     assert!(matches!(
-        sample(&mut ui),
+        background(&mut ui),
         Some(PaintInspection::Solid { .. })
     ));
-    let apply = find(&ui, &root, "assign-panels");
-    click(&mut ui, &apply);
+    press_key(&mut ui, "quick-soft");
     assert!(matches!(
-        sample(&mut ui),
+        background(&mut ui),
         Some(PaintInspection::Linear { .. })
     ));
-    let select = find(&ui, &panel, "choose");
-    click(&mut ui, &select);
-    let reset = find(&ui, &root, "reset-selected-family");
-    click(&mut ui, &reset);
+    press_key(&mut ui, "surface-ButtonFrame");
+    press_key(&mut ui, "quick-flat");
     assert!(matches!(
-        sample(&mut ui),
+        background(&mut ui),
         Some(PaintInspection::Solid { .. })
     ));
-    let all = find(&ui, &root, "assign-every-surface");
-    click(&mut ui, &all);
-    let theme = ui.theme();
-    let mode = theme.mode().unwrap();
+    let controls = find(&ui, &view, "family-ControlSurface");
+    let choose = find(&ui, &controls, "choose-family");
+    click(&mut ui, &choose);
+    assert_eq!(text(&ui, "separate-count"), ["1 state keeps its own fill."]);
+    press_key(&mut ui, "rejoin");
+    assert!(matches!(
+        background(&mut ui),
+        Some(PaintInspection::Linear { .. })
+    ));
+    // The fill can be copied to another family, or to everything.
+    press_key(&mut ui, "assign-titles");
+    let group = |group| theme.group_paint_override(mode, group).unwrap();
+    assert_eq!(
+        group(PaintGroup::HeaderSurface),
+        group(PaintGroup::ControlSurface)
+    );
+    assert_eq!(group(PaintGroup::PanelSurface), None);
+    press_key(&mut ui, "assign-every-surface");
     for &role in PaintRole::ALL {
-        let entry = theme.paint_override(mode, role).unwrap();
-        if let Some(group) = role.group() {
-            assert!(entry.is_none());
-            assert!(theme.group_paint_override(mode, group).unwrap().is_some());
-        } else {
-            assert!(entry.is_some());
-        }
+        let own = theme.paint_override(mode, role).unwrap();
+        assert_eq!(own.is_none(), role.group().is_some(), "{role:?}");
     }
+    assert!(group(PaintGroup::PanelSurface).is_some());
+    press_key(&mut ui, "undo");
+    assert_eq!(group(PaintGroup::PanelSurface), None);
+    // The editor follows a mode switch made elsewhere.
+    theme.set_mode(ThemeMode::Light).unwrap();
+    settle(&mut ui);
+    press_key(&mut ui, "quick-soft");
+    assert!(
+        theme
+            .group_paint_override(ThemeMode::Light, PaintGroup::ControlSurface)
+            .unwrap()
+            .is_some()
+    );
+    assert!(ui.validation_report().issues.is_empty());
 }
 
 #[test]
-fn metric_dialog_edits_the_opened_density_and_restores_its_default() {
+fn measurements_edit_the_active_density_in_place_and_restore() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "theme-metrics");
+    let view = page(&ui, &root, "theme-metrics");
     let theme = ui.theme();
     let density = theme.density().unwrap();
-    let role = MetricRole::CornerRadius;
-    let current = || theme.metrics(density).unwrap().metric(role);
-    let before = current();
-    let edit = find(&ui, &root, "edit-CornerRadius");
-    click(&mut ui, &edit);
-    let pixels = find(&ui, &root, "edit-pixels");
-    ui.focus(&pixels).unwrap();
+    let current = |role| theme.metrics(density).unwrap().metric(role);
+    let before = current(MetricRole::CornerRadius);
+    let edit = find(&ui, &view, "edit-CornerRadius");
+    ui.focus(&edit).unwrap();
     press(&mut ui, KeyCode::ArrowUp);
-    let apply = find(&ui, &root, "apply-metric");
-    click(&mut ui, &apply);
-    assert!(current() > before);
-    click(&mut ui, &edit);
-    let reset = find(&ui, &root, "restore-metric");
-    click(&mut ui, &reset);
-    assert_eq!(current(), before);
+    press(&mut ui, KeyCode::ArrowUp);
+    assert_eq!(current(MetricRole::CornerRadius), before + 2.);
+    // Steps on one control that follow closely are undone together.
+    let undo = find(&ui, &view, "undo");
+    click(&mut ui, &undo);
+    assert_eq!(current(MetricRole::CornerRadius), before);
+    let redo = find(&ui, &view, "redo");
+    click(&mut ui, &redo);
+    let restore = find(&ui, &view, "restore-CornerRadius");
+    click(&mut ui, &restore);
+    assert_eq!(current(MetricRole::CornerRadius), before);
+    // A value the theme refuses keeps the previous one and says why.
+    let size = find(&ui, &view, "edit-MicroSize");
+    ui.focus(&size).unwrap();
+    press(&mut ui, KeyCode::F2);
+    ui.text_input("0").unwrap();
+    press(&mut ui, KeyCode::Enter);
+    assert_eq!(current(MetricRole::MicroSize), 10.);
+    assert!(text(&ui, "status")[0].starts_with("Micro size:"));
 }
 
 #[test]
-fn palette_editor_recaptures_role_and_mode_on_each_opening() {
+fn the_palette_editor_edits_the_chosen_color_of_the_active_mode() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "theme-palette");
+    let view = page(&ui, &root, "theme-palette");
     let theme = ui.theme();
-    let role = ColorRole::OnButton;
-    let mode = ThemeMode::Dark;
-    theme.set_color(mode, role, Color::WHITE).unwrap();
+    let color = |mode, role| theme.palette(mode).unwrap().color(role);
+    let tile = find(&ui, &view, "Secondary");
+    click(&mut ui, &tile);
+    assert_eq!(text(&ui, "editing-color"), ["Secondary"]);
+    let hue = find(&ui, &view, "hue");
+    ui.focus(&hue).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    let built_in = Palette::dark().color(ColorRole::Secondary);
+    assert_ne!(color(ThemeMode::Dark, ColorRole::Secondary), built_in);
+    assert_eq!(
+        theme.palette(ThemeMode::Light).unwrap(),
+        Palette::light(),
+        "the other mode is untouched"
+    );
+    let restore = find(&ui, &view, "restore-color");
+    click(&mut ui, &restore);
+    assert_eq!(theme.palette(ThemeMode::Dark).unwrap(), Palette::dark());
+    // A mode switch elsewhere retargets the same role.
+    theme.set_mode(ThemeMode::Light).unwrap();
     settle(&mut ui);
-    let tile = find(&ui, &find(&ui, &root, "color-grid"), "OnButton");
-    let edit = find(&ui, &tile, "edit-color");
-    click(&mut ui, &edit);
-    let cancel = find(&ui, &root, "cancel-color");
-    click(&mut ui, &cancel);
-    assert_eq!(theme.palette(mode).unwrap().color(role), Color::WHITE);
-    click(&mut ui, &edit);
-    let reset = find(&ui, &root, "restore-color");
-    click(&mut ui, &reset);
-    assert_eq!(
-        theme.palette(mode).unwrap().color(role),
-        Palette::dark().color(role)
+    ui.focus(&hue).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_ne!(
+        color(ThemeMode::Light, ColorRole::Secondary),
+        Palette::light().color(ColorRole::Secondary)
     );
-    click(&mut ui, &edit);
-    let apply = find(&ui, &root, "apply-color");
-    click(&mut ui, &apply);
-    theme
-        .set_color(mode, ColorRole::OnSurface, Color::WHITE)
-        .unwrap();
-    assert_eq!(
-        theme.palette(mode).unwrap().color(role),
-        Palette::dark().color(role)
-    );
+    assert_eq!(color(ThemeMode::Dark, ColorRole::Secondary), built_in);
 }

@@ -80,6 +80,18 @@ pub enum ThemePaintError {
     #[error("tone adjustment outside -1..=1")]
     Tone,
 }
+/// Where a [`ThemeSource`] takes its color from, as an editor reads it back.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ThemeSourceKind {
+    /// The surface state's palette color with this signed Oklab lightness
+    /// delta. [`ThemeSource::BASE`] has a delta of zero.
+    Base(f32),
+    /// A named palette color.
+    Role(ColorRole),
+    /// A literal color.
+    Literal(Color),
+}
 /// A palette-dependent or literal solid or gradient stop.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThemeSource(Source);
@@ -102,6 +114,15 @@ impl ThemeSource {
             return Err(ThemePaintError::Tone);
         }
         Ok(Self(Source::Base(amount)))
+    }
+    /// Reads back what the source was created from.
+    #[must_use]
+    pub const fn kind(self) -> ThemeSourceKind {
+        match self.0 {
+            Source::Base(amount) => ThemeSourceKind::Base(amount),
+            Source::Role(role) => ThemeSourceKind::Role(role),
+            Source::Literal(color) => ThemeSourceKind::Literal(color),
+        }
     }
     fn resolve(self, base: ColorRole, palette: &Palette) -> Color {
         match self.0 {
@@ -149,6 +170,16 @@ impl ThemeCoord {
         }
         Ok(Self { fraction, offset })
     }
+    /// Fraction of the reference extent.
+    #[must_use]
+    pub const fn fraction(self) -> f32 {
+        self.fraction
+    }
+    /// Offset in logical pixels.
+    #[must_use]
+    pub const fn offset(self) -> f32 {
+        self.offset
+    }
     fn length(self, extent: f32) -> f64 {
         f64::from(self.fraction) * f64::from(extent) + f64::from(self.offset)
     }
@@ -168,6 +199,16 @@ impl ThemePoint {
     pub const fn new(x: ThemeCoord, y: ThemeCoord) -> Self {
         Self { x, y }
     }
+    /// Horizontal coordinate, measured right.
+    #[must_use]
+    pub const fn x(self) -> ThemeCoord {
+        self.x
+    }
+    /// Vertical coordinate, measured down.
+    #[must_use]
+    pub const fn y(self) -> ThemeCoord {
+        self.y
+    }
     /// Uses fractions of the reference width and height with no pixel offsets.
     ///
     /// # Errors
@@ -181,6 +222,30 @@ impl ThemePoint {
             f64::from(r.y()) + self.y.length(r.height()),
         ]
     }
+}
+
+/// Shape of a [`ThemePaint`] relative to the surface it fills.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ThemePaintGeometry {
+    /// One source over the whole surface.
+    Solid,
+    /// A ramp along a segment.
+    Linear {
+        /// Where the ramp starts.
+        start: ThemePoint,
+        /// Where the ramp ends.
+        end: ThemePoint,
+    },
+    /// A concentric elliptical ramp.
+    Radial {
+        /// Center of the ellipse.
+        center: ThemePoint,
+        /// Horizontal and vertical radius.
+        radii: ThemePoint,
+        /// Fraction of the radii where the ramp starts.
+        inner: f32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -201,7 +266,8 @@ struct Ramp {
 }
 #[derive(Clone, Debug, PartialEq)]
 enum Recipe {
-    Solid(ThemeSource),
+    // A single stop, so that a solid reads back through the same slice.
+    Solid([(f32, ThemeSource); 1]),
     Ramp(Ramp),
 }
 /// Immutable per-mode recipe. The default gradient uses Oklab interpolation
@@ -212,7 +278,7 @@ impl ThemePaint {
     /// Fills with one source. Use [`ThemeSource::BASE`] for a flat role exception.
     #[must_use]
     pub fn solid(source: impl Into<ThemeSource>) -> Self {
-        Self(Recipe::Solid(source.into()))
+        Self(Recipe::Solid([(0., source.into())]))
     }
     /// Gradient along a relative segment in each component's local rectangle.
     ///
@@ -276,6 +342,72 @@ impl ThemePaint {
         }
         self
     }
+    /// Shape of the recipe, with the coordinates it was created from.
+    #[must_use]
+    pub const fn geometry(&self) -> ThemePaintGeometry {
+        match &self.0 {
+            Recipe::Solid(_) => ThemePaintGeometry::Solid,
+            Recipe::Ramp(r) => match r.geometry {
+                Geometry::Linear(start, end) => ThemePaintGeometry::Linear { start, end },
+                Geometry::Radial {
+                    center,
+                    radii,
+                    inner,
+                } => ThemePaintGeometry::Radial {
+                    center,
+                    radii,
+                    inner,
+                },
+            },
+        }
+    }
+    /// Ordered stops with offsets from 0 through 1. A solid has one stop at 0.
+    #[must_use]
+    pub fn stops(&self) -> &[(f32, ThemeSource)] {
+        match &self.0 {
+            Recipe::Solid(stop) => stop,
+            Recipe::Ramp(r) => &r.stops,
+        }
+    }
+    /// Interpolation space. A solid reports the default, which it does not use.
+    #[must_use]
+    pub fn space(&self) -> GradientSpace {
+        match &self.0 {
+            Recipe::Solid(_) => GradientSpace::default(),
+            Recipe::Ramp(r) => r.space,
+        }
+    }
+    /// Behavior beyond the stops. A solid reports the default, which it does not use.
+    #[must_use]
+    pub fn extend(&self) -> GradientExtend {
+        match &self.0 {
+            Recipe::Solid(_) => GradientExtend::default(),
+            Recipe::Ramp(r) => r.extend,
+        }
+    }
+    /// Resolves the recipe for a role and palette without installing it, such
+    /// as for a preview. The paint is positioned in local logical pixels.
+    /// Returns `None` for an empty rectangle.
+    ///
+    /// [`Painter::resolve_paint`](crate::Painter::resolve_paint) instead reads
+    /// the installed theme and repaints its reader when the theme changes.
+    /// Each call prepares the stops again and subscribes to nothing.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{ColorRole, Paint, PaintRole, Palette, Rect, Size, ThemePaint, ThemeSource};
+    /// let palette = Palette::dark();
+    /// let bounds = Rect::from_size(Size::from([80, 24]));
+    /// let flat = ThemePaint::solid(ThemeSource::BASE);
+    /// assert_eq!(
+    ///     flat.resolve(PaintRole::ButtonFramePressed, &palette, bounds),
+    ///     Some(Paint::Solid(palette.color(ColorRole::ButtonPressed))),
+    /// );
+    /// ```
+    #[must_use]
+    pub fn resolve(&self, role: PaintRole, palette: &Palette, rect: Rect) -> Option<Paint> {
+        self.resolve_with(role, palette, None).place(rect)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -304,7 +436,7 @@ impl ThemePaint {
             before.color(color) != after.color(color)
         };
         match &self.0 {
-            Recipe::Solid(s) => changed(*s),
+            Recipe::Solid([(_, s)]) => changed(*s),
             Recipe::Ramp(r) => r.stops.iter().any(|(_, s)| changed(*s)),
         }
     }
@@ -315,7 +447,7 @@ impl ThemePaint {
         previous: Option<&Resolved>,
     ) -> Resolved {
         match &self.0 {
-            Recipe::Solid(s) => Resolved::Solid(s.resolve(role.base(), palette)),
+            Recipe::Solid([(_, s)]) => Resolved::Solid(s.resolve(role.base(), palette)),
             Recipe::Ramp(r) => {
                 let stops: Vec<_> = r
                     .stops
@@ -434,6 +566,86 @@ mod tests {
         assert!(Arc::ptr_eq(prepared(&first), prepared(&next)));
         assert!(!Arc::ptr_eq(prepared(&next), prepared(&changed_base)));
         assert!(!Arc::ptr_eq(prepared(&next), prepared(&changed_space)));
+    }
+    #[test]
+    fn a_recipe_rebuilt_from_its_parts_is_the_same_recipe() {
+        let rebuilt = |paint: &ThemePaint| {
+            let stops: Vec<_> = paint
+                .stops()
+                .iter()
+                .map(|&(at, source)| {
+                    let source = match source.kind() {
+                        ThemeSourceKind::Base(tone) => ThemeSource::base_tone(tone).unwrap(),
+                        ThemeSourceKind::Role(role) => role.into(),
+                        ThemeSourceKind::Literal(color) => color.into(),
+                    };
+                    (at, source)
+                })
+                .collect();
+            let coord = |c: ThemeCoord| ThemeCoord::new(c.fraction(), c.offset()).unwrap();
+            let point = |p: ThemePoint| ThemePoint::new(coord(p.x()), coord(p.y()));
+            match paint.geometry() {
+                ThemePaintGeometry::Solid => return ThemePaint::solid(stops[0].1),
+                ThemePaintGeometry::Linear { start, end } => {
+                    ThemePaint::linear(point(start), point(end), stops)
+                }
+                ThemePaintGeometry::Radial {
+                    center,
+                    radii,
+                    inner,
+                } => ThemePaint::radial(point(center), point(radii), inner, stops),
+            }
+            .unwrap()
+            .with_space(paint.space())
+            .with_extend(paint.extend())
+        };
+        let mixed = ThemePoint::new(
+            ThemeCoord::new(0.25, -8.).unwrap(),
+            ThemeCoord::new(1., 4.).unwrap(),
+        );
+        let stops = [
+            (0., ThemeSource::base_tone(-0.25).unwrap()),
+            (0.5, ColorRole::Primary.into()),
+            (1., Color::from_srgb8(10, 20, 30, 64).into()),
+        ];
+        let radii = ThemePoint::fraction(0.5, 0.75).unwrap();
+        let origin = ThemePoint::fraction(0., 0.).unwrap();
+        for paint in [
+            ThemePaint::solid(ColorRole::Primary),
+            ThemePaint::linear(origin, mixed, stops)
+                .unwrap()
+                .with_space(GradientSpace::Srgb),
+            ThemePaint::radial(mixed, radii, 0.2, stops)
+                .unwrap()
+                .with_extend(GradientExtend::Reflect),
+        ] {
+            assert_eq!(rebuilt(&paint), paint);
+        }
+    }
+    #[test]
+    fn a_preview_resolves_like_the_installed_recipe_and_skips_empty_bounds() {
+        let role = PaintRole::ButtonFrame;
+        let palette = Palette::dark();
+        let paint = ThemePaint::linear(
+            ThemePoint::fraction(0., 0.).unwrap(),
+            ThemePoint::fraction(0., 1.).unwrap(),
+            [
+                (0., ThemeSource::base_tone(0.1).unwrap()),
+                (1., ThemeSource::BASE),
+            ],
+        )
+        .unwrap();
+        let bounds = Rect::new(4., 6., 80., 24.).unwrap();
+        assert_eq!(
+            paint.resolve(role, &palette, bounds),
+            paint.resolve_with(role, &palette, None).place(bounds)
+        );
+        let Some(Paint::Gradient(gradient)) = paint.resolve(role, &palette, bounds) else {
+            panic!("expected a positioned ramp")
+        };
+        assert_eq!(gradient.stops()[1].1, palette.color(ColorRole::Button));
+        let empty = Rect::new(4., 6., 0., 24.).unwrap();
+        assert_eq!(paint.resolve(role, &palette, empty), None);
     }
     #[test]
     fn relative_geometry_collapse_and_range_policy() {

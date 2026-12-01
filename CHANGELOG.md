@@ -23,8 +23,13 @@ history (this file at commit f5fde76).
 
 - The gallery groups examples by task. Search by component name, follow related
   examples and open focused pages such as Buttons, Sign-in form and File dialog.
-  The Theme editor tab previews the resolved surface states and edits presets,
-  palettes, density measurements, typefaces and icon glyphs.
+- The Theme editor tab edits the gallery live, with undo and redo. Choose a
+  surface or a family, start from a ready-made look, then drag the gradient's
+  colors and direction. Colors, measurements and presets are edited in place.
+- Editors read a recipe back with `ThemePaint::{geometry,stops,space,extend}`,
+  `ThemePaintGeometry`, `ThemeSource::kind`, `ThemeSourceKind`,
+  `ThemePoint::{x,y}` and `ThemeCoord::{fraction,offset}`. `ThemePaint::resolve`
+  previews one without installing it.
 - `Container::background_paint` accepts colors and local gradients. Use
   `Container::background_paint_role` to follow a theme surface.
   `PaintGroup::PanelSurface` shares recipes across `PaintRole::PanelBackground`

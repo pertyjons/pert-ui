@@ -56,10 +56,10 @@ sample for details, using Tab and Enter or Space from the keyboard.
 | Text, graphics & appearance › Typography & drawing | `text` | Resize the window to wrap a label. Compare the bundled type styles and the custom drawing below. |
 | Text, graphics & appearance › Fonts & icons | `fonts` | Change the default font, inspect a truncated label and compare icons inside rich text. |
 | Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |
-| Theme editor › Surface paints | `theme-editor` | Choose a surface in the preview to edit its fill, or apply one recipe to a whole family. |
-| Theme editor › Presets | `theme-presets` | Apply a preset across the gallery or restore the active mode. |
-| Theme editor › Palette | `theme-palette` | Choose a color swatch to edit its role in the current mode. |
-| Theme editor › Shape & measurements | `theme-metrics` | Choose a measurement to edit its logical-pixel value in the active density. |
+| Theme editor › Presets | `theme-presets` | Press a theme to try it, or make one from a color of your own. |
+| Theme editor › Palette | `theme-palette` | Choose a color on the left and change it on the right. The gallery changes as you edit. |
+| Theme editor › Surfaces & gradients | `theme-editor` | Choose a surface, then pick a look or drag the handles. The gallery changes as you edit. |
+| Theme editor › Shape & measurements | `theme-metrics` | Change a measurement in place. Each density keeps its own values. |
 | Theme editor › Typeface & glyphs | `theme-type` | Assign a typeface or change the glyph for an icon role. |
 | Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins and caps, then zoom to inspect their edges. |
@@ -178,40 +178,57 @@ dialogs on keyboard shortcuts and on using the gallery. F10 reaches the bar from
 focused content. Zoom controls (−, +, reset to 100%, and the current percentage)
 sit at the right end of the status bar; zoom ranges from 75 to 200%. The Themes
 example displays semantic accent roles. In Theme editor › Presets you can
-seed both palettes, override the active primary/foreground pair or reset the current palette. Switching mode preserves
-overrides separately for each mode.
+apply a theme or seed both palettes. Switching mode preserves overrides separately
+for each mode.
 
-The **Theme editor** top-level tab opens with live swatches for every surface state.
-Select a swatch caption to target it, or apply a draft to a family. **Palette** edits
-each color (including alpha) for the active mode. **Shape & measurements** lists
-the current values for the active density. **Typeface & glyphs** assigns bundled
-fonts to text roles and Material glyphs to icon roles.
+The **Theme editor** top-level tab changes the whole gallery as you edit. Its
+pages share one toolbar: choose the mode to edit, undo and redo, or restore the
+mode's built-in theme. Undo covers presets, colors, fills and measurements, and
+returns to the mode or density where the change was made. A drag is one step.
 
-The studio presets select their own light or dark mode. Compare flat and glossy
-controls independently of floating titles, then restore the built-in theme for
-that mode. The flat examples draw on the [Dracula palette](https://draculatheme.com/contribute)
+**Presets** shows ready-made themes as small previews; press one to try it. Each
+selects its own light or dark mode. The flat examples draw on the [Dracula palette](https://draculatheme.com/contribute)
 and [VS Code Light Modern](https://github.com/microsoft/vscode/blob/main/extensions/theme-defaults/themes/light_modern.json).
-Classic Aqua uses a blue gloss inspired by early macOS.
+Classic Aqua uses a blue gloss inspired by early macOS. **Make a theme from one
+color** applies a seed to both palettes as you pick it.
 
-In **Surface paints**, choose a geometry and edit the start and end colors.
-**Custom angle** sets a linear ramp around the chosen center. Its angle runs
-clockwise from right and its length is measured in logical pixels, so it keeps
-the same angle on wide buttons and tall surfaces. **Ellipse** positions the
-center and sizes each radius as a percentage of the surface width or height.
-The inner radius sets where the transition starts as a percentage of the outer
-ellipse. Choose Oklab, linear RGB or sRGB interpolation and hold, repeat or
-mirror the ramp outside its stops.
-Enable **Middle stop** to add a color at a position from 1 to 99 percent.
-The swatch previews each edit. **Apply to controls** sets the gradient on
-buttons and framed choice controls. **Apply to titles** sets it on floating
-window headers. **Apply to panels** changes groups, opted-in containers and shared popup frames. Each assignment takes
-a copy for the active mode, so later edits can be applied independently.
-**Apply to every surface** replaces group recipes, clears individual exceptions
-and sets the ungrouped states. **Clear selected family's finish** returns
-that family to its palette defaults while keeping its individual exceptions.
-For an exception, select a preview caption and use **Apply to selected surface**. An
-individual state takes precedence over its group. **Clear surface override**
-reveals the current group finish, or the palette color for an ungrouped state.
+**Palette** groups the colors by use. Choose a color on the left and change it on
+the right, with the contrast against its text or fill beside it. A dot marks a
+color that differs from the built-in one.
+
+In **Surfaces & gradients**, first choose what to style. A family button, such as
+**Buttons & choices**, styles its states together, except the disabled ones, which
+are styled by themselves. A swatch styles one state
+alone, and a dot marks the states with a fill of their own. The editor then shows
+the fill that surface has now:
+
+- **Automatic** follows the family, or the palette color where there is no family
+  fill. **Solid**, **Linear gradient** and **Radial gradient** give the target a
+  fill of its own. Switching between them keeps the colors.
+- The looks, from **Flat** to **Fade**, are complete fills to start from. They
+  follow each state's own color, so hover and press stay visible.
+- Drag the handles on the preview to aim a linear ramp or to place and size a
+  radial one. A handle outside the preview waits at its edge. With the preview
+  focused, Space chooses a handle and the arrow keys move it.
+- **Across**, **Down** and **Diagonal** span the surface. **Fixed angle** keeps the
+  same angle and pixel length on wide buttons and tall panels. **Free** is what a
+  dragged handle leaves.
+- Click the color bar to add a color, drag a handle to move it and press Delete to
+  remove it. With the bar focused, the arrow keys move the color and choose
+  another, and Enter adds one. Escape takes back an unfinished drag.
+- A color comes from the surface itself, made lighter or darker, from the palette,
+  or from a picker. Only the first keeps a family's states apart by itself.
+- **Exact values and blending** holds the same placement as numbers, the
+  interpolation space and what happens beyond the ends.
+
+A warning appears when the text of a surface is hard to read on one of its colors.
+**Let them follow** removes the states' own fills from a family. **Use this fill
+on** copies the fill to another family, or to every surface, where it replaces the
+states' own fills. The live sample has working controls to hover and press.
+
+**Shape & measurements** edits each measurement in place for the active density.
+**Typeface & glyphs** assigns bundled fonts to text roles and Material glyphs to
+icon roles; these two have their own restore actions and are not part of undo.
 
 The Themes page also compares nested/untitled/frameless groups, a content Divider,
 and fixed versus draggable boundaries. Page margins and section gaps follow the

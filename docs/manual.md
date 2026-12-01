@@ -110,6 +110,10 @@ overlay. Out-1 keeps its own title treatment.
 Use `Container::background_paint(gradient)` for a gradient in local logical pixels.
 Use `Container::background_paint_role(PaintRole::PanelBackground)` for a
 reusable panel whose fill follows the active theme and fits the box.
-In **Theme editor › Surface paints**, **Apply to panels** changes this role
-and the shared popup frame. The overview shows each resolved surface, including
-individual overrides, in the active mode.
+In **Theme editor › Surfaces & gradients**, the **Panels & popups** family changes
+this role and the shared popup frame. The table shows each resolved surface,
+including individual overrides, in the active mode.
+
+An editor reads a recipe back with `ThemePaint::{geometry, stops, space, extend}`
+and `ThemeSource::kind`, and draws one that is not installed with
+`ThemePaint::resolve`.

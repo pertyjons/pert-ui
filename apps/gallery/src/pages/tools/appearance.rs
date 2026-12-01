@@ -1,219 +1,502 @@
-//! Per-role palette, density, typography and icon editors.
+//! Palette, density, typography and icon editors.
+use super::desk::{Beside, Edit, Follow, ThemeDesk, built_in, cell};
+use super::paint_widgets::{Face, Tile};
 use crate::gallery::{label, page, section};
-use pert_ui::Dialog;
-use pert_ui::DialogController;
 use pert_ui::prelude::*;
-use pert_ui::{AppError, Density, FontRole, ThemeMetrics, ThemeMode};
+use pert_ui::{AppError, Density, FontRole, OpaqueColor, Palette, ThemeMetrics};
 
-fn mode_controls(ui: &Runtime) -> Result<Element, RuntimeError> {
-    let theme = ui.theme();
-    let mode = theme
-        .mode_binding()?
-        .map(|mode| format!("Editing the {mode:?} palette"))?;
-    let buttons = [
-        ("dark-palette", "Dark", ThemeMode::Dark),
-        ("light-palette", "Light", ThemeMode::Light),
-    ]
-    .map(|(key, title, mode)| {
-        let theme = theme.clone();
-        Button::new(title, move |_| theme.set_mode(mode).map(|_| ())).key(key)
-    });
-    Ok(Element::new(
-        "palette-mode",
-        Wrap::new(std::iter::once(label("active-mode", mode)).chain(buttons)),
-    ))
-}
-
-pub(crate) fn palette(ui: &Runtime) -> Result<Element, AppError> {
-    let theme = ui.theme();
-    let target = ui.signal((theme.mode()?, ColorRole::Primary));
-    let draft = ui.signal(theme.palette(theme.mode()?)?.color(ColorRole::Primary));
-    let dialog = DialogController::new(ui);
-    let palette = theme.palette_binding()?;
-    let tiles = ColorRole::ALL
-        .iter()
-        .map(|&role| {
-            let (theme, dialog, target, draft) =
-                (theme.clone(), dialog.clone(), target.clone(), draft.clone());
-            let title = format!("{role:?}");
-            let color = palette.map(move |palette| palette.color(role))?;
-            Ok(Element::new(
-                title.clone(),
-                Row::new([
-                    ColorSwatch::bound(color.clone())
-                        .name(title.clone())
-                        .on_activate(move |_| {
-                            let mode = theme.mode()?;
-                            draft.set(theme.palette(mode)?.color(role))?;
-                            target.set((mode, role))?;
-                            dialog.take_outcome()?;
-                            dialog.open()
-                        })
-                        .key("edit-color"),
-                    Element::new(
-                        "description",
-                        Column::new([
-                            label("role-name", title),
-                            Element::new(
-                                "hex",
-                                Label::new(color.map(|c| c.to_hex())?).style(TextStyle::Caption),
-                            ),
-                        ]),
-                    ),
-                ])
-                .gap(MetricRole::IconGap),
-            ))
-        })
-        .collect::<Result<Vec<_>, RuntimeError>>()?;
-    let title = target.map(|(mode, role)| format!("{mode:?} · {role:?}"))?;
-    let restore = {
-        let (theme, target, dialog) = (theme.clone(), target.clone(), dialog.clone());
-        Button::new("Restore palette value", move |_| {
-            let (mode, role) = target.get()?;
-            theme.set_palette(mode, theme.palette(mode)?.with_default_color(role))?;
-            dialog.accept().map(|_| ())
-        })
-        .key("restore-color")
-    };
-    let save = {
-        let (draft, dialog) = (draft.clone(), dialog.clone());
-        Button::new("Apply color", move |_| {
-            let (mode, role) = target.get()?;
-            theme.set_color(mode, role, draft.get()?)?;
-            dialog.accept().map(|_| ())
-        })
-        .key("apply-color")
-    };
-    let cancel = dialog.clone();
-    Ok(page([
-        mode_controls(ui)?,
-        Element::new(
-            "color-editor",
-            Dialog::new(
-                dialog,
-                Element::new("color-grid", Wrap::new(tiles)),
-                Element::new(
-                    "color-dialog",
-                    Column::new([
-                        label("editing-color", title),
-                        Element::new(
-                            "edit-rgba",
-                            ColorPicker::new(draft).alpha(true).name("Role color"),
-                        ),
-                        Element::new(
-                            "color-actions",
-                            Wrap::new([
-                                save,
-                                restore,
-                                Button::new("Cancel", move |_| cancel.cancel().map(|_| ()))
-                                    .key("cancel-color"),
-                            ]),
-                        ),
-                    ]),
-                ),
-            ),
-        ),
-    ]))
-}
-
-pub(crate) fn metrics(ui: &Runtime) -> Result<Element, AppError> {
-    let theme = ui.theme();
-    let active = theme.metrics_binding()?;
-    let dialog = DialogController::new(ui);
-    let target = ui.signal((theme.density()?, MetricRole::CornerRadius));
-    let draft = ui.signal(4_f64);
-    let error = ui.signal(String::new());
-    let mut rows = Vec::new();
-    for &role in MetricRole::ALL {
-        let title = active.map(move |values| format!("{role:?}   {} px", values.metric(role)))?;
-        let (theme, draft, target, dialog) =
-            (theme.clone(), draft.clone(), target.clone(), dialog.clone());
-        let error = error.clone();
-        rows.push(
-            Button::new(title, move |_| {
-                error.set(String::new())?;
-                let density = theme.density()?;
-                draft.set(f64::from(theme.metrics(density)?.metric(role)))?;
-                target.set((density, role))?;
-                dialog.take_outcome()?;
-                dialog.open()
-            })
-            .key(format!("edit-{role:?}")),
-        );
+/// Splits a role's name into words: `OnSurface` reads "Text on surface".
+fn words(name: &str) -> String {
+    let mut text = String::new();
+    for letter in name.chars() {
+        if letter.is_uppercase() && !text.is_empty() {
+            text.push(' ');
+            text.extend(letter.to_lowercase());
+        } else {
+            text.push(letter);
+        }
     }
-    let profiles = [Density::Compact, Density::Standard, Density::Comfortable].map(|density| {
-        let theme = theme.clone();
-        let title = format!("{density:?}");
-        Button::new(title.clone(), move |_| {
-            theme.set_density(density).map(|_| ())
-        })
-        .key(title)
-    });
-    let title = target.map(|(density, role)| format!("{density:?} · {role:?}"))?;
-    let actions = [
-        ("apply-metric", "Apply value", false),
-        ("restore-metric", "Restore default", true),
+    text
+}
+pub(super) fn role_title(role: ColorRole) -> String {
+    let name = words(&format!("{role:?}"));
+    match name.strip_prefix("On ") {
+        Some(rest) => format!("Text on {rest}"),
+        None => name,
+    }
+}
+
+const COLOR_SECTIONS: &[(&str, &[ColorRole])] = {
+    use ColorRole::*;
+    &[
+        (
+            "Accents",
+            &[Primary, OnPrimary, Secondary, OnSecondary, Link, Highlight],
+        ),
+        (
+            "Backgrounds & text",
+            &[
+                Background,
+                Surface,
+                OnSurface,
+                SurfaceHover,
+                SurfaceContainer,
+                OnSurfaceContainer,
+                Muted,
+                TextSelection,
+                OnTextSelection,
+                Scrim,
+            ],
+        ),
+        (
+            "Buttons & tabs",
+            &[
+                Button,
+                OnButton,
+                ButtonHover,
+                ButtonPressed,
+                OnButtonPressed,
+                Tab,
+                TabSelected,
+                OnTab,
+            ],
+        ),
+        (
+            "Lines & handles",
+            &[
+                Outline,
+                PanelBorder,
+                Divider,
+                FocusRing,
+                FocusRingContrast,
+                ResizeHandle,
+                ResizeHandleHover,
+                ScrollbarThumb,
+                ScrollbarThumbHover,
+            ],
+        ),
+        (
+            "Status",
+            &[
+                Error, OnError, Warning, OnWarning, Info, OnInfo, Success, OnSuccess,
+            ],
+        ),
+        (
+            "Tinted containers",
+            &[
+                PrimaryContainer,
+                OnPrimaryContainer,
+                SecondaryContainer,
+                OnSecondaryContainer,
+                ErrorContainer,
+                OnErrorContainer,
+                WarningContainer,
+                OnWarningContainer,
+                InfoContainer,
+                OnInfoContainer,
+                SuccessContainer,
+                OnSuccessContainer,
+            ],
+        ),
     ]
-    .map(|(key, title, restore)| {
-        let (theme, draft, target, dialog) =
-            (theme.clone(), draft.clone(), target.clone(), dialog.clone());
-        let error = error.clone();
-        Button::new(title, move |_| {
-            let (density, role) = target.get()?;
-            let px = if restore {
-                ThemeMetrics::for_density(density).metric(role)
-            } else {
-                draft.get()? as f32
-            };
-            let current = theme.metrics(density)?;
-            let values = match Length::new(px).and_then(|value| current.with_metric(role, value)) {
-                Ok(values) => values,
-                Err(reason) => return error.set(format!("Invalid value for {role:?}: {reason}")),
-            };
-            theme.set_metrics(density, values)?;
-            dialog.accept().map(|_| ())
-        })
-        .key(key)
-    });
-    let cancel = dialog.clone();
-    Ok(page([
-        label(
-            "active-density",
-            theme
-                .density_binding()?
-                .map(|d| format!("Editing the {d:?} density"))?,
-        ),
-        Element::new("profiles", Wrap::new(profiles)),
-        Element::new(
-            "measurement-editor",
-            Dialog::new(
-                dialog,
-                Element::new("metric-grid", Wrap::new(rows)),
-                Element::new(
-                    "metric-dialog",
-                    Column::new([
-                        label("editing-metric", title),
-                        label("metric-error", error.read_only()),
-                        Element::new(
-                            "edit-pixels",
-                            InlineDecimal::new(draft)
-                                .label("Logical pixels")
-                                .stepper(true),
-                        ),
-                        Element::new(
-                            "metric-actions",
-                            Wrap::new(
-                                actions.into_iter().chain([Button::new("Cancel", move |_| {
-                                    cancel.cancel().map(|_| ())
-                                })
-                                .key("cancel-metric")]),
-                            ),
-                        ),
-                    ]),
+};
+
+/// The fill a text color is read on, when its name says so.
+fn read_on(role: ColorRole) -> Option<ColorRole> {
+    let name = format!("{role:?}");
+    let fill = name.strip_prefix("On")?;
+    ColorRole::ALL
+        .iter()
+        .copied()
+        .find(|candidate| format!("{candidate:?}") == fill)
+}
+/// The text color read on a fill.
+fn text_on(role: ColorRole) -> Option<ColorRole> {
+    ColorRole::ALL
+        .iter()
+        .copied()
+        .find(|candidate| read_on(*candidate) == Some(role))
+}
+fn contrast(role: ColorRole, palette: &Palette) -> String {
+    let (ink, fill) = match (read_on(role), text_on(role)) {
+        (Some(fill), _) => (role, fill),
+        (None, Some(ink)) => (ink, role),
+        (None, None) => return String::new(),
+    };
+    let opaque = |role| OpaqueColor::try_from(palette.color(role));
+    let (Ok(text), Ok(backdrop)) = (opaque(ink), opaque(fill)) else {
+        return "Contrast depends on what shows through.".to_owned();
+    };
+    let ratio = text.contrast_ratio(backdrop);
+    let verdict = if ratio >= 4.5 {
+        "easy to read"
+    } else if ratio >= 3. {
+        "only for large text, aim for 4.5:1"
+    } else {
+        "hard to read, aim for 4.5:1"
+    };
+    let other = role_title(if role == ink { fill } else { ink }).to_lowercase();
+    format!("Contrast with {other}: {ratio:.1}:1, {verdict}.")
+}
+
+fn detail(key: &str, text: impl Into<pert_ui::TextSource>) -> Element {
+    Label::new(text).style(TextStyle::Caption).key(key)
+}
+
+pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+    let theme = desk.theme();
+    let selected = ui.signal(ColorRole::Primary);
+    let draft = ui.signal(theme.palette(theme.mode()?)?.color(ColorRole::Primary));
+    let palette = theme.palette_binding()?;
+    let mut lists = Vec::new();
+    let listed: Vec<_> = COLOR_SECTIONS
+        .iter()
+        .flat_map(|(_, roles)| *roles)
+        .collect();
+    let rest: Vec<_> = ColorRole::ALL
+        .iter()
+        .copied()
+        .filter(|role| !listed.contains(&role))
+        .collect();
+    let others = (!rest.is_empty()).then_some(("Other", &rest[..]));
+    let halves = [Track::weighted(1.)?, Track::weighted(1.)?];
+    for (title, roles) in COLOR_SECTIONS.iter().copied().chain(others) {
+        let mut tiles = Vec::new();
+        for &role in roles {
+            let chosen = selected.clone();
+            let changed = ReadSignal::combine(
+                (&palette, &theme.mode_binding()?),
+                move |(palette, mode)| palette.color(role) != built_in(*mode).color(role),
+            )?;
+            tiles.push(
+                Tile::new(
+                    Face::Color(role),
+                    role_title(role),
+                    Size::from([112, 34]),
+                    palette.clone(),
+                    move |_| chosen.set(role),
+                )
+                .captioned()
+                .chosen(selected.map(move |selected| *selected == role)?)
+                .marked(changed)
+                .key(format!("{role:?}")),
+            );
+        }
+        lists.push(Section::new(
+            title,
+            title,
+            Container::new(Grid::new(halves, tiles)?.key("colors"))
+                .padding(MetricRole::ItemGap)
+                .key("color-section"),
+        ));
+    }
+    let first = COLOR_SECTIONS[0].0;
+    let lists = Accordion::new(lists)
+        .mode(ExpandMode::Single)
+        .expanded([first])
+        .persist(false);
+    let title = selected.map(|role| role_title(*role))?;
+    let state = ReadSignal::combine(
+        (&selected, &palette, &theme.mode_binding()?),
+        |(role, palette, mode)| {
+            let changed = palette.color(*role) != built_in(*mode).color(*role);
+            match (role.follows(), changed) {
+                (Some(source), false) => format!(
+                    "Follows {} until you change it.",
+                    role_title(source).to_lowercase()
                 ),
-            ),
-        ),
+                (None, false) => "The built-in color.".to_owned(),
+                (_, true) => "Changed from the built-in color.".to_owned(),
+            }
+        },
+    )?;
+    let ratio = ReadSignal::combine((&selected, &palette), |(role, palette)| {
+        contrast(*role, palette)
+    })?;
+    let picker = {
+        let (desk, selected) = (desk.clone(), selected.clone());
+        ColorPicker::new(&draft)
+            .alpha(true)
+            .text_entry(false)
+            .name("Role color")
+            .on_change(move |cx, color| {
+                let role = selected.get()?;
+                let mode = desk.theme().mode()?;
+                desk.edit(
+                    cx.now(),
+                    Edit::Step(format!("color {mode:?} {role:?}")),
+                    |theme| theme.set_color(mode, role, color).map(|_| ()),
+                )
+            })
+    };
+    let hex = ui.signal(draft.get()?.to_hex());
+    let typed = {
+        let (desk, selected) = (desk.clone(), selected.clone());
+        let (hex, draft) = (hex.clone(), draft.clone());
+        InlineText::new(hex.clone()).on_save(move |cx, text| match Color::from_hex(text.trim()) {
+            Ok(color) => {
+                let role = selected.get()?;
+                let mode = desk.theme().mode()?;
+                hex.set(color.to_hex())?;
+                desk.edit(cx.now(), Edit::Once, |theme| {
+                    theme.set_color(mode, role, color).map(|_| ())
+                })
+            }
+            Err(error) => {
+                desk.say(format!("Kept the color: {error}."))?;
+                hex.set(draft.get()?.to_hex())
+            }
+        })
+    };
+    let restore = {
+        let (desk, selected) = (desk.clone(), selected.clone());
+        Button::new("Restore this color", move |cx| {
+            let role = selected.get()?;
+            let mode = desk.theme().mode()?;
+            desk.edit(cx.now(), Edit::Once, |theme| {
+                let palette = theme.palette(mode)?.with_default_color(role);
+                theme.set_palette(mode, palette).map(|_| ())
+            })
+        })
+        .leading_icon(Icon::Refresh)
+    };
+    let current = {
+        let selected = &selected;
+        ReadSignal::combine((selected, &palette), |(role, palette)| palette.color(*role))?
+    };
+    let editor = Group::titled(
+        "Edit color",
+        Column::new([
+            Label::new(title)
+                .style(TextStyle::Heading)
+                .key("editing-color"),
+            detail("color-state", state),
+            detail("color-contrast", ratio),
+            picker.key("edit-rgba"),
+            Wrap::new([
+                detail("hex-title", "Hex"),
+                typed.key("edit-hex").with_label("Hex color"),
+                restore.key("restore-color"),
+            ])
+            .key("color-row"),
+        ])
+        .align(Align::Stretch)
+        .key("content"),
+    )
+    .key("color-editor");
+    let shown = draft.clone();
+    let editor = Follow::new(current, editor, move |_, color| {
+        hex.set_changed(color.to_hex())?;
+        shown.set_changed(*color).map(|_| ())
+    });
+    let columns = Beside::new(
+        lists.key("color-grid"),
+        520.,
+        Container::new(editor.key("color-detail").structural())
+            .size_limits(SizeLimits::new(
+                Size::ZERO,
+                Constraints::new(Some(480.), None)?,
+            )?)
+            .key("color-panel")
+            .structural(),
+        360.,
+    );
+    Ok(page([
+        desk.toolbar(ui)?,
+        columns.key("palette-columns").structural(),
     ]))
+}
+
+const METRIC_SECTIONS: &[(&str, &[MetricRole])] = {
+    use MetricRole::*;
+    &[
+        ("Corners & lines", &[CornerRadius, BorderWidth, FocusWidth]),
+        (
+            "Text sizes",
+            &[BodySize, HeadingSize, CaptionSize, MicroSize, MonospaceSize],
+        ),
+        (
+            "Spacing",
+            &[ItemGap, SectionGap, GroupPadding, ContentMargin, IconGap],
+        ),
+        (
+            "Buttons & fields",
+            &[
+                ControlHeight,
+                ControlWidth,
+                ControlPaddingX,
+                ControlPaddingY,
+                IconSize,
+            ],
+        ),
+        ("Tabs & dividers", &[TabHeight, TabGap, ResizeWidth]),
+        (
+            "Scrollbars",
+            &[ScrollbarLane, ScrollbarThumb, ScrollbarMinimumThumb],
+        ),
+        (
+            "Knobs, meters & pickers",
+            &[
+                KnobDiameter,
+                KnobStroke,
+                KnobTravel,
+                MeterThickness,
+                ProgressHeight,
+                ColorAreaSize,
+                ColorStripThickness,
+            ],
+        ),
+    ]
+};
+
+pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
+    let theme = desk.theme();
+    let active = theme.metrics_binding()?;
+    let current = theme.metrics(theme.density()?)?;
+    let listed: Vec<_> = METRIC_SECTIONS
+        .iter()
+        .flat_map(|(_, roles)| *roles)
+        .collect();
+    let rest: Vec<_> = MetricRole::ALL
+        .iter()
+        .copied()
+        .filter(|role| !listed.contains(&role))
+        .collect();
+    let others = (!rest.is_empty()).then_some(("Other", &rest[..]));
+    let mut values = Vec::new();
+    let mut sections = Vec::new();
+    for (title, roles) in METRIC_SECTIONS.iter().copied().chain(others) {
+        let mut rows = Vec::new();
+        for &role in roles {
+            let value = ui.signal(f64::from(current.metric(role)));
+            values.push((role, value.clone()));
+            let set = {
+                let desk = desk.clone();
+                let value = value.clone();
+                move |cx: &EventContext, step: Edit, px: f32| {
+                    let density = desk.theme().density()?;
+                    let current = desk.theme().metrics(density)?;
+                    let changed = Length::new(px).and_then(|px| current.with_metric(role, px));
+                    match changed {
+                        Ok(changed) => desk.edit(cx.now(), step, |theme| {
+                            theme.set_metrics(density, changed).map(|_| ())
+                        }),
+                        Err(reason) => {
+                            desk.say(format!("{}: {reason}.", words(&format!("{role:?}"))))?;
+                            value.set(f64::from(current.metric(role)))
+                        }
+                    }
+                }
+            };
+            let restore = set.clone();
+            let changed = ReadSignal::combine(
+                (&active, &theme.density_binding()?),
+                move |(metrics, density)| {
+                    metrics.metric(role) != ThemeMetrics::for_density(*density).metric(role)
+                },
+            )?;
+            let density = desk.clone();
+            let context = desk.clone();
+            let name = words(&format!("{role:?}"));
+            rows.push(
+                Row::new([
+                    label("name", name.clone()).with_grow(1),
+                    InlineDecimal::new(&value)
+                        .unit("px")
+                        .range(0., 512.)?
+                        .step(1.)?
+                        .stepper(true)
+                        .on_save(move |cx, px| {
+                            set(
+                                cx,
+                                Edit::Step(format!(
+                                    "metric {:?} {role:?}",
+                                    context.theme().density()?
+                                )),
+                                px as f32,
+                            )
+                        })
+                        .key(format!("edit-{role:?}"))
+                        .with_label(name.clone()),
+                    Button::icon(
+                        Icon::Refresh,
+                        format!("Restore {}", name.to_lowercase()),
+                        move |cx| {
+                            let density = density.theme().density()?;
+                            let px = ThemeMetrics::for_density(density).metric(role);
+                            restore(cx, Edit::Once, px)
+                        },
+                    )
+                    .frameless()
+                    .enabled(changed)
+                    .key(format!("restore-{role:?}")),
+                ])
+                .align(Align::Center)
+                .key(format!("{role:?}")),
+            );
+        }
+        sections.push(section(
+            title,
+            title,
+            [Column::new(rows).align(Align::Stretch).key("measurements")],
+        ));
+    }
+    let density = ui.signal(theme.density()?);
+    let shown = density.clone();
+    let (chosen, merges) = (desk.clone(), desk.clone());
+    let switch = SegmentedControl::new(
+        &density,
+        [Density::Compact, Density::Standard, Density::Comfortable]
+            .map(|density| Choice::new(density, format!("{density:?}"))),
+    )?
+    .on_change(move |_, density| chosen.theme().set_density(*density).map(|_| ()));
+    let switch = Follow::new(
+        theme.density_binding()?,
+        switch.key("density").with_label("Density"),
+        move |_, density| {
+            merges.end_merge();
+            shown.set_changed(*density).map(|_| ())
+        },
+    );
+    let reset = {
+        let desk = desk.clone();
+        Button::new("Restore this density", move |cx| {
+            let density = desk.theme().density()?;
+            desk.edit(cx.now(), Edit::Once, |theme| {
+                theme
+                    .set_metrics(density, ThemeMetrics::for_density(density))
+                    .map(|_| ())
+            })
+        })
+        .leading_icon(Icon::Refresh)
+    };
+    let fields = Follow::new(
+        active,
+        Form::new(sections).key("metric-grid"),
+        move |_, metrics| {
+            for (role, value) in &values {
+                value.set_changed(f64::from(metrics.metric(*role)))?;
+            }
+            Ok(())
+        },
+    );
+    Ok(page([
+        desk.toolbar(ui)?,
+        section(
+            "density-choice",
+            "Density",
+            [switch.key("density-switch"), reset.key("restore-density")],
+        ),
+        fields.key("measurement-editor"),
+    ]))
+}
+
+/// The typefaces a role can use here: the bundled ones, or its own default.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Typeface {
+    Default,
+    Sans,
+    Mono,
 }
 
 pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
@@ -226,34 +509,72 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
         (FontRole::Heading, TextStyle::Heading),
         (FontRole::Monospace, TextStyle::Monospace),
     ] {
+        let face = ui.signal(Typeface::Default);
+        let (fonts, sans, mono) = (fonts.clone(), sans.clone(), mono.clone());
         let title = format!("{role:?}");
-        let actions = [
-            ("sans", "Noto Sans", Some(sans.clone())),
-            ("mono", "Noto Sans Mono", Some(mono.clone())),
-            ("reset", "Restore default", None),
-        ]
-        .map(|(key, name, font)| {
-            let fonts = fonts.clone();
-            Button::new(name, move |_| match &font {
-                Some(font) => fonts.set_default(role, font.clone()),
-                None => fonts.reset_default(role),
-            })
-            .key(key)
-        });
-        rows.push(section(
-            &title,
-            &title,
+        let choice = Select::new(
+            ui,
+            face,
             [
-                Element::new("sample", Label::new("Aa Bb 0123").style(style)),
-                Element::new("font-choices", Column::new(actions)),
+                Choice::new(Typeface::Default, "Theme default"),
+                Choice::new(Typeface::Sans, "Noto Sans"),
+                Choice::new(Typeface::Mono, "Noto Sans Mono"),
             ],
-        ));
+        )?
+        .on_change(move |_, face| match face {
+            Typeface::Default => fonts.reset_default(role),
+            Typeface::Sans => fonts.set_default(role, sans.clone()),
+            Typeface::Mono => fonts.set_default(role, mono.clone()),
+        });
+        rows.push(
+            Wrap::new([
+                cell("name", 96, label("text", title.clone())),
+                cell(
+                    "font",
+                    180,
+                    choice
+                        .key(format!("{title}-font"))
+                        .with_label(format!("{title} typeface")),
+                ),
+                Label::new("The quick brown fox, 0123456789")
+                    .style(style)
+                    .key("sample"),
+            ])
+            .key(title),
+        );
     }
     let icon = ui.signal(Icon::Settings);
     let name = ui.signal("settings".to_owned());
+    let mut glyphs = Vec::new();
+    for &role in Icon::ALL {
+        let icon = icon.clone();
+        let title = words(&format!("{role:?}"));
+        let caption = icon.map({
+            let title = title.clone();
+            move |chosen| {
+                let text = RichText::new().icon(role).gap().text(title.clone());
+                if *chosen == role {
+                    text.gap().icon(Icon::Check)
+                } else {
+                    text
+                }
+            }
+        })?;
+        glyphs.push(
+            Button::new(caption, move |_| icon.set(role))
+                .frameless()
+                .key(format!("choose-{role:?}")),
+        );
+    }
     let apply = {
-        let (icon, name, status, icons) = (icon.clone(), name.clone(), status.clone(), ui.icons());
-        Button::new("Apply glyph", move |_| {
+        let (icon, name, status, icons, fonts) = (
+            icon.clone(),
+            name.clone(),
+            status.clone(),
+            ui.icons(),
+            fonts.clone(),
+        );
+        Button::new("Use this glyph", move |_| {
             let role = icon.get()?;
             match fonts.material_icon(name.get()?.trim()) {
                 Ok(glyph) => {
@@ -263,40 +584,88 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
                 Err(error) => status.set(error.to_string()),
             }
         })
-        .key("apply-glyph")
     };
     let reset = {
         let icons = ui.icons();
-        let icon = icon.clone();
-        Button::new("Restore glyph", move |_| icons.reset(icon.get()?)).key("reset-glyph")
+        let (icon, status) = (icon.clone(), status.clone());
+        Button::new("Restore glyph", move |_| {
+            let role = icon.get()?;
+            icons.reset(role)?;
+            status.set(format!("Restored {role:?}."))
+        })
+        .leading_icon(Icon::Refresh)
     };
-    rows.push(section(
-        "icon-role-editor",
-        "Icon glyphs",
-        [
-            Element::new(
-                "icon-role",
-                InlineSelect::new(
-                    ui,
-                    &icon,
-                    Icon::ALL
-                        .iter()
-                        .map(|&role| Choice::new(role, format!("{role:?}"))),
-                )?
-                .label("Role"),
-            ),
-            Element::new(
-                "glyph-name",
-                Field::new(TextField::new(name).key("name")).label("Material icon name"),
-            ),
-            Element::new("glyph-actions", Column::new([apply, reset])),
-            Element::new(
-                "icon-sample",
-                Label::new(
-                    icon.map(|role| RichText::new().icon(*role).gap().text(format!("{role:?}")))?,
+    let fonts_known = fonts.clone();
+    let preview = name.map(move |name| match fonts_known.material_icon(name.trim()) {
+        Ok(glyph) => RichText::new().icon(glyph).gap().text("Preview"),
+        Err(_) => RichText::from("No Material icon has this name.".to_owned()),
+    })?;
+    let chosen = icon.map(|role| {
+        RichText::new()
+            .text("Glyph for ")
+            .icon(*role)
+            .gap()
+            .text(words(&format!("{role:?}")))
+    })?;
+    Ok(page([
+        section(
+            "typefaces",
+            "Typefaces",
+            [Column::new(rows).key("font-rows")],
+        ),
+        section(
+            "icon-role-editor",
+            "Icon glyphs",
+            [
+                detail(
+                    "icon-help",
+                    "Choose an icon, then name the Material glyph to show in its place.",
                 ),
-            ),
-        ],
-    ));
-    Ok(page(rows))
+                Wrap::new(glyphs).key("icon-roles"),
+                Label::new(chosen).key("icon-sample"),
+                Field::new(TextField::new(name).key("name"))
+                    .label("Material icon name")
+                    .key("glyph-name"),
+                Label::new(preview).key("glyph-preview"),
+                Wrap::new([apply.key("apply-glyph"), reset.key("reset-glyph")])
+                    .key("glyph-actions"),
+            ],
+        ),
+    ]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_role_is_listed_once() {
+        for &role in ColorRole::ALL {
+            let count = COLOR_SECTIONS
+                .iter()
+                .flat_map(|(_, roles)| *roles)
+                .filter(|listed| **listed == role)
+                .count();
+            assert_eq!(count, 1, "{role:?}");
+        }
+        for &role in MetricRole::ALL {
+            let count = METRIC_SECTIONS
+                .iter()
+                .flat_map(|(_, roles)| *roles)
+                .filter(|listed| **listed == role)
+                .count();
+            assert_eq!(count, 1, "{role:?}");
+        }
+    }
+    #[test]
+    fn roles_read_as_words_and_pair_text_with_its_fill() {
+        assert_eq!(
+            role_title(ColorRole::OnButtonPressed),
+            "Text on button pressed"
+        );
+        assert_eq!(read_on(ColorRole::OnPrimary), Some(ColorRole::Primary));
+        assert_eq!(text_on(ColorRole::Button), Some(ColorRole::OnButton));
+        assert_eq!(contrast(ColorRole::Divider, &Palette::dark()), "");
+        assert!(contrast(ColorRole::OnSurface, &Palette::dark()).contains("easy to read"));
+    }
 }

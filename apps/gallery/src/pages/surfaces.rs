@@ -1,5 +1,6 @@
 //! Dialogs, notifications, floating windows and menu examples.
 use crate::gallery::{label, page, section, stage};
+use crate::pages::tools::desk::ThemeDesk;
 use crate::samples::Canvas;
 use pert_ui::commands::*;
 use pert_ui::component::{
@@ -494,7 +495,7 @@ impl Component for OutputTitle {
     }
 }
 
-pub(crate) fn floating_windows(ui: &Runtime) -> Result<Element, AppError> {
+pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
     let message = ui.signal("Drag a title bar; resize at the bottom-right corner.".to_owned());
     let value = ui.signal(1.0_f64);
     let enabled = ui.signal(true);
@@ -708,8 +709,8 @@ pub(crate) fn floating_windows(ui: &Runtime) -> Result<Element, AppError> {
         Label::new("Quick controls — drag here"),
     ))
     .fixed_size(Size::from([280, 110]))?;
-    let header_theme = ui.theme();
-    let hover_theme = ui.theme();
+    // The theme editor's handle, so that its undo and display cover these too.
+    let (header_desk, hover_desk) = (desk.clone(), desk.clone());
     let header_recipe = pert_ui::ThemePaint::linear(
         pert_ui::ThemePoint::fraction(0., 0.)?,
         pert_ui::ThemePoint::fraction(1., 0.)?,
@@ -736,34 +737,33 @@ pub(crate) fn floating_windows(ui: &Runtime) -> Result<Element, AppError> {
                                     "window-resize-permission",
                                     Checkbox::new(lock, "Allow Out-1 resizing"),
                                 ),
-                                Button::new("Toggle title gradient", move |_| {
-                                    let mode = header_theme.mode()?;
+                                Button::new("Toggle title gradient", move |cx| {
                                     let group = pert_ui::PaintGroup::HeaderSurface;
-                                    if header_theme.group_paint_override(mode, group)?.is_some() {
-                                        header_theme.reset_group_paint(mode, group)?;
-                                    } else {
-                                        header_theme.set_group_paint(
-                                            mode,
-                                            group,
-                                            header_recipe.clone(),
-                                        )?;
-                                    }
-                                    Ok(())
+                                    header_desk.replace(cx.now(), |theme| {
+                                        let mode = theme.mode()?;
+                                        if theme.group_paint_override(mode, group)?.is_some() {
+                                            theme.reset_group_paint(mode, group)?;
+                                        } else {
+                                            let recipe = header_recipe.clone();
+                                            theme.set_group_paint(mode, group, recipe)?;
+                                        }
+                                        Ok(())
+                                    })
                                 })
                                 .key("toggle-header-gradient"),
-                                Button::new("Toggle flat title hover", move |_| {
-                                    let mode = hover_theme.mode()?;
+                                Button::new("Toggle flat title hover", move |cx| {
                                     let role = pert_ui::PaintRole::FloatingTitleHover;
-                                    if hover_theme.paint_override(mode, role)?.is_some() {
-                                        hover_theme.reset_paint(mode, role)?;
-                                    } else {
-                                        hover_theme.set_paint(
-                                            mode,
-                                            role,
-                                            pert_ui::ThemePaint::solid(pert_ui::ThemeSource::BASE),
-                                        )?;
-                                    }
-                                    Ok(())
+                                    hover_desk.replace(cx.now(), |theme| {
+                                        let mode = theme.mode()?;
+                                        if theme.paint_override(mode, role)?.is_some() {
+                                            theme.reset_paint(mode, role)?;
+                                        } else {
+                                            let flat = pert_ui::ThemeSource::BASE;
+                                            let flat = pert_ui::ThemePaint::solid(flat);
+                                            theme.set_paint(mode, role, flat)?;
+                                        }
+                                        Ok(())
+                                    })
                                 })
                                 .key("toggle-header-hover"),
                                 Element::new(

@@ -1,11 +1,12 @@
 //! Gallery-wide appearance presets and per-mode surface finishes.
-use crate::gallery::{label, section, stage};
+use super::desk::ThemeDesk;
+use super::paint_model::quick_starts;
+use super::paint_widgets::{Face, Tile};
+use crate::gallery::{label, section};
 use pert_ui::prelude::*;
-use pert_ui::windowing::{FloatingWindow, WindowLayer};
-use pert_ui::{
-    AppError, PaintGroup, Palette, ThemeManager, ThemeMode, ThemePaint, ThemePoint, ThemeSource,
-};
+use pert_ui::{AppError, PaintGroup, Palette, ThemeManager, ThemePaint};
 
+#[derive(Clone, Copy)]
 struct Preset {
     mode: ThemeMode,
     background: u32,
@@ -46,177 +47,147 @@ impl Preset {
     }
 }
 
-fn finish(
+const FINISHED: [PaintGroup; 2] = [PaintGroup::ControlSurface, PaintGroup::HeaderSurface];
+
+fn install(
     theme: &ThemeManager,
     mode: ThemeMode,
-    group: PaintGroup,
-    paint: Option<&ThemePaint>,
+    palette: Palette,
+    finish: Option<&ThemePaint>,
 ) -> Result<(), RuntimeError> {
-    if let Some(paint) = paint {
-        theme.set_group_paint(mode, group, paint.clone())?;
-    } else {
-        theme.reset_group_paint(mode, group)?;
+    ThemeDesk::restore_mode(theme, mode)?;
+    theme.set_palette(mode, palette)?;
+    if let Some(paint) = finish {
+        for group in FINISHED {
+            theme.set_group_paint(mode, group, paint.clone())?;
+        }
     }
+    theme.set_mode(mode)?;
     Ok(())
 }
 
-pub(crate) fn studio(ui: &Runtime) -> Result<Element, AppError> {
-    let theme = ui.theme();
-    let gloss = ThemePaint::linear(
-        ThemePoint::fraction(0., 0.)?,
-        ThemePoint::fraction(0., 1.)?,
-        [
-            (0., ThemeSource::base_tone(0.13)?),
-            (0.48, ThemeSource::base_tone(0.04)?),
-            (0.5, ThemeSource::base_tone(-0.06)?),
-            (1., ThemeSource::BASE),
-        ],
-    )?;
+pub(crate) fn studio(desk: &ThemeDesk) -> Result<Element, AppError> {
+    let theme = desk.theme();
+    let mut gloss = None;
+    for (key, _, recipe) in quick_starts()? {
+        if key == "quick-gloss" {
+            gloss = Some(recipe.paint()?);
+        }
+    }
+    let dracula = Preset {
+        mode: ThemeMode::Dark,
+        background: 0x282a36,
+        surface: 0x30323f,
+        control: 0x44475a,
+        hover: 0x51556d,
+        foreground: 0xf8f8f2,
+        accent: 0xbd93f9,
+        on_accent: 0x282a36,
+    };
+    let code = Preset {
+        mode: ThemeMode::Light,
+        background: 0xffffff,
+        surface: 0xf8f8f8,
+        control: 0xe5e5e5,
+        hover: 0xcccccc,
+        foreground: 0x3b3b3b,
+        accent: 0x005fb8,
+        on_accent: 0xffffff,
+    };
+    let aqua = Preset {
+        mode: ThemeMode::Light,
+        background: 0xe7eef5,
+        surface: 0xf5f9fd,
+        control: 0x96cefa,
+        hover: 0x76bdf1,
+        foreground: 0x142d46,
+        accent: 0x07539a,
+        on_accent: 0xffffff,
+    };
     let presets = [
+        (
+            "studio-dark",
+            "Built-in dark",
+            ThemeMode::Dark,
+            Palette::dark(),
+            None,
+        ),
+        (
+            "studio-light",
+            "Built-in light",
+            ThemeMode::Light,
+            Palette::light(),
+            None,
+        ),
         (
             "studio-dracula",
             "Dracula",
-            Preset {
-                mode: ThemeMode::Dark,
-                background: 0x282a36,
-                surface: 0x30323f,
-                control: 0x44475a,
-                hover: 0x51556d,
-                foreground: 0xf8f8f2,
-                accent: 0xbd93f9,
-                on_accent: 0x282a36,
-            },
+            dracula.mode,
+            dracula.palette(),
             None,
         ),
         (
             "studio-code",
             "VS Code Light Modern",
-            Preset {
-                mode: ThemeMode::Light,
-                background: 0xffffff,
-                surface: 0xf8f8f8,
-                control: 0xe5e5e5,
-                hover: 0xcccccc,
-                foreground: 0x3b3b3b,
-                accent: 0x005fb8,
-                on_accent: 0xffffff,
-            },
+            code.mode,
+            code.palette(),
             None,
         ),
         (
             "studio-aqua",
             "Classic Aqua",
-            Preset {
-                mode: ThemeMode::Light,
-                background: 0xe7eef5,
-                surface: 0xf5f9fd,
-                control: 0x96cefa,
-                hover: 0x76bdf1,
-                foreground: 0x142d46,
-                accent: 0x07539a,
-                on_accent: 0xffffff,
+            aqua.mode,
+            aqua.palette(),
+            gloss,
+        ),
+    ];
+    let mut tiles = Vec::new();
+    for (key, name, mode, palette, finish) in presets {
+        let chosen = ReadSignal::combine(
+            (
+                &theme.mode_binding()?,
+                &theme.palette_binding()?,
+                desk.fills(),
+            ),
+            {
+                let finish = finish.clone();
+                move |(active, current, fills)| {
+                    *active == mode
+                        && *current == palette
+                        && fills.only(mode, &FINISHED, finish.as_ref())
+                }
             },
-            Some(gloss.clone()),
-        ),
-    ]
-    .map(|(key, name, preset, paint)| {
-        let theme = theme.clone();
-        Button::new(name, move |_| {
-            theme.set_palette(preset.mode, preset.palette())?;
-            theme.reset_group_paint(preset.mode, PaintGroup::PanelSurface)?;
-            for group in [PaintGroup::ControlSurface, PaintGroup::HeaderSurface] {
-                finish(&theme, preset.mode, group, paint.as_ref())?;
-            }
-            for &role in pert_ui::PaintRole::ALL {
-                theme.reset_paint(preset.mode, role)?;
-            }
-            theme.set_mode(preset.mode)?;
-            Ok(())
-        })
-        .key(key)
-    });
-    let finish_button = |key, title, group, paint: Option<ThemePaint>| {
-        let theme = theme.clone();
-        Button::new(title, move |_| {
-            finish(&theme, theme.mode()?, group, paint.as_ref())
-        })
-        .key(key)
-    };
-    let controls = [
-        finish_button(
-            "flat-controls",
-            "Flat controls",
-            PaintGroup::ControlSurface,
-            None,
-        ),
-        finish_button(
-            "gloss-controls",
-            "Glossy controls",
-            PaintGroup::ControlSurface,
-            Some(gloss.clone()),
-        ),
-    ];
-    let titles = [
-        finish_button(
-            "flat-titles",
-            "Flat titles",
-            PaintGroup::HeaderSurface,
-            None,
-        ),
-        finish_button(
-            "gloss-titles",
-            "Glossy titles",
-            PaintGroup::HeaderSurface,
-            Some(gloss),
-        ),
-    ];
-    let preview = FloatingWindow::new(
-        ui,
-        "studio-preview-window",
-        "Surface preview",
-        Element::new("preview-controls", Wrap::new(controls)),
-    )
-    .fixed_size(Size::from([280, 100]))?
-    .closable(false)
-    .movable(false);
-    let reset = theme;
+        )?;
+        let (desk, paint) = (desk.clone(), finish.clone());
+        tiles.push(
+            Tile::new(
+                Face::Theme(Box::new(palette), finish),
+                name,
+                Size::from([150, 96]),
+                theme.palette_binding()?,
+                move |cx| {
+                    desk.replace(cx.now(), |theme| {
+                        install(theme, mode, palette, paint.as_ref())
+                    })?;
+                    desk.say(format!(
+                        "Applied {name}. Undo brings the previous theme back."
+                    ))
+                },
+            )
+            .captioned()
+            .chosen(chosen)
+            .key(key),
+        );
+    }
     Ok(section(
         "theme-studio",
-        "Theme studio",
+        "Ready-made themes",
         [
-            Element::new("preset-options", Wrap::new(presets)),
             label(
-                "finish-help",
-                "Try a finish on buttons and choice controls, or on floating window titles. Changes apply throughout the gallery in the active color mode.",
+                "studio-help",
+                "Press a theme to try it on the whole gallery. Adjust it further under Palette and Surfaces & gradients.",
             ),
-            Element::new("title-finishes", Wrap::new(titles)),
-            stage(
-                "studio-preview",
-                100,
-                Element::new("preview-layer", WindowLayer::new([preview])),
-            ),
-            Button::new("Restore built-in theme for this mode", move |_| {
-                let mode = reset.mode()?;
-                reset.set_palette(
-                    mode,
-                    match mode {
-                        ThemeMode::Dark => Palette::dark(),
-                        ThemeMode::Light => Palette::light(),
-                    },
-                )?;
-                for group in [
-                    PaintGroup::ControlSurface,
-                    PaintGroup::HeaderSurface,
-                    PaintGroup::PanelSurface,
-                ] {
-                    finish(&reset, mode, group, None)?;
-                }
-                for &role in pert_ui::PaintRole::ALL {
-                    reset.reset_paint(mode, role)?;
-                }
-                Ok(())
-            })
-            .key("restore-studio"),
+            Wrap::new(tiles).key("preset-options"),
         ],
     ))
 }
