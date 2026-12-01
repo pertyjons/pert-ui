@@ -85,19 +85,18 @@ cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-n
 cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics
 ```
 
-The default gallery groups one interactive page per implemented widget family
-into category tabs, each with its own strip of pages,
-including both bundled fonts, independent split/RegionLayout locks, retained
-visibility, nested tabs, all scrolling axes and shared parameter edits.
-Click buttons or use Tab and Enter/Space; focused tab strips use arrows and
-Ctrl+Tab works from content. Live presentation is opt-in and suspends
-when hidden. The fixed application frame keeps menus and tab headers stationary;
-only tab content scrolls. Profiling is enabled explicitly in the demo, with
-manual Refresh/Pause/Clear controls and no polling. See the [gallery guide](apps/gallery/README.md) for the examples.
+The gallery is the place to learn the library by using it. A searchable list holds
+a page for every widget family, and Start here leads from what you want to build to
+the pages that show it, with three short lessons: composing a view, state, and a
+component of your own. Workbenches on the pages of the common components change a
+component's options and show the code that builds it, and every example unfolds the
+source it was built from. Live presentation is opt-in and suspends when hidden.
+Profiling is enabled explicitly in the demo, with manual Refresh/Pause/Clear controls
+and no polling. See the [gallery guide](apps/gallery/README.md).
 
 `--headless` demonstrates shared parameters, gestures, simultaneous keys and owned
 inspection without a window. The gallery tests also mount the actual native tree,
-route input and prepare every tab at desktop and narrow fractional-DPI sizes.
+route input and prepare every page at desktop and narrow fractional-DPI sizes.
 Checkbox, Toggle, RadioGroup, SegmentedControl, Select, Slider, Popover, Menu and Tooltip are
 implemented. Dialog, AlertDialog, ContextMenu, nested menu items, Banner and Toast
 are also available. The [static/live workload](docs/verification.md#presentation-workload) pairs

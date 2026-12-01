@@ -1,6 +1,6 @@
 //! The Controls › Chips & multiple choice page: static and removable chips owned
 //! by application data, and breadcrumbs over a sample folder path.
-use crate::gallery::{label, page, section};
+use crate::gallery::{intro, label, page, section};
 use pert_ui::prelude::*;
 
 const TAGS: [&str; 5] = ["Draft", "Review", "Urgent", "Shared", "Archived"];
@@ -39,7 +39,7 @@ fn chips_section(ui: &Runtime, status: &Signal<String>) -> Result<Element, Runti
         "chip-section",
         "Chips",
         [
-            label(
+            intro(
                 "chip-help",
                 "Static chips take no Tab stop. Removable chips take one each: Delete, \
                  Backspace or the × button asks the owner to remove the tag, and focus \
@@ -61,7 +61,7 @@ fn chips_section(ui: &Runtime, status: &Signal<String>) -> Result<Element, Runti
                 "reset-tags",
                 Button::new("Reset tags", move |_| reset.set(all_tags())),
             ),
-            label(
+            intro(
                 "tag-list-help",
                 "The same tags as a list: Each keeps one row per tag by its key, and \
                  Show adds a note only while no tag is left.",
@@ -128,7 +128,7 @@ pub(crate) fn breadcrumb_section(
         "breadcrumb-section",
         "Breadcrumbs",
         [
-            label(
+            intro(
                 "breadcrumb-help",
                 "Activate a folder to navigate up; the last segment is the current folder. \
                  Both breadcrumbs follow one location. The narrow one collapses its middle \
@@ -211,20 +211,20 @@ fn multi_select_section(ui: &Runtime) -> Result<Element, RuntimeError> {
         "multi-select-section",
         "Multi-select",
         [
-            label(
+            intro(
                 "multi-select-help",
                 "Open a chooser with Enter, Down or a click. Type to filter; Up and Down move \
                  the highlight while focus stays in the search field, Enter or a click toggles. \
                  Escape clears the query, then closes. Organ is disabled. Remove a chosen \
                  instrument with its chip's × button, Delete or Backspace.",
             ),
-            label(
+            intro(
                 "each-help",
                 "Writes every toggle at once (MultiSelectCommit::EachToggle):",
             ),
             each,
             each_value,
-            label(
+            intro(
                 "close-help",
                 "Writes when the popup closes by a click outside or Tab; Escape discards \
                  (MultiSelectCommit::OnClose):",

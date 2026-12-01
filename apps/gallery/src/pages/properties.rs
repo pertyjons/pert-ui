@@ -1,6 +1,6 @@
 //! The Controls › Property grid page: an inspector of labeled editors in
 //! accordion sections whose grids share one label column width.
-use crate::gallery::{label, page, section};
+use crate::gallery::{intro, page, section};
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 
@@ -106,7 +106,7 @@ pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Elem
         "property-grid-section",
         "Property grid",
         [
-            label(
+            intro(
                 "property-grid-help",
                 "Two accordion sections hold one grid each, bound to one label width, so their \
                  columns stay aligned. Drag the gap between labels and editors, or Tab to a \

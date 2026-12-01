@@ -1,6 +1,7 @@
-//! The gallery shell: its menu bar, category strips and status bar, and the
-//! small helpers the pages in `crate::pages` share.
+//! The gallery: its menu bar, page list, pages and status bar, and the small
+//! helpers the pages in `crate::pages` share.
 use crate::brand::BrandMark;
+pub(crate) use crate::card::{frame, intro, page, panel, section, wide_page};
 use crate::history::GalleryHistory;
 use crate::pages::{
     chips::chips_and_choices,
@@ -19,6 +20,7 @@ use crate::pages::{
     tools::{debug_overlay, profiling, themes, workspace_page},
 };
 use crate::search::{SearchTargets, search_items, search_picker};
+use crate::shell::{self, ExamplePage, Frame, PageList, PageStack, Sidebar};
 use pert_ui::commands::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
@@ -28,22 +30,22 @@ use pert_ui::{
 };
 use std::{cell::RefCell, rc::Rc};
 
-/// The gallery's strip of categories, found once by its key below the root.
+/// The gallery's stack of categories, found once by its key below the root.
 ///
-/// The frame around the strip (the dialogs, the palette, the search and the
-/// history buttons) is the gallery's own composition and gains wrappers as
+/// The frame around it (the page list, the dialogs, the palette, the search
+/// and the history buttons) is the gallery's own composition and gains wrappers as
 /// features are added, so it is not spelled out as an address; the key is
 /// unique, and [`Runtime::find_descendant`] fails rather than guessing if it
-/// ever repeats. Everything below the strip is found by its exact address.
+/// ever repeats. Everything below it is found by its exact address.
 pub(crate) fn gallery_tabs(ui: &Runtime, root: &WidgetId) -> Result<WidgetId, AppError> {
     ui.find_descendant(root, "gallery-tabs")?.ok_or_else(|| {
-        ApplicationError::from("the gallery's category strip is not mounted".to_owned()).into()
+        ApplicationError::from("the gallery's category stack is not mounted".to_owned()).into()
     })
 }
 
-/// The address, below the category strip, of `path` inside the page `page`
-/// of `category`: the category's tab, its strip of pages, the page's tab and
-/// the page frame [`page`] builds. Pages reuse keys such as `help`, so only a
+/// The address, below the category stack, of `path` inside the page `page` of
+/// `category`: the category, its stack of pages, the page and the page frame
+/// [`page`] builds. Pages reuse keys such as `help`, so only a
 /// full address names one component.
 pub(crate) fn page_address<'a>(category: &'a str, page: &'a str, path: &[&'a str]) -> Vec<&'a str> {
     let mut address = vec![category, "category-pages", page, "page", "sections"];
@@ -114,7 +116,7 @@ impl Gallery {
     }
     pub(super) fn mount(self, ui: &mut Runtime) -> Result<WidgetId, AppError> {
         ui.set_profiling(true)?;
-        let status = ui.signal("Choose a tab and try its examples.".to_owned());
+        let status = ui.signal("Choose a page at the left and try its examples.".to_owned());
         // Detaching is not limited to tabs: any mounted view can move to its own
         // native window. The command needs the identity, which exists after mount.
         let detach_receipt = ui.signal(None::<PresentationReceipt>);
@@ -185,7 +187,9 @@ impl Gallery {
         // The gallery's history: the user's page changes and the Go to
         // commands are visits, and back, forward and the history list in the
         // menu bar show a place again without recording it.
-        let places = GalleryHistory::new(ui)?;
+        let sidebar = Sidebar::new(ui);
+        let list = PageList::new(ui)?;
+        let places = GalleryHistory::new(ui, list.clone())?;
         let mut destinations = std::collections::HashMap::new();
         for (category, entry) in crate::catalogue::CATEGORIES
             .iter()
@@ -243,7 +247,6 @@ impl Gallery {
             )?;
         }
 
-        let top_history = places.clone();
         let (workload, producer) =
             crate::live::Workload::with_thread(ui, false, self.producer.clone())?;
         // The producer thread stays parked until a live page's Run toggle is on,
@@ -258,7 +261,11 @@ impl Gallery {
             for entry in category.pages {
                 use crate::catalogue::Page;
                 let content = match entry.page {
-                    Page::Layout => layout(&status)?,
+                    Page::Welcome => crate::pages::start::welcome(&places)?,
+                    Page::Compose => crate::pages::start::compose(ui)?,
+                    Page::Remember => crate::pages::start::remember(ui)?,
+                    Page::Build => crate::pages::start::build(ui)?,
+                    Page::Layout => layout(ui, &status)?,
                     Page::Splits => splits(ui)?,
                     Page::Shells => region_layouts(ui)?,
                     Page::Scroll => scrolling(&status)?,
@@ -294,19 +301,19 @@ impl Gallery {
                     Page::Surfaces => transient_surfaces(ui)?,
                     Page::Windows => floating_windows(ui, &desk)?,
                     Page::ToolWindows => tool_windows(ui)?,
-                    Page::Progress => progress(ui),
+                    Page::Progress => progress(ui)?,
                     Page::Collections => collections(ui)?,
                     Page::Files => file_browser(ui)?,
                     Page::FileDialog => page([crate::pages::data::files::file_dialog(ui)?]),
                     Page::Dragdrop => drag_and_drop(ui)?,
                     Page::Virtual => virtual_list(ui, &status)?,
-                    Page::Text => typography()?,
+                    Page::Text => typography(ui)?,
                     Page::Fonts => fonts_and_icons(ui)?,
                     Page::Theme => themes(),
                     Page::SurfaceEditor => {
-                        page([crate::pages::tools::gradient_editor::editor(ui, &desk)?])
+                        wide_page([crate::pages::tools::gradient_editor::editor(ui, &desk)?])
                     }
-                    Page::Presets => page([
+                    Page::Presets => wide_page([
                         desk.toolbar(ui)?,
                         crate::pages::tools::theme_studio::studio(&desk)?,
                         crate::pages::tools::palette_seeds(ui, &desk),
@@ -327,38 +334,21 @@ impl Gallery {
                     Page::Live => workload.element()?,
                     Page::TextRendering => text_rendering_page(ui)?,
                 };
-                let mut children = vec![label("page-introduction", entry.help)];
-                let links = crate::catalogue::related(entry.page);
-                if !links.is_empty() {
-                    let links = links.iter().map(|&(title, target, part)| {
-                        let places = places.clone();
-                        Element::new(
-                            title,
-                            Link::new(title, move |cx| {
-                                let places = places.clone();
-                                cx.defer(move |ui| places.follow(ui, target, part))
-                                    .map(|_| ())
-                            }),
-                        )
-                    });
-                    children.push(Element::new("related-examples", Wrap::new(links)));
-                }
-                children.push(content.with_grow(1));
-                let body = Element::new("example-page", Column::new(children)).structural();
+                let header = shell::header(entry, &places);
+                let children = [header, content.with_grow(1)];
+                let body = Element::new("example-page", ExamplePage::new(children)).structural();
                 let mut tab = places.page(entry.key, entry.title, body);
                 if entry.page == Page::Live {
                     tab = tab.fixed();
-                }
-                if entry.page == Page::Fonts {
-                    tab = tab.leading_icon(Icon::Settings);
                 }
                 pages.push(tab);
             }
             categories.push(places.category(category.key, category.title, pages));
         }
-        let tabs = Tabs::new(categories)
-            .detachable(true)
-            .on_select(move |_, change| top_history.category_selected(change));
+        let top_places = places.clone();
+        let pages = PageStack::new(categories, move |_, change| {
+            top_places.category_selected(change)
+        });
         // The gallery's own menu bar holds the appearance settings and the
         // project information, with the pert-ui mark leading its title row;
         // zoom lives at the right end of the status bar.
@@ -367,6 +357,9 @@ impl Gallery {
             Element::new("brand-mark", BrandMark::new(ui, about.clone())?),
             "About pert-ui",
         );
+        let mounted_root = Rc::new(RefCell::new(None::<WidgetId>));
+        let toggle_list = shell::sidebar_button(&sidebar, ui, &mounted_root)?;
+        let lead = Row::new([toggle_list, Element::new("brand", mark)]).key("lead");
         let shortcuts = DialogController::new(ui);
         let guide = DialogController::new(ui);
         let menu = gallery_menu(
@@ -391,20 +384,25 @@ impl Gallery {
         )?;
         let body = RegionLayout::new()
             .fixed()
-            .center(Element::new("gallery-tabs", tabs))
+            .center(Element::new("gallery-tabs", pages))
             .bottom(Element::new("status-area", footer));
+        let pages = list.element(ui, &places, &status, &sidebar)?;
+        // Structural, so saved workspace paths stay as they were before the
+        // page list existed.
+        let body = Frame::new(
+            &sidebar,
+            pages,
+            Element::new("gallery-regions", body).structural(),
+        )
+        .key("gallery-frame");
         // The mouse's back and forward buttons move through the history
         // anywhere over the body that does not use them itself.
         let (side_places, side_status) = (places.clone(), status.clone());
         let body = Element::new(
             "gallery-body",
-            HistoryButtons::new(
-                places.history(),
-                // Structural, so saved workspace paths stay as they were
-                // before the wrapper existed.
-                Element::new("gallery-regions", body).structural(),
-                move |cx, entry| side_places.restore_later(cx, entry, &side_status),
-            ),
+            HistoryButtons::new(places.history(), body.structural(), move |cx, entry| {
+                side_places.restore_later(cx, entry, &side_status)
+            }),
         );
         // Each dialog anchors on the whole body, so it has the window to open in.
         let body = info_dialog(guide, body, "guide", "Using the gallery", GUIDE)?;
@@ -426,10 +424,11 @@ impl Gallery {
         let root = ui.mount_tree(Element::new(
             "gallery",
             MenuBar::new(ui, menu)?
-                .leading(Element::new("brand", mark))
+                .leading(lead)
                 .trailing(Element::new("gallery-history", navigator))
                 .content(body),
         ))?;
+        *mounted_root.borrow_mut() = Some(root.clone());
         ui.flush(std::time::Duration::ZERO)?;
         *detached_view.borrow_mut() = Some(view_of(ui, &root, "detachable-view")?);
         *guarded_view.borrow_mut() = Some(view_of(ui, &root, "guarded-view")?);
@@ -614,18 +613,15 @@ fn info_dialog(
     paragraphs: &[&str],
 ) -> Result<Element, RuntimeError> {
     let close = state.clone();
-    let mut rows: Vec<Element> = paragraphs
+    let rows = paragraphs
         .iter()
         .enumerate()
-        .map(|(index, text)| label(&format!("paragraph-{index}"), *text))
-        .collect();
-    rows.push(Element::new(
-        "close",
-        Button::new("Close", move |_| close.accept().map(|_| ())),
-    ));
+        .map(|(index, text)| label(&format!("paragraph-{index}"), *text));
+    let close = Button::new("Close", move |_| close.accept().map(|_| ()));
+    let content = Column::new(rows.chain([close.key("close")])).key("content");
     Ok(Element::new(
         format!("{key}-dialog"),
-        Dialog::new(state, anchor, section(key, title, rows)),
+        Dialog::new(state, anchor, Group::titled(title, content).key(key)),
     ))
 }
 fn about_text() -> [&'static str; 4] {
@@ -641,7 +637,9 @@ fn about_text() -> [&'static str; 4] {
     ]
 }
 const SHORTCUTS: &[&str] = &[
-    "Tab and Shift+Tab move focus. Arrows move within a group, such as a tab strip or a segmented control.",
+    "Ctrl+K (Cmd+K on macOS) moves to the field that finds a component. Type a name, then Down and Up choose a page.",
+    "Ctrl+B (Cmd+B on macOS) shows or hides the page list.",
+    "Tab and Shift+Tab move focus. Arrows move within a group, such as the page list or a segmented control.",
     "F10 focuses this menu bar. Left and Right move between menus, Down opens one and Escape closes one level.",
     "Right-click or Shift+F10 opens a context menu where a page offers one.",
     "Alt+Left and Alt+Right (Cmd+[ and Cmd+] on macOS), or the mouse's side buttons, go back and forward through the pages visited; the clock icon at the right of the menu bar lists them.",
@@ -651,10 +649,11 @@ const SHORTCUTS: &[&str] = &[
     "Escape closes this dialog.",
 ];
 const GUIDE: &[&str] = &[
-    "The top strip holds categories; each category has its own strip of pages and remembers the page last shown.",
-    "Drag a tab title out of its strip to open that view in its own window; closing the window docks it again.",
-    "Settings changes the color theme, density, motion and text rendering and turns on the debug overlay. Zoom is at the right end of the status bar.",
-    "Each page starts with an action to try. Search the gallery by API name, such as MultiSelect or FileDialog, to jump to its example. The status bar reports action outcomes.",
+    "The list at the left holds every page. Type there to find a component by its name, such as MultiSelect or FileDialog.",
+    "Each page says what its components are for and what to try first. Pages that start with a workbench let you change a component's options and copy the code that builds it.",
+    "Open Code below an example to see the source it was built from, with the values and helpers it uses.",
+    "The button beside a page's title opens the page in its own window; closing the window brings it back.",
+    "Settings changes the color theme, density, motion and text rendering and turns on the debug overlay. Zoom is at the right end of the status bar, which also reports what actions did.",
 ];
 
 /// Optional keyboard-accessible detail beside an example.
@@ -664,26 +663,6 @@ pub(crate) fn help(key: &str, title: &str, body: &str) -> Element {
 
 pub(crate) fn label(key: &str, text: impl Into<TextSource>) -> Element {
     Element::new(key, Label::new(text))
-}
-pub(crate) fn section(
-    key: &str,
-    title: &str,
-    children: impl IntoIterator<Item = Element>,
-) -> Element {
-    Element::new(
-        key,
-        Group::titled(title, Element::new("content", Column::new(children))),
-    )
-}
-pub(crate) fn page(children: impl IntoIterator<Item = Element>) -> Element {
-    Element::new(
-        "page",
-        Container::new(Element::new(
-            "sections",
-            Column::new(children).gap(MetricRole::SectionGap),
-        ))
-        .padding(MetricRole::ContentMargin),
-    )
 }
 pub(crate) fn stage(key: &str, height: u16, child: Element) -> Element {
     Element::new(
@@ -712,25 +691,8 @@ pub(crate) fn action(key: &str, text: impl Into<String>, status: &Signal<String>
         Button::new(text, move |_| status.set(response.clone())),
     )
 }
-pub(crate) fn toggle(
-    key: &str,
-    title: &str,
-    value: &Signal<bool>,
-) -> Result<Element, RuntimeError> {
-    let writer = value.clone();
-    Ok(Element::new(
-        key,
-        Row::new([
-            Element::new(
-                "toggle",
-                Button::new(title, move |_| writer.set(!writer.get()?)),
-            ),
-            Element::new(
-                "value",
-                Label::new(value.map(|value| if *value { "On" } else { "Off" }.to_owned())?),
-            ),
-        ]),
-    ))
+pub(crate) fn toggle(key: &str, title: &str, value: &Signal<bool>) -> Element {
+    Element::new(key, Column::new([Toggle::new(value, title).key("toggle")]))
 }
 pub(crate) fn counter(ui: &Runtime, key: &str) -> Result<Element, RuntimeError> {
     counter_of(ui.signal(0u64), key)

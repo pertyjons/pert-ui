@@ -6,7 +6,9 @@
 //! when one of them does not hold, which is how CI runs it. A usage error exits
 //! with status 2, a failed mode with status 1.
 mod brand;
+mod card;
 mod catalogue;
+mod code;
 mod gallery;
 mod history;
 mod interaction_check;
@@ -17,6 +19,7 @@ mod pages;
 mod samples;
 mod screenshot;
 mod search;
+mod shell;
 #[cfg(test)]
 mod tests;
 mod workspace;

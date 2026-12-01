@@ -2,14 +2,13 @@
 //! commands, and back, forward, the history list, the mouse's side buttons
 //! and the shortcuts showing a place again without recording it.
 //!
-//! The tests move with the Go to commands, each exactly one visit; opening a
-//! page through the keyboard would also visit every tab the arrows pass.
+//! The tests move with the Go to commands, each exactly one visit.
 use super::support::*;
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use pert_ui::{CommandOutcome, CommandSource, ComponentInspection, InspectValue};
 
-/// The category and page the gallery shows, from the strips' selections.
+/// The category and page the gallery shows, from the stacks' selections.
 fn shown(ui: &Runtime) -> (String, String) {
     let components = ui.inspect().components;
     let selected =
@@ -21,7 +20,7 @@ fn shown(ui: &Runtime) -> (String, String) {
         .iter()
         .find(|component| component.key == "gallery-tabs")
         .and_then(selected)
-        .expect("the top strip selects a category");
+        .expect("the gallery shows a category");
     let page = components
         .iter()
         .find(|component| {
@@ -32,7 +31,7 @@ fn shown(ui: &Runtime) -> (String, String) {
                     .is_some_and(|path| path.contains(&category))
         })
         .and_then(selected)
-        .expect("the category's strip selects a page");
+        .expect("the category shows a page");
     (category, page)
 }
 
@@ -85,15 +84,6 @@ fn invoke(ui: &mut Runtime, name: &str) {
     settle(ui);
 }
 
-/// The strip of pages holding `page`.
-fn strip_of(ui: &Runtime, root: &WidgetId, page: &str) -> WidgetId {
-    pages(ui, root)
-        .into_iter()
-        .find(|entry| entry.3 == page)
-        .unwrap_or_else(|| panic!("no gallery page {page}"))
-        .1
-}
-
 #[test]
 fn page_changes_are_visits_and_back_and_forward_cross_categories() {
     let (mut ui, root) = mounted();
@@ -101,10 +91,8 @@ fn page_changes_are_visits_and_back_and_forward_cross_categories() {
     assert!(disabled(&ui, "back"), "nothing to go back to yet");
     invoke(&mut ui, "Go to: Choices & toggles");
     invoke(&mut ui, "Go to: Fonts & icons");
-    // The user's own tab selection is a visit too.
-    let strip = strip_of(&ui, &root, "fonts");
-    ui.focus(&strip).unwrap();
-    press(&mut ui, KeyCode::ArrowRight);
+    // Choosing in the page list is a visit too.
+    click_row(&mut ui, &root, "theme");
     assert_eq!(shown(&ui), place("text-graphics", "theme"));
     let back = part(&ui, &root, "back");
     pointer_click_on(&mut ui, &back);

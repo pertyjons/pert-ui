@@ -17,13 +17,15 @@ web download is helpful.
 
 | Screenshot | Gallery page | What it shows |
 |---|---|---|
+| [Welcome](welcome.png) | Start here › Welcome | What to build and the pages that show it, beside the searchable page list. |
+| [Build your own](build-your-own.png) | Start here › 3. Build your own | A lesson that builds a rating component one method at a time, with its source. |
 | [Toolbar](toolbar.png) | Controls & forms › Toolbar | The dark Violet palette, grouped actions and readouts, an editable name, compact numeric controls and a status bar. |
 | [Tool windows](tool-windows.png) | Menus, windows & feedback › Tool windows | Docked panel stripes, a file tree, the main file view and a shared selection. |
 | [Floating windows](floating-windows.png) | Menus, windows & feedback › Floating windows | Overlapping in-view windows with controls, tabs and a resizable frame. |
-| [Input & parameters](input-parameters.png) | Controls & forms › Knobs & sliders | Knob faces and slider readouts bound to one numeric parameter. |
-| [Controls](controls.png) | Controls & forms › Choices & toggles | A checkbox and toggle sharing state alongside a controlled checkbox whose proposed change awaits acceptance. |
+| [Input & parameters](input-parameters.png) | Controls & forms › Knobs & sliders | A workbench for knobs and sliders: the options, the live control and the code that builds it. |
+| [Controls](controls.png) | Controls & forms › Choices & toggles | Workbenches for on/off controls and choices: the same value in different controls, with their code. |
 | [Collections](collections.png) | Lists, tables & files › Collections | A selectable list followed by a virtual grid. Tree and table examples continue below. |
-| [Text input](text-input.png) | Controls & forms › Text input | Single-line and multiline editors, alignment, drafts and read-only text. |
+| [Text input](text-input.png) | Controls & forms › Text input | A workbench for text fields, followed by single-line and multiline editors. |
 | [Adaptive forms](adaptive-forms.png) | Controls & forms › Adaptive forms | A responsive form beside a resizable preview pane. |
 | [Images](images.png) | Text, graphics & appearance › Images | PNG fitting, pixel sampling and a worker-decoding example. |
 | [Vector shapes](vector-shapes.png) | Text, graphics & appearance › Vector shapes | Filled and stroked paths drawn through the public `Painter` API. |

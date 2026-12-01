@@ -6,7 +6,7 @@ mod paint_model;
 mod paint_widgets;
 pub(crate) mod theme_studio;
 
-use crate::gallery::{label, page, section, stage};
+use crate::gallery::{frame, intro, label, page, panel, section, stage};
 use desk::{Edit, Follow, Seeds, ThemeDesk};
 use pert_ui::prelude::*;
 use pert_ui::{
@@ -18,8 +18,7 @@ pub(crate) const VIOLET_SEED: [f32; 3] = [0.35, 0.06, 0.60];
 
 pub(crate) fn profiling(ui: &Runtime) -> Element {
     let report = ui.signal(
-        "Profiling is enabled. Exercise another tab, then return and refresh the snapshot."
-            .to_owned(),
+        "Profiling is enabled. Use another page, then return and refresh the snapshot.".to_owned(),
     );
     let mut controls = [
         ("refresh-profile", "Refresh snapshot", None),
@@ -52,9 +51,9 @@ pub(crate) fn profiling(ui: &Runtime) -> Element {
         "profiling",
         "UI event and view timings",
         [
-            label(
+            intro(
                 "help",
-                "Elapsed UI-thread time in milliseconds, including waiting/preemption. Total includes nested work; Self excludes measured descendants. These are not CPU percentages or GPU timings. Profiling is optional and snapshots refresh only on request.",
+                "Use another page, come back and refresh to see what took time. Times are elapsed UI-thread milliseconds, including waiting/preemption. Total includes nested work; Self excludes measured descendants. These are not CPU percentages or GPU timings. Profiling is optional and snapshots refresh only on request.",
             ),
             Element::new("controls", Wrap::new(controls)),
             Element::new(
@@ -73,9 +72,9 @@ pub(crate) fn debug_overlay(ui: &Runtime) -> Element {
         "overlay",
         "Drawing development validation in the window",
         [
-            label(
+            intro(
                 "help",
-                "Settings › Debug overlay draws into the scene itself. Validation issues outlines every component a development check names, in red, and counts markers it cannot place in a badge at the top right. Component boxes outlines each border box in blue and each padded content box in green. Both draw only in builds with debug assertions, and neither schedules frames: the scene is repainted once when the setting or the marked set changes.",
+                "Turn on Settings › Debug overlay, then arrange the sample wrongly to see it marked. The overlay draws into the scene itself. Validation issues outlines every component a development check names, in red, and counts markers it cannot place in a badge at the top right. Component boxes outlines each border box in blue and each padded content box in green. Both draw only in builds with debug assertions, and neither schedules frames: the scene is repainted once when the setting or the marked set changes.",
             ),
             Element::new(
                 "break",
@@ -252,26 +251,30 @@ pub(crate) fn workspace_page(ui: &Runtime) -> Element {
             ),
         ),
     );
-    page([
-        Element::new(
-            "intro",
-            Label::new(
-                "Drag the divider, pick a tab, scroll the list, then capture: the document covers the whole gallery, not only this page. Rearrange the sample and restore to put it back.",
+    page([frame(
+        "workspace-example",
+        "Capture and restore",
+        [
+            Element::new(
+                "intro",
+                Label::new(
+                    "Drag the divider, pick a tab, scroll the list, then capture: the document covers the whole gallery, not only this page. Rearrange the sample and restore to put it back.",
+                ),
             ),
-        ),
-        stage("workspace-sample", 200, sample),
-        Element::new(
-            "actions",
-            Row::new([capture, restore]).gap(MetricRole::ItemGap),
-        ),
-        Element::new("workspace-status", Label::new(status.read_only())),
-        Element::new(
-            "document-field",
-            Field::new(Element::new("document", TextArea::new(editor)))
-                .label("Workspace document")
-                .help(WORKSPACE_DOCUMENT_HELP),
-        ),
-    ])
+            stage("workspace-sample", 200, sample),
+            Element::new(
+                "actions",
+                Row::new([capture, restore]).gap(MetricRole::ItemGap),
+            ),
+            Element::new("workspace-status", Label::new(status.read_only())),
+            Element::new(
+                "document-field",
+                Field::new(Element::new("document", TextArea::new(editor)))
+                    .label("Workspace document")
+                    .help(WORKSPACE_DOCUMENT_HELP),
+            ),
+        ],
+    )])
 }
 pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
     // The controls' own values, which follow the seeds the desk undoes.
@@ -373,11 +376,11 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
                 .into_popover(),
         ),
     ];
-    section(
+    panel(
         "palette-seeds",
         "Make a theme from one color",
         [
-            label(
+            intro(
                 "seeds-help",
                 "Both palettes take their hues from the color and keep the built-in contrast. Start from one of these or pick your own; a second color is optional.",
             ),
@@ -465,58 +468,68 @@ pub(crate) fn themes() -> Element {
                 ),
             ],
         ),
-        stage(
-            "boundary-demo",
-            72,
-            Element::new(
-                "boundary",
-                SplitPane::new(
-                    SplitAxis::LeftRight,
-                    Element::new(
-                        "fixed",
-                        SplitPane::new(
-                            SplitAxis::TopBottom,
-                            label("fixed-top", "Fixed boundary below"),
-                            label("fixed-bottom", "No grip or resize cursor"),
-                        )
-                        .locked(),
-                    ),
-                    Element::new(
-                        "resizable",
-                        SplitPane::new(
-                            SplitAxis::TopBottom,
-                            label("drag-top", "Draggable boundary below"),
-                            label("drag-bottom", "Grip and resize cursor at rest"),
+        frame(
+            "boundary-example",
+            "Boundaries",
+            [stage(
+                "boundary-demo",
+                72,
+                Element::new(
+                    "boundary",
+                    SplitPane::new(
+                        SplitAxis::LeftRight,
+                        Element::new(
+                            "fixed",
+                            SplitPane::new(
+                                SplitAxis::TopBottom,
+                                label("fixed-top", "Fixed boundary below"),
+                                label("fixed-bottom", "No grip or resize cursor"),
+                            )
+                            .locked(),
+                        ),
+                        Element::new(
+                            "resizable",
+                            SplitPane::new(
+                                SplitAxis::TopBottom,
+                                label("drag-top", "Draggable boundary below"),
+                                label("drag-bottom", "Grip and resize cursor at rest"),
+                            ),
                         ),
                     ),
                 ),
-            ),
+            )],
         ),
-        label(
-            "roles-help",
-            "Accent fills mark active state and status. Container fills are their static counterparts for noninteractive content.",
-        ),
-        Element::new(
-            "roles",
-            Wrap::new(roles.map(|(name, role, on)| {
+        frame(
+            "roles-example",
+            "Color roles",
+            [
+                intro(
+                    "roles-help",
+                    "Accent fills mark active state and status. Container fills are their static counterparts for noninteractive content.",
+                ),
                 Element::new(
-                    name,
-                    Container::new(Element::new("name", Label::new(name).color_role(on)))
-                        .padding(Length::from(16))
-                        .background_role(role),
-                )
-            })),
-        ),
-        Element::new(
-            "containers",
-            Wrap::new(containers.map(|(name, role, on)| {
+                    "roles",
+                    Wrap::new(roles.map(|(name, role, on)| {
+                        Element::new(
+                            name,
+                            Container::new(Element::new("name", Label::new(name).color_role(on)))
+                                .padding(Length::from(16))
+                                .background_role(role),
+                        )
+                    })),
+                ),
                 Element::new(
-                    name,
-                    Container::new(Element::new("name", Label::new(name).color_role(on)))
-                        .padding(Length::from(16))
-                        .background_role(role),
-                )
-            })),
+                    "containers",
+                    Wrap::new(containers.map(|(name, role, on)| {
+                        Element::new(
+                            name,
+                            Container::new(Element::new("name", Label::new(name).color_role(on)))
+                                .padding(Length::from(16))
+                                .background_role(role),
+                        )
+                    })),
+                ),
+            ],
         ),
     ])
 }

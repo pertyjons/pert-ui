@@ -1,5 +1,5 @@
 //! Dialogs, notifications, floating windows and menu examples.
-use crate::gallery::{label, page, section, stage};
+use crate::gallery::{frame, intro, label, page, section, stage};
 use crate::pages::tools::desk::ThemeDesk;
 use crate::samples::Canvas;
 use pert_ui::commands::*;
@@ -153,25 +153,29 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
         ),
     ])
     .gap(MetricRole::ItemGap);
-    Ok(page([
-        crate::gallery::help(
-            "menu-bar-help",
-            "Keyboard navigation and the trailing action",
-            "The Settings and Help menus at the top of the gallery use this component too. Titles open on press; while one is open, moving the pointer to another switches. A stationary pointer leaves keyboard navigation in control. F10 moves focus to the titles, Left/Right move between them and Down opens. Inside a menu, Left/Right at the edge move to the neighboring menu. Escape closes one level; choosing a command returns focus to the document. Shortcuts are the commands' own chords and also work with the menus closed. The synchronize button at the right of the bar sits in its trailing slot: an ordinary Tab stop that F10 and the title arrows skip.",
-        ),
-        stage(
-            "menu-bar-stage",
-            260,
-            Element::new(
-                "menu-bar",
-                bar.content(Element::new(
-                    "document",
-                    Container::new(Element::new("document-content", document))
-                        .padding(MetricRole::ContentMargin),
-                )),
+    Ok(page([frame(
+        "menu-bar-example",
+        "A menu bar above its document",
+        [
+            crate::gallery::help(
+                "menu-bar-help",
+                "Keyboard navigation and the trailing action",
+                "The Settings and Help menus at the top of the gallery use this component too. Titles open on press; while one is open, moving the pointer to another switches. A stationary pointer leaves keyboard navigation in control. F10 moves focus to the titles, Left/Right move between them and Down opens. Inside a menu, Left/Right at the edge move to the neighboring menu. Escape closes one level; choosing a command returns focus to the document. Shortcuts are the commands' own chords and also work with the menus closed. The synchronize button at the right of the bar sits in its trailing slot: an ordinary Tab stop that F10 and the title arrows skip.",
             ),
-        ),
-    ]))
+            stage(
+                "menu-bar-stage",
+                260,
+                Element::new(
+                    "menu-bar",
+                    bar.content(Element::new(
+                        "document",
+                        Container::new(Element::new("document-content", document))
+                            .padding(MetricRole::ContentMargin),
+                    )),
+                ),
+            ),
+        ],
+    )]))
 }
 pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> {
     let dialog = DialogController::new(ui);
@@ -287,7 +291,7 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
                         Element::new(
                             "local-view",
                             Column::new([
-                                label("local-help", "Only this view is blocked."),
+                                intro("local-help", "Only this view is blocked."),
                                 opener("open-local", "Open view dialog", &local),
                             ]),
                         ),
@@ -729,7 +733,7 @@ pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element
                 .top(Element::new(
                     "windows-toolbar",
                     Column::new([
-                        label("windows-help", WINDOWS_HELP),
+                        intro("windows-help", WINDOWS_HELP),
                         Element::new(
                             "window-options",
                             Row::new([

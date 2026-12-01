@@ -1,7 +1,7 @@
 //! Collection, file, drag and drop, image and vector drawing examples.
 mod drag_and_drop;
 pub(crate) mod files;
-use crate::gallery::{label, page, section, stage};
+use crate::gallery::{intro, label, page, section, stage};
 use crate::samples::{ReceiptReadout, VectorShapes};
 pub(crate) use drag_and_drop::drag_and_drop;
 pub(crate) use files::file_browser;
@@ -84,7 +84,7 @@ pub(crate) fn virtual_list(ui: &Runtime, status: &Signal<String>) -> Result<Elem
         "virtual",
         "VirtualList with 100,000 rows",
         [
-            label(
+            intro(
                 "help",
                 "Only the rows near the viewport are mounted, plus a few of overscan; scroll by wheel, keyboard or the bar, Tab through the mounted buttons, or jump to a row by key. A focused row stays mounted while scrolled away. The line below the buttons reports each jump's outcome: found and mounted, or no row with that key.",
             ),
@@ -593,7 +593,7 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
             "notes-section",
             "Rows of their own height: 5,000 wrapped notes over an estimate",
             [
-                label(
+                intro(
                     "notes-help",
                     "Each row is as tall as its wrapped text. Rows are estimated at 40 pixels until they are mounted and measured, so the scrollbar grows more exact as you scroll. Jump to the end and scroll upwards: rows measured above the view correct the offset, so what is on screen does not jump.",
                 ),
@@ -756,7 +756,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
             "fits-section",
             "A decoded PNG with transparency, in three fits",
             [
-                label(
+                intro(
                     "fits-help",
                     "The same 96x64 image in a 160x96 box. Its soft edge is premultiplied, so it blends without a dark fringe in both themes.",
                 ),
@@ -772,7 +772,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
             "worker-section",
             "Decoded on a worker thread",
             [
-                label(
+                intro(
                     "worker-help",
                     "The button decodes the same PNG with Runtime::spawn, which runs the work on a thread of its own and delivers the image on the UI thread, where it sets the binding this image follows. A result overtaken by a later press is dropped.",
                 ),
@@ -788,7 +788,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
             "svg-section",
             "SVG drawings",
             [
-                label(
+                intro(
                     "svg-help",
                     "The same monochrome mark at three sizes, each rasterized for the pixels it covers and tinted by a theme color, beside a drawing that keeps its own colors. Switch theme or density and the tint follows. SVG text is not supported: convert it to paths.",
                 ),
@@ -814,7 +814,7 @@ pub(crate) fn vector_shapes() -> Element {
         "shapes-section",
         "Paths, strokes and ellipses",
         [
-            label(
+            intro(
                 "shapes-help",
                 "Stars filled with the nonzero and even-odd rules; butt, square and round caps over their endpoints; miter, bevel and round joins; a filled and a stroked ellipse, a rounded rectangle and a sampled trace. Every shape is recorded as its path; the renderer covers the strokes from their segments and the fills from a coverage mask.",
             ),

@@ -29,6 +29,10 @@ history (this file at commit f5fde76).
 
 - The gallery groups examples by task. Search by component name, follow related
   examples and open focused pages such as Buttons, Sign-in form and File dialog.
+- A searchable page list replaces the gallery's tab strips. Start here leads to
+  what you want to build and holds three lessons: composing a view, state, and a
+  component of your own. Workbenches change a component's options and show the
+  code that builds it, and every example unfolds the source it was built from.
 - The Theme editor tab edits the gallery live, with undo and redo. Choose a
   surface or a family, start from a ready-made look, then drag the gradient's
   colors and direction. Colors, measurements and presets are edited in place.

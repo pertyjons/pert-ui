@@ -1,6 +1,6 @@
 //! The Navigation page: revealing hidden targets, selecting a tab by key and
 //! jumping across the gallery.
-use crate::gallery::{find_at, gallery_tabs, label, page, page_address, section, toggle};
+use crate::gallery::{find_at, gallery_tabs, intro, label, page, page_address, section, toggle};
 use crate::samples::ReceiptReadout;
 use pert_ui::FontRole;
 use pert_ui::commands::*;
@@ -28,7 +28,7 @@ impl NavigationTargets {
     /// A button inside the closed custom drawer.
     pub(crate) const DRAWER_SETTING: &'static str = "drawer-setting";
 
-    /// The address of every target below the gallery's category strip, as
+    /// The address of every target below the gallery's category stack, as
     /// (key, address inside the page). The Navigation page reuses keys such
     /// as `help` and `content` in every section, so each target is named by
     /// its full address rather than searched for by key.
@@ -220,7 +220,7 @@ fn history_demo(ui: &Runtime, targets: &NavigationTargets) -> Result<Element, Ru
         "navigation-history",
         "Back, forward and history",
         [
-            label("history-help", HISTORY_HELP),
+            intro("history-help", HISTORY_HELP),
             Element::new(
                 "history-bar",
                 Row::new([
@@ -288,7 +288,7 @@ fn custom_container_demo(
         "navigation-custom",
         "A custom container",
         [
-            label("custom-help", CUSTOM_HELP),
+            intro("custom-help", CUSTOM_HELP),
             Element::new(
                 "custom-actions",
                 Wrap::new([
@@ -374,7 +374,7 @@ fn palette_demo(ui: &Runtime) -> Result<Element, RuntimeError> {
         "navigation-palette",
         "A nonmodal palette with its own matcher",
         [
-            label("palette-help", PALETTE_HELP),
+            intro("palette-help", PALETTE_HELP),
             Element::new(
                 "nonmodal-palette",
                 CommandPalette::new(controller, anchor)
@@ -386,7 +386,7 @@ fn palette_demo(ui: &Runtime) -> Result<Element, RuntimeError> {
     ))
 }
 
-const JUMP_HELP: &str = "An internal link to another page, always underlined: it opens the Lists, tables & files category and its Collections page, two strips at once. A tab's view is not focusable, so focus stays here. The next link has rich content, an icon and a heading-styled span, and reveals and focuses the mixer's Output level above; its whole content is underlined and its plain text names it. Beside it, a disabled link is muted, skipped by Tab and ignores the pointer.";
+const JUMP_HELP: &str = "An internal link to another page, always underlined: it opens the Lists, tables & files category and its Collections page at once. A page is not focusable, so focus stays here. The next link has rich content, an icon and a heading-styled span, and reveals and focuses the mixer's Output level above; its whole content is underlined and its plain text names it. Beside it, a disabled link is muted, skipped by Tab and ignores the pointer.";
 
 pub(crate) fn navigation(
     ui: &Runtime,
@@ -432,8 +432,8 @@ pub(crate) fn navigation(
             "navigation-demo",
             "Reveal a hidden target",
             [
-                label("help", HELP),
-                toggle("show-advanced", "Show advanced content", &advanced)?,
+                intro("help", HELP),
+                toggle("show-advanced", "Show advanced content", &advanced),
                 Element::new(
                     "actions",
                     Wrap::new([
@@ -548,7 +548,7 @@ pub(crate) fn navigation(
             "navigation-jump",
             "Jump to another page",
             [
-                label("jump-help", JUMP_HELP),
+                intro("jump-help", JUMP_HELP),
                 Element::new(
                     "jump-links",
                     Wrap::new([

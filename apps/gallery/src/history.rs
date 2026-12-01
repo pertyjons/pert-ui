@@ -1,19 +1,23 @@
 //! The gallery's navigation history. A place is a category and page pair;
-//! the user's own page changes are visits, and back, forward and the history
-//! list reveal a place again without recording it.
+//! choosing a page is a visit, and back, forward and the history list reveal a
+//! place again without recording it.
+use crate::catalogue::Entry;
+use crate::shell::{PageList, PageStack};
 use pert_ui::ChildReveal;
 use pert_ui::prelude::*;
+use pert_ui::windowing::NativeWindowOptions;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 /// A place in the gallery: a category key and a page key.
 pub(crate) type Place = (String, String);
 
-/// The gallery's history and the bookkeeping that turns tab selections into
-/// places. Clones share it.
+/// The gallery's history and where its pages are. Clones share it.
 #[derive(Clone)]
 pub(crate) struct GalleryHistory(Rc<Inner>);
 
 struct Inner {
+    /// The page list, which marks the page shown.
+    list: PageList,
     history: NavigationHistory<Place>,
     /// Titles of categories and pages by key; page keys are unique across
     /// the gallery and category keys end in `-category`.
@@ -22,9 +26,11 @@ struct Inner {
     pending: RefCell<Vec<String>>,
     /// Each category's first page, in category order.
     first: RefCell<Vec<(String, String)>>,
-    /// The page each category's strip shows.
+    /// The category shown.
+    category: RefCell<String>,
+    /// The page each category shows.
     shown: RefCell<HashMap<String, String>>,
-    /// The strips, resolved after mount.
+    /// The stacks, resolved after mount.
     strips: RefCell<Option<Strips>>,
 }
 
@@ -34,12 +40,14 @@ struct Strips {
 }
 
 impl GalleryHistory {
-    pub(crate) fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
+    pub(crate) fn new(ui: &Runtime, list: PageList) -> Result<Self, RuntimeError> {
         Ok(Self(Rc::new(Inner {
+            list,
             history: NavigationHistory::new(ui)?,
             titles: RefCell::default(),
             pending: RefCell::default(),
             first: RefCell::default(),
+            category: RefCell::default(),
             shown: RefCell::default(),
             strips: RefCell::default(),
         })))
@@ -49,7 +57,7 @@ impl GalleryHistory {
         self.0.history.clone()
     }
 
-    /// A page tab whose title the history labels its visits with.
+    /// A page whose title the history labels its visits with.
     pub(crate) fn page(&self, key: &str, title: &str, content: Element) -> Tab {
         self.0
             .titles
@@ -59,9 +67,8 @@ impl GalleryHistory {
         Tab::new(key, title, content)
     }
 
-    /// A top-level category: a fixed tab whose content is its own detachable
-    /// strip of the pages registered through [`Self::page`] since the last
-    /// category. The strip reports its selections to the history.
+    /// A category: a view holding the stack of the pages registered through
+    /// [`Self::page`] since the last category.
     pub(crate) fn category(
         &self,
         key: &str,
@@ -85,14 +92,14 @@ impl GalleryHistory {
             .insert(key.to_owned(), title.to_owned());
         let history = self.clone();
         let category = key.to_owned();
-        let strip = Tabs::new(pages)
-            .detachable(true)
-            .on_select(move |_, change| history.page_selected(&category, change));
-        Tab::new(key, title, Element::new("category-pages", strip)).fixed()
+        let stack = PageStack::new(pages, move |_, change| {
+            history.page_selected(&category, change)
+        });
+        Tab::new(key, title, Element::new("category-pages", stack)).fixed()
     }
 
-    /// Records a page change in `category`'s strip. Every change updates the
-    /// page the category shows; only the user's own is a visit.
+    /// Follows a page change in `category`'s stack. Visits are recorded where
+    /// they are asked for, so a change made any other way only moves the mark.
     fn page_selected(&self, category: &str, change: &SelectionChange) -> Result<(), RuntimeError> {
         let Some(page) = change.selected.clone() else {
             return Ok(());
@@ -101,26 +108,51 @@ impl GalleryHistory {
             .shown
             .borrow_mut()
             .insert(category.to_owned(), page.clone());
-        if change.origin == ChangeOrigin::User {
-            self.record(&(category.to_owned(), page))?;
+        if *self.0.category.borrow() == category {
+            self.0.list.follow(category, &page)?;
         }
         Ok(())
     }
 
-    /// Records a category change in the top strip: the place is the page that
-    /// category shows.
+    /// Follows a category change: the page shown is the one that category
+    /// showed last.
     pub(crate) fn category_selected(&self, change: &SelectionChange) -> Result<(), RuntimeError> {
         let Some(category) = change.selected.clone() else {
             return Ok(());
         };
-        if change.origin != ChangeOrigin::User {
-            return Ok(());
-        }
         let page = self.0.shown.borrow().get(&category).cloned();
+        self.0.category.borrow_mut().clone_from(&category);
         match page {
-            Some(page) => self.record(&(category, page)),
+            Some(page) => self.0.list.follow(&category, &page),
             None => Ok(()),
         }
+    }
+
+    /// Opens `entry`'s page in a window of its own.
+    pub(crate) fn detach(
+        &self,
+        ui: &mut Runtime,
+        entry: &'static Entry,
+    ) -> Result<(), RuntimeError> {
+        let page = self.page_view(ui, entry)?;
+        let _receipt = ui.request_detach(&page, NativeWindowOptions::new(entry.title)?)?;
+        Ok(())
+    }
+
+    /// The mounted view of `entry`'s page.
+    fn page_view(&self, ui: &Runtime, entry: &Entry) -> Result<WidgetId, RuntimeError> {
+        let (category, _) =
+            crate::catalogue::destination(entry.page).ok_or(RuntimeError::Unmounted)?;
+        let strip = self
+            .0
+            .strips
+            .borrow()
+            .as_ref()
+            .and_then(|strips| strips.pages.get(category.key))
+            .cloned()
+            .ok_or(RuntimeError::Unmounted)?;
+        ui.find(&strip, &[entry.key])?
+            .ok_or(RuntimeError::Unmounted)
     }
 
     /// Records a visit to `place`, labelled "Category › Page".
@@ -147,7 +179,7 @@ impl GalleryHistory {
         format!("{} › {}", title(category), title(page))
     }
 
-    /// Resolves the strips after mount and records the first place shown, so
+    /// Resolves the stacks after mount and records the first place shown, so
     /// the first page change has somewhere to go back to.
     pub(crate) fn start(&self, ui: &Runtime, root: &WidgetId) -> Result<(), AppError> {
         let top = crate::gallery::gallery_tabs(ui, root)?;
@@ -161,14 +193,15 @@ impl GalleryHistory {
         *self.0.strips.borrow_mut() = Some(Strips { top, pages });
         let first = self.0.first.borrow().first().cloned();
         if let Some(place) = first {
+            self.0.category.borrow_mut().clone_from(&place.0);
+            self.0.list.follow(&place.0, &place.1)?;
             self.record(&place)?;
         }
         Ok(())
     }
 
-    /// Shows `place`: its category's tab, then its page, each selected by key
-    /// on its strip. The strips report these selections as reveals, so they
-    /// are not recorded. A refusal is an error naming the strip that refused.
+    /// Shows `place`: its category, then its page, each revealed by key
+    /// in its stack. A refusal is an error naming what could not be opened.
     pub(crate) fn show(
         &self,
         ui: &mut Runtime,
@@ -246,17 +279,7 @@ impl GalleryHistory {
             .ok_or_else(|| ApplicationError::from("Unregistered gallery page".to_owned()))?;
         self.show(ui, &(category.key.to_owned(), entry.key.to_owned()))?;
         if let Some(key) = part {
-            let strip = self
-                .0
-                .strips
-                .borrow()
-                .as_ref()
-                .and_then(|s| s.pages.get(category.key))
-                .cloned()
-                .ok_or(RuntimeError::Unmounted)?;
-            let owner = ui
-                .find(&strip, &[entry.key])?
-                .ok_or(RuntimeError::Unmounted)?;
+            let owner = self.page_view(ui, entry)?;
             let target = ui
                 .find_descendant(&owner, key)?
                 .ok_or(RuntimeError::Unmounted)?;

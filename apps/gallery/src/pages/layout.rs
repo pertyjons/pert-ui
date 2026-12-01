@@ -4,7 +4,9 @@ mod navigation;
 mod sections;
 mod tool_windows;
 mod transforms;
-use crate::gallery::{action, counter, counter_of, label, page, section, stage, tile, toggle};
+use crate::gallery::{
+    action, counter, counter_of, intro, label, page, section, stage, tile, toggle,
+};
 use crate::samples::{Pulse, ReceiptReadout};
 pub(crate) use navigation::{NavigationTargets, describe_outcome, navigation};
 use pert_ui::commands::*;
@@ -15,14 +17,15 @@ use std::{cell::RefCell, rc::Rc};
 pub(crate) use tool_windows::tool_windows;
 pub(crate) use transforms::{transforms, zoom_benchmark};
 
-pub(crate) fn layout(status: &Signal<String>) -> Result<Element, RuntimeError> {
-    let marked = status.sibling(false);
+pub(crate) fn layout(ui: &Runtime, status: &Signal<String>) -> Result<Element, RuntimeError> {
+    let marked = ui.signal(false);
     Ok(page([
+        crate::pages::bench::flow(ui)?,
         section(
             "linear",
             "Row and Column",
             [
-                label(
+                intro(
                     "help",
                     "Row stays on one line. Column stacks children. Both use the same standard spacing.",
                 ),
@@ -41,7 +44,7 @@ pub(crate) fn layout(status: &Signal<String>) -> Result<Element, RuntimeError> {
             "wrap",
             "Wrap",
             [
-                label(
+                intro(
                     "help",
                     "Narrow the window: buttons move to the next line and keep their identities.",
                 ),
@@ -57,7 +60,7 @@ pub(crate) fn layout(status: &Signal<String>) -> Result<Element, RuntimeError> {
             "grid",
             "Grid: content, fixed and weighted columns",
             [
-                label(
+                intro(
                     "help",
                     "The first column follows content, the second prefers 120 pixels, and the last receives spare width.",
                 ),
@@ -88,7 +91,7 @@ pub(crate) fn layout(status: &Signal<String>) -> Result<Element, RuntimeError> {
             "containers",
             "Container and Group",
             [
-                label(
+                intro(
                     "help",
                     "Transparent by default; this example adds a fill, padding and explicit size limits.",
                 ),
@@ -110,7 +113,7 @@ pub(crate) fn layout(status: &Signal<String>) -> Result<Element, RuntimeError> {
                         "A group without a heading uses the same spacing.",
                     )),
                 ),
-                toggle("mark-box", "Mark the bound box", &marked)?,
+                toggle("mark-box", "Mark the box below", &marked),
                 Element::new(
                     "bound-box",
                     Container::new(label("body", "Its fill follows a binding"))
@@ -135,7 +138,7 @@ fn flex() -> Result<Element, RuntimeError> {
         "flex",
         "Growth and alignment",
         [
-            label(
+            intro(
                 "help",
                 "The middle tile grows into the spare width and the spacer pushes Help to the end. In a narrow window the growing tile gives up width and wraps, and Help stays at the end. Below, Justify::SpaceBetween spreads fixed tiles, Align::Stretch fills a row's height, and a column grows its body into the stage.",
             ),
@@ -187,12 +190,12 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
     let content = ui.signal("Short content".to_owned());
     let content_writer = content.clone();
     let mut examples = vec![
-        label(
+        intro(
             "help",
             "Drag a divider or focus it with Tab and use arrows (Shift: larger steps). Release commits; Escape cancels. Locks preserve sizing preferences.",
         ),
-        toggle("outer-lock", "Toggle outer resizing", &outer)?,
-        toggle("inner-lock", "Toggle inner resizing", &inner)?,
+        toggle("outer-lock", "The outer divider can be dragged", &outer),
+        toggle("inner-lock", "The inner divider can be dragged", &inner),
         stage(
             "nested-stage",
             380,
@@ -225,7 +228,7 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
                 .resizable(outer.read_only()),
             ),
         ),
-        label(
+        intro(
             "rules-help",
             "Sizing rules below are separate examples. Resize the window, drag, then cancel with Escape to compare them.",
         ),
@@ -294,7 +297,7 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
             ),
         ));
     }
-    examples.push(label("content-help", CONTENT_SPLIT_HELP));
+    examples.push(intro("content-help", CONTENT_SPLIT_HELP));
     examples.push(stage(
         "limits",
         140,
@@ -318,26 +321,29 @@ pub(crate) fn splits(ui: &Runtime) -> Result<Element, RuntimeError> {
             ),
         ),
     ));
-    Ok(page([section(
-        "splits",
-        "Independent nested splits and sizing rules",
-        examples,
-    )]))
+    Ok(page([
+        crate::pages::bench::split(ui)?,
+        section(
+            "splits",
+            "Independent nested splits and sizing rules",
+            examples,
+        ),
+    ]))
 }
 pub(crate) fn region_layouts(ui: &Runtime) -> Result<Element, RuntimeError> {
     let permissions: Vec<_> = (0..4).map(|_| ui.signal(true)).collect();
     let whole = ui.signal(true);
-    let mut examples = vec![label(
+    let mut examples = vec![intro(
         "help",
-        "All five regions are present. The center contains another RegionLayout. Each outer edge can be locked independently, and the layout-wide switch locks every edge at once: the stricter setting wins, so an edge resizes only while both allow it. Each region scrolls overflow.",
+        "Drag an edge to resize its region. All five regions are present and the center contains another RegionLayout. Each outer edge can be locked independently, and the layout-wide switch locks every edge at once: the stricter setting wins, so an edge resizes only while both allow it. Each region scrolls overflow.",
     )];
-    examples.push(toggle("lock-all", "Allow resizing any edge", &whole)?);
+    examples.push(toggle("lock-all", "Edges can be dragged", &whole));
     for (i, name) in ["top", "bottom", "left", "right"].into_iter().enumerate() {
         examples.push(toggle(
             &format!("lock-{name}"),
-            &format!("Toggle {name} resizing"),
+            &format!("The {name} edge can be dragged"),
             &permissions[i],
-        )?);
+        ));
     }
     examples.push(stage(
         "shell-stage",
@@ -387,8 +393,7 @@ pub(crate) fn region_layouts(ui: &Runtime) -> Result<Element, RuntimeError> {
         examples,
     )]))
 }
-const PULSE_HELP: &str =
-    "The highlighted cell advances while running; hide this view or switch tabs to suspend.";
+const PULSE_HELP: &str = "The highlighted cell advances while running; hide this view or choose another page to suspend it.";
 pub(crate) fn state(
     ui: &Runtime,
     commands: [&CommandId; 2],
@@ -406,19 +411,19 @@ pub(crate) fn state(
             "visibility",
             "Retained View visibility",
             [
-                label(
+                intro(
                     "help",
-                    "Increment, hide, then show: the count is retained. Start updates and hide this view or switch the main tab to suspend them.",
+                    "Increment, hide, then show: the count is retained. Start updates and hide this view or choose another page to suspend them.",
                 ),
-                toggle("show-view", "Show / hide retained view", &shown)?,
-                toggle("run-pulse", "Start / stop updates", &running)?,
+                toggle("show-view", "Show the view", &shown),
+                toggle("run-pulse", "Run the updates", &running),
                 Element::new(
                     "retained-view",
                     View::new(Element::new(
                         "content",
                         Column::new([
                             counter(ui, "retained-counter")?,
-                            label("pulse-help", PULSE_HELP),
+                            intro("pulse-help", PULSE_HELP),
                             Element::new("pulse", Pulse::new(running.read_only())),
                         ]),
                     ))
@@ -430,9 +435,9 @@ pub(crate) fn state(
             "detach-view",
             "Detach a single view",
             [
-                label(
+                intro(
                     "detach-help",
-                    "Tabs are not the only detachable unit. The first View moves to its own native window through the same public request; its counter keeps counting there, and closing that window docks it again. The second View sets Element::with_detachable(false), so the identical request is refused.",
+                    "The first view moves to a window of its own, and its counter keeps counting there. Any mounted view can, not only a tab; closing the window docks it again. The second View sets Element::with_detachable(false), so the identical request is refused.",
                 ),
                 Element::new(
                     "detach-action",
@@ -499,7 +504,7 @@ pub(crate) fn state(
             "tabs",
             "Nested Tabs with independent state",
             [
-                label(
+                intro(
                     "help",
                     "Each tab has its own counter. Switch and return. Arrow keys select focused tabs; Ctrl+Tab switches from their content. Narrow titles scroll with arrows or the wheel. Drag a title along the strip, or press Alt with Left or Right, to reorder; drag it off the strip to detach it.",
                 ),
@@ -572,7 +577,7 @@ pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError
             "fixed",
             "Fixed View",
             [
-                label(
+                intro(
                     "help",
                     "This viewport stays at local zero and clips overflow. It does not scroll; place a ScrollArea inside a fixed frame when content should scroll independently.",
                 ),
@@ -599,7 +604,7 @@ pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError
             "vertical",
             "Vertical ScrollArea (default)",
             [
-                label(
+                intro(
                     "help",
                     "Wheel or focus the viewport and use arrows/Page Up/Page Down/Home/End. Tab automatically reveals offscreen buttons.",
                 ),

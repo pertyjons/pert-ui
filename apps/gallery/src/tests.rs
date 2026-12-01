@@ -10,6 +10,7 @@ mod layout;
 mod shell;
 mod support;
 mod surfaces;
+mod teaching;
 mod text;
 mod text_rendering;
 mod tools;

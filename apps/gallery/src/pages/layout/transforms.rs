@@ -1,6 +1,6 @@
 //! The Transforms page: the built-in `ZoomView`, a consumer-written timeline
 //! that zooms each axis through an `AxisMapping`, and mapped shapes.
-use crate::gallery::{label, page, section, stage};
+use crate::gallery::{intro, page, section, stage};
 use pert_ui::component::*;
 use pert_ui::prelude::*;
 use pert_ui::{AxisMapping, ProfileOperation, ProfileSnapshot};
@@ -373,9 +373,9 @@ pub(crate) fn transforms(ui: &Runtime) -> Result<Element, RuntimeError> {
             "view",
             "Zoom and pan",
             [
-                label(
+                intro(
                     "help",
-                    "A ZoomView. The wheel pans and zooms at the pointer with Control (Command on macOS); dragging the background or dragging with the middle button pans. Once focused, arrows pan, = and - zoom, 0 shows 100% and Home fits everything. The cards are ordinary controls laid out once in content space: they keep working at every zoom, their text is prepared for the size it is shown at, and a pan only moves retained drawing.",
+                    "The wheel pans, and with Control (Command on macOS) it zooms at the pointer; dragging the background or dragging with the middle button pans. Once focused, arrows pan, = and - zoom, 0 shows 100% and Home fits everything. The cards are ordinary controls laid out once in content space: they keep working at every zoom, their text is prepared for the size it is shown at, and a pan only moves retained drawing.",
                 ),
                 stage(
                     "canvas-stage",
@@ -412,7 +412,7 @@ pub(crate) fn transforms(ui: &Runtime) -> Result<Element, RuntimeError> {
             "axis",
             "Zoom per axis",
             [
-                label(
+                intro(
                     "help",
                     "A timeline written as a consumer would write one, with an AxisMapping for time and one for amplitude. The wheel scrolls through time, Control (Command on macOS) with the wheel or a pinch zooms time at the pointer, and Shift added to either zooms the amplitude instead. Drag to pan and press Home for the whole hour. Rows, text and the trace's stroke keep their size, because only positions are mapped.",
                 ),
@@ -424,7 +424,7 @@ pub(crate) fn transforms(ui: &Runtime) -> Result<Element, RuntimeError> {
             "turns",
             "Quarter turns",
             [
-                label(
+                intro(
                     "help",
                     "A turned label exchanges its width and height and draws the upright label's glyph coverage; nothing is rasterized again.",
                 ),
@@ -443,7 +443,7 @@ pub(crate) fn transforms(ui: &Runtime) -> Result<Element, RuntimeError> {
             "paths",
             "Affine maps of path geometry",
             [
-                label(
+                intro(
                     "help",
                     "One arrow path mapped by five rotations, and a sine in data units fitted to its area with a different factor per axis. Only the outline is mapped, so the trace keeps its two-pixel stroke.",
                 ),

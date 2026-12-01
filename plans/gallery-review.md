@@ -3,6 +3,9 @@
 Implemented on 2026-11-26. The [gallery guide](../apps/gallery/README.md)
 lists the current destinations, launch keys and interactions.
 The findings and delivery sequence below record the original design review.
+Since 0.3.129 a searchable page list replaces the tab strips, and every example
+shows its source; the review's remarks on strips and a sidebar describe the gallery
+before that.
 
 ## Findings before implementation
 

@@ -111,12 +111,7 @@ impl Component for BrandMark {
             }
             PointerKind::Release(PointerButton::Primary) if self.pressed => {
                 self.release(cx);
-                let inside = cx.size().is_some_and(|size| {
-                    let point = event.position();
-                    (0.0..=size.width()).contains(&point.x())
-                        && (0.0..=size.height()).contains(&point.y())
-                });
-                if inside && !event.is_outside() {
+                if cx.pointer_inside() && !event.is_outside() {
                     self.open_about()?;
                 }
                 Ok(InputOutcome::Handled)

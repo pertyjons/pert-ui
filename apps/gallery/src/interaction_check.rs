@@ -97,7 +97,7 @@ fn find(ui: &Runtime, root: &WidgetId, key: &str) -> Result<WidgetId, String> {
         .ok_or_else(|| format!("no component keyed {key}"))
 }
 
-/// The mounted gallery page keyed `key`, found through its category's strip.
+/// The mounted gallery page keyed `key`, found through its category's stack.
 pub(crate) fn page(ui: &Runtime, root: &WidgetId, key: &str) -> Result<WidgetId, String> {
     let top = find(ui, root, "gallery-tabs")?;
     for view in ui.children(&top).map_err(failed)? {
@@ -147,8 +147,8 @@ fn show(ui: &mut Runtime, scene: &Scene, key: &str) -> Outcome {
     ensure(outcome.is_revealed(), || format!("page {key}: {outcome:?}"))
 }
 
-/// Whether a page is the one the gallery shows: its category's strip selects
-/// it and the top strip selects that category. Retained bounds are not
+/// Whether a page is the one the gallery shows: its category's stack selects
+/// it and the top stack selects that category. Retained bounds are not
 /// evidence, since a hidden page keeps its last allocation.
 fn shown_page(ui: &Runtime, scene: &Scene, key: &str) -> Result<bool, String> {
     page(ui, &scene.root, key)?;
@@ -208,7 +208,7 @@ fn expect_focus(ui: &Runtime, key: &str) -> Outcome {
     })
 }
 
-/// The category and page the gallery shows, from the strips' selections.
+/// The category and page the gallery shows, from the stacks' selections.
 fn place(ui: &Runtime) -> Result<(String, String), String> {
     let components = ui.inspect().components;
     let selected =
@@ -220,7 +220,7 @@ fn place(ui: &Runtime) -> Result<(String, String), String> {
         .iter()
         .find(|component| component.key == "gallery-tabs")
         .and_then(selected)
-        .ok_or("the top strip selects no category")?;
+        .ok_or("the gallery shows no category")?;
     let page = components
         .iter()
         .find(|component| {
@@ -231,7 +231,7 @@ fn place(ui: &Runtime) -> Result<(String, String), String> {
                     .is_some_and(|path| path.contains(&category))
         })
         .and_then(selected)
-        .ok_or("the category's strip selects no page")?;
+        .ok_or("the category shows no page")?;
     Ok((category, page))
 }
 
@@ -908,22 +908,20 @@ pub(crate) fn steps() -> Vec<Step> {
             },
         },
         Step {
-            name: "tab titles: item pointer bounds switch the category",
+            name: "page list: a pointer click on a row opens its page",
             act: |ui, scene| {
                 show(ui, scene, "tool-windows")?;
-                let tabs = find(ui, &scene.root, "gallery-tabs")?;
-                ensure(
-                    !Driver::new(ui).semantics(&tabs).map_err(failed)?.items[1].selected,
-                    || "the target category was already selected before the click".into(),
-                )?;
-                click_item(ui, &tabs, 1)
+                ui.flush(ui.now()).map_err(failed)?;
+                let list = find(ui, &scene.root, "page-tree")?;
+                let row = crate::shell::list_row(ui, &list, "progress")
+                    .map_err(failed)?
+                    .ok_or("the shown category's pages are not listed")?;
+                click_settled(ui, &row)
             },
             check: |ui, scene| {
-                let tabs = find(ui, &scene.root, "gallery-tabs")?;
-                ensure(
-                    Driver::new(ui).semantics(&tabs).map_err(failed)?.items[1].selected,
-                    || "the Controls category title was not selected".into(),
-                )
+                ensure(shown_page(ui, scene, "progress")?, || {
+                    "the progress page is not shown".into()
+                })
             },
         },
         Step {

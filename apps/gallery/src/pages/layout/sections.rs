@@ -1,5 +1,5 @@
 //! The Sections page: collapsible sections and accordions.
-use crate::gallery::{label, page, section, toggle};
+use crate::gallery::{intro, label, page, section, toggle};
 use pert_ui::prelude::*;
 
 const HELP: &str = "Click a header, or focus it with Tab and press Enter or Space, to show or hide its content. Collapsed content keeps its state: type in the note, collapse and expand again. The first section remembers its expansion in a saved workspace; the second follows the application's switch instead and is not saved.";
@@ -50,7 +50,7 @@ pub(crate) fn sections(ui: &Runtime) -> Result<Element, RuntimeError> {
             "collapsible-demo",
             "Collapsible sections",
             [
-                label("help", HELP),
+                intro("help", HELP),
                 Element::new(
                     "remembered",
                     Collapsible::new(
@@ -66,7 +66,7 @@ pub(crate) fn sections(ui: &Runtime) -> Result<Element, RuntimeError> {
                     )
                     .expanded(true),
                 ),
-                toggle("bound-switch", "Show the bound section", &shown)?,
+                toggle("bound-switch", "Show the bound section", &shown),
                 Element::new(
                     "bound",
                     Collapsible::new(
@@ -86,7 +86,7 @@ pub(crate) fn sections(ui: &Runtime) -> Result<Element, RuntimeError> {
             "accordion-demo",
             "Accordions",
             [
-                label("accordion-help", ACCORDION_HELP),
+                intro("accordion-help", ACCORDION_HELP),
                 Element::new(
                     "single",
                     Accordion::new(settings("single"))

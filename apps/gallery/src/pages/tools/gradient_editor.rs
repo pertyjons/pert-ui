@@ -1,11 +1,12 @@
 //! The surface editor: choose a surface, shape its fill on the canvas, and see
 //! every edit in the gallery at once.
-use super::desk::{Beside, Edit, Follow, ThemeDesk, cell, groups};
+use super::desk::{Edit, Follow, ThemeDesk, cell, groups};
 use super::paint_model::{
     FAMILIES, Place, Recipe, STATES, Shape, Target, color_of, quick_starts, solid_color,
 };
 use super::paint_widgets::{ColorBar, Face, PaintCanvas, Tile, ToneSlider};
-use crate::gallery::{label, section};
+use crate::card::Beside;
+use crate::gallery::{label, panel};
 use pert_ui::windowing::{FloatingWindow, WindowLayer};
 use pert_ui::{
     AppError, Gradient, GradientExtend, GradientSpace, OpaqueColor, PaintGroup, PaintRole, Palette,
@@ -751,7 +752,7 @@ fn surfaces(editor: &Editor) -> Result<Element, AppError> {
             .iter()
             .map(|state| cell(state, TILE_WIDTH, caption("text", *state))),
     );
-    Ok(section(
+    Ok(panel(
         "surface-overview",
         "1. Choose what to style",
         std::iter::once(caption(
@@ -793,7 +794,7 @@ fn samples(ui: &Runtime) -> Result<Element, AppError> {
     .fixed_size(Size::from([420, 96]))?
     .closable(false)
     .movable(false);
-    Ok(section(
+    Ok(panel(
         "live-sample",
         "Live sample",
         [
@@ -1121,7 +1122,7 @@ fn fill_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
         |(recipe, target, palette)| readability(recipe, *target, palette),
     )?;
     let hard_to_read = readable.map(|warning| !warning.is_empty())?;
-    Ok(section(
+    Ok(panel(
         "gradient-editor",
         "2. Shape the fill",
         [

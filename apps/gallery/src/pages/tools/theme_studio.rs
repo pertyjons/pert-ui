@@ -2,7 +2,7 @@
 use super::desk::ThemeDesk;
 use super::paint_model::quick_starts;
 use super::paint_widgets::{Face, Tile};
-use crate::gallery::{label, section};
+use crate::gallery::{intro, panel};
 use pert_ui::prelude::*;
 use pert_ui::{AppError, PaintGroup, Palette, ThemeManager, ThemePaint};
 
@@ -179,11 +179,11 @@ pub(crate) fn studio(desk: &ThemeDesk) -> Result<Element, AppError> {
             .key(key),
         );
     }
-    Ok(section(
+    Ok(panel(
         "theme-studio",
         "Ready-made themes",
         [
-            label(
+            intro(
                 "studio-help",
                 "Press a theme to try it on the whole gallery. Adjust it further under Palette and Surfaces & gradients.",
             ),

@@ -1,7 +1,8 @@
 //! Palette, density, typography and icon editors.
-use super::desk::{Beside, Edit, Follow, ThemeDesk, built_in, cell};
+use super::desk::{Edit, Follow, ThemeDesk, built_in, cell};
 use super::paint_widgets::{Face, Tile};
-use crate::gallery::{label, page, section};
+use crate::card::Beside;
+use crate::gallery::{label, panel, wide_page};
 use pert_ui::prelude::*;
 use pert_ui::{AppError, Density, FontRole, OpaqueColor, Palette, ThemeMetrics};
 
@@ -283,7 +284,7 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
             .structural(),
         360.,
     );
-    Ok(page([
+    Ok(wide_page([
         desk.toolbar(ui)?,
         columns.key("palette-columns").structural(),
     ]))
@@ -417,7 +418,7 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
                 .key(format!("{role:?}")),
             );
         }
-        sections.push(section(
+        sections.push(panel(
             title,
             title,
             [Column::new(rows).align(Align::Stretch).key("measurements")],
@@ -462,9 +463,9 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
             Ok(())
         },
     );
-    Ok(page([
+    Ok(wide_page([
         desk.toolbar(ui)?,
-        section(
+        panel(
             "density-choice",
             "Density",
             [switch.key("density-switch"), reset.key("restore-density")],
@@ -589,13 +590,13 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
             .gap()
             .text(words(&format!("{role:?}")))
     })?;
-    Ok(page([
-        section(
+    Ok(wide_page([
+        panel(
             "typefaces",
             "Typefaces",
             [Column::new(rows).key("font-rows")],
         ),
-        section(
+        panel(
             "icon-role-editor",
             "Icon glyphs",
             [

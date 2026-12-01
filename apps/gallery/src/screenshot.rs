@@ -9,7 +9,8 @@
 //! - `window`: the whole window;
 //! - `region:X,Y,WIDTH,HEIGHT`: a rectangle of it in logical pixels;
 //! - `path:KEY/KEY/…`: the component at that addressable key path;
-//! - `key:KEY`: the one shown component with that key, found through inspection.
+//! - `key:KEY`: the one shown component with that key, found through inspection
+//!   and scrolled into view when the page has only one.
 use pert_ui::cpu::CpuRenderer;
 use pert_ui::{
     CaptureRequest, CaptureTarget, Color, InspectionQuery, OpaqueColor, Palette, Runtime, Selector,
@@ -99,11 +100,22 @@ pub(crate) fn run(
     }
     let root = crate::gallery::Gallery::new()?.mount(&mut ui)?;
     ui.flush(Duration::ZERO)?;
+    let mut shown = root.clone();
     if page != "-" {
         let target = crate::interaction_check::page(&ui, &root, page)?;
         let outcome = ui.reveal(&target)?;
         if !outcome.is_revealed() {
             return Err(format!("page {page} could not be shown: {outcome:?}").into());
+        }
+        shown = target;
+    }
+    // A component further down the page is scrolled into view.
+    if let Some(key) = target_text.strip_prefix("key:")
+        && let Ok(Some(component)) = ui.find_descendant(&shown, key)
+    {
+        let outcome = ui.reveal(&component)?;
+        if !outcome.is_revealed() {
+            return Err(format!("{key} could not be shown: {outcome:?}").into());
         }
     }
     // Let layout, text and deferred work settle before the frame is taken.

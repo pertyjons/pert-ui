@@ -4,23 +4,56 @@ Run `cargo run -p pert-ui-gallery` from the repository root. The app depends onl
 on the public `pert-ui` facade and supplies content, actions and bindings. Visual
 spacing, fonts, focus navigation, scrolling and scheduling use library defaults.
 Example stages have explicit sizes so several independent layouts can share a page.
-The outer `RegionLayout::fixed()`, below the menu bar, pins the tab strips and
-the status bar. The top strip holds the categories, and each category has its
-own strip of pages below it; switching
-category keeps the page last shown there. Each page retains its own scroll
-position. Fixed views intentionally clip content below hard size minima;
-they do not move the frame to reveal controls outside it.
+The page list at the left holds every page by category; the status bar stays below
+the page. A window narrower than 720 logical pixels shows the list over the page
+when asked. Each page retains its own scroll position. Fixed views intentionally
+clip content below hard size minima; they do not move the frame to reveal controls
+outside it.
 
-Use **Help › Search the gallery** to look up a component by API name,
-including `MultiSelect` and `FileDialog`. Choose a Page result to open its
-example. Page introductions give an action and its expected result. Related
-links connect composed examples to their controls. Expand the help in a
-sample for details, using Tab and Enter or Space from the keyboard.
+## Finding your way
+
+**Start here** is for a first visit. *Welcome* asks what you want to build and
+leads to the pages that show it. Three lessons follow: *Compose a view*, *Give it
+state* and *Build your own*, which builds a component from scratch one method at a
+time.
+
+Type in the field above the page list (Ctrl+K, Cmd+K on macOS) to find a page by its
+title or by a component's name, such as `MultiSelect` or `FileDialog`; Down moves into
+the list. Ctrl+B (Cmd+B on macOS) shows or hides the list. **Help › Search the
+gallery** also finds buttons, texts and values on every page.
+
+Every page has the same parts:
+
+- **The heading** says what the components are for, names them as they are named in
+  code, suggests a first action and links to related pages. The button beside the
+  title opens the page in a window of its own; closing that window brings it back.
+- **A workbench**, titled *Build a …*, on the pages of the common components. Change
+  the options and watch the preview and its code change together; **Copy** puts the
+  code on the clipboard. The tests compile the code of every combination.
+- **Examples** in cards. **Code** below an example unfolds the source it was built
+  from: the values it depends on, its elements and the helpers it calls. The listing is
+  cut from the gallery's own source through the place that built the card, so it is
+  what runs. **How it works** unfolds details that are not needed to try the example.
+
+The card, the workbench and the listing are in [card.rs](src/card.rs) and
+[code.rs](src/code.rs). A new example made with `section` gets its listing without
+further work; a file that builds examples is named in `code.rs`. After changing a
+workbench's code, regenerate the compiled copies and review their diff:
+
+```sh
+GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
+```
+
+## Pages
 
 | Category › page | Launch key for `--page` | What to try |
 |---|---|---|
-| Layout & navigation › Rows, columns & grids | `layout` | Resize the window and compare how rows, wrapping items and grid tracks share the available space. |
-| Layout & navigation › Split panes | `splits` | Drag a divider, lock it, then change the content width to compare the sizing rules. |
+| Start here › Welcome | `welcome` | Choose what you want to build below, or type a component's name in the field at the left. |
+| Start here › 1. Compose a view | `compose` | Choose a step and see which line of code adds which part. |
+| Start here › 2. Give it state | `remember` | Type a name and press Add. The list, the count and the button follow the same two signals. |
+| Start here › 3. Build your own | `build` | Click a star, or focus the rating and press the arrow keys. Then step through how it is made. |
+| Layout & navigation › Rows, columns & grids | `layout` | Choose Row, let Two grow and change Justify. Watch the space move and the code follow. |
+| Layout & navigation › Split panes | `splits` | Choose a sizing rule, then drag the divider. Lock it and try the same drag again. |
 | Layout & navigation › Nested regions | `shells` | Resize an edge and watch the center adjust. Lock the edge and try the same drag again. |
 | Layout & navigation › Scrolling | `scroll` | Tab to a control below the viewport and watch the scroll area reveal it. |
 | Layout & navigation › Sections | `sections` | Type a note and collapse its section. Expand it again to find the same draft. |
@@ -29,12 +62,12 @@ sample for details, using Tab and Enter or Space from the keyboard.
 | Layout & navigation › Navigation | `navigation` | Follow a link to a hidden control, then use the history arrows to revisit a page. |
 | Layout & navigation › Breadcrumbs | `breadcrumbs` | Open a parent folder in either breadcrumb. Both paths follow the same location. |
 | Layout & navigation › Physical keys | `keyboard` | Focus the key area and hold two keys together. Moving focus away clears the held keys. |
-| Controls & forms › Buttons | `buttons` | Activate a button by keyboard, then change the bound caption. The disabled example skips focus. |
-| Controls & forms › Choices & toggles | `controls` | Change a checkbox or choose a radio option and watch the control beside it follow. |
+| Controls & forms › Buttons | `buttons` | Change the text and the icon and watch the code follow. Then press the button. |
+| Controls & forms › Choices & toggles | `controls` | Choose another control for the same value. The value stays, and the code shows what changed. |
 | Controls & forms › Chips & multiple choice | `chips` | Remove a tag or compare when the two instrument choosers commit their selections. |
-| Controls & forms › Text input | `editing` | Edit the text, then try the read-only mirror. A rejected write leaves the previous value visible. |
-| Controls & forms › Number entry | `numbers` | Type a number and press Escape, then try Enter. Watch the saved value beside the field. |
-| Controls & forms › Knobs & sliders | `input` | Drag Bakelite and compare the readouts. Double-click a knob to restore the shared default. |
+| Controls & forms › Text input | `editing` | Choose Password, write something and show it. Then limit the length and write past the limit. |
+| Controls & forms › Number entry | `numbers` | Type 11 and press Enter: it is outside the range and refused. Press Escape to get the saved value back. |
+| Controls & forms › Knobs & sliders | `input` | Drag a knob up or down. Double-click it to restore the default. |
 | Controls & forms › Parameter families | `families` | Edit a value and use Undo. The host records committed changes across control types. |
 | Controls & forms › Field status | `fields` | Leave the name empty and press Check. The editor receives focus and displays the reason. |
 | Controls & forms › Adaptive forms | `forms` | Drag the divider while editing a field. The columns reflow and the draft survives. |
@@ -47,20 +80,15 @@ sample for details, using Tab and Enter or Space from the keyboard.
 | Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the nested confirmation and cancel it. The parent form remains open. |
 | Menus, windows & feedback › Floating windows | `windows` | Drag the Out-1 title and resize its frame. Its controls keep their values. |
 | Menus, windows & feedback › Tool windows | `tool-windows` | Select a file, then open Properties. The panels share the same selection. |
-| Menus, windows & feedback › Progress | `progress` | Start the task, report a step and cancel. The final status retains the fraction reached. |
+| Menus, windows & feedback › Progress | `progress` | Choose a status and change the steps done. Then start the task below and cancel it halfway. |
 | Lists, tables & files › Collections | `collections` | Choose a row, then filter the data. Compare selection in a grid, a tree and an editable table. |
 | Lists, tables & files › File browser | `files` | Open a folder in the sample library. Slow listing lets you see late results being discarded. |
 | Lists, tables & files › File dialog | `file-dialog` | Choose a file and reopen the same request. It remembers the last accepted folder. |
 | Lists, tables & files › Drag & drop | `dragdrop` | Drag a track from one list to the other. Use the copy modifier to keep the original. |
 | Lists, tables & files › Virtual list | `virtual` | Jump to the last keyed row, then back to the first. Only nearby rows are mounted. |
-| Text, graphics & appearance › Typography & drawing | `text` | Resize the window to wrap a label. Compare the bundled type styles and the custom drawing below. |
+| Text, graphics & appearance › Typography & drawing | `text` | Choose a style and a color, then compare how a long text is cut. |
 | Text, graphics & appearance › Fonts & icons | `fonts` | Change the default font, inspect a truncated label and compare icons inside rich text. |
 | Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |
-| Theme editor › Presets | `theme-presets` | Press a theme to try it, or make one from a color of your own. |
-| Theme editor › Palette | `theme-palette` | Choose a color on the left and change it on the right. The gallery changes as you edit. |
-| Theme editor › Surfaces & gradients | `theme-editor` | Choose a surface, then pick a look or drag the handles. The gallery changes as you edit. |
-| Theme editor › Shape & measurements | `theme-metrics` | Change a measurement in place. Each density keeps its own values. |
-| Theme editor › Typeface & glyphs | `theme-type` | Assign a typeface or change the glyph for an icon role. |
 | Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins and caps, then zoom to inspect their edges. |
 | Text, graphics & appearance › Gradients | `gradients` | Compare the linear and radial swatches, then move the sun in Horizon to change the composed scene. |
@@ -70,6 +98,11 @@ sample for details, using Tab and Enter or Space from the keyboard.
 | Tools & runtime › Debug overlay | `overlay` | Enable validation issues in Settings and arrange the sample wrongly to see the affected bounds. |
 | Tools & runtime › Static & live | `live` | Start the producer beside the static checkboxes. Stop it to let the page go idle. |
 | Tools & runtime › Text rendering | `text-rendering` | Change text rendering mode, scroll the sample and compare letter edges at the same zoom. |
+| Theme editor › Presets | `theme-presets` | Press a theme to try it, or make one from a color of your own. |
+| Theme editor › Palette | `theme-palette` | Choose a color on the left and change it on the right. The gallery changes as you edit. |
+| Theme editor › Surfaces & gradients | `theme-editor` | Choose a surface, then pick a look or drag the handles. The gallery changes as you edit. |
+| Theme editor › Shape & measurements | `theme-metrics` | Change a measurement in place. Each density keeps its own values. |
+| Theme editor › Typeface & glyphs | `theme-type` | Assign a typeface or change the glyph for an icon role. |
 
 For a custom in-place editor, see the public
 [DraftEditor example](../../crates/pert-ui-runtime/src/text_fields/draft.rs).
@@ -108,15 +141,15 @@ the page and focus it.
 
 Use Tab/Shift+Tab to traverse controls and Enter/Space to activate buttons. Focused
 tab strips use Left/Right/Home/End; Ctrl+Tab or Ctrl+Shift+Tab switches from content.
-Tab-title overflow has arrow buttons and wheel scrolling. Every tab strip in the
-gallery is detachable; see "Detaching tabs" below. Dividers support dragging
+Tab-title overflow has arrow buttons and wheel scrolling. The gallery's tab strips
+are detachable; see "Detaching tabs" below. Dividers support dragging
 or arrow keys (Shift makes larger steps); release commits and Escape cancels.
 Scroll viewports support wheels, arrows, Page Up/Down and Home/End as applicable.
 
 The scheduled sample is stopped initially. Starting it requests one shared-runtime
 wake every 250 ms while visible; a highlighted cell advances on presentation
 updates, including visibility changes, rather than counting wall-clock intervals. Hiding
-its View or switching the outer tab suspends work. Stop it to return to a settled
+its View or choosing another page suspends work. Stop it to return to a settled
 UI without scheduled sample wakeups. This is a lifecycle example, not a meter,
 oscilloscope or performance benchmark.
 
@@ -140,8 +173,8 @@ Host-only operations such as keyed tree reconciliation and owned inspection are
 also covered by public library tests; the native gallery does not supply a tree
 editor or a remote inspection service.
 
-The manual CPU probe covers 120 split moves followed by clicking the fixed
-**Controls & forms** category header. It includes the demo's enabled profiling overhead:
+The manual CPU probe covers 120 split moves followed by clicking a row in
+the page list. It includes the demo's enabled profiling overhead:
 
 ```sh
 cargo test -p pert-ui-gallery split_drag_timings -- --ignored --nocapture
@@ -151,13 +184,13 @@ cargo test -p pert-ui-gallery --release split_drag_timings -- --ignored --nocapt
 It times direct runtime input, layout and display-list construction separately;
 it excludes the native motion coalescer, GPU work and presentation. Timing values
 are diagnostic, not test thresholds. A regular regression also nearly collapses
-each content-sized pane, switches tabs by pointer and checks retained sizing and
+each content-sized pane, switches pages by pointer and checks retained sizing and
 parameter interaction.
 
 The gallery's own `MenuBar` holds its settings and information, with the
 pert-ui mark leading its title row: the mark follows the theme mode and, like
 **Help › About**, opens the About dialog when clicked or activated with Enter or
-Space (it is the bar's first Tab stop). At the right end of the bar, back and
+Space (it follows the button that shows and hides the page list). At the right end of the bar, back and
 forward arrows move through the pages visited, as in a browser, and the clock
 icon lists them with a search field; Alt+Left and Alt+Right (Cmd+[ and Cmd+]
 on macOS) and the mouse's side buttons do the same. Opening a page yourself,
@@ -181,8 +214,8 @@ example displays semantic accent roles. In Theme editor › Presets you can
 apply a theme or seed both palettes. Switching mode preserves overrides separately
 for each mode.
 
-The **Theme editor** top-level tab changes the whole gallery as you edit. Its
-pages share one toolbar: choose the mode to edit, undo and redo, or restore the
+The **Theme editor** pages change the whole gallery as you edit. They
+share one toolbar: choose the mode to edit, undo and redo, or restore the
 mode's built-in theme. Undo covers presets, colors, fills and measurements, and
 returns to the mode or density where the change was made. A drag is one step.
 
@@ -238,10 +271,10 @@ active theme. Tests exercise every color/density combination at 75, 125 and
 
 ## Detaching tabs
 
-Every tab strip in the gallery uses `Tabs::detachable(true)`: the category strip,
-whose tabs move a whole category of pages, each category's strip of pages, the
-nested retained views on **State & tabs**, and the General/Editor strip inside the
-Properties floating window. Hover a title: the pointer becomes a
+These tab strips use `Tabs::detachable(true)`: the nested retained views on
+**State & tabs** and the General/Editor strip inside the Properties floating
+window. A gallery page detaches through the button beside its title instead, with
+`Runtime::request_detach`. Hover a title: the pointer becomes a
 move cursor and a dimmed "open in new window" marker appears in the slot every
 title already reserves, so nothing shifts. Press and drag off the strip, more than
 eight logical pixels if downward: a drag session starts and the title follows the
@@ -291,7 +324,7 @@ forbids it.
 
 ## Floating windows
 
-The Floating windows tab contains three overlapping windows: Out-1 controls, Properties
+The Floating windows page contains three overlapping windows: Out-1 controls, Properties
 with nested tabs/split/editor/dialog, and a fixed undecorated tool palette with a
 custom drag bar. Drag titles to move and use bottom-right grips to resize. The
 Out-1 resize permission can change live. Minimize/restore preserves content state;
@@ -302,7 +335,7 @@ widgets. Focus a frame and use Alt+arrows to move or Alt+Shift+arrows to resize.
 
 ## Static/live acceptance workload
 
-The Static & live tab starts paused. Its 1,000 standard checkboxes each own an
+The Static & live page starts paused. Its 1,000 standard checkboxes each own an
 independent boolean binding; the scroll viewport keeps normal control hit sizes.
 Only a subset fits on screen at once. A producer thread publishes a repeating
 synthetic signal into two public series bridges, a waveform and a level, while
@@ -394,7 +427,7 @@ such as `tool-windows`, or `-` for the first page) and asks for a capture throug
 the public capture contract, which the CPU renderer answers. `TARGET` is `window`,
 `region:X,Y,WIDTH,HEIGHT` in logical pixels, `path:KEY/KEY/…` for an
 addressable key path, or `key:KEY` for the one shown component with that key,
-found through inspection. The optional Violet palette is the Presets page's
+found through inspection and scrolled into view when the page has only one. The optional Violet palette is the Presets page's
 dark Violet preset; the default is the built-in dark palette. The printed line
 names the captured region and whether it was clipped. An AI assistant or a
 script can use it to look at a page or a single component:

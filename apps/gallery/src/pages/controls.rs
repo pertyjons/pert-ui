@@ -1,5 +1,5 @@
 //! Controls, parameter bindings, toolbar and form examples.
-use crate::gallery::{action, counter, label, page, section, stage};
+use crate::gallery::{action, counter, frame, intro, label, page, section, stage};
 use crate::samples::{Canvas, KeyPad};
 use pert_ui::IntervalTimer;
 use pert_ui::parameter::*;
@@ -31,7 +31,7 @@ fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError
         "inline-numbers",
         "Inline controls",
         [
-            label(
+            intro(
                 "inline-help",
                 "Drag a value to adjust it; click it or press Enter/F2 to type. Arrows/wheel adjust the focused control, Shift adjusts finely, Escape cancels.",
             ),
@@ -308,47 +308,53 @@ pub(crate) fn toolbar_page(
     let bump_load = load.clone();
     let bump_position = position.clone();
     Ok(page([
-        label(
-            "toolbar-help",
-            "A global toolbar: icon actions, latched toggles, a stepped tempo, a snap select, an icon choice with a contextual group that appears only for the erase tool, an editable name and read-only readouts. Compare the smaller muted captions with the full-size values, units and action text. Narrow the window and groups move behind the More button; widen it and they return. Change density above: the strip scales with every other control.",
-        ),
-        Element::new("global-toolbar", toolbar),
-        Element::new(
-            "toolbar-mirror",
-            Wrap::new([
-                Element::new(
-                    "playing-mirror",
-                    Label::new(playing.map(|v| format!("Playing: {v}"))?),
+        frame(
+            "toolbar-example",
+            "A toolbar",
+            [
+                intro(
+                    "toolbar-help",
+                    "A global toolbar: icon actions, latched toggles, a stepped tempo, a snap select, an icon choice with a contextual group that appears only for the erase tool, an editable name and read-only readouts. Compare the smaller muted captions with the full-size values, units and action text. Narrow the window and groups move behind the More button; widen it and they return. Change density above: the strip scales with every other control.",
                 ),
+                Element::new("global-toolbar", toolbar),
                 Element::new(
-                    "armed-mirror",
-                    Label::new(armed.map(|v| format!("Armed: {v}"))?),
+                    "toolbar-mirror",
+                    Wrap::new([
+                        Element::new(
+                            "playing-mirror",
+                            Label::new(playing.map(|v| format!("Playing: {v}"))?),
+                        ),
+                        Element::new(
+                            "armed-mirror",
+                            Label::new(armed.map(|v| format!("Armed: {v}"))?),
+                        ),
+                        Element::new(
+                            "tempo-mirror",
+                            Label::new(tempo.map(|v| format!("Tempo: {v} bpm"))?),
+                        ),
+                        Element::new(
+                            "snap-mirror",
+                            Label::new(snap.map(|v| format!("Snap: {v}"))?),
+                        ),
+                        Element::new(
+                            "tool-mirror",
+                            Label::new(tool.map(|v| format!("Tool: {v}"))?),
+                        ),
+                        Element::new(
+                            "name-mirror",
+                            Label::new(name.map(|v| format!("Name: {v}"))?),
+                        ),
+                        Element::new(
+                            "advance",
+                            Button::new("Advance readouts", move |_| {
+                                bump_position.set("017:03:120".into())?;
+                                bump_load.set(0.63)?;
+                                Ok(())
+                            }),
+                        ),
+                    ]),
                 ),
-                Element::new(
-                    "tempo-mirror",
-                    Label::new(tempo.map(|v| format!("Tempo: {v} bpm"))?),
-                ),
-                Element::new(
-                    "snap-mirror",
-                    Label::new(snap.map(|v| format!("Snap: {v}"))?),
-                ),
-                Element::new(
-                    "tool-mirror",
-                    Label::new(tool.map(|v| format!("Tool: {v}"))?),
-                ),
-                Element::new(
-                    "name-mirror",
-                    Label::new(name.map(|v| format!("Name: {v}"))?),
-                ),
-                Element::new(
-                    "advance",
-                    Button::new("Advance readouts", move |_| {
-                        bump_position.set("017:03:120".into())?;
-                        bump_load.set(0.63)?;
-                        Ok(())
-                    }),
-                ),
-            ]),
+            ],
         ),
         inline_section(ui, glide)?,
         strip,
@@ -356,7 +362,7 @@ pub(crate) fn toolbar_page(
             "status-bar-section",
             "Status bar",
             [
-                label(
+                intro(
                     "status-help",
                     "A toolbar attached below its content draws its border on the top edge.",
                 ),
@@ -399,7 +405,7 @@ fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, App
         "channel-strip",
         "Channel strip",
         [
-            label(
+            intro(
                 "strip-help",
                 "Inline sliders for pan and send, inline toggles for mute and solo, and an inline level slider with a decibel format supplied by the gallery.",
             ),
@@ -424,8 +430,9 @@ fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, App
     ))
 }
 
-pub(crate) fn typography() -> Result<Element, AppError> {
+pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
     Ok(page([
+        crate::pages::bench::text_label(ui)?,
         section(
             "typography",
             "Bundled typography",
@@ -478,7 +485,7 @@ pub(crate) fn typography() -> Result<Element, AppError> {
             "drawing",
             "Custom drawing through Painter",
             [
-                label(
+                intro(
                     "help",
                     "Solid fill, a clipped rectangle and a tinted coverage mask. This static example uses the public custom-component API.",
                 ),
@@ -490,11 +497,12 @@ pub(crate) fn typography() -> Result<Element, AppError> {
 pub(crate) fn buttons(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
     let message = ui.signal("This label follows a signal.".to_owned());
     Ok(page([
+        crate::pages::bench::button(ui)?,
         section(
             "buttons",
             "Buttons and bound labels",
             [
-                label(
+                intro(
                     "help",
                     "Click or use Tab and Enter/Space. Press then drag outside, or press Escape, to cancel. Disabled buttons are skipped.",
                 ),
@@ -876,6 +884,7 @@ pub(crate) fn input(
         }),
     ));
     Ok(page([
+        crate::pages::bench::dial(ui)?,
         section(
             "parameter-controls",
             "Knobs and sliders",
@@ -894,7 +903,7 @@ pub(crate) fn input(
         section(
             "parameters",
             "One parameter, multiple editing views",
-            std::iter::once(label("help", "Increase one editor and watch both base values. Toggle the effective overlay to compare what the host reports with the value you edit.")).chain(editors),
+            std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay to compare what the host reports with the value you edit.")).chain(editors),
         ),
     ]))
 }
@@ -904,7 +913,7 @@ pub(crate) fn keyboard() -> Element {
         "keyboard",
         "Multi-key input",
         [
-            label("help", KEY_PAD_HELP),
+            intro("help", KEY_PAD_HELP),
             Element::new("key-pad", KeyPad::default()),
         ],
     )])
@@ -919,6 +928,8 @@ pub(crate) fn controls(ui: &Runtime) -> Result<Element, RuntimeError> {
         Choice::new("second", "Second option"),
     ];
     Ok(page([
+        crate::pages::bench::on_off(ui)?,
+        crate::pages::bench::choice(ui)?,
         section(
             "boolean",
             "Checkbox and toggle share one value",
@@ -970,7 +981,7 @@ fn proposal_example(ui: &Runtime) -> Result<Element, RuntimeError> {
         "proposals",
         "Application-controlled checkbox",
         [
-            label(
+            intro(
                 "proposal-help",
                 "Check Enable preview. The proposal appears below; the check mark changes when you accept it.",
             ),
@@ -1005,7 +1016,7 @@ fn changing_choices(ui: &Runtime) -> Result<Element, RuntimeError> {
         "changing-choices",
         "A changing option list",
         [
-            label(
+            intro(
                 "source-help",
                 "Press Update sources, then open the list. The Remote option appears or disappears after two seconds. The saved choice changes only when you choose an option.",
             ),
@@ -1095,7 +1106,7 @@ pub(crate) fn popups(ui: &Runtime) -> Result<Element, RuntimeError> {
 
 // The gallery plays the application: it owns the task and publishes each step.
 // The live bar starts idle, so the page schedules nothing until Start is pressed.
-pub(crate) fn progress(ui: &Runtime) -> Element {
+pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
     const STEPS: u64 = 4;
     let status = ui.signal(ProgressStatus::Idle);
     let done = ui.signal(0_u64);
@@ -1135,12 +1146,13 @@ pub(crate) fn progress(ui: &Runtime) -> Element {
             },
         )
     };
-    page([
+    Ok(page([
+        crate::pages::bench::progress(ui)?,
         section(
             "progress-live",
             "A task the application drives",
             [
-                label(
+                intro(
                     "progress-help",
                     "Start shows activity with no known extent, the only status that animates. Step reports a known fraction, which the bar draws without scheduling anything; the spinner beside the caption ticks while the task runs. Ending the task, hiding this tab or switching pages stops the animation.",
                 ),
@@ -1211,7 +1223,7 @@ pub(crate) fn progress(ui: &Runtime) -> Element {
             "spinner-section",
             "A spinner for places too small for a bar",
             [
-                label(
+                intro(
                     "spinner-help",
                     "Eight fixed dots whose brightness travels around the ring, one step every 100 milliseconds. The spinner above follows the task; this one has its own switch. Resting, it draws nothing and keeps its place, so the text beside it never moves.",
                 ),
@@ -1273,7 +1285,7 @@ pub(crate) fn progress(ui: &Runtime) -> Element {
             ],
         ),
         clock(ui),
-    ])
+    ]))
 }
 
 /// An application timer: `Runtime::start_interval` ticks once a second until
@@ -1313,7 +1325,7 @@ fn clock(ui: &Runtime) -> Element {
         "clock-section",
         "An application timer",
         [
-            label(
+            intro(
                 "clock-help",
                 "Start the clock: a timer the application owns ticks once a second, also while another control has focus or the window is hidden, until you stop it. It is not a component's, so cancelled input and focus loss leave it running.",
             ),
@@ -1367,33 +1379,38 @@ pub(crate) fn adaptive_form(ui: &Runtime) -> Result<Element, RuntimeError> {
             .label("Notes"),
         ),
     ]);
-    Ok(page([
-        label(
-            "form-help",
-            "Drag the divider: fields use the panel width to choose columns. Narrow panels scroll instead of shrinking controls below a usable width. Labels and messages stay with their control.",
-        ),
-        stage(
-            "form-stage",
-            360,
-            Element::new(
-                "form-split",
-                SplitPane::new(
-                    SplitAxis::LeftRight,
-                    Element::new(
-                        "profile-viewport",
-                        ScrollArea::new(Element::new("profile", profile)).axes(ScrollAxes::Both),
-                    ),
-                    Element::new(
-                        "explanation",
-                        Label::new(
-                            "The form adapts to its allocation, independently of the window.",
-                        ),
-                    ),
-                )
-                .sizing(SplitSizing::ratio(0.75)?),
+    Ok(page([frame(
+        "form-example",
+        "A form in a panel",
+        [
+            intro(
+                "form-help",
+                "Drag the divider: fields use the panel width to choose columns. Narrow panels scroll instead of shrinking controls below a usable width. Labels and messages stay with their control.",
             ),
-        ),
-    ]))
+            stage(
+                "form-stage",
+                360,
+                Element::new(
+                    "form-split",
+                    SplitPane::new(
+                        SplitAxis::LeftRight,
+                        Element::new(
+                            "profile-viewport",
+                            ScrollArea::new(Element::new("profile", profile))
+                                .axes(ScrollAxes::Both),
+                        ),
+                        Element::new(
+                            "explanation",
+                            Label::new(
+                                "The form adapts to its allocation, independently of the window.",
+                            ),
+                        ),
+                    )
+                    .sizing(SplitSizing::ratio(0.75)?),
+                ),
+            ),
+        ],
+    )]))
 }
 
 pub(crate) fn field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
@@ -1408,76 +1425,70 @@ pub(crate) fn field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
     let check_outcome = outcome.clone();
     let (clear_name_status, clear_notes_status) = (name_status.clone(), notes_status.clone());
     let clear_outcome = outcome.clone();
-    Ok(page([Element::new(
+    Ok(page([section(
         "field-status-page",
-        Group::titled(
-            "Label, help and status around any control",
-            Element::new(
-                "field-status-form",
-                Column::new([
-                    label(
-                        "field-status-help",
-                        "A Field wraps one control. The application checks its own rules and publishes a status; an error outlines the control, replaces the help line and receives focus.",
-                    ),
-                    Element::new(
-                        "name-status-field",
-                        Field::new(Element::new("status-name", TextField::new(name)))
-                            .label("Name")
-                            .help("Required. Leave it empty and press Check.")
-                            .form(&name_status),
-                    ),
-                    Element::new(
-                        "notes-status-field",
-                        Field::new(Element::new("status-notes", TextArea::new(notes)))
-                            .label("Notes")
-                            .help("More than 40 characters produces a warning.")
-                            .form(&notes_status),
-                    ),
-                    Element::new(
-                        "field-status-actions",
-                        Wrap::new([
-                            Element::new(
-                                "check-fields",
-                                Button::new("Check", move |cx| {
-                                    check_name_status.set(
-                                        if check_name.get()?.trim().is_empty() {
-                                            FieldStatus::error("A name is required")
-                                        } else {
-                                            FieldStatus::Normal
-                                        },
-                                    )?;
-                                    check_notes_status.set(
-                                        if check_notes.get()?.chars().count() > 40 {
-                                            FieldStatus::warning(
-                                                "Long notes are truncated in lists",
-                                            )
-                                        } else {
-                                            FieldStatus::Normal
-                                        },
-                                    )?;
-                                    let summary = check_form.summary().get()?;
-                                    check_outcome.set(format!(
-                                        "{} error(s), {} warning(s)",
-                                        summary.errors(),
-                                        summary.warnings()
-                                    ))?;
-                                    check_form.focus_first_error(cx).map(|_| ())
-                                }),
-                            ),
-                            Element::new(
-                                "clear-fields",
-                                Button::new("Clear status", move |_| {
-                                    clear_name_status.clear()?;
-                                    clear_notes_status.clear()?;
-                                    clear_outcome.set("Status cleared.".to_owned())
-                                }),
-                            ),
-                        ]),
-                    ),
-                    Element::new("field-status-outcome", Label::new(outcome.read_only())),
-                ]),
-            ),
-        ),
+        "Label, help and status around any control",
+        [Element::new(
+            "field-status-form",
+            Column::new([
+                intro(
+                    "field-status-help",
+                    "A Field wraps one control. The application checks its own rules and publishes a status; an error outlines the control, replaces the help line and receives focus.",
+                ),
+                Element::new(
+                    "name-status-field",
+                    Field::new(Element::new("status-name", TextField::new(name)))
+                        .label("Name")
+                        .help("Required. Leave it empty and press Check.")
+                        .form(&name_status),
+                ),
+                Element::new(
+                    "notes-status-field",
+                    Field::new(Element::new("status-notes", TextArea::new(notes)))
+                        .label("Notes")
+                        .help("More than 40 characters produces a warning.")
+                        .form(&notes_status),
+                ),
+                Element::new(
+                    "field-status-actions",
+                    Wrap::new([
+                        Element::new(
+                            "check-fields",
+                            Button::new("Check", move |cx| {
+                                check_name_status.set(if check_name.get()?.trim().is_empty() {
+                                    FieldStatus::error("A name is required")
+                                } else {
+                                    FieldStatus::Normal
+                                })?;
+                                check_notes_status.set(
+                                    if check_notes.get()?.chars().count() > 40 {
+                                        FieldStatus::warning("Long notes are truncated in lists")
+                                    } else {
+                                        FieldStatus::Normal
+                                    },
+                                )?;
+                                let summary = check_form.summary().get()?;
+                                check_outcome.set(format!(
+                                    "{} error(s), {} warning(s)",
+                                    summary.errors(),
+                                    summary.warnings()
+                                ))?;
+                                check_form.focus_first_error(cx).map(|_| ())
+                            }),
+                        ),
+                        Element::new(
+                            "clear-fields",
+                            Button::new("Clear status", move |_| {
+                                clear_name_status.clear()?;
+                                clear_notes_status.clear()?;
+                                clear_outcome.set("Status cleared.".to_owned())
+                            }),
+                        ),
+                    ]),
+                ),
+                Element::new("field-status-outcome", Label::new(outcome.read_only())),
+            ]),
+        )],
     )]))
 }
 
@@ -1523,7 +1534,7 @@ pub(crate) fn colors(ui: &Runtime) -> Result<Element, RuntimeError> {
             "hex-entry",
             "Hexadecimal sRGB entry and an activatable swatch",
             [
-                label(
+                intro(
                     "hex-help",
                     "Type #rgb, #rgba, #rrggbb or #rrggbbaa and press Enter or move focus away. Invalid text is refused with the parser's reason.",
                 ),
@@ -1566,7 +1577,7 @@ pub(crate) fn colors(ui: &Runtime) -> Result<Element, RuntimeError> {
             "picker",
             "Color picker editing the chosen color, with alpha",
             [
-                label(
+                intro(
                     "picker-help",
                     "Drag the area or a strip: the swatch and readout above change on release, and Escape cancels a drag. Arrow keys step a focused part, Shift steps finer. Drag to black and back: the hue stays. Each committed edit is reported below, as an application would record it for undo; typing in the hex field above is the application's write and is not.",
                 ),
@@ -1672,7 +1683,7 @@ fn named_colors(
         "named-colors",
         "A quick pick over named colors",
         [
-            label(
+            intro(
                 "named-help",
                 "Open the nonmodal picker, type to filter, move with Up and Down and press Enter, or click a row. Each row shows its hexadecimal value and its kind. Ultraviolet is disabled: choosing it is refused with a message and the picker stays open.",
             ),

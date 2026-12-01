@@ -2,7 +2,7 @@
 //!
 //! The custom components here are written as a consumer would write them: a drag
 //! source and two drop targets, using only public extension points.
-use crate::gallery::{label, page, section};
+use crate::gallery::{intro, page, section};
 use pert_ui::component::*;
 use pert_ui::prelude::*;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
@@ -447,7 +447,7 @@ pub(crate) fn drag_and_drop(ui: &Runtime) -> Result<Element, RuntimeError> {
             "reorder",
             "Reorderable lists",
             [
-                label(
+                intro(
                     "help",
                     "Drag rows within a list or between the two. Shift or Control selects several rows, which are dragged together. Hold the copy modifier to copy instead of move. Resting near an edge scrolls, Escape cancels, and the wheel still scrolls under a drag.",
                 ),
@@ -459,7 +459,7 @@ pub(crate) fn drag_and_drop(ui: &Runtime) -> Result<Element, RuntimeError> {
             "custom",
             "Custom source and targets",
             [
-                label(
+                intro(
                     "help",
                     "The chips start a session with their own payload type. One bin accepts it, the other claims the drag to refuse it, and the lists above do not recognize it at all. Over the open bin the copy modifier asks for a copy and adding Shift (Command on macOS) for a link, each with its own cursor.",
                 ),
@@ -487,7 +487,7 @@ pub(crate) fn drag_and_drop(ui: &Runtime) -> Result<Element, RuntimeError> {
             "outline-section",
             "Reorderable tree",
             [
-                label(
+                intro(
                     "help",
                     "Drag a track before or after another, or onto the middle of a folder to put it inside, even an empty or collapsed one. After the last track of a folder, how far right the pointer is decides whether the track stays in the folder. A folder cannot go inside itself. With the keyboard, Alt with Up or Down moves the active node among its siblings, Left moves it out of its folder and Right into the folder above it.",
                 ),

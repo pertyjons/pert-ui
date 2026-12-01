@@ -1,0 +1,1205 @@
+//! Workbenches: a component's options beside a live preview and the code that
+//! builds it. `crate::tests::teaching` compiles that code in every combination,
+//! so a workbench cannot offer code that does not work.
+use crate::card::{Bench, choose, described, pick, switch};
+use crate::gallery::{label, tile};
+use pert_ui::DescribeContext;
+use pert_ui::parameter::*;
+use pert_ui::prelude::*;
+use pert_ui::windowing::*;
+use std::rc::Rc;
+
+type Choices = &'static [(&'static str, &'static str)];
+
+/// Source lines that are only there when an option asks for them.
+struct Source(String);
+impl Source {
+    fn new(first: impl Into<String>) -> Self {
+        Self(first.into())
+    }
+    fn when(mut self, include: bool, line: impl AsRef<str>) -> Self {
+        if include {
+            self.0.push('\n');
+            self.0.push_str(line.as_ref());
+        }
+        self
+    }
+    fn end(self, key: &str) -> String {
+        format!("{}\n    .key(\"{key}\")", self.0)
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct ButtonOptions {
+    caption: String,
+    icon: &'static str,
+    frame: bool,
+    enabled: bool,
+}
+const ICON_PLACES: Choices = &[
+    ("none", "No icon"),
+    ("leading", "Before the text"),
+    ("trailing", "After the text"),
+    ("only", "Icon only"),
+];
+impl ButtonOptions {
+    fn code(&self) -> String {
+        let press = "move |_| presses.update(|count| *count += 1)";
+        let first = match self.icon {
+            "only" => format!("Button::icon(Icon::Save, {:?}, {press})", self.caption),
+            _ => format!("Button::new({:?}, {press})", self.caption),
+        };
+        Source::new(format!("let presses = ui.signal(0);\n{first}"))
+            .when(self.icon == "leading", "    .leading_icon(Icon::Save)")
+            .when(self.icon == "trailing", "    .trailing_icon(Icon::Save)")
+            .when(!self.frame, "    .frameless()")
+            .when(!self.enabled, "    .disabled()")
+            .end("save")
+    }
+    fn show(&self, presses: &Signal<u32>) -> Element {
+        let presses = presses.clone();
+        let press = move |_: &mut EventContext| presses.update(|count| *count += 1);
+        // A button without a caption has nothing to show.
+        let caption = if self.caption.trim().is_empty() {
+            "Button"
+        } else {
+            &self.caption
+        };
+        let mut button = match self.icon {
+            "only" => Button::icon(Icon::Save, caption, press),
+            _ => Button::new(caption, press),
+        };
+        button = match self.icon {
+            "leading" => button.leading_icon(Icon::Save),
+            "trailing" => button.trailing_icon(Icon::Save),
+            _ => button,
+        };
+        if !self.frame {
+            button = button.frameless();
+        }
+        if !self.enabled {
+            button = button.disabled();
+        }
+        button.key("save")
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (icon, _) in ICON_PLACES {
+            for (frame, enabled) in [(true, true), (false, true), (true, false)] {
+                all.push(Self {
+                    caption: "Save".to_owned(),
+                    icon,
+                    frame,
+                    enabled,
+                });
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn button(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let caption = ui.signal("Save".to_owned());
+    let icon = ui.signal("leading");
+    let (frame, enabled) = (ui.signal(true), ui.signal(true));
+    let presses = ui.signal(0_u32);
+    let state = ReadSignal::combine(
+        (&caption, &icon, &frame, &enabled),
+        |(caption, icon, frame, enabled)| ButtonOptions {
+            caption: if caption.trim().is_empty() {
+                "Button".to_owned()
+            } else {
+                caption.clone()
+            },
+            icon,
+            frame: *frame,
+            enabled: *enabled,
+        },
+    )?;
+    Bench {
+        key: "bench-button",
+        title: "Build a button",
+        about: "A button has a text or an icon and the action it runs. Press it to see the action write its signal.",
+        options: vec![
+            choose("Text", TextField::new(&caption).key("control")),
+            pick(ui, "Icon", &icon, ICON_PLACES)?,
+            switch("Frame", &frame),
+            switch("Enabled", &enabled),
+        ],
+        result: Some(label(
+            "bench-result",
+            presses.map(|count| format!("Pressed {count} times."))?,
+        )),
+        fill: false,
+    }
+    .show(
+        state,
+        move |_, options| options.show(&presses),
+        ButtonOptions::code,
+    )
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct OnOffOptions {
+    control: &'static str,
+    icon: bool,
+    enabled: bool,
+}
+const ON_OFF: Choices = &[("Checkbox", "Checkbox"), ("Toggle", "Toggle")];
+impl OnOffOptions {
+    fn code(&self) -> String {
+        Source::new(format!(
+            "let sound = ui.signal(true);\n{}::new(&sound, \"Play sounds\")",
+            self.control
+        ))
+        .when(self.icon, "    .leading_icon(Icon::VolumeOn)")
+        .when(!self.enabled, "    .disabled()")
+        .end("sound")
+    }
+    fn show(&self, sound: &Signal<bool>) -> Element {
+        macro_rules! control {
+            ($control:ident) => {{
+                let mut control = $control::new(sound, "Play sounds");
+                if self.icon {
+                    control = control.leading_icon(Icon::VolumeOn);
+                }
+                if !self.enabled {
+                    control = control.disabled();
+                }
+                control.key("sound")
+            }};
+        }
+        match self.control {
+            "Toggle" => control!(Toggle),
+            _ => control!(Checkbox),
+        }
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (control, _) in ON_OFF {
+            for (icon, enabled) in [(false, true), (true, true), (false, false)] {
+                all.push(Self {
+                    control,
+                    icon,
+                    enabled,
+                });
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn on_off(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let control = ui.signal("Toggle");
+    let (icon, enabled) = (ui.signal(false), ui.signal(true));
+    let sound = ui.signal(true);
+    let state = ReadSignal::combine((&control, &icon, &enabled), |(control, icon, enabled)| {
+        OnOffOptions {
+            control,
+            icon: *icon,
+            enabled: *enabled,
+        }
+    })?;
+    let result = sound.map(|on| format!("The signal holds {on}."))?;
+    Bench {
+        key: "bench-on-off",
+        title: "Build an on/off control",
+        about: "Checkbox and Toggle edit a signal of true or false. Use a toggle for what takes effect at once, and a checkbox in a form.",
+        options: vec![
+            pick(ui, "Control", &control, ON_OFF)?,
+            switch("Icon", &icon),
+            switch("Enabled", &enabled),
+        ],
+        result: Some(label("bench-result", result)),
+        fill: false,
+    }
+    .show(
+        state,
+        move |_, options| options.show(&sound),
+        OnOffOptions::code,
+    )
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct ChoiceOptions {
+    control: &'static str,
+    unavailable: bool,
+    enabled: bool,
+}
+const CHOICES: Choices = &[
+    ("SegmentedControl", "Segments"),
+    ("RadioGroup", "Radio"),
+    ("Select", "Select"),
+];
+impl ChoiceOptions {
+    fn code(&self) -> String {
+        let owner = if self.control == "Select" { "ui, " } else { "" };
+        let last = if self.unavailable { ".disabled()" } else { "" };
+        Source::new(format!(
+            "let wave = ui.signal(\"sine\");
+let choices = [
+    Choice::new(\"sine\", \"Sine\"),
+    Choice::new(\"saw\", \"Saw\"),
+    Choice::new(\"square\", \"Square\"){last},
+];
+{}::new({owner}&wave, choices)?",
+            self.control
+        ))
+        .when(!self.enabled, "    .disabled()")
+        .end("wave")
+            + "\n    .with_label(\"Waveform\")"
+    }
+    fn show(
+        &self,
+        ui: &DescribeContext<'_>,
+        wave: &Signal<&'static str>,
+    ) -> Result<Element, RuntimeError> {
+        let mut square = Choice::new("square", "Square");
+        if self.unavailable {
+            square = square.disabled();
+        }
+        let choices = [
+            Choice::new("sine", "Sine"),
+            Choice::new("saw", "Saw"),
+            square,
+        ];
+        macro_rules! finish {
+            ($control:expr) => {{
+                let mut control = $control;
+                if !self.enabled {
+                    control = control.disabled();
+                }
+                Ok(control.key("wave").with_label("Waveform"))
+            }};
+        }
+        match self.control {
+            "SegmentedControl" => finish!(SegmentedControl::new(wave, choices)?),
+            "RadioGroup" => finish!(RadioGroup::new(wave, choices)?),
+            _ => finish!(Select::new(ui, wave, choices)?),
+        }
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (control, _) in CHOICES {
+            for (unavailable, enabled) in [(false, true), (true, true), (false, false)] {
+                all.push(Self {
+                    control,
+                    unavailable,
+                    enabled,
+                });
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn choice(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let control = ui.signal("SegmentedControl");
+    let (unavailable, enabled) = (ui.signal(false), ui.signal(true));
+    let wave = ui.signal("sine");
+    let state = ReadSignal::combine(
+        (&control, &unavailable, &enabled),
+        |(control, unavailable, enabled)| ChoiceOptions {
+            control,
+            unavailable: *unavailable,
+            enabled: *enabled,
+        },
+    )?;
+    let result = wave.map(|wave| format!("The signal holds {wave:?}."))?;
+    Bench {
+        key: "bench-choice",
+        title: "Build a choice",
+        about: "The same choices in three controls. Segments suit two to four short options, radio buttons show options that need reading, and a select saves space.",
+        options: vec![
+            pick(ui, "Control", &control, CHOICES)?,
+            switch("Square unavailable", &unavailable),
+            switch("Enabled", &enabled),
+        ],
+        result: Some(label("bench-result", result)),
+        fill: false,
+    }
+    .show(
+        state,
+        move |cx, options| described("wave", options.show(cx, &wave)),
+        ChoiceOptions::code,
+    )
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct TextOptions {
+    kind: &'static str,
+    access: &'static str,
+    clearable: bool,
+    counter: bool,
+}
+const TEXT_KINDS: Choices = &[
+    ("line", "One line"),
+    ("lines", "Several lines"),
+    ("password", "Password"),
+    ("search", "Search"),
+];
+const ACCESS: Choices = &[
+    ("edit", "Editable"),
+    ("read", "Read-only"),
+    ("off", "Disabled"),
+];
+impl TextOptions {
+    fn limited(&self) -> bool {
+        self.counter && self.kind != "search"
+    }
+    fn clears(&self) -> bool {
+        self.clearable && matches!(self.kind, "line" | "password")
+    }
+    fn code(&self) -> String {
+        let component = match self.kind {
+            "lines" => "TextArea",
+            "search" => "SearchField",
+            _ => "TextField",
+        };
+        Source::new(format!(
+            "let text = ui.signal(String::new());\n{component}::new(&text)"
+        ))
+        .when(true, "    .placeholder(\"Write something\")")
+        .when(self.kind == "password", "    .concealed(true)")
+        .when(self.kind == "password", "    .revealable(true)")
+        .when(self.clears(), "    .clearable(true)")
+        .when(self.limited(), "    .max_length(Some(20))")
+        .when(self.limited(), "    .counter(true)")
+        .when(self.access == "read", "    .read_only()")
+        .when(self.access == "off", "    .disabled()")
+        .end("text")
+            + "\n    .with_label(\"Text\")"
+    }
+    fn show(&self, text: &Signal<String>) -> Element {
+        macro_rules! finish {
+            ($field:expr) => {{
+                let mut field = $field.placeholder("Write something");
+                match self.access {
+                    "read" => field = field.read_only(),
+                    "off" => field = field.disabled(),
+                    _ => {}
+                }
+                field.key("text").with_label("Text")
+            }};
+        }
+        macro_rules! limited {
+            ($field:expr) => {{
+                let mut field = $field;
+                if self.limited() {
+                    field = field.max_length(Some(20)).counter(true);
+                }
+                field
+            }};
+        }
+        match self.kind {
+            "lines" => finish!(limited!(TextArea::new(text))),
+            "search" => finish!(SearchField::new(text)),
+            _ => {
+                let mut field = limited!(TextField::new(text));
+                if self.kind == "password" {
+                    field = field.concealed(true).revealable(true);
+                }
+                if self.clears() {
+                    field = field.clearable(true);
+                }
+                finish!(field)
+            }
+        }
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (kind, _) in TEXT_KINDS {
+            for (access, _) in ACCESS {
+                for extras in [false, true] {
+                    all.push(Self {
+                        kind,
+                        access,
+                        clearable: extras,
+                        counter: extras,
+                    });
+                }
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn text(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let (kind, access) = (ui.signal("line"), ui.signal("edit"));
+    let (clearable, counter) = (ui.signal(false), ui.signal(false));
+    let text = ui.signal(String::new());
+    let state = ReadSignal::combine(
+        (&kind, &access, &clearable, &counter),
+        |(kind, access, clearable, counter)| TextOptions {
+            kind,
+            access,
+            clearable: *clearable,
+            counter: *counter,
+        },
+    )?;
+    let secret = kind.clone();
+    let result = ReadSignal::combine((&text, &secret), |(text, kind)| {
+        if *kind == "password" {
+            format!("The signal holds {} characters.", text.chars().count())
+        } else {
+            format!("The signal holds {text:?}.")
+        }
+    })?;
+    Bench {
+        key: "bench-text",
+        title: "Build a text field",
+        about: "A field edits a signal of text and writes it as you type. Wrap it in a Field to give it a label, help and an error.",
+        options: vec![
+            pick(ui, "Kind", &kind, TEXT_KINDS)?,
+            pick(ui, "Access", &access, ACCESS)?,
+            switch("Clear button", &clearable),
+            switch("Limit and counter", &counter),
+        ],
+        result: Some(label("bench-result", result)),
+        fill: false,
+    }
+    .show(
+        state,
+        move |_, options| options.show(&text),
+        TextOptions::code,
+    )
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct NumberOptions {
+    kind: &'static str,
+    stepper: bool,
+    unit: bool,
+    access: &'static str,
+}
+const NUMBER_KINDS: Choices = &[("integer", "Whole"), ("decimal", "Decimal")];
+impl NumberOptions {
+    fn code(&self) -> String {
+        let (value, component, range, step) = match self.kind {
+            "decimal" => ("2.5", "DecimalInput", "0.0, 10.0", "0.5"),
+            _ => ("2", "IntegerInput", "0, 10", "1"),
+        };
+        Source::new(format!(
+            "let delay = ui.signal({value});\n{component}::new(&delay)\n    .range({range})?\n    .step({step})?"
+        ))
+        .when(self.kind == "decimal", "    .decimal_places(2)?")
+        .when(self.stepper, "    .stepper(true)")
+        .when(self.unit, "    .unit(\"ms\")")
+        .when(self.access == "read", "    .read_only()")
+        .when(self.access == "off", "    .disabled()")
+        .end("delay")
+            + "\n    .with_label(\"Delay\")"
+    }
+    fn show(&self, whole: &Signal<i64>, decimal: &Signal<f64>) -> Result<Element, RuntimeError> {
+        macro_rules! finish {
+            ($field:expr) => {{
+                let mut field = $field;
+                if self.stepper {
+                    field = field.stepper(true);
+                }
+                if self.unit {
+                    field = field.unit("ms");
+                }
+                match self.access {
+                    "read" => field = field.read_only(),
+                    "off" => field = field.disabled(),
+                    _ => {}
+                }
+                Ok(field.key("delay").with_label("Delay"))
+            }};
+        }
+        match self.kind {
+            "decimal" => finish!(
+                DecimalInput::new(decimal)
+                    .range(0.0, 10.0)?
+                    .step(0.5)?
+                    .decimal_places(2)?
+            ),
+            _ => finish!(IntegerInput::new(whole).range(0, 10)?.step(1)?),
+        }
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (kind, _) in NUMBER_KINDS {
+            for (access, _) in ACCESS {
+                for extras in [false, true] {
+                    all.push(Self {
+                        kind,
+                        access,
+                        stepper: extras,
+                        unit: extras,
+                    });
+                }
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn number(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let (kind, access) = (ui.signal("integer"), ui.signal("edit"));
+    let (stepper, unit) = (ui.signal(true), ui.signal(false));
+    let (whole, decimal) = (ui.signal(2_i64), ui.signal(2.5_f64));
+    let state = ReadSignal::combine(
+        (&kind, &stepper, &unit, &access),
+        |(kind, stepper, unit, access)| NumberOptions {
+            kind,
+            stepper: *stepper,
+            unit: *unit,
+            access,
+        },
+    )?;
+    let result = ReadSignal::combine((&kind, &whole, &decimal), |(kind, whole, decimal)| {
+        if *kind == "decimal" {
+            format!("The signal holds {decimal}.")
+        } else {
+            format!("The signal holds {whole}.")
+        }
+    })?;
+    Bench {
+        key: "bench-number",
+        title: "Build a number field",
+        about: "A number field keeps what is typed as a draft and saves it on Enter or when focus leaves. A value outside the range is refused, never changed.",
+        options: vec![
+            pick(ui, "Number", &kind, NUMBER_KINDS)?,
+            pick(ui, "Access", &access, ACCESS)?,
+            switch("Step buttons", &stepper),
+            switch("Unit", &unit),
+        ],
+        result: Some(label("bench-result", result)),
+        fill: false,
+    }
+    .show(
+        state,
+        move |_, options| described("delay", options.show(&whole, &decimal)),
+        NumberOptions::code,
+    )
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct DialOptions {
+    control: &'static str,
+    value: bool,
+    unit: bool,
+    enabled: bool,
+}
+const DIALS: Choices = &[
+    ("Bakelite", "Knob: Bakelite"),
+    ("Orbit", "Knob: Orbit"),
+    ("Diode", "Knob: Diode"),
+    ("Horizontal", "Slider: horizontal"),
+    ("Vertical", "Slider: vertical"),
+];
+impl DialOptions {
+    fn slider(&self) -> bool {
+        matches!(self.control, "Horizontal" | "Vertical")
+    }
+    fn code(&self) -> String {
+        let component = if self.slider() { "Slider" } else { "Knob" };
+        let variant = match self.control {
+            "Bakelite" | "Horizontal" => String::new(),
+            "Vertical" => "    .orientation(Orientation::Vertical)".to_owned(),
+            face => format!("    .variant(KnobVariant::{face})"),
+        };
+        Source::new(format!(
+            "// Keep `host` for as long as the parameter is used.
+let (level, host) = ui.parameter(
+    ParameterId::new(1, 1, \"level\")?,
+    ParameterSpec::new(\"Level\", 0.0, 100.0, 50.0)?,
+)?;
+{component}::new(level)"
+        ))
+        .when(!variant.is_empty(), variant)
+        .when(self.value, "    .show_value(true)")
+        .when(self.unit, "    .unit(\"%\")")
+        .when(!self.enabled, "    .disabled()")
+        .end("level")
+    }
+    fn show(&self, level: &Parameter<f32>) -> Element {
+        macro_rules! finish {
+            ($control:expr) => {{
+                let mut control = $control;
+                if self.value {
+                    control = control.show_value(true);
+                }
+                if self.unit {
+                    control = control.unit("%");
+                }
+                if !self.enabled {
+                    control = control.disabled();
+                }
+                control.key("level")
+            }};
+        }
+        let level = level.clone();
+        match self.control {
+            "Horizontal" => finish!(Slider::new(level)),
+            "Vertical" => finish!(Slider::new(level).orientation(Orientation::Vertical)),
+            "Orbit" => finish!(Knob::new(level).variant(KnobVariant::Orbit)),
+            "Diode" => finish!(Knob::new(level).variant(KnobVariant::Diode)),
+            _ => finish!(Knob::new(level)),
+        }
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (control, _) in DIALS {
+            for (value, unit, enabled) in [
+                (true, true, true),
+                (false, false, true),
+                (true, false, false),
+            ] {
+                all.push(Self {
+                    control,
+                    value,
+                    unit,
+                    enabled,
+                });
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn dial(ui: &mut Runtime) -> Result<Element, AppError> {
+    let control = ui.signal("Bakelite");
+    let (value, unit, enabled) = (ui.signal(true), ui.signal(true), ui.signal(true));
+    let (level, host) = ui.parameter(
+        ParameterId::new(9, 1, "bench-level")?,
+        ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
+    )?;
+    let state = ReadSignal::combine(
+        (&control, &value, &unit, &enabled),
+        |(control, value, unit, enabled)| DialOptions {
+            control,
+            value: *value,
+            unit: *unit,
+            enabled: *enabled,
+        },
+    )?;
+    let result = level.snapshot().map(|level| match level.preview {
+        Some(preview) => format!("Saved {:.1}, dragging to {preview:.1}.", level.base),
+        None => format!("Saved {:.1}.", level.base),
+    })?;
+    // The parameter lives as long as the workbench that shows it.
+    let host = Rc::new(host);
+    Ok(Bench {
+        key: "bench-dial",
+        title: "Build a knob or slider",
+        about: "Both edit a parameter: a value with a range and a default that the application owns. While you drag it has a preview; releasing saves, Escape takes it back and a double-click restores the default.",
+        options: vec![
+            pick(ui, "Control", &control, DIALS)?,
+            switch("Show the value", &value),
+            switch("Unit", &unit),
+            switch("Enabled", &enabled),
+        ],
+        result: Some(label("bench-result", result)),
+        fill: false,
+    }
+    .show(
+        state,
+        move |_, options| {
+            let _alive = &host;
+            options.show(&level)
+        },
+        DialOptions::code,
+    )?)
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct ProgressOptions {
+    status: &'static str,
+    done: i64,
+}
+const STATUSES: Choices = &[
+    ("Idle", "Not started"),
+    ("Indeterminate", "Working, extent unknown"),
+    ("Determinate", "Working, extent known"),
+    ("Succeeded", "Succeeded"),
+    ("Failed", "Failed on the way"),
+    ("Cancelled", "Cancelled on the way"),
+];
+impl ProgressOptions {
+    fn code(&self) -> String {
+        let done = format!("ProgressStatus::of({}, 8)", self.done);
+        let status = match self.status {
+            "Determinate" => done,
+            "Failed" | "Cancelled" => {
+                format!("ProgressStatus::{}({done}.fraction())", self.status)
+            }
+            status => format!("ProgressStatus::{status}"),
+        };
+        format!(
+            "let status = ui.signal({status});\nProgressBar::bound(&status)\n    .key(\"export\")\n    .with_label(\"Export\")"
+        )
+    }
+    fn status(&self) -> ProgressStatus {
+        let total = 8;
+        let done = ProgressStatus::of(u64::try_from(self.done).unwrap_or(0), total);
+        match self.status {
+            "Indeterminate" => ProgressStatus::Indeterminate,
+            "Determinate" => done,
+            "Succeeded" => ProgressStatus::Succeeded,
+            "Failed" => ProgressStatus::Failed(done.fraction()),
+            "Cancelled" => ProgressStatus::Cancelled(done.fraction()),
+            _ => ProgressStatus::Idle,
+        }
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        STATUSES
+            .iter()
+            .map(|&(status, _)| Self { status, done: 3 })
+            .collect()
+    }
+}
+
+pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let status = ui.signal("Determinate");
+    let done = ui.signal(3_i64);
+    let state = ReadSignal::combine((&status, &done), |(status, done)| ProgressOptions {
+        status,
+        done: *done,
+    })?;
+    Bench {
+        key: "bench-progress",
+        title: "Build a progress bar",
+        about: "The application publishes a status and the bar follows it. Only work of unknown extent moves by itself.",
+        options: vec![
+            pick(ui, "Status", &status, STATUSES)?,
+            choose(
+                "Steps done of 8",
+                IntegerInput::new(&done)
+                    .range(0, 8)?
+                    .stepper(true)
+                    .key("control"),
+            ),
+        ],
+        result: None,
+        fill: false,
+    }
+    .show(
+        state,
+        |_, options| {
+            ProgressBar::new(options.status())
+                .key("export")
+                .with_label("Export")
+        },
+        ProgressOptions::code,
+    )
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct LabelOptions {
+    style: &'static str,
+    color: &'static str,
+    overflow: &'static str,
+}
+const STYLES: Choices = &[
+    ("Body", "Body"),
+    ("Heading", "Heading"),
+    ("Caption", "Caption"),
+    ("Monospace", "Monospace"),
+    ("Micro", "Micro"),
+];
+const COLORS: Choices = &[
+    ("OnSurface", "Ordinary"),
+    ("Muted", "Muted"),
+    ("Success", "Success"),
+    ("Warning", "Warning"),
+    ("Error", "Error"),
+];
+const OVERFLOWS: Choices = &[
+    ("Wrap", "Wrap"),
+    ("Ellipsis", "End…"),
+    ("MiddleEllipsis", "Mid…dle"),
+];
+const SENTENCE: &str = "The quick brown fox jumps over the lazy dog and keeps running.";
+impl LabelOptions {
+    fn code(&self) -> String {
+        Source::new("Label::new(text)")
+            .when(
+                self.style != "Body",
+                format!("    .style(TextStyle::{})", self.style),
+            )
+            .when(
+                self.color != "OnSurface",
+                format!("    .color_role(ColorRole::{})", self.color),
+            )
+            .when(
+                self.overflow != "Wrap",
+                format!("    .overflow(TextOverflow::{})", self.overflow),
+            )
+            .end("message")
+    }
+    fn show(&self) -> Element {
+        let style = match self.style {
+            "Heading" => TextStyle::Heading,
+            "Caption" => TextStyle::Caption,
+            "Monospace" => TextStyle::Monospace,
+            "Micro" => TextStyle::Micro,
+            _ => TextStyle::Body,
+        };
+        let color = match self.color {
+            "Muted" => ColorRole::Muted,
+            "Success" => ColorRole::Success,
+            "Warning" => ColorRole::Warning,
+            "Error" => ColorRole::Error,
+            _ => ColorRole::OnSurface,
+        };
+        let overflow = match self.overflow {
+            "Ellipsis" => TextOverflow::Ellipsis,
+            "MiddleEllipsis" => TextOverflow::MiddleEllipsis,
+            _ => TextOverflow::Wrap,
+        };
+        let text = Label::new(SENTENCE)
+            .style(style)
+            .color_role(color)
+            .overflow(overflow)
+            .key("message");
+        // Narrower than the text, so that its overflow shows.
+        let narrow = Size::new(0.0, 0.0)
+            .and_then(|least| SizeLimits::new(least, Constraints::new(Some(230.0), None)?));
+        Container::new(text)
+            .size_limits(narrow.unwrap_or_default())
+            .key("narrow")
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (style, _) in STYLES {
+            all.push(Self {
+                style,
+                color: "OnSurface",
+                overflow: "Wrap",
+            });
+        }
+        for (color, _) in COLORS {
+            for (overflow, _) in OVERFLOWS {
+                all.push(Self {
+                    style: "Body",
+                    color,
+                    overflow,
+                });
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn text_label(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let (style, color) = (ui.signal("Body"), ui.signal("OnSurface"));
+    let overflow = ui.signal("Wrap");
+    let state = ReadSignal::combine((&style, &color, &overflow), |(style, color, overflow)| {
+        LabelOptions {
+            style,
+            color,
+            overflow,
+        }
+    })?;
+    Bench {
+        key: "bench-label",
+        title: "Build a label",
+        about: "Styles and colors are roles of the theme, so a label follows the theme, the density and the zoom.",
+        options: vec![
+            pick(ui, "Style", &style, STYLES)?,
+            pick(ui, "Color", &color, COLORS)?,
+            pick(ui, "Overflow", &overflow, OVERFLOWS)?,
+        ],
+        result: None,
+        fill: false,
+    }
+    .show(state, |_, options| options.show(), LabelOptions::code)
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct FlowOptions {
+    container: &'static str,
+    justify: &'static str,
+    align: &'static str,
+    grow: bool,
+    gap: &'static str,
+}
+const FLOWS: Choices = &[("Row", "Row"), ("Column", "Column"), ("Wrap", "Wrap")];
+const JUSTIFY: Choices = &[
+    ("Start", "Start"),
+    ("Center", "Center"),
+    ("End", "End"),
+    ("SpaceBetween", "Space between"),
+];
+const ALIGN: Choices = &[
+    ("default", "The container's default"),
+    ("Start", "Start"),
+    ("Center", "Center"),
+    ("End", "End"),
+    ("Stretch", "Stretch"),
+];
+const GAPS: Choices = &[("theme", "Theme"), ("0", "None"), ("24", "24")];
+impl FlowOptions {
+    fn flexes(&self) -> bool {
+        self.container != "Wrap"
+    }
+    fn code(&self) -> String {
+        let grow = if self.grow && self.flexes() {
+            ".with_grow(1)"
+        } else {
+            ""
+        };
+        Source::new(format!(
+            "{}::new([
+    Label::new(\"One\").key(\"one\"),
+    Label::new(\"Two\").key(\"two\"){grow},
+    Label::new(\"Three\").key(\"three\"),
+])",
+            self.container
+        ))
+        .when(self.gap != "theme", format!(".gap({})", self.gap))
+        .when(
+            self.flexes() && self.justify != "Start",
+            format!(".justify(Justify::{})", self.justify),
+        )
+        .when(
+            self.flexes() && self.align != "default",
+            format!(".align(Align::{})", self.align),
+        )
+        .0 + "\n.key(\"items\")"
+    }
+    fn show(&self) -> Element {
+        let mut two = tile("two", "Two");
+        if self.grow && self.flexes() {
+            two = two.with_grow(1);
+        }
+        let mut items = vec![tile("one", "One"), two, tile("three", "Three")];
+        if !self.flexes() {
+            items.extend(
+                (4..10).map(|index| tile(&format!("item-{index}"), format!("Item {index}"))),
+            );
+        }
+        let justify = match self.justify {
+            "Center" => Justify::Center,
+            "End" => Justify::End,
+            "SpaceBetween" => Justify::SpaceBetween,
+            _ => Justify::Start,
+        };
+        let align = match self.align {
+            "Start" => Some(Align::Start),
+            "Center" => Some(Align::Center),
+            "End" => Some(Align::End),
+            "Stretch" => Some(Align::Stretch),
+            _ => None,
+        };
+        let gap = match self.gap {
+            "0" => Spacing::from(0),
+            "24" => Spacing::from(24),
+            _ => Spacing::from(MetricRole::ItemGap),
+        };
+        macro_rules! flex {
+            ($container:ident) => {{
+                let mut container = $container::new(items).gap(gap).justify(justify);
+                if let Some(align) = align {
+                    container = container.align(align);
+                }
+                container.key("items")
+            }};
+        }
+        let items = match self.container {
+            "Row" => flex!(Row),
+            "Column" => flex!(Column),
+            _ => Wrap::new(items).gap(gap).key("items"),
+        };
+        Container::new(items)
+            .size_limits(SizeLimits::at_least(Size::from([0, 220])))
+            .key("area")
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (container, _) in FLOWS {
+            let plain = Self {
+                container,
+                justify: "Start",
+                align: "default",
+                grow: false,
+                gap: "theme",
+            };
+            for (justify, _) in JUSTIFY {
+                all.push(Self {
+                    justify,
+                    ..plain.clone()
+                });
+            }
+            for (align, _) in ALIGN {
+                for (gap, _) in GAPS {
+                    all.push(Self {
+                        align,
+                        gap,
+                        grow: true,
+                        ..plain.clone()
+                    });
+                }
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn flow(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let (container, justify) = (ui.signal("Row"), ui.signal("Start"));
+    let (align, gap) = (ui.signal("default"), ui.signal("theme"));
+    let grow = ui.signal(false);
+    let state = ReadSignal::combine(
+        (&container, &justify, &align, &grow, &gap),
+        |(container, justify, align, grow, gap)| FlowOptions {
+            container,
+            justify,
+            align,
+            grow: *grow,
+            gap,
+        },
+    )?;
+    Bench {
+        key: "bench-flow",
+        title: "Build a layout",
+        about: "Row and Column place children along a line. Justify says where along it when space is left, Align says where across it, and a growing child takes what is left. Wrap breaks lines and has neither.",
+        options: vec![
+            pick(ui, "Container", &container, FLOWS)?,
+            pick(ui, "Justify", &justify, JUSTIFY)?,
+            pick(ui, "Align", &align, ALIGN)?,
+            pick(ui, "Gap", &gap, GAPS)?,
+            switch("Let Two grow", &grow),
+        ],
+        result: None,
+        fill: true,
+    }
+    .show(state, |_, options| options.show(), FlowOptions::code)
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct SplitOptions {
+    axis: &'static str,
+    sizing: &'static str,
+    locked: bool,
+}
+const AXES: Choices = &[("LeftRight", "Side by side"), ("TopBottom", "Stacked")];
+const SIZINGS: Choices = &[
+    ("equal", "Equal shares"),
+    ("ratio", "30 % to the first"),
+    ("first", "First is 120"),
+    ("second", "Second is 120"),
+    ("content", "First fits its content"),
+];
+impl SplitOptions {
+    fn code(&self) -> String {
+        let sizing = match self.sizing {
+            "ratio" => ".sizing(SplitSizing::ratio(0.3)?)",
+            "first" => ".sizing(SplitSizing::first(120.into()))",
+            "second" => ".sizing(SplitSizing::second(120.into()))",
+            "content" => ".sizing(SplitSizing::CONTENT_FIRST)",
+            _ => "",
+        };
+        Source::new(format!(
+            "SplitPane::new(
+    SplitAxis::{},
+    Label::new(\"First\").key(\"first\"),
+    Label::new(\"Second\").key(\"second\"),
+)",
+            self.axis
+        ))
+        .when(!sizing.is_empty(), sizing)
+        .when(self.locked, ".locked()")
+        .0 + "\n.key(\"panes\")"
+    }
+    fn show(&self) -> Result<Element, RuntimeError> {
+        let axis = match self.axis {
+            "TopBottom" => SplitAxis::TopBottom,
+            _ => SplitAxis::LeftRight,
+        };
+        let sizing = match self.sizing {
+            "ratio" => SplitSizing::ratio(0.3)?,
+            "first" => SplitSizing::first(120.into()),
+            "second" => SplitSizing::second(120.into()),
+            "content" => SplitSizing::CONTENT_FIRST,
+            _ => SplitSizing::EQUAL,
+        };
+        let mut split =
+            SplitPane::new(axis, tile("first", "First"), tile("second", "Second")).sizing(sizing);
+        if self.locked {
+            split = split.locked();
+        }
+        Ok(Container::new(split.key("panes"))
+            .preferred_size(Size::from([480, 220]))
+            .key("area"))
+    }
+    #[cfg(test)]
+    fn all() -> Vec<Self> {
+        let mut all = Vec::new();
+        for (axis, _) in AXES {
+            for (sizing, _) in SIZINGS {
+                all.push(Self {
+                    axis,
+                    sizing,
+                    locked: *sizing == "first",
+                });
+            }
+        }
+        all
+    }
+}
+
+pub(crate) fn split(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let (axis, sizing) = (ui.signal("LeftRight"), ui.signal("equal"));
+    let locked = ui.signal(false);
+    let state = ReadSignal::combine((&axis, &sizing, &locked), |(axis, sizing, locked)| {
+        SplitOptions {
+            axis,
+            sizing,
+            locked: *locked,
+        }
+    })?;
+    Bench {
+        key: "bench-split",
+        title: "Build a split",
+        about: "The sizing rule decides where the divider starts and which pane keeps its size when the window is resized. Dragging the divider replaces it.",
+        options: vec![
+            pick(ui, "Direction", &axis, AXES)?,
+            pick(ui, "Sizing", &sizing, SIZINGS)?,
+            switch("Locked", &locked),
+        ],
+        result: None,
+        fill: true,
+    }
+    .show(
+        state,
+        |_, options| described("panes", options.show()),
+        SplitOptions::code,
+    )
+}
+
+/// Every workbench's code in every combination that changes it, by name.
+#[cfg(test)]
+pub(crate) fn recipes() -> Vec<(String, String)> {
+    fn named<T>(name: &str, all: Vec<T>, code: fn(&T) -> String) -> Vec<(String, String)> {
+        all.iter()
+            .enumerate()
+            .map(|(index, options)| (format!("{name}_{index}"), code(options)))
+            .collect()
+    }
+    [
+        named("button", ButtonOptions::all(), ButtonOptions::code),
+        named("on_off", OnOffOptions::all(), OnOffOptions::code),
+        named("choice", ChoiceOptions::all(), ChoiceOptions::code),
+        named("text", TextOptions::all(), TextOptions::code),
+        named("number", NumberOptions::all(), NumberOptions::code),
+        named("dial", DialOptions::all(), DialOptions::code),
+        named("progress", ProgressOptions::all(), ProgressOptions::code),
+        named("label", LabelOptions::all(), LabelOptions::code),
+        named("flow", FlowOptions::all(), FlowOptions::code),
+        named("split", SplitOptions::all(), SplitOptions::code),
+    ]
+    .concat()
+}

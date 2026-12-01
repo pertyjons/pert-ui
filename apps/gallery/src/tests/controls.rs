@@ -161,6 +161,8 @@ fn inline_top_row_uses_real_bindings_and_resets_values() {
 #[test]
 fn toolbar_page_collapses_when_narrow_and_drives_real_bindings() {
     let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(1400.0, 640.0, 1.0).unwrap())
+        .unwrap();
     open(&mut ui, &root, "toolbar");
     let toolbar = find(&ui, &root, "global-toolbar");
     let collapsed = |ui: &Runtime| match ui
@@ -223,7 +225,7 @@ fn toolbar_page_collapses_when_narrow_and_drives_real_bindings() {
         "{:?}",
         ui.validation_report().issues
     );
-    ui.set_viewport(Viewport::new(960.0, 640.0, 1.0).unwrap())
+    ui.set_viewport(Viewport::new(1400.0, 640.0, 1.0).unwrap())
         .unwrap();
     settle(&mut ui);
     assert_eq!(collapsed(&ui), 0.0);

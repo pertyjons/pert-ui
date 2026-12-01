@@ -1,0 +1,472 @@
+//! The frames every example is shown in: the page's sheet, the card with its
+//! source, the workbench and the short explanation that unfolds.
+use crate::code::{CodePanel, listing};
+use crate::gallery::label;
+use pert_ui::DescribeContext;
+use pert_ui::component::*;
+use pert_ui::prelude::*;
+use std::{panic::Location, rc::Rc};
+
+/// How wide a page's content grows; longer lines are hard to read.
+const PAGE_WIDTH: f32 = 960.0;
+
+/// Children below each other, all as wide as the space up to a limit, so that
+/// the cards on a page line up.
+pub(crate) struct Sheet {
+    children: Vec<Element>,
+    widest: f32,
+    gap: MetricRole,
+}
+impl Sheet {
+    pub(crate) fn new(children: impl IntoIterator<Item = Element>) -> Self {
+        Self {
+            children: children.into_iter().collect(),
+            widest: PAGE_WIDTH,
+            gap: MetricRole::SectionGap,
+        }
+    }
+    /// Limits nothing: the children get all the width there is.
+    pub(crate) fn full(mut self) -> Self {
+        self.widest = f32::MAX;
+        self
+    }
+    pub(crate) fn gap(mut self, gap: MetricRole) -> Self {
+        self.gap = gap;
+        self
+    }
+    fn placements(
+        &self,
+        cx: &MeasureContext<'_>,
+        space: Constraints,
+    ) -> Result<Vec<Rect>, RuntimeError> {
+        let gap = cx.metric(self.gap);
+        let mut placed = Vec::new();
+        let mut y = 0.0;
+        for index in 0..cx.len() {
+            let least = cx.limits(index)?.minimum().width();
+            let width = space.width().map(|width| width.min(self.widest).max(least));
+            let size = cx.measure(index, Constraints::new(width, None)?)?;
+            let rect = Rect::new(0.0, y, width.unwrap_or(size.width()), size.height())?;
+            // A child that shows nothing leaves no gap behind.
+            if size.height() > 0.0 {
+                y += size.height() + gap;
+            }
+            placed.push(rect);
+        }
+        Ok(placed)
+    }
+}
+impl Component for Sheet {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn clips_children(&self) -> bool {
+        false
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        let mut width: f32 = 0.0;
+        for index in 0..cx.len() {
+            width = width.max(cx.limits(index)?.minimum().width());
+        }
+        Ok(SizeLimits::at_least(Size::new(width, 0.0)?))
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        let placed = self.placements(cx, space)?;
+        let right = placed.iter().map(|r| r.x() + r.width()).fold(0.0, f32::max);
+        let bottom = placed
+            .iter()
+            .map(|r| r.y() + r.height())
+            .fold(0.0, f32::max);
+        Ok(Size::new(right, bottom)?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let space = Constraints::new(Some(size.width()), None)?;
+        for (index, rect) in self
+            .placements(cx.measurement(), space)?
+            .into_iter()
+            .enumerate()
+        {
+            cx.place(index, rect)?;
+        }
+        Ok(())
+    }
+}
+
+/// Two elements beside each other, or the first above the second where both do
+/// not fit. The first keeps its width and the second takes the rest.
+pub(crate) struct Beside {
+    children: Vec<Element>,
+    list: f32,
+    detail: f32,
+}
+impl Beside {
+    /// The width of the list, and the least the detail gets beside it.
+    pub(crate) fn new(list: Element, list_width: f32, detail: Element, least: f32) -> Self {
+        Self {
+            children: vec![list, detail],
+            list: list_width,
+            detail: least,
+        }
+    }
+    fn placements(
+        &self,
+        cx: &MeasureContext<'_>,
+        width: Option<f32>,
+    ) -> Result<Vec<Rect>, RuntimeError> {
+        let gap = cx.metric(MetricRole::SectionGap);
+        let beside = self.list + gap + self.detail;
+        let width = width.unwrap_or(beside);
+        let size = |index, width: f32| cx.measure(index, Constraints::new(Some(width), None)?);
+        if width < beside {
+            let first = size(0, width)?;
+            let second = size(1, width)?;
+            return Ok(vec![
+                Rect::new(0., 0., width, first.height())?,
+                Rect::new(0., first.height() + gap, width, second.height())?,
+            ]);
+        }
+        let rest = width - self.list - gap;
+        let heights = [size(0, self.list)?.height(), size(1, rest)?.height()];
+        Ok(vec![
+            Rect::new(0., 0., self.list, heights[0])?,
+            Rect::new(self.list + gap, 0., rest, heights[1])?,
+        ])
+    }
+}
+impl Component for Beside {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    // Stacked is always possible, so the wider child decides.
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        let mut width: f32 = 0.;
+        for index in 0..cx.len() {
+            width = width.max(cx.limits(index)?.minimum().width());
+        }
+        Ok(SizeLimits::at_least(Size::new(width, 0.)?))
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        let placed = self.placements(cx, space.width())?;
+        let right = placed.iter().map(|r| r.x() + r.width()).fold(0., f32::max);
+        let bottom = placed.iter().map(|r| r.y() + r.height()).fold(0., f32::max);
+        Ok(Size::new(right, bottom)?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        for (index, rect) in self
+            .placements(cx.measurement(), Some(size.width()))?
+            .into_iter()
+            .enumerate()
+        {
+            cx.place(index, rect)?;
+        }
+        Ok(())
+    }
+}
+
+/// The places of the cards made on this thread, so that a test can read every
+/// listing without unfolding it.
+#[cfg(test)]
+pub(crate) mod places {
+    use std::{cell::RefCell, panic::Location};
+    thread_local! {
+        static PLACES: RefCell<Vec<&'static Location<'static>>> = RefCell::default();
+    }
+    pub(super) fn add(place: &'static Location<'static>) {
+        PLACES.with_borrow_mut(|places| places.push(place));
+    }
+    pub(crate) fn take() -> Vec<&'static Location<'static>> {
+        PLACES.take()
+    }
+}
+
+/// The header that unfolds the listing of the card made at `place`.
+fn source_code(place: &'static Location<'static>) -> Element {
+    #[cfg(test)]
+    places::add(place);
+    let panel = CodePanel::new(move || listing(place).unwrap_or_default());
+    Collapsible::new("Code", panel.key("listing"))
+        .persist(false)
+        .key("source-code")
+        .with_searchable(false)
+}
+
+/// An example in a titled card that unfolds the source it was built from. The
+/// listing is found through the caller's place in the source, so it cannot
+/// fall behind what the card shows.
+#[track_caller]
+pub(crate) fn section(
+    key: &str,
+    title: &str,
+    children: impl IntoIterator<Item = Element>,
+) -> Element {
+    let source = source_code(Location::caller());
+    let content = Column::new(children.into_iter().chain([source])).key("content");
+    Group::titled(title, content).key(key)
+}
+
+/// A [`section`] that adds nothing to the addresses of what it frames, for
+/// examples that were addressed before they had a frame.
+#[track_caller]
+pub(crate) fn frame(
+    key: &str,
+    title: &str,
+    children: impl IntoIterator<Item = Element>,
+) -> Element {
+    let source = source_code(Location::caller());
+    let content = Sheet::new(children.into_iter().chain([source]))
+        .full()
+        .gap(MetricRole::ItemGap);
+    Group::titled(title, content.key("content").structural())
+        .key(key)
+        .structural()
+}
+
+/// A titled card without source, for the gallery's own tools.
+pub(crate) fn panel(
+    key: &str,
+    title: &str,
+    children: impl IntoIterator<Item = Element>,
+) -> Element {
+    Group::titled(title, Column::new(children).key("content")).key(key)
+}
+
+/// A page as wide as its window, for tools that use the room.
+pub(crate) fn wide_page(children: impl IntoIterator<Item = Element>) -> Element {
+    Container::new(Sheet::new(children).full().key("sections"))
+        .padding(MetricRole::ContentMargin)
+        .key("page")
+}
+
+/// A page's cards below each other.
+pub(crate) fn page(children: impl IntoIterator<Item = Element>) -> Element {
+    Container::new(Sheet::new(children).key("sections"))
+        .padding(MetricRole::ContentMargin)
+        .key("page")
+}
+
+/// What an example shows, in one or two sentences. Anything longer continues
+/// behind a header, so that the example itself stays in view.
+pub(crate) fn intro(key: &str, text: &str) -> Element {
+    const SHORT: usize = 180;
+    let split = (text.len() > SHORT)
+        .then(|| text.find(". ").map(|at| text.split_at(at + 1)))
+        .flatten();
+    match split {
+        None => label(key, text),
+        Some((first, rest)) => Column::new([
+            label("lead", first),
+            Collapsible::new("How it works", label("details", rest.trim_start()))
+                .persist(false)
+                .key("more"),
+        ])
+        .key(key),
+    }
+}
+
+/// A control in a workbench with its name above it.
+pub(crate) fn choose(title: &str, control: Element) -> Element {
+    let key = format!("bench-{}", title.to_lowercase().replace(' ', "-"));
+    Field::new(control).label(title).key(key)
+}
+
+/// One of a few named values in a workbench.
+pub(crate) fn pick(
+    ui: &Runtime,
+    title: &str,
+    value: &Signal<&'static str>,
+    options: &[(&'static str, &'static str)],
+) -> Result<Element, RuntimeError> {
+    let choices: Vec<_> = options
+        .iter()
+        .map(|(value, name)| Choice::new(*value, *name))
+        .collect();
+    let control: Element = if options.len() > 3 {
+        Select::new(ui, value, choices)?.key("control")
+    } else {
+        SegmentedControl::new(value, choices)?.key("control")
+    };
+    Ok(choose(title, control))
+}
+
+/// On or off in a workbench.
+pub(crate) fn switch(title: &str, value: &Signal<bool>) -> Element {
+    let key = format!("bench-{}", title.to_lowercase().replace(' ', "-"));
+    Checkbox::new(value, title).key(key)
+}
+
+/// Shows an error where a described element was expected.
+pub(crate) fn described(key: &str, element: Result<Element, RuntimeError>) -> Element {
+    element.unwrap_or_else(|error| label(key, format!("Not possible: {error}")))
+}
+
+/// A component to try out: its options beside a live preview and the code that
+/// builds exactly what the preview shows.
+pub(crate) struct Bench {
+    pub(crate) key: &'static str,
+    pub(crate) title: &'static str,
+    pub(crate) about: &'static str,
+    pub(crate) options: Vec<Element>,
+    /// Shown below the preview, such as the value the control edits.
+    pub(crate) result: Option<Element>,
+    /// The preview gets the whole stage instead of its middle.
+    pub(crate) fill: bool,
+}
+impl Bench {
+    pub(crate) fn show<T: Clone + 'static>(
+        self,
+        state: ReadSignal<T>,
+        preview: impl Fn(&DescribeContext<'_>, &T) -> Element + 'static,
+        code: impl Fn(&T) -> String + 'static,
+    ) -> Result<Element, RuntimeError> {
+        let code = state.map(code)?;
+        let revision = Rc::new(std::cell::Cell::new(0_u32));
+        // A fresh key per description: an option may change what the control
+        // is made from, and then it is another control.
+        let preview = Dynamic::new(state, move |cx, state| {
+            revision.set(revision.get().wrapping_add(1));
+            let element = preview(cx, state);
+            Container::new(element).key(format!("shown-{}", revision.get()))
+        })
+        .key("bench-preview")
+        .structural();
+        let stage = Stage {
+            children: vec![preview],
+            fill: self.fill,
+        };
+        let mut shown = Container::new(stage.key("bench-stage"));
+        // Layouts are shown with tiles, which have this background themselves.
+        if !self.fill {
+            shown = shown.background_role(ColorRole::SurfaceContainer);
+        }
+        let shown = shown
+            .padding(MetricRole::GroupPadding)
+            .border_role(ColorRole::PanelBorder)
+            .key("bench-frame");
+        let mut detail = vec![shown];
+        detail.extend(self.result);
+        detail.push(
+            CodePanel::bound(code)
+                .key("bench-code")
+                .with_searchable(false),
+        );
+        let options = Column::new(
+            std::iter::once(
+                Label::new("Options")
+                    .style(TextStyle::Caption)
+                    .key("bench-options-title"),
+            )
+            .chain(self.options),
+        )
+        .key("bench-options");
+        let detail = Sheet::new(detail)
+            .full()
+            .gap(MetricRole::ItemGap)
+            .key("bench-detail");
+        let body = Sheet::new([
+            label("bench-about", self.about),
+            Beside::new(options, 250.0, detail, 320.0).key("bench-body"),
+        ])
+        .full()
+        .gap(MetricRole::ItemGap)
+        .key("bench");
+        Ok(Group::titled(self.title, body)
+            .key(self.key)
+            .with_searchable(false))
+    }
+}
+
+/// The surface a workbench shows its control on, centered unless it fills.
+struct Stage {
+    children: Vec<Element>,
+    fill: bool,
+}
+impl Stage {
+    const HEIGHT: f32 = 96.0;
+}
+impl Component for Stage {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        cx.limits(0)
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        let child = cx.measure(0, Constraints::new(space.width(), None)?)?;
+        let width = space.width().unwrap_or(child.width());
+        Ok(Size::new(width, child.height().max(Self::HEIGHT))?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        if self.fill {
+            return cx.place(0, Rect::from_size(size));
+        }
+        let child = cx.measure(0, Constraints::new(Some(size.width()), None)?)?;
+        let width = child.width().min(size.width());
+        let height = child.height().min(size.height());
+        let x = ((size.width() - width) / 2.0).round();
+        let y = ((size.height() - height) / 2.0).round();
+        cx.place(0, Rect::new(x, y, width, height)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pert_ui::{InspectValue, Viewport};
+    use std::time::Duration;
+
+    #[test]
+    fn a_sheet_gives_every_card_the_same_width_up_to_its_limit() {
+        for (window, expected) in [(500.0, 500.0), (1500.0, PAGE_WIDTH)] {
+            let mut ui = Runtime::new();
+            ui.set_viewport(Viewport::new(window, 400.0, 1.0).unwrap())
+                .unwrap();
+            let cards = ["a", "b"].map(|key| Group::new(label("body", key)).key(key));
+            let root = ui
+                .mount_tree(ScrollArea::new(Sheet::new(cards).key("sheet")).key("root"))
+                .unwrap();
+            ui.flush(Duration::ZERO).unwrap();
+            for key in ["a", "b"] {
+                let card = ui.find(&root, &["sheet", key]).unwrap().unwrap();
+                let width = ui.bounds(&card).unwrap().unwrap().width();
+                assert!((width - expected).abs() < 20.0, "{key} is {width} wide");
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_introduction_continues_behind_a_header() {
+        let long = format!("First sentence. {}", "More about it. ".repeat(20));
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
+            .unwrap();
+        ui.mount_tree(
+            Column::new([intro("long", &long), intro("short", "Only this.")]).key("root"),
+        )
+        .unwrap();
+        ui.flush(Duration::ZERO).unwrap();
+        let shown: Vec<_> = ui
+            .inspect()
+            .components
+            .into_iter()
+            .filter(|component| component.visible)
+            .filter_map(|component| component.details.properties.get("text").cloned())
+            .collect();
+        let holds = |text: &str| shown.contains(&InspectValue::Text(text.into()));
+        assert!(holds("First sentence."), "{shown:?}");
+        assert!(holds("Only this."), "{shown:?}");
+        assert!(
+            !shown
+                .iter()
+                .any(|text| format!("{text:?}").contains("More about"))
+        );
+    }
+}

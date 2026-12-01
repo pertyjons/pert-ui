@@ -1,0 +1,938 @@
+//! The source beside each example. A card names the place in the source that
+//! built it, and the listing is cut from that file: the statements the example
+//! depends on and the helpers it calls. What is shown is what runs.
+use crate::card::Sheet;
+use pert_ui::OpaqueColor;
+use pert_ui::component::*;
+use pert_ui::prelude::*;
+use std::{
+    cell::RefCell, collections::BTreeSet, ops::Range, panic::Location, rc::Rc, sync::LazyLock,
+};
+
+/// Every file that builds examples, by the end of its path.
+const FILES: &[(&str, &str)] = &[
+    ("src/live.rs", include_str!("live.rs")),
+    ("pages/chips.rs", include_str!("pages/chips.rs")),
+    ("pages/controls.rs", include_str!("pages/controls.rs")),
+    ("pages/data.rs", include_str!("pages/data.rs")),
+    (
+        "data/drag_and_drop.rs",
+        include_str!("pages/data/drag_and_drop.rs"),
+    ),
+    ("data/files.rs", include_str!("pages/data/files.rs")),
+    ("pages/gradients.rs", include_str!("pages/gradients.rs")),
+    ("pages/layout.rs", include_str!("pages/layout.rs")),
+    (
+        "layout/navigation.rs",
+        include_str!("pages/layout/navigation.rs"),
+    ),
+    (
+        "layout/sections.rs",
+        include_str!("pages/layout/sections.rs"),
+    ),
+    (
+        "layout/tool_windows.rs",
+        include_str!("pages/layout/tool_windows.rs"),
+    ),
+    (
+        "layout/transforms.rs",
+        include_str!("pages/layout/transforms.rs"),
+    ),
+    ("pages/properties.rs", include_str!("pages/properties.rs")),
+    ("pages/start.rs", include_str!("pages/start.rs")),
+    ("pages/surfaces.rs", include_str!("pages/surfaces.rs")),
+    ("pages/text.rs", include_str!("pages/text.rs")),
+    ("pages/tools.rs", include_str!("pages/tools.rs")),
+];
+/// Where an example's helpers may live besides its own file.
+static SHARED: LazyLock<[Syntax<'static>; 2]> =
+    LazyLock::new(|| [include_str!("gallery.rs"), include_str!("samples.rs")].map(Syntax::new));
+/// The gallery's own frame around an example, which is not part of it.
+const FRAME: &[&str] = &["section", "frame", "page", "wide_page", "intro", "help"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Space,
+    Comment,
+    Text,
+    Lifetime,
+    Number,
+    Word,
+    Mark,
+}
+type Token = (Kind, Range<usize>);
+
+/// Splits Rust source into tokens that cover all of it.
+fn tokens(source: &str) -> Vec<Token> {
+    let bytes = source.as_bytes();
+    let at = |index: usize| bytes.get(index).copied().unwrap_or(0);
+    let word = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte >= 0x80;
+    let mut tokens = Vec::new();
+    let mut start = 0;
+    while start < bytes.len() {
+        let mut end = start + 1;
+        let first = at(start);
+        let raw = (first == b'r' && matches!(at(start + 1), b'"' | b'#'))
+            || (first == b'b' && at(start + 1) == b'r' && matches!(at(start + 2), b'"' | b'#'));
+        let kind = if first.is_ascii_whitespace() {
+            while at(end).is_ascii_whitespace() {
+                end += 1;
+            }
+            Kind::Space
+        } else if first == b'/' && at(end) == b'/' {
+            while end < bytes.len() && at(end) != b'\n' {
+                end += 1;
+            }
+            Kind::Comment
+        } else if raw {
+            let quote = source[start..].find('"').map_or(end, |found| start + found);
+            let hashes = source[start..quote].matches('#').count();
+            let close = format!("\"{}", "#".repeat(hashes));
+            end = source[quote + 1..]
+                .find(&close)
+                .map_or(bytes.len(), |found| quote + 1 + found + close.len());
+            Kind::Text
+        } else if first == b'"' {
+            while end < bytes.len() && at(end) != b'"' {
+                end += if at(end) == b'\\' { 2 } else { 1 };
+            }
+            end += 1;
+            Kind::Text
+        } else if first == b'\'' {
+            let letter = source[end..].chars().next().map_or(1, char::len_utf8);
+            if at(end) == b'\\' {
+                end += 2;
+                while end < bytes.len() && at(end) != b'\'' {
+                    end += 1;
+                }
+                end += 1;
+                Kind::Text
+            } else if at(end + letter) == b'\'' {
+                end += letter + 1;
+                Kind::Text
+            } else {
+                while word(at(end)) {
+                    end += 1;
+                }
+                Kind::Lifetime
+            }
+        } else if first.is_ascii_digit() {
+            while word(at(end)) || (at(end) == b'.' && at(end + 1).is_ascii_digit()) {
+                end += 1;
+            }
+            Kind::Number
+        } else if word(first) {
+            while word(at(end)) {
+                end += 1;
+            }
+            Kind::Word
+        } else {
+            Kind::Mark
+        };
+        end = end.min(bytes.len());
+        tokens.push((kind, start..end));
+        start = end;
+    }
+    tokens
+}
+
+/// A file's tokens without spaces and comments, which is what structure is
+/// read from.
+struct Syntax<'a> {
+    source: &'a str,
+    tokens: Vec<Token>,
+    /// The token that closes each opening bracket.
+    closers: Vec<Option<usize>>,
+}
+impl<'a> Syntax<'a> {
+    fn new(source: &'a str) -> Self {
+        let mut tokens = tokens(source);
+        tokens.retain(|(kind, _)| !matches!(kind, Kind::Space | Kind::Comment));
+        let mut closers = vec![None; tokens.len()];
+        let mut open = Vec::new();
+        for (index, (kind, range)) in tokens.iter().enumerate() {
+            match (*kind, &source[range.clone()]) {
+                (Kind::Mark, "(" | "[" | "{") => open.push(index),
+                (Kind::Mark, ")" | "]" | "}") => {
+                    if let Some(opener) = open.pop() {
+                        closers[opener] = Some(index);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Self {
+            source,
+            tokens,
+            closers,
+        }
+    }
+    fn text(&self, index: usize) -> &'a str {
+        self.tokens
+            .get(index)
+            .map_or("", |(_, range)| &self.source[range.clone()])
+    }
+    fn word(&self, index: usize) -> Option<&'a str> {
+        matches!(self.tokens.get(index), Some((Kind::Word, _))).then(|| self.text(index))
+    }
+    /// The bracket that closes the one at `open`.
+    fn closing(&self, open: usize) -> Option<usize> {
+        self.closers.get(open).copied().flatten()
+    }
+    /// The end of the item or statement whose body may be a block: the first
+    /// `;` or closing brace at its own depth.
+    fn item_end(&self, start: usize) -> Option<usize> {
+        let mut index = start;
+        while index < self.tokens.len() {
+            match (self.tokens[index].0, self.text(index)) {
+                (Kind::Mark, ";") => return Some(index),
+                (Kind::Mark, "{") => return self.closing(index),
+                (Kind::Mark, "(" | "[") => index = self.closing(index)?,
+                _ => {}
+            }
+            index += 1;
+        }
+        None
+    }
+    /// The body braces of the innermost function around a token.
+    fn function_around(&self, token: usize) -> Option<Range<usize>> {
+        (0..token)
+            .rev()
+            .filter(|&index| self.word(index) == Some("fn"))
+            .find_map(|index| {
+                let end = self.item_end(index)?;
+                let open = (index..end).find(|&open| {
+                    self.text(open) == "{"
+                        && self.closing(open) == Some(end)
+                        && self.tokens[open].0 == Kind::Mark
+                })?;
+                (open < token && token < end).then_some(open..end)
+            })
+    }
+    /// The statements between two body braces.
+    fn statements(&self, body: Range<usize>) -> Vec<Range<usize>> {
+        let mut statements = Vec::new();
+        let mut start = body.start + 1;
+        let mut index = start;
+        while index < body.end {
+            let block = matches!(
+                self.word(start),
+                Some("for" | "if" | "while" | "loop" | "match" | "fn" | "impl" | "struct")
+            );
+            let mut ended = false;
+            match (self.tokens[index].0, self.text(index)) {
+                (Kind::Mark, ";") => ended = true,
+                (Kind::Mark, open @ ("{" | "(" | "[")) => {
+                    let Some(close) = self.closing(index) else {
+                        return statements;
+                    };
+                    index = close;
+                    ended =
+                        block && open == "{" && !matches!(self.text(close + 1), "." | "?" | "else");
+                }
+                _ => {}
+            }
+            if ended {
+                statements.push(start..index + 1);
+                start = index + 1;
+            }
+            index += 1;
+        }
+        if start < body.end {
+            statements.push(start..body.end);
+        }
+        statements
+    }
+    /// The names a piece of code uses: variables, also inside format strings,
+    /// but not fields, methods or path segments.
+    fn names(&self, range: Range<usize>) -> BTreeSet<String> {
+        let mut names = BTreeSet::new();
+        for index in range {
+            match self.tokens[index].0 {
+                // A field follows one dot; a range's end follows two.
+                Kind::Word
+                    if index == 0
+                        || self.text(index - 1) != "."
+                        || (index > 1 && self.text(index - 2) == ".") =>
+                {
+                    names.insert(self.text(index).to_owned());
+                }
+                Kind::Text => {
+                    for part in self.text(index).split('{').skip(1) {
+                        let name: String = part
+                            .chars()
+                            .take_while(|c| c.is_alphanumeric() || *c == '_')
+                            .collect();
+                        names.insert(name);
+                    }
+                }
+                _ => {}
+            }
+        }
+        names
+    }
+    /// What a piece of code may take from elsewhere in its file: the functions
+    /// it calls, and the types and constants it names.
+    fn borrowed(&self, range: Range<usize>) -> BTreeSet<String> {
+        range
+            .filter(|&index| {
+                let Some(word) = self.word(index) else {
+                    return false;
+                };
+                let outside = index > 0 && matches!(self.text(index - 1), "." | ":");
+                !outside
+                    && (word.starts_with(|c: char| c.is_uppercase()) || self.text(index + 1) == "(")
+            })
+            .map(|index| self.text(index).to_owned())
+            .collect()
+    }
+    /// What a `let` introduces: every lower-case name left of its `=`.
+    fn introduced(&self, statement: Range<usize>) -> Option<(BTreeSet<String>, bool)> {
+        if self.word(statement.start) != Some("let") {
+            return None;
+        }
+        let end = statement
+            .clone()
+            .find(|&index| self.text(index) == "=" && self.tokens[index].0 == Kind::Mark)
+            .unwrap_or(statement.end);
+        let mut names = self.names(statement.start + 1..end);
+        let mutable = names.remove("mut");
+        names.retain(|name| name.starts_with(|c: char| c.is_lowercase()));
+        Some((names, mutable))
+    }
+    /// The statements of `body` before `limit` that `names` depend on, and
+    /// `names` with everything those use.
+    fn slice(
+        &self,
+        body: Range<usize>,
+        limit: usize,
+        names: &mut BTreeSet<String>,
+    ) -> Vec<Range<usize>> {
+        let statements: Vec<_> = self
+            .statements(body)
+            .into_iter()
+            .filter(|statement| statement.end <= limit)
+            .collect();
+        let mut taken = BTreeSet::new();
+        let mut mutable = BTreeSet::new();
+        loop {
+            let before = taken.len();
+            for (index, statement) in statements.iter().enumerate().rev() {
+                if taken.contains(&index) {
+                    continue;
+                }
+                let used = self.names(statement.clone());
+                let wanted = match self.introduced(statement.clone()) {
+                    Some((introduced, changes)) => {
+                        let wanted = !introduced.is_disjoint(names);
+                        if wanted && changes {
+                            mutable.extend(introduced);
+                        }
+                        wanted
+                    }
+                    None => !used.is_disjoint(&mutable),
+                };
+                if wanted {
+                    taken.insert(index);
+                    names.extend(used);
+                }
+            }
+            if taken.len() == before {
+                break;
+            }
+        }
+        taken
+            .into_iter()
+            .map(|index| statements[index].clone())
+            .collect()
+    }
+    /// The items of this file called `name`: a function, a constant, or a type
+    /// with what is implemented for it.
+    fn items(&self, name: &str) -> Vec<String> {
+        let mut items = Vec::new();
+        let mut index = 0;
+        while index < self.tokens.len() {
+            let mut start = index;
+            if self.text(index) == "pub" {
+                index += 1;
+                if self.text(index) == "(" {
+                    index = self.closing(index).unwrap_or(index) + 1;
+                }
+                start = index;
+            }
+            let keyword = self.word(index);
+            let Some(end) = keyword
+                .filter(|word| {
+                    matches!(*word, "fn" | "const" | "struct" | "enum" | "impl" | "type")
+                })
+                .and_then(|_| self.item_end(index))
+            else {
+                // Skips attributes, uses and modules token by token.
+                index += 1;
+                continue;
+            };
+            let named = match keyword {
+                Some("impl") => (index..end)
+                    .take_while(|&at| self.text(at) != "{")
+                    .filter(|&at| self.word(at) == Some(name))
+                    .any(|at| self.text(at + 1) != "::"),
+                _ => self.word(index + 1) == Some(name),
+            };
+            // The gallery's own checks are not part of an example.
+            if named && self.text(start) != "mod" {
+                items.push(self.cut(start..end + 1));
+            }
+            index = end + 1;
+        }
+        items
+    }
+    /// A range of tokens as source, with its comments, moved to the left edge.
+    fn cut(&self, range: Range<usize>) -> String {
+        let start = self.tokens[range.start].1.start;
+        let end = self.tokens[range.end - 1].1.end;
+        let line = self.source[..start].rfind('\n').map_or(0, |at| at + 1);
+        let mut first = line;
+        // Comment lines directly above belong to what follows them.
+        if self.source[line..start].trim().is_empty() {
+            while let Some(above) = first.checked_sub(1) {
+                let begin = self.source[..above].rfind('\n').map_or(0, |at| at + 1);
+                if !self.source[begin..above].trim_start().starts_with("//") {
+                    break;
+                }
+                first = begin;
+            }
+            let text = format!("{}{}", &self.source[first..line], &self.source[line..end]);
+            return outdent(&text);
+        }
+        outdent(&format!(
+            "{}{}",
+            " ".repeat(start - line - self.source[line..start].trim_start().len()),
+            &self.source[start..end]
+        ))
+    }
+}
+
+/// Moves text left by the indentation of its least indented line, the first
+/// line's included.
+fn outdent(text: &str) -> String {
+    let indent = |line: &str| line.len() - line.trim_start().len();
+    let least = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(indent)
+        .min()
+        .unwrap_or(0);
+    text.lines()
+        .map(|line| line.get(least.min(indent(line))..).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The children a card was given, without the texts that explain the example.
+fn children(syntax: &Syntax<'_>, range: Range<usize>) -> Option<String> {
+    let whole = || syntax.cut(range.clone());
+    if syntax.text(range.start) != "[" || syntax.closing(range.start)? + 1 != range.end {
+        return Some(whole());
+    }
+    let mut text = String::new();
+    let mut dropped = false;
+    let mut from = syntax.tokens[range.start].1.start;
+    let mut item = range.start + 1;
+    let mut index = item;
+    while index < range.end {
+        match (syntax.tokens[index].0, syntax.text(index)) {
+            (Kind::Mark, "(" | "[" | "{") => index = syntax.closing(index)?,
+            (Kind::Mark, "," | "]") => {
+                if matches!(syntax.word(item), Some("intro" | "help")) {
+                    text.push_str(&syntax.source[from..syntax.tokens[item - 1].1.end]);
+                    // The last item has no comma to take with it.
+                    let last = if syntax.text(index) == "," {
+                        index
+                    } else {
+                        index - 1
+                    };
+                    from = syntax.tokens[last].1.end;
+                    dropped = true;
+                }
+                item = index + 1;
+            }
+            _ => {}
+        }
+        index += 1;
+    }
+    if !dropped {
+        return Some(whole());
+    }
+    text.push_str(&syntax.source[from..syntax.tokens[range.end - 1].1.end]);
+    // The opening bracket is inline; the items and the closing one are indented.
+    let (open, rest) = text.split_once('\n').unwrap_or((&text, ""));
+    let rest: Vec<_> = rest.lines().collect();
+    let indent = rest
+        .iter()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.len() - line.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    let rest = rest
+        .iter()
+        .map(|line| line.get(indent.min(line.len())..).unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Some(format!("{open}\n{rest}"))
+}
+
+/// The helpers a listing mentions, from its own file or the gallery's.
+fn helpers(syntax: &Syntax<'_>, names: BTreeSet<String>) -> Vec<String> {
+    let mut seen: BTreeSet<String> = FRAME.iter().map(|name| (*name).to_owned()).collect();
+    let mut wanted: Vec<_> = names.into_iter().collect();
+    let mut found = Vec::new();
+    // Two rounds reach a helper's own helpers and stop before the plumbing.
+    for _ in 0..2 {
+        let mut next = BTreeSet::new();
+        for name in std::mem::take(&mut wanted) {
+            if !seen.insert(name.clone()) {
+                continue;
+            }
+            let items = std::iter::once(syntax)
+                .chain(SHARED.iter())
+                .map(|file| file.items(&name))
+                .find(|items| !items.is_empty())
+                .unwrap_or_default();
+            for item in items {
+                let own = Syntax::new(&item);
+                next.extend(own.borrowed(0..own.tokens.len()));
+                found.push(item);
+            }
+        }
+        wanted = next.into_iter().collect();
+    }
+    found
+}
+
+/// The listing of the example whose card was made at `place`: the children it
+/// was given, what they depend on and the helpers they call. `None` when the
+/// file or the call is not found, which a test rules out for every card.
+pub(crate) fn listing(place: &Location<'_>) -> Option<String> {
+    let path = place.file().replace('\\', "/");
+    let (_, source) = FILES.iter().find(|(end, _)| path.ends_with(end))?;
+    let line = source
+        .split_inclusive('\n')
+        .take(usize::try_from(place.line()).ok()?.checked_sub(1)?)
+        .map(str::len)
+        .sum::<usize>();
+    let column = usize::try_from(place.column()).ok()?.checked_sub(1)?;
+    let offset = line + column;
+    let syntax = Syntax::new(source);
+    let call = syntax
+        .tokens
+        .iter()
+        .position(|(_, range)| range.contains(&offset))?;
+    let open = (call..).find(|&index| matches!(syntax.text(index), "(" | ""))?;
+    let close = syntax.closing(open)?;
+    let mut commas = Vec::new();
+    let mut index = open + 1;
+    while index < close {
+        match (syntax.tokens[index].0, syntax.text(index)) {
+            (Kind::Mark, ",") => commas.push(index),
+            (Kind::Mark, "(" | "[" | "{") => index = syntax.closing(index)?,
+            _ => {}
+        }
+        index += 1;
+    }
+    // The card's key and title come before what it shows.
+    let first = *commas.get(1)? + 1;
+    let last = match commas.last() {
+        Some(&comma) if comma + 1 == close => comma,
+        _ => close,
+    };
+    if first >= last {
+        return None;
+    }
+    let mut names = syntax.names(first..last);
+    let slice = match syntax.function_around(call) {
+        Some(body) => syntax.slice(body, call, &mut names),
+        None => Vec::new(),
+    };
+    let mut borrowed = syntax.borrowed(first..last);
+    let mut parts = Vec::new();
+    for statement in slice {
+        borrowed.extend(syntax.borrowed(statement.clone()));
+        parts.push(syntax.cut(statement));
+    }
+    let shown = children(&syntax, first..last)?;
+    parts.push(format!("Column::new({shown})"));
+    let mut text = parts.join("\n");
+    for helper in helpers(&syntax, borrowed) {
+        text.push_str("\n\n");
+        text.push_str(&helper);
+    }
+    Some(text)
+}
+
+/// The items called `names` in the start page's file, in that order.
+pub(crate) fn items(source: &str, names: &[&str]) -> String {
+    let syntax = Syntax::new(source);
+    let items: Vec<_> = names.iter().flat_map(|name| syntax.items(name)).collect();
+    items.join("\n\n")
+}
+
+/// The method `name` of `owner` in the source: of the trait implementation when
+/// `owner` is a trait, and of the type's own otherwise.
+pub(crate) fn method(source: &str, owner: &str, of: &str, name: &str) -> String {
+    let head = if owner == of {
+        format!("impl {of} {{")
+    } else {
+        format!("impl {owner} for {of} {{")
+    };
+    let Some(block) = Syntax::new(source)
+        .items(of)
+        .into_iter()
+        .find(|item| item.lines().any(|line| line == head))
+    else {
+        return String::new();
+    };
+    let body = block.split_once('{').map_or("", |(_, body)| body);
+    let body = body.rsplit_once('}').map_or("", |(body, _)| body);
+    items(body, &[name])
+}
+
+const KEYWORDS: &[&str] = &[
+    "as", "const", "crate", "dyn", "else", "enum", "false", "fn", "for", "if", "impl", "in", "let",
+    "loop", "match", "mod", "move", "mut", "pub", "ref", "return", "self", "static", "struct",
+    "super", "trait", "true", "type", "use", "where", "while",
+];
+
+/// A piece of a line in one color, and the column it starts in.
+struct Piece {
+    column: usize,
+    text: String,
+    role: ColorRole,
+}
+
+/// Each line's pieces, colored by what each token is.
+fn highlighted(code: &str) -> Vec<Vec<Piece>> {
+    let mut lines = vec![Vec::new()];
+    let mut column = 0;
+    let tokens = tokens(code);
+    for (index, (kind, range)) in tokens.iter().enumerate() {
+        let text = &code[range.clone()];
+        let calls = tokens
+            .get(index + 1)
+            .is_some_and(|(kind, next)| *kind == Kind::Mark && &code[next.clone()] == "(");
+        let role = match kind {
+            Kind::Comment => ColorRole::Muted,
+            Kind::Text => ColorRole::Success,
+            Kind::Number | Kind::Lifetime => ColorRole::Warning,
+            Kind::Word if KEYWORDS.contains(&text) => ColorRole::Primary,
+            Kind::Word if text.starts_with(|c: char| c.is_uppercase()) => ColorRole::Info,
+            Kind::Word if calls => ColorRole::Link,
+            _ => ColorRole::OnSurfaceContainer,
+        };
+        for (part, piece) in text.split('\n').enumerate() {
+            if part > 0 {
+                lines.push(Vec::new());
+                column = 0;
+            }
+            if let Some(line) = lines.last_mut()
+                && !piece.trim().is_empty()
+            {
+                line.push(Piece {
+                    column,
+                    text: piece.to_owned(),
+                    role,
+                });
+            }
+            column += piece.chars().count();
+        }
+    }
+    lines
+}
+
+/// `color` moved towards `ink` until it can be read on `fill`. Status colors are
+/// made to be seen, not read, on a light background.
+fn readable(color: Color, fill: Color, ink: Color) -> Color {
+    let opaque = |color| OpaqueColor::try_from(color).ok();
+    let Some(backdrop) = opaque(fill) else {
+        return ink;
+    };
+    (0..10)
+        .filter_map(|step| {
+            let part = step as f32 / 10.0;
+            let mix = |from: f32, to: f32| from + (to - from) * part;
+            Color::from_linear(
+                mix(color.red(), ink.red()),
+                mix(color.green(), ink.green()),
+                mix(color.blue(), ink.blue()),
+                1.0,
+            )
+            .ok()
+        })
+        .find(|&color| opaque(color).is_some_and(|color| color.contrast_ratio(backdrop) >= 4.5))
+        .unwrap_or(ink)
+}
+
+/// Draws code line by line, colored and without wrapping.
+struct CodeLines {
+    code: ReadSignal<String>,
+    shown: String,
+    lines: Vec<Vec<Piece>>,
+    placed: RefCell<Vec<(Point, TextLayout, ColorRole)>>,
+}
+impl CodeLines {
+    fn new(code: ReadSignal<String>) -> Self {
+        Self {
+            code,
+            shown: String::new(),
+            lines: Vec::new(),
+            placed: RefCell::default(),
+        }
+    }
+    /// The width of a character and the height of a line.
+    fn cell(cx: &MeasureContext<'_>) -> Result<Size, RuntimeError> {
+        let ten = cx
+            .text("0000000000", None, TextStyle::MonospaceCaption)?
+            .size();
+        Ok(Size::new(ten.width() / 10.0, ten.height())?)
+    }
+}
+impl Component for CodeLines {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let code = cx.read(&self.code)?;
+        if code != self.shown || self.lines.is_empty() {
+            self.lines = highlighted(&code);
+            self.shown = code;
+        }
+        Ok(())
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        let cell = Self::cell(cx)?;
+        let columns = self.shown.lines().map(|line| line.chars().count()).max();
+        Ok(Size::new(
+            (columns.unwrap_or(0) as f32 * cell.width()).ceil(),
+            self.lines.len() as f32 * cell.height(),
+        )?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        let cx = cx.measurement();
+        let cell = Self::cell(cx)?;
+        let mut placed = Vec::new();
+        for (row, line) in self.lines.iter().enumerate() {
+            for piece in line {
+                let at = Point::new(
+                    piece.column as f32 * cell.width(),
+                    row as f32 * cell.height(),
+                )?;
+                let text = cx.text(&piece.text, None, TextStyle::MonospaceCaption)?;
+                placed.push((at, text, piece.role));
+            }
+        }
+        *self.placed.borrow_mut() = placed;
+        Ok(())
+    }
+    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let fill = painter.color(ColorRole::SurfaceContainer);
+        let ink = painter.color(ColorRole::OnSurfaceContainer);
+        for (at, text, role) in self.placed.borrow().iter() {
+            let color = readable(painter.color(*role), fill, ink);
+            text.paint(painter, *at, color)?;
+        }
+        Ok(())
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let mut details = ComponentDetails::default();
+        details
+            .properties
+            .insert("code".into(), InspectValue::Text(self.shown.clone()));
+        details
+    }
+}
+
+type Produce = Rc<dyn Fn() -> String>;
+
+enum Source {
+    /// Cut from the source when it is first shown.
+    Fixed(Produce),
+    Bound(ReadSignal<String>),
+}
+
+/// A listing with a button that copies it. It costs nothing until it is shown.
+pub(crate) struct CodePanel {
+    source: Source,
+    described: bool,
+    max_height: f32,
+}
+impl CodePanel {
+    pub(crate) fn new(produce: impl Fn() -> String + 'static) -> Self {
+        Self {
+            source: Source::Fixed(Rc::new(produce)),
+            described: false,
+            max_height: 420.0,
+        }
+    }
+    pub(crate) fn bound(code: ReadSignal<String>) -> Self {
+        Self {
+            source: Source::Bound(code),
+            described: false,
+            max_height: 420.0,
+        }
+    }
+}
+impl Component for CodePanel {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if self.described {
+            return Ok(());
+        }
+        self.described = true;
+        let code = match &self.source {
+            Source::Fixed(produce) => cx.signal(produce()).read_only(),
+            Source::Bound(code) => code.clone(),
+        };
+        let copied = cx.signal("Copy".to_owned());
+        let (text, caption) = (code.clone(), copied.clone());
+        let copy = Button::new(copied.read_only(), move |cx| {
+            let result = cx.set_clipboard_text(&text.get()?);
+            caption.set(match result {
+                Ok(()) => "Copied".to_owned(),
+                Err(error) => format!("Not copied: {error}"),
+            })
+        })
+        .leading_icon(Icon::Copy);
+        let limits = SizeLimits::new(Size::ZERO, Constraints::new(None, Some(self.max_height))?)?;
+        let lines = ScrollArea::new(CodeLines::new(code).key("code-lines"))
+            .axes(ScrollAxes::Both)
+            .key("code-scroll")
+            .with_label("Source code");
+        let block = Container::new(lines).size_limits(limits).key("code-limit");
+        cx.request_children(vec![
+            Sheet::new([
+                Container::new(block)
+                    .padding(MetricRole::GroupPadding)
+                    .background_role(ColorRole::SurfaceContainer)
+                    .border_role(ColorRole::PanelBorder)
+                    .key("code-surface"),
+                Row::new([copy.key("copy-code")]).key("code-actions"),
+            ])
+            .full()
+            .gap(MetricRole::ItemGap)
+            .key("code")
+            .structural(),
+        ]);
+        Ok(())
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if cx.is_empty() {
+            Ok(SizeLimits::default())
+        } else {
+            cx.limits(0)
+        }
+    }
+    fn clips_children(&self) -> bool {
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tokens_cover_the_source_and_keep_text_whole() {
+        let source =
+            "let a = r#\"x \" y\"#; // it's\nlet b = ('\\'', 'ö', \"\\\"{\"); fn f<'a>() {}";
+        let tokens = tokens(source);
+        assert_eq!(
+            tokens
+                .iter()
+                .map(|(_, range)| &source[range.clone()])
+                .collect::<String>(),
+            source
+        );
+        let of = |kind| {
+            tokens
+                .iter()
+                .filter(|token| token.0 == kind)
+                .map(|(_, range)| &source[range.clone()])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            of(Kind::Text),
+            ["r#\"x \" y\"#", "'\\''", "'ö'", "\"\\\"{\""]
+        );
+        assert_eq!(of(Kind::Comment), ["// it's"]);
+        assert_eq!(of(Kind::Lifetime), ["'a"]);
+    }
+
+    #[test]
+    fn every_color_of_a_listing_reads_well_in_both_themes() {
+        use pert_ui::Palette;
+        for palette in [Palette::dark(), Palette::light()] {
+            let fill = palette.color(ColorRole::SurfaceContainer);
+            let ink = palette.color(ColorRole::OnSurfaceContainer);
+            for role in [
+                ColorRole::Muted,
+                ColorRole::Success,
+                ColorRole::Warning,
+                ColorRole::Primary,
+                ColorRole::Info,
+                ColorRole::Link,
+            ] {
+                let color = readable(palette.color(role), fill, ink);
+                let ratio = OpaqueColor::try_from(color)
+                    .unwrap()
+                    .contrast_ratio(OpaqueColor::try_from(fill).unwrap());
+                assert!(ratio >= 4.5, "{role:?} has {ratio}");
+            }
+        }
+    }
+
+    #[test]
+    fn highlighting_places_every_visible_character_in_its_column() {
+        let code = "let a = \"b\";\n\n    // c\nf(1)";
+        let lines = highlighted(code);
+        assert_eq!(lines.len(), 4);
+        for (line, text) in lines.iter().zip(code.split('\n')) {
+            let mut shown = String::new();
+            for piece in line {
+                shown.push_str(&" ".repeat(piece.column - shown.chars().count()));
+                shown.push_str(&piece.text);
+            }
+            assert_eq!(shown, text.trim_end());
+        }
+    }
+
+    #[test]
+    fn a_slice_keeps_what_the_example_depends_on_and_nothing_else() {
+        let source = "fn f() {\n    let a = 1;\n    let unrelated = 2;\n    // Doubled.\n    let b = a * 2;\n    let mut list = Vec::new();\n    for x in 0..b {\n        list.push(x);\n    }\n    done(list)\n}";
+        let syntax = Syntax::new(source);
+        let call = (0..syntax.tokens.len())
+            .find(|&index| syntax.text(index) == "done")
+            .unwrap();
+        let body = syntax.function_around(call).unwrap();
+        let mut names = BTreeSet::from(["list".to_owned()]);
+        let slice: Vec<_> = syntax
+            .slice(body, call, &mut names)
+            .into_iter()
+            .map(|statement| syntax.cut(statement))
+            .collect();
+        assert_eq!(
+            slice,
+            [
+                "let a = 1;",
+                "// Doubled.\nlet b = a * 2;",
+                "let mut list = Vec::new();",
+                "for x in 0..b {\n    list.push(x);\n}",
+            ]
+        );
+    }
+
+    #[test]
+    fn items_find_functions_constants_and_types_with_their_impls() {
+        let source = "const N: u8 = 1;\npub(crate) struct Dial { on: bool }\nimpl Component for Dial {\n    fn paint(&self) {}\n}\nfn other() -> Dial { Dial { on: true } }\n";
+        assert_eq!(items(source, &["N"]), "const N: u8 = 1;");
+        assert_eq!(
+            items(source, &["Dial"]),
+            "struct Dial { on: bool }\n\nimpl Component for Dial {\n    fn paint(&self) {}\n}"
+        );
+        assert_eq!(items(source, &["missing"]), "");
+    }
+}

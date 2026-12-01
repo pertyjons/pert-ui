@@ -7,6 +7,7 @@
 //!
 //! The thread publishes only while a Run toggle of one of the two pages is on
 //! and is parked otherwise, so a gallery whose pages are stopped wakes nothing.
+use crate::card::frame;
 use pert_ui::component::*;
 use pert_ui::host::HostIntegration;
 use pert_ui::live::*;
@@ -361,23 +362,20 @@ impl Workload {
         let level = ParameterSpec::new("Synthetic level", 0.0, 1.0, 0.0)?;
         Ok(Element::new(
             "live-widgets-page",
-            ScrollArea::new(Element::new(
+            ScrollArea::new(Container::new(Element::new(
                 "live-widgets",
-                Column::new([
-                    Element::new(
+                Column::new([frame("widgets-example", "A trace and two meters", [Element::new(
                         "widgets-help",
                         Label::new(
                             "The library's Trace and LevelMeter on the producer thread's two series. Each takes a source and a ParameterSpec as its scale; no unit is assumed. The horizontal meter holds its peak for a second; the vertical one reads the same source. Stopped, neither reads, so nothing is drained.",
                         ),
-                    ),
-                    self.gate(
+                    ), self.gate(
                         Page::Widgets,
                         Element::new(
                             "widgets-run",
                             Toggle::new(self.widgets_running.clone(), "Run"),
                         ),
-                    ),
-                    Element::new(
+                    ), ScrollArea::new(Element::new(
                         "widgets-row",
                         Row::new([
                             Element::new("widgets-scope", PlotBackground).children([Element::new(
@@ -393,15 +391,13 @@ impl Workload {
                                     .running_signal(running.clone()),
                             ),
                         ]),
-                    ),
-                    Element::new(
+                    )).axes(ScrollAxes::Horizontal).key("widgets-scroll").structural(), Element::new(
                         "widgets-meter",
                         LevelMeter::new(self.level.clone(), level)
                             .peak_hold(Duration::from_secs(1))
                             .running_signal(running),
-                    ),
-                ]),
-            )),
+                    )])]),
+            )).padding(MetricRole::ContentMargin).key("widgets-margin").structural()),
         ))
     }
 

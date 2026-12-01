@@ -153,7 +153,7 @@ fn gallery_theme_controls_switch_modes_and_preserve_overrides() {
     let (mut ui, root) = mounted();
     // Start focused: choosing a setting returns focus to where it was, and with
     // nothing focused the titles would keep it.
-    ui.focus(&find(&ui, &root, "gallery-tabs")).unwrap();
+    ui.focus(&find(&ui, &root, "page-tree")).unwrap();
     settle(&mut ui);
     ui.paint().unwrap();
     choose_setting(&mut ui, 0, 1);

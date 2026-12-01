@@ -1,10 +1,10 @@
 //! Navigation and input helpers the gallery tests share: mounting the
 //! gallery, finding components by key, opening pages and driving input.
 use crate::gallery::Gallery;
+use pert_ui::InspectValue;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
-use pert_ui::{DrawCommand, InspectValue, Palette};
 use std::time::Duration;
 
 pub(super) fn mounted() -> (Runtime, WidgetId) {
@@ -16,7 +16,8 @@ pub(super) fn mounted() -> (Runtime, WidgetId) {
         "{:?}",
         ui.validation_report().issues
     );
-    ui.set_viewport(Viewport::new(960.0, 640.0, 1.0).unwrap())
+    // Wide enough for a page of 960 pixels beside the page list.
+    ui.set_viewport(Viewport::new(1208.0, 640.0, 1.0).unwrap())
         .unwrap();
     settle(&mut ui);
     (ui, root)
@@ -53,8 +54,8 @@ pub(super) fn select(ui: &mut Runtime, tabs: &WidgetId, index: usize) {
         press(ui, KeyCode::ArrowRight);
     }
 }
-/// Every page in presentation order: its category's index in the top strip, the
-/// category's strip of pages, the page's index there and its key.
+/// Every page in presentation order: its category's index, the category's stack
+/// of pages, the page's index there and its key.
 pub(super) fn pages(ui: &Runtime, root: &WidgetId) -> Vec<(usize, WidgetId, usize, String)> {
     let top = find(ui, root, "gallery-tabs");
     let mut pages = Vec::new();
@@ -83,22 +84,18 @@ pub(super) fn page(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
 pub(super) fn page_keys(ui: &Runtime, root: &WidgetId) -> Vec<String> {
     pages(ui, root).into_iter().map(|page| page.3).collect()
 }
-/// Opens a page by key through the keyboard: its category, then the page.
+/// Shows a page by key and leaves focus in the page list, as choosing it there
+/// does, where the window is wide enough to show the list.
 pub(super) fn open(ui: &mut Runtime, root: &WidgetId, key: &str) {
-    let (category, strip, index, _) = pages(ui, root)
-        .into_iter()
-        .find(|page| page.3 == key)
-        .unwrap_or_else(|| panic!("no gallery page {key}"));
-    let top = find(ui, root, "gallery-tabs");
-    select(ui, &top, category);
-    select(ui, &strip, index);
-}
-pub(super) fn category_of(ui: &Runtime, root: &WidgetId, key: &str) -> usize {
-    pages(ui, root)
-        .into_iter()
-        .find(|page| page.3 == key)
-        .unwrap_or_else(|| panic!("no gallery page {key}"))
-        .0
+    let target = page(ui, root, key);
+    let outcome = ui.reveal(&target).unwrap();
+    assert!(outcome.is_revealed(), "page {key}: {outcome:?}");
+    settle(ui);
+    let list = find(ui, root, "page-tree");
+    if ui.focus(&list) == Err(RuntimeError::Hidden) {
+        ui.clear_focus();
+    }
+    settle(ui);
 }
 pub(super) fn click(ui: &mut Runtime, button: &WidgetId) {
     ui.focus(button).unwrap();
@@ -138,33 +135,19 @@ pub(super) fn dialog_shown(ui: &Runtime, key: &str) -> bool {
         .iter()
         .any(|item| item.key == key && item.visible)
 }
-// At the desktop viewport every category title fits. Locate a title in the top
-// strip from the rendered header geometry, so this exercises the same pointer
-// path as the app; the category strips below it start further down.
-pub(super) fn category_title_point(ui: &mut Runtime, tabs: &WidgetId, index: usize) -> Point {
-    let [_, y, _, _] = ui.bounds(tabs).unwrap().unwrap().values();
-    ui.paint()
-        .unwrap()
-        .commands()
-        .iter()
-        .filter_map(|command| match command {
-            DrawCommand::DrawMask { rect, color, .. }
-                if *color == Palette::dark().color(ColorRole::OnTab) =>
-            {
-                let [x, top, width, height] = rect.values();
-                (top >= y && top + height <= y + 36.0)
-                    .then(|| Point::new(x + width / 2.0, top + height / 2.0).unwrap())
-            }
-            _ => None,
-        })
-        .nth(index)
-        .unwrap()
+/// The row of a page or category in the page list, which shows it.
+pub(super) fn list_row(ui: &Runtime, root: &WidgetId, key: &str) -> Option<WidgetId> {
+    crate::shell::list_row(ui, &find(ui, root, "page-tree"), key).unwrap()
 }
-// The top-strip title of the category holding the Input page.
-pub(super) fn input_category_point(ui: &mut Runtime, root: &WidgetId) -> Point {
-    let tabs = find(ui, root, "gallery-tabs");
-    let index = category_of(ui, root, "input");
-    category_title_point(ui, &tabs, index)
+/// Clicks a row of the page list.
+pub(super) fn click_row(ui: &mut Runtime, root: &WidgetId, key: &str) {
+    let row = list_row(ui, root, key).unwrap_or_else(|| panic!("no row {key}"));
+    assert!(ui.reveal(&row).unwrap().is_revealed(), "row {key}");
+    settle(ui);
+    let (x, y) = center_of(ui, &row);
+    pointer_click(ui, Point::new(x, y).unwrap());
+    settle(ui);
+    settle(ui);
 }
 pub(super) fn pointer_click(ui: &mut Runtime, point: Point) {
     for kind in [

@@ -156,7 +156,7 @@ fn content_split_drag_then_pointer_switch_to_input_settles_and_preserves_state()
         let [x, y, width, height] = ui.bounds(&children[0]).unwrap().unwrap().values();
         assert!(width > 0.0 && width < 632.0);
         let start = Point::new(x + width + 4.0, y + height / 2.0).unwrap();
-        // Nearly collapse the first pane, then release before clicking the fixed tab strip.
+        // Nearly collapse the first pane, then release before clicking in the page list.
         let end = Point::new(x + 5.0, start.y()).unwrap();
         for (point, kind) in [
             (start, PointerKind::Press(PointerButton::Primary)),
@@ -168,17 +168,15 @@ fn content_split_drag_then_pointer_switch_to_input_settles_and_preserves_state()
         ui.flush(Duration::ZERO).unwrap();
         let dragged = ui.bounds(&children[0]).unwrap().unwrap().width();
         assert!(dragged < 10.0);
-        let point = input_category_point(&mut ui, &root);
-        pointer_click(&mut ui, point);
-        let selected = ui
-            .inspect()
-            .components
-            .into_iter()
-            .find(|item| item.key == "gallery-tabs")
-            .unwrap();
-        assert_eq!(
-            selected.details.properties.get("selected"),
-            Some(&InspectValue::Text("controls-forms".into()))
+        click_row(&mut ui, &root, "keyboard");
+        let keyboard = page(&ui, &root, "keyboard");
+        let id = ui.inspection_id(&keyboard).unwrap();
+        assert!(
+            ui.inspect()
+                .components
+                .iter()
+                .any(|item| item.id == id && item.visible),
+            "the page list works right after a drag"
         );
         open(&mut ui, &root, "input");
         let increase = find(&ui, &find(&ui, &root, "editor-0"), "increase");
@@ -263,14 +261,16 @@ fn split_drag_timings() {
         ))
         .unwrap();
         ui.flush(Duration::ZERO).unwrap();
-        let point = input_category_point(&mut ui, &root);
+        let row = list_row(&ui, &root, "keyboard").unwrap();
+        let (x, y) = center_of(&ui, &row);
+        let point = Point::new(x, y).unwrap();
         let t = Instant::now();
         pointer_click(&mut ui, point);
         let switch_layout = t.elapsed();
         let t = Instant::now();
         ui.paint().unwrap();
         let switch_paint = t.elapsed();
-        eprintln!("{key}: tab switch layout={switch_layout:?}, paint={switch_paint:?}");
+        eprintln!("{key}: page switch layout={switch_layout:?}, paint={switch_paint:?}");
         eprintln!(
             "{key}: 120 moves: input={input:?}, flush/layout={layout:?}, paint={paint:?}, worst flush={worst:?}"
         );
@@ -1012,7 +1012,7 @@ fn the_tool_windows_page_expands_resizes_and_keeps_the_locked_layout_fixed() {
     assert!(shown_in(&ui, &demo, "nested-outline-body"));
     press(&mut ui, KeyCode::Escape);
     assert_eq!(ui.focused(), Some(find(&ui, &demo, "inner-editor")));
-    ui.set_viewport(Viewport::new(1120.0, 640.0, 1.0).unwrap())
+    ui.set_viewport(Viewport::new(1400.0, 640.0, 1.0).unwrap())
         .unwrap();
     settle(&mut ui);
     assert!(ui.bounds(&open_stage).unwrap().unwrap().width() > initial_width);
@@ -1166,6 +1166,9 @@ fn the_bound_box_follows_its_role_binding() {
             .box_model
             .background
     };
+    let target = find(&ui, &page, "bound-box");
+    assert!(ui.reveal(&target).unwrap().is_revealed());
+    settle(&mut ui);
     let before = background(&mut ui);
     assert!(before.is_some());
     let toggle = find(&ui, &find(&ui, &page, "mark-box"), "toggle");

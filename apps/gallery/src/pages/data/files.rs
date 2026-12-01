@@ -235,7 +235,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
                 "Filtering and late listings",
                 "The browser asks the host for each folder and shows what arrives; it never reads the disk. Expand folders in the tree or click one to open it, double-click or press Enter on an entry, filter the entries by name, filter the folder tree from the field above it (it searches only folders already listed, so it never asks for a listing), and press Backspace in a list for the parent folder. Locked fails with an error row, Latest project is a link to a folder, and Kicks has enough samples to scroll. Turn on slow listing to see loading rows, then open another folder before one arrives: its late result is dropped as stale.",
             ),
-            toggle("slow", "Slow listing (600 ms on a thread)", &slow)?,
+            toggle("slow", "Slow listing (600 ms on a thread)", &slow),
             Element::new(
                 "refresh",
                 Button::new("Refresh", move |_| refresh.refresh()),

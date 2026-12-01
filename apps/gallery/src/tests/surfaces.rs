@@ -16,7 +16,7 @@ fn output_title_gradient_tracks_the_info_icon_on_resize() {
         let [gradient] = scene.gradients() else {
             panic!("expected one title gradient")
         };
-        let mapping = pert_ui::FrameMapping::new(960, 640, ui.viewport()).unwrap();
+        let mapping = pert_ui::FrameMapping::new(1208, 640, ui.viewport()).unwrap();
         let projection = gradient.prepare(&mapping).unwrap();
         assert!((projection.coefficients()[0] + projection.axis()[0] - center).abs() < 0.01);
         center

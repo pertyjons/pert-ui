@@ -1,11 +1,11 @@
 //! The Tool windows page: stripes along the edges that expand docked panels,
 //! a locked and an open configuration with shared sample content, and a nested layout.
-use crate::gallery::{label, page, section, toggle};
+use crate::gallery::{intro, label, section, toggle, wide_page};
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 
 const HELP: &str = "Both layouts show the same sample workspace and share its selected file. Change the selection in either layout and watch the main view and Properties in both layouts update. The layouts differ in what the user can rearrange.";
-const OPEN_HELP: &str = "Open: Files starts expanded. Open Search from the left stripe, resize a docked panel by dragging its divider, and use a panel's three-dot menu to move, overlay, float or open it in its own window. Notes on the bottom stripe is an overlay: it covers the main view and hides when focus leaves. Escape from a panel returns focus to the main view.";
+const OPEN_HELP: &str = "Open: the user may rearrange every panel. Files starts expanded. Open Search from the left stripe, resize a docked panel by dragging its divider, and use a panel's three-dot menu to move, overlay, float or open it in its own window. Notes on the bottom stripe is an overlay: it covers the main view and hides when focus leaves. Escape from a panel returns focus to the main view.";
 const LOCKED_HELP: &str = "Locked: the same panels and selection, but the stripes cannot toggle them and there are no resize handles or three-dot menus. The button below opens Properties through the application controller; locking restricts user rearrangement, not application commands.";
 
 const NESTED_HELP: &str = "The Structure tool window holds a second layout with only a left stripe. Escape inside the inner Outline returns focus to the inner editor, and a reveal opens the outer and the inner tool window together.";
@@ -246,22 +246,22 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             .icon(Icon::Tune)
             .edge(ToolEdge::Right),
     );
-    Ok(page([
+    Ok(wide_page([
         section(
             "tool-window-demo",
             "Open and locked",
             [
-                label("help", HELP),
-                toggle("show-names", "Show tool window names", &names)?,
+                intro("help", HELP),
+                toggle("show-names", "Show tool window names", &names),
                 label("open-heading", "Open layout"),
-                label("open-help", OPEN_HELP),
+                intro("open-help", OPEN_HELP),
                 stage(
                     "open-stage",
                     440,
                     layout("open", &names, &open, &changes, &selected, &activity),
                 )?,
                 label("locked-heading", "Locked layout"),
-                label("locked-help", LOCKED_HELP),
+                intro("locked-help", LOCKED_HELP),
                 stage(
                     "locked-stage",
                     340,
@@ -293,7 +293,7 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             "nested-demo",
             "Nested layouts",
             [
-                label("nested-help", NESTED_HELP),
+                intro("nested-help", NESTED_HELP),
                 Element::new(
                     "nested-stage",
                     Container::new(Element::new("nested", nested))

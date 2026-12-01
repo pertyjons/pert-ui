@@ -11,6 +11,8 @@ use std::time::Duration;
 fn static_live_wheel_scrolling_reuses_prepared_controls() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "live");
+    // Focus would leave the page list, which a narrow window hides.
+    ui.clear_focus();
     let scroll = find(&ui, &root, "static-scroll");
     let trace = find(&ui, &root, "live-trace");
     let first = find(&ui, &root, "static-0000");
@@ -288,7 +290,7 @@ fn the_collections_table_fits_a_bar_beside_its_percentage_in_the_progress_column
 #[test]
 fn the_images_page_decodes_its_png_and_shares_one_upload_per_image() {
     let (mut ui, root) = mounted();
-    ui.set_viewport(Viewport::new(960.0, 1200.0, 1.0).unwrap())
+    ui.set_viewport(Viewport::new(1208.0, 1800.0, 1.0).unwrap())
         .unwrap();
     open(&mut ui, &root, "images");
     let scene = ui.paint().unwrap();
@@ -329,7 +331,7 @@ fn the_images_page_decodes_its_png_and_shares_one_upload_per_image() {
 #[test]
 fn the_images_page_tints_its_svg_marks_and_keeps_the_dial_in_color() {
     let (mut ui, root) = mounted();
-    ui.set_viewport(Viewport::new(960.0, 1200.0, 1.0).unwrap())
+    ui.set_viewport(Viewport::new(1208.0, 1800.0, 1.0).unwrap())
         .unwrap();
     open(&mut ui, &root, "images");
     let scene = ui.paint().unwrap();
@@ -411,7 +413,7 @@ fn the_images_page_decodes_with_background_work_and_delivers_on_the_ui_thread() 
 #[test]
 fn the_vector_shapes_page_preserves_geometry_and_supports_mask_fallback() {
     let (mut ui, root) = mounted();
-    ui.set_viewport(Viewport::new(960.0, 1200.0, 1.0).unwrap())
+    ui.set_viewport(Viewport::new(1208.0, 1800.0, 1.0).unwrap())
         .unwrap();
     open(&mut ui, &root, "shapes");
     let bounds = ui

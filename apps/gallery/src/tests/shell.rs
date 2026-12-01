@@ -1,8 +1,9 @@
-//! The shell: every page, the category strips, the settings menu, zoom and
-//! detachable strips.
+//! The shell: every page, the page list, the settings menu, zoom and pages in
+//! windows of their own.
 use super::support::*;
 use pert_ui::commands::*;
 use pert_ui::inspection::*;
+use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::testing::HostIntegration;
 use pert_ui::testing::*;
@@ -13,7 +14,7 @@ use pert_ui::{
 use std::time::Duration;
 
 #[test]
-fn every_gallery_tab_paints_at_desktop_and_narrow_fractional_scale() {
+fn every_gallery_page_paints_at_desktop_and_narrow_fractional_scale() {
     let (mut ui, root) = mounted();
     // Every page the gallery mounts, so a new page is covered without an edit.
     let keys = page_keys(&ui, &root);
@@ -58,8 +59,7 @@ fn fixed_gallery_chrome_stays_put_while_split_content_scrolls() {
     assert!(scrolled < before);
     assert_eq!(ui.bounds(&heading).unwrap(), chrome);
     assert_eq!(ui.bounds(&tabs).unwrap().unwrap().y(), top);
-    let point = input_category_point(&mut ui, &root);
-    pointer_click(&mut ui, point);
+    click_row(&mut ui, &root, "keyboard");
     assert_eq!(ui.bounds(&heading).unwrap(), chrome);
     assert_eq!(ui.bounds(&tabs).unwrap().unwrap().y(), top);
     open(&mut ui, &root, "splits");
@@ -71,9 +71,10 @@ fn appearance_controls_change_density_zoom_and_keep_retained_views() {
     let (mut ui, root) = mounted();
     let tabs = find(&ui, &root, "gallery-tabs");
     let identities = ui.children(&tabs).unwrap();
+    let list = find(&ui, &root, "page-tree");
     // Start focused: choosing a setting returns focus to where it was, and with
     // nothing focused the titles would keep it.
-    ui.focus(&tabs).unwrap();
+    ui.focus(&list).unwrap();
     settle(&mut ui);
     for (index, density) in [
         (0, Density::Compact),
@@ -123,48 +124,20 @@ fn appearance_controls_change_density_zoom_and_keep_retained_views() {
     }
 }
 
-#[test]
-fn every_gallery_tab_strip_is_detachable_and_a_dragged_tab_moves_and_redocks() {
-    let (mut ui, root) = mounted();
-    // Inspection covers the nested strips on the State & tabs and Floating
-    // windows pages as well as the application strip.
-    let strips: Vec<_> = ui
-        .inspect()
-        .components
-        .into_iter()
-        .filter(|item| item.details.properties.contains_key("tab_count"))
-        .collect();
-    assert!(
-        strips.len() >= 3,
-        "expected the gallery's nested tab strips"
-    );
-    for strip in &strips {
-        assert_eq!(
-            strip.details.properties.get("detachable"),
-            Some(&InspectValue::Bool(true)),
-            "tab strip {:?} is not detachable",
-            strip.key
-        );
-    }
+/// Presses the button beside the shown page's title.
+fn press_detach(ui: &mut Runtime, root: &WidgetId, key: &str) {
+    let button = find(ui, &page(ui, root, key), "detach-page");
+    ui.focus(&button).unwrap();
+    press(ui, KeyCode::Enter);
+    settle(ui);
+}
 
-    // Dragging a category out moves its whole strip of pages into a window.
-    let tabs = find(&ui, &root, "gallery-tabs");
-    let category = category_of(&ui, &root, "input");
-    let point = input_category_point(&mut ui, &root);
-    let view = ui.children(&tabs).unwrap()[category].clone();
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    let outside = Point::new(point.x() + 40.0, point.y() + 200.0).unwrap();
-    ui.pointer_input(PointerEvent::new(outside, PointerKind::Move))
-        .unwrap();
-    ui.pointer_input(PointerEvent::new(
-        outside,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+#[test]
+fn a_page_opens_in_its_own_window_and_comes_back() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let view = page(&ui, &root, "input");
+    press_detach(&mut ui, &root, "input");
     let mut requests = ui.take_presentation_requests().unwrap();
     assert_eq!(requests.len(), 1);
     let request = requests.pop().unwrap();
@@ -176,15 +149,16 @@ fn every_gallery_tab_strip_is_detachable_and_a_dragged_tab_moves_and_redocks() {
         panic!("expected a detach request");
     };
     assert_eq!(requested, &view);
-    assert_eq!(options.title(), "Controls & forms");
+    assert_eq!(options.title(), "Knobs & sliders");
     settle(&mut ui);
     let prepared = ui.prepare_detach(requested, options.clone()).unwrap();
     let detached = ui.commit_detach(prepared).unwrap();
     request
         .complete(PresentationStatus::Presented(detached.clone()))
         .unwrap();
-    // The same incarnation now presents in its own window and still paints.
-    assert_eq!(ui.children(&tabs).unwrap()[category], view);
+    // The same page now presents in its own window, and the gallery shows
+    // another one.
+    assert_eq!(page(&ui, &root, "input"), view);
     assert_eq!(ui.window_of(&view).unwrap(), detached);
     ui.flush_windows(Duration::ZERO).unwrap();
     assert!(!ui.paint().unwrap().masks().is_empty());
@@ -192,15 +166,130 @@ fn every_gallery_tab_strip_is_detachable_and_a_dragged_tab_moves_and_redocks() {
     ui.flush_windows(Duration::ZERO).unwrap();
     assert!(!ui.paint().unwrap().masks().is_empty());
     assert!(ui.validation_report().issues.is_empty());
+    assert_ne!(shown_page(&ui), "input");
 
     ui.redock(&detached).unwrap();
     ui.flush_windows(Duration::ZERO).unwrap();
     assert_eq!(ui.window_of(&view).unwrap(), ui.primary_window());
-    assert_eq!(ui.children(&tabs).unwrap()[category], view);
-    open(&mut ui, &root, "input");
+    assert_eq!(shown_page(&ui), "input");
     let increase = find(&ui, &find(&ui, &root, "editor-0"), "increase");
     click(&mut ui, &increase);
-    assert_eq!(first_parameter(&mut ui).base, 5.0);
+    assert_eq!(parameter_base(&mut ui, "amount"), AnyValue::Continuous(5.0));
+}
+
+/// The key of the page the gallery shows.
+fn shown_page(ui: &Runtime) -> String {
+    let components = ui.inspect().components;
+    let selected = |key: &str| {
+        components
+            .iter()
+            .find(|item| item.key == key && item.visible)
+            .and_then(|item| match item.details.properties.get("selected") {
+                Some(InspectValue::Text(key)) => Some(key.clone()),
+                _ => None,
+            })
+    };
+    selected("category-pages").expect("a category shows a page")
+}
+/// Moves to the row after the marked one with the keyboard, which shows its
+/// page and so tells which row was marked.
+fn next_in_list(ui: &mut Runtime, root: &WidgetId) -> String {
+    ui.focus(&find(ui, root, "page-tree")).unwrap();
+    press(ui, KeyCode::ArrowDown);
+    settle(ui);
+    shown_page(ui)
+}
+
+#[test]
+fn the_page_list_opens_pages_and_marks_the_one_shown_however_it_was_opened() {
+    let (mut ui, root) = mounted();
+    assert_eq!(shown_page(&ui), "welcome");
+    click_row(&mut ui, &root, "compose");
+    assert_eq!(shown_page(&ui), "compose");
+    assert_eq!(text(&ui, "status"), ["Opened 1. Compose a view."]);
+    // Choosing a category opens it and shows no other page.
+    click_row(&mut ui, &root, "controls-forms");
+    assert_eq!(shown_page(&ui), "compose");
+    click_row(&mut ui, &root, "buttons");
+    assert_eq!(shown_page(&ui), "buttons");
+    // The list is one Tab stop: arrows move through it and show each page.
+    assert_eq!(next_in_list(&mut ui, &root), "controls");
+    // A page opened any other way is marked too.
+    open(&mut ui, &root, "images");
+    settle(&mut ui);
+    assert!(list_row_shown(&ui, &root, "images"));
+    assert_eq!(next_in_list(&mut ui, &root), "shapes");
+    assert!(ui.validation_report().issues.is_empty());
+    assert!(ui.next_deadline().is_none());
+}
+
+fn list_row_shown(ui: &Runtime, root: &WidgetId, key: &str) -> bool {
+    list_row(ui, root, key).is_some()
+}
+
+#[test]
+fn the_page_list_finds_a_component_by_its_name() {
+    let (mut ui, root) = mounted();
+    let context = ui.command_context(CommandSource::Programmatic);
+    let find_command = gallery_command(&mut ui, "Find a component");
+    assert_eq!(find_command.shortcuts, [KeyChord::primary('k')]);
+    ui.invoke_command(&find_command.id, context).unwrap();
+    settle(&mut ui);
+    ui.text_input("multiselect").unwrap();
+    settle(&mut ui);
+    settle(&mut ui);
+    assert!(list_row_shown(&ui, &root, "chips"));
+    assert!(!list_row_shown(&ui, &root, "buttons"));
+    // Typing finds; it does not leave the page.
+    assert_eq!(shown_page(&ui), "welcome");
+    for _ in 0..3 {
+        press(&mut ui, KeyCode::ArrowDown);
+        settle(&mut ui);
+    }
+    assert_eq!(shown_page(&ui), "chips");
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
+fn a_narrow_window_shows_the_page_and_the_list_when_asked() {
+    let (mut ui, root) = mounted();
+    let shown = |ui: &Runtime, key: &str| {
+        let id = ui.inspection_id(&find(ui, &root, key)).unwrap();
+        ui.inspect()
+            .components
+            .iter()
+            .any(|item| item.id == id && item.visible)
+    };
+    assert!(shown(&ui, "page-list") && shown(&ui, "gallery-tabs"));
+    ui.set_viewport(Viewport::new(400.0, 640.0, 1.0).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    assert!(!shown(&ui, "page-list") && shown(&ui, "gallery-tabs"));
+    let toggle = gallery_command(&mut ui, "Show or hide the page list");
+    let context = ui.command_context(CommandSource::Programmatic);
+    ui.invoke_command(&toggle.id, context).unwrap();
+    settle(&mut ui);
+    assert!(shown(&ui, "page-list") && !shown(&ui, "gallery-tabs"));
+    // Choosing a page shows it, and so does anything that reveals one.
+    click_row(&mut ui, &root, "remember");
+    assert!(!shown(&ui, "page-list") && shown(&ui, "gallery-tabs"));
+    assert_eq!(shown_page(&ui), "remember");
+    let context = ui.command_context(CommandSource::Programmatic);
+    ui.invoke_command(&toggle.id, context).unwrap();
+    settle(&mut ui);
+    open(&mut ui, &root, "images");
+    assert!(shown(&ui, "gallery-tabs"));
+    // A wide window remembers its own choice.
+    ui.set_viewport(Viewport::new(960.0, 640.0, 1.0).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    assert!(shown(&ui, "page-list") && shown(&ui, "gallery-tabs"));
+    let context = ui.command_context(CommandSource::Programmatic);
+    ui.invoke_command(&toggle.id, context).unwrap();
+    settle(&mut ui);
+    assert!(!shown(&ui, "page-list"));
+    assert!(ui.validation_report().issues.is_empty());
+    assert!(ui.next_deadline().is_none());
 }
 
 /// Roles that present a current value, which a complete description reports.
@@ -294,37 +383,16 @@ fn every_interactive_gallery_component_has_complete_semantics() {
 }
 
 #[test]
-fn categories_group_the_pages_and_remember_the_page_last_shown() {
+fn a_category_remembers_the_page_last_shown() {
     let (mut ui, root) = mounted();
-    let top = find(&ui, &root, "gallery-tabs");
-    let selected = |ui: &Runtime, strip: &WidgetId| {
-        let key = ui.key(strip).unwrap().to_string();
-        let component = ui
-            .inspect()
-            .components
-            .into_iter()
-            .find(|item| item.key == key && item.visible)
-            .unwrap();
-        component.details.properties.get("selected").cloned()
-    };
     open(&mut ui, &root, "input");
-    assert_eq!(
-        selected(&ui, &top),
-        Some(InspectValue::Text("controls-forms".into()))
-    );
     open(&mut ui, &root, "images");
-    // Returning to Controls by its category tab alone shows Input again.
-    let controls = category_of(&ui, &root, "input");
-    select(&mut ui, &top, controls);
-    let strip = pages(&ui, &root)
-        .into_iter()
-        .find(|page| page.3 == "input")
-        .unwrap()
-        .1;
-    assert_eq!(
-        selected(&ui, &strip),
-        Some(InspectValue::Text("input".into()))
-    );
+    let top = find(&ui, &root, "gallery-tabs");
+    let outcome = ui.reveal_child(&top, "controls-forms").unwrap();
+    assert_eq!(outcome, pert_ui::ChildReveal::Changed);
+    settle(&mut ui);
+    assert_eq!(shown_page(&ui), "input");
+    assert_eq!(next_in_list(&mut ui, &root), "families");
     assert!(ui.validation_report().issues.is_empty());
     assert!(ui.next_deadline().is_none());
 }
@@ -332,7 +400,11 @@ fn categories_group_the_pages_and_remember_the_page_last_shown() {
 #[test]
 fn the_gallery_menu_bar_opens_about_and_help_dialogs() {
     let (mut ui, root) = mounted();
-    let tabs = find(&ui, &root, "gallery-tabs");
+    eprintln!(
+        "FOCUS {:?}",
+        ui.focused().map(|f| ui.key(&f).unwrap().to_owned())
+    );
+    let tabs = find(&ui, &root, "page-tree");
     assert!(!dialog_shown(&ui, "about"));
     // Nothing has focus at start, and F10 still reaches the bar. Help's last
     // row opens About.
@@ -380,7 +452,7 @@ fn the_gallery_menu_bar_opens_about_and_help_dialogs() {
 #[test]
 fn settings_menu_selects_text_rendering() {
     let (mut ui, root) = mounted();
-    ui.focus(&find(&ui, &root, "gallery-tabs")).unwrap();
+    ui.focus(&find(&ui, &root, "page-tree")).unwrap();
     settle(&mut ui);
     assert_eq!(
         ui.ui_settings().text_rendering().unwrap(),
@@ -486,7 +558,7 @@ fn the_brand_mark_leads_the_menu_bar_follows_the_theme_and_opens_about() {
 #[test]
 fn settings_menu_marks_follow_a_workspace_restore() {
     let (mut ui, root) = mounted();
-    ui.focus(&find(&ui, &root, "gallery-tabs")).unwrap();
+    ui.focus(&find(&ui, &root, "page-tree")).unwrap();
     settle(&mut ui);
     let dark = ui.capture_workspace().unwrap();
     assert_eq!(ui.theme().mode().unwrap(), ThemeMode::Dark);
@@ -541,6 +613,8 @@ fn palette_open(ui: &Runtime) -> Option<InspectValue> {
 #[test]
 fn the_command_palette_opens_from_its_command_and_goes_to_a_page() {
     let (mut ui, root) = mounted();
+    ui.focus(&find(&ui, &root, "page-tree")).unwrap();
+    settle(&mut ui);
     let show = gallery_command(&mut ui, "Show all commands");
     assert_eq!(show.shortcuts, [KeyChord::primary('p').shifted()]);
     let context = ui.command_context(CommandSource::KeyBinding);
