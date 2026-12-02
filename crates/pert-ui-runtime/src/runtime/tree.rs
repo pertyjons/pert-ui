@@ -1628,6 +1628,9 @@ impl Runtime {
             if visible {
                 node.invalidate(Invalidation::Layout);
             } else {
+                // Hidden help forgets its side, so showing it again picks one.
+                self.window.help_sides.borrow_mut().remove(&serial);
+                self.window.help_rechosen.borrow_mut().remove(&serial);
                 // Hiding cancels: a hidden ancestor is not told later that
                 // focus left it.
                 self.window.focus_within.retain(|id| *id != serial);
@@ -2093,6 +2096,41 @@ impl Runtime {
                     self.arrange_node(*child, rect(left, top, width, height)?, window, staged)?;
                     continue;
                 }
+                if kind == crate::SurfaceKind::Tooltip {
+                    // The side is chosen when help is first laid out after
+                    // being shown, from a pointer whose hit is the anchor or
+                    // inside it, and the side it took is kept while it fits.
+                    let kept = self.window.help_sides.borrow().get(child).copied();
+                    let side = kept.unwrap_or_else(|| {
+                        let side = self.help_preferred(serial, bounds);
+                        if !self.window.help_rechosen.borrow_mut().remove(child) {
+                            self.window
+                                .help_chosen
+                                .borrow_mut()
+                                .push((*child, serial, bounds, side));
+                        }
+                        side
+                    });
+                    // Runtime placement reads the gap for the owner, so a
+                    // changed gap arranges the owner and places help again.
+                    entry.node.metric_layout[2].set(
+                        entry.node.metric_layout[2].get() | crate::MetricRole::TooltipGap.mask(),
+                    );
+                    let gap = self.metric(&entry.node, crate::MetricRole::TooltipGap);
+                    let (surface, taken) = crate::popover::place_help(
+                        bounds,
+                        Size::new(w, h)?,
+                        Size::new(viewport.width(), viewport.height())?,
+                        gap,
+                        side,
+                    )?;
+                    self.window.help_sides.borrow_mut().insert(*child, taken);
+                    // Clipped to its place, so a panel larger than the room
+                    // left for it never paints over the anchor.
+                    let clip = surface.intersection(window);
+                    self.arrange_node(*child, surface, clip, staged)?;
+                    continue;
+                }
                 let [ax, ay, _, ah] = bounds.values();
                 let width = w.min(viewport.width());
                 let height = h.min(viewport.height());
@@ -2141,6 +2179,7 @@ impl Runtime {
         let viewport = self.window.shared.viewport.get();
         let size = Size::new(viewport.width(), viewport.height())?;
         let mut staged = Vec::new();
+        self.window.help_chosen.borrow_mut().clear();
         if let Err(error) = self.arrange_roots(size, &mut staged) {
             // The components the failed pass arranged already hold its
             // retained geometry, while their committed bounds stay older.
@@ -2154,9 +2193,38 @@ impl Runtime {
             return Err(error);
         }
         self.commit(staged);
+        self.recheck_help_sides();
         #[cfg(debug_assertions)]
         self.drain_measure_changes();
         Ok(())
+    }
+
+    /// The side tooltip help of `owner` at `bounds` prefers: from the pointer
+    /// when its hit is the owner or inside it, otherwise north.
+    fn help_preferred(&self, owner: u64, bounds: Rect) -> crate::popover::HelpSide {
+        let pointer = self.window.shared.pointer_position.get().filter(|point| {
+            self.pointer_hit(*point)
+                .is_some_and(|hit| self.descendant(hit, owner))
+        });
+        crate::popover::HelpSide::preferred(bounds, pointer)
+    }
+
+    /// Checks the help sides this pass chose against its committed geometry:
+    /// a sibling it moved over the pointer, or an anchor it moved away, leaves
+    /// a side the pointer no longer chooses, which the next pass of the same
+    /// flush chooses again, once.
+    fn recheck_help_sides(&self) {
+        let chosen = std::mem::take(&mut *self.window.help_chosen.borrow_mut());
+        for (child, owner, bounds, side) in chosen {
+            let Some(entry) = self.entries.get(&owner) else {
+                continue;
+            };
+            if self.help_preferred(owner, bounds) != side {
+                self.window.help_sides.borrow_mut().remove(&child);
+                self.window.help_rechosen.borrow_mut().insert(child);
+                entry.node.invalidate_layout();
+            }
+        }
     }
 
     /// Measures and arranges every visible root of the selected window,

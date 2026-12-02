@@ -3,7 +3,7 @@ use super::support::*;
 use pert_ui::inspection::*;
 use pert_ui::prelude::*;
 use pert_ui::testing::HostIntegration;
-use pert_ui::{AnyValue, ChoiceId, CommandKeyInput, KeyAction};
+use pert_ui::{AnyValue, ChoiceId, CommandKeyInput, KeyAction, PointerButton, PointerKind};
 use std::time::Duration;
 
 #[test]
@@ -708,4 +708,44 @@ fn stepped_knobs_move_in_whole_steps_and_keep_the_seed_exact() {
         .properties["readout"]
         .clone();
     assert_eq!(readout, InspectValue::Text("4294967294".into()));
+}
+
+#[test]
+fn help_follows_the_side_where_the_pointer_rests() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "popups");
+    let target = find(&ui, &root, "sides-target");
+    ui.reveal(&target).unwrap();
+    settle(&mut ui);
+    let [x, y, w, h] = ui.bounds(&target).unwrap().unwrap().values();
+    // The lower-right corner puts help south-east, clear of the area.
+    pointer_at(&mut ui, x + w - 4.0, y + h - 4.0, PointerKind::Move);
+    let now = ui.now();
+    ui.flush(now + Duration::from_millis(500)).unwrap();
+    let tooltip = find(&ui, &root, "sides-tooltip");
+    let [hx, hy, _, _] = ui
+        .bounds(&find(&ui, &tooltip, "popup"))
+        .unwrap()
+        .unwrap()
+        .values();
+    assert!(hx > x + w && hy > y + h, "help at {hx},{hy}");
+    // A click hides it.
+    pointer_at(
+        &mut ui,
+        x + w - 4.0,
+        y + h - 4.0,
+        PointerKind::Press(PointerButton::Primary),
+    );
+    pointer_at(
+        &mut ui,
+        x + w - 4.0,
+        y + h - 4.0,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert!(
+        !ui.inspect()
+            .components
+            .iter()
+            .any(|c| c.key == "popup" && c.visible)
+    );
 }

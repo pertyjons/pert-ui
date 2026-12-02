@@ -29,6 +29,7 @@ mod toast_items;
 mod tool_window_modes;
 mod tool_window_moves;
 mod tool_windows;
+mod tooltip_help;
 mod transient_reconcile;
 mod transients;
 mod views;

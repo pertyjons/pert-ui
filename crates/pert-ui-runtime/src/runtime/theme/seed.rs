@@ -37,9 +37,10 @@ const fn class(role: ColorRole) -> Class {
         OnPrimary | OnSecondary | Error | OnError | Warning | OnWarning | Info | OnInfo
         | Success | OnSuccess | FocusRingContrast | ErrorContainer | WarningContainer
         | InfoContainer | SuccessContainer | Highlight | Scrim => Class::Fixed,
-        OnButton | ButtonPressed | OnButtonPressed | OnTab | PanelBorder | OnSurfaceContainer
-        | OnPrimaryContainer | OnSecondaryContainer | OnErrorContainer | OnWarningContainer
-        | OnInfoContainer | OnSuccessContainer | OnTextSelection => Class::Follower,
+        OnButton | ButtonPressed | OnButtonPressed | OnTab | PanelBorder | Tooltip | OnTooltip
+        | TooltipBorder | OnSurfaceContainer | OnPrimaryContainer | OnSecondaryContainer
+        | OnErrorContainer | OnWarningContainer | OnInfoContainer | OnSuccessContainer
+        | OnTextSelection => Class::Follower,
     }
 }
 

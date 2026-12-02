@@ -1048,61 +1048,93 @@ pub(crate) fn popups(ui: &Runtime) -> Result<Element, RuntimeError> {
     let open = ui.signal(false);
     let show = open.clone();
     let close = open.clone();
-    Ok(page([section(
-        "surfaces",
-        "Menus, popovers and delayed help",
-        [
-            Element::new(
-                "action-menu",
-                Menu::new(
-                    ui,
-                    "Actions",
-                    vec![
-                        MenuItem::new("apply", "Apply", move |_| {
-                            menu_status.set("Apply selected.".into())
-                        }),
-                        MenuItem::new("unavailable", "Unavailable", |_| Ok(())).disabled(),
-                    ],
-                )?,
-            ),
-            Element::new("menu-status", Label::new(status.read_only())),
-            Element::new(
-                "help-tooltip",
-                Tooltip::new(
-                    Element::new(
-                        "help-trigger",
-                        Button::new("Hover or focus for help", |_| Ok(())),
-                    ),
-                    "Help appears after 500 ms, uses no polling and never takes focus.",
+    Ok(page([
+        section(
+            "surfaces",
+            "Menus, popovers and delayed help",
+            [
+                Element::new(
+                    "action-menu",
+                    Menu::new(
+                        ui,
+                        "Actions",
+                        vec![
+                            MenuItem::new("apply", "Apply", move |_| {
+                                menu_status.set("Apply selected.".into())
+                            }),
+                            MenuItem::new("unavailable", "Unavailable", |_| Ok(())).disabled(),
+                        ],
+                    )?,
                 ),
+                Element::new("menu-status", Label::new(status.read_only())),
+                Element::new(
+                    "help-tooltip",
+                    Tooltip::new(
+                        Element::new(
+                            "help-trigger",
+                            Button::new("Hover or focus for help", |_| Ok(())),
+                        ),
+                        "Help appears after 500 ms, uses no polling and never takes focus.",
+                    ),
+                ),
+                Element::new(
+                    "popover-demo",
+                    Popover::new(
+                        open,
+                        Element::new(
+                            "popover-trigger",
+                            Button::new("Open popover", move |_| show.set(true)),
+                        ),
+                        Element::new(
+                            "popover-content",
+                            Column::new([
+                                Element::new(
+                                    "explanation",
+                                    Label::new(
+                                        "This surface escapes the page clip. Escape or an outside click closes it.",
+                                    ),
+                                ),
+                                Element::new(
+                                    "close-popover",
+                                    Button::new("Close", move |_| close.set(false)),
+                                ),
+                            ]),
+                        ),
+                    ),
+                ),
+            ],
+        ),
+        tooltip_sides()?,
+    ]))
+}
+
+/// One large anchor whose help shows on the compass side the pointer chose.
+fn tooltip_sides() -> Result<Element, RuntimeError> {
+    let target = Container::new(Element::new(
+        "target-text",
+        Label::new("Rest the pointer here"),
+    ))
+    .background_role(ColorRole::SurfaceContainer)
+    .border_role(ColorRole::Outline)
+    .padding(MetricRole::GroupPadding)
+    .preferred_size(Size::from([260, 120]));
+    Ok(section(
+        "tooltip-sides",
+        "Where help appears",
+        [
+            intro(
+                "sides-help",
+                "Help shows on the side of the area where the pointer rests: the upper, lower, left and right thirds put it north, south, west and east, corners combine them, and the middle puts it north. It keeps a small gap and never covers the area. A click hides it.",
             ),
             Element::new(
-                "popover-demo",
-                Popover::new(
-                    open,
-                    Element::new(
-                        "popover-trigger",
-                        Button::new("Open popover", move |_| show.set(true)),
-                    ),
-                    Element::new(
-                        "popover-content",
-                        Column::new([
-                            Element::new(
-                                "explanation",
-                                Label::new(
-                                    "This surface escapes the page clip. Escape or an outside click closes it.",
-                                ),
-                            ),
-                            Element::new(
-                                "close-popover",
-                                Button::new("Close", move |_| close.set(false)),
-                            ),
-                        ]),
-                    ),
+                "sides-tooltip",
+                Tooltip::new(
+                    Element::new("sides-target", target),
+                    "Help on the side you chose",
                 ),
             ),
         ],
-    )]))
+    ))
 }
 
 // The gallery plays the application: it owns the task and publishes each step.

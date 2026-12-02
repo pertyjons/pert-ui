@@ -25,6 +25,20 @@ history (this file at commit f5fde76).
   `LayoutError::SpanTooWide`. Separate grids with the same columns line up.
 - The gallery shows stepped knobs on Knobs & sliders and equal-column grids
   with spans on Rows, columns & grids.
+- Tooltip help is small and stays clear of its anchor: `TextStyle::Micro` text
+  wrapped at a maximum width, shown on one of eight compass sides chosen by
+  where the pointer rests over the anchor (north in the middle and for
+  keyboard focus), a gap away and never over the anchor, with fallbacks at
+  window edges. Any pointer press hides help, and focus a click gave the
+  anchor no longer shows it. Ellipsis labels and the inline segment and toggle
+  controls follow the same rules. The gallery's Popups & help page lets you
+  try the sides, and the surfaces guide shows a custom help owner.
+- Added `ColorRole::{Tooltip, OnTooltip, TooltipBorder}`,
+  `PaintRole::TooltipBackground` and
+  `MetricRole::{TooltipPadding, TooltipGap, TooltipMaxWidth}`. The colors
+  follow `Surface`, `OnSurface` and `Divider`, so help looks as before until
+  an application overrides them; overriding `PanelBorder` or `PopupBackground`
+  no longer changes help.
 
 - Share per-mode `ThemePaint` recipes across control frames and floating headers
   with `ThemeManager::{set_group_paint,group_paint_override,reset_group_paint}`.

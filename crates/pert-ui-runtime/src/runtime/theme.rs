@@ -193,6 +193,14 @@ pub enum MetricRole {
     ColorAreaSize,
     /// Thickness of a color picker's hue and alpha strips across their axis.
     ColorStripThickness,
+    /// Space between tooltip help text and its outline, on every side.
+    TooltipPadding,
+    /// Distance between tooltip help and the bounds of its anchor.
+    TooltipGap,
+    /// Width at which tooltip help text wraps, or the window width when that
+    /// is narrower. Help is never narrower than its padding and outline, even
+    /// when this is smaller.
+    TooltipMaxWidth,
     /// Body text size, independent of density.
     BodySize,
     /// Heading text size, independent of density.
@@ -233,6 +241,9 @@ crate::tables::variant_list! {
         KnobTravel,
         ColorAreaSize,
         ColorStripThickness,
+        TooltipPadding,
+        TooltipGap,
+        TooltipMaxWidth,
         BodySize,
         HeadingSize,
         MicroSize,
@@ -288,6 +299,9 @@ const METRIC_DEFAULTS: [(MetricRole, [f32; 3]); METRIC_ROLE_COUNT] = [
     (MetricRole::KnobTravel, [200.0, 200.0, 200.0]),
     (MetricRole::ColorAreaSize, [160.0, 192.0, 224.0]),
     (MetricRole::ColorStripThickness, [12.0, 16.0, 20.0]),
+    (MetricRole::TooltipPadding, [3.0, 4.0, 6.0]),
+    (MetricRole::TooltipGap, [4.0, 6.0, 8.0]),
+    (MetricRole::TooltipMaxWidth, [240.0, 280.0, 320.0]),
     (MetricRole::BodySize, [14.0, 14.0, 14.0]),
     (MetricRole::HeadingSize, [18.0, 18.0, 18.0]),
     (MetricRole::MicroSize, [10.0; 3]),
@@ -355,14 +369,16 @@ impl ThemeMetrics {
     pub const fn metric(&self, role: MetricRole) -> f32 {
         self.values[role as usize]
     }
-    /// Overrides one measurement. Rejects zero text sizes; other roles accept zero.
+    /// Overrides one measurement. Rejects zero text sizes and a zero
+    /// `TooltipMaxWidth`; other roles accept zero.
     /// `Length` already rejects negative and nonfinite values. See the type's
     /// documentation for how text above
     /// [`TextError::MAX_FONT_PIXELS`](crate::TextError::MAX_FONT_PIXELS) physical
     /// pixels is rasterized.
     ///
     /// # Errors
-    /// [`GeometryError::Empty`](crate::GeometryError::Empty) for a zero text size.
+    /// [`GeometryError::Empty`](crate::GeometryError::Empty) for a zero text size
+    /// or tooltip width.
     pub fn with_metric(
         mut self,
         role: MetricRole,
@@ -373,7 +389,8 @@ impl ThemeMetrics {
             | MetricRole::HeadingSize
             | MetricRole::CaptionSize
             | MetricRole::MonospaceSize
-            | MetricRole::MicroSize => true,
+            | MetricRole::MicroSize
+            | MetricRole::TooltipMaxWidth => true,
             MetricRole::ItemGap
             | MetricRole::SectionGap
             | MetricRole::GroupPadding
@@ -399,7 +416,9 @@ impl ThemeMetrics {
             | MetricRole::KnobStroke
             | MetricRole::KnobTravel
             | MetricRole::ColorAreaSize
-            | MetricRole::ColorStripThickness => false,
+            | MetricRole::ColorStripThickness
+            | MetricRole::TooltipPadding
+            | MetricRole::TooltipGap => false,
         };
         if requires_positive && value.get() == 0.0 {
             return Err(crate::GeometryError::Empty);
@@ -566,6 +585,15 @@ pub enum ColorRole {
     PanelBorder,
     /// Fixed panel and noninteractive content separators.
     Divider,
+    /// Fill of tooltip help, the base of `PaintRole::TooltipBackground`.
+    /// Follows `Surface` by default.
+    Tooltip,
+    /// Text on tooltip help. Follows `OnSurface` by default.
+    OnTooltip,
+    /// Outline of tooltip help. Follows `Divider` by default, as
+    /// `PanelBorder` does, so help is framed like the other floating panels
+    /// until either role is overridden.
+    TooltipBorder,
     /// Resting resize grip, distinct from a fixed separator.
     ResizeHandle,
     /// Hovered resize grip and track.
@@ -668,6 +696,9 @@ crate::tables::variant_list! {
         OnTab,
         PanelBorder,
         Divider,
+        Tooltip,
+        OnTooltip,
+        TooltipBorder,
         ResizeHandle,
         ResizeHandleHover,
         SurfaceContainer,
@@ -781,6 +812,9 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::OnTab,                follows(ColorRole::OnSurface)),
     (ColorRole::PanelBorder,          follows(ColorRole::Divider)),
     (ColorRole::Divider,              own(c(0.20, 0.24, 0.30),    c(0.30, 0.35, 0.43))),
+    (ColorRole::Tooltip,              follows(ColorRole::Surface)),
+    (ColorRole::OnTooltip,            follows(ColorRole::OnSurface)),
+    (ColorRole::TooltipBorder,        follows(ColorRole::Divider)),
     (ColorRole::ResizeHandle,         own(c(0.40, 0.46, 0.55),    c(0.16, 0.21, 0.28))),
     (ColorRole::ResizeHandleHover,    own(c(0.60, 0.68, 0.78),    c(0.055, 0.11, 0.20))),
     (ColorRole::SurfaceContainer,     own(c(0.028, 0.034, 0.047), c(0.78, 0.82, 0.88))),
@@ -1623,6 +1657,9 @@ mod tests {
             (OnInfoContainer, OnSurface),
             (OnSuccessContainer, OnSurface),
             (PanelBorder, Divider),
+            (Tooltip, Surface),
+            (OnTooltip, OnSurface),
+            (TooltipBorder, Divider),
             (ButtonPressed, Primary),
             (OnButtonPressed, OnPrimary),
         ];

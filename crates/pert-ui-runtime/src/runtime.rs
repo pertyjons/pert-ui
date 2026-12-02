@@ -1436,8 +1436,10 @@ pub trait Component: std::any::Any {
     /// ancestor clips while retaining logical ownership. Child visibility controls
     /// admission. Modal kinds allocate the full window/owner scope; context menus
     /// and submenus use the child's local placement and notifications use the
-    /// window's bottom right. Implementations provide scroll access for oversized
-    /// content and never promote interactive tooltip descendants.
+    /// window's bottom right. Tooltip help goes on a compass side of the anchor
+    /// and is clipped to the room it is given, as [`crate::SurfaceKind::Tooltip`]
+    /// describes. Implementations provide scroll access for oversized
+    /// interactive content and never promote interactive tooltip descendants.
     /// Changing a visible child's kind runs admission again, including conflict,
     /// cancellation and focus policy, while retaining its original opener until
     /// the surface closes. Failed admission preserves current modal blocking

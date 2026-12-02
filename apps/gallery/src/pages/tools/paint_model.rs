@@ -125,6 +125,7 @@ pub(super) const FAMILIES: &[(PaintGroup, &[SurfaceRow])] = {
             &[
                 ("Panel", [Some(PanelBackground), None, None, None]),
                 ("Popup", [Some(PopupBackground), None, None, None]),
+                ("Tooltip", [Some(TooltipBackground), None, None, None]),
             ],
         ),
         (

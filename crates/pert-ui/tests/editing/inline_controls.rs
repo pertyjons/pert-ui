@@ -77,7 +77,20 @@ fn inline_toggle_is_square_toggles_by_key_and_pointer_and_names_itself() {
         property(&ui, "field", "text"),
         InspectValue::Text("Mute".into())
     );
-    // Keyboard focus presents the name after the shared delay.
+    // The click hid the help, and the focus the toggle keeps shows none.
+    frame(&mut ui);
+    ui.flush(ui.now() + Duration::from_millis(600)).unwrap();
+    assert_eq!(visible(&ui, "help"), vec![false]);
+    // Keyboard focus, with the pointer elsewhere, presents the name after the
+    // shared delay.
+    pointer(
+        &mut ui,
+        Point::new(390.0, 290.0).unwrap(),
+        PointerKind::Move,
+    );
+    ui.clear_focus();
+    frame(&mut ui);
+    ui.focus(&id).unwrap();
     frame(&mut ui);
     assert!(ui.next_deadline().is_some());
     assert_eq!(visible(&ui, "help"), vec![false]);
@@ -766,4 +779,87 @@ fn inline_text_forgets_a_first_press_when_focus_leaves() {
         .find(|c| c.key == "field")
         .and_then(|c| c.details.properties.get("editing").cloned());
     assert_eq!(editing, Some(InspectValue::Bool(false)));
+}
+
+/// Three icon segments, the last two sharing a label, mounted for help tests.
+fn segments(ui: &mut Runtime) -> (WidgetId, [Point; 3]) {
+    let tool = ui.signal("select");
+    let id = mount(
+        ui,
+        InlineChoice::new(
+            tool,
+            [
+                Choice::icon("select", Icon::Edit, "Select"),
+                Choice::icon("erase", Icon::Delete, "Erase"),
+                Choice::icon("wipe", Icon::Delete, "Erase"),
+            ],
+        )
+        .unwrap(),
+    );
+    let [x, y, _, h] = ui.bounds(&id).unwrap().unwrap().values();
+    let at = |index: f32| Point::new(x + band(ui) * (index + 0.5), y + h / 2.0).unwrap();
+    (id, [at(0.0), at(1.0), at(2.0)])
+}
+fn wait(ui: &mut Runtime, millis: u64) {
+    frame(ui);
+    ui.flush(ui.now() + Duration::from_millis(millis)).unwrap();
+}
+
+#[test]
+fn a_press_straight_onto_another_segment_shows_no_help_afterwards() {
+    let mut ui = Runtime::new();
+    let (_, [first, second, _]) = segments(&mut ui);
+    pointer(&mut ui, first, PointerKind::Move);
+    wait(&mut ui, 600);
+    assert_eq!(visible(&ui, "help"), vec![true]);
+    // Pressed on the second segment with no move over it first.
+    click(&mut ui, second);
+    wait(&mut ui, 2_000);
+    assert_eq!(visible(&ui, "help"), vec![false]);
+}
+
+#[test]
+fn moving_between_segments_with_the_same_label_starts_help_again() {
+    let mut ui = Runtime::new();
+    let (_, [_, second, third]) = segments(&mut ui);
+    click(&mut ui, second);
+    wait(&mut ui, 600);
+    assert_eq!(visible(&ui, "help"), vec![false], "the click hid it");
+    // The third segment has the same label but is another segment.
+    pointer(&mut ui, third, PointerKind::Move);
+    wait(&mut ui, 0);
+    assert_eq!(visible(&ui, "help"), vec![false], "after its own delay");
+    wait(&mut ui, 600);
+    assert_eq!(visible(&ui, "help"), vec![true]);
+}
+
+#[test]
+fn a_clicked_toggle_shows_help_again_after_focus_left_and_returned() {
+    let mut ui = Runtime::new();
+    let on = ui.signal(false);
+    ui.set_viewport(Viewport::new(600.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new("field", InlineToggle::new(on, "Mute")),
+                Element::new("next", Button::new("Next", |_| Ok(()))),
+            ]),
+        ))
+        .unwrap();
+    frame(&mut ui);
+    let id = find(&ui, &root, "field").unwrap();
+    let point = center(&ui, &id);
+    pointer(&mut ui, point, PointerKind::Move);
+    click(&mut ui, point);
+    wait(&mut ui, 600);
+    assert_eq!(visible(&ui, "help"), vec![false]);
+    // Away and back before an update, with the pointer resting on it.
+    let next = find(&ui, &root, "next").unwrap();
+    ui.focus(&next).unwrap();
+    ui.focus(&id).unwrap();
+    wait(&mut ui, 0);
+    wait(&mut ui, 600);
+    assert_eq!(visible(&ui, "help"), vec![true]);
 }

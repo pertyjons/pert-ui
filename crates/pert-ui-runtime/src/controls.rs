@@ -1,7 +1,7 @@
 //! Standard text and activation controls with shared typography and interaction.
 use crate::activation::{ActivationState, activation_key, key_result, pointer_result};
 use crate::layout::centered;
-use crate::popover::{HelpTimer, arrange_help, transient_panel};
+use crate::popover::{HelpTimer, arrange_help, help_panel};
 use crate::*;
 use std::cell::{Cell, RefCell};
 
@@ -238,11 +238,11 @@ impl Component for Label {
         }
         // The help follows the same source as the label, so a bound label's
         // help changes with it without any state of its own.
-        let help = Label::new(self.caption.source().clone()).clearing_refused();
-        vec![Element::new(
-            "help",
-            transient_panel(Element::new("text", help)).padding(MetricRole::ControlPaddingX),
-        )]
+        let help = Label::new(self.caption.source().clone())
+            .clearing_refused()
+            .style(crate::popover::HELP_TEXT)
+            .color_role(ColorRole::OnTooltip);
+        vec![Element::new("help", help_panel(Element::new("text", help)))]
     }
     fn child_visible(&self, key: &str) -> bool {
         key != "help" || self.help.shown()
@@ -290,7 +290,7 @@ impl Component for Label {
                 && self.shown.borrow().is_some()
                 && self.refusal.borrow().is_none()
                 && self.caption.text().len() <= TextEditError::MAX_TEXT_BYTES;
-            self.help.update(cx, active)?;
+            self.help.update(cx, active, false)?;
         }
         Ok(())
     }

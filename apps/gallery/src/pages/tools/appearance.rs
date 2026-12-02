@@ -51,6 +51,7 @@ const COLOR_SECTIONS: &[(&str, &[ColorRole])] = {
                 Scrim,
             ],
         ),
+        ("Tooltips", &[Tooltip, OnTooltip, TooltipBorder]),
         (
             "Buttons & tabs",
             &[
@@ -321,6 +322,7 @@ const METRIC_SECTIONS: &[(&str, &[MetricRole])] = {
             ],
         ),
         ("Tabs & dividers", &[TabHeight, TabGap, ResizeWidth]),
+        ("Tooltips", &[TooltipPadding, TooltipGap, TooltipMaxWidth]),
         (
             "Scrollbars",
             &[ScrollbarLane, ScrollbarThumb, ScrollbarMinimumThumb],

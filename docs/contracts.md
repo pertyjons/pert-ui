@@ -1077,6 +1077,65 @@ request settles at a flush: at the next one after the synchronous
 `Runtime::text_command`, and at the end of the delivering flush for
 `EventContext::request_text_command`.
 
+#### Tooltip help
+
+Every built-in help surface follows one set of rules: `Tooltip`, an ellipsis
+label's help, and the inline segment and toggle controls' help. Help is small
+and stays clear of its anchor. For a custom owner that declares
+`SurfaceKind::Tooltip`, the runtime supplies the side, gap, window-edge
+placement, input exclusion and the dismissals by press and Escape below; the
+owner supplies the look, the delay and its child's visibility, and should
+hide on `dismiss_surface` until the pointer and focus have left, as the
+built-ins do. Wrapping `Tooltip` gives a custom anchor all of it; the
+surfaces guide shows a custom owner.
+
+- **Look.** Help text is `TextStyle::Micro` in `ColorRole::OnTooltip`, inside
+  a `PaintRole::TooltipBackground` fill (base `ColorRole::Tooltip`) with a
+  `ColorRole::TooltipBorder` outline, `MetricRole::TooltipPadding` on every
+  side and the theme corner radius. The three color roles follow `Surface`,
+  `OnSurface` and `Divider` and the fill uses the panel surface recipe, so by
+  default help looks like the other floating panels, while an application can
+  restyle help alone. Text wraps at `MetricRole::TooltipMaxWidth`, or the
+  window width when that is narrower; help never scrolls. Help is never
+  narrower than its padding and outline, even under a smaller maximum.
+- **Side.** When help is shown, the runtime picks one of eight compass
+  directions from where the pointer is over the anchor, when hit testing
+  finds the anchor or its content there in the layout that shows the help, so
+  a sibling moved over the pointer in the same flush counts, split into
+  thirds of the anchor on each axis: the upper third prefers north, the
+  lower third south, the left third west and the right third east, and
+  corners combine them. The middle third prefers north, and so does help
+  shown for keyboard focus with the pointer elsewhere. The side help takes,
+  after any fallback below, is kept while the help stays shown and still
+  fits, also when the pointer or the anchor moves; showing help again picks
+  it again.
+- **Distance.** Help keeps `MetricRole::TooltipGap` from the anchor's bounds
+  and never overlaps them. North and south center help on the anchor, east and
+  west center it vertically, and a diagonal puts help's nearest corner the gap
+  away from the anchor's corner on both axes.
+- **Window edges.** A preferred side that does not fit inside the window is
+  replaced by the opposite side, then by north, south, east, west, north-east,
+  north-west, south-east and south-west in that order. North, south, east and
+  west may slide along the anchor's edge to stay inside the window; a diagonal
+  fits only where it is. When no side fits whole, help goes north or south,
+  whichever has more room, slid inside the window and cut at its edge; help
+  is clipped to that room and never paints over the anchor. An anchor that
+  fills the window leaves no room, and then no help is visible.
+  Placement uses the help owner's window: a detached window places help
+  inside its own viewport, and zoom changes only the anchor's bounds.
+- **Showing and hiding.** Help shows after 500 ms of hover or of focus inside
+  the anchor, with one runtime deadline. Any pointer press in the window hides
+  shown help and cancels pending help on the pressed anchor. Like an unmodified
+  Escape, which hides shown help and is consumed by that, a press keeps the
+  anchor's help away until the pointer leaves the anchor, and keeps focus
+  inside it from showing help until focus leaves. Clicking a control therefore
+  never shows its help afterwards because the click focused it, even when the
+  click renames the control. Each segment of a segmented control is its own
+  anchor here, so moving to another segment after a click shows its help.
+  Help never takes focus or pointer input, and a
+  press is never consumed by hiding it: a failure to hide help is reported
+  after the press reached its target.
+
 #### Native and headless key entry
 
 A native host delivers keys through `Runtime::command_key_input`, which routes

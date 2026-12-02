@@ -292,6 +292,47 @@ impl Runtime {
         self.flush(self.shared.now.get())?;
         Ok(true)
     }
+    /// Hides shown help in the window and cancels pending help on the pressed
+    /// anchors, `hit` and its ancestors, for a pointer press, which it never
+    /// consumes. Each owner keeps its help away until the pointer and focus
+    /// have left its anchor. A failed dismissal is returned rather than
+    /// deferred, so the caller reports it after the press reached its target.
+    pub(super) fn help_press(
+        &mut self,
+        event: crate::PointerEvent,
+        hit: Option<u64>,
+    ) -> Vec<RuntimeError> {
+        if !matches!(event.kind(), crate::PointerKind::Press(_)) {
+            return Vec::new();
+        }
+        let mut owners: Vec<u64> = self
+            .window
+            .surfaces
+            .iter()
+            .filter(|s| s.kind == SurfaceKind::Tooltip)
+            .map(|s| s.owner)
+            .collect();
+        let mut serial = hit;
+        while let Some(current) = serial {
+            let entry = &self.entries[&current];
+            if !owners.contains(&current)
+                && entry
+                    .children
+                    .iter()
+                    .any(|child| self.surface_kind(*child) == Some(SurfaceKind::Tooltip))
+            {
+                owners.push(current);
+            }
+            serial = entry.node.presentation_parent_serial();
+        }
+        owners
+            .into_iter()
+            .filter_map(|owner| {
+                self.dismiss_owner(owner, SurfaceDismissal::OutsidePress)
+                    .err()
+            })
+            .collect()
+    }
     pub(super) fn surface_escape(&mut self) -> Result<bool, RuntimeError> {
         if self.tooltip_escape()? {
             return Ok(true);
@@ -382,6 +423,23 @@ impl Runtime {
     pub(super) fn sync_surfaces(&mut self) -> Result<(), RuntimeError> {
         let mut previous = self.window.surfaces.clone();
         let result = self.sync_surfaces_inner();
+        // Help that is no longer a surface, such as a removed owner's,
+        // forgets its side; hiding forgets it as soon as visibility changes.
+        let shown: Vec<u64> = self
+            .window
+            .surfaces
+            .iter()
+            .filter(|s| s.kind == SurfaceKind::Tooltip)
+            .map(|s| s.root)
+            .collect();
+        self.window
+            .help_sides
+            .borrow_mut()
+            .retain(|root, _| shown.contains(root));
+        self.window
+            .help_rechosen
+            .borrow_mut()
+            .retain(|root| shown.contains(root));
         if result.is_err() {
             // Admission can complete before a later candidate fails. Preserve
             // those visible modal blockers during recovery, including direct focus.

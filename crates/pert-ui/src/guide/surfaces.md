@@ -24,7 +24,14 @@ Inspection reports the logical parent and separate `presentation_layer` and
 
 [`Tooltip`] shows plain text after 500 ms of hover or descendant focus, using one
 shared deadline. It never takes focus or intercepts pointer input. Once shown or
-cancelled, it schedules no continuing wakeup. Nested menus and modal
+cancelled, it schedules no continuing wakeup. Help is small text in its own
+theme roles (`ColorRole::Tooltip`, `OnTooltip` and `TooltipBorder`, which
+follow the floating panels' colors until overridden) and appears on the
+compass side of the anchor where the pointer rests, north in the middle and
+for keyboard focus, a `MetricRole::TooltipGap` away and never over the
+anchor. Any click hides it, and focus that a click gave the anchor does not
+bring it back. Ellipsis labels and the inline segment and toggle controls
+show their help the same way. Nested menus and modal
 dialogs are described below. The library draws its own surfaces and provides no
 native OS dialogs.
 
@@ -71,6 +78,111 @@ provide the same dependency-driven activation and timing used by Tooltip;
 [`MeasureContext::viewport`] supplies window constraints. There is no renderer-specific
 escape hatch. Dismissal callbacks must hide their surface on the next update;
 errors from infallible teardown/focus-loss operations surface on the next flush.
+
+A custom help owner marks its help child as a `SurfaceKind::Tooltip` surface
+and gives it only a size: the runtime moves it to its compass side, keeps it
+off the anchor and dismisses it on a press. The owner chooses the look, the
+delay and when the help is shown, and keeps it away after a dismissal until
+the pointer has left:
+
+```rust
+use pert_ui::*;
+use std::time::Duration;
+
+/// Help shown half a second after the pointer rests on the anchor.
+struct HoverHelp {
+    children: Vec<Element>,
+    since: Option<Duration>,
+    shown: bool,
+    dismissed: bool,
+}
+impl HoverHelp {
+    fn new(anchor: Element, text: &str) -> Self {
+        // The same look as built-in help, from the tooltip roles.
+        let label = Label::new(text.to_owned())
+            .style(TextStyle::Micro)
+            .color_role(ColorRole::OnTooltip);
+        let panel = Container::new(Element::new("text", label))
+            .background_paint_role(PaintRole::TooltipBackground)
+            .border_role(ColorRole::TooltipBorder)
+            .padding(MetricRole::TooltipPadding);
+        let children = vec![anchor, Element::new("help", panel)];
+        Self { children, since: None, shown: false, dismissed: false }
+    }
+}
+impl Component for HoverHelp {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let hovered = cx.hovered();
+        // A dismissal lasts until the pointer has left the anchor.
+        self.dismissed &= hovered;
+        if !hovered || self.dismissed {
+            (self.since, self.shown) = (None, false);
+            return Ok(());
+        }
+        let due = *self.since.get_or_insert(cx.now()) + Duration::from_millis(500);
+        self.shown = cx.now() >= due;
+        if !self.shown {
+            cx.wake_after(due - cx.now())?;
+        }
+        Ok(())
+    }
+    fn child_visible(&self, key: &str) -> bool {
+        key != "help" || self.shown
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "help").then_some(SurfaceKind::Tooltip)
+    }
+    fn dismiss_surface(
+        &mut self,
+        _: &mut EventContext,
+        _: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        (self.since, self.shown, self.dismissed) = (None, false, true);
+        Ok(())
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, available: Constraints) -> Result<Size, RuntimeError> {
+        cx.measure(0, available)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        cx.place(0, Rect::from_size(size))?;
+        // Hidden help is not arranged. Only its size counts: the runtime
+        // moves it to its side.
+        if cx.len() == 2 {
+            let help = cx.measure(1, Constraints::new(Some(240.0), None)?)?;
+            cx.place(1, Rect::new(0.0, size.height(), help.width(), help.height())?)?;
+        }
+        Ok(())
+    }
+}
+
+let mut ui = Runtime::new();
+ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+let anchor = Element::new("save", Button::new("Save", |_| Ok(())));
+let owner = Element::new("owner", HoverHelp::new(anchor, "Saves the document"));
+let page = ui.mount_tree(Element::new("page", Column::new([owner])))?;
+ui.flush(Duration::ZERO)?;
+let owner = ui.children(&page)?[0].clone();
+let [save, help] = <[WidgetId; 2]>::try_from(ui.children(&owner)?).unwrap();
+let [x, y, w, h] = ui.bounds(&save)?.unwrap().values();
+let center = Point::new(x + w / 2.0, y + h / 2.0)?;
+ui.pointer_input(PointerEvent::new(center, PointerKind::Move))?;
+ui.flush(ui.now())?;
+ui.flush(ui.now() + Duration::from_millis(500))?;
+let shown = |ui: &Runtime| ui.inspect().components.iter().any(|c| c.key == "help" && c.visible);
+assert!(shown(&ui));
+// The anchor is at the window's top edge, so help goes south of it.
+let [_, top, _, _] = ui.bounds(&help)?.unwrap().values();
+assert!(top >= y + h, "never over the anchor");
+// A press hides it, and it stays away while the pointer rests there.
+ui.pointer_input(PointerEvent::new(center, PointerKind::Press(PointerButton::Primary)))?;
+ui.pointer_input(PointerEvent::new(center, PointerKind::Release(PointerButton::Primary)))?;
+ui.flush(ui.now() + Duration::from_secs(2))?;
+assert!(!shown(&ui));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 # Menus
 

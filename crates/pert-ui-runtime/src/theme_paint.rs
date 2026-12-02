@@ -66,6 +66,8 @@ roles! {
     PanelBackground => (Surface, Some(PanelSurface)),
     /// Shared frame behind transient panel content.
     PopupBackground => (Surface, Some(PanelSurface)),
+    /// Fill behind tooltip help, from `ColorRole::Tooltip`.
+    TooltipBackground => (Tooltip, Some(PanelSurface)),
     /// Entire decorated floating header.
     FloatingTitle => (SurfaceContainer, Some(HeaderSurface)),
     /// Hovered drag area, using the whole header for gradient placement.

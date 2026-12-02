@@ -53,6 +53,21 @@ pub(super) struct WindowData {
     pub(super) surfaces: Vec<surfaces::ActiveSurface>,
     pub(super) surface_error: Option<RuntimeError>,
     pub(super) deferred_surface_dismissals: BTreeMap<u64, crate::SurfaceDismissal>,
+    /// The compass side each shown help surface took when it was first laid
+    /// out, by surface root, kept until the help is hidden.
+    pub(super) help_sides: std::cell::RefCell<BTreeMap<u64, crate::popover::HelpSide>>,
+    /// Help sides chosen in the current layout pass, by help child: its
+    /// owner, the owner's bounds and the side its pointer chose. The pointer's
+    /// hit used the previous pass's geometry, so each is checked again once
+    /// the pass is committed.
+    pub(super) help_chosen:
+        std::cell::RefCell<Vec<(u64, u64, crate::Rect, crate::popover::HelpSide)>>,
+    /// Help children whose side was chosen again after such a check, which
+    /// the next choice keeps without another.
+    pub(super) help_rechosen: std::cell::RefCell<std::collections::BTreeSet<u64>>,
+    /// Failed help dismissals of the current pointer press, kept out of the
+    /// flushes inside its dispatch and reported once it is complete.
+    pub(super) help_errors: Vec<RuntimeError>,
     pub(super) surface_focus: Option<u64>,
     pub(super) dismissed_buttons: std::collections::BTreeSet<crate::PointerButton>,
     pub(super) buttons: std::collections::BTreeSet<crate::PointerButton>,
@@ -106,6 +121,10 @@ impl WindowData {
             surfaces: Vec::new(),
             surface_error: None,
             deferred_surface_dismissals: BTreeMap::new(),
+            help_sides: std::cell::RefCell::default(),
+            help_chosen: std::cell::RefCell::default(),
+            help_rechosen: std::cell::RefCell::default(),
+            help_errors: Vec::new(),
             surface_focus: None,
             dismissed_buttons: std::collections::BTreeSet::new(),
             buttons: std::collections::BTreeSet::new(),

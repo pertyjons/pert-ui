@@ -14,7 +14,16 @@ pub enum SurfaceKind {
     /// consumes outside presses, dismisses on Escape and restores the opener.
     Popover,
     /// Noninteractive help. Drawing is lifted but pointer/focus routing skips the
-    /// entire subtree. It must not contain interactive children.
+    /// entire subtree. It must not contain interactive children. The runtime
+    /// places it on the compass side of its owner's bounds that the pointer
+    /// chose when it was shown, `MetricRole::TooltipGap` away and never over
+    /// the owner, and dismisses it on any pointer press in the window and on
+    /// an unmodified Escape. The owner supplies the look, the show delay and
+    /// the child's visibility, and should keep it hidden after
+    /// `dismiss_surface` until the pointer and focus have left; wrapping a
+    /// [`Tooltip`] provides all of it. See the
+    /// [tooltip help contract](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#tooltip-help)
+    /// describes.
     Tooltip,
     /// Window-modal content, centered in the window. Blocks input outside its
     /// subtree; Escape requests cancellation and outside presses are consumed.
@@ -55,13 +64,18 @@ pub enum SurfaceDismissal {
     /// The window has no nonzero space above or below the anchor.
     ///
     /// The anchor is the owner's whole allocation, so an owner as tall as the
-    /// window can never present its surface. That includes any surface owner
-    /// mounted directly as a root, because a root is allocated the entire
-    /// viewport; place the owner inside a layout container instead.
+    /// window can never present a popover, select list or other anchored
+    /// interactive surface. That includes any such owner mounted directly as
+    /// a root, because a root is allocated the entire viewport; place the
+    /// owner inside a layout container instead. Tooltip help may go beside
+    /// the anchor or be cut to the room left, and is dismissed this way only
+    /// when no room is left at all, as for an anchor that fills the window.
     NoSpace,
     /// Initial Escape press on the topmost interactive surface.
     Escape,
-    /// A consumed pointer press outside the current surface chain.
+    /// A consumed pointer press outside the current surface chain. Tooltip
+    /// help is dismissed this way by any pointer press in its window, which
+    /// hiding the help does not consume.
     OutsidePress,
     /// Keyboard focus moved outside the logical owner subtree, or out of a
     /// nonmodal surface it had entered to another part of the owner, such as
@@ -116,6 +130,36 @@ pub(crate) fn transient_panel(content: Element) -> Container {
         // owner's cursor: a menu over a text field would show the editor caret.
         .cursor(crate::CursorIcon::Default)
 }
+/// The frame of every help surface: a `TooltipBackground` fill with a
+/// `TooltipBorder` outline, `TooltipPadding` inside and the theme corner
+/// radius, as consumers can build with a `Container`. Its text uses
+/// [`HELP_TEXT`] in `OnTooltip`.
+pub(crate) fn help_panel(content: Element) -> Container {
+    Container::new(content)
+        .background_paint_role(crate::PaintRole::TooltipBackground)
+        .border_role(ColorRole::TooltipBorder)
+        .padding(MetricRole::TooltipPadding)
+        .cursor(crate::CursorIcon::Default)
+}
+/// The text style of help surfaces.
+pub(crate) const HELP_TEXT: crate::TextStyle = crate::TextStyle::Micro;
+/// Measures a help child for its owner: wrapped at `TooltipMaxWidth` or the
+/// window width, whichever is narrower.
+fn measure_help(cx: &ArrangeContext<'_>, child: usize) -> Result<Size, RuntimeError> {
+    let viewport = cx.measurement().viewport();
+    let width = cx
+        .measurement()
+        .metric(MetricRole::TooltipMaxWidth)
+        .min(viewport.width());
+    let help = cx.measure(
+        child,
+        Constraints::new(Some(width), Some(viewport.height()))?,
+    )?;
+    Ok(Size::new(
+        help.width().min(viewport.width()),
+        help.height().min(viewport.height()),
+    )?)
+}
 pub(crate) fn measure_anchor(
     cx: &MeasureContext<'_>,
     available: Constraints,
@@ -137,7 +181,6 @@ pub(crate) fn arrange_select(cx: &mut ArrangeContext<'_>, size: Size) -> Result<
 enum PopupWidth {
     AtLeastAnchor,
     SelectionList,
-    Intrinsic,
 }
 
 fn arrange_popup(
@@ -155,13 +198,7 @@ fn arrange_popup(
         let viewport = cx.measurement().viewport();
         let available = Constraints::new(Some(viewport.width()), Some(viewport.height()))?;
         let popup = cx.measure(1, available)?;
-        let width = match width_policy {
-            PopupWidth::AtLeastAnchor | PopupWidth::SelectionList => {
-                popup.width().max(size.width())
-            }
-            PopupWidth::Intrinsic => popup.width(),
-        }
-        .min(viewport.width());
+        let width = popup.width().max(size.width()).min(viewport.width());
         // The panel subtracts its own padding before measuring the list. Its
         // help wraps at the allocated width even when the anchor widens it.
         let height = if width_policy == PopupWidth::SelectionList && width < viewport.width() {
@@ -415,14 +452,31 @@ impl Component for Popover {
 
 /// Delayed, noninteractive help for an anchor's hover or descendant keyboard focus.
 ///
-/// Help is a rounded Surface panel with a PanelBorder outline and ControlPaddingX
-/// around the text. Shows after 500 ms using the shared runtime scheduler. Leaving hover and focus,
-/// window focus loss, hiding/removal or a fully clipped anchor cancels presentation.
-/// An unmodified Escape press dismisses shown help in the window and takes that
-/// Escape, so a second Escape reaches surfaces, the focused component and
-/// commands as usual; with no help shown, Escape is not consumed.
-/// Dismissed help stays suppressed until the activation context leaves. No polling,
-/// independent timer, focus capture or interactive tooltip content is introduced.
+/// Help is small `TextStyle::Micro` text in `ColorRole::OnTooltip` on a
+/// `PaintRole::TooltipBackground` fill with a `ColorRole::TooltipBorder`
+/// outline and `MetricRole::TooltipPadding`; by default these follow the
+/// other floating panels' colors, and the theme can restyle help alone. Text
+/// wraps at `MetricRole::TooltipMaxWidth`. Help shows after 500 ms using the
+/// shared runtime scheduler, on one of eight compass sides of the anchor that
+/// the pointer's position over it chooses: its upper, lower, left and right
+/// thirds prefer north, south, west and east, corners combine them, and the
+/// middle prefers north, as does help shown for keyboard focus. It keeps
+/// `MetricRole::TooltipGap` from the anchor and never covers it; a side
+/// without room in the window gives way to another, as the
+/// [tooltip help contract](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#tooltip-help)
+/// orders them. The side stays while the help is shown.
+///
+/// Leaving hover and focus, window focus loss, hiding/removal or a fully
+/// clipped anchor cancels presentation. Any pointer press in the window hides
+/// shown help without being consumed, and a press on the anchor also cancels
+/// pending help. An unmodified Escape press dismisses shown help in the
+/// window and takes that Escape, so a second Escape reaches surfaces, the
+/// focused component and commands as usual; with no help shown, Escape is not
+/// consumed. After a press or Escape, hover shows no help until the pointer
+/// has left the anchor, and focus inside none until focus has left it, so a
+/// click that focuses the anchor never brings its help back. No polling,
+/// independent timer, focus capture or interactive tooltip content is
+/// introduced.
 ///
 /// Re-describing the tooltip under the same key reconciles its anchor and help
 /// by key, so new help text applies; the show delay and any suppression after
@@ -438,8 +492,9 @@ impl Tooltip {
     /// The text is a [`TextSource`]: fixed plain or rich content, or a binding
     /// the help follows, for controls whose accessible name changes with their
     /// state. Text changes remeasure the help when needed. The panel follows
-    /// its content width, bounded by the viewport; a wider anchor does not
-    /// stretch short help text. Help text its [`Label`] cannot prepare, such
+    /// its content width, and its text wraps at `MetricRole::TooltipMaxWidth`
+    /// or the window width; a wider anchor does not stretch short help text.
+    /// Help text its [`Label`] cannot prepare, such
     /// as text too long to lay out at the panel's width, is refused as the
     /// label documents, and the panel is then empty rather than showing
     /// earlier text.
@@ -475,8 +530,13 @@ impl Tooltip {
         Ok(Self::new(anchor, help))
     }
     fn with_help(anchor: Element, help: Label) -> Self {
+        let help = help.style(HELP_TEXT).color_role(ColorRole::OnTooltip);
         Self {
-            children: children(anchor, Element::new("help", help).structural()),
+            children: vec![
+                Element::new("anchor", Container::new(anchor)).structural(),
+                Element::new("popup", help_panel(Element::new("help", help).structural()))
+                    .structural(),
+            ],
             timer: HelpTimer::default(),
         }
     }
@@ -486,8 +546,8 @@ impl Component for Tooltip {
         std::mem::take(&mut self.children)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let active = cx.hovered() || cx.focus_within();
-        self.timer.update(cx, active)
+        let (hovered, focused) = (cx.hovered(), cx.focus_within());
+        self.timer.update(cx, hovered, focused)
     }
     fn child_visible(&self, key: &str) -> bool {
         key != "popup" || self.timer.shown()
@@ -503,11 +563,32 @@ impl Component for Tooltip {
         self.timer.dismiss();
         Ok(())
     }
+    fn focus_within_changed(
+        &mut self,
+        _: &mut EventContext,
+        within: bool,
+    ) -> Result<(), RuntimeError> {
+        if !within {
+            self.timer.focus_left();
+        }
+        Ok(())
+    }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         measure_anchor(cx, a)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        arrange_popup(cx, s, PopupWidth::Intrinsic)
+        if cx.len() > 2 {
+            return Err(LayoutError::InvalidChild.into());
+        }
+        if !cx.is_empty() {
+            cx.place(0, Rect::from_size(s))?;
+        }
+        if cx.len() == 2 {
+            // The runtime moves help to its compass side; this is its size.
+            let help = measure_help(cx, 1)?;
+            cx.place(1, rect(0.0, s.height(), help.width(), help.height())?)?;
+        }
+        Ok(())
     }
     fn keyboard_event(
         &mut self,
@@ -527,27 +608,49 @@ impl Component for Tooltip {
 }
 
 /// Shared delayed-help scheduling for tooltips and controls that present their
-/// own accessible name: one 500 ms deadline while the activation context stays,
-/// suppression after dismissal until that context leaves, and no polling.
+/// own accessible name: one 500 ms deadline while hover or focus inside the
+/// anchor justifies help, and no polling. A dismissal, by Escape or a pointer
+/// press, keeps hover from showing help until the pointer leaves the anchor,
+/// and focus until focus leaves it, so a click that focuses a control never
+/// shows its help afterwards.
 #[derive(Default)]
 pub(crate) struct HelpTimer {
     shown: bool,
     started: Option<Duration>,
-    suppressed: bool,
+    /// Hover shows no help until the pointer has left the anchor.
+    hover_suppressed: bool,
+    /// Focus inside shows no help until focus has left the anchor.
+    focus_suppressed: bool,
+    /// Whether focus has been inside the anchor since the dismissal.
+    focus_entered: bool,
+    /// Help was dismissed since the last update, which sees whether focus is
+    /// inside the anchor after the dismissing press or key.
+    dismissed: bool,
 }
 impl HelpTimer {
-    /// Advances the timer for the current update; `active` is whether hover or
-    /// keyboard focus currently justifies help.
+    /// Advances the timer for the current update from whether the pointer is
+    /// over the anchor and whether focus is inside it.
     pub(crate) fn update(
         &mut self,
         cx: &mut UpdateContext,
-        active: bool,
+        hovered: bool,
+        focused: bool,
     ) -> Result<(), RuntimeError> {
+        self.hover_suppressed &= hovered;
+        // A press dismisses help before it moves focus into the anchor; once
+        // focus has entered, its leaving ends the suppression.
+        self.focus_entered |= focused;
+        // The first update after a dismissal sees where the press or key left
+        // focus; focus outside the anchor then keeps no focus suppression.
+        let dismissed = std::mem::take(&mut self.dismissed);
+        if !focused && (self.focus_entered || dismissed || !self.hover_suppressed) {
+            self.end_focus_suppression();
+        }
+        let active = (hovered && !self.hover_suppressed) || (focused && !self.focus_suppressed);
         if !active {
             self.shown = false;
             self.started = None;
-            self.suppressed = false;
-        } else if !self.suppressed {
+        } else {
             let start = *self.started.get_or_insert(cx.now());
             let deadline = start
                 .checked_add(Duration::from_millis(500))
@@ -563,38 +666,309 @@ impl HelpTimer {
     pub(crate) fn shown(&self) -> bool {
         self.shown
     }
-    /// Hides help until the activation context leaves.
+    /// Hides help, or cancels pending help, until the pointer and focus have
+    /// left the anchor; the next update records which of them are inside. A
+    /// press may move focus into the anchor before that update, which then
+    /// also shows no help until it leaves.
     pub(crate) fn dismiss(&mut self) {
         self.shown = false;
         self.started = None;
-        self.suppressed = true;
+        self.hover_suppressed = true;
+        self.focus_suppressed = true;
+        self.focus_entered = false;
+        self.dismissed = true;
     }
-    /// Hides help and restarts the delay, for a changed help subject.
+    /// Focus left the anchor, as `focus_within_changed(false)` reports even
+    /// between updates: focus coming back may show help again.
+    pub(crate) fn focus_left(&mut self) {
+        self.end_focus_suppression();
+    }
+    fn end_focus_suppression(&mut self) {
+        self.focus_suppressed = false;
+        self.focus_entered = false;
+        self.dismissed = false;
+    }
+    /// Hides help and restarts the delay, for a changed help subject. A
+    /// dismissal's suppression stays: activating a control that renames
+    /// itself does not bring its help back.
     pub(crate) fn restart(&mut self) {
         self.shown = false;
         self.started = None;
-        self.suppressed = false;
+    }
+    /// Restarts for another part of the anchor the pointer moved to, such as
+    /// a segment, which is its own anchor: hover suppression ends there.
+    pub(crate) fn retarget(&mut self) {
+        self.restart();
+        self.hover_suppressed = false;
     }
 }
 
-/// Places a component's single help child below its allocation, constrained to
-/// the window, for owners that promote that child as a tooltip surface.
+/// Sizes a component's single help child for owners that promote it as a
+/// tooltip surface; the runtime places it on its compass side.
 pub(crate) fn arrange_help(cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
     if cx.len() != 1 {
         return Err(LayoutError::InvalidChild.into());
     }
-    let viewport = cx.measurement().viewport();
-    let help = cx.measure(
-        0,
-        Constraints::new(Some(viewport.width()), Some(viewport.height()))?,
-    )?;
-    cx.place(
-        0,
-        rect(
-            0.0,
-            size.height(),
-            help.width().min(viewport.width()),
-            help.height().min(viewport.height()),
-        )?,
-    )
+    let help = measure_help(cx, 0)?;
+    cx.place(0, rect(0.0, size.height(), help.width(), help.height())?)
+}
+
+/// The compass direction of help from its anchor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HelpSide {
+    North,
+    NorthEast,
+    East,
+    SouthEast,
+    South,
+    SouthWest,
+    West,
+    NorthWest,
+}
+impl HelpSide {
+    /// Fallbacks after the preferred side and its opposite.
+    const ORDER: [Self; 8] = [
+        Self::North,
+        Self::South,
+        Self::East,
+        Self::West,
+        Self::NorthEast,
+        Self::NorthWest,
+        Self::SouthEast,
+        Self::SouthWest,
+    ];
+    fn opposite(self) -> Self {
+        match self {
+            Self::North => Self::South,
+            Self::NorthEast => Self::SouthWest,
+            Self::East => Self::West,
+            Self::SouthEast => Self::NorthWest,
+            Self::South => Self::North,
+            Self::SouthWest => Self::NorthEast,
+            Self::West => Self::East,
+            Self::NorthWest => Self::SouthEast,
+        }
+    }
+    /// Horizontal and vertical steps: -1 west/north, 0 centered, 1 east/south.
+    fn steps(self) -> (i8, i8) {
+        match self {
+            Self::North => (0, -1),
+            Self::NorthEast => (1, -1),
+            Self::East => (1, 0),
+            Self::SouthEast => (1, 1),
+            Self::South => (0, 1),
+            Self::SouthWest => (-1, 1),
+            Self::West => (-1, 0),
+            Self::NorthWest => (-1, -1),
+        }
+    }
+    /// The side the pointer prefers: thirds of the anchor on each axis, with
+    /// the middle and a pointer outside the anchor preferring north.
+    pub(crate) fn preferred(anchor: Rect, pointer: Option<Point>) -> Self {
+        let Some(pointer) = pointer.filter(|point| anchor.contains(*point)) else {
+            return Self::North;
+        };
+        let [x, y, w, h] = anchor.values();
+        let third = |at: f32, start: f32, extent: f32| -> i8 {
+            if at < start + extent / 3.0 {
+                -1
+            } else if at > start + extent * 2.0 / 3.0 {
+                1
+            } else {
+                0
+            }
+        };
+        match (third(pointer.x(), x, w), third(pointer.y(), y, h)) {
+            (0, 1) => Self::South,
+            (1, 0) => Self::East,
+            (-1, 0) => Self::West,
+            (1, -1) => Self::NorthEast,
+            (1, 1) => Self::SouthEast,
+            (-1, 1) => Self::SouthWest,
+            (-1, -1) => Self::NorthWest,
+            _ => Self::North,
+        }
+    }
+    /// Help's rectangle on this side, slid along a cardinal side into the
+    /// window, or `None` when it does not fit whole.
+    fn fit(self, anchor: Rect, size: Size, window: Size, gap: f32) -> Option<[f32; 2]> {
+        let [ax, ay, aw, ah] = anchor.values();
+        let (w, h) = (size.width(), size.height());
+        let (sx, sy) = self.steps();
+        let along = |start: f32, extent: f32, own: f32, limit: f32| {
+            (start + (extent - own) / 2.0).clamp(0.0, (limit - own).max(0.0))
+        };
+        let x = match sx {
+            -1 => ax - gap - w,
+            1 => ax + aw + gap,
+            _ => along(ax, aw, w, window.width()),
+        };
+        let y = match sy {
+            -1 => ay - gap - h,
+            1 => ay + ah + gap,
+            _ => along(ay, ah, h, window.height()),
+        };
+        let inside = x >= 0.0 && y >= 0.0 && x + w <= window.width() && y + h <= window.height();
+        inside.then_some([x, y])
+    }
+}
+
+/// Places help of `size` beside `anchor` in a window of `window`, `gap` away
+/// and never over the anchor, as the tooltip help contract describes: the
+/// preferred side, its opposite, then the fixed order; with no side fitting
+/// whole, north or south with more room, slid into the window and cut at its
+/// edge. Returns the rectangle and the side taken.
+pub(crate) fn place_help(
+    anchor: Rect,
+    size: Size,
+    window: Size,
+    gap: f32,
+    preferred: HelpSide,
+) -> Result<(Rect, HelpSide), RuntimeError> {
+    let sides = [preferred, preferred.opposite()]
+        .into_iter()
+        .chain(HelpSide::ORDER);
+    for side in sides {
+        if let Some([x, y]) = side.fit(anchor, size, window, gap) {
+            return Ok((rect(x, y, size.width(), size.height())?, side));
+        }
+    }
+    let [ax, ay, aw, ah] = anchor.values();
+    let above = (ay - gap).max(0.0);
+    let below = (window.height() - (ay + ah + gap)).max(0.0);
+    let width = size.width().min(window.width());
+    let x = (ax + (aw - width) / 2.0).clamp(0.0, (window.width() - width).max(0.0));
+    Ok(if above >= below {
+        let height = size.height().min(above);
+        (rect(x, above - height, width, height)?, HelpSide::North)
+    } else {
+        (
+            rect(x, ay + ah + gap, width, size.height().min(below))?,
+            HelpSide::South,
+        )
+    })
+}
+
+#[cfg(test)]
+mod help_placement_tests {
+    use super::{HelpSide, place_help};
+    use crate::layout::rect;
+    use crate::{Point, Rect, Size};
+
+    fn size(w: f32, h: f32) -> Size {
+        Size::new(w, h).unwrap()
+    }
+    fn at(x: f32, y: f32) -> Option<Point> {
+        Some(Point::new(x, y).unwrap())
+    }
+    fn place(anchor: Rect, help: Size, side: HelpSide) -> [f32; 4] {
+        place_help(anchor, help, size(400.0, 300.0), 6.0, side)
+            .unwrap()
+            .0
+            .values()
+    }
+
+    #[test]
+    fn the_pointer_picks_one_of_eight_sides_and_the_middle_prefers_north() {
+        let anchor = rect(100.0, 100.0, 90.0, 30.0).unwrap();
+        let cases = [
+            ((105.0, 102.0), HelpSide::NorthWest),
+            ((145.0, 102.0), HelpSide::North),
+            ((185.0, 102.0), HelpSide::NorthEast),
+            ((105.0, 115.0), HelpSide::West),
+            ((145.0, 115.0), HelpSide::North),
+            ((185.0, 115.0), HelpSide::East),
+            ((105.0, 128.0), HelpSide::SouthWest),
+            ((145.0, 128.0), HelpSide::South),
+            ((185.0, 128.0), HelpSide::SouthEast),
+        ];
+        for ((x, y), side) in cases {
+            assert_eq!(HelpSide::preferred(anchor, at(x, y)), side, "{x},{y}");
+        }
+        assert_eq!(HelpSide::preferred(anchor, at(10.0, 10.0)), HelpSide::North);
+        assert_eq!(HelpSide::preferred(anchor, None), HelpSide::North);
+    }
+
+    #[test]
+    fn every_side_keeps_the_gap_and_never_covers_the_anchor() {
+        let anchor = rect(150.0, 120.0, 60.0, 30.0).unwrap();
+        let help = size(50.0, 20.0);
+        let expected = [
+            (HelpSide::North, [155.0, 94.0]),
+            (HelpSide::South, [155.0, 156.0]),
+            (HelpSide::East, [216.0, 125.0]),
+            (HelpSide::West, [94.0, 125.0]),
+            (HelpSide::NorthEast, [216.0, 94.0]),
+            (HelpSide::NorthWest, [94.0, 94.0]),
+            (HelpSide::SouthEast, [216.0, 156.0]),
+            (HelpSide::SouthWest, [94.0, 156.0]),
+        ];
+        for (side, [x, y]) in expected {
+            let placed = place(anchor, help, side);
+            assert_eq!(placed, [x, y, 50.0, 20.0], "{side:?}");
+            let shown = rect(placed[0], placed[1], placed[2], placed[3]).unwrap();
+            assert!(shown.intersection(anchor).is_empty(), "{side:?}");
+        }
+    }
+
+    #[test]
+    fn a_side_without_room_gives_way_to_its_opposite_then_the_fixed_order() {
+        // At the top edge north has no room, so south is used.
+        let top = rect(150.0, 0.0, 60.0, 30.0).unwrap();
+        assert_eq!(place(top, size(50.0, 20.0), HelpSide::North)[1], 36.0);
+        // In the top-left corner north-west mirrors to south-east.
+        let corner = rect(0.0, 0.0, 60.0, 30.0).unwrap();
+        assert_eq!(
+            place(corner, size(50.0, 20.0), HelpSide::NorthWest),
+            [66.0, 36.0, 50.0, 20.0]
+        );
+        // A full-height strip at the left edge: north and south have no room,
+        // west neither, so east is used.
+        let strip = rect(0.0, 0.0, 40.0, 300.0).unwrap();
+        assert_eq!(
+            place(strip, size(50.0, 20.0), HelpSide::West),
+            [46.0, 140.0, 50.0, 20.0]
+        );
+    }
+
+    #[test]
+    fn with_north_and_south_full_the_fixed_order_puts_help_east() {
+        // A tall anchor in the middle: north, then its opposite south, have
+        // no room, and east comes before west in the fixed order.
+        let tall = rect(150.0, 10.0, 60.0, 280.0).unwrap();
+        let (placed, taken) = place_help(
+            tall,
+            size(50.0, 20.0),
+            size(400.0, 300.0),
+            6.0,
+            HelpSide::North,
+        )
+        .unwrap();
+        assert_eq!(taken, HelpSide::East);
+        assert_eq!(placed.values(), [216.0, 140.0, 50.0, 20.0]);
+    }
+
+    #[test]
+    fn north_and_south_slide_along_the_edge_but_diagonals_do_not() {
+        let right = rect(370.0, 150.0, 30.0, 20.0).unwrap();
+        assert_eq!(
+            place(right, size(80.0, 20.0), HelpSide::North),
+            [320.0, 124.0, 80.0, 20.0]
+        );
+        // North-east has no room at the right edge; its opposite does.
+        assert_eq!(
+            place(right, size(80.0, 20.0), HelpSide::NorthEast),
+            [284.0, 176.0, 80.0, 20.0]
+        );
+    }
+
+    #[test]
+    fn with_no_side_fitting_whole_help_is_cut_at_the_window_edge() {
+        let anchor = rect(0.0, 100.0, 400.0, 150.0).unwrap();
+        let placed = place(anchor, size(300.0, 120.0), HelpSide::South);
+        assert_eq!(placed, [50.0, 0.0, 300.0, 94.0]);
+        // An anchor that fills the window leaves no room at all.
+        let full = rect(0.0, 0.0, 400.0, 300.0).unwrap();
+        assert_eq!(place(full, size(50.0, 20.0), HelpSide::North)[3], 0.0);
+    }
 }

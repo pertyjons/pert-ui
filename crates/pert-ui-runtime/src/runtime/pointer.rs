@@ -389,6 +389,9 @@ impl Runtime {
         {
             entry.node.input_cancelled.set(false);
         }
+        // Help errors belong to this event: a refresh move dispatched from a
+        // flush inside it reports only its own.
+        let outer_help_errors = std::mem::take(&mut self.window.help_errors);
         let result = self.pointer_transition(event);
         // A source that called `start_drag` in this dispatch: adopt its session
         // now, so the very next transition is already routed as a drag.
@@ -411,6 +414,10 @@ impl Runtime {
             });
             entry.node.invalidate(Invalidation::Paint);
         }
+        // A help owner's failed dismissal waited outside the dispatch and its
+        // notifications, so it neither took the press nor cancelled a capture.
+        let help_errors = std::mem::replace(&mut self.window.help_errors, outer_help_errors);
+        self.window.focus_errors.extend(help_errors);
         // A previous focus recipient's failure must not swallow this event or
         // cancel the new recipient's capture. Deliver it after normal dispatch.
         if result.is_ok()
@@ -456,6 +463,12 @@ impl Runtime {
             self.flush(self.shared.now.get())?;
         }
         if self.surface_pointer(event)? {
+            // A press an interactive surface consumed still hides help.
+            let hit = (!event.is_outside())
+                .then(|| self.pointer_hit(event.position()))
+                .flatten();
+            let help_errors = self.help_press(event, hit);
+            self.window.help_errors.extend(help_errors);
             return Ok(InputOutcome::Handled);
         }
         if self.window.shared.layout_pending.get() {
@@ -475,6 +488,11 @@ impl Runtime {
             self.pointer_hit(event.position())
         };
         self.update_hover_path(hit);
+        // After hover moved to the target and before focus does, so the
+        // suppression sees the pointer over the pressed anchor. Failures wait
+        // until the press has reached its target.
+        let help_errors = self.help_press(event, hit);
+        self.window.help_errors.extend(help_errors);
         let old = self
             .window
             .pointer_target

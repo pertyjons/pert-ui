@@ -78,18 +78,3 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
   without the span's margin and skipping the corner loop. Before trying more,
   find where the time goes with GPU timestamp queries: the read-back in the
   measured time hides the shape pass's own share.
-- [ ] **TOOLTIP-01** 2026-12-01 `crates/pert-ui-runtime/src/popover.rs` `Tooltip`,
-  `arrange_help` (also `Button`, `SegmentedControl` and the inline controls) and
-  `runtime/tree.rs` surface placement — improvement asked for by the maintainer:
-  redo Tooltip, which works poorly. It is too large: the help is a `Label` in the
-  body style inside a popover's panel, with `ControlPaddingX` on every side, and
-  is as wide as the window before it wraps. It is in the way: it is placed
-  against the anchor without a gap, left-aligned, and only below or above, so it
-  covers neighboring components and has no better place at an edge or beside a
-  vertical strip. Use a smaller text style and padding with a readable maximum
-  width; never cover the anchor; choose above, below, left or right by the kind
-  of component (a toolbar, a vertical strip, a field, a list row) and by the
-  room around it, with a gap, and let a component name its preferred side. Keep
-  the delay, Escape and no-focus contracts. Decide the rules in
-  `docs/contracts.md` first, including what happens when no side has room, and
-  test each side, window edges, zoom and detached windows.

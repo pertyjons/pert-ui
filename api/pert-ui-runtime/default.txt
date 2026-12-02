@@ -663,6 +663,7 @@ pub pert_ui_runtime::component::ColorRole::OnSurface
 pub pert_ui_runtime::component::ColorRole::OnSurfaceContainer
 pub pert_ui_runtime::component::ColorRole::OnTab
 pub pert_ui_runtime::component::ColorRole::OnTextSelection
+pub pert_ui_runtime::component::ColorRole::OnTooltip
 pub pert_ui_runtime::component::ColorRole::OnWarning
 pub pert_ui_runtime::component::ColorRole::OnWarningContainer
 pub pert_ui_runtime::component::ColorRole::Outline
@@ -684,6 +685,8 @@ pub pert_ui_runtime::component::ColorRole::SurfaceHover
 pub pert_ui_runtime::component::ColorRole::Tab
 pub pert_ui_runtime::component::ColorRole::TabSelected
 pub pert_ui_runtime::component::ColorRole::TextSelection
+pub pert_ui_runtime::component::ColorRole::Tooltip
+pub pert_ui_runtime::component::ColorRole::TooltipBorder
 pub pert_ui_runtime::component::ColorRole::Warning
 pub pert_ui_runtime::component::ColorRole::WarningContainer
 impl pert_ui_runtime::ColorRole
@@ -1762,6 +1765,9 @@ pub pert_ui_runtime::component::MetricRole::ScrollbarThumb
 pub pert_ui_runtime::component::MetricRole::SectionGap
 pub pert_ui_runtime::component::MetricRole::TabGap
 pub pert_ui_runtime::component::MetricRole::TabHeight
+pub pert_ui_runtime::component::MetricRole::TooltipGap
+pub pert_ui_runtime::component::MetricRole::TooltipMaxWidth
+pub pert_ui_runtime::component::MetricRole::TooltipPadding
 impl pert_ui_runtime::MetricRole
 pub const pert_ui_runtime::MetricRole::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::MetricRole
@@ -1873,6 +1879,7 @@ pub pert_ui_runtime::component::PaintRole::PopupBackground
 pub pert_ui_runtime::component::PaintRole::SelectFrame
 pub pert_ui_runtime::component::PaintRole::SelectFrameDisabled
 pub pert_ui_runtime::component::PaintRole::SelectFrameHover
+pub pert_ui_runtime::component::PaintRole::TooltipBackground
 impl pert_ui_runtime::PaintRole
 pub const pert_ui_runtime::PaintRole::ALL: &'static [Self]
 pub const fn pert_ui_runtime::PaintRole::base(self) -> pert_ui_runtime::ColorRole
@@ -14238,6 +14245,7 @@ pub pert_ui_runtime::prelude::ColorRole::OnSurface
 pub pert_ui_runtime::prelude::ColorRole::OnSurfaceContainer
 pub pert_ui_runtime::prelude::ColorRole::OnTab
 pub pert_ui_runtime::prelude::ColorRole::OnTextSelection
+pub pert_ui_runtime::prelude::ColorRole::OnTooltip
 pub pert_ui_runtime::prelude::ColorRole::OnWarning
 pub pert_ui_runtime::prelude::ColorRole::OnWarningContainer
 pub pert_ui_runtime::prelude::ColorRole::Outline
@@ -14259,6 +14267,8 @@ pub pert_ui_runtime::prelude::ColorRole::SurfaceHover
 pub pert_ui_runtime::prelude::ColorRole::Tab
 pub pert_ui_runtime::prelude::ColorRole::TabSelected
 pub pert_ui_runtime::prelude::ColorRole::TextSelection
+pub pert_ui_runtime::prelude::ColorRole::Tooltip
+pub pert_ui_runtime::prelude::ColorRole::TooltipBorder
 pub pert_ui_runtime::prelude::ColorRole::Warning
 pub pert_ui_runtime::prelude::ColorRole::WarningContainer
 impl pert_ui_runtime::ColorRole
@@ -15204,6 +15214,9 @@ pub pert_ui_runtime::prelude::MetricRole::ScrollbarThumb
 pub pert_ui_runtime::prelude::MetricRole::SectionGap
 pub pert_ui_runtime::prelude::MetricRole::TabGap
 pub pert_ui_runtime::prelude::MetricRole::TabHeight
+pub pert_ui_runtime::prelude::MetricRole::TooltipGap
+pub pert_ui_runtime::prelude::MetricRole::TooltipMaxWidth
+pub pert_ui_runtime::prelude::MetricRole::TooltipPadding
 impl pert_ui_runtime::MetricRole
 pub const pert_ui_runtime::MetricRole::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::MetricRole
@@ -26496,6 +26509,7 @@ pub pert_ui_runtime::ColorRole::OnSurface
 pub pert_ui_runtime::ColorRole::OnSurfaceContainer
 pub pert_ui_runtime::ColorRole::OnTab
 pub pert_ui_runtime::ColorRole::OnTextSelection
+pub pert_ui_runtime::ColorRole::OnTooltip
 pub pert_ui_runtime::ColorRole::OnWarning
 pub pert_ui_runtime::ColorRole::OnWarningContainer
 pub pert_ui_runtime::ColorRole::Outline
@@ -26517,6 +26531,8 @@ pub pert_ui_runtime::ColorRole::SurfaceHover
 pub pert_ui_runtime::ColorRole::Tab
 pub pert_ui_runtime::ColorRole::TabSelected
 pub pert_ui_runtime::ColorRole::TextSelection
+pub pert_ui_runtime::ColorRole::Tooltip
+pub pert_ui_runtime::ColorRole::TooltipBorder
 pub pert_ui_runtime::ColorRole::Warning
 pub pert_ui_runtime::ColorRole::WarningContainer
 impl pert_ui_runtime::ColorRole
@@ -29118,6 +29134,9 @@ pub pert_ui_runtime::MetricRole::ScrollbarThumb
 pub pert_ui_runtime::MetricRole::SectionGap
 pub pert_ui_runtime::MetricRole::TabGap
 pub pert_ui_runtime::MetricRole::TabHeight
+pub pert_ui_runtime::MetricRole::TooltipGap
+pub pert_ui_runtime::MetricRole::TooltipMaxWidth
+pub pert_ui_runtime::MetricRole::TooltipPadding
 impl pert_ui_runtime::MetricRole
 pub const pert_ui_runtime::MetricRole::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::MetricRole
@@ -29400,6 +29419,7 @@ pub pert_ui_runtime::PaintRole::PopupBackground
 pub pert_ui_runtime::PaintRole::SelectFrame
 pub pert_ui_runtime::PaintRole::SelectFrameDisabled
 pub pert_ui_runtime::PaintRole::SelectFrameHover
+pub pert_ui_runtime::PaintRole::TooltipBackground
 impl pert_ui_runtime::PaintRole
 pub const pert_ui_runtime::PaintRole::ALL: &'static [Self]
 pub const fn pert_ui_runtime::PaintRole::base(self) -> pert_ui_runtime::ColorRole

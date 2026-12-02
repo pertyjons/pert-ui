@@ -1303,6 +1303,7 @@ fn readability(recipe: &Recipe, target: Target, palette: &Palette) -> String {
                 | PaintRole::FloatingTitleHover => ColorRole::OnButton,
                 PaintRole::ButtonFramePressed => ColorRole::OnButtonPressed,
                 PaintRole::PanelBackground | PaintRole::PopupBackground => ColorRole::OnSurface,
+                PaintRole::TooltipBackground => ColorRole::OnTooltip,
                 _ => return None,
             };
             let ink = OpaqueColor::try_from(palette.color(ink)).ok()?;

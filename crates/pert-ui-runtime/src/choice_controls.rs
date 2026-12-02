@@ -835,6 +835,12 @@ pub struct RadioGroup<T> {
     segment_height: Cell<f32>,
     help: HelpTimer,
     help_text: Rc<RefCell<String>>,
+    /// The segment under the pointer when the help subject was last taken;
+    /// each segment is its own anchor for help after a dismissal.
+    help_part: Option<T>,
+    /// Whether the pointer moved onto another segment since the last update,
+    /// rather than a press or other event changing which one it is over.
+    help_moved: bool,
     hovered: Option<T>,
     on_change: Option<SelectionHandler<T>>,
     choices: Vec<Choice<T>>,
@@ -882,6 +888,8 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             segment_height: Cell::new(0.0),
             help: HelpTimer::default(),
             help_text: Rc::new(RefCell::new(String::new())),
+            help_part: None,
+            help_moved: false,
             hovered: None,
             on_change: None,
             choices,
@@ -1079,6 +1087,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             segment_height: _,
             help: _,
             help_text: _,
+            help_part: _,
+            help_moved: _,
             hovered: _,
             editable: _,
             revision: _,
@@ -1153,6 +1163,23 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         self.help.dismiss();
         Ok(())
     }
+    fn focus_within_changed(
+        &mut self,
+        _: &mut EventContext,
+        within: bool,
+    ) -> Result<(), RuntimeError> {
+        if !within {
+            self.help.focus_left();
+        }
+        Ok(())
+    }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        // The focused recipient hears of its own exit here, not through
+        // `focus_within_changed`.
+        self.help.focus_left();
+        self.cancel_input(cx);
+        Ok(())
+    }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered && self.hovered.take().is_some() {
             cx.invalidate(Invalidation::Paint);
@@ -1214,12 +1241,21 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         self.input.focused = cx.focused();
         if self.inline {
             let subject = self.help_subject();
-            if *self.help_text.borrow() != subject {
+            // Segments are compared by value: two may share a label.
+            let other_part = self.hovered.is_some() && self.hovered != self.help_part;
+            if *self.help_text.borrow() != subject || other_part {
                 *self.help_text.borrow_mut() = subject;
-                self.help.restart();
+                if other_part && std::mem::take(&mut self.help_moved) {
+                    // The pointer moved to another segment.
+                    self.help.retarget();
+                } else {
+                    self.help.restart();
+                }
             }
-            let active = cx.hovered() || cx.focus_within();
-            self.help.update(cx, active)?;
+            self.help_moved = false;
+            self.help_part.clone_from(&self.hovered);
+            let (hovered, focused) = (cx.hovered(), cx.focus_within());
+            self.help.update(cx, hovered, focused)?;
         }
         Ok(())
     }
@@ -1311,6 +1347,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             };
             if self.hovered != hovered {
                 self.hovered = hovered;
+                // A refresh after layout is not the pointer moving.
+                self.help_moved |= e.kind() == PointerKind::Move && !e.is_refresh();
                 cx.invalidate(Invalidation::Paint);
             }
         }

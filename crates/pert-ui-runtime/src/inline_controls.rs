@@ -297,6 +297,23 @@ impl Component for InlineToggle {
         self.help.dismiss();
         Ok(())
     }
+    fn focus_within_changed(
+        &mut self,
+        _: &mut EventContext,
+        within: bool,
+    ) -> Result<(), RuntimeError> {
+        if !within {
+            self.help.focus_left();
+        }
+        Ok(())
+    }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        // The focused recipient hears of its own exit here, not through
+        // `focus_within_changed`.
+        self.help.focus_left();
+        self.cancel_input(cx);
+        Ok(())
+    }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered && self.input.hovered {
             self.input.hovered = false;
@@ -345,8 +362,8 @@ impl Component for InlineToggle {
             self.help.restart();
         }
         self.input.focused = cx.focused();
-        let active = cx.hovered() || cx.focus_within();
-        self.help.update(cx, active)
+        let (hovered, focused) = (cx.hovered(), cx.focus_within());
+        self.help.update(cx, hovered, focused)
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let band = cx.metric(MetricRole::ControlHeight);
@@ -497,7 +514,9 @@ impl Component for SharedText {
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        Ok(cx.text(&self.text, a.width(), TextStyle::Body)?.size())
+        Ok(cx
+            .text(&self.text, a.width(), crate::popover::HELP_TEXT)?
+            .size())
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
@@ -506,13 +525,13 @@ impl Component for SharedText {
         *self.prepared.borrow_mut() = Some(cx.measurement().text(
             &self.text,
             Some(size.width()),
-            TextStyle::Body,
+            crate::popover::HELP_TEXT,
         )?);
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         if let Some(text) = self.prepared.borrow().as_ref() {
-            text.paint(p, crate::Point::ZERO, p.color(ColorRole::OnSurface))?;
+            text.paint(p, crate::Point::ZERO, p.color(ColorRole::OnTooltip))?;
         }
         Ok(())
     }
@@ -527,15 +546,14 @@ impl Component for SharedText {
 pub(crate) fn shared_help_child(source: Rc<RefCell<String>>) -> Element {
     Element::new(
         "help",
-        crate::popover::transient_panel(Element::new(
+        crate::popover::help_panel(Element::new(
             "text",
             SharedText {
                 source,
                 text: String::new(),
                 prepared: RefCell::new(None),
             },
-        ))
-        .padding(MetricRole::ControlPaddingX),
+        )),
     )
 }
 

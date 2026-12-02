@@ -329,7 +329,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Popups & help",
                 purpose: "Show a menu, a small panel or help next to a control.",
                 components: "Popover Tooltip Menu",
-                help: "Open the popover, then press Escape. Focus returns to its opener.",
+                help: "Open the popover, then press Escape. Focus returns to its opener. Rest the pointer on different parts of the large area to move its help.",
             },
             Entry {
                 page: Page::Surfaces,
