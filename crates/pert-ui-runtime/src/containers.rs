@@ -113,6 +113,25 @@ impl Container {
         self.pending_background.set(fill);
         Ok(())
     }
+    /// Strokes the panel outline in `role`, or none, and records what was
+    /// painted for inspection.
+    pub(crate) fn paint_border(
+        &self,
+        painter: &mut Painter,
+        role: Option<crate::ColorRole>,
+    ) -> Result<(), DrawError> {
+        let mut painted = None;
+        if let Some(role) = role {
+            let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
+            let color = painter.color(role);
+            let bounds = Rect::from_size(painter.size());
+            painter.stroke_shape(bounds, panel_shape(painter)?, width, color)?;
+            painted = (width.get() > 0.).then_some((width.get(), color));
+        }
+        self.painted_border.set(painted);
+        *self.painted_background.borrow_mut() = self.pending_background.take();
+        Ok(())
+    }
     /// Wraps a child without changing its appearance or intrinsic size.
     pub fn new(child: Element) -> Self {
         Self {
@@ -397,17 +416,7 @@ impl Component for Container {
         self.paint_background(painter, self.border_role.is_some())
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        if let (Some(role), size) = (self.border_role, painter.size()) {
-            let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
-            let color = painter.color(role);
-            painter.stroke_shape(Rect::from_size(size), panel_shape(painter)?, width, color)?;
-            self.painted_border
-                .set((width.get() > 0.).then_some((width.get(), color)));
-        } else {
-            self.painted_border.set(None);
-        }
-        *self.painted_background.borrow_mut() = self.pending_background.take();
-        Ok(())
+        self.paint_border(painter, self.border_role)
     }
     fn inspect(&self) -> crate::ComponentDetails {
         let mut details = crate::ComponentDetails::default();

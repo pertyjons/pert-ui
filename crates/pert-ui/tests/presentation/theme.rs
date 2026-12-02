@@ -1129,3 +1129,113 @@ fn palette_editor_observes_active_values_across_mode_changes() -> Result {
     assert_eq!(observed.get()?, Palette::light());
     Ok(())
 }
+
+#[test]
+fn a_framed_group_reports_the_border_it_paints() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(320., 180., 1.)?)?;
+    let root = ui.mount_tree(
+        Column::new([
+            Group::titled("Framed", Button::new("Focus", |_| Ok(())).key("button")).key("framed"),
+            Group::new(Label::new("Plain").key("label"))
+                .frameless()
+                .key("plain"),
+        ])
+        .key("column"),
+    )?;
+    draw(&mut ui);
+    let border = |ui: &Runtime, key: &str| {
+        let item = ui.inspect().components.into_iter().find(|c| c.key == key);
+        item.and_then(|item| item.details.box_model.border)
+    };
+    let palette = Palette::dark();
+    let theme = ui.theme();
+    let density = theme.density()?;
+    let width = theme.metrics(density)?.metric(MetricRole::BorderWidth);
+    let expected = |role| {
+        Some(BorderInspection {
+            width,
+            paint: palette.color(role).into(),
+        })
+    };
+    assert_eq!(border(&ui, "framed"), expected(ColorRole::PanelBorder));
+    assert_eq!(border(&ui, "plain"), None);
+    let button = ui.find_descendant(&root, "button")?.ok_or("button")?;
+    ui.focus(&button)?;
+    draw(&mut ui);
+    assert_eq!(border(&ui, "framed"), expected(ColorRole::Primary));
+    let thin = theme
+        .metrics(density)?
+        .with_metric(MetricRole::BorderWidth, Length::from(0))?;
+    theme.set_metrics(density, thin)?;
+    draw(&mut ui);
+    assert_eq!(border(&ui, "framed"), None, "nothing was painted");
+    Ok(())
+}
+
+/// A theme gradient too fine or too large for a frame is its last stop there,
+/// undithered, instead of an error: the CPU renderer's part of the contract,
+/// checked without a GPU. `native_cpu_gpu_parity` compares the two renderers.
+#[cfg(feature = "cpu")]
+#[test]
+fn the_cpu_draws_an_out_of_range_theme_gradient_as_its_last_stop() -> Result {
+    const ROLE: PaintRole = PaintRole::ButtonFrame;
+    struct Sample;
+    impl Component for Sample {
+        fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, p: &mut Painter) -> std::result::Result<(), DrawError> {
+            let bounds = Rect::new(0., 0., 64., 64.)?;
+            let Some(paint) = p.resolve_paint(ROLE, bounds) else {
+                return Ok(());
+            };
+            for (left, fill, border) in [
+                (2., paint.clone(), Color::WHITE.into()),
+                (32., Color::SURFACE.into(), paint),
+            ] {
+                p.draw_shape(
+                    Rect::new(left, 3., 25., 30.)?,
+                    Shape::rounded(Length::from(4)),
+                    ShapeStyle::fill(fill).with_border(Length::from(3), border),
+                )?;
+            }
+            Ok(())
+        }
+    }
+    let last = Color::from_linear(0.2, 0.4, 0.6, 0.75)?;
+    let first = Color::from_linear(0.5, 0.1, 0.2, 0.5)?;
+    let at = |x, y| -> std::result::Result<ThemePoint, pert_ui::GradientError> {
+        Ok(ThemePoint::new(
+            ThemeCoord::new(0., x)?,
+            ThemeCoord::new(0., y)?,
+        ))
+    };
+    for (dx, dy, extent, scale) in [(1. / 32768., 0., 64., 0.25), (20., 20., 1024., 1.)] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(extent, extent, scale)?)?;
+        let theme = ui.theme();
+        let stops = [(0., first), (0.02, first), (1., last)];
+        theme.set_paint(
+            ThemeMode::Dark,
+            ROLE,
+            ThemePaint::linear(
+                at(0., 0.)?,
+                at(dx, dy)?,
+                stops.map(|(t, color)| (t, ThemeSource::from(color))),
+            )?,
+        )?;
+        ui.mount_tree(Element::new("sample", Sample))?;
+        let mut cpu = pert_ui::cpu::CpuRenderer::new();
+        let mut render =
+            |ui: &mut Runtime| -> std::result::Result<Vec<u8>, Box<dyn std::error::Error>> {
+                ui.flush(Duration::ZERO)?;
+                Ok(cpu.render(&ui.paint()?)?.pixels().to_vec())
+            };
+        let fallback = render(&mut ui)?;
+        assert_eq!(ui.paint()?.gradients().len(), 1, "it records a gradient");
+        theme.set_paint(ThemeMode::Dark, ROLE, ThemePaint::solid(last))?;
+        assert!(fallback == render(&mut ui)?, "{dx} {extent}");
+    }
+    Ok(())
+}

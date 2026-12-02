@@ -188,8 +188,8 @@ impl Gallery {
         // commands are visits, and back, forward and the history list in the
         // menu bar show a place again without recording it.
         let sidebar = Sidebar::new(ui);
-        let list = PageList::new(ui)?;
-        let places = GalleryHistory::new(ui, list.clone())?;
+        let list = PageList::new(ui, &sidebar)?;
+        let places = GalleryHistory::new(ui, list.clone(), &sidebar)?;
         let mut destinations = std::collections::HashMap::new();
         for (category, entry) in crate::catalogue::CATEGORIES
             .iter()
@@ -386,7 +386,7 @@ impl Gallery {
             .fixed()
             .center(Element::new("gallery-tabs", pages))
             .bottom(Element::new("status-area", footer));
-        let pages = list.element(ui, &places, &status, &sidebar)?;
+        let pages = list.element(ui, &places, &status)?;
         // Structural, so saved workspace paths stay as they were before the
         // page list existed.
         let body = Frame::new(

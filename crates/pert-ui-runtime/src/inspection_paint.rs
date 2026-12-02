@@ -11,7 +11,7 @@ use crate::{Color, GradientExtend, GradientRangePolicy, GradientSpace, Paint};
 )]
 pub struct InspectedRamp {
     /// Ordered offsets in 0..=1 and their resolved RGBA values.
-    #[cfg_attr(feature = "serde", serde(deserialize_with = "checked_stops"))]
+    #[cfg_attr(feature = "serde", serde(with = "wire::stops"))]
     pub stops: Vec<(f32, [f32; 4])>,
     /// Interpolation space.
     pub space: GradientSpace,
@@ -20,46 +20,38 @@ pub struct InspectedRamp {
     /// Frame-specific numeric fallback.
     pub range_policy: GradientRangePolicy,
 }
-#[cfg(any(debug_assertions, feature = "serde"))]
+#[cfg(debug_assertions)]
 type Stop = (f32, [f32; 4]);
-#[cfg(any(debug_assertions, feature = "serde"))]
+#[cfg(debug_assertions)]
 fn valid_stops(stops: &[Stop]) -> bool {
     crate::gradient::validate_stops(stops).is_ok()
         && stops.iter().all(|(_, color)| valid_color(color))
-}
-#[cfg(feature = "serde")]
-fn checked_stops<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Stop>, D::Error> {
-    let stops = <Vec<Stop> as serde::Deserialize>::deserialize(d)?;
-    if valid_stops(&stops) {
-        Ok(stops)
-    } else {
-        Err(serde::de::Error::custom("invalid inspected gradient stops"))
-    }
 }
 /// Resolved paint as last recorded in component-local logical pixels. Apply
 /// the view scale and committed border-box origin for window placement. A ramp
 /// collapsed during local placement records a solid. A fallback during frame
 /// replay retains its recorded gradient and policy here.
+///
+/// It records what a component reported, which can be a color outside 0..=1 or
+/// a non-finite number; validation reports those in builds with debug
+/// assertions. With the `serde` feature it implements `Serialize` and
+/// `Deserialize`, and what was written reads back, as exactly as the format
+/// keeps numbers: a text format names the kind in a `kind` field and spells a
+/// non-finite number out, and a binary format carries the variant and the plain
+/// numbers. Unknown kinds and fields are refused, and so is a number that only
+/// rounding would bring into the range of a color or a fraction.
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(
-    feature = "serde",
-    derive(serde::Serialize, serde::Deserialize),
-    serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)
-)]
 pub enum PaintInspection {
     /// Uniform straight linear RGBA.
     Solid {
         /// Red, green, blue and alpha in 0..=1.
-        #[cfg_attr(feature = "serde", serde(deserialize_with = "read_valid_color"))]
         color: [f32; 4],
     },
     /// A linear ramp starting at a point and extending along an axis.
     Linear {
         /// Local start point in logical pixels.
-        #[cfg_attr(feature = "serde", serde(deserialize_with = "read_finite_pair"))]
         start: [f64; 2],
         /// Displacement to the endpoint in logical pixels.
-        #[cfg_attr(feature = "serde", serde(deserialize_with = "read_valid_axis"))]
         axis: [f64; 2],
         /// Resolved ramp.
         ramp: InspectedRamp,
@@ -67,13 +59,10 @@ pub enum PaintInspection {
     /// A concentric elliptical ramp.
     Radial {
         /// Local center in logical pixels.
-        #[cfg_attr(feature = "serde", serde(deserialize_with = "read_finite_pair"))]
         center: [f64; 2],
         /// Positive outer radii in logical pixels.
-        #[cfg_attr(feature = "serde", serde(deserialize_with = "read_valid_radii"))]
         radii: [f64; 2],
         /// Fraction of the radii where the ramp begins, in 0..1.
-        #[cfg_attr(feature = "serde", serde(deserialize_with = "read_valid_inner"))]
         inner: f32,
         /// Resolved ramp.
         ramp: InspectedRamp,
@@ -141,73 +130,163 @@ impl PaintInspection {
     }
 }
 
-#[cfg(any(debug_assertions, feature = "serde"))]
+#[cfg(debug_assertions)]
 fn valid_color(c: &[f32; 4]) -> bool {
     c.iter().all(|v| (0. ..=1.).contains(v))
 }
-#[cfg(any(debug_assertions, feature = "serde"))]
+#[cfg(debug_assertions)]
 fn finite_pair(p: &[f64; 2]) -> bool {
     p.iter().all(|v| v.is_finite())
 }
-#[cfg(any(debug_assertions, feature = "serde"))]
+#[cfg(debug_assertions)]
 fn valid_axis(p: &[f64; 2]) -> bool {
     finite_pair(p) && *p != [0.; 2]
 }
-#[cfg(any(debug_assertions, feature = "serde"))]
+#[cfg(debug_assertions)]
 fn valid_radii(p: &[f64; 2]) -> bool {
     finite_pair(p) && p.iter().all(|v| *v > 0.)
 }
-#[cfg(any(debug_assertions, feature = "serde"))]
+#[cfg(debug_assertions)]
 fn valid_inner(inner: f32) -> bool {
     (0. ..1.).contains(&inner)
 }
 
+/// The encodings of the records. A kind beside the fields needs a format that
+/// describes itself, so a binary one carries an ordinary enum instead.
 #[cfg(feature = "serde")]
-macro_rules! checked_field {
-    ($name:ident,$ty:ty,$check:expr,$message:literal) => {
-        pub(super) fn $name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<$ty, D::Error> {
-            let value = <$ty as serde::Deserialize>::deserialize(d)?;
-            if ($check)(&value) {
-                Ok(value)
+mod wire {
+    use super::{InspectedRamp, PaintInspection};
+    use crate::serde_float::{f32, f64};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    macro_rules! codec {
+        ($name:ident, $(#[$format:meta])*) => {
+            #[derive(Deserialize, Serialize)]
+            #[serde(remote = "PaintInspection", rename_all = "snake_case", deny_unknown_fields)]
+            $(#[$format])*
+            enum $name {
+                Solid {
+                    #[serde(with = "color")]
+                    color: [core::primitive::f32; 4],
+                },
+                Linear {
+                    #[serde(with = "pair")]
+                    start: [core::primitive::f64; 2],
+                    #[serde(with = "pair")]
+                    axis: [core::primitive::f64; 2],
+                    ramp: InspectedRamp,
+                },
+                Radial {
+                    #[serde(with = "pair")]
+                    center: [core::primitive::f64; 2],
+                    #[serde(with = "pair")]
+                    radii: [core::primitive::f64; 2],
+                    #[serde(with = "unit")]
+                    inner: core::primitive::f32,
+                    ramp: InspectedRamp,
+                },
+            }
+        };
+    }
+    codec!(Text, #[serde(tag = "kind")]);
+    codec!(Binary,);
+
+    impl Serialize for PaintInspection {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            if serializer.is_human_readable() {
+                Text::serialize(self, serializer)
             } else {
-                Err(serde::de::Error::custom($message))
+                Binary::serialize(self, serializer)
             }
         }
-    };
+    }
+    impl<'de> Deserialize<'de> for PaintInspection {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            if deserializer.is_human_readable() {
+                Text::deserialize(deserializer)
+            } else {
+                Binary::deserialize(deserializer)
+            }
+        }
+    }
+
+    /// A number that is valid in 0..=1. Rounding must not make it so.
+    mod unit {
+        pub(super) use super::f32::serialize;
+        use super::*;
+
+        pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<core::primitive::f32, D::Error> {
+            let wide = f64::deserialize(deserializer)?;
+            let narrow = wide as core::primitive::f32;
+            let lost = wide.is_finite() && !narrow.is_finite();
+            if lost || (0. ..=1.).contains(&wide) != (0. ..=1.).contains(&narrow) {
+                return Err(serde::de::Error::custom(format!(
+                    "{wide} does not fit an f32"
+                )));
+            }
+            Ok(narrow)
+        }
+    }
+    mod color {
+        use super::*;
+        type Channels = [core::primitive::f32; 4];
+        #[derive(Deserialize, Serialize)]
+        struct Channel(#[serde(with = "unit")] core::primitive::f32);
+
+        pub(super) fn serialize<S: Serializer>(
+            value: &Channels,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            value.map(Channel).serialize(serializer)
+        }
+        pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Channels, D::Error> {
+            Ok(<[Channel; 4]>::deserialize(deserializer)?.map(|channel| channel.0))
+        }
+    }
+
+    mod pair {
+        use super::*;
+        type Pair = [core::primitive::f64; 2];
+        #[derive(Deserialize, Serialize)]
+        struct Number(#[serde(with = "f64")] core::primitive::f64);
+
+        pub(super) fn serialize<S: Serializer>(
+            value: &Pair,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            value.map(Number).serialize(serializer)
+        }
+        pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Pair, D::Error> {
+            Ok(<[Number; 2]>::deserialize(deserializer)?.map(|number| number.0))
+        }
+    }
+
+    pub(super) mod stops {
+        use super::*;
+        type Stop = (core::primitive::f32, [core::primitive::f32; 4]);
+        #[derive(Deserialize, Serialize)]
+        struct Record(
+            #[serde(with = "unit")] core::primitive::f32,
+            #[serde(with = "color")] [core::primitive::f32; 4],
+        );
+
+        pub(in super::super) fn serialize<S: Serializer>(
+            value: &[Stop],
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            serializer.collect_seq(value.iter().map(|&(at, color)| Record(at, color)))
+        }
+        pub(in super::super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Vec<Stop>, D::Error> {
+            let records = Vec::<Record>::deserialize(deserializer)?;
+            Ok(records.into_iter().map(|stop| (stop.0, stop.1)).collect())
+        }
+    }
 }
-#[cfg(feature = "serde")]
-mod checked {
-    use super::*;
-    checked_field!(
-        read_valid_color,
-        [f32; 4],
-        valid_color,
-        "invalid linear RGBA"
-    );
-    checked_field!(
-        read_finite_pair,
-        [f64; 2],
-        finite_pair,
-        "invalid gradient origin"
-    );
-    checked_field!(
-        read_valid_axis,
-        [f64; 2],
-        valid_axis,
-        "invalid linear gradient axis"
-    );
-    checked_field!(
-        read_valid_radii,
-        [f64; 2],
-        valid_radii,
-        "invalid gradient radii"
-    );
-    checked_field!(
-        read_valid_inner,
-        f32,
-        |value: &f32| valid_inner(*value),
-        "invalid inner fraction"
-    );
-}
-#[cfg(feature = "serde")]
-use checked::*;

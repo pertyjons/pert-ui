@@ -11,19 +11,30 @@ history (this file at commit f5fde76).
   with `ThemeManager::{set_group_paint,group_paint_override,reset_group_paint}`.
   Use `set_paint`, `paint_override` and `reset_paint` for individual `PaintRole`
   exceptions. `PaintGroup`, `ThemeSource`, `ThemeCoord` and `ThemePoint` describe
-  membership, colors and placement. Invalid tone adjustments return `ThemePaintError`.
+  membership, colors and placement, the latter made with `ThemeCoord::new` and
+  `ThemePoint::{new,fraction}`; `ThemePaint::{solid,linear,radial}`,
+  `with_space` and `with_extend` build a recipe and `ThemeSource::{BASE,base_tone}`
+  its colors. Invalid tone adjustments return `ThemePaintError`.
   Custom components draw the same treatment with `Painter::resolve_paint`.
-- Inspection schema 20 replaces RGBA backgrounds and `BorderInspection::color`
+  `PaintRole::{base,group}` name a role's palette color and group, and painting
+  reports `DrawError::ThemePaint`, converted from `ThemePaintError`.
+- Inspection schema 21 replaces RGBA backgrounds and `BorderInspection::color`
   with `PaintInspection` backgrounds and `BorderInspection::paint`. Read gradient
   stops from `InspectedRamp` or uniform channels with `solid_color`. Borrow
   or clone a `BorderInspection` when reading it from a shared snapshot.
+- **Fixed:** inspection records and choice options read back from binary formats,
+  where reading any number overflowed the stack, and a reported paint keeps a non-finite or
+  out-of-range number instead of making the snapshot unreadable.
+- **Fixed:** a framed `Group` reports the border it paints, and a toolbar's overflow
+  follows `PaintRole::PopupBackground` as other popups do.
 - Backend authors replay gradients with `Gradient::prepare_paint` and
   `PreparedPaint`. `Gradient::range_policy` exposes the strict or last-stop
   `GradientRangePolicy`; `geometry` exposes logical placement.
 
 - `ColorPicker`'s channel fields share its width and wrap into two columns or
   one instead of being clipped. Its natural width with text entry is now 280
-  logical pixels with alpha and 240 without, at the standard density.
+  logical pixels with alpha and 240 without, at the standard density. It takes
+  more of the offered width where that lets a long channel label wrap less.
 - The CPU renderer draws frames faster, and the wgpu renderer encodes changed
   scenes faster; pixels are unchanged.
 

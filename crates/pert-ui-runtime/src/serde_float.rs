@@ -36,7 +36,8 @@ fn write<S: Serializer>(value: f64, serializer: S) -> Result<S::Ok, S::Error> {
 
 fn read<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
     if !deserializer.is_human_readable() {
-        return f64::deserialize(deserializer);
+        // Not the module of that name, which would call this again.
+        return <core::primitive::f64 as Deserialize>::deserialize(deserializer);
     }
     match Float::deserialize(deserializer)? {
         Float::Number(value) => Ok(value),

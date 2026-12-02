@@ -745,13 +745,13 @@ fn with_version(text: &str, version: u32) -> String {
 }
 
 fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) {
-    for version in [19, 21] {
+    for version in [20, 22] {
         let error = serde_json::from_str::<T>(&with_version(text, version))
             .expect_err("another revision is rejected")
             .to_string();
         assert!(
             error.starts_with(&format!(
-                "inspection schema version {version} is not supported (this build writes 20)"
+                "inspection schema version {version} is not supported (this build writes 21)"
             )),
             "{error}"
         );
@@ -759,13 +759,13 @@ fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(tex
 }
 
 #[test]
-fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_20() -> TestResult {
-    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 20);
+fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_21() -> TestResult {
+    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 21);
     let mut ui = ui()?;
     let rows = ui.mount_tree(Element::new("rows", TwoRows))?;
     ui.flush(Duration::ZERO)?;
     let snapshot = ui.inspect();
-    assert_eq!(snapshot.schema_version, 20);
+    assert_eq!(snapshot.schema_version, 21);
     let items = |components: &[ComponentInspection]| -> Vec<Option<[f32; 4]>> {
         components
             .iter()
@@ -782,11 +782,11 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_20() -> 
     );
     assert_eq!(items(&round_trip(&query)?.components), expected);
 
-    // Empty envelopes decode at 20, and no other revision does.
+    // Empty envelopes decode at 21, and no other revision does.
     let empty = serde_json::to_string(&Runtime::new().inspect())?;
     assert_eq!(
         serde_json::from_str::<InspectionSnapshot>(&empty)?.schema_version,
-        20
+        21
     );
     rejects_other_revisions::<InspectionSnapshot>(&empty);
     let empty_query = serde_json::to_string(&ui.query(&InspectionQuery::new()))?;
@@ -826,18 +826,18 @@ fn the_schema_version_is_written_first_and_read_wherever_it_is() -> TestResult {
         &ui.query(&InspectionQuery::components(Selector::key("rows")).detail(Detail::Semantics)),
     )?;
     for text in [&snapshot, &query] {
-        assert!(text.starts_with(r#"{"schema_version":20,"#), "{text}");
+        assert!(text.starts_with(r#"{"schema_version":21,"#), "{text}");
     }
     // Moved to the end, the version is still checked.
     let moved = |text: &str, version: u32| {
-        let body = text.replacen(r#""schema_version":20,"#, "", 1);
+        let body = text.replacen(r#""schema_version":21,"#, "", 1);
         format!(
             r#"{},"schema_version":{version}}}"#,
             body.strip_suffix('}').unwrap_or(&body)
         )
     };
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 20)).is_ok());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 20)).is_ok());
+    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 21)).is_ok());
+    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 21)).is_ok());
     assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 17)).is_err());
     assert!(serde_json::from_str::<QueryResult>(&moved(&query, 17)).is_err());
     Ok(())
@@ -994,6 +994,10 @@ fn choice_help_is_optional_on_the_wire() -> TestResult {
     assert_eq!(bare.description(), None);
     assert_eq!(serde_json::to_string(&bare)?, legacy);
     let described = bare.with_description("Attenuates high frequencies.");
+    let bare = ChoiceOption::new(ChoiceId::new("lp")?, "Low pass");
+    for option in [&bare, &described] {
+        assert_eq!(&crate::binary_codec::round_trip(option)?, option);
+    }
     assert_eq!(
         round_trip(&described)?.description(),
         described.description()
@@ -1006,7 +1010,7 @@ fn choice_help_is_optional_on_the_wire() -> TestResult {
 }
 
 #[test]
-fn inspection_paints_own_validated_gradient_data() -> TestResult {
+fn inspection_paints_own_gradient_data_of_known_kinds_and_fields() -> TestResult {
     use pert_ui::{Gradient, GradientRangePolicy, Paint, PaintInspection};
     let stops = [
         (0., Color::ACCENT),
@@ -1021,41 +1025,131 @@ fn inspection_paints_own_validated_gradient_data() -> TestResult {
         let record = PaintInspection::from(&Paint::Gradient(gradient));
         assert_eq!(round_trip(&record)?, record);
         let raw = serde_json::to_value(&record)?;
-        for (field, value) in [
-            ("stops", serde_json::json!([])),
-            (
-                "stops",
-                serde_json::json!([[0.0, [2., 0., 0., 1.]], [1., [0., 0., 0., 1.]]]),
-            ),
-            ("range_policy", serde_json::json!("unknown")),
-        ] {
-            let mut bad = raw.clone();
-            bad["ramp"][field] = value;
-            assert!(serde_json::from_value::<PaintInspection>(bad).is_err());
-        }
+        let mut bad = raw.clone();
+        bad["ramp"]["range_policy"] = serde_json::json!("unknown");
+        assert!(serde_json::from_value::<PaintInspection>(bad).is_err());
         let mut themed = raw.clone();
         themed["ramp"]["range_policy"] = serde_json::to_value(GradientRangePolicy::LastStop)?;
         let themed: PaintInspection = serde_json::from_value(themed)?;
         assert_eq!(round_trip(&themed)?, themed);
-        let invalid = match &record {
-            PaintInspection::Linear { .. } => vec![
-                ("start", serde_json::json!(["NaN", 0.])),
-                ("axis", serde_json::json!([0., 0.])),
-            ],
-            PaintInspection::Radial { .. } => vec![
-                ("radii", serde_json::json!([1., 0.])),
-                ("inner", serde_json::json!(1.0)),
-            ],
-            PaintInspection::Solid { .. } => unreachable!(),
-        };
-        for (field, value) in invalid {
-            let mut bad = raw.clone();
-            bad[field] = value;
-            assert!(serde_json::from_value::<PaintInspection>(bad).is_err());
+        // A number that fits no f32 is refused rather than read as infinity.
+        let mut large = raw.clone();
+        large["ramp"]["stops"][0][1][0] = serde_json::json!(1e39);
+        assert!(serde_json::from_value::<PaintInspection>(large).is_err());
+        // Nor does rounding bring a number into the range of a color.
+        for outside in ["1.00000001", "-1e-60"] {
+            let channel: serde_json::Value = serde_json::from_str(outside)?;
+            for at in [0, 1] {
+                let mut bad = raw.clone();
+                let stop = &mut bad["ramp"]["stops"][0];
+                *(if at == 0 {
+                    &mut stop[0]
+                } else {
+                    &mut stop[1][0]
+                }) = channel.clone();
+                assert!(serde_json::from_value::<PaintInspection>(bad).is_err());
+            }
         }
+        let mut kind = raw.clone();
+        kind["kind"] = serde_json::json!("conic");
+        assert!(serde_json::from_value::<PaintInspection>(kind).is_err());
         let mut extra = raw.clone();
         extra["extra"] = serde_json::Value::Bool(true);
         assert!(serde_json::from_value::<PaintInspection>(extra).is_err());
     }
+    Ok(())
+}
+
+/// What a component reported, valid or not, reads back as it was written: a
+/// tool that saves a snapshot because of an `InvalidColor` keeps its evidence.
+#[test]
+fn every_reported_paint_reads_back_in_text_and_binary_formats() -> TestResult {
+    use crate::binary_codec;
+    use pert_ui::{Gradient, GradientRangePolicy, InspectedRamp, Paint, PaintInspection};
+    let ramp = |stops| InspectedRamp {
+        stops,
+        space: GradientSpace::Oklab,
+        extend: GradientExtend::Pad,
+        range_policy: GradientRangePolicy::LastStop,
+    };
+    let gradient = Gradient::radial(
+        Point::default(),
+        Size::from([14, 8]),
+        0.2,
+        [(0., Color::ACCENT), (1., Color::WHITE)],
+    )?;
+    let records = [
+        PaintInspection::from(Color::ACCENT),
+        PaintInspection::from(&Paint::Gradient(gradient)),
+        PaintInspection::Solid {
+            color: [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 2.0],
+        },
+        PaintInspection::Linear {
+            start: [f64::NAN, 1.5],
+            axis: [0.0, f64::INFINITY],
+            ramp: ramp(vec![(f32::NAN, [2.0, f32::NAN, 0.0, 1.0])]),
+        },
+        PaintInspection::Radial {
+            center: [0.0, 0.0],
+            radii: [1.0, -1.0],
+            inner: f32::NEG_INFINITY,
+            ramp: ramp(Vec::new()),
+        },
+    ];
+    for record in records {
+        // NaN differs from itself, so the records are compared as they print.
+        let expected = format!("{record:?}");
+        let text = serde_json::to_string(&record)?;
+        assert!(!text.contains("null"), "{text}");
+        let back: PaintInspection = serde_json::from_str(&text)?;
+        assert_eq!(format!("{back:?}"), expected, "{text}");
+        let back = binary_codec::round_trip(&record)?;
+        assert_eq!(format!("{back:?}"), expected);
+        let boxed = BoxModelInspection {
+            background: Some(record.clone()),
+            border: Some(BorderInspection {
+                width: 1.0,
+                paint: record,
+            }),
+            ..BoxModelInspection::default()
+        };
+        let back = binary_codec::round_trip(&boxed)?;
+        assert_eq!(format!("{back:?}"), format!("{boxed:?}"));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_whole_snapshot_reads_back_in_a_binary_format() -> TestResult {
+    let mut ui = ui()?;
+    ui.mount_tree(
+        Column::new([
+            Group::titled("Group", Button::new("Button", |_| Ok(())).key("button")).key("group"),
+            Container::new(Label::new("Filled").key("label"))
+                .background_paint(Gradient::linear(
+                    Point::default(),
+                    Point::new(20., 3.)?,
+                    [(0., Color::ACCENT), (1., Color::WHITE)],
+                )?)
+                .key("filled"),
+            Tabs::new([
+                Tab::new("one", "One", Label::new("One").key("text")),
+                Tab::new("two", "Two", Label::new("Two").key("text")),
+            ])
+            .key("tabs"),
+        ])
+        .key("root"),
+    )?;
+    ui.flush(Duration::ZERO)?;
+    ui.paint()?;
+    let snapshot = ui.inspect();
+    let painted = |snapshot: &InspectionSnapshot| {
+        snapshot
+            .components
+            .iter()
+            .any(|item| item.details.box_model.background.is_some())
+    };
+    assert!(painted(&snapshot));
+    assert_eq!(crate::binary_codec::round_trip(&snapshot)?, snapshot);
     Ok(())
 }

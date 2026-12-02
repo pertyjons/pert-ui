@@ -198,6 +198,8 @@ pub(super) enum Shape {
     },
 }
 impl Shape {
+    /// The longest ramp of a fixed length, in logical pixels.
+    pub(super) const LONGEST: f32 = 4096.;
     /// The center and half-length vector of a ramp with a fixed pixel length,
     /// which keeps its angle on every surface.
     pub(super) fn fixed(self) -> Option<(Place, [f32; 2])> {

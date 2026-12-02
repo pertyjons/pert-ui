@@ -29,8 +29,9 @@ strengthen the veil; its alpha is kept as given.
 
 Disabled framed `Button`s share the neutral inactive field frame: `Surface`,
 `Muted` and an inward `Outline` at `BorderWidth`; enabled buttons retain
-`Button`/`ButtonHover`/`ButtonPressed`. These shared roles do not provide an
-independent disabled-button-only override. Empty or all-fixed-disabled framed
+`Button`/`ButtonHover`/`ButtonPressed`. These palette roles are shared with fields
+and panels. To change the disabled button's fill alone, set the paint role
+`PaintRole::ButtonFrameDisabled`; its text and outline keep the shared roles. Empty or all-fixed-disabled framed
 Menu triggers inherit this treatment. Frameless disabled buttons, including
 icon-menu triggers, retain text/icon-only presentation. A zero BorderWidth
 omits the outline; a width reaching half the smaller extent fills the shape,

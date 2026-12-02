@@ -26,10 +26,12 @@ Every page has the same parts:
 
 - **The heading** says what the components are for, names them as they are named in
   code, suggests a first action and links to related pages. The button beside the
-  title opens the page in a window of its own; closing that window brings it back.
+  title opens the page in a window of its own; pressing it there, or closing that
+  window, brings it back.
 - **A workbench**, titled *Build a …*, on the pages of the common components. Change
   the options and watch the preview and its code change together; **Copy** puts the
-  code on the clipboard. The tests compile the code of every combination.
+  code on the clipboard. The tests compile this code and compare what it builds with
+  the preview.
 - **Examples** in cards. **Code** below an example unfolds the source it was built
   from: the values it depends on, its elements and the helpers it calls. The listing is
   cut from the gallery's own source through the place that built the card, so it is

@@ -1556,6 +1556,56 @@ impl Runtime {
 mod tests {
     use super::*;
 
+    /// A failed paint leaves what the component reads as the last successful
+    /// one recorded it, for both kinds of role and both paint callbacks.
+    #[test]
+    fn a_failed_paint_keeps_the_recorded_subscription() {
+        struct Reader(Rc<std::cell::Cell<bool>>);
+        impl crate::Component for Reader {
+            fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn paint(&self, p: &mut crate::Painter) -> Result<(), crate::DrawError> {
+                let (color, paint) = if self.0.get() {
+                    (ColorRole::Error, PaintRole::ButtonFrame)
+                } else {
+                    (ColorRole::Surface, PaintRole::FloatingTitle)
+                };
+                let _ = p.color(color);
+                let _ = p.resolve_paint(paint, crate::Rect::from_size(p.size()));
+                Ok(())
+            }
+            fn paint_foreground(&self, _: &mut crate::Painter) -> Result<(), crate::DrawError> {
+                if self.0.get() {
+                    return Err(crate::DrawError::InvalidColor);
+                }
+                Ok(())
+            }
+        }
+        let fail = Rc::new(std::cell::Cell::new(false));
+        let mut ui = crate::Runtime::new();
+        ui.set_viewport(crate::Viewport::new(80., 40., 1.).unwrap())
+            .unwrap();
+        ui.mount_tree(crate::Element::new("reader", Reader(fail.clone())))
+            .unwrap();
+        ui.flush(std::time::Duration::ZERO).unwrap();
+        ui.paint().unwrap();
+        let read = |ui: &crate::Runtime| -> Vec<(u64, u64)> {
+            let theme = ui.shared.theme.borrow();
+            theme.subscribers.values().map(|s| (s.1, s.2)).collect()
+        };
+        let masks = |color: ColorRole, paint: PaintRole| vec![(color.mask(), paint.mask())];
+        let painted = masks(ColorRole::Surface, PaintRole::FloatingTitle);
+        assert_eq!(read(&ui), painted);
+        fail.set(true);
+        ui.theme()
+            .set_color(ThemeMode::Dark, ColorRole::Surface, Color::ACCENT)
+            .unwrap();
+        ui.flush(std::time::Duration::ZERO).unwrap();
+        assert_eq!(ui.paint(), Err(crate::DrawError::InvalidColor));
+        assert_eq!(read(&ui), painted, "the failed paint read other roles");
+    }
+
     /// Every role's default source, so an unintended follower fails as well as
     /// a missing one. The facade's theme tests cover resolution and overrides.
     #[test]

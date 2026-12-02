@@ -160,16 +160,26 @@ fn the_compiled_recipes_are_the_ones_shown() {
          #![allow(dead_code, unused_imports, unused_variables)]\n\
          use pert_ui::parameter::*;\nuse pert_ui::prelude::*;\nuse pert_ui::windowing::*;\n",
     );
-    for (name, code) in crate::pages::bench::recipes() {
-        let argument = if name.starts_with("label") {
-            ", text: &str"
+    let recipes = crate::pages::bench::recipes();
+    for recipe in &recipes {
+        // A parameter's control comes with the host that its application keeps.
+        let (made, kept) = if recipe.name.starts_with("dial") {
+            ("(element, host)", "ui.keep_alive(host);\n")
         } else {
-            ""
+            ("element", "")
         };
         expected.push_str(&format!(
-            "\nfn {name}(ui: &mut Runtime{argument}) -> Result<Element, AppError> {{\nlet element = {{\n{code}\n}};\nOk(element)\n}}\n"
+            "\nfn {}(ui: &mut Runtime) -> Result<Element, AppError> {{\nlet {made} = {{\n{}\n}};\n{kept}Ok(element)\n}}\n",
+            recipe.name, recipe.code
         ));
     }
+    expected.push_str(
+        "\npub(super) type Build = fn(&mut Runtime) -> Result<Element, AppError>;\npub(super) const ALL: &[(&str, Build)] = &[\n",
+    );
+    for recipe in &recipes {
+        expected.push_str(&format!("({0:?}, {0}),\n", recipe.name));
+    }
+    expected.push_str("];\n");
     if std::env::var("GALLERY_RECIPES").is_ok_and(|mode| mode == "overwrite") {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/tests/teaching/recipes.rs");
         std::fs::write(path, &expected).unwrap();
@@ -180,6 +190,169 @@ fn the_compiled_recipes_are_the_ones_shown() {
         compiled == expected,
         "the workbenches' code changed; regenerate it as this test says"
     );
+}
+
+/// What is below `root`: each component's address, size, properties, meaning
+/// and paints, without its identity.
+fn built(ui: &Runtime, root: &WidgetId) -> Vec<String> {
+    let parts = below(ui, root);
+    let found = ui.inspect().components;
+    let parts = parts.iter().map(|id| {
+        let item = ui.inspection_id(id).unwrap();
+        let item = found.iter().find(|found| found.id == item).unwrap();
+        format!(
+            "{} {:?} {:?} {:?} {:?}",
+            item.key,
+            ui.bounds(id).unwrap(),
+            item.details.properties,
+            item.details.semantics,
+            item.details.box_model,
+        )
+    });
+    parts.collect()
+}
+
+/// The code of a workbench builds what its preview shows: mounted the same way,
+/// both make the same components.
+#[test]
+fn a_recipe_builds_what_its_preview_shows() {
+    let shown = |build: &dyn Fn(&mut Runtime) -> Result<Element, pert_ui::AppError>| {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(500.0, 300.0, 1.0).unwrap())
+            .unwrap();
+        let element = build(&mut ui).unwrap();
+        let root = ui
+            .mount_tree(Column::new([element]).align(Align::Stretch).key("root"))
+            .unwrap();
+        settle(&mut ui);
+        let drawn = ui.paint().unwrap();
+        (built(&ui, &root), drawn)
+    };
+    let previews = crate::pages::bench::recipes();
+    assert_eq!(previews.len(), recipes::ALL.len());
+    for (recipe, (name, build)) in previews.iter().zip(recipes::ALL) {
+        assert_eq!(recipe.name, *name);
+        let made = shown(build);
+        for preview in &recipe.previews {
+            let preview = shown(preview);
+            assert_eq!(made.0, preview.0, "{}", recipe.code);
+            assert!(made.1 == preview.1, "drawn otherwise: {}", recipe.code);
+        }
+    }
+}
+
+#[test]
+fn no_two_cards_show_one_place_and_no_listing_ends_in_the_middle_of_a_block() {
+    let _ = crate::card::places::take();
+    let _gallery = mounted();
+    let mut places = crate::card::places::take();
+    places.sort_by_key(|place| (place.file(), place.line(), place.column()));
+    for pair in places.windows(2) {
+        let at = |place: &std::panic::Location<'_>| {
+            (place.file().to_owned(), place.line(), place.column())
+        };
+        // The two editors of one parameter are the same example twice.
+        if !pair[0].file().ends_with("controls.rs") {
+            assert_ne!(at(pair[0]), at(pair[1]), "two cards made at one place");
+        }
+    }
+    for place in places {
+        let code = crate::code::listing(place).unwrap_or_default();
+        let helper = code.lines().any(|line| {
+            [
+                "fn ", "const ", "struct ", "impl ", "impl<", "enum ", "type ",
+            ]
+            .iter()
+            .any(|head| line.starts_with(head))
+        });
+        // Helpers may follow a statement, but not a value.
+        assert_eq!(
+            helper,
+            code.contains("let example = Column::new("),
+            "{place}: {code}"
+        );
+        assert_eq!(helper, code.ends_with("\n\nexample"), "{place}: {code}");
+        // A type is shown with what is implemented for it, and nothing else is.
+        for line in code.lines().filter(|line| line.starts_with("impl")) {
+            let of = line.split(" for ").last().unwrap_or(line);
+            let of = match of.strip_prefix("impl<") {
+                // Parameters without bounds of their own: `impl<R, S> Name`.
+                Some(generic) => generic.split_once("> ").map_or("", |(_, name)| name),
+                None => of.trim_start_matches("impl "),
+            };
+            let name: String = of.chars().take_while(|c| c.is_alphanumeric()).collect();
+            let shown = ["struct ", "enum "]
+                .iter()
+                .any(|kind| code.contains(&format!("{kind}{name}")));
+            assert!(shown, "{place}: {line}");
+        }
+    }
+}
+
+#[test]
+fn a_listing_holds_what_connects_the_example() {
+    let (mut ui, root) = mounted();
+    let mut listing = |page_key: &str, card: &str| {
+        open(&mut ui, &root, page_key);
+        let card = find(&ui, &page(&ui, &root, page_key), card);
+        let listing = find(&ui, &card, "listing");
+        assert!(ui.reveal(&listing).unwrap().is_revealed());
+        settle(&mut ui);
+        code(&ui, &card).unwrap()
+    };
+    let browser = listing("files", "browser-section");
+    for part in [
+        "slot.set(controller.clone())",
+        "ui.keep_alive(mailbox)",
+        "controller.on_open(",
+    ] {
+        assert!(browser.contains(part), "{part} is missing from {browser}");
+    }
+    let gradients = ["linear", "radial", "fixed"].map(|card| listing("gradients", card));
+    for (code, part) in gradients.iter().zip([
+        "Gradient::linear(Point::default(), Point::new(480., 0.)?",
+        "Gradient::radial(",
+        "Gradient::linear(Point::default(), Point::new(40., 0.)?",
+    ]) {
+        assert!(
+            code.contains(part) && code.contains("const STOPS"),
+            "{part}: {code}"
+        );
+    }
+}
+
+#[test]
+fn the_rating_leaves_modified_keys_to_commands() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "build");
+    let rating = find(&ui, &root, "rating");
+    ui.focus(&rating).unwrap();
+    for modifier in [KeyCode::AltLeft, KeyCode::ControlLeft, KeyCode::ShiftLeft] {
+        ui.key_input(modifier, KeyAction::Press).unwrap();
+        press(&mut ui, KeyCode::ArrowLeft);
+        ui.key_input(modifier, KeyAction::Release).unwrap();
+        assert_eq!(text(&ui, "rating-text"), ["3 of 5"], "{modifier:?}");
+    }
+    // A key it acts on already keeps working when a modifier joins.
+    ui.key_input(KeyCode::ArrowLeft, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::ArrowLeft, KeyAction::Repeat).unwrap();
+    ui.key_input(KeyCode::ArrowLeft, KeyAction::Release)
+        .unwrap();
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)
+        .unwrap();
+    settle(&mut ui);
+    assert_eq!(text(&ui, "rating-text"), ["1 of 5"]);
+    // Two held keys are owned apart from each other.
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
+    press(&mut ui, KeyCode::ArrowLeft);
+    assert_eq!(text(&ui, "rating-text"), ["1 of 5"]);
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Repeat)
+        .unwrap();
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
+        .unwrap();
+    settle(&mut ui);
+    assert_eq!(text(&ui, "rating-text"), ["2 of 5"]);
 }
 
 #[test]
@@ -268,4 +441,32 @@ fn the_third_lesson_s_rating_works_by_pointer_and_keyboard_and_shows_its_parts()
     }
     assert!(ui.validation_report().issues.is_empty());
     assert!(ui.next_deadline().is_none());
+}
+
+#[test]
+fn a_listing_shows_what_its_types_derive() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "gradients");
+    let view = page(&ui, &root, "gradients");
+    let parts = |ui: &Runtime, key: &str| -> Vec<WidgetId> {
+        let parts = below(ui, &view).into_iter();
+        parts.filter(|id| ui.key(id).unwrap() == key).collect()
+    };
+    for listing in parts(&ui, "listing") {
+        assert!(ui.reveal(&listing).unwrap().is_revealed());
+    }
+    settle(&mut ui);
+    let shown: Vec<_> = parts(&ui, "code-lines")
+        .iter()
+        .filter_map(|id| component(&ui, id).details.properties.remove("code"))
+        .filter_map(|code| match code {
+            InspectValue::Text(code) if code.contains("enum Sky {") => Some(code),
+            _ => None,
+        })
+        .collect();
+    assert!(!shown.is_empty());
+    for code in shown {
+        let derived = "#[derive(Clone, Copy, PartialEq)]\nenum Sky {";
+        assert!(code.contains(derived), "{code}");
+    }
 }

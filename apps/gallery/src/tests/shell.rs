@@ -929,3 +929,213 @@ fn component_alias_search_opens_the_page_and_collection_links_reveal_the_control
         "table outside viewport: {bounds:?}"
     );
 }
+
+/// Opens the page of `key` in a window of its own, as the host does.
+fn detach(ui: &mut Runtime, view: &WidgetId) -> NativeWindowId {
+    let options = pert_ui::windowing::NativeWindowOptions::new("Page").unwrap();
+    let prepared = ui.prepare_detach(view, options).unwrap();
+    let window = ui.commit_detach(prepared).unwrap();
+    ui.select_window(&ui.primary_window()).unwrap();
+    ui.flush_windows(Duration::ZERO).unwrap();
+    window
+}
+
+#[test]
+fn a_category_whose_pages_all_have_windows_is_saved_and_restored() {
+    let (mut ui, root) = mounted();
+    let (_, strip, ..) = pages(&ui, &root).remove(0);
+    let views = ui.children(&strip).unwrap();
+    let mut windows = Vec::new();
+    for view in &views {
+        let key = ui.key(view).unwrap().to_owned();
+        open(&mut ui, &root, &key);
+        // Captured at once: what the stack knows may be older than its children.
+        let options = pert_ui::windowing::NativeWindowOptions::new("Page").unwrap();
+        let prepared = ui.prepare_detach(view, options).unwrap();
+        windows.push(ui.commit_detach(prepared).unwrap());
+        ui.select_window(&ui.primary_window()).unwrap();
+        let workspace = ui.capture_workspace().unwrap();
+        ui.flush_windows(Duration::ZERO).unwrap();
+        let report = ui.restore_workspace(&workspace).unwrap();
+        let rejected: Vec<_> = report.rejected().collect();
+        assert!(rejected.is_empty(), "{key}: {rejected:?}");
+    }
+    ui.redock(&windows[0]).unwrap();
+    ui.flush_windows(Duration::ZERO).unwrap();
+    let key = ui.key(&views[0]).unwrap().to_owned();
+    open(&mut ui, &root, &key);
+    assert!(ui.bounds(&views[0]).unwrap().is_some());
+}
+
+#[test]
+fn a_stack_shows_a_page_that_is_mounted_when_the_shown_one_goes() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "welcome");
+    let welcome = page(&ui, &root, "welcome");
+    let compose = page(&ui, &root, "compose");
+    ui.unmount(&welcome).unwrap();
+    settle(&mut ui);
+    assert!(ui.bounds(&compose).unwrap().is_some());
+}
+
+#[test]
+fn every_way_to_a_page_shows_it_in_a_narrow_window() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(600.0, 640.0, 1.0).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    let run = |ui: &mut Runtime, name: &str| {
+        let id = gallery_command(ui, name).id;
+        let context = ui.command_context(CommandSource::KeyBinding);
+        ui.invoke_command(&id, context).unwrap();
+        settle(ui);
+        settle(ui);
+    };
+    let shown = |ui: &Runtime, id: &WidgetId| {
+        let id = ui.inspection_id(id).unwrap();
+        let mut components = ui.inspect().components.into_iter();
+        components.any(|item| item.id == id && item.visible)
+    };
+    let list = find(&ui, &root, "page-list");
+    let toggle = "Show or hide the page list";
+    run(&mut ui, toggle);
+    assert!(shown(&ui, &list));
+    run(&mut ui, "Go to: Chips & multiple choice");
+    let chips = page(&ui, &root, "chips");
+    assert!(shown(&ui, &chips) && !shown(&ui, &list));
+    assert_eq!(text(&ui, "status"), ["Opened Chips & multiple choice."]);
+    // Choosing the page that is shown already, by pointer and by keyboard.
+    run(&mut ui, toggle);
+    click_row(&mut ui, &root, "chips");
+    assert!(shown(&ui, &chips) && !shown(&ui, &list));
+    run(&mut ui, toggle);
+    ui.focus(&find(&ui, &root, "page-tree")).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    settle(&mut ui);
+    assert!(shown(&ui, &chips) && !shown(&ui, &list));
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
+fn the_window_button_of_a_page_in_a_window_brings_it_back() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let view = page(&ui, &root, "input");
+    let window = detach(&mut ui, &view);
+    ui.select_window(&window).unwrap();
+    press_detach(&mut ui, &root, "input");
+    ui.flush_windows(Duration::ZERO).unwrap();
+    let mut requests = ui.take_presentation_requests().unwrap();
+    assert_eq!(requests.len(), 1);
+    let request = requests.pop().unwrap();
+    assert!(matches!(request.action(), PresentationAction::Redock(of) if *of == window));
+}
+
+#[test]
+fn a_stack_reports_each_change_in_order_and_after_a_failed_report() {
+    use crate::shell::PageStack;
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let fails = Rc::new(Cell::new(false));
+    let (seen, refuse) = (log.clone(), fails.clone());
+    let page = |key: &str| Tab::new(key, key, Label::new(key).key("text"));
+    let stack = PageStack::new([page("a"), page("b"), page("c")], move |_, change| {
+        let selected = change.selected.clone().unwrap_or_default();
+        seen.borrow_mut().push(selected.clone());
+        if refuse.get() {
+            refuse.set(false);
+            return Err(ApplicationError::from("refused".to_owned()).into());
+        }
+        Ok(())
+    });
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    let root = ui
+        .mount_tree(Column::new([stack.key("stack")]).key("root"))
+        .unwrap();
+    settle(&mut ui);
+    let stack = ui.find_descendant(&root, "stack").unwrap().unwrap();
+    let first = ui.find_descendant(&stack, "a").unwrap().unwrap();
+    ui.reveal_child(&stack, "b").unwrap();
+    let saved = ui.capture_workspace().unwrap();
+    ui.reveal_child(&stack, "a").unwrap();
+    let window = detach(&mut ui, &first);
+    ui.reveal_child(&stack, "c").unwrap();
+    settle(&mut ui);
+    log.borrow_mut().clear();
+    fails.set(true);
+    // Two changes wait for one flush, and the report of the first fails.
+    assert!(ui.restore_workspace(&saved).unwrap().is_complete());
+    let _ = ui.redock(&window);
+    for _ in 0..3 {
+        let _ = ui.flush_windows(Duration::ZERO);
+    }
+    assert_eq!(*log.borrow(), ["b", "a"]);
+}
+
+#[test]
+fn a_page_asked_for_before_its_stack_was_shown_is_reported() {
+    use crate::shell::PageStack;
+    use std::{cell::RefCell, rc::Rc};
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let seen = log.clone();
+    let page = |key: &str| Tab::new(key, key, Label::new(key).key("text"));
+    let stack = PageStack::new([page("a"), page("b")], move |_, change| {
+        seen.borrow_mut().push(change.selected.clone());
+        Ok(())
+    });
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
+        .unwrap();
+    let root = ui
+        .mount_tree(Column::new([stack.key("stack")]).key("root"))
+        .unwrap();
+    let stack = ui.find_descendant(&root, "stack").unwrap().unwrap();
+    ui.set_visible(&stack, false).unwrap();
+    settle(&mut ui);
+    let _ = ui.reveal_child(&stack, "b");
+    settle(&mut ui);
+    ui.set_visible(&stack, true).unwrap();
+    settle(&mut ui);
+    assert_eq!(*log.borrow(), [Some("b".to_owned())]);
+}
+
+#[test]
+fn a_restore_and_a_reveal_before_a_stack_was_shown_are_both_reported() {
+    use crate::shell::PageStack;
+    use std::{cell::RefCell, rc::Rc};
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let mount = |log: &Rc<RefCell<Vec<Option<String>>>>| {
+        let seen = log.clone();
+        let page = |key: &str| Tab::new(key, key, Label::new(key).key("text"));
+        let stack = PageStack::new([page("a"), page("b"), page("c")], move |_, change| {
+            seen.borrow_mut().push(change.selected.clone());
+            Ok(())
+        });
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
+            .unwrap();
+        let root = ui
+            .mount_tree(Column::new([stack.key("stack")]).key("root"))
+            .unwrap();
+        let stack = ui.find_descendant(&root, "stack").unwrap().unwrap();
+        (ui, stack)
+    };
+    let (mut ui, stack) = mount(&Rc::default());
+    settle(&mut ui);
+    ui.reveal_child(&stack, "b").unwrap();
+    let saved = ui.capture_workspace().unwrap();
+    let (mut ui, stack) = mount(&log);
+    ui.set_visible(&stack, false).unwrap();
+    assert!(ui.restore_workspace(&saved).unwrap().is_complete());
+    let _ = ui.reveal_child(&stack, "c");
+    ui.set_visible(&stack, true).unwrap();
+    for _ in 0..3 {
+        settle(&mut ui);
+    }
+    assert_eq!(*log.borrow(), [Some("b".to_owned()), Some("c".to_owned())]);
+}

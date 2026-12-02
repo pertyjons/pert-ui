@@ -303,7 +303,7 @@ pub(crate) fn remember(ui: &Runtime) -> Result<Element, RuntimeError> {
                 label("rule-map", "signal.map(…): a value computed from another. Never store what you can compute."),
                 label("rule-combine", "ReadSignal::combine((&a, &b), …): a value computed from several."),
                 label("rule-dynamic", "Dynamic: different elements for different values. Each: one element per item. Show: an element that comes and goes."),
-                label("rule-parameter", "Parameter: a value the application owns, with a range, a preview while dragging and undo."),
+                label("rule-parameter", "Parameter: a value the application owns, with a range, a default and a preview while dragging. The application keeps its undo history."),
             ])
             .key("rules"),
         )
@@ -431,6 +431,8 @@ struct Rating {
     /// The star under the pointer, previewed before it is chosen.
     preview: Option<u8>,
     focused: bool,
+    /// The arrow keys this component acts on until they are released.
+    held: Vec<KeyCode>,
 }
 
 impl Rating {
@@ -443,6 +445,7 @@ impl Rating {
             shown: 0,
             preview: None,
             focused: false,
+            held: Vec::new(),
         }
     }
 
@@ -542,10 +545,25 @@ impl Component for Rating {
             KeyCode::ArrowLeft => self.shown.saturating_sub(1),
             _ => return Ok(InputOutcome::Ignored),
         };
+        // A press with a modifier, such as Alt+Left, belongs to a command. A
+        // key that is held already stays this component's until its release.
+        match event.transition {
+            KeyTransition::Pressed if keyboard.modifiers() != Modifiers::default() => {
+                return Ok(InputOutcome::Ignored);
+            }
+            KeyTransition::Pressed => self.held.push(event.code),
+            _ if !self.held.contains(&event.code) => return Ok(InputOutcome::Ignored),
+            KeyTransition::Released => self.held.retain(|code| *code != event.code),
+            _ => {}
+        }
         if event.transition != KeyTransition::Released {
             self.value.set_changed(next)?;
         }
         Ok(InputOutcome::Handled)
+    }
+
+    fn cancel_input(&mut self, _: &mut EventContext) {
+        self.held.clear();
     }
 
     fn focusable(&self) -> bool {

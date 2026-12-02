@@ -423,7 +423,8 @@ impl Toolbar {
                     shared: shared.clone(),
                     applied: vec![false; count],
                     present: vec![true; count],
-                    painted_background: Cell::new(None),
+                    pending_background: Cell::default(),
+                    painted_background: RefCell::default(),
                     painted_border: Cell::new(None),
                 },
             )
@@ -1030,15 +1031,16 @@ impl Component for Toolbar {
 
 /// The overflow surface: the collapsed groups themselves, moved here from the
 /// strip and stacked vertically, with the separators' horizontal dividers
-/// between them. It draws the shared rounded Surface/PanelBorder frame with
-/// ControlPaddingX inset and a default cursor, because a promoted surface root
+/// between them. It draws the shared rounded PopupBackground/PanelBorder frame
+/// with ControlPaddingX inset and a default cursor, because a promoted surface root
 /// cannot move to another owner and the groups must attach directly to it.
 struct OverflowColumn {
     children: Vec<Element>,
     shared: Rc<Shared>,
     applied: Vec<bool>,
     present: Vec<bool>,
-    painted_background: Cell<Option<Color>>,
+    pending_background: Cell<Option<Paint>>,
+    painted_background: RefCell<Option<Paint>>,
     painted_border: Cell<Option<(f32, Color)>>,
 }
 impl Component for OverflowColumn {
@@ -1056,6 +1058,7 @@ impl Component for OverflowColumn {
             shared,
             applied: _,
             present: _,
+            pending_background: _,
             painted_background: _,
             painted_border: _,
         } = next;
@@ -1160,12 +1163,13 @@ impl Component for OverflowColumn {
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let color = p.color(ColorRole::Surface);
-        p.fill_shape(
-            Rect::from_size(p.size()),
-            crate::choice_controls::rounded(p.metric(MetricRole::CornerRadius))?,
-            color,
-        )?;
+        let bounds = Rect::from_size(p.size());
+        let fill = p.resolve_paint(PaintRole::PopupBackground, bounds);
+        if let Some(fill) = &fill {
+            let shape = crate::choice_controls::rounded(p.metric(MetricRole::CornerRadius))?;
+            p.fill_shape(bounds, shape, fill.clone())?;
+        }
+        self.pending_background.set(fill);
         Ok(())
     }
     fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
@@ -1177,15 +1181,14 @@ impl Component for OverflowColumn {
             width,
             color,
         )?;
-        self.painted_background
-            .set(Some(p.color(ColorRole::Surface)));
+        *self.painted_background.borrow_mut() = self.pending_background.take();
         self.painted_border
             .set((width.get() > 0.).then_some((width.get(), color)));
         Ok(())
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        d.box_model.background = self.painted_background.get().map(Into::into);
+        d.box_model.background = self.painted_background.borrow().as_ref().map(Into::into);
         d.box_model.border = self
             .painted_border
             .get()

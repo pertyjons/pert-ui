@@ -1,9 +1,8 @@
 //! Workbenches: a component's options beside a live preview and the code that
-//! builds it. `crate::tests::teaching` compiles that code in every combination,
-//! so a workbench cannot offer code that does not work.
+//! builds it. `crate::tests::teaching` compiles that code and compares the
+//! components and the drawing it makes with those of the preview.
 use crate::card::{Bench, choose, described, pick, switch};
-use crate::gallery::{label, tile};
-use pert_ui::DescribeContext;
+use crate::gallery::label;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
@@ -27,6 +26,24 @@ impl Source {
     fn end(self, key: &str) -> String {
         format!("{}\n    .key(\"{key}\")", self.0)
     }
+}
+
+/// Both positions of two switches.
+#[cfg(test)]
+const SWITCHES: [[bool; 2]; 4] = [[false, false], [false, true], [true, false], [true, true]];
+
+/// The tile that the layouts arrange, as the listings make it.
+const TILE: &str = "let tile = |key: &str, text: &str| {
+    Container::new(Label::new(text).key(\"label\"))
+        .padding(Length::from(12))
+        .background_role(ColorRole::SurfaceContainer)
+        .key(key)
+};";
+fn tile(key: &str, text: &str) -> Element {
+    Container::new(Label::new(text).key("label"))
+        .padding(Length::from(12))
+        .background_role(ColorRole::SurfaceContainer)
+        .key(key)
 }
 
 #[derive(Clone, PartialEq)]
@@ -86,7 +103,7 @@ impl ButtonOptions {
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (icon, _) in ICON_PLACES {
-            for (frame, enabled) in [(true, true), (false, true), (true, false)] {
+            for [frame, enabled] in SWITCHES {
                 all.push(Self {
                     caption: "Save".to_owned(),
                     icon,
@@ -179,7 +196,7 @@ impl OnOffOptions {
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (control, _) in ON_OFF {
-            for (icon, enabled) in [(false, true), (true, true), (false, false)] {
+            for [icon, enabled] in SWITCHES {
                 all.push(Self {
                     control,
                     icon,
@@ -253,7 +270,7 @@ let choices = [
     }
     fn show(
         &self,
-        ui: &DescribeContext<'_>,
+        ui: &impl StateOwner,
         wave: &Signal<&'static str>,
     ) -> Result<Element, RuntimeError> {
         let mut square = Choice::new("square", "Square");
@@ -284,7 +301,7 @@ let choices = [
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (control, _) in CHOICES {
-            for (unavailable, enabled) in [(false, true), (true, true), (false, false)] {
+            for [unavailable, enabled] in SWITCHES {
                 all.push(Self {
                     control,
                     unavailable,
@@ -414,12 +431,12 @@ impl TextOptions {
         let mut all = Vec::new();
         for (kind, _) in TEXT_KINDS {
             for (access, _) in ACCESS {
-                for extras in [false, true] {
+                for [clearable, counter] in SWITCHES {
                     all.push(Self {
                         kind,
                         access,
-                        clearable: extras,
-                        counter: extras,
+                        clearable,
+                        counter,
                     });
                 }
             }
@@ -527,12 +544,12 @@ impl NumberOptions {
         let mut all = Vec::new();
         for (kind, _) in NUMBER_KINDS {
             for (access, _) in ACCESS {
-                for extras in [false, true] {
+                for [stepper, unit] in SWITCHES {
                     all.push(Self {
                         kind,
                         access,
-                        stepper: extras,
-                        unit: extras,
+                        stepper,
+                        unit,
                     });
                 }
             }
@@ -607,18 +624,20 @@ impl DialOptions {
             face => format!("    .variant(KnobVariant::{face})"),
         };
         Source::new(format!(
-            "// Keep `host` for as long as the parameter is used.
-let (level, host) = ui.parameter(
+            "let (level, host) = ui.parameter(
     ParameterId::new(1, 1, \"level\")?,
     ParameterSpec::new(\"Level\", 0.0, 100.0, 50.0)?,
 )?;
-{component}::new(level)"
+let control = {component}::new(level)"
         ))
         .when(!variant.is_empty(), variant)
         .when(self.value, "    .show_value(true)")
         .when(self.unit, "    .unit(\"%\")")
         .when(!self.enabled, "    .disabled()")
         .end("level")
+            + ";
+// The application keeps the host for as long as the control is used.
+(control, host)"
     }
     fn show(&self, level: &Parameter<f32>) -> Element {
         macro_rules! finish {
@@ -649,17 +668,15 @@ let (level, host) = ui.parameter(
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (control, _) in DIALS {
-            for (value, unit, enabled) in [
-                (true, true, true),
-                (false, false, true),
-                (true, false, false),
-            ] {
-                all.push(Self {
-                    control,
-                    value,
-                    unit,
-                    enabled,
-                });
+            for [value, unit] in SWITCHES {
+                for enabled in [true, false] {
+                    all.push(Self {
+                        control,
+                        value,
+                        unit,
+                        enabled,
+                    });
+                }
             }
         }
         all
@@ -738,6 +755,11 @@ impl ProgressOptions {
             "let status = ui.signal({status});\nProgressBar::bound(&status)\n    .key(\"export\")\n    .with_label(\"Export\")"
         )
     }
+    fn show(&self) -> Element {
+        ProgressBar::new(self.status())
+            .key("export")
+            .with_label("Export")
+    }
     fn status(&self) -> ProgressStatus {
         let total = 8;
         let done = ProgressStatus::of(u64::try_from(self.done).unwrap_or(0), total);
@@ -752,10 +774,11 @@ impl ProgressOptions {
     }
     #[cfg(test)]
     fn all() -> Vec<Self> {
-        STATUSES
-            .iter()
-            .map(|&(status, _)| Self { status, done: 3 })
-            .collect()
+        let mut all = Vec::new();
+        for (status, _) in STATUSES {
+            all.extend((0..=8).map(|done| Self { status, done }));
+        }
+        all
     }
 }
 
@@ -785,11 +808,7 @@ pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
     }
     .show(
         state,
-        |_, options| {
-            ProgressBar::new(options.status())
-                .key("export")
-                .with_label("Export")
-        },
+        |_, options| options.show(),
         ProgressOptions::code,
     )
 }
@@ -822,22 +841,30 @@ const OVERFLOWS: Choices = &[
 const SENTENCE: &str = "The quick brown fox jumps over the lazy dog and keeps running.";
 impl LabelOptions {
     fn code(&self) -> String {
-        Source::new("Label::new(text)")
+        let text = Source::new(format!("let text = Label::new(\n    {SENTENCE:?},\n)"))
             .when(
                 self.style != "Body",
-                format!("    .style(TextStyle::{})", self.style),
+                format!(".style(TextStyle::{})", self.style),
             )
             .when(
                 self.color != "OnSurface",
-                format!("    .color_role(ColorRole::{})", self.color),
+                format!(".color_role(ColorRole::{})", self.color),
             )
             .when(
                 self.overflow != "Wrap",
-                format!("    .overflow(TextOverflow::{})", self.overflow),
+                format!(".overflow(TextOverflow::{})", self.overflow),
             )
-            .end("message")
+            .0;
+        format!(
+            "{text};
+// Narrower than the text, so that its overflow shows.
+let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
+Container::new(text.key(\"message\"))
+    .size_limits(narrow)
+    .key(\"narrow\")"
+        )
     }
-    fn show(&self) -> Element {
+    fn show(&self) -> Result<Element, RuntimeError> {
         let style = match self.style {
             "Heading" => TextStyle::Heading,
             "Caption" => TextStyle::Caption,
@@ -863,29 +890,21 @@ impl LabelOptions {
             .overflow(overflow)
             .key("message");
         // Narrower than the text, so that its overflow shows.
-        let narrow = Size::new(0.0, 0.0)
-            .and_then(|least| SizeLimits::new(least, Constraints::new(Some(230.0), None)?));
-        Container::new(text)
-            .size_limits(narrow.unwrap_or_default())
-            .key("narrow")
+        let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
+        Ok(Container::new(text).size_limits(narrow).key("narrow"))
     }
     #[cfg(test)]
     fn all() -> Vec<Self> {
         let mut all = Vec::new();
         for (style, _) in STYLES {
-            all.push(Self {
-                style,
-                color: "OnSurface",
-                overflow: "Wrap",
-            });
-        }
-        for (color, _) in COLORS {
-            for (overflow, _) in OVERFLOWS {
-                all.push(Self {
-                    style: "Body",
-                    color,
-                    overflow,
-                });
+            for (color, _) in COLORS {
+                for (overflow, _) in OVERFLOWS {
+                    all.push(Self {
+                        style,
+                        color,
+                        overflow,
+                    });
+                }
             }
         }
         all
@@ -914,7 +933,11 @@ pub(crate) fn text_label(ui: &Runtime) -> Result<Element, RuntimeError> {
         result: None,
         fill: false,
     }
-    .show(state, |_, options| options.show(), LabelOptions::code)
+    .show(
+        state,
+        |_, options| described("narrow", options.show()),
+        LabelOptions::code,
+    )
 }
 
 #[derive(Clone, PartialEq)]
@@ -950,12 +973,22 @@ impl FlowOptions {
         } else {
             ""
         };
-        Source::new(format!(
-            "{}::new([
-    Label::new(\"One\").key(\"one\"),
-    Label::new(\"Two\").key(\"two\"){grow},
-    Label::new(\"Three\").key(\"three\"),
-])",
+        let more = if self.flexes() {
+            ""
+        } else {
+            "    tile(\"four\", \"Four\"),
+    tile(\"five\", \"Five\"),
+    tile(\"six\", \"Six\"),
+    tile(\"seven\", \"Seven\"),
+"
+        };
+        let items = Source::new(format!(
+            "{TILE}
+let items = {}::new([
+    tile(\"one\", \"One\"),
+    tile(\"two\", \"Two\"){grow},
+    tile(\"three\", \"Three\"),
+{more}])",
             self.container
         ))
         .when(self.gap != "theme", format!(".gap({})", self.gap))
@@ -967,7 +1000,13 @@ impl FlowOptions {
             self.flexes() && self.align != "default",
             format!(".align(Align::{})", self.align),
         )
-        .0 + "\n.key(\"items\")"
+        .0;
+        format!(
+            "{items};
+Container::new(items.key(\"items\"))
+    .size_limits(SizeLimits::at_least(Size::from([0, 220])))
+    .key(\"area\")"
+        )
     }
     fn show(&self) -> Element {
         let mut two = tile("two", "Two");
@@ -976,9 +1015,12 @@ impl FlowOptions {
         }
         let mut items = vec![tile("one", "One"), two, tile("three", "Three")];
         if !self.flexes() {
-            items.extend(
-                (4..10).map(|index| tile(&format!("item-{index}"), format!("Item {index}"))),
-            );
+            items.extend([
+                tile("four", "Four"),
+                tile("five", "Five"),
+                tile("six", "Six"),
+                tile("seven", "Seven"),
+            ]);
         }
         let justify = match self.justify {
             "Center" => Justify::Center,
@@ -1027,20 +1069,27 @@ impl FlowOptions {
                 grow: false,
                 gap: "theme",
             };
-            for (justify, _) in JUSTIFY {
+            // The gap is apart from the rest, and only the flexing containers
+            // have more options.
+            for (gap, _) in GAPS {
                 all.push(Self {
-                    justify,
+                    gap,
                     ..plain.clone()
                 });
             }
-            for (align, _) in ALIGN {
-                for (gap, _) in GAPS {
-                    all.push(Self {
-                        align,
-                        gap,
-                        grow: true,
-                        ..plain.clone()
-                    });
+            if !plain.flexes() {
+                continue;
+            }
+            for (justify, _) in JUSTIFY {
+                for (align, _) in ALIGN {
+                    for grow in [false, true] {
+                        all.push(Self {
+                            justify,
+                            align,
+                            grow,
+                            ..plain.clone()
+                        });
+                    }
                 }
             }
         }
@@ -1102,17 +1151,24 @@ impl SplitOptions {
             "content" => ".sizing(SplitSizing::CONTENT_FIRST)",
             _ => "",
         };
-        Source::new(format!(
-            "SplitPane::new(
+        let panes = Source::new(format!(
+            "{TILE}
+let panes = SplitPane::new(
     SplitAxis::{},
-    Label::new(\"First\").key(\"first\"),
-    Label::new(\"Second\").key(\"second\"),
+    tile(\"first\", \"First\"),
+    tile(\"second\", \"Second\"),
 )",
             self.axis
         ))
         .when(!sizing.is_empty(), sizing)
         .when(self.locked, ".locked()")
-        .0 + "\n.key(\"panes\")"
+        .0;
+        format!(
+            "{panes};
+Container::new(panes.key(\"panes\"))
+    .preferred_size(Size::from([480, 220]))
+    .key(\"area\")"
+        )
     }
     fn show(&self) -> Result<Element, RuntimeError> {
         let axis = match self.axis {
@@ -1140,11 +1196,13 @@ impl SplitOptions {
         let mut all = Vec::new();
         for (axis, _) in AXES {
             for (sizing, _) in SIZINGS {
-                all.push(Self {
-                    axis,
-                    sizing,
-                    locked: *sizing == "first",
-                });
+                for locked in [false, true] {
+                    all.push(Self {
+                        axis,
+                        sizing,
+                        locked,
+                    });
+                }
             }
         }
         all
@@ -1180,26 +1238,109 @@ pub(crate) fn split(ui: &Runtime) -> Result<Element, RuntimeError> {
     )
 }
 
-/// Every workbench's code in every combination that changes it, by name.
+/// A workbench's code and what it shows, for one combination of its options.
 #[cfg(test)]
-pub(crate) fn recipes() -> Vec<(String, String)> {
-    fn named<T>(name: &str, all: Vec<T>, code: fn(&T) -> String) -> Vec<(String, String)> {
-        all.iter()
-            .enumerate()
-            .map(|(index, options)| (format!("{name}_{index}"), code(options)))
-            .collect()
+pub(crate) struct Recipe {
+    pub(crate) name: String,
+    pub(crate) code: String,
+    /// Make the previews that show this code, with signals and parameters of
+    /// their own. Options without an effect on each other share their code.
+    pub(crate) previews: Vec<Preview>,
+}
+#[cfg(test)]
+type Preview = Box<dyn Fn(&mut Runtime) -> Result<Element, AppError>>;
+
+/// Every workbench's recipes: the combinations of its options. A layout's gap,
+/// which nothing else depends on, is only combined with the defaults.
+#[cfg(test)]
+pub(crate) fn recipes() -> Vec<Recipe> {
+    fn named<T: Clone + 'static>(
+        name: &str,
+        all: Vec<T>,
+        code: fn(&T) -> String,
+        preview: fn(&T, &mut Runtime) -> Result<Element, AppError>,
+    ) -> Vec<Recipe> {
+        let mut recipes: Vec<Recipe> = Vec::new();
+        for options in all {
+            let code = code(&options);
+            let show: Preview = Box::new(move |ui| preview(&options, ui));
+            match recipes.iter_mut().find(|recipe| recipe.code == code) {
+                Some(recipe) => recipe.previews.push(show),
+                None => recipes.push(Recipe {
+                    name: format!("{name}_{}", recipes.len()),
+                    code,
+                    previews: vec![show],
+                }),
+            }
+        }
+        recipes
     }
-    [
-        named("button", ButtonOptions::all(), ButtonOptions::code),
-        named("on_off", OnOffOptions::all(), OnOffOptions::code),
-        named("choice", ChoiceOptions::all(), ChoiceOptions::code),
-        named("text", TextOptions::all(), TextOptions::code),
-        named("number", NumberOptions::all(), NumberOptions::code),
-        named("dial", DialOptions::all(), DialOptions::code),
-        named("progress", ProgressOptions::all(), ProgressOptions::code),
-        named("label", LabelOptions::all(), LabelOptions::code),
-        named("flow", FlowOptions::all(), FlowOptions::code),
-        named("split", SplitOptions::all(), SplitOptions::code),
-    ]
-    .concat()
+    let mut all = named(
+        "button",
+        ButtonOptions::all(),
+        ButtonOptions::code,
+        |options, ui| Ok(options.show(&ui.signal(0))),
+    );
+    all.extend(named(
+        "on_off",
+        OnOffOptions::all(),
+        OnOffOptions::code,
+        |options, ui| Ok(options.show(&ui.signal(true))),
+    ));
+    all.extend(named(
+        "choice",
+        ChoiceOptions::all(),
+        ChoiceOptions::code,
+        |options, ui| Ok(options.show(ui, &ui.signal("sine"))?),
+    ));
+    all.extend(named(
+        "text",
+        TextOptions::all(),
+        TextOptions::code,
+        |options, ui| Ok(options.show(&ui.signal(String::new()))),
+    ));
+    all.extend(named(
+        "number",
+        NumberOptions::all(),
+        NumberOptions::code,
+        |options, ui| Ok(options.show(&ui.signal(2), &ui.signal(2.5))?),
+    ));
+    all.extend(named(
+        "dial",
+        DialOptions::all(),
+        DialOptions::code,
+        |options, ui| {
+            let (level, host) = ui.parameter(
+                ParameterId::new(1, 1, "level")?,
+                ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
+            )?;
+            ui.keep_alive(host);
+            Ok(options.show(&level))
+        },
+    ));
+    all.extend(named(
+        "progress",
+        ProgressOptions::all(),
+        ProgressOptions::code,
+        |options, _| Ok(options.show()),
+    ));
+    all.extend(named(
+        "label",
+        LabelOptions::all(),
+        LabelOptions::code,
+        |options, _| Ok(options.show()?),
+    ));
+    all.extend(named(
+        "flow",
+        FlowOptions::all(),
+        FlowOptions::code,
+        |options, _| Ok(options.show()),
+    ));
+    all.extend(named(
+        "split",
+        SplitOptions::all(),
+        SplitOptions::code,
+        |options, _| Ok(options.show()?),
+    ));
+    all
 }

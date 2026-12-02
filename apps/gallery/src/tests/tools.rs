@@ -1235,3 +1235,386 @@ fn text_typed_for_one_palette_color_does_not_stay_for_the_next() {
     let field = hex(&ui);
     assert_eq!(shown(&ui, &field), saved);
 }
+
+/// The dark fill of the family the theme editor shows first.
+fn family_fill(ui: &Runtime) -> Option<pert_ui::ThemePaint> {
+    ui.theme()
+        .group_paint_override(ThemeMode::Dark, pert_ui::PaintGroup::ControlSurface)
+        .unwrap()
+}
+fn theme_editor() -> (Runtime, WidgetId) {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-editor");
+    (ui, view)
+}
+fn click_in(ui: &mut Runtime, view: &WidgetId, key: &str) {
+    let id = find(ui, view, key);
+    click(ui, &id);
+}
+
+#[test]
+fn a_step_taken_back_leaves_the_step_before_it_whole() {
+    let (mut ui, view) = theme_editor();
+    click_in(&mut ui, &view, "quick-soft");
+    let soft = family_fill(&ui);
+    assert!(soft.is_some());
+    let tone = find(&ui, &view, "tone");
+    ui.focus(&tone).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    press(&mut ui, KeyCode::ArrowLeft);
+    assert_eq!(family_fill(&ui), soft);
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_ne!(family_fill(&ui), soft);
+    click_in(&mut ui, &view, "undo");
+    assert_eq!(family_fill(&ui), soft);
+    click_in(&mut ui, &view, "undo");
+    assert_eq!(family_fill(&ui), None);
+}
+
+#[test]
+fn undo_keeps_other_colors_and_sizes_changed_past_the_editor() {
+    use pert_ui::MetricRole;
+    let (mut ui, root) = mounted();
+    let theme = ui.theme();
+    let outline = Color::from_srgb8(1, 2, 3, 255);
+    let dark = |ui: &Runtime| ui.theme().palette(ThemeMode::Dark).unwrap();
+    // A seeded base is taken back under a color that was set meanwhile.
+    open(&mut ui, &root, "theme-presets");
+    let presets = page(&ui, &root, "theme-presets");
+    click_in(&mut ui, &presets, "seed-red");
+    theme
+        .set_color(ThemeMode::Dark, ColorRole::Outline, outline)
+        .unwrap();
+    settle(&mut ui);
+    click_in(&mut ui, &presets, "undo");
+    let kept = Palette::dark().with_color(ColorRole::Outline, outline);
+    assert_eq!(dark(&ui), kept);
+    click_in(&mut ui, &presets, "redo");
+    assert_eq!(dark(&ui).color(ColorRole::Outline), outline);
+    assert_ne!(dark(&ui), kept);
+    click_in(&mut ui, &presets, "undo");
+    // The same within steps of one control that merge.
+    open(&mut ui, &root, "theme-editor");
+    tall(&mut ui);
+    let editor = page(&ui, &root, "theme-editor");
+    click_in(&mut ui, &editor, "quick-soft");
+    let tone = find(&ui, &editor, "tone");
+    ui.focus(&tone).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    let muted = Color::from_srgb8(9, 9, 9, 255);
+    theme
+        .set_color(ThemeMode::Dark, ColorRole::Muted, muted)
+        .unwrap();
+    settle(&mut ui);
+    press(&mut ui, KeyCode::ArrowRight);
+    click_in(&mut ui, &editor, "undo");
+    assert_eq!(dark(&ui).color(ColorRole::Muted), muted);
+    // One measurement is taken back, another one set meanwhile stays.
+    open(&mut ui, &root, "theme-metrics");
+    let sizes = page(&ui, &root, "theme-metrics");
+    let density = theme.density().unwrap();
+    let metric = |role| theme.metrics(density).unwrap().metric(role);
+    let before = metric(MetricRole::CornerRadius);
+    let field = find(&ui, &sizes, "edit-CornerRadius");
+    ui.focus(&field).unwrap();
+    press(&mut ui, KeyCode::ArrowUp);
+    assert_ne!(metric(MetricRole::CornerRadius), before);
+    let wide = theme
+        .metrics(density)
+        .unwrap()
+        .with_metric(MetricRole::FocusWidth, Length::from(7))
+        .unwrap();
+    theme.set_metrics(density, wide).unwrap();
+    settle(&mut ui);
+    click_in(&mut ui, &sizes, "undo");
+    assert_eq!(metric(MetricRole::CornerRadius), before);
+    assert_eq!(metric(MetricRole::FocusWidth), 7.0);
+}
+
+#[test]
+fn a_refused_position_stays_with_its_color() {
+    let (mut ui, view) = theme_editor();
+    click_in(&mut ui, &view, "quick-soft");
+    click_in(&mut ui, &view, "add-stop");
+    let field = |ui: &Runtime| {
+        let holder = find(ui, &view, "stop-position");
+        ui.children(&holder).unwrap().remove(0)
+    };
+    let shown = |ui: &Runtime| {
+        let id = ui.inspection_id(&field(ui)).unwrap();
+        let item = ui.inspect().components.into_iter().find(|c| c.id == id);
+        item.unwrap().details.properties
+    };
+    let type_position = |ui: &mut Runtime, text: &str| {
+        ui.focus(&field(ui)).unwrap();
+        press(ui, KeyCode::F2);
+        ui.text_input(text).unwrap();
+        press(ui, KeyCode::Enter);
+    };
+    // Two colors at one place, so that their positions are equal. The field
+    // stays while its own color moves.
+    let own = field(&ui);
+    type_position(&mut ui, "0");
+    assert_eq!(field(&ui), own);
+    let stops = family_fill(&ui).unwrap().stops().to_vec();
+    assert_eq!(stops[0].0, stops[1].0);
+    let settled = shown(&ui);
+    type_position(&mut ui, "101");
+    assert_ne!(shown(&ui), settled, "the refused draft stays");
+    let bar = find(&ui, &view, "color-bar");
+    ui.focus(&bar).unwrap();
+    settle(&mut ui);
+    assert_ne!(shown(&ui), settled, "for correction");
+    press(&mut ui, KeyCode::ArrowUp);
+    assert_ne!(field(&ui), own);
+    assert_eq!(shown(&ui), settled, "the other color starts without it");
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
+fn a_refused_number_does_not_stay_for_another_ramp() {
+    let (mut ui, view) = theme_editor();
+    let field = |ui: &Runtime, key: &str| {
+        let holder = find(ui, &view, key);
+        ui.children(&holder).unwrap().remove(0)
+    };
+    click_in(&mut ui, &view, "quick-soft");
+    for replace in ["quick-raised", "undo", "redo"] {
+        let before = ["stop-position", "tone-number"].map(|key| field(&ui, key));
+        let position = &before[0];
+        ui.focus(position).unwrap();
+        press(&mut ui, KeyCode::F2);
+        ui.text_input("101").unwrap();
+        press(&mut ui, KeyCode::Enter);
+        click_in(&mut ui, &view, replace);
+        let after = ["stop-position", "tone-number"].map(|key| field(&ui, key));
+        assert!(before.iter().zip(&after).all(|(a, b)| a != b), "{replace}");
+    }
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
+fn each_drag_of_a_color_picker_is_a_step_of_its_own() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-palette");
+    tall(&mut ui);
+    let view = page(&ui, &root, "theme-palette");
+    let theme = ui.theme();
+    let palette = || theme.palette(ThemeMode::Dark).unwrap();
+    let hue = find(&ui, &find(&ui, &view, "edit-rgba"), "hue");
+    ui.paint().unwrap();
+    let size = ui.bounds(&hue).unwrap().unwrap();
+    let path = |from: f32, to: f32| {
+        let at = |x: f32| [size.width() * x, size.height() / 2.];
+        [at(from), at(to)]
+    };
+    let start = palette();
+    drag(&mut ui, &hue, &path(0.3, 0.4));
+    let first = palette();
+    assert_ne!(first, start);
+    let later = ui.now() + std::time::Duration::from_millis(80);
+    ui.flush(later).unwrap();
+    drag(&mut ui, &hue, &path(0.4, 0.8));
+    assert_ne!(palette(), first);
+    click_in(&mut ui, &view, "undo");
+    assert_eq!(palette(), first);
+    click_in(&mut ui, &view, "undo");
+    assert_eq!(palette(), start);
+}
+
+#[test]
+fn a_drag_ends_where_the_pointer_was_released() {
+    let (mut ui, view) = theme_editor();
+    click_in(&mut ui, &view, "quick-soft");
+    let soft = family_fill(&ui);
+    // Presses, moves to one place and releases at another.
+    let end_elsewhere = |ui: &mut Runtime, key: &str, at: [[f32; 2]; 3]| {
+        let id = find(ui, &view, key);
+        ui.paint().unwrap();
+        let origin = ui.bounds(&id).unwrap().unwrap();
+        for (at, kind) in [
+            (at[0], PointerKind::Move),
+            (at[0], PointerKind::Press(PointerButton::Primary)),
+            (at[1], PointerKind::Move),
+            (at[2], PointerKind::Release(PointerButton::Primary)),
+        ] {
+            let point = Point::new(origin.x() + at[0], origin.y() + at[1]).unwrap();
+            ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+            settle(ui);
+        }
+        let fill = family_fill(ui);
+        click_in(ui, &view, "undo");
+        assert_eq!(family_fill(ui), soft, "{key} is one step");
+        fill.unwrap()
+    };
+    let width = |ui: &Runtime, key: &str| {
+        let id = find(ui, &view, key);
+        ui.bounds(&id).unwrap().unwrap().width()
+    };
+    for key in ["color-bar", "paint-canvas", "tone"] {
+        let w = width(&ui, key);
+        let height = {
+            let id = find(&ui, &view, key);
+            ui.bounds(&id).unwrap().unwrap().height()
+        };
+        // The bar's last color, the canvas's end handle, the slider's thumb.
+        let start = match key {
+            "color-bar" => [w - 12., 16.],
+            "paint-canvas" => [14., height - 14.],
+            _ => [w / 2., 16.],
+        };
+        let by = |dx: f32, dy: f32| [start[0] + dx, start[1] + dy];
+        let (far, near) = match key {
+            "paint-canvas" => (by(0., -60.), by(0., -20.)),
+            _ => (by(-60., 0.), by(-20., 0.)),
+        };
+        let straight = end_elsewhere(&mut ui, key, [start, near, near]);
+        let detour = end_elsewhere(&mut ui, key, [start, far, near]);
+        assert_eq!(straight, detour, "{key}");
+        let moved = end_elsewhere(&mut ui, key, [start, far, far]);
+        assert_ne!(straight, moved, "{key}");
+    }
+}
+
+#[test]
+fn a_detour_over_solid_keeps_the_newer_color() {
+    let (mut ui, view) = theme_editor();
+    let kind = find(&ui, &view, "fill-kind");
+    let choose = |ui: &mut Runtime, steps: usize| {
+        ui.focus(&kind).unwrap();
+        press(ui, KeyCode::Home);
+        for _ in 0..steps {
+            press(ui, KeyCode::ArrowRight);
+        }
+        settle(ui);
+    };
+    click_in(&mut ui, &view, "quick-gloss");
+    let gloss = family_fill(&ui).unwrap();
+    // A detour that changes nothing brings the ramp back.
+    ui.focus(&kind).unwrap();
+    press(&mut ui, KeyCode::ArrowLeft);
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(family_fill(&ui), Some(gloss.clone()));
+    press(&mut ui, KeyCode::ArrowLeft);
+    let tone = find(&ui, &view, "tone");
+    ui.focus(&tone).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    let solid = family_fill(&ui).unwrap();
+    assert_eq!(solid.stops().len(), 1);
+    ui.focus(&kind).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    let ramp = family_fill(&ui).unwrap();
+    assert_ne!(ramp.stops(), gloss.stops());
+    choose(&mut ui, 0);
+    assert_eq!(family_fill(&ui), None);
+}
+
+#[test]
+fn a_color_set_to_what_it_was_no_longer_claims_to_follow() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-palette");
+    tall(&mut ui);
+    let theme = ui.theme();
+    let view = page(&ui, &root, "theme-palette");
+    let role = ColorRole::ButtonPressed;
+    let same = Palette::dark().color(role);
+    theme.set_color(ThemeMode::Dark, role, same).unwrap();
+    settle(&mut ui);
+    let field = ui.find_descendant(&view, "edit-rgba").unwrap();
+    assert!(field.is_some());
+    let state = |ui: &Runtime| text(ui, "color-state");
+    let chooser = format!("choose-{role:?}");
+    let chooser = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|item| item.key == chooser || item.key == format!("{role:?}"));
+    let Some(chooser) = chooser else {
+        panic!("no row for {role:?}");
+    };
+    let id = ui.find_descendant(&view, &chooser.key).unwrap().unwrap();
+    let outcome = ui.reveal(&id).unwrap();
+    assert!(outcome.is_revealed(), "{outcome:?}");
+    settle(&mut ui);
+    click(&mut ui, &id);
+    assert!(!state(&ui)[0].starts_with("Follows"), "{:?}", state(&ui));
+    click_in(&mut ui, &view, "restore-color");
+    assert!(state(&ui)[0].starts_with("Follows"), "{:?}", state(&ui));
+}
+
+#[test]
+fn the_typeface_selectors_follow_a_font_chosen_on_another_page() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "theme-type");
+    let shown = |ui: &Runtime| {
+        let view = page(ui, &root, "theme-type");
+        let mut ids = vec![find(ui, &view, "Body-font")];
+        let mut next = 0;
+        while let Some(id) = ids.get(next).cloned() {
+            ids.extend(ui.children(&id).unwrap());
+            next += 1;
+        }
+        let ids: Vec<_> = ids.iter().map(|id| ui.inspection_id(id).unwrap()).collect();
+        let parts = ui.inspect().components.into_iter();
+        let parts = parts.filter(|item| ids.contains(&item.id));
+        format!(
+            "{:?}",
+            parts
+                .map(|item| item.details.properties)
+                .collect::<Vec<_>>()
+        )
+    };
+    let default = shown(&ui);
+    open(&mut ui, &root, "fonts");
+    let fonts = page(&ui, &root, "fonts");
+    click_in(&mut ui, &fonts, "alternate-font");
+    open(&mut ui, &root, "theme-type");
+    let other = shown(&ui);
+    assert_ne!(other, default);
+    assert!(other.contains("Another font"), "{other}");
+    open(&mut ui, &root, "fonts");
+    click_in(&mut ui, &fonts, "default-font");
+    open(&mut ui, &root, "theme-type");
+    assert_eq!(shown(&ui), default);
+    assert!(ui.validation_report().issues.is_empty());
+    assert!(ui.next_deadline().is_none());
+}
+
+#[test]
+fn the_drawn_editors_leave_modified_keys_to_commands() {
+    let (mut ui, view) = theme_editor();
+    click_in(&mut ui, &view, "quick-soft");
+    let soft = family_fill(&ui);
+    for key in ["tone", "color-bar", "paint-canvas"] {
+        let id = find(&ui, &view, key);
+        ui.focus(&id).unwrap();
+        settle(&mut ui);
+        for modifier in [KeyCode::AltLeft, KeyCode::ControlLeft] {
+            ui.key_input(modifier, KeyAction::Press).unwrap();
+            press(&mut ui, KeyCode::ArrowRight);
+            ui.key_input(modifier, KeyAction::Release).unwrap();
+            assert_eq!(family_fill(&ui), soft, "{key} {modifier:?}");
+        }
+        // A key that was taken stays taken when a modifier joins.
+        ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
+        settle(&mut ui);
+        let first = family_fill(&ui);
+        ui.key_input(KeyCode::ControlLeft, KeyAction::Press)
+            .unwrap();
+        ui.key_input(KeyCode::ArrowRight, KeyAction::Repeat)
+            .unwrap();
+        settle(&mut ui);
+        if key == "tone" {
+            assert_ne!(family_fill(&ui), first, "{key}");
+        }
+        ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
+            .unwrap();
+        ui.key_input(KeyCode::ControlLeft, KeyAction::Release)
+            .unwrap();
+        while family_fill(&ui) != soft {
+            click_in(&mut ui, &view, "undo");
+        }
+    }
+}

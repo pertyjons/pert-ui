@@ -7,6 +7,7 @@ use pert_ui::commands::*;
 use pert_ui::component::*;
 use pert_ui::prelude::*;
 use pert_ui::{FilterMatcher, RestoreRejection, ViewState, WorkspaceError, WorkspaceValue};
+use std::collections::VecDeque;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -19,12 +20,11 @@ type Select = Box<dyn FnMut(&mut EventContext, &SelectionChange) -> Result<(), R
 /// state of the strips it replaced, so their workspaces restore.
 pub(crate) struct PageStack {
     children: Vec<Element>,
-    keys: Vec<String>,
     selected: Option<String>,
     detached: Vec<(String, NativeWindowId)>,
     children_ids: Vec<(String, WidgetId)>,
     on_select: Select,
-    pending: Vec<SelectionChange>,
+    pending: VecDeque<SelectionChange>,
     notifier: Option<Notifier>,
     started: bool,
 }
@@ -33,31 +33,49 @@ impl PageStack {
         pages: impl IntoIterator<Item = Tab>,
         on_select: impl FnMut(&mut EventContext, &SelectionChange) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
-        let children: Vec<_> = pages.into_iter().map(Tab::into_element).collect();
         Self {
-            keys: children
-                .iter()
-                .map(|child| child.key().to_owned())
-                .collect(),
-            children,
+            children: pages.into_iter().map(Tab::into_element).collect(),
             selected: None,
             detached: Vec::new(),
             children_ids: Vec::new(),
             on_select: Box::new(on_select),
-            pending: Vec::new(),
+            pending: VecDeque::new(),
             notifier: None,
             started: false,
         }
     }
-    fn docked(&self, key: &str) -> bool {
-        !self.detached.iter().any(|(detached, _)| detached == key)
+    /// The page to show among `children`: the one shown while it is mounted
+    /// and docked, and otherwise the first one that is.
+    fn resolved(&self, children: &[ChildInfo]) -> Option<String> {
+        let docked = || {
+            children
+                .iter()
+                .filter(|child| child.detached_window().is_none())
+                .map(|child| child.key())
+        };
+        let kept = docked().find(|key| self.selected.as_deref() == Some(*key));
+        kept.or_else(|| docked().next()).map(str::to_owned)
+    }
+    /// Takes a notifier when there is none yet, and asks for the delivery of
+    /// what a restore changed before there was one.
+    fn told_by(&mut self, notifier: impl FnOnce() -> Notifier) {
+        if self.notifier.is_none() {
+            let notifier = self.notifier.insert(notifier());
+            for _ in &self.pending {
+                notifier.request();
+            }
+        }
     }
     fn change(&mut self, selected: Option<String>, origin: ChangeOrigin) {
         let previous = std::mem::replace(&mut self.selected, selected);
-        if !self.started || previous == self.selected {
+        // Only the page a new stack starts with is no change: one that was
+        // asked for is, also of a stack that was never shown.
+        let starts = !self.started && origin == ChangeOrigin::Presentation;
+        self.started = true;
+        if starts || previous == self.selected {
             return;
         }
-        self.pending.push(SelectionChange::new(
+        self.pending.push_back(SelectionChange::new(
             previous,
             self.selected.clone(),
             origin,
@@ -75,7 +93,7 @@ impl Component for PageStack {
         self.selected.as_deref() == Some(key)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.notifier.get_or_insert_with(|| cx.notifier());
+        self.told_by(|| cx.notifier());
         let children = cx.children();
         self.children_ids = children
             .iter()
@@ -85,15 +103,10 @@ impl Component for PageStack {
             .iter()
             .filter_map(|child| Some((child.key().to_owned(), child.detached_window()?)))
             .collect();
-        let kept = self
-            .selected
-            .as_ref()
-            .is_some_and(|key| self.docked(key) && self.keys.contains(key));
-        if !kept {
-            let next = self.keys.iter().find(|key| self.docked(key)).cloned();
+        let next = self.resolved(children);
+        if next != self.selected {
             self.change(next, ChangeOrigin::Presentation);
         }
-        self.started = true;
         Ok(())
     }
     fn reveal_child(
@@ -108,7 +121,7 @@ impl Component for PageStack {
         if self.selected.as_deref() == Some(key) {
             return Ok(ChildReveal::AlreadyVisible);
         }
-        self.notifier.get_or_insert_with(|| cx.notifier());
+        self.told_by(|| cx.notifier());
         self.change(Some(key.to_owned()), ChangeOrigin::Reveal);
         cx.invalidate(Invalidation::Layout);
         Ok(ChildReveal::Changed)
@@ -117,39 +130,51 @@ impl Component for PageStack {
         let key = self.children_ids.iter().find(|(_, id)| id == child);
         if let Some((key, _)) = key.cloned() {
             self.detached.retain(|(detached, _)| *detached != key);
-            self.notifier.get_or_insert_with(|| cx.notifier());
+            self.told_by(|| cx.notifier());
             self.change(Some(key), ChangeOrigin::Presentation);
             cx.invalidate(Invalidation::Layout);
         }
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        for change in std::mem::take(&mut self.pending) {
-            (self.on_select)(cx, &change)?;
+        // Each change asked for one delivery, so each takes the oldest: that
+        // keeps the order with other components' changes made in between.
+        match self.pending.pop_front() {
+            Some(change) => (self.on_select)(cx, &change),
+            None => Ok(()),
         }
-        Ok(())
     }
     fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
-        let state = ViewState::new("tabs")?;
-        Ok(Some(
-            match self.selected.as_ref().or_else(|| self.keys.first()) {
-                Some(key) => state.with("selected", WorkspaceValue::text(key.as_str())?)?,
-                None => state,
-            },
-        ))
+        self.workspace_state_with_children(&[])
     }
-    fn restore_workspace_state(
+    fn workspace_state_with_children(
+        &self,
+        children: &[ChildInfo],
+    ) -> Result<Option<ViewState>, WorkspaceError> {
+        let state = ViewState::new("tabs")?;
+        Ok(Some(match self.resolved(children) {
+            Some(key) => state.with("selected", WorkspaceValue::text(key)?)?,
+            // Every page has a window of its own.
+            None => state,
+        }))
+    }
+    fn restore_workspace_state_with_children(
         &mut self,
         state: &ViewState,
+        children: &[ChildInfo],
     ) -> Result<Invalidation, RestoreRejection> {
         state.expect_only(&["selected"])?;
-        if state.get("selected").is_none() {
-            return Ok(Invalidation::Paint);
+        let mut docked = children
+            .iter()
+            .filter(|child| child.detached_window().is_none());
+        if state.get("selected").is_none() && docked.clone().next().is_none() {
+            self.change(None, ChangeOrigin::Restore);
+            return Ok(Invalidation::Layout);
         }
-        let key = state.text("selected")?.to_owned();
-        if !self.keys.contains(&key) || !self.docked(&key) {
+        let key = state.text("selected")?;
+        if !docked.any(|child| child.key() == key) {
             return Err(RestoreRejection::Unresolved("selected".to_owned()));
         }
-        self.change(Some(key), ChangeOrigin::Restore);
+        self.change(Some(key.to_owned()), ChangeOrigin::Restore);
         Ok(Invalidation::Layout)
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
@@ -312,7 +337,7 @@ pub(crate) fn list_row(
     key: &str,
 ) -> Result<Option<WidgetId>, RuntimeError> {
     let row = row_key(key);
-    let mut pending = std::collections::VecDeque::from([list.clone()]);
+    let mut pending = VecDeque::from([list.clone()]);
     while let Some(id) = pending.pop_front() {
         if ui.key(&id)? == row {
             return Ok(Some(id));
@@ -324,7 +349,53 @@ pub(crate) fn list_row(
 
 /// The catalogue as a hierarchy: categories with their pages. Its rows have
 /// keys of their own, apart from those of the pages they name.
-struct Pages;
+struct Pages(Choice);
+
+/// What choosing a row that is chosen already does.
+#[derive(Clone)]
+struct Choice {
+    /// The row of the page last shown, so following it is not mistaken for a
+    /// choice.
+    shown: Rc<RefCell<String>>,
+    sidebar: Sidebar,
+}
+impl Choice {
+    /// Choosing the page shown opens nothing, but it is chosen: a narrow
+    /// window goes back to it.
+    fn again(&self, cx: &mut EventContext, row: &str) -> Result<(), RuntimeError> {
+        if *self.shown.borrow() != row {
+            return Ok(());
+        }
+        let sidebar = self.sidebar.clone();
+        cx.defer(move |_| sidebar.chosen()).map(|_| ())
+    }
+}
+
+/// A row's title. It leaves every event to the list.
+struct PageRow {
+    children: Vec<Element>,
+    row: String,
+    list: Choice,
+}
+impl Component for PageRow {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if event.kind() == PointerKind::Press(PointerButton::Primary) {
+            self.list.again(cx, &self.row)?;
+        }
+        Ok(InputOutcome::Ignored)
+    }
+}
+
 fn row_key(key: &str) -> String {
     format!("list-{key}")
 }
@@ -359,7 +430,15 @@ impl TreeItems for Pages {
             Some((_, entry)) => entry.title,
             None => category(key)?.title,
         };
-        Some(Label::new(title).overflow(TextOverflow::Ellipsis).into())
+        let title = Label::new(title).overflow(TextOverflow::Ellipsis);
+        Some(
+            PageRow {
+                children: vec![title.key("title")],
+                row: key.to_owned(),
+                list: self.0.clone(),
+            }
+            .into(),
+        )
     }
     // A page is found by its title and by the components it shows.
     fn text(&self, key: &str) -> Option<String> {
@@ -372,23 +451,26 @@ impl TreeItems for Pages {
 pub(crate) struct PageList {
     tree: TreeController,
     selection: ListSelection,
-    /// The page last shown, so following it is not mistaken for a choice.
-    shown: Rc<RefCell<String>>,
+    choice: Choice,
 }
 impl PageList {
-    pub(crate) fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
+    pub(crate) fn new(ui: &Runtime, sidebar: &Sidebar) -> Result<Self, RuntimeError> {
         let selection = ListSelection::new(ui, SelectionMode::Single);
-        let tree = TreeController::new(ui, selection.clone(), TreeSource::new(Pages))?;
-        Ok(Self {
-            tree,
-            selection,
+        let choice = Choice {
             shown: Rc::default(),
+            sidebar: sidebar.clone(),
+        };
+        let pages = TreeSource::new(Pages(choice.clone()));
+        Ok(Self {
+            tree: TreeController::new(ui, selection.clone(), pages)?,
+            selection,
+            choice,
         })
     }
     /// Marks `page`, opening its category.
     pub(crate) fn follow(&self, category: &str, page: &str) -> Result<(), RuntimeError> {
         let row = row_key(page);
-        self.shown.borrow_mut().clone_from(&row);
+        self.choice.shown.borrow_mut().clone_from(&row);
         self.tree.set_expanded(&row_key(category), true)?;
         self.selection.set_active(Some(row.clone()))?;
         self.tree.reveal(row).map(|_| ())
@@ -399,20 +481,14 @@ impl PageList {
         ui: &Runtime,
         places: &GalleryHistory,
         status: &Signal<String>,
-        sidebar: &Sidebar,
     ) -> Result<Element, AppError> {
         let query = ui.signal(String::new());
-        let (list, go, said, pane) = (
-            self.clone(),
-            places.clone(),
-            status.clone(),
-            sidebar.clone(),
-        );
+        let (list, go, said) = (self.clone(), places.clone(), status.clone());
         let tree = Tree::new(&self.tree, 28.0)?.on_selection_change(move |cx, change| {
             let Some(key) = change.active.clone() else {
                 return Ok(());
             };
-            if change.origin != ChangeOrigin::User || *list.shown.borrow() == key {
+            if change.origin != ChangeOrigin::User || *list.choice.shown.borrow() == key {
                 return Ok(());
             }
             let Some((category, entry)) = entry(&key) else {
@@ -420,14 +496,15 @@ impl PageList {
                 list.tree.set_expanded(&key, true)?;
                 return Ok(());
             };
-            let (go, said, pane) = (go.clone(), said.clone(), pane.clone());
+            let (go, said) = (go.clone(), said.clone());
             cx.defer(move |ui| {
                 go.go_to(ui, category.key, entry.key)?;
-                pane.chosen()?;
                 said.set(format!("Opened {}.", entry.title))
             })
             .map(|_| ())
         });
+        let choice = self.choice.clone();
+        let tree = tree.on_activate(move |cx, row| choice.again(cx, row));
         let tree = tree.key("page-tree").with_label("Pages");
         let filter = CollectionFilter::with_query(&query, self.tree.clone(), tree)
             .matcher(FilterMatcher::new(|query, text| {
@@ -457,15 +534,16 @@ pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory) -> Element 
     let detach = Tooltip::new(
         Button::icon(
             Icon::OpenInNew,
-            format!("Open {} in its own window", entry.title),
+            format!("Open {} in its own window, or bring it back", entry.title),
             move |cx| {
                 let places = places_of.clone();
-                cx.defer(move |ui| places.detach(ui, entry)).map(|_| ())
+                cx.defer(move |ui| places.detach_or_return(ui, entry))
+                    .map(|_| ())
             },
         )
         .frameless()
         .key("detach-page"),
-        "Open in its own window",
+        "Open in its own window, or bring it back",
     );
     let components = Label::new(entry.components.replace(' ', "  ·  "))
         .style(TextStyle::MonospaceCaption)

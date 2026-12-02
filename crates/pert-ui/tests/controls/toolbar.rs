@@ -889,6 +889,33 @@ fn toolbar_overflow_reports_its_painted_frame_and_resets_inherited_cursor() {
         border.paint,
         Palette::dark().color(ColorRole::PanelBorder).into()
     );
+    // Like every popup, it follows the theme's recipe, also while it is open.
+    let theme = ui.theme();
+    let background = |ui: &mut Runtime| {
+        frame(ui);
+        ui.paint().unwrap();
+        let overflow = |item: &ComponentInspection| item.key == "overflow";
+        let found = ui.inspect().components.into_iter().find(overflow);
+        found.unwrap().details.box_model.background
+    };
+    let recipe = ThemePaint::linear(
+        ThemePoint::fraction(0., 0.).unwrap(),
+        ThemePoint::fraction(0., 1.).unwrap(),
+        [(0., ThemeSource::BASE), (1., Color::WHITE.into())],
+    )
+    .unwrap();
+    theme
+        .set_group_paint(ThemeMode::Dark, PaintGroup::PanelSurface, recipe)
+        .unwrap();
+    assert!(matches!(
+        background(&mut ui),
+        Some(PaintInspection::Linear { .. })
+    ));
+    let role = PaintRole::PopupBackground;
+    theme
+        .set_paint(ThemeMode::Dark, role, ThemePaint::solid(Color::ACCENT))
+        .unwrap();
+    assert_eq!(background(&mut ui), Some(Color::ACCENT.into()));
 }
 
 fn semantics(ui: &Runtime, key: &str) -> Semantics {

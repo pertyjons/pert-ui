@@ -2,7 +2,7 @@
 //! choosing a page is a visit, and back, forward and the history list reveal a
 //! place again without recording it.
 use crate::catalogue::Entry;
-use crate::shell::{PageList, PageStack};
+use crate::shell::{PageList, PageStack, Sidebar};
 use pert_ui::ChildReveal;
 use pert_ui::prelude::*;
 use pert_ui::windowing::NativeWindowOptions;
@@ -18,6 +18,8 @@ pub(crate) struct GalleryHistory(Rc<Inner>);
 struct Inner {
     /// The page list, which marks the page shown.
     list: PageList,
+    /// Goes out of the way of a page that is shown in a narrow window.
+    sidebar: Sidebar,
     history: NavigationHistory<Place>,
     /// Titles of categories and pages by key; page keys are unique across
     /// the gallery and category keys end in `-category`.
@@ -40,9 +42,14 @@ struct Strips {
 }
 
 impl GalleryHistory {
-    pub(crate) fn new(ui: &Runtime, list: PageList) -> Result<Self, RuntimeError> {
+    pub(crate) fn new(
+        ui: &Runtime,
+        list: PageList,
+        sidebar: &Sidebar,
+    ) -> Result<Self, RuntimeError> {
         Ok(Self(Rc::new(Inner {
             list,
+            sidebar: sidebar.clone(),
             history: NavigationHistory::new(ui)?,
             titles: RefCell::default(),
             pending: RefCell::default(),
@@ -128,14 +135,19 @@ impl GalleryHistory {
         }
     }
 
-    /// Opens `entry`'s page in a window of its own.
-    pub(crate) fn detach(
+    /// Opens `entry`'s page in a window of its own, or brings it back from it.
+    pub(crate) fn detach_or_return(
         &self,
         ui: &mut Runtime,
         entry: &'static Entry,
     ) -> Result<(), RuntimeError> {
         let page = self.page_view(ui, entry)?;
-        let _receipt = ui.request_detach(&page, NativeWindowOptions::new(entry.title)?)?;
+        let window = ui.window_of(&page)?;
+        let _receipt = if window == ui.primary_window() {
+            ui.request_detach(&page, NativeWindowOptions::new(entry.title)?)?
+        } else {
+            ui.request_redock(&window)?
+        };
         Ok(())
     }
 
@@ -201,7 +213,8 @@ impl GalleryHistory {
     }
 
     /// Shows `place`: its category, then its page, each revealed by key
-    /// in its stack. A refusal is an error naming what could not be opened.
+    /// in its stack, with the page list out of their way. A refusal is an error
+    /// naming what could not be opened.
     pub(crate) fn show(
         &self,
         ui: &mut Runtime,
@@ -217,6 +230,7 @@ impl GalleryHistory {
                 .ok_or(RuntimeError::Unmounted)?;
             (strips.top.clone(), strip)
         };
+        self.0.sidebar.chosen()?;
         for (container, key) in [(&top, category.as_str()), (&strip, page.as_str())] {
             match ui.reveal_child(container, key)? {
                 ChildReveal::AlreadyVisible | ChildReveal::Changed => {}

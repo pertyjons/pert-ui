@@ -705,7 +705,8 @@ fn entry_row(model: &Rc<Model>) -> Result<Column, RuntimeError> {
         }
         channels.push(Element::new(
             key,
-            Field::new(Element::new("input", input)).label(model.text(role)),
+            // Its label is measured for the width the field is given.
+            Field::new(Element::new("input", input.fill_width())).label(model.text(role)),
         ));
     }
     Ok(Column::new([
@@ -722,7 +723,8 @@ fn entry_row(model: &Rc<Model>) -> Result<Column, RuntimeError> {
 /// least a themed `ControlWidth` wide, otherwise two columns, otherwise one.
 /// A field's own hard minimum is honored too. Without a limit it prefers one
 /// row of such fields, so the editors' preferred width, which suits longer
-/// text, does not decide the picker's.
+/// text, does not decide the picker's. A longer label takes what it needs of
+/// the offered width to wrap less.
 struct ChannelFields(Vec<Element>);
 impl ChannelFields {
     /// The narrowest field: themed, and no field's hard minimum.
@@ -732,11 +734,18 @@ impl ChannelFields {
         })
     }
     /// The width of `columns` fields of `floor` and the gaps between them,
-    /// at most the largest size: `f64` does not overflow on the way. Rounded
-    /// once, so a width of exactly this extent holds the columns.
-    fn extent(columns: usize, floor: f32, gap: f32) -> f32 {
+    /// unless it is more than the largest size: `f64` does not overflow on the
+    /// way. Rounded once, so a width of exactly this extent holds the columns.
+    fn extent(columns: usize, floor: f32, gap: f32) -> Option<f32> {
         let gaps = f64::from(gap) * columns.saturating_sub(1) as f64;
-        (f64::from(floor) * columns as f64 + gaps).min(f64::from(f32::MAX)) as f32
+        let fields = f64::from(floor) * columns as f64;
+        // Compared with what the fields leave, where a small gap still counts.
+        (gaps <= f64::from(f32::MAX) - fields).then_some((fields + gaps) as f32)
+    }
+    /// The width of each of `columns` fields that share `width`.
+    fn field(columns: usize, width: f32, gap: f32) -> f32 {
+        let gaps = f64::from(gap) * (columns - 1) as f64;
+        ((f64::from(width) - gaps) / columns as f64).max(0.0) as f32
     }
     /// The columns, the field width and each row's height at `width`.
     fn rows(
@@ -747,10 +756,14 @@ impl ChannelFields {
         let floor = Self::floor(cx)?;
         let columns = [cx.len(), 2]
             .into_iter()
-            .find(|columns| *columns <= cx.len() && Self::extent(*columns, floor, gap) <= width)
+            .find(|&columns| {
+                columns <= cx.len()
+                    && Self::extent(columns, floor, gap).is_some_and(|extent| extent <= width)
+                    // Without a floor the gaps alone can take the whole width.
+                    && Self::field(columns, width, gap) > 0.0
+            })
             .unwrap_or(1);
-        let gaps = f64::from(gap) * (columns - 1) as f64;
-        let field = ((f64::from(width) - gaps) / columns as f64).max(0.0) as f32;
+        let field = Self::field(columns, width, gap);
         let mut heights = vec![0.0_f32; cx.len().div_ceil(columns)];
         for index in 0..cx.len() {
             let size = cx.measure(index, Constraints::new(Some(field), None)?)?;
@@ -787,16 +800,38 @@ impl Component for ChannelFields {
             return Ok(Size::ZERO);
         }
         let gap = cx.metric(MetricRole::ItemGap);
-        let natural = Self::extent(cx.len(), Self::floor(cx)?, gap);
-        let width = available
-            .width()
-            .map_or(natural, |limit| limit.min(natural));
-        // What this width needs. A parent that then allocates more keeps the
-        // columns, which are all in one row at the natural width, and wraps
-        // no label more.
-        let (_, _, heights) = Self::rows(cx, width, gap)?;
-        let gaps = gap * heights.len().saturating_sub(1) as f32;
-        Ok(Size::new(width, heights.iter().sum::<f32>() + gaps)?)
+        let natural = Self::extent(cx.len(), Self::floor(cx)?, gap).unwrap_or(f32::MAX);
+        let height = |width| -> Result<f32, RuntimeError> {
+            let (_, _, heights) = Self::rows(cx, width, gap)?;
+            let gaps = gap * heights.len().saturating_sub(1) as f32;
+            Ok(heights.iter().sum::<f32>() + gaps)
+        };
+        let limit = available.width().unwrap_or(natural);
+        let mut width = limit.min(natural);
+        let mut needed = height(width)?;
+        // A label that wraps at the natural width takes the offered width it
+        // needs for fewer lines. A parent that then allocates all of it, or
+        // only this, gives the rows exactly the height reported here.
+        if limit > width {
+            let least = height(limit)?;
+            if least < needed {
+                let mut short = width;
+                width = limit;
+                needed = least;
+                while width - short > 1.0 {
+                    let middle = short + (width - short) / 2.0;
+                    if middle <= short || middle >= width {
+                        break;
+                    }
+                    if height(middle)? <= least {
+                        width = middle;
+                    } else {
+                        short = middle;
+                    }
+                }
+            }
+        }
+        Ok(Size::new(width, needed)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if cx.is_empty() {

@@ -1,10 +1,12 @@
 //! Palette, density, typography and icon editors.
-use super::desk::{Edit, Follow, ThemeDesk, built_in, cell};
+use super::desk::{Edit, Follow, ThemeDesk, built_in, cell, own_color};
 use super::paint_widgets::{Face, Tile};
 use crate::card::Beside;
 use crate::gallery::{label, panel, wide_page};
-use pert_ui::prelude::*;
-use pert_ui::{AppError, Density, FontRole, OpaqueColor, Palette, ThemeMetrics};
+use pert_ui::{
+    AppError, Density, FontId, FontManager, FontRole, OpaqueColor, Palette, ThemeMetrics,
+    component::*, prelude::*,
+};
 
 /// Splits a role's name into words: `OnSurface` reads "Text on surface".
 fn words(name: &str) -> String {
@@ -200,14 +202,20 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
     let state = ReadSignal::combine(
         (&selected, &palette, &theme.mode_binding()?),
         |(role, palette, mode)| {
+            // A color set to what it was is still set, and follows nothing.
+            let own = own_color(*palette, *role).is_some();
             let changed = palette.color(*role) != built_in(*mode).color(*role);
-            match (role.follows(), changed) {
-                (Some(source), false) => format!(
+            match (role.follows(), own, changed) {
+                (Some(source), false, _) => format!(
                     "Follows {} until you change it.",
                     role_title(source).to_lowercase()
                 ),
-                (None, false) => "The built-in color.".to_owned(),
-                (_, true) => "Changed from the built-in color.".to_owned(),
+                (Some(source), true, false) => format!(
+                    "Set to the built-in color. Restore it to follow {} again.",
+                    role_title(source).to_lowercase()
+                ),
+                (None, _, false) => "The built-in color.".to_owned(),
+                (_, _, true) => "Changed from the built-in color.".to_owned(),
             }
         },
     )?;
@@ -229,7 +237,7 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
                 .on_change(move |cx, color| {
                     desk.edit(
                         cx.now(),
-                        Edit::Step(format!("color {mode:?} {role:?}")),
+                        Edit::Commit(format!("color {mode:?} {role:?}")),
                         |theme| theme.set_color(mode, role, color).map(|_| ()),
                     )
                 })
@@ -480,6 +488,72 @@ enum Typeface {
     Default,
     Sans,
     Mono,
+    /// A font chosen on another page.
+    Other,
+}
+
+/// Keeps the selectors equal to the fonts, which other pages change too. No
+/// binding reports a font, but measuring text with it does.
+struct FollowFonts {
+    fonts: FontManager,
+    faces: Vec<(FontRole, TextStyle, FontId, Signal<Typeface>)>,
+    sans: FontId,
+    mono: FontId,
+    seen: std::cell::RefCell<Vec<FontId>>,
+    notifier: Option<Notifier>,
+    content: Option<Element>,
+}
+impl Component for FollowFonts {
+    fn take_children(&mut self) -> Vec<Element> {
+        self.content.take().into_iter().collect()
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.notifier.get_or_insert_with(|| cx.notifier());
+        Ok(())
+    }
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
+        for (_, style, ..) in &self.faces {
+            let _ = cx.text("x", None, *style)?;
+        }
+        cx.measure(0, available)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let now = self
+            .faces
+            .iter()
+            .map(|face| self.fonts.default_font(face.0));
+        let now: Vec<_> = now.collect::<Result<_, _>>()?;
+        if *self.seen.borrow() != now {
+            self.seen.replace(now);
+            if let Some(notifier) = &self.notifier {
+                notifier.request();
+            }
+        }
+        cx.place(0, Rect::from_size(size))
+    }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        for (role, _, default, face) in &self.faces {
+            let font = self.fonts.default_font(*role)?;
+            let shows = |face| match face {
+                Typeface::Default => font == *default,
+                Typeface::Sans => font == self.sans,
+                Typeface::Mono => font == self.mono,
+                Typeface::Other => false,
+            };
+            // A font that has two names keeps the one chosen here.
+            if !shows(face.get()?) {
+                let found = [Typeface::Default, Typeface::Sans, Typeface::Mono]
+                    .into_iter()
+                    .find(|face| shows(*face));
+                face.set_changed(found.unwrap_or(Typeface::Other))?;
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
@@ -487,12 +561,14 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
     let sans = fonts.default_font(FontRole::Body)?;
     let mono = fonts.default_font(FontRole::Monospace)?;
     let mut rows = Vec::new();
+    let mut faces = Vec::new();
     for (role, style) in [
         (FontRole::Body, TextStyle::Body),
         (FontRole::Heading, TextStyle::Heading),
         (FontRole::Monospace, TextStyle::Monospace),
     ] {
         let face = ui.signal(Typeface::Default);
+        faces.push((role, style, fonts.default_font(role)?, face.clone()));
         let (fonts, sans, mono) = (fonts.clone(), sans.clone(), mono.clone());
         let title = format!("{role:?}");
         let choice = Select::new(
@@ -502,12 +578,15 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
                 Choice::new(Typeface::Default, "Theme default"),
                 Choice::new(Typeface::Sans, "Noto Sans"),
                 Choice::new(Typeface::Mono, "Noto Sans Mono"),
+                // What another page chose.
+                Choice::new(Typeface::Other, "Another font").disabled(),
             ],
         )?
         .on_change(move |_, face| match face {
             Typeface::Default => fonts.reset_default(role),
             Typeface::Sans => fonts.set_default(role, sans.clone()),
             Typeface::Mono => fonts.set_default(role, mono.clone()),
+            Typeface::Other => Ok(()),
         });
         rows.push(
             Wrap::new([
@@ -594,7 +673,16 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
         panel(
             "typefaces",
             "Typefaces",
-            [Column::new(rows).key("font-rows")],
+            [FollowFonts {
+                fonts: fonts.clone(),
+                faces,
+                sans,
+                mono,
+                seen: Default::default(),
+                notifier: None,
+                content: Some(Column::new(rows).key("rows").structural()),
+            }
+            .key("font-rows")],
         ),
         panel(
             "icon-role-editor",

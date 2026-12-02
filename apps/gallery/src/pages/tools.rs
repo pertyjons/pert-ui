@@ -335,7 +335,7 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
                 use_secondary: use_secondary.get()?,
             };
             let stored = desk.seeds().clone();
-            desk.edit(cx.now(), Edit::Step(step.to_owned()), |theme| {
+            desk.edit(cx.now(), Edit::Commit(step.to_owned()), |theme| {
                 stored.set_changed(seeds)?;
                 let secondary = seeds.use_secondary.then_some(seeds.secondary);
                 apply_seeds(theme, seeds.primary, secondary)

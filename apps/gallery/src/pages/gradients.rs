@@ -17,31 +17,26 @@ impl Component for Swatch {
         p.fill_shape(rect, Shape::rounded(Length::new(8.)?), self.0.clone())
     }
 }
+const STOPS: [(f32, [u8; 3]); 4] = [
+    (0., [42, 61, 168]),
+    (0.44, [138, 76, 213]),
+    (0.75, [243, 102, 138]),
+    (1., [255, 202, 112]),
+];
+fn stops() -> [(f32, Color); 4] {
+    STOPS.map(|(at, color)| (at, rgb(color)))
+}
 fn swatches() -> Result<Vec<Element>, DrawError> {
-    let stops = [
-        (0., Color::from_srgb8(42, 61, 168, 255)),
-        (0.44, Color::from_srgb8(138, 76, 213, 255)),
-        (0.75, Color::from_srgb8(243, 102, 138, 255)),
-        (1., Color::from_srgb8(255, 202, 112, 255)),
-    ];
-    let row = |key: &str, title: &str, gradient| {
-        section(key, title, [Element::new("swatch", Swatch(gradient))])
-    };
+    let across = Gradient::linear(Point::default(), Point::new(480., 0.)?, stops())?;
+    let round = Gradient::radial(Point::new(155., 44.)?, Size::from([250, 92]), 0., stops())?;
+    let fixed = Gradient::linear(Point::default(), Point::new(40., 0.)?, stops())?;
     Ok(vec![
-        row(
-            "linear",
-            "Linear",
-            Gradient::linear(Point::default(), Point::new(480., 0.)?, stops)?,
-        ),
-        row(
-            "radial",
-            "Radial",
-            Gradient::radial(Point::new(155., 44.)?, Size::from([250, 92]), 0., stops)?,
-        ),
-        row(
+        section("linear", "Linear", [Swatch(across).key("swatch")]),
+        section("radial", "Radial", [Swatch(round).key("swatch")]),
+        section(
             "fixed",
             "Fixed 40 px transition",
-            Gradient::linear(Point::default(), Point::new(40., 0.)?, stops)?,
+            [Swatch(fixed).key("swatch")],
         ),
     ])
 }

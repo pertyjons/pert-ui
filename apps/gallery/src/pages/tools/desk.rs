@@ -34,6 +34,9 @@ pub(super) enum Edit {
     Once,
     /// Repeated steps on one control merge while they follow closely.
     Step(String),
+    /// What a control reports only when it is done, such as a color picker's
+    /// drag: merges only what a held key repeats.
+    Commit(String),
     /// Everything between a press and its release.
     Gesture(u64),
 }
@@ -53,6 +56,48 @@ impl Seeds {
             use_secondary: false,
         }
     }
+}
+
+/// The color a palette has of its own for a role, whatever it resolves to.
+pub(super) fn own_color(palette: Palette, role: ColorRole) -> Option<Color> {
+    (palette.with_default_color(role) != palette).then(|| palette.color(role))
+}
+
+/// `now` with what differs between `from` and `to` as `to` has it.
+fn moved<T: Clone + PartialEq>(now: &T, from: &T, to: &T) -> T {
+    if from == to { now } else { to }.clone()
+}
+/// The same for a palette, role by role, so that a change of one color keeps
+/// the others.
+fn moved_palette(now: Palette, from: Palette, to: Palette) -> Palette {
+    if from == to || now == from {
+        return moved(&now, &from, &to);
+    }
+    let bare = |palette: Palette| {
+        ColorRole::ALL
+            .iter()
+            .fold(palette, |palette, &role| palette.with_default_color(role))
+    };
+    let base = moved(&bare(now), &bare(from), &bare(to));
+    ColorRole::ALL.iter().fold(base, |palette, &role| {
+        let own = |of| own_color(of, role);
+        match moved(&own(now), &own(from), &own(to)) {
+            Some(color) => palette.with_color(role, color),
+            None => palette,
+        }
+    })
+}
+fn moved_metrics(
+    now: ThemeMetrics,
+    from: ThemeMetrics,
+    to: ThemeMetrics,
+) -> Result<ThemeMetrics, RuntimeError> {
+    MetricRole::ALL.iter().try_fold(now, |metrics, &role| {
+        if from.metric(role) == to.metric(role) {
+            return Ok(metrics);
+        }
+        Ok(metrics.with_metric(role, Length::new(to.metric(role))?)?)
+    })
 }
 
 /// The theme's fills in both modes, without the palettes.
@@ -109,12 +154,48 @@ struct State {
     density: Density,
 }
 
-/// One undo step. Only what differs between its two states is restored, so an
-/// unrelated change made in between stays.
+impl State {
+    /// This state with what differs between `from` and `to` as `to` has it.
+    fn moved(&self, from: &Self, to: &Self) -> Result<Self, RuntimeError> {
+        let mut next = self.clone();
+        for (index, palette) in next.palettes.iter_mut().enumerate() {
+            *palette = moved_palette(*palette, from.palettes[index], to.palettes[index]);
+        }
+        let fills = |next: &mut Fills, from: &Fills, to: &Fills| {
+            for (index, (.., paint)) in next.groups.iter_mut().enumerate() {
+                *paint = moved(paint, &from.groups[index].2, &to.groups[index].2);
+            }
+            for (index, (.., paint)) in next.roles.iter_mut().enumerate() {
+                *paint = moved(paint, &from.roles[index].2, &to.roles[index].2);
+            }
+        };
+        fills(&mut next.fills, &from.fills, &to.fills);
+        for (index, metrics) in next.metrics.iter_mut().enumerate() {
+            *metrics = moved_metrics(*metrics, from.metrics[index], to.metrics[index])?;
+        }
+        next.seeds = moved(&self.seeds, &from.seeds, &to.seeds);
+        next.mode = moved(&self.mode, &from.mode, &to.mode);
+        next.density = moved(&self.density, &from.density, &to.density);
+        Ok(next)
+    }
+}
+
+/// One undo step. Only the single values that differ between its two states are
+/// restored, so an unrelated change made in between stays.
 #[derive(Clone)]
 struct Entry {
     before: State,
     after: State,
+}
+impl Entry {
+    /// Continues the step from `before` to `after`. What changed past the desk
+    /// since the step's last part is in both of its states, so that it is no
+    /// part of the step.
+    fn extend(&mut self, before: &State, after: State) -> Result<(), RuntimeError> {
+        self.before = before.moved(&self.after, &self.before)?;
+        self.after = after;
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -166,6 +247,9 @@ pub(crate) struct ThemeDesk(Rc<Inner>);
 
 impl ThemeDesk {
     const MERGE: Duration = Duration::from_secs(1);
+    /// Longer than between two repeats of a held key, and shorter than a press,
+    /// a move and a release take.
+    const REPEAT: Duration = Duration::from_millis(60);
 
     pub(crate) fn new(ui: &Runtime, status: &Signal<String>) -> Result<Self, RuntimeError> {
         let theme = ui.theme();
@@ -212,10 +296,12 @@ impl ThemeDesk {
     /// or density where that is seen.
     fn restore(&self, from: &State, to: &State) -> Result<(), RuntimeError> {
         let theme = &self.0.theme;
+        let now = self.capture()?;
         let mut colors = from.mode != to.mode;
-        for ((mode, from), to) in MODES.into_iter().zip(from.palettes).zip(to.palettes) {
+        for (index, mode) in MODES.into_iter().enumerate() {
+            let (from, to) = (from.palettes[index], to.palettes[index]);
             if from != to {
-                theme.set_palette(mode, to)?;
+                theme.set_palette(mode, moved_palette(now.palettes[index], from, to))?;
                 colors = true;
             }
         }
@@ -238,9 +324,10 @@ impl ThemeDesk {
             }
         }
         let mut sizes = false;
-        for ((density, from), to) in DENSITIES.into_iter().zip(from.metrics).zip(to.metrics) {
+        for (index, density) in DENSITIES.into_iter().enumerate() {
+            let (from, to) = (from.metrics[index], to.metrics[index]);
             if from != to {
-                theme.set_metrics(density, to)?;
+                theme.set_metrics(density, moved_metrics(now.metrics[index], from, to)?)?;
                 sizes = true;
             }
         }
@@ -305,7 +392,7 @@ impl ThemeDesk {
             let mut history = self.0.history.borrow_mut();
             if let Edit::Gesture(id) = edit {
                 match &mut history.pending {
-                    Some((pending, entry)) if *pending == id => entry.after = after,
+                    Some((pending, entry)) if *pending == id => entry.extend(&before, after)?,
                     _ => {
                         history.settle();
                         history.pending = Some((id, Entry { before, after }));
@@ -313,21 +400,32 @@ impl ThemeDesk {
                 }
             } else {
                 history.settle();
-                let step = match edit {
-                    Edit::Step(step) => Some(step),
-                    _ => None,
+                let (step, within) = match edit {
+                    Edit::Step(step) => (Some(step), Self::MERGE),
+                    Edit::Commit(step) => (Some(step), Self::REPEAT),
+                    Edit::Once | Edit::Gesture(_) => (None, Duration::ZERO),
                 };
                 let joins = history.last.as_ref().is_some_and(|(last, at)| {
-                    step.as_ref() == Some(last) && now.saturating_sub(*at) < Self::MERGE
+                    step.as_ref() == Some(last) && now.saturating_sub(*at) < within
                 });
-                match history.undo.last_mut() {
-                    Some(entry) if joins && entry.before == after => {
-                        history.undo.pop();
+                let returned = match history.undo.last_mut() {
+                    Some(entry) if joins => {
+                        entry.extend(&before, after)?;
+                        entry.before == entry.after
                     }
-                    Some(entry) if joins => entry.after = after,
-                    _ => history.push(Entry { before, after }),
+                    _ => {
+                        history.push(Entry { before, after });
+                        false
+                    }
+                };
+                // A step that returned to its start is gone, and the next edit
+                // must not join the one before it.
+                if returned {
+                    history.undo.pop();
+                    history.last = None;
+                } else {
+                    history.last = step.map(|step| (step, now));
                 }
-                history.last = step.map(|step| (step, now));
             }
         }
         self.publish()

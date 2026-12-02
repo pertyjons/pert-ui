@@ -615,64 +615,12 @@ fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, Run
             AnyParameter::Continuous(parameter)
                 if matches!(parameter.spec()?.mapping(), ParameterMapping::Power(_)) =>
             {
-                section(
-                    "power",
-                    "Continuous (power)",
-                    [
-                        Element::new("slider", Slider::new(parameter.clone()).show_value(true)),
-                        Element::new("inline", InlineSlider::new(parameter).label("Drive")),
-                    ],
-                )
+                power_card(&parameter)
             }
-            AnyParameter::Continuous(parameter) => section(
-                "continuous",
-                "Continuous (logarithmic)",
-                [
-                    Element::new(
-                        "slider",
-                        Slider::new(parameter.clone()).show_value(true).unit("Hz"),
-                    ),
-                    Element::new(
-                        "inline",
-                        InlineSlider::new(parameter).label("Cutoff").unit("Hz"),
-                    ),
-                ],
-            ),
-            AnyParameter::Stepped(parameter) => section(
-                "stepped",
-                "Stepped",
-                [
-                    Element::new("field", IntegerInput::for_parameter(parameter.clone())),
-                    Element::new(
-                        "inline",
-                        InlineInteger::for_parameter(parameter)
-                            .label("Voices")
-                            .stepper(true),
-                    ),
-                ],
-            ),
-            AnyParameter::Boolean(parameter) => section(
-                "boolean",
-                "Boolean",
-                [
-                    Element::new("toggle", Toggle::for_parameter(parameter.clone())),
-                    Element::new("checkbox", Checkbox::for_parameter(parameter.clone())),
-                    Element::new("inline", InlineToggle::for_parameter(parameter)),
-                ],
-            ),
-            AnyParameter::Choice(parameter) => section(
-                "choice",
-                "Choice",
-                [
-                    Element::new(
-                        "segments",
-                        SegmentedControl::for_parameter(parameter.clone()),
-                    ),
-                    Element::new("select", Select::for_parameter(ui, parameter.clone()))
-                        .with_label("Choice"),
-                    Element::new("inline", InlineChoice::for_parameter(parameter)),
-                ],
-            ),
+            AnyParameter::Continuous(parameter) => logarithmic_card(&parameter),
+            AnyParameter::Stepped(parameter) => stepped_card(&parameter),
+            AnyParameter::Boolean(parameter) => boolean_card(&parameter),
+            AnyParameter::Choice(parameter) => choice_card(ui, &parameter),
         });
         hosts.insert(id, host);
     }
@@ -1701,5 +1649,72 @@ fn describe_color(color: Color) -> String {
         color.green(),
         color.blue(),
         color.alpha()
+    )
+}
+fn power_card(parameter: &Parameter<f32>) -> Element {
+    section(
+        "power",
+        "Continuous (power)",
+        [
+            Slider::new(parameter.clone())
+                .show_value(true)
+                .key("slider"),
+            InlineSlider::new(parameter.clone())
+                .label("Drive")
+                .key("inline"),
+        ],
+    )
+}
+fn logarithmic_card(parameter: &Parameter<f32>) -> Element {
+    section(
+        "continuous",
+        "Continuous (logarithmic)",
+        [
+            Slider::new(parameter.clone())
+                .show_value(true)
+                .unit("Hz")
+                .key("slider"),
+            InlineSlider::new(parameter.clone())
+                .label("Cutoff")
+                .unit("Hz")
+                .key("inline"),
+        ],
+    )
+}
+fn stepped_card(parameter: &Parameter<i64>) -> Element {
+    section(
+        "stepped",
+        "Stepped",
+        [
+            IntegerInput::for_parameter(parameter.clone()).key("field"),
+            InlineInteger::for_parameter(parameter.clone())
+                .label("Voices")
+                .stepper(true)
+                .key("inline"),
+        ],
+    )
+}
+fn boolean_card(parameter: &Parameter<bool>) -> Element {
+    section(
+        "boolean",
+        "Boolean",
+        [
+            Toggle::for_parameter(parameter.clone()).key("toggle"),
+            Checkbox::for_parameter(parameter.clone()).key("checkbox"),
+            InlineToggle::for_parameter(parameter.clone()).key("inline"),
+        ],
+    )
+}
+fn choice_card(ui: &Runtime, parameter: &Parameter<ChoiceId>) -> Element {
+    section(
+        "choice",
+        "Choice",
+        [
+            SegmentedControl::for_parameter(parameter.clone()).key("segments"),
+            Select::for_parameter(ui, parameter.clone())
+                .key("select")
+                .with_label("Choice"),
+            InlineChoice::for_parameter(parameter.clone()).key("inline"),
+        ],
     )
 }

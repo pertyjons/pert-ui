@@ -1900,9 +1900,9 @@ impl core::fmt::Debug for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
 impl serde_core::ser::Serialize for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn pert_ui_runtime::PaintInspection::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn pert_ui_runtime::PaintInspection::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 impl core::marker::Freeze for pert_ui_runtime::PaintInspection
 impl core::marker::Send for pert_ui_runtime::PaintInspection
 impl core::marker::Sync for pert_ui_runtime::PaintInspection
@@ -11883,9 +11883,9 @@ impl core::fmt::Debug for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
 impl serde_core::ser::Serialize for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn pert_ui_runtime::PaintInspection::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn pert_ui_runtime::PaintInspection::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 impl core::marker::Freeze for pert_ui_runtime::PaintInspection
 impl core::marker::Send for pert_ui_runtime::PaintInspection
 impl core::marker::Sync for pert_ui_runtime::PaintInspection
@@ -29971,9 +29971,9 @@ impl core::fmt::Debug for pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::StructuralPartialEq for pert_ui_runtime::PaintInspection
 impl serde_core::ser::Serialize for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+pub fn pert_ui_runtime::PaintInspection::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
 impl<'de> serde_core::de::Deserialize<'de> for pert_ui_runtime::PaintInspection
-pub fn pert_ui_runtime::PaintInspection::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+pub fn pert_ui_runtime::PaintInspection::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
 impl core::marker::Freeze for pert_ui_runtime::PaintInspection
 impl core::marker::Send for pert_ui_runtime::PaintInspection
 impl core::marker::Sync for pert_ui_runtime::PaintInspection

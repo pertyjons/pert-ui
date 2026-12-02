@@ -90,9 +90,11 @@ refusal text; a standalone [`WidgetId`]'s Debug still reports current mount stat
 
 Unmeasured box-model values stay absent,
 including [`BoxModelInspection::border`], which reports a painted outline's width
-and tagged [`PaintInspection`] after the paint that drew it. Schema 20
+and tagged [`PaintInspection`] after the paint that drew it. Schema 21
 reports solids and gradients in component-local coordinates. A gradient record
-owns its resolved stops and range policy. A frame capture shows the result
+owns its resolved stops and range policy. It records what the component
+reported, which validation checks; a color outside `0..=1` or a non-finite
+number is kept as it is. A frame capture shows the result
 when a frame-specific range limit is reached.
 [`DebugMode::Inspect`] enables a 256-event history. [`DebugOverlay`] separately draws
 validation markers or component boxes into the scene in builds with debug

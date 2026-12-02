@@ -377,6 +377,8 @@ struct Drag {
     grab: [f32; 2],
     /// The color to choose again when the drag is taken back.
     stop: usize,
+    /// Where the pointer was last, which the drag already follows.
+    at: Point,
 }
 
 /// A component's drag and the failure of a cancellation, which has no one to
@@ -386,10 +388,39 @@ struct Dragging {
     current: Option<Drag>,
     failed: Option<RuntimeError>,
     notifier: Option<Notifier>,
+    /// The keys whose press was for the control.
+    held: Vec<KeyCode>,
 }
 impl Dragging {
+    /// Whether a key is for the control: pressed plain, or with Shift for a
+    /// larger step, and from then on until it is released. Control, Alt and
+    /// Super chords belong to commands.
+    fn admits(&mut self, event: KeyEvent, keyboard: &KeyboardState) -> bool {
+        let with = keyboard.modifiers();
+        match event.transition {
+            KeyTransition::Pressed => {
+                let admitted = !with.control && !with.alt && !with.super_key;
+                if admitted {
+                    self.held.push(event.code);
+                }
+                admitted
+            }
+            KeyTransition::Released => {
+                self.held.retain(|code| *code != event.code);
+                false
+            }
+            _ => self.held.contains(&event.code),
+        }
+    }
     fn update(&mut self, cx: &UpdateContext) {
         self.notifier.get_or_insert_with(|| cx.notifier());
+    }
+    /// The drag, if the pointer is somewhere else than it was: a move, or a
+    /// release that no move came before.
+    fn moved(&mut self, at: Point) -> Option<(usize, Edit, [f32; 2])> {
+        let drag = self.current.as_mut().filter(|drag| drag.at != at)?;
+        drag.at = at;
+        Some((drag.handle, drag.step.clone(), drag.grab))
     }
     /// Keeps the drag's changes as one step.
     fn finish(&mut self, cx: &EventContext, editor: &Editor) -> Result<bool, RuntimeError> {
@@ -420,6 +451,7 @@ impl Dragging {
     }
     /// Takes the drag back when focus, visibility or the component goes away.
     fn cancel(&mut self, cx: &EventContext, editor: &Editor) {
+        self.held.clear();
         if let Some(drag) = self.current.take()
             && let Err(error) = editor.abandon(&drag.step, drag.stop)
         {
@@ -524,10 +556,13 @@ impl PaintCanvas {
                     } else {
                         toward
                     };
-                    if half[0].hypot(half[1]) < 0.5 {
+                    let length = 2. * half[0].hypot(half[1]);
+                    if length < 1. {
                         shape
                     } else {
-                        Shape::from_fixed(center, half)
+                        // As far as the exact length goes.
+                        let scale = (Shape::LONGEST / length).min(1.);
+                        Shape::from_fixed(center, half.map(|v| v * scale))
                     }
                 }
             };
@@ -679,18 +714,20 @@ impl Component for PaintCanvas {
                     step: self.editor.desk().gesture(),
                     grab: [position[0] - at[0], position[1] - at[1]],
                     stop: self.editor.stop().get()?,
+                    at: point,
                 });
             }
-            PointerKind::Move => {
-                let Some(drag) = &self.drag.current else {
-                    return Ok(InputOutcome::Ignored);
-                };
-                let to = [at[0] + drag.grab[0], at[1] + drag.grab[1]];
-                let (handle, step) = (drag.handle, drag.step.clone());
-                self.apply(cx, step, handle, to, size)?;
+            PointerKind::Move | PointerKind::Release(PointerButton::Primary)
+                if self.drag.current.is_some() =>
+            {
+                if let Some((handle, step, grab)) = self.drag.moved(point) {
+                    let to = [at[0] + grab[0], at[1] + grab[1]];
+                    self.apply(cx, step, handle, to, size)?;
+                }
+                if event.kind() != PointerKind::Move {
+                    self.drag.finish(cx, &self.editor)?;
+                }
             }
-            PointerKind::Release(PointerButton::Primary)
-                if self.drag.finish(cx, &self.editor)? => {}
             _ => return Ok(InputOutcome::Ignored),
         }
         cx.invalidate(Invalidation::Paint);
@@ -702,15 +739,16 @@ impl Component for PaintCanvas {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        let admitted = self.drag.admits(event, keyboard);
+        if event.transition == KeyTransition::Released {
             return Ok(InputOutcome::Ignored);
         }
         let control = keyboard.control_key(event);
         if self.drag.key(cx, &self.editor, control)? {
             return Ok(InputOutcome::Handled);
+        }
+        if !admitted {
+            return Ok(InputOutcome::Ignored);
         }
         let Some(size) = cx.size().map(Self::extent) else {
             return Ok(InputOutcome::Ignored);
@@ -926,17 +964,19 @@ impl Component for ColorBar {
                     step,
                     grab: [grab, 0.],
                     stop,
+                    at: point,
                 });
             }
-            PointerKind::Move => {
-                let Some(drag) = &self.drag.current else {
-                    return Ok(InputOutcome::Ignored);
-                };
-                let (step, grab) = (drag.step.clone(), drag.grab[0]);
-                self.editor.move_stop(cx, step, at + grab / width)?;
+            PointerKind::Move | PointerKind::Release(PointerButton::Primary)
+                if self.drag.current.is_some() =>
+            {
+                if let Some((_, step, grab)) = self.drag.moved(point) {
+                    self.editor.move_stop(cx, step, at + grab[0] / width)?;
+                }
+                if event.kind() != PointerKind::Move {
+                    self.drag.finish(cx, &self.editor)?;
+                }
             }
-            PointerKind::Release(PointerButton::Primary)
-                if self.drag.finish(cx, &self.editor)? => {}
             _ => return Ok(InputOutcome::Ignored),
         }
         cx.invalidate(Invalidation::Paint);
@@ -948,15 +988,16 @@ impl Component for ColorBar {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        let admitted = self.drag.admits(event, keyboard);
+        if event.transition == KeyTransition::Released {
             return Ok(InputOutcome::Ignored);
         }
         let control = keyboard.control_key(event);
         if self.drag.key(cx, &self.editor, control)? {
             return Ok(InputOutcome::Handled);
+        }
+        if !admitted {
+            return Ok(InputOutcome::Ignored);
         }
         let Some(shown) = self.shown.clone().filter(|shown| shown.editable) else {
             return Ok(InputOutcome::Ignored);
@@ -1143,17 +1184,20 @@ impl Component for ToneSlider {
                     step: step.clone(),
                     grab: [0., 0.],
                     stop: self.editor.stop().get()?,
+                    at: point,
                 });
                 self.set(cx, step, point.x())?;
             }
-            PointerKind::Move => {
-                let Some(step) = self.drag.current.as_ref().map(|drag| drag.step.clone()) else {
-                    return Ok(InputOutcome::Ignored);
-                };
-                self.set(cx, step, point.x())?;
+            PointerKind::Move | PointerKind::Release(PointerButton::Primary)
+                if self.drag.current.is_some() =>
+            {
+                if let Some((_, step, _)) = self.drag.moved(point) {
+                    self.set(cx, step, point.x())?;
+                }
+                if event.kind() != PointerKind::Move {
+                    self.drag.finish(cx, &self.editor)?;
+                }
             }
-            PointerKind::Release(PointerButton::Primary)
-                if self.drag.finish(cx, &self.editor)? => {}
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
@@ -1164,15 +1208,16 @@ impl Component for ToneSlider {
         event: KeyEvent,
         keyboard: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !matches!(
-            event.transition,
-            KeyTransition::Pressed | KeyTransition::Repeated
-        ) {
+        let admitted = self.drag.admits(event, keyboard);
+        if event.transition == KeyTransition::Released {
             return Ok(InputOutcome::Ignored);
         }
         let control = keyboard.control_key(event);
         if self.drag.key(cx, &self.editor, control)? {
             return Ok(InputOutcome::Handled);
+        }
+        if !admitted {
+            return Ok(InputOutcome::Ignored);
         }
         let far = if keyboard.modifiers().shift {
             0.1
@@ -1224,5 +1269,34 @@ impl Component for ToneSlider {
             shown.color(tone),
             self.focused || self.drag.current.is_some(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_handle_moves_a_fixed_ramp_no_further_than_its_exact_length_goes() {
+        let size = [300., 120.];
+        for shape in [
+            Shape::from_fixed(Place::at(0.5, 0.5), [2048., 0.]),
+            Shape::from_fixed(Place::at(0.5, 0.5), [40., 30.]),
+        ] {
+            for handle in [0, 1] {
+                for to in [[9000., 60.], [-9000., -9000.], [200., 70.]] {
+                    let moved = PaintCanvas::move_handle(shape, handle, to, size);
+                    let (_, [x, y]) = moved.fixed().unwrap();
+                    assert!(2. * x.hypot(y) <= Shape::LONGEST + 0.01, "{moved:?}");
+                }
+            }
+        }
+        let near = PaintCanvas::move_handle(
+            Shape::from_fixed(Place::at(0.5, 0.5), [40., 0.]),
+            1,
+            [200., 60.],
+            size,
+        );
+        assert_eq!(near.fixed().unwrap().1, [50., 0.]);
     }
 }

@@ -930,6 +930,9 @@ struct NumberEditor<T> {
     /// Context cleanup requested by redescription, even if it is reversed before update.
     cancel_pending: bool,
     name: Option<String>,
+    /// Whether the plain editor takes all the width it is offered instead of
+    /// its preferred one.
+    fill: bool,
     /// Whether the source accepts edits, as last read; a parameter may not.
     editable: bool,
     /// Why the bound value was last refused, while it is refused. The editor
@@ -976,6 +979,7 @@ impl<T: Number> NumberEditor<T> {
             normalizer: None,
             report: RejectionReport::default(),
             saved_report: SaveReport::default(),
+            fill: false,
             session: None,
             pending_trigger: None,
             notifier: None,
@@ -2549,7 +2553,11 @@ macro_rules! number_shared {
                 if self.0.field.inline {
                     self.0.field.measure(cx, &self.0.width_hint(), false)
                 } else {
-                    self.0.field.editor.measure(cx, available)
+                    let size = self.0.field.editor.measure(cx, available)?;
+                    match available.width().filter(|_| self.0.fill) {
+                        Some(width) => Ok(Size::new(width, size.height())?),
+                        None => Ok(size),
+                    }
                 }
             }
             fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -2985,6 +2993,11 @@ fn integer_parameter(parameter: Parameter<i64>) -> Box<dyn NumberSource<i64>> {
     })
 }
 impl IntegerInput {
+    /// Takes all the width it is offered, for an owner that shares out its own.
+    pub(crate) fn fill_width(mut self) -> Self {
+        self.0.fill = true;
+        self
+    }
     /// Creates an editor bound to a stepped parameter; see the parameter-binding
     /// rules above. Keep the `ParameterHost` alive while editing is available.
     ///

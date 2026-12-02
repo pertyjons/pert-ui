@@ -10,9 +10,12 @@ use crate::gallery::{label, panel};
 use pert_ui::windowing::{FloatingWindow, WindowLayer};
 use pert_ui::{
     AppError, Gradient, GradientExtend, GradientSpace, OpaqueColor, PaintGroup, PaintRole, Palette,
-    ThemeSource, ThemeSourceKind, component::*, prelude::*,
+    ThemePaint, ThemeSource, ThemeSourceKind, component::*, prelude::*,
 };
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -93,7 +96,7 @@ impl Number {
             Self::RadiusY => ("radius-y", "Height", "%", 1, 300),
             Self::Inner => ("inner", "Hold center", "%", 0, 99),
             Self::Angle => ("angle", "Angle", "°", 0, 359),
-            Self::Length => ("length", "Length", "px", 1, 4096),
+            Self::Length => ("length", "Length", "px", 1, Shape::LONGEST as i64),
         }
     }
     fn applies(self, shape: Shape) -> bool {
@@ -215,6 +218,16 @@ struct Inner {
     target: Signal<Target>,
     recipe: Signal<Recipe>,
     stop: Signal<usize>,
+    /// Which mode's target and which of its colors the fields edit. A field is
+    /// made anew for another one, so that what was typed and refused for one
+    /// does not stay for the next, even where their values are equal. A color
+    /// that moves stays the same one.
+    place: Signal<(ThemeMode, Target)>,
+    chosen: Signal<u64>,
+    /// Counts the ramps, for the fields of a whole one.
+    ramp: Signal<u64>,
+    /// The desk's chapter that the ramp belongs to.
+    chapter: Cell<u64>,
     editable: Signal<bool>,
     /// Surfaces with a fill of their own in the active mode.
     marks: Signal<Vec<PaintRole>>,
@@ -230,6 +243,8 @@ struct Left {
     mode: ThemeMode,
     target: Target,
     recipe: Recipe,
+    /// The fill that replaced it. Another one is an edit to keep.
+    by: Option<ThemePaint>,
     chapter: u64,
 }
 
@@ -245,6 +260,13 @@ impl Editor {
             target: ui.signal(Target::Family(PaintGroup::ControlSurface)),
             recipe: ui.signal(start),
             stop: ui.signal(0),
+            place: ui.signal((
+                desk.theme().mode()?,
+                Target::Family(PaintGroup::ControlSurface),
+            )),
+            chosen: ui.signal(0),
+            ramp: ui.signal(0),
+            chapter: Cell::new(desk.chapter()),
             editable: ui.signal(false),
             marks: ui.signal(Vec::new()),
             families: ui.signal(Vec::new()),
@@ -300,6 +322,28 @@ impl Editor {
         );
         Edit::Step(format!("{place:?} {control}"))
     }
+    /// The step of a control that reports only what it is done with.
+    fn commit(&self, control: &str) -> Edit {
+        match self.step(control) {
+            Edit::Step(step) => Edit::Commit(step),
+            edit => edit,
+        }
+    }
+    /// Chooses a color, which the fields then edit.
+    fn set_stop(&self, index: usize) -> Result<(), RuntimeError> {
+        if self.0.stop.set_changed(index)? {
+            self.another_color()?;
+        }
+        Ok(())
+    }
+    /// The ramp was replaced, and every field begins anew.
+    fn another_ramp(&self) -> Result<(), RuntimeError> {
+        self.0.ramp.update(|ramp| *ramp += 1)?;
+        self.another_color()
+    }
+    fn another_color(&self) -> Result<(), RuntimeError> {
+        self.0.chosen.update(|chosen| *chosen += 1)
+    }
     fn mode(&self) -> Result<ThemeMode, RuntimeError> {
         self.0.desk.theme().mode()
     }
@@ -325,7 +369,13 @@ impl Editor {
         self.0.families.set_changed(families)?;
         self.0.editable.set_changed(own && recipe.is_ramp())?;
         let last = recipe.stops.len().saturating_sub(1);
-        self.0.stop.set_changed(self.0.stop.get()?.min(last))?;
+        self.set_stop(self.0.stop.get()?.min(last))?;
+        // Undo, a preset and another page replace the ramp as well.
+        let chapter = self.0.desk.chapter();
+        let replaced = self.0.chapter.replace(chapter) != chapter;
+        if self.0.place.set_changed((mode, target))? || replaced {
+            self.another_ramp()?;
+        }
         self.0.fields.kind.set_changed(match (own, recipe.shape) {
             (false, _) => Kind::Automatic,
             (true, Shape::Solid) => Kind::Solid,
@@ -374,7 +424,7 @@ impl Editor {
     }
     fn choose(&self, target: Target) -> Result<(), RuntimeError> {
         self.0.target.set_changed(target)?;
-        self.0.stop.set_changed(0)?;
+        self.set_stop(0)?;
         self.reload()
     }
     fn install(&self, cx: &EventContext, step: Edit, recipe: &Recipe) -> Result<(), RuntimeError> {
@@ -409,30 +459,32 @@ impl Editor {
     /// Takes a drag back, with the color that was chosen when it began.
     pub(super) fn abandon(&self, gesture: &Edit, stop: usize) -> Result<(), RuntimeError> {
         self.0.desk.abandon(gesture)?;
-        self.0.stop.set_changed(stop)?;
+        self.set_stop(stop)?;
         self.reload()
     }
     fn set_kind(&self, cx: &EventContext, kind: Kind) -> Result<(), RuntimeError> {
         self.reload()?;
+        self.another_ramp()?;
         let (mode, target) = (self.mode()?, self.0.target.get()?);
         let current = self.0.recipe.get()?;
         let own_ramp = self.0.editable.get()?;
-        let left = own_ramp.then(|| current.clone());
+        let own = target.own(self.0.desk.theme(), mode)?;
+        let chapter = self.0.desk.chapter();
+        // The target's own ramp, or the one it had before a detour.
+        let left = if own_ramp {
+            Some(current.clone())
+        } else {
+            let left = self.0.left.borrow();
+            let left = left.as_ref().filter(|left| {
+                (left.mode, left.target, left.chapter) == (mode, target, chapter) && left.by == own
+            });
+            left.map(|left| left.recipe.clone())
+        };
         let ramp = |shape: Shape| -> Result<Recipe, RuntimeError> {
-            let chapter = self.0.desk.chapter();
-            let base = if own_ramp {
-                Some(current.clone())
-            } else {
-                let left = self.0.left.borrow();
-                let left = left.as_ref().filter(|left| {
-                    (left.mode, left.target, left.chapter) == (mode, target, chapter)
-                });
-                // Without one, start from the ramp that is followed, if any.
-                match left {
-                    Some(left) => Some(left.recipe.clone()),
-                    None => current.is_ramp().then(|| current.clone()),
-                }
-            };
+            // Without one, start from the ramp that is followed, if any.
+            let base = left
+                .clone()
+                .or_else(|| current.is_ramp().then(|| current.clone()));
             match base {
                 Some(recipe)
                     if matches!(recipe.shape, Shape::Linear { .. })
@@ -451,7 +503,7 @@ impl Editor {
                 self.0.desk.edit(cx.now(), Edit::Once, |theme| {
                     target.install(theme, mode, None)
                 })?;
-                self.leave(mode, target, left);
+                self.leave(mode, target, left)?;
                 return self.reload();
             }
             Kind::Solid => {
@@ -466,8 +518,7 @@ impl Editor {
                     .map_or(ThemeSource::BASE, |stop| stop.1);
                 let solid = Recipe::new(Shape::Solid, [(0., source)]);
                 self.install(cx, Edit::Once, &solid)?;
-                self.leave(mode, target, left);
-                return Ok(());
+                return self.leave(mode, target, left);
             }
             Kind::Linear => ramp(Shape::across(0., 1.))?,
             Kind::Radial => ramp(Shape::CENTERED)?,
@@ -475,15 +526,21 @@ impl Editor {
         self.install(cx, Edit::Once, &recipe)
     }
     /// Remembers the target's own ramp, which a switch of kind just replaced.
-    fn leave(&self, mode: ThemeMode, target: Target, ramp: Option<Recipe>) {
-        if let Some(recipe) = ramp {
-            self.0.left.replace(Some(Left {
-                mode,
-                target,
-                recipe,
-                chapter: self.0.desk.chapter(),
-            }));
-        }
+    fn leave(
+        &self,
+        mode: ThemeMode,
+        target: Target,
+        ramp: Option<Recipe>,
+    ) -> Result<(), RuntimeError> {
+        let by = target.own(self.0.desk.theme(), mode)?;
+        self.0.left.replace(ramp.map(|recipe| Left {
+            mode,
+            target,
+            recipe,
+            by,
+            chapter: self.0.desk.chapter(),
+        }));
+        Ok(())
     }
     fn set_direction(&self, cx: &EventContext, direction: Direction) -> Result<(), RuntimeError> {
         self.change(cx, Edit::Once, |recipe| {
@@ -511,7 +568,7 @@ impl Editor {
         })
     }
     pub(super) fn choose_stop(&self, index: usize) -> Result<(), RuntimeError> {
-        self.0.stop.set_changed(index)?;
+        self.set_stop(index)?;
         self.sync()
     }
     pub(super) fn move_stop(
@@ -547,6 +604,7 @@ impl Editor {
         }
         let index = recipe.add_stop(at.clamp(0., 1.));
         self.0.stop.set_changed(index)?;
+        self.another_color()?;
         self.install(cx, step, &recipe)?;
         Ok(true)
     }
@@ -572,6 +630,7 @@ impl Editor {
         }
         recipe.stops.remove(index);
         self.0.stop.set_changed(index.min(recipe.stops.len() - 1))?;
+        self.another_color()?;
         self.install(cx, Edit::Once, &recipe)
     }
     fn set_source(
@@ -805,6 +864,18 @@ fn samples(ui: &Runtime) -> Result<Element, AppError> {
     ))
 }
 
+/// A number field of its own for each identity, or why there is none.
+fn made(
+    field: Result<InlineInteger, impl std::fmt::Display>,
+    identity: impl std::fmt::Debug,
+) -> Element {
+    let key = format!("field-{identity:?}");
+    match field {
+        Ok(field) => field.key(key),
+        Err(error) => label(&key, error.to_string()),
+    }
+}
+
 /// The color of the chosen stop.
 fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
     let fields = &editor.0.fields;
@@ -829,16 +900,22 @@ fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
         .on_change(move |cx, from| editor.set_color_from(cx, *from))
     };
     let tone = {
-        let editor = editor.clone();
-        InlineInteger::new(&fields.tone_percent)
-            .label("Lightness")
-            .unit("%")
-            .range(-100, 100)?
-            .stepper(true)
-            .on_save(move |cx, value| {
-                let step = editor.step("tone-number");
-                editor.set_tone(cx, step, value as f32 / 100.)
-            })
+        let (editor, value) = (editor.clone(), fields.tone_percent.clone());
+        Dynamic::new(editor.0.chosen.clone(), move |_, chosen| {
+            let editor = editor.clone();
+            let field = InlineInteger::new(&value).range(-100, 100);
+            let field = field.map(|field| {
+                field
+                    .label("Lightness")
+                    .unit("%")
+                    .stepper(true)
+                    .on_save(move |cx, value| {
+                        let step = editor.step("tone-number");
+                        editor.set_tone(cx, step, value as f32 / 100.)
+                    })
+            });
+            made(field, *chosen)
+        })
     };
     let role = {
         let editor = editor.clone();
@@ -860,23 +937,29 @@ fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
             .alpha(true)
             .name("Custom color")
             .on_change(move |cx, color| {
-                let step = editor.step("color");
+                let step = editor.commit("color");
                 editor.set_source(cx, step, color.into())
             })
             .into_popover()
     };
     let hex = fields.color.map(|color| color.to_hex())?;
     let position = {
-        let editor = editor.clone();
-        InlineInteger::new(&fields.position)
-            .label("Position")
-            .unit("%")
-            .range(0, 100)?
-            .stepper(true)
-            .on_save(move |cx, value| {
-                let step = editor.step("position");
-                editor.move_stop(cx, step, value as f32 / 100.)
-            })
+        let (editor, value) = (editor.clone(), fields.position.clone());
+        Dynamic::new(editor.0.chosen.clone(), move |_, chosen| {
+            let editor = editor.clone();
+            let field = InlineInteger::new(&value).range(0, 100);
+            let field = field.map(|field| {
+                field
+                    .label("Position")
+                    .unit("%")
+                    .stepper(true)
+                    .on_save(move |cx, value| {
+                        let step = editor.step("position");
+                        editor.move_stop(cx, step, value as f32 / 100.)
+                    })
+            });
+            made(field, *chosen)
+        })
     };
     let removable = editor.0.recipe.map(|recipe| recipe.stops.len() > 2)?;
     let room = editor
@@ -898,6 +981,7 @@ fn stop_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
         button("Reverse", editor, |editor, cx| {
             let last = editor.0.recipe.get()?.stops.len().saturating_sub(1);
             let stop = editor.0.stop.get()?;
+            // The same color, which is now as far from the other end.
             editor.0.stop.set_changed(last.saturating_sub(stop))?;
             editor.change(cx, Edit::Once, Recipe::reverse)
         })
@@ -945,18 +1029,24 @@ fn fine_tuning(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
     for (number, signal) in &fields.numbers {
         let number = *number;
         let (key, title, unit, low, high) = number.field();
-        let edited = editor.clone();
-        let field = InlineInteger::new(signal)
-            .label(title)
-            .unit(unit)
-            .range(low, high)?
-            .stepper(true)
-            .on_save(move |cx, value| {
-                let step = edited.step(key);
-                edited.change(cx, step, |recipe| {
-                    recipe.shape = number.write(recipe.shape, value);
-                })
+        let (edited, signal) = (editor.clone(), signal.clone());
+        let field = Dynamic::new(&editor.0.ramp, move |_, ramp| {
+            let edited = edited.clone();
+            let field = InlineInteger::new(&signal).range(low, high);
+            let field = field.map(|field| {
+                field
+                    .label(title)
+                    .unit(unit)
+                    .stepper(true)
+                    .on_save(move |cx, value| {
+                        let step = edited.step(key);
+                        edited.change(cx, step, |recipe| {
+                            recipe.shape = number.write(recipe.shape, value);
+                        })
+                    })
             });
+            made(field, ramp)
+        });
         numbers.push(when(
             &format!("{key}-field"),
             editor
@@ -1094,7 +1184,8 @@ fn fill_editor(ui: &Runtime, editor: &Editor) -> Result<Element, AppError> {
                 Size::from([66, 38]),
                 palette,
                 move |cx| {
-                    editor.0.stop.set_changed(0)?;
+                    editor.set_stop(0)?;
+                    editor.another_ramp()?;
                     editor.install(cx, Edit::Once, &recipe)
                 },
             )
@@ -1206,12 +1297,12 @@ fn readability(recipe: &Recipe, target: Target, palette: &Palette) -> String {
                 | PaintRole::SelectFrame
                 | PaintRole::SelectFrameHover
                 | PaintRole::MultiSelectFrame
-                | PaintRole::MultiSelectFrameHover => ColorRole::OnButton,
+                | PaintRole::MultiSelectFrameHover
+                // A window's title is drawn in the same color.
+                | PaintRole::FloatingTitle
+                | PaintRole::FloatingTitleHover => ColorRole::OnButton,
                 PaintRole::ButtonFramePressed => ColorRole::OnButtonPressed,
                 PaintRole::PanelBackground | PaintRole::PopupBackground => ColorRole::OnSurface,
-                PaintRole::FloatingTitle | PaintRole::FloatingTitleHover => {
-                    ColorRole::OnSurfaceContainer
-                }
                 _ => return None,
             };
             let ink = OpaqueColor::try_from(palette.color(ink)).ok()?;
@@ -1272,7 +1363,7 @@ pub(crate) fn editor(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pert_ui::{Paint, ThemePaint};
+    use pert_ui::Paint;
 
     #[test]
     fn every_exact_value_reads_back_what_it_wrote() {
@@ -1310,6 +1401,18 @@ mod tests {
             let clash = Recipe::new(Shape::Solid, [(0., ink)]);
             let target = Target::Surface(PaintRole::ButtonFrame);
             assert!(readability(&clash, target, &palette).contains("Button · resting"));
+            // A title is drawn as a button's text is, whatever other text has.
+            let dark = Color::from_srgb8(10, 10, 10, 255);
+            let light = Color::from_srgb8(245, 245, 245, 255);
+            let own = palette
+                .with_color(ColorRole::OnButton, dark)
+                .with_color(ColorRole::OnSurfaceContainer, light);
+            for role in [PaintRole::FloatingTitle, PaintRole::FloatingTitleHover] {
+                let target = Target::Surface(role);
+                assert_ne!(readability(&clash, target, &own), "", "{role:?}");
+                let light = Recipe::new(Shape::Solid, [(0., light.into())]);
+                assert_eq!(readability(&light, target, &own), "", "{role:?}");
+            }
         }
     }
     #[test]

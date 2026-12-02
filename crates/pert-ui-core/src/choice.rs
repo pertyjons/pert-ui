@@ -141,8 +141,25 @@ mod serde_impls {
         description: Option<std::borrow::Cow<'a, str>>,
     }
 
+    /// A format without field names needs every field in its place.
+    #[derive(Serialize)]
+    #[serde(rename = "OptionRepr")]
+    struct Positional<'a> {
+        id: &'a ChoiceId,
+        label: &'a str,
+        description: Option<&'a str>,
+    }
+
     impl Serialize for ChoiceOption {
         fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            if !serializer.is_human_readable() {
+                return Positional {
+                    id: &self.id,
+                    label: &self.label,
+                    description: self.description(),
+                }
+                .serialize(serializer);
+            }
             OptionRepr {
                 id: self.id.clone(),
                 label: std::borrow::Cow::Borrowed(&self.label),

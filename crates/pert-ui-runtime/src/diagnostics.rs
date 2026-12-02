@@ -408,10 +408,7 @@ pub struct SemanticItem {
     /// The row's presented name; absent when it has none, never empty.
     pub name: Option<String>,
     /// Help describing this item while browsing. Empty text is absent in inspections.
-    #[cfg_attr(
-        feature = "serde",
-        serde(default, skip_serializing_if = "Option::is_none")
-    )]
+    #[cfg_attr(feature = "serde", serde(default))]
     pub description: Option<String>,
     /// Whether this row is the chosen or highlighted one.
     pub selected: bool,
@@ -1240,7 +1237,7 @@ impl InspectionSnapshot {
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 20;
+    pub const SCHEMA_VERSION: u32 = 21;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;

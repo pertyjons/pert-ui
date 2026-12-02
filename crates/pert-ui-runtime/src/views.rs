@@ -249,18 +249,14 @@ impl Component for Group {
         self.inner.paint_background(painter, true)
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let size = painter.size();
-        if self.framed {
-            let role = if painter.focus_within() {
+        let role = self.framed.then(|| {
+            if painter.focus_within() {
                 ColorRole::Primary
             } else {
                 ColorRole::PanelBorder
-            };
-            let shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
-            let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
-            painter.stroke_shape(Rect::from_size(size), shape, width, painter.color(role))?;
-        }
-        self.inner.paint_foreground(painter)
+            }
+        });
+        self.inner.paint_border(painter, role)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = self.inner.inspect();

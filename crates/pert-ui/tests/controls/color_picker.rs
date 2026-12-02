@@ -1838,6 +1838,16 @@ fn the_channel_fields_do_not_widen_an_unconstrained_picker() {
 #[test]
 fn a_narrow_pickers_wrapped_channel_edits_the_color() {
     let (mut setup, _) = channel_bounds(160.0, true);
+    // Every field's label names its editor.
+    for (key, name) in [("r", "R"), ("g", "G"), ("b", "B"), ("a", "A")] {
+        let input = find(&setup.ui, &find(&setup.ui, &setup.root, key), "input");
+        let id = setup.ui.inspection_id(&input).unwrap();
+        let parts = setup.ui.inspect().components;
+        let item = parts.into_iter().find(|item| item.id == id).unwrap();
+        assert!(item.labelled_by.is_some(), "{key}");
+        let shown = item.details.semantics.unwrap().name;
+        assert_eq!(shown.as_deref(), Some(name), "{key}");
+    }
     let input = find(&setup.ui, &find(&setup.ui, &setup.root, "a"), "input");
     setup.ui.focus(&input).unwrap();
     setup
@@ -1851,8 +1861,8 @@ fn a_narrow_pickers_wrapped_channel_edits_the_color() {
 
 #[test]
 fn wrapping_channel_labels_stay_inside_a_start_aligned_picker() {
-    // The column offers 500, and the picker takes its natural 280, where a
-    // field is 64 wide and the label wraps.
+    // The column offers 500, and the picker takes about its natural 280, where
+    // a field is 64 wide and the label wraps.
     let Setup { mut ui, root, .. } = setup("#2090a0", |color| ColorPicker::new(color).alpha(true));
     let height = |ui: &Runtime, key: &str| {
         let bounds = ui.bounds(&find(ui, &root, key)).unwrap().unwrap();
@@ -1870,7 +1880,8 @@ fn wrapping_channel_labels_stay_inside_a_start_aligned_picker() {
     let (red, green) = (height(&ui, "r"), height(&ui, "g"));
     assert!(red.1 - red.0 > before.1 - before.0, "the label wraps");
     let (picker, other) = (height(&ui, "picker"), height(&ui, "other"));
-    assert_eq!(picker.2, 280.0);
+    // It takes a little of the offered width where that saves a line.
+    assert!(picker.2 >= 280.0 && picker.2 < 500.0, "{picker:?}");
     for field in [red, green] {
         assert!(
             field.1 <= picker.1 + 0.01 && field.1 <= other.0,
@@ -1899,6 +1910,7 @@ fn extreme_metrics_keep_a_representable_picker() {
     // The gaps alone, and a width that rounds down from the fields and gaps.
     for (width, gap) in [
         (f32::MAX, 8.0),
+        (f32::MAX / 2.0, 8.0),
         (f32::MAX, 2.0e31),
         (64.0, 8.0_f32.next_up()),
     ] {
@@ -1919,9 +1931,78 @@ fn extreme_metrics_keep_a_representable_picker() {
         let bounds = |key: &str| ui.bounds(&find(&ui, &root, key)).unwrap().unwrap();
         let picker = bounds("picker");
         assert!(picker.width().is_finite() && picker.height().is_finite());
+        if width == f32::MAX {
+            // One such field is all the largest size holds.
+            assert!(bounds("a").y() > bounds("r").y());
+            assert_eq!(bounds("a").width(), picker.width());
+        }
         if width == 64.0 {
             // The natural width holds the one row it was measured for.
             assert_eq!(bounds("a").y(), bounds("r").y());
         }
+    }
+}
+
+#[test]
+fn gaps_never_take_all_the_width_of_the_channel_fields() {
+    let (mut setup, _) = channel_bounds(24.0, true);
+    let ui = &mut setup.ui;
+    let theme = ui.theme();
+    let density = theme.density().unwrap();
+    let metrics = theme
+        .metrics(density)
+        .unwrap()
+        .with_metric(MetricRole::ControlWidth, Length::from(0))
+        .unwrap()
+        .with_metric(MetricRole::ItemGap, Length::from(8))
+        .unwrap();
+    theme.set_metrics(density, metrics).unwrap();
+    settle(ui);
+    let hex = find(ui, &setup.root, "hex");
+    ui.focus(&find(ui, &hex, "input")).unwrap();
+    for channel in ["r", "g", "b", "a"] {
+        key(ui, KeyCode::Tab);
+        let field = find(ui, &setup.root, channel);
+        let input = find(ui, &field, "input");
+        assert!(ui.bounds(&field).unwrap().unwrap().width() > 0.0);
+        assert_eq!(ui.focused(), Some(input), "{channel}");
+    }
+}
+
+#[test]
+fn a_stretched_picker_reserves_only_the_height_its_labels_take() {
+    // Labels that wrap in the editor's width and in none, at every step.
+    for (width, label) in [300.0, 420.0, 1000.0, 1200.0]
+        .into_iter()
+        .flat_map(|width| {
+            [
+                "A long red component",
+                "A red component with a label of some length",
+                "A red component with a label that is much longer than its editor is wide",
+            ]
+            .map(move |label| (width, label))
+        })
+    {
+        let (mut setup, _) = channel_bounds(width, true);
+        let strings = UiStrings::english()
+            .with_text(StringRole::ColorRed, label)
+            .unwrap();
+        setup.ui.ui_settings().set_strings(strings).unwrap();
+        settle(&mut setup.ui);
+        let bounds = |id: &WidgetId| setup.ui.bounds(id).unwrap().unwrap();
+        let picker = bounds(&find(&setup.ui, &setup.root, "picker"));
+        // The last line of the row that the longest label is in: its input ends
+        // where the row does.
+        let red = find(&setup.ui, &setup.root, "r");
+        let input = bounds(&find(&setup.ui, &red, "input"));
+        let row = bounds(&red);
+        let end = input.y() + input.height();
+        assert!(
+            (row.y() + row.height() - end).abs() < 0.5,
+            "{width} {label}: {row:?} {input:?}"
+        );
+        let last = bounds(&find(&setup.ui, &setup.root, "a"));
+        let (end, last) = (picker.y() + picker.height(), last.y() + last.height());
+        assert!((end - last).abs() < 0.5, "{width} {label}: {end} {last}");
     }
 }

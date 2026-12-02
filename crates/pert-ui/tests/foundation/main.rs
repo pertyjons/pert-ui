@@ -14,6 +14,8 @@ mod app_error_conversions;
 mod application_services;
 mod arc_geometry;
 mod async_source;
+#[cfg(feature = "serde")]
+mod binary_codec;
 mod callback_conveniences;
 mod capture;
 mod click_counter;

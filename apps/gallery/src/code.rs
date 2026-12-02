@@ -72,8 +72,18 @@ fn tokens(source: &str) -> Vec<Token> {
     while start < bytes.len() {
         let mut end = start + 1;
         let first = at(start);
-        let raw = (first == b'r' && matches!(at(start + 1), b'"' | b'#'))
-            || (first == b'b' && at(start + 1) == b'r' && matches!(at(start + 2), b'"' | b'#'));
+        // `r#"…"#` is text, and `r#type` is a name.
+        let quoted = |mut index: usize| {
+            while at(index) == b'#' {
+                index += 1;
+            }
+            at(index) == b'"'
+        };
+        let raw = match first {
+            b'r' => quoted(start + 1),
+            b'b' | b'c' => at(start + 1) == b'r' && quoted(start + 2),
+            _ => false,
+        };
         let kind = if first.is_ascii_whitespace() {
             while at(end).is_ascii_whitespace() {
                 end += 1;
@@ -82,6 +92,19 @@ fn tokens(source: &str) -> Vec<Token> {
         } else if first == b'/' && at(end) == b'/' {
             while end < bytes.len() && at(end) != b'\n' {
                 end += 1;
+            }
+            Kind::Comment
+        } else if first == b'/' && at(end) == b'*' {
+            end += 1;
+            let mut depth = 1;
+            while end < bytes.len() && depth > 0 {
+                let step = match (at(end), at(end + 1)) {
+                    (b'/', b'*') => 1,
+                    (b'*', b'/') => -1,
+                    _ => 0,
+                };
+                depth += step;
+                end += if step == 0 { 1 } else { 2 };
             }
             Kind::Comment
         } else if raw {
@@ -122,6 +145,9 @@ fn tokens(source: &str) -> Vec<Token> {
             }
             Kind::Number
         } else if word(first) {
+            if first == b'r' && at(end) == b'#' && word(at(end + 1)) {
+                end += 1;
+            }
             while word(at(end)) {
                 end += 1;
             }
@@ -209,6 +235,21 @@ impl<'a> Syntax<'a> {
                 (open < token && token < end).then_some(open..end)
             })
     }
+    /// The blocks around a token within its function, the innermost first: an
+    /// example can be made in a loop, with values of the loop's own.
+    fn blocks_around(&self, token: usize) -> Vec<Range<usize>> {
+        let Some(body) = self.function_around(token) else {
+            return Vec::new();
+        };
+        (body.start..token)
+            .rev()
+            .filter(|&open| self.tokens[open].0 == Kind::Mark && self.text(open) == "{")
+            .filter_map(|open| {
+                let close = self.closing(open)?;
+                (token < close).then_some(open..close)
+            })
+            .collect()
+    }
     /// The statements between two body braces.
     fn statements(&self, body: Range<usize>) -> Vec<Range<usize>> {
         let mut statements = Vec::new();
@@ -281,13 +322,15 @@ impl<'a> Syntax<'a> {
                 };
                 let outside = index > 0 && matches!(self.text(index - 1), "." | ":");
                 !outside
+                    && !KEYWORDS.contains(&word)
                     && (word.starts_with(|c: char| c.is_uppercase()) || self.text(index + 1) == "(")
             })
             .map(|index| self.text(index).to_owned())
             .collect()
     }
     /// What a `let` introduces: every lower-case name left of its `=`.
-    fn introduced(&self, statement: Range<usize>) -> Option<(BTreeSet<String>, bool)> {
+    /// And where what it is made of begins.
+    fn introduced(&self, statement: Range<usize>) -> Option<(BTreeSet<String>, usize)> {
         if self.word(statement.start) != Some("let") {
             return None;
         }
@@ -296,12 +339,58 @@ impl<'a> Syntax<'a> {
             .find(|&index| self.text(index) == "=" && self.tokens[index].0 == Kind::Mark)
             .unwrap_or(statement.end);
         let mut names = self.names(statement.start + 1..end);
-        let mutable = names.remove("mut");
+        names.remove("mut");
         names.retain(|name| name.starts_with(|c: char| c.is_lowercase()));
-        Some((names, mutable))
+        Some((names, end))
+    }
+    /// The parameters of the function around a token that `names` use, as they
+    /// are declared: what the listing is given.
+    fn given(&self, token: usize, names: &BTreeSet<String>) -> Vec<String> {
+        let Some(body) = self.function_around(token) else {
+            return Vec::new();
+        };
+        let name = (0..body.start).rfind(|&index| self.word(index) == Some("fn"));
+        let open = name.and_then(|name| (name..body.start).find(|&index| self.text(index) == "("));
+        let Some((open, close)) = open.and_then(|open| Some((open, self.closing(open)?))) else {
+            return Vec::new();
+        };
+        let mut given = Vec::new();
+        let (mut start, mut index) = (open + 1, open + 1);
+        while index <= close {
+            match self.text(index) {
+                "(" | "[" | "{" => index = self.closing(index).unwrap_or(close),
+                "," if self.within_angles(start..index) => {}
+                "," | ")" => {
+                    let used = (start..index)
+                        .take_while(|&at| self.text(at) != ":")
+                        .filter_map(|at| self.word(at))
+                        .any(|word| !matches!(word, "ui" | "self") && names.contains(word));
+                    if used {
+                        given.push(self.cut(start..index).replace('\n', " "));
+                    }
+                    start = index + 1;
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        given
+    }
+    /// Whether a piece of a type ends inside `<…>`.
+    fn within_angles(&self, range: Range<usize>) -> bool {
+        let count = |mark| range.clone().filter(|&at| self.text(at) == mark).count();
+        count("<") > count(">")
+    }
+    /// Whether a piece of code makes a card or a page, which is another
+    /// example and no part of this one.
+    fn frames(&self, range: Range<usize>) -> bool {
+        range
+            .into_iter()
+            .any(|index| self.word(index).is_some_and(|word| CARDS.contains(&word)))
     }
     /// The statements of `body` before `limit` that `names` depend on, and
-    /// `names` with everything those use.
+    /// `names` with everything those use. A statement that introduces nothing
+    /// belongs to the values it works on: it connects them, or changes them.
     fn slice(
         &self,
         body: Range<usize>,
@@ -314,23 +403,25 @@ impl<'a> Syntax<'a> {
             .filter(|statement| statement.end <= limit)
             .collect();
         let mut taken = BTreeSet::new();
-        let mut mutable = BTreeSet::new();
+        let mut locals = BTreeSet::new();
         loop {
             let before = taken.len();
             for (index, statement) in statements.iter().enumerate().rev() {
                 if taken.contains(&index) {
                     continue;
                 }
-                let used = self.names(statement.clone());
+                let mut used = self.names(statement.clone());
                 let wanted = match self.introduced(statement.clone()) {
-                    Some((introduced, changes)) => {
-                        let wanted = !introduced.is_disjoint(names);
-                        if wanted && changes {
-                            mutable.extend(introduced);
-                        }
-                        wanted
+                    Some((introduced, rest)) if !introduced.is_empty() => {
+                        // Only what is used of it, and not what it is named
+                        // beside, makes other statements part of the example.
+                        let wanted: Vec<_> = introduced.intersection(names).cloned().collect();
+                        used = self.names(rest..statement.end);
+                        let found = !wanted.is_empty();
+                        locals.extend(wanted);
+                        found
                     }
-                    None => !used.is_disjoint(&mutable),
+                    _ => !used.is_disjoint(&locals) && !self.frames(statement.clone()),
                 };
                 if wanted {
                     taken.insert(index);
@@ -372,19 +463,56 @@ impl<'a> Syntax<'a> {
                 continue;
             };
             let named = match keyword {
-                Some("impl") => (index..end)
-                    .take_while(|&at| self.text(at) != "{")
-                    .filter(|&at| self.word(at) == Some(name))
-                    .any(|at| self.text(at + 1) != "::"),
+                Some("impl") => self.implementor(index, end) == Some(name),
                 _ => self.word(index + 1) == Some(name),
             };
-            // The gallery's own checks are not part of an example.
-            if named && self.text(start) != "mod" {
-                items.push(self.cut(start..end + 1));
+            if named {
+                let first = self.attributes(index, start);
+                // The gallery's own checks are not part of an example.
+                let check = (first..start).any(|at| self.word(at) == Some("test"));
+                if !check {
+                    items.push(self.cut(first..end + 1));
+                }
             }
             index = end + 1;
         }
         items
+    }
+    /// Where an item begins with its attributes, such as what it derives, and
+    /// otherwise at `start`, which leaves out its visibility.
+    fn attributes(&self, keyword: usize, start: usize) -> usize {
+        let mut first = keyword;
+        if let Some(open) = (first.saturating_sub(4)..first).find(|&at| self.text(at) == "pub")
+            && (open + 1 == first || self.closing(open + 1) == Some(first - 1))
+        {
+            first = open;
+        }
+        let item = first;
+        while let Some(open) = (0..first).rev().find(|&at| {
+            self.text(at) == "#" && self.closing(at + 1).is_some_and(|end| end + 1 == first)
+        }) {
+            first = open;
+        }
+        if first == item { start } else { first }
+    }
+    /// The type an `impl` is for, whatever traits and bounds it names.
+    fn implementor(&self, start: usize, end: usize) -> Option<&'a str> {
+        let head = start + 1..(start..end).find(|&at| self.text(at) == "{")?;
+        let mut depth = 0;
+        let mut own = None;
+        for at in head {
+            match self.text(at) {
+                "<" => depth += 1,
+                // The arrow of a function type closes nothing.
+                ">" if self.text(at - 1) != "-" => depth -= 1,
+                "for" if depth == 0 => own = None,
+                "where" if depth == 0 => break,
+                // The last segment of a path is the type's own name.
+                _ if depth == 0 && self.word(at).is_some() => own = self.word(at),
+                _ => {}
+            }
+        }
+        own
     }
     /// A range of tokens as source, with its comments, moved to the left edge.
     fn cut(&self, range: Range<usize>) -> String {
@@ -509,19 +637,26 @@ fn helpers(syntax: &Syntax<'_>, names: BTreeSet<String>) -> Vec<String> {
     found
 }
 
+/// The byte of a place in the source. Its line and column count from one, and
+/// its column counts characters.
+fn offset(source: &str, line: u32, column: u32) -> Option<usize> {
+    let start = source
+        .split_inclusive('\n')
+        .take(usize::try_from(line).ok()?.checked_sub(1)?)
+        .map(str::len)
+        .sum::<usize>();
+    let column = usize::try_from(column).ok()?.checked_sub(1)?;
+    let (within, _) = source.get(start..)?.char_indices().nth(column)?;
+    Some(start + within)
+}
+
 /// The listing of the example whose card was made at `place`: the children it
 /// was given, what they depend on and the helpers they call. `None` when the
 /// file or the call is not found, which a test rules out for every card.
 pub(crate) fn listing(place: &Location<'_>) -> Option<String> {
     let path = place.file().replace('\\', "/");
     let (_, source) = FILES.iter().find(|(end, _)| path.ends_with(end))?;
-    let line = source
-        .split_inclusive('\n')
-        .take(usize::try_from(place.line()).ok()?.checked_sub(1)?)
-        .map(str::len)
-        .sum::<usize>();
-    let column = usize::try_from(place.column()).ok()?.checked_sub(1)?;
-    let offset = line + column;
+    let offset = offset(source, place.line(), place.column())?;
     let syntax = Syntax::new(source);
     let call = syntax
         .tokens
@@ -549,22 +684,38 @@ pub(crate) fn listing(place: &Location<'_>) -> Option<String> {
         return None;
     }
     let mut names = syntax.names(first..last);
-    let slice = match syntax.function_around(call) {
-        Some(body) => syntax.slice(body, call, &mut names),
-        None => Vec::new(),
-    };
+    let mut slice = Vec::new();
+    for block in syntax.blocks_around(call) {
+        // What an outer block introduces comes before what an inner one does.
+        slice.splice(0..0, syntax.slice(block, call, &mut names));
+    }
+    let given = syntax.given(call, &names);
     let mut borrowed = syntax.borrowed(first..last);
     let mut parts = Vec::new();
+    if !given.is_empty() {
+        parts.push(format!("// Given: {}", given.join(", ")));
+    }
     for statement in slice {
         borrowed.extend(syntax.borrowed(statement.clone()));
         parts.push(syntax.cut(statement));
     }
     let shown = children(&syntax, first..last)?;
-    parts.push(format!("Column::new({shown})"));
+    let helpers = helpers(&syntax, borrowed);
+    // An expression cannot stand before the helpers; a statement can, and the
+    // listing then ends with what it made.
+    parts.push(if helpers.is_empty() {
+        format!("Column::new({shown})")
+    } else {
+        format!("let example = Column::new({shown});")
+    });
     let mut text = parts.join("\n");
-    for helper in helpers(&syntax, borrowed) {
+    let ends = !helpers.is_empty();
+    for helper in helpers {
         text.push_str("\n\n");
         text.push_str(&helper);
+    }
+    if ends {
+        text.push_str("\n\nexample");
     }
     Some(text)
 }
@@ -595,6 +746,9 @@ pub(crate) fn method(source: &str, owner: &str, of: &str, name: &str) -> String 
     let body = body.rsplit_once('}').map_or("", |(body, _)| body);
     items(body, &[name])
 }
+
+/// What makes the gallery's cards and pages.
+const CARDS: &[&str] = &["section", "frame", "panel", "page", "wide_page"];
 
 const KEYWORDS: &[&str] = &[
     "as", "const", "crate", "dyn", "else", "enum", "false", "fn", "for", "if", "impl", "in", "let",
@@ -860,6 +1014,87 @@ mod tests {
         );
         assert_eq!(of(Kind::Comment), ["// it's"]);
         assert_eq!(of(Kind::Lifetime), ["'a"]);
+    }
+
+    #[test]
+    fn a_raw_name_is_no_text_and_a_comment_holds_no_braces() {
+        let source = "fn card() { let r#type = 1; /* } /* } */ \" */ section(\"a\", r\"}\", cr#\"}\"#) } fn x() {}";
+        let syntax = Syntax::new(source);
+        let call = (0..syntax.tokens.len())
+            .find(|&index| syntax.text(index) == "section")
+            .unwrap();
+        let body = syntax.function_around(call).unwrap();
+        assert!(source[..syntax.tokens[body.end].1.start].ends_with("cr#\"}\"#) "));
+        assert!((0..syntax.tokens.len()).any(|index| syntax.word(index) == Some("r#type")));
+        let whole: String = tokens(source)
+            .iter()
+            .map(|token| &source[token.1.clone()])
+            .collect();
+        assert_eq!(whole, source);
+        // An unfinished comment ends with the source, also inside a character.
+        for source in ["/* ö", "/* /*", "/", "r#", "'"] {
+            let end = tokens(source).last().map(|(_, range)| range.end);
+            assert_eq!(end, Some(source.len()), "{source}");
+        }
+    }
+
+    #[test]
+    fn an_implementation_belongs_to_its_type_and_not_to_its_traits() {
+        let source = "impl<R: Clone, S> Component for Readout<R, S> { }
+impl Clone for Other where Other: Copy { }
+impl<F: Fn(u8) -> Vec<Other>> path::To<F> { }
+impl Other { }";
+        let syntax = Syntax::new(source);
+        let count = |name| syntax.items(name).len();
+        assert_eq!(count("Readout"), 1);
+        assert_eq!(count("Other"), 2);
+        assert_eq!(count("To"), 1);
+        for name in ["Clone", "Component", "Copy", "R", "Vec", "path"] {
+            assert_eq!(count(name), 0, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_place_counts_characters_and_lines_of_either_kind() {
+        let source = "let a = 1;\r\n/* åäö */ section(\r\n";
+        let at = source.find("section").unwrap();
+        assert_eq!(offset(source, 2, 11), Some(at));
+        assert_eq!(offset(source, 1, 1), Some(0));
+        assert_eq!(offset(source, 9, 1), None);
+    }
+
+    #[test]
+    fn a_listing_keeps_the_statements_that_connect_its_values() {
+        let source = "fn card(ui: &Ui) -> Element {
+    let slot = Slot::default();
+    let shown = slot.clone();
+    let other = ui.signal(1);
+    slot.set(shown.clone());
+    let _ = ui.keep_alive(slot);
+    other.set(2);
+    cards.push(section(\"b\", \"B\", [label(shown)]));
+    section(\"a\", \"A\", [label(shown)])
+}";
+        let syntax = Syntax::new(source);
+        let call = (0..syntax.tokens.len())
+            .rfind(|&index| syntax.text(index) == "section")
+            .unwrap();
+        let body = syntax.function_around(call).unwrap();
+        let mut names = BTreeSet::from(["shown".to_owned()]);
+        let cut: Vec<_> = syntax
+            .slice(body, call, &mut names)
+            .into_iter()
+            .map(|statement| syntax.cut(statement))
+            .collect();
+        assert_eq!(
+            cut,
+            [
+                "let slot = Slot::default();",
+                "let shown = slot.clone();",
+                "slot.set(shown.clone());",
+                "let _ = ui.keep_alive(slot);",
+            ]
+        );
     }
 
     #[test]
