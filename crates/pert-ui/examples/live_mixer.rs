@@ -311,7 +311,7 @@ fn build(ui: &mut Runtime) -> Result<(Rc<Mixer>, WidgetId), RuntimeError> {
         .map(|_| ui.signal(String::from("0.0 dB")))
         .collect();
     let shown = applied_signals.clone();
-    let applied = ui.mailbox(Capacity::new(QUEUE)?, move |Applied(channel, gain)| {
+    let applied = ui.mailbox(Capacity::new(QUEUE)?, move |_, Applied(channel, gain)| {
         shown[channel].set(format!("{gain:.1} dB"))
     })?;
     let engine = Rc::new(Engine::start(endpoints, applied.sender()));
@@ -338,7 +338,7 @@ fn build(ui: &mut Runtime) -> Result<(Rc<Mixer>, WidgetId), RuntimeError> {
         unsynced.clone(),
     );
     // The sinks cannot write; this refresh rereads the state afterwards.
-    let refresh = ui.mailbox(Capacity::new(1)?, move |()| {
+    let refresh = ui.mailbox(Capacity::new(1)?, move |_, ()| {
         depth_out.set(read.borrow().len())?;
         let mut behind = flags.iter().any(Cell::get);
         for (gain, mute) in monitors.borrow().iter() {

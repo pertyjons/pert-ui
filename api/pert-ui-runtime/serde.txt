@@ -3353,6 +3353,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EditorSession
 pub struct pert_ui_runtime::component::Element
 impl pert_ui_runtime::Element
 pub fn pert_ui_runtime::Element::children(self, impl core::iter::traits::collect::IntoIterator<Item = Self>) -> Self
+pub fn pert_ui_runtime::Element::column_span(&self) -> core::num::nonzero::NonZeroU16
 pub fn pert_ui_runtime::Element::detach_permission(&self) -> &pert_ui_runtime::Permission
 pub fn pert_ui_runtime::Element::detachable(&self) -> bool
 pub fn pert_ui_runtime::Element::expose_part(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -3367,6 +3368,7 @@ pub fn pert_ui_runtime::Element::searchable(&self) -> bool
 pub fn pert_ui_runtime::Element::slot(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Element::spacer(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Element::structural(self) -> Self
+pub fn pert_ui_runtime::Element::with_column_span(self, core::num::nonzero::NonZeroU16) -> Self
 pub fn pert_ui_runtime::Element::with_detachable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Element::with_grow(self, u16) -> Self
 pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
@@ -3662,6 +3664,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MaskImage
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MaskImage
 pub struct pert_ui_runtime::component::MeasureContext<'a>
 impl pert_ui_runtime::MeasureContext<'_>
+pub fn pert_ui_runtime::MeasureContext<'_>::column_span(&self, usize) -> core::result::Result<core::num::nonzero::NonZeroU16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::fills_row_height(&self, usize) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, pert_ui_runtime::TextStyle, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::grow(&self, usize) -> core::result::Result<u16, pert_ui_runtime::RuntimeError>
@@ -6870,70 +6873,6 @@ pub fn pert_ui_runtime::IntegerInput::update(&mut self, &mut pert_ui_runtime::Up
 pub fn pert_ui_runtime::IntegerInput::visibility_changed(&mut self, bool)
 pub fn pert_ui_runtime::IntegerInput::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::IntegerInput::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-impl pert_ui_runtime::Component for pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::can_reveal(&self) -> bool
-pub fn pert_ui_runtime::Knob::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
-pub fn pert_ui_runtime::Knob::child_stacking_priority(&self, &str) -> i32
-pub fn pert_ui_runtime::Knob::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
-pub fn pert_ui_runtime::Knob::child_transform(&self) -> pert_ui_runtime::ViewTransform
-pub fn pert_ui_runtime::Knob::child_visible(&self, &str) -> bool
-pub fn pert_ui_runtime::Knob::clips_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::command_target(&self) -> bool
-pub fn pert_ui_runtime::Knob::conceals_input(&self) -> bool
-pub fn pert_ui_runtime::Knob::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
-pub fn pert_ui_runtime::Knob::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
-pub fn pert_ui_runtime::Knob::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::descendant_tab_stops(&self) -> bool
-pub fn pert_ui_runtime::Knob::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::fills_row_height(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focus_siblings_on_removal(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focusable(&self) -> bool
-pub fn pert_ui_runtime::Knob::hit_test(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
-pub fn pert_ui_runtime::Knob::input_reset(&mut self)
-pub fn pert_ui_runtime::Knob::inspect(&self) -> pert_ui_runtime::ComponentDetails
-pub fn pert_ui_runtime::Knob::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::layout_position(&self) -> pert_ui_runtime::Point
-pub fn pert_ui_runtime::Knob::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::mounted(&mut self)
-pub fn pert_ui_runtime::Knob::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::receives_unfocused_keys(&self) -> bool
-pub fn pert_ui_runtime::Knob::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
-pub fn pert_ui_runtime::Knob::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::retain_initial_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::size_limits(&self) -> pert_ui_runtime::SizeLimits
-pub fn pert_ui_runtime::Knob::stacks_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::tab_stop(&self) -> bool
-pub fn pert_ui_runtime::Knob::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
-pub fn pert_ui_runtime::Knob::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
-pub fn pert_ui_runtime::Knob::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::unmounted(&mut self)
-pub fn pert_ui_runtime::Knob::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::visibility_changed(&mut self, bool)
-pub fn pert_ui_runtime::Knob::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-pub fn pert_ui_runtime::Knob::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 impl pert_ui_runtime::Component for pert_ui_runtime::Label
 pub fn pert_ui_runtime::Label::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Label::can_reveal(&self) -> bool
@@ -9814,6 +9753,70 @@ pub fn pert_ui_runtime::MultiSelect<T>::update(&mut self, &mut pert_ui_runtime::
 pub fn pert_ui_runtime::MultiSelect<T>::visibility_changed(&mut self, bool)
 pub fn pert_ui_runtime::MultiSelect<T>::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::MultiSelect<T>::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Component for pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::can_reveal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
+pub fn pert_ui_runtime::Knob<T>::child_stacking_priority(&self, &str) -> i32
+pub fn pert_ui_runtime::Knob<T>::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
+pub fn pert_ui_runtime::Knob<T>::child_transform(&self) -> pert_ui_runtime::ViewTransform
+pub fn pert_ui_runtime::Knob<T>::child_visible(&self, &str) -> bool
+pub fn pert_ui_runtime::Knob<T>::clips_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::command_target(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::conceals_input(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
+pub fn pert_ui_runtime::Knob<T>::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
+pub fn pert_ui_runtime::Knob<T>::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::descendant_tab_stops(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::fills_row_height(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focus_siblings_on_removal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focusable(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
+pub fn pert_ui_runtime::Knob<T>::input_reset(&mut self)
+pub fn pert_ui_runtime::Knob<T>::inspect(&self) -> pert_ui_runtime::ComponentDetails
+pub fn pert_ui_runtime::Knob<T>::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::layout_position(&self) -> pert_ui_runtime::Point
+pub fn pert_ui_runtime::Knob<T>::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::mounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::receives_unfocused_keys(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::retain_initial_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::size_limits(&self) -> pert_ui_runtime::SizeLimits
+pub fn pert_ui_runtime::Knob<T>::stacks_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::tab_stop(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
+pub fn pert_ui_runtime::Knob<T>::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
+pub fn pert_ui_runtime::Knob<T>::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::unmounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::visibility_changed(&mut self, bool)
+pub fn pert_ui_runtime::Knob<T>::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+pub fn pert_ui_runtime::Knob<T>::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub trait pert_ui_runtime::component::ContentRows
 pub fn pert_ui_runtime::component::ContentRows::is_empty(&self) -> bool
 pub fn pert_ui_runtime::component::ContentRows::key(&self, usize) -> core::option::Option<alloc::string::String>
@@ -10979,7 +10982,7 @@ pub fn pert_ui_runtime::Runtime::inspection_service(&self, pert_ui_core::live::C
 pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
-pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::new() -> Self
 pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
@@ -11119,7 +11122,6 @@ pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Resu
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
-pub fn pert_ui_runtime::Runtime::interval_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
@@ -11128,8 +11130,9 @@ pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::Wid
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::service_intervals(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
@@ -11249,7 +11252,6 @@ pub fn pert_ui_runtime::host::HostIntegration::flush_commands(&mut self) -> core
 pub fn pert_ui_runtime::host::HostIntegration::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::host::HostIntegration::has_presentation_requests(&self) -> bool
-pub fn pert_ui_runtime::host::HostIntegration::interval_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::host::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::host::HostIntegration::needs_paint(&self) -> bool
@@ -11258,8 +11260,9 @@ pub fn pert_ui_runtime::host::HostIntegration::prepare_detach(&mut self, &pert_u
 pub fn pert_ui_runtime::host::HostIntegration::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::host::HostIntegration::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::host::HostIntegration::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::host::HostIntegration::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::host::HostIntegration::service_intervals(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::host::HostIntegration::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
@@ -11283,7 +11286,6 @@ pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Resu
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
-pub fn pert_ui_runtime::Runtime::interval_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
@@ -11292,8 +11294,9 @@ pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::Wid
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::service_intervals(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
@@ -14112,6 +14115,7 @@ impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EditSession<T
 pub struct pert_ui_runtime::parameter::InlineSlider(_)
 impl pert_ui_runtime::InlineSlider
 pub fn pert_ui_runtime::InlineSlider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
+impl pert_ui_runtime::InlineSlider
 pub fn pert_ui_runtime::InlineSlider::disabled(self) -> Self
 pub fn pert_ui_runtime::InlineSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineSlider::new(pert_ui_runtime::Parameter<f32>) -> Self
@@ -14193,93 +14197,94 @@ impl core::marker::Unpin for pert_ui_runtime::InlineSlider
 impl core::marker::UnsafeUnpin for pert_ui_runtime::InlineSlider
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::InlineSlider
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InlineSlider
-pub struct pert_ui_runtime::parameter::Knob(_)
-impl pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::arc_origin(self, pert_ui_runtime::ArcOrigin) -> Self
-pub fn pert_ui_runtime::Knob::variant(self, pert_ui_runtime::KnobVariant) -> Self
-impl pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
-pub fn pert_ui_runtime::Knob::disabled(self) -> Self
-pub fn pert_ui_runtime::Knob::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
-pub fn pert_ui_runtime::Knob::new(pert_ui_runtime::Parameter<f32>) -> Self
-pub fn pert_ui_runtime::Knob::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
-impl pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::format(self, pert_ui_runtime::NumberFormat<f32>) -> Self
-pub fn pert_ui_runtime::Knob::show_value(self, bool) -> Self
-pub fn pert_ui_runtime::Knob::value_style(self, pert_ui_runtime::TextStyle) -> Self
-impl core::fmt::Debug for pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl pert_ui_runtime::Component for pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::can_reveal(&self) -> bool
-pub fn pert_ui_runtime::Knob::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
-pub fn pert_ui_runtime::Knob::child_stacking_priority(&self, &str) -> i32
-pub fn pert_ui_runtime::Knob::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
-pub fn pert_ui_runtime::Knob::child_transform(&self) -> pert_ui_runtime::ViewTransform
-pub fn pert_ui_runtime::Knob::child_visible(&self, &str) -> bool
-pub fn pert_ui_runtime::Knob::clips_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::command_target(&self) -> bool
-pub fn pert_ui_runtime::Knob::conceals_input(&self) -> bool
-pub fn pert_ui_runtime::Knob::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
-pub fn pert_ui_runtime::Knob::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
-pub fn pert_ui_runtime::Knob::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::descendant_tab_stops(&self) -> bool
-pub fn pert_ui_runtime::Knob::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::fills_row_height(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focus_siblings_on_removal(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focusable(&self) -> bool
-pub fn pert_ui_runtime::Knob::hit_test(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
-pub fn pert_ui_runtime::Knob::input_reset(&mut self)
-pub fn pert_ui_runtime::Knob::inspect(&self) -> pert_ui_runtime::ComponentDetails
-pub fn pert_ui_runtime::Knob::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::layout_position(&self) -> pert_ui_runtime::Point
-pub fn pert_ui_runtime::Knob::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::mounted(&mut self)
-pub fn pert_ui_runtime::Knob::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::receives_unfocused_keys(&self) -> bool
-pub fn pert_ui_runtime::Knob::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
-pub fn pert_ui_runtime::Knob::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::retain_initial_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::size_limits(&self) -> pert_ui_runtime::SizeLimits
-pub fn pert_ui_runtime::Knob::stacks_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::tab_stop(&self) -> bool
-pub fn pert_ui_runtime::Knob::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
-pub fn pert_ui_runtime::Knob::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
-pub fn pert_ui_runtime::Knob::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::unmounted(&mut self)
-pub fn pert_ui_runtime::Knob::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::visibility_changed(&mut self, bool)
-pub fn pert_ui_runtime::Knob::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-pub fn pert_ui_runtime::Knob::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-impl !core::marker::Freeze for pert_ui_runtime::Knob
-impl !core::marker::Send for pert_ui_runtime::Knob
-impl !core::marker::Sync for pert_ui_runtime::Knob
-impl core::marker::Unpin for pert_ui_runtime::Knob
-impl core::marker::UnsafeUnpin for pert_ui_runtime::Knob
-impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Knob
-impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Knob
+pub struct pert_ui_runtime::parameter::Knob<T: pert_ui_runtime::KnobValue>(_)
+impl pert_ui_runtime::Knob<f32>
+pub fn pert_ui_runtime::Knob<f32>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::arc_origin(self, pert_ui_runtime::ArcOrigin) -> Self
+pub fn pert_ui_runtime::Knob<T>::variant(self, pert_ui_runtime::KnobVariant) -> Self
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::Knob<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
+pub fn pert_ui_runtime::Knob<T>::new(pert_ui_runtime::Parameter<T>) -> Self
+pub fn pert_ui_runtime::Knob<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::format(self, pert_ui_runtime::NumberFormat<T>) -> Self
+pub fn pert_ui_runtime::Knob<T>::show_value(self, bool) -> Self
+pub fn pert_ui_runtime::Knob<T>::value_style(self, pert_ui_runtime::TextStyle) -> Self
+impl<T: pert_ui_runtime::KnobValue> core::fmt::Debug for pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Component for pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::can_reveal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
+pub fn pert_ui_runtime::Knob<T>::child_stacking_priority(&self, &str) -> i32
+pub fn pert_ui_runtime::Knob<T>::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
+pub fn pert_ui_runtime::Knob<T>::child_transform(&self) -> pert_ui_runtime::ViewTransform
+pub fn pert_ui_runtime::Knob<T>::child_visible(&self, &str) -> bool
+pub fn pert_ui_runtime::Knob<T>::clips_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::command_target(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::conceals_input(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
+pub fn pert_ui_runtime::Knob<T>::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
+pub fn pert_ui_runtime::Knob<T>::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::descendant_tab_stops(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::fills_row_height(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focus_siblings_on_removal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focusable(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
+pub fn pert_ui_runtime::Knob<T>::input_reset(&mut self)
+pub fn pert_ui_runtime::Knob<T>::inspect(&self) -> pert_ui_runtime::ComponentDetails
+pub fn pert_ui_runtime::Knob<T>::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::layout_position(&self) -> pert_ui_runtime::Point
+pub fn pert_ui_runtime::Knob<T>::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::mounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::receives_unfocused_keys(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::retain_initial_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::size_limits(&self) -> pert_ui_runtime::SizeLimits
+pub fn pert_ui_runtime::Knob<T>::stacks_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::tab_stop(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
+pub fn pert_ui_runtime::Knob<T>::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
+pub fn pert_ui_runtime::Knob<T>::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::unmounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::visibility_changed(&mut self, bool)
+pub fn pert_ui_runtime::Knob<T>::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+pub fn pert_ui_runtime::Knob<T>::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+impl<T> !core::marker::Freeze for pert_ui_runtime::Knob<T>
+impl<T> !core::marker::Send for pert_ui_runtime::Knob<T>
+impl<T> !core::marker::Sync for pert_ui_runtime::Knob<T>
+impl<T> core::marker::Unpin for pert_ui_runtime::Knob<T> where T: core::marker::Unpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::Knob<T> where T: core::marker::UnsafeUnpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::UnsafeUnpin
+impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Knob<T>
+impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Knob<T>
 pub struct pert_ui_runtime::parameter::Parameter<T: pert_ui_core::family::ParameterValue>
 impl<T: pert_ui_core::family::ParameterValue> pert_ui_runtime::Parameter<T>
 pub fn pert_ui_runtime::Parameter<T>::authority_status(&self) -> core::option::Option<pert_ui_runtime::ReadSignal<pert_ui_runtime::AuthorityStatus<T>>>
@@ -14411,6 +14416,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SinkError
 pub struct pert_ui_runtime::parameter::Slider(_)
 impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
+impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::disabled(self) -> Self
 pub fn pert_ui_runtime::Slider::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Slider::new(pert_ui_runtime::Parameter<f32>) -> Self
@@ -14516,6 +14522,9 @@ impl<T> core::marker::Unpin for pert_ui_runtime::TerminalEvent<T> where T: core:
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::TerminalEvent<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TerminalEvent<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TerminalEvent<T> where T: core::panic::unwind_safe::UnwindSafe
+pub trait pert_ui_runtime::parameter::KnobValue: pert_ui_runtime::numeric_controls::dial::Dial
+impl pert_ui_runtime::KnobValue for f32
+impl pert_ui_runtime::KnobValue for i64
 pub mod pert_ui_runtime::prelude
 pub enum pert_ui_runtime::prelude::Align
 pub pert_ui_runtime::prelude::Align::Center
@@ -18198,6 +18207,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EditorCompletion
 pub struct pert_ui_runtime::prelude::Element
 impl pert_ui_runtime::Element
 pub fn pert_ui_runtime::Element::children(self, impl core::iter::traits::collect::IntoIterator<Item = Self>) -> Self
+pub fn pert_ui_runtime::Element::column_span(&self) -> core::num::nonzero::NonZeroU16
 pub fn pert_ui_runtime::Element::detach_permission(&self) -> &pert_ui_runtime::Permission
 pub fn pert_ui_runtime::Element::detachable(&self) -> bool
 pub fn pert_ui_runtime::Element::expose_part(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -18212,6 +18222,7 @@ pub fn pert_ui_runtime::Element::searchable(&self) -> bool
 pub fn pert_ui_runtime::Element::slot(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Element::spacer(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Element::structural(self) -> Self
+pub fn pert_ui_runtime::Element::with_column_span(self, core::num::nonzero::NonZeroU16) -> Self
 pub fn pert_ui_runtime::Element::with_detachable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Element::with_grow(self, u16) -> Self
 pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
@@ -18999,6 +19010,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FormSummary
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FormSummary
 pub struct pert_ui_runtime::prelude::Grid
 impl pert_ui_runtime::Grid
+pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, pert_ui_runtime::Length, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Track>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 impl core::fmt::Debug for pert_ui_runtime::Grid
@@ -21737,7 +21749,7 @@ pub fn pert_ui_runtime::Runtime::inspection_service(&self, pert_ui_core::live::C
 pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
-pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::new() -> Self
 pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
@@ -21877,7 +21889,6 @@ pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Resu
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
-pub fn pert_ui_runtime::Runtime::interval_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
@@ -21886,8 +21897,9 @@ pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::Wid
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::service_intervals(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
@@ -25505,7 +25517,6 @@ pub fn pert_ui_runtime::testing::HostIntegration::flush_commands(&mut self) -> c
 pub fn pert_ui_runtime::testing::HostIntegration::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::testing::HostIntegration::has_presentation_requests(&self) -> bool
-pub fn pert_ui_runtime::testing::HostIntegration::interval_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::testing::HostIntegration::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::testing::HostIntegration::needs_paint(&self) -> bool
@@ -25514,8 +25525,9 @@ pub fn pert_ui_runtime::testing::HostIntegration::prepare_detach(&mut self, &per
 pub fn pert_ui_runtime::testing::HostIntegration::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::testing::HostIntegration::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::testing::HostIntegration::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::testing::HostIntegration::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::testing::HostIntegration::service_intervals(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::testing::HostIntegration::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
@@ -25539,7 +25551,6 @@ pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Resu
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
-pub fn pert_ui_runtime::Runtime::interval_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
@@ -25548,8 +25559,9 @@ pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::Wid
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::service_intervals(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
@@ -29373,6 +29385,10 @@ pub pert_ui_runtime::LayoutError::NoColumns
 pub pert_ui_runtime::LayoutError::NoLanes
 pub pert_ui_runtime::LayoutError::NoTracks
 pub pert_ui_runtime::LayoutError::ReservedKey(alloc::string::String)
+pub pert_ui_runtime::LayoutError::SpanTooWide
+pub pert_ui_runtime::LayoutError::SpanTooWide::columns: u16
+pub pert_ui_runtime::LayoutError::SpanTooWide::key: alloc::string::String
+pub pert_ui_runtime::LayoutError::SpanTooWide::span: u16
 pub pert_ui_runtime::LayoutError::UnavailableEdge
 pub pert_ui_runtime::LayoutError::UnknownKey(alloc::string::String)
 impl core::clone::Clone for pert_ui_runtime::LayoutError
@@ -35327,6 +35343,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EditorSession
 pub struct pert_ui_runtime::Element
 impl pert_ui_runtime::Element
 pub fn pert_ui_runtime::Element::children(self, impl core::iter::traits::collect::IntoIterator<Item = Self>) -> Self
+pub fn pert_ui_runtime::Element::column_span(&self) -> core::num::nonzero::NonZeroU16
 pub fn pert_ui_runtime::Element::detach_permission(&self) -> &pert_ui_runtime::Permission
 pub fn pert_ui_runtime::Element::detachable(&self) -> bool
 pub fn pert_ui_runtime::Element::expose_part(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -35341,6 +35358,7 @@ pub fn pert_ui_runtime::Element::searchable(&self) -> bool
 pub fn pert_ui_runtime::Element::slot(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Element::spacer(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Element::structural(self) -> Self
+pub fn pert_ui_runtime::Element::with_column_span(self, core::num::nonzero::NonZeroU16) -> Self
 pub fn pert_ui_runtime::Element::with_detachable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Element::with_grow(self, u16) -> Self
 pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
@@ -36486,6 +36504,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientMappin
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientMapping
 pub struct pert_ui_runtime::Grid
 impl pert_ui_runtime::Grid
+pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, pert_ui_runtime::Length, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Track>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 impl core::fmt::Debug for pert_ui_runtime::Grid
@@ -37461,6 +37480,7 @@ impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InlineSelect<
 pub struct pert_ui_runtime::InlineSlider(_)
 impl pert_ui_runtime::InlineSlider
 pub fn pert_ui_runtime::InlineSlider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
+impl pert_ui_runtime::InlineSlider
 pub fn pert_ui_runtime::InlineSlider::disabled(self) -> Self
 pub fn pert_ui_runtime::InlineSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineSlider::new(pert_ui_runtime::Parameter<f32>) -> Self
@@ -38104,93 +38124,94 @@ impl core::marker::Unpin for pert_ui_runtime::KeyboardState
 impl core::marker::UnsafeUnpin for pert_ui_runtime::KeyboardState
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::KeyboardState
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::KeyboardState
-pub struct pert_ui_runtime::Knob(_)
-impl pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::arc_origin(self, pert_ui_runtime::ArcOrigin) -> Self
-pub fn pert_ui_runtime::Knob::variant(self, pert_ui_runtime::KnobVariant) -> Self
-impl pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
-pub fn pert_ui_runtime::Knob::disabled(self) -> Self
-pub fn pert_ui_runtime::Knob::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
-pub fn pert_ui_runtime::Knob::new(pert_ui_runtime::Parameter<f32>) -> Self
-pub fn pert_ui_runtime::Knob::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
-impl pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::format(self, pert_ui_runtime::NumberFormat<f32>) -> Self
-pub fn pert_ui_runtime::Knob::show_value(self, bool) -> Self
-pub fn pert_ui_runtime::Knob::value_style(self, pert_ui_runtime::TextStyle) -> Self
-impl core::fmt::Debug for pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl pert_ui_runtime::Component for pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::can_reveal(&self) -> bool
-pub fn pert_ui_runtime::Knob::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
-pub fn pert_ui_runtime::Knob::child_stacking_priority(&self, &str) -> i32
-pub fn pert_ui_runtime::Knob::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
-pub fn pert_ui_runtime::Knob::child_transform(&self) -> pert_ui_runtime::ViewTransform
-pub fn pert_ui_runtime::Knob::child_visible(&self, &str) -> bool
-pub fn pert_ui_runtime::Knob::clips_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::command_target(&self) -> bool
-pub fn pert_ui_runtime::Knob::conceals_input(&self) -> bool
-pub fn pert_ui_runtime::Knob::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
-pub fn pert_ui_runtime::Knob::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
-pub fn pert_ui_runtime::Knob::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::descendant_tab_stops(&self) -> bool
-pub fn pert_ui_runtime::Knob::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::fills_row_height(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focus_siblings_on_removal(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focusable(&self) -> bool
-pub fn pert_ui_runtime::Knob::hit_test(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
-pub fn pert_ui_runtime::Knob::input_reset(&mut self)
-pub fn pert_ui_runtime::Knob::inspect(&self) -> pert_ui_runtime::ComponentDetails
-pub fn pert_ui_runtime::Knob::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::layout_position(&self) -> pert_ui_runtime::Point
-pub fn pert_ui_runtime::Knob::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::mounted(&mut self)
-pub fn pert_ui_runtime::Knob::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::receives_unfocused_keys(&self) -> bool
-pub fn pert_ui_runtime::Knob::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
-pub fn pert_ui_runtime::Knob::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::retain_initial_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::size_limits(&self) -> pert_ui_runtime::SizeLimits
-pub fn pert_ui_runtime::Knob::stacks_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::tab_stop(&self) -> bool
-pub fn pert_ui_runtime::Knob::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
-pub fn pert_ui_runtime::Knob::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
-pub fn pert_ui_runtime::Knob::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::unmounted(&mut self)
-pub fn pert_ui_runtime::Knob::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::visibility_changed(&mut self, bool)
-pub fn pert_ui_runtime::Knob::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-pub fn pert_ui_runtime::Knob::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-impl !core::marker::Freeze for pert_ui_runtime::Knob
-impl !core::marker::Send for pert_ui_runtime::Knob
-impl !core::marker::Sync for pert_ui_runtime::Knob
-impl core::marker::Unpin for pert_ui_runtime::Knob
-impl core::marker::UnsafeUnpin for pert_ui_runtime::Knob
-impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Knob
-impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Knob
+pub struct pert_ui_runtime::Knob<T: pert_ui_runtime::KnobValue>(_)
+impl pert_ui_runtime::Knob<f32>
+pub fn pert_ui_runtime::Knob<f32>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::arc_origin(self, pert_ui_runtime::ArcOrigin) -> Self
+pub fn pert_ui_runtime::Knob<T>::variant(self, pert_ui_runtime::KnobVariant) -> Self
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::Knob<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
+pub fn pert_ui_runtime::Knob<T>::new(pert_ui_runtime::Parameter<T>) -> Self
+pub fn pert_ui_runtime::Knob<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::format(self, pert_ui_runtime::NumberFormat<T>) -> Self
+pub fn pert_ui_runtime::Knob<T>::show_value(self, bool) -> Self
+pub fn pert_ui_runtime::Knob<T>::value_style(self, pert_ui_runtime::TextStyle) -> Self
+impl<T: pert_ui_runtime::KnobValue> core::fmt::Debug for pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Component for pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::can_reveal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
+pub fn pert_ui_runtime::Knob<T>::child_stacking_priority(&self, &str) -> i32
+pub fn pert_ui_runtime::Knob<T>::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
+pub fn pert_ui_runtime::Knob<T>::child_transform(&self) -> pert_ui_runtime::ViewTransform
+pub fn pert_ui_runtime::Knob<T>::child_visible(&self, &str) -> bool
+pub fn pert_ui_runtime::Knob<T>::clips_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::command_target(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::conceals_input(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
+pub fn pert_ui_runtime::Knob<T>::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
+pub fn pert_ui_runtime::Knob<T>::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::descendant_tab_stops(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::fills_row_height(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focus_siblings_on_removal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focusable(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
+pub fn pert_ui_runtime::Knob<T>::input_reset(&mut self)
+pub fn pert_ui_runtime::Knob<T>::inspect(&self) -> pert_ui_runtime::ComponentDetails
+pub fn pert_ui_runtime::Knob<T>::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::layout_position(&self) -> pert_ui_runtime::Point
+pub fn pert_ui_runtime::Knob<T>::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::mounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::receives_unfocused_keys(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::retain_initial_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::size_limits(&self) -> pert_ui_runtime::SizeLimits
+pub fn pert_ui_runtime::Knob<T>::stacks_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::tab_stop(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
+pub fn pert_ui_runtime::Knob<T>::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
+pub fn pert_ui_runtime::Knob<T>::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::unmounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::visibility_changed(&mut self, bool)
+pub fn pert_ui_runtime::Knob<T>::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+pub fn pert_ui_runtime::Knob<T>::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+impl<T> !core::marker::Freeze for pert_ui_runtime::Knob<T>
+impl<T> !core::marker::Send for pert_ui_runtime::Knob<T>
+impl<T> !core::marker::Sync for pert_ui_runtime::Knob<T>
+impl<T> core::marker::Unpin for pert_ui_runtime::Knob<T> where T: core::marker::Unpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::Knob<T> where T: core::marker::UnsafeUnpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::UnsafeUnpin
+impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Knob<T>
+impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Knob<T>
 pub struct pert_ui_runtime::Label
 impl pert_ui_runtime::Label
 pub fn pert_ui_runtime::Label::color(self, pert_ui_runtime::Color) -> Self
@@ -38791,6 +38812,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MaskImage
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MaskImage
 pub struct pert_ui_runtime::MeasureContext<'a>
 impl pert_ui_runtime::MeasureContext<'_>
+pub fn pert_ui_runtime::MeasureContext<'_>::column_span(&self, usize) -> core::result::Result<core::num::nonzero::NonZeroU16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::fills_row_height(&self, usize) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, pert_ui_runtime::TextStyle, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::grow(&self, usize) -> core::result::Result<u16, pert_ui_runtime::RuntimeError>
@@ -40832,7 +40854,7 @@ pub fn pert_ui_runtime::Runtime::inspection_service(&self, pert_ui_core::live::C
 pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, pert_ui_runtime::KeyAction) -> core::result::Result<pert_ui_runtime::KeyEvent, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
-pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::new() -> Self
 pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
@@ -40972,7 +40994,6 @@ pub fn pert_ui_runtime::Runtime::flush_commands(&mut self) -> core::result::Resu
 pub fn pert_ui_runtime::Runtime::flush_windows(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::has_command_requests(&self) -> bool
 pub fn pert_ui_runtime::Runtime::has_presentation_requests(&self) -> bool
-pub fn pert_ui_runtime::Runtime::interval_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::invalidate(&self, &pert_ui_runtime::WidgetId, pert_ui_runtime::Invalidation) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::native_window_options(&self) -> core::option::Option<&pert_ui_runtime::NativeWindowOptions>
 pub fn pert_ui_runtime::Runtime::needs_paint(&self) -> bool
@@ -40981,8 +41002,9 @@ pub fn pert_ui_runtime::Runtime::prepare_detach(&mut self, &pert_ui_runtime::Wid
 pub fn pert_ui_runtime::Runtime::presentation_rate(&self) -> core::option::Option<pert_ui_runtime::PresentationRate>
 pub fn pert_ui_runtime::Runtime::redock(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::select_window(&mut self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_application(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Runtime::service_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::service_inspection(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::service_intervals(&mut self, core::time::Duration) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_clipboard(&mut self, impl pert_ui_runtime::Clipboard + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_presentation_rate(&self, core::option::Option<pert_ui_runtime::PresentationRate>) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::set_wake_delivery(&self, impl core::ops::function::Fn() -> bool + core::marker::Send + core::marker::Sync + 'static)
@@ -41882,6 +41904,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SizeLimits
 pub struct pert_ui_runtime::Slider(_)
 impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
+impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::disabled(self) -> Self
 pub fn pert_ui_runtime::Slider::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Slider::new(pert_ui_runtime::Parameter<f32>) -> Self
@@ -47202,70 +47225,6 @@ pub fn pert_ui_runtime::IntegerInput::update(&mut self, &mut pert_ui_runtime::Up
 pub fn pert_ui_runtime::IntegerInput::visibility_changed(&mut self, bool)
 pub fn pert_ui_runtime::IntegerInput::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::IntegerInput::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-impl pert_ui_runtime::Component for pert_ui_runtime::Knob
-pub fn pert_ui_runtime::Knob::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::can_reveal(&self) -> bool
-pub fn pert_ui_runtime::Knob::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
-pub fn pert_ui_runtime::Knob::child_stacking_priority(&self, &str) -> i32
-pub fn pert_ui_runtime::Knob::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
-pub fn pert_ui_runtime::Knob::child_transform(&self) -> pert_ui_runtime::ViewTransform
-pub fn pert_ui_runtime::Knob::child_visible(&self, &str) -> bool
-pub fn pert_ui_runtime::Knob::clips_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::command_target(&self) -> bool
-pub fn pert_ui_runtime::Knob::conceals_input(&self) -> bool
-pub fn pert_ui_runtime::Knob::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
-pub fn pert_ui_runtime::Knob::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
-pub fn pert_ui_runtime::Knob::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::descendant_tab_stops(&self) -> bool
-pub fn pert_ui_runtime::Knob::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::fills_row_height(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
-pub fn pert_ui_runtime::Knob::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focus_siblings_on_removal(&self) -> bool
-pub fn pert_ui_runtime::Knob::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::focusable(&self) -> bool
-pub fn pert_ui_runtime::Knob::hit_test(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
-pub fn pert_ui_runtime::Knob::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
-pub fn pert_ui_runtime::Knob::input_reset(&mut self)
-pub fn pert_ui_runtime::Knob::inspect(&self) -> pert_ui_runtime::ComponentDetails
-pub fn pert_ui_runtime::Knob::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::layout_position(&self) -> pert_ui_runtime::Point
-pub fn pert_ui_runtime::Knob::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::mounted(&mut self)
-pub fn pert_ui_runtime::Knob::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Knob::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::receives_unfocused_keys(&self) -> bool
-pub fn pert_ui_runtime::Knob::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
-pub fn pert_ui_runtime::Knob::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
-pub fn pert_ui_runtime::Knob::retain_initial_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::size_limits(&self) -> pert_ui_runtime::SizeLimits
-pub fn pert_ui_runtime::Knob::stacks_children(&self) -> bool
-pub fn pert_ui_runtime::Knob::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::tab_stop(&self) -> bool
-pub fn pert_ui_runtime::Knob::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
-pub fn pert_ui_runtime::Knob::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
-pub fn pert_ui_runtime::Knob::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::unmounted(&mut self)
-pub fn pert_ui_runtime::Knob::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Knob::visibility_changed(&mut self, bool)
-pub fn pert_ui_runtime::Knob::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
-pub fn pert_ui_runtime::Knob::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 impl pert_ui_runtime::Component for pert_ui_runtime::Label
 pub fn pert_ui_runtime::Label::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Label::can_reveal(&self) -> bool
@@ -50146,6 +50105,70 @@ pub fn pert_ui_runtime::MultiSelect<T>::update(&mut self, &mut pert_ui_runtime::
 pub fn pert_ui_runtime::MultiSelect<T>::visibility_changed(&mut self, bool)
 pub fn pert_ui_runtime::MultiSelect<T>::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub fn pert_ui_runtime::MultiSelect<T>::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Component for pert_ui_runtime::Knob<T>
+pub fn pert_ui_runtime::Knob<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::can_reveal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::cancel_input(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::check_description(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::child_redocked(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::WidgetId)
+pub fn pert_ui_runtime::Knob<T>::child_stacking_priority(&self, &str) -> i32
+pub fn pert_ui_runtime::Knob<T>::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::SurfaceKind>
+pub fn pert_ui_runtime::Knob<T>::child_transform(&self) -> pert_ui_runtime::ViewTransform
+pub fn pert_ui_runtime::Knob<T>::child_visible(&self, &str) -> bool
+pub fn pert_ui_runtime::Knob<T>::clips_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::command_target(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::conceals_input(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::content_rows(&self) -> core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>
+pub fn pert_ui_runtime::Knob<T>::cursor(&self, pert_ui_runtime::Point) -> core::option::Option<pert_ui_runtime::CursorIcon>
+pub fn pert_ui_runtime::Knob<T>::deliver_notifications(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::descendant_tab_stops(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::dismiss_surface(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_event(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::DragEvent<'_>) -> core::result::Result<pert_ui_runtime::DropResponse, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::drag_finished(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::DragOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::fills_row_height(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_gained(&mut self, &mut pert_ui_runtime::EventContext)
+pub fn pert_ui_runtime::Knob<T>::focus_lost(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focus_siblings_on_removal(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::focus_within_changed(&mut self, &mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::focusable(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hit_test_foreground(&self, pert_ui_runtime::Point) -> bool
+pub fn pert_ui_runtime::Knob<T>::hover_changed(&mut self, &mut pert_ui_runtime::EventContext, bool)
+pub fn pert_ui_runtime::Knob<T>::input_reset(&mut self)
+pub fn pert_ui_runtime::Knob<T>::inspect(&self) -> pert_ui_runtime::ComponentDetails
+pub fn pert_ui_runtime::Knob<T>::key_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::keyboard_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::layout_position(&self) -> pert_ui_runtime::Point
+pub fn pert_ui_runtime::Knob<T>::measure(&self, &pert_ui_runtime::MeasureContext<'_>, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::measure_limits(&self, &pert_ui_runtime::MeasureContext<'_>) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::mounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::paint(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::paint_foreground(&self, &mut pert_ui_runtime::Painter) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::receives_unfocused_keys(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::Invalidation>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state(&mut self, &pert_ui_runtime::ViewState) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::restore_workspace_state_with_children(&mut self, &pert_ui_runtime::ViewState, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<pert_ui_runtime::Invalidation, pert_ui_runtime::RestoreRejection>
+pub fn pert_ui_runtime::Knob<T>::retain_initial_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::size_limits(&self) -> pert_ui_runtime::SizeLimits
+pub fn pert_ui_runtime::Knob<T>::stacks_children(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::tab_stop(&self) -> bool
+pub fn pert_ui_runtime::Knob<T>::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::Element>
+pub fn pert_ui_runtime::Knob<T>::text_command(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::TextCommand) -> core::result::Result<pert_ui_runtime::TextCommandOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_input_state(&self) -> core::option::Option<pert_ui_runtime::TextInputState>
+pub fn pert_ui_runtime::Knob<T>::text_key_event(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::CommandKeyInput, pert_ui_runtime::KeyTransition, &pert_ui_runtime::KeyboardState) -> core::result::Result<pert_ui_runtime::TextKeyOutcome, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::text_preedit(&mut self, &mut pert_ui_runtime::EventContext, &pert_ui_runtime::TextPreedit) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::timer_elapsed(&mut self, &mut pert_ui_runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::try_content_rows(&self) -> core::result::Result<core::option::Option<alloc::rc::Rc<dyn pert_ui_runtime::ContentRows>>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::unmounted(&mut self)
+pub fn pert_ui_runtime::Knob<T>::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Knob<T>::visibility_changed(&mut self, bool)
+pub fn pert_ui_runtime::Knob<T>::workspace_state(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
+pub fn pert_ui_runtime::Knob<T>::workspace_state_with_children(&self, &[pert_ui_runtime::ChildInfo]) -> core::result::Result<core::option::Option<pert_ui_runtime::ViewState>, pert_ui_runtime::WorkspaceError>
 pub trait pert_ui_runtime::ContentRows
 pub fn pert_ui_runtime::ContentRows::is_empty(&self) -> bool
 pub fn pert_ui_runtime::ContentRows::key(&self, usize) -> core::option::Option<alloc::string::String>
@@ -50161,6 +50184,9 @@ pub trait pert_ui_runtime::IntoElement: pert_ui_runtime::Component + core::marke
 pub fn pert_ui_runtime::IntoElement::key(self, impl core::convert::Into<alloc::string::String>) -> pert_ui_runtime::Element
 impl<C: pert_ui_runtime::Component + 'static> pert_ui_runtime::IntoElement for C
 pub fn C::key(self, impl core::convert::Into<alloc::string::String>) -> pert_ui_runtime::Element
+pub trait pert_ui_runtime::KnobValue: pert_ui_runtime::numeric_controls::dial::Dial
+impl pert_ui_runtime::KnobValue for f32
+impl pert_ui_runtime::KnobValue for i64
 pub trait pert_ui_runtime::ListItems
 pub fn pert_ui_runtime::ListItems::build(&self, usize) -> core::option::Option<pert_ui_runtime::RowItem>
 pub fn pert_ui_runtime::ListItems::index_of(&self, &str) -> core::option::Option<usize>

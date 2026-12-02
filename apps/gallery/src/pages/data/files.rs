@@ -153,7 +153,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
     // and delivers these after them; none is lost.
     let backlog: Rc<RefCell<Vec<DirectoryResponse>>> = Rc::default();
     let (target, counts, waiting) = (slot.clone(), deliveries.clone(), backlog.clone());
-    let mailbox = ui.mailbox(Capacity::new(64)?, move |response: DirectoryResponse| {
+    let mailbox = ui.mailbox(Capacity::new(64)?, move |_, response: DirectoryResponse| {
         let Some(controller) = target.get() else {
             return Ok(());
         };
@@ -279,7 +279,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
     let slot: Rc<OnceCell<FileDialogController>> = Rc::new(OnceCell::new());
     let backlog: Rc<RefCell<Vec<DirectoryResponse>>> = Rc::default();
     let (target, waiting) = (slot.clone(), backlog.clone());
-    let mailbox = ui.mailbox(Capacity::new(64)?, move |response: DirectoryResponse| {
+    let mailbox = ui.mailbox(Capacity::new(64)?, move |_, response: DirectoryResponse| {
         let Some(dialog) = target.get() else {
             return Ok(());
         };
@@ -306,16 +306,19 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
     // request the host could not take.
     let (answers, kept) = (slot.clone(), Rc::new(RefCell::new(Vec::new())));
     let held = kept.clone();
-    let operations = ui.mailbox(Capacity::new(8)?, move |response: FileOperationResponse| {
-        let Some(dialog) = answers.get() else {
-            return Ok(());
-        };
-        let queued = std::mem::take(&mut *held.borrow_mut());
-        for response in std::iter::once(response).chain(queued) {
-            dialog.deliver_operation(response)?;
-        }
-        Ok(())
-    })?;
+    let operations = ui.mailbox(
+        Capacity::new(8)?,
+        move |_, response: FileOperationResponse| {
+            let Some(dialog) = answers.get() else {
+                return Ok(());
+            };
+            let queued = std::mem::take(&mut *held.borrow_mut());
+            for response in std::iter::once(response).chain(queued) {
+                dialog.deliver_operation(response)?;
+            }
+            Ok(())
+        },
+    )?;
     let answer = operations.sender();
     let dialog = dialog.on_file_operation(move |request| {
         let result = create_folder(&mut created.borrow_mut(), request.operation());

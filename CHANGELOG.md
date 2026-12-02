@@ -7,6 +7,25 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- **Breaking:** a `Runtime::mailbox` handler receives the runtime,
+  `FnMut(&mut Runtime, T)`, so it can reconcile views and flush; prepend `_,`
+  to a handler that does not need it. Mailbox values, and so spawned task
+  results, are delivered while every native window is hidden, and an idle
+  mailbox schedules no wake.
+- **Breaking:** `HostIntegration::service_application` and `service_deadline`
+  replace `service_intervals` and `interval_deadline`. A host calls
+  `service_application` after it has scheduled its windows; it runs tasks,
+  intervals and mailbox deliveries.
+- Added `KnobValue`: `Knob::new` takes a `Parameter<f32>` or a stepped
+  `Parameter<i64>`. A stepped knob moves through whole values, keeps integers
+  exact and reports its inspected `value` as text. `Knob<f32>` keeps
+  `decimal_places`.
+- Added `Grid::equal` for columns of one shared width,
+  `Element::{with_column_span,column_span}`, `MeasureContext::column_span` and
+  `LayoutError::SpanTooWide`. Separate grids with the same columns line up.
+- The gallery shows stepped knobs on Knobs & sliders and equal-column grids
+  with spans on Rows, columns & grids.
+
 - Share per-mode `ThemePaint` recipes across control frames and floating headers
   with `ThemeManager::{set_group_paint,group_paint_override,reset_group_paint}`.
   Use `set_paint`, `paint_override` and `reset_paint` for individual `PaintRole`

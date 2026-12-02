@@ -568,13 +568,14 @@ fn files(
     // browser's request callback must not block or perform I/O itself.
     let browser_slot: Rc<std::cell::RefCell<Option<FileBrowserController>>> = Rc::default();
     let deliver = browser_slot.clone();
-    let listings = ui.mailbox(
-        Capacity::new(16)?,
-        move |response: DirectoryResponse| match deliver.borrow().as_ref() {
-            Some(browser) => browser.deliver(response).map(|_| ()),
-            None => Ok(()),
-        },
-    )?;
+    let listings =
+        ui.mailbox(
+            Capacity::new(16)?,
+            move |_, response: DirectoryResponse| match deliver.borrow().as_ref() {
+                Some(browser) => browser.deliver(response).map(|_| ()),
+                None => Ok(()),
+            },
+        )?;
     let sender = listings.sender();
     let browser = FileBrowserController::new(
         ui,

@@ -817,7 +817,7 @@ fn the_file_browser_page_keeps_a_response_its_full_mailbox_refuses() {
     let delivered = Rc::new(RefCell::new(0));
     let count = delivered.clone();
     let mailbox = ui
-        .mailbox(Capacity::new(1).unwrap(), move |_: DirectoryResponse| {
+        .mailbox(Capacity::new(1).unwrap(), move |_, _: DirectoryResponse| {
             *count.borrow_mut() += 1;
             Ok(())
         })

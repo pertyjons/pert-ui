@@ -28,7 +28,7 @@ fn app(capacity: usize) -> Result<App, Box<dyn std::error::Error>> {
     let depth = ui.signal(0usize);
     let (shown, read) = (depth.clone(), history.clone());
     // The handler rereads the application state; the token carries nothing.
-    let refresh = ui.mailbox(Capacity::new(capacity)?, move |()| {
+    let refresh = ui.mailbox(Capacity::new(capacity)?, move |_, ()| {
         shown.set(read.borrow().len())
     })?;
     let (sender, record) = (refresh.sender(), history.clone());
@@ -129,7 +129,7 @@ fn a_failing_refresh_is_reported_by_its_flush_without_faulting_the_parameter() -
         ParameterId::new(1, 1, "gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?,
     )?;
-    let refresh = ui.mailbox(Capacity::new(1)?, |()| {
+    let refresh = ui.mailbox(Capacity::new(1)?, |_, ()| {
         Err(ApplicationError::from("the readout is gone").into())
     })?;
     let sender = refresh.sender();
@@ -168,7 +168,7 @@ fn a_preview_sink_refreshes_the_same_way() -> TestResult {
     let (count, shown) = (seen.clone(), previews.clone());
     let preview_refresh = app
         .ui
-        .mailbox(Capacity::new(1)?, move |()| shown.set(*count.borrow()))?;
+        .mailbox(Capacity::new(1)?, move |_, ()| shown.set(*count.borrow()))?;
     let (sender, count) = (preview_refresh.sender(), seen.clone());
     // Preview sinks need no active edit to register; replace the host's sinks.
     app.host.clear_sinks()?;

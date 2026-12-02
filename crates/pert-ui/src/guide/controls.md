@@ -287,7 +287,9 @@ count of the default presentation requests layout through
 Sliders append it to the enabled readout, and inline rows show it after the value.
 An empty unit reserves no extra space.
 
-[`Knob`] offers Bakelite, Orbit and Diode faces with the same hit area and
+[`Knob`] edits a `Parameter<f32>` or a stepped `Parameter<i64>`; with an
+integer parameter, it moves through whole values and keeps large integers
+exact, so a voice count can sit among continuous dials. It offers Bakelite, Orbit and Diode faces with the same hit area and
 gestures. Bakelite is the default. Compose a separate label for a heading.
 Enable the value below the dial with `show_value(true)`. Knob and Slider
 accept `value_style` for their readouts. The defaults are MonospaceMicro and

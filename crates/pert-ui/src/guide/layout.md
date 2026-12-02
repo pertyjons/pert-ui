@@ -111,6 +111,11 @@ assert_eq!(ui.bounds(&fader)?.map(|b| b.height()), ui.bounds(&row)?.map(|b| b.he
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+A [`Grid`] does not grow children. [`Grid::new`] sizes each column by its own
+[`Track`]. [`Grid::equal`] gives every column one width with a minimum, so the
+sections of a card line up. A child there can take several columns with
+[`Element::with_column_span`].
+
 # Independent split dividers
 
 Split panes and their sizing/axis types are in [`crate::windowing`], beside

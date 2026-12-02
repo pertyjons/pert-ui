@@ -153,6 +153,91 @@ impl Runner {
         self.current.device_recreated();
         Ok(())
     }
+    /// The time for the runtime's next flush or service: the event loop's
+    /// clock, or the runtime's own time where a callback has already flushed
+    /// ahead of it, so the runtime's time never goes back.
+    pub(super) fn runtime_now(&self) -> Duration {
+        self.start.elapsed().max(self.app.host.runtime.now())
+    }
+    /// Selects the current native window's root again after callbacks that
+    /// may have selected another window: `None` when the root was retired,
+    /// otherwise whether another window had been selected.
+    ///
+    /// # Errors
+    /// Forwards the runtime's selection error.
+    pub(super) fn reselect_current(&mut self) -> Result<Option<bool>, AppError> {
+        let runtime = &mut self.app.host.runtime;
+        if !runtime.contains_window(&self.current.root) {
+            return Ok(None);
+        }
+        let changed = runtime.current_window() != self.current.root;
+        if changed {
+            runtime.select_window(&self.current.root)?;
+        }
+        Ok(Some(changed))
+    }
+    /// Flushes the current window, flushing it again when a callback
+    /// selected another window, whose flush may have left this one's updates
+    /// pending. `false` when the root was retired or did not settle in two
+    /// attempts; the window then keeps its damage for a later turn.
+    ///
+    /// # Errors
+    /// Forwards the flush's and the selection's errors.
+    pub(super) fn flush_current(&mut self) -> Result<bool, AppError> {
+        for _ in 0..2 {
+            let now = self.runtime_now();
+            self.app.host.runtime.flush(now)?;
+            match self.reselect_current()? {
+                None => return Ok(false),
+                Some(false) => return Ok(true),
+                Some(true) => {}
+            }
+        }
+        self.current.dirty = true;
+        Ok(false)
+    }
+    /// Admits queued commands and window requests, retires closed windows
+    /// and schedules every remaining window, returning the earliest
+    /// deadline among them. `None` when the application failed, which
+    /// `fail` has already reported.
+    pub(super) fn schedule_windows(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+    ) -> Option<Option<Duration>> {
+        if let Err(error) = self
+            .app
+            .host
+            .runtime
+            .flush_commands()
+            .map_err(AppError::from)
+            .and_then(|_| self.presentation_requests(event_loop))
+            .and_then(|_| self.complete_closes(event_loop))
+            .and_then(|_| self.retire_windows())
+        {
+            self.fail(event_loop, error);
+            return None;
+        }
+        let mut ids: Vec<_> = self.parked.keys().copied().collect();
+        if let Some(window) = &self.current.window {
+            ids.push(window.id());
+        }
+        let mut next: Option<Duration> = None;
+        for id in ids {
+            match self.select_native(id) {
+                Ok(true) => {
+                    if let Some(deadline) = self.schedule_current(event_loop) {
+                        next = Some(next.map_or(deadline, |n| n.min(deadline)));
+                    }
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    self.fail(event_loop, error);
+                    return None;
+                }
+            }
+        }
+        Some(next)
+    }
     pub(super) fn schedule_current(&mut self, event_loop: &ActiveEventLoop) -> Option<Duration> {
         if self.error.is_some() {
             return None;
@@ -217,9 +302,20 @@ impl Runner {
                 &self.current.root,
                 self.current.redraw_pending,
             );
-            if let Err(error) = prepare_updates(&mut self.app.host.runtime, now, ready) {
+            let flush_at = now.max(self.app.host.runtime.now());
+            if let Err(error) = prepare_updates(&mut self.app.host.runtime, flush_at, ready) {
                 self.fail(event_loop, error.into());
                 return None;
+            }
+            // A callback in that flush may have selected another window or
+            // retired this one's root; the next scheduling pass closes it.
+            match self.reselect_current() {
+                Ok(Some(_)) => {}
+                Ok(None) => return next,
+                Err(error) => {
+                    self.fail(event_loop, error);
+                    return None;
+                }
             }
             // A capture admitted while the redraw is withheld was flushed for
             // above and is rendered here, so it does not wait on a compositor.

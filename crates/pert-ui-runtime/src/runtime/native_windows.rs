@@ -317,6 +317,12 @@ impl Runtime {
             .map(NativeWindowId)
             .collect()
     }
+    /// Whether any open root is shown, so that a flush of it can present.
+    pub(crate) fn any_root_shown(&self) -> bool {
+        self.native_windows()
+            .iter()
+            .any(|window| window.0.visible.get())
+    }
     // Documented on `crate::host::HostIntegration::select_window`.
     pub(crate) fn select_window(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
         self.shared.writable()?;
@@ -1447,6 +1453,13 @@ impl Runtime {
         let result = {
             let _boundary = super::AnswerBoundary::new(self.shared.clone());
             (|| {
+                // Only a time a callback reached during this call carries
+                // over to later roots; the caller's own time may not go
+                // back. Refused inside the boundary, so a queued inspection
+                // request is answered with the failure.
+                if now < self.now() {
+                    return Err(RuntimeError::TimeReversed);
+                }
                 let mut flushed = false;
                 for window in self.native_windows() {
                     if !self.contains_window(&window) {
@@ -1455,21 +1468,20 @@ impl Runtime {
                     self.select_window(&window)?;
                     if window.0.visible.get() {
                         flushed = true;
+                        // A mailbox handler in an earlier root's flush may
+                        // have flushed at a later time.
+                        let now = now.max(self.now());
                         count += self.flush(now)?.components_updated;
                     }
                 }
-                // With every root hidden no flush delivers deferred tasks, and
-                // a queued task would keep the application due forever: deliver
-                // them here once. A task queued with
-                // `EventContext::defer_while_shown` whose widget is not shown
-                // is cancelled, as that method documents.
-                if !flushed && !self.shared.tasks.borrow().is_empty() {
-                    self.dispatch_tasks()?;
-                }
-                // Interval timers are the application's, not a window's: with
-                // every root hidden they still run.
+                // With every root hidden no flush delivers the application's
+                // work, and a queued task or mailbox value would keep the
+                // application due forever: the service delivers deferred
+                // tasks, interval timers and mailbox values once. A task
+                // queued with `EventContext::defer_while_shown` whose widget
+                // is not shown is cancelled, as that method documents.
                 if !flushed {
-                    self.service_intervals(now)?;
+                    self.service_application(now.max(self.now()))?;
                 }
                 Ok(FlushReport {
                     components_updated: count,

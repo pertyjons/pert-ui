@@ -274,7 +274,7 @@ impl Runner {
                     }
                     self.inject_motion()?;
                     self.current.motion.flush(&mut self.app.host.runtime)?;
-                    self.app.host.runtime.flush(self.start.elapsed())?;
+                    self.app.host.runtime.flush(self.runtime_now())?;
                     if self.app.host.runtime.needs_paint() || self.current.dirty {
                         return Err(AppError::Graphics(
                             "smoke: pointer motion over static content requested a frame".into(),

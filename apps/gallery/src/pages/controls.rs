@@ -823,6 +823,7 @@ pub(crate) fn input(
             ),
         ]),
     );
+    let stepped = stepped_knobs(ui, status)?;
     let reset_status = status.clone();
     editors.push(Element::new(
         "host-reset",
@@ -848,12 +849,64 @@ pub(crate) fn input(
                     label("details", "Orbit fills its arc from the default. Diode uses a signed percentage and a larger readout. Focus a control and use the arrows to step, hold Shift for finer movement, press Escape during a drag to cancel, or press Backspace to reset."))),
             ],
         ),
+        stepped,
         section(
             "parameters",
             "One parameter, multiple editing views",
             std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay to compare what the host reports with the value you edit.")).chain(editors),
         ),
     ]))
+}
+
+/// Knobs over whole-number parameters: a voice count beside a field that
+/// edits the same value, and a seed too large for an `f32`.
+fn stepped_knobs(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, AppError> {
+    let (voices, voices_host) = ui.parameter(
+        ParameterId::new(2, 8, "voice-count")?,
+        ParameterSpec::stepped("Voices", 1, 7, 4)?,
+    )?;
+    let (seed, seed_host) = ui.parameter(
+        ParameterId::new(2, 9, "seed")?,
+        ParameterSpec::stepped("Seed", 0, 4_294_967_295, 4_294_967_295)?,
+    )?;
+    let largest = status.clone();
+    let host_seed = Element::new(
+        "host-seed",
+        Button::new("Host writes the largest seed", move |_| {
+            let result = seed_host.write_base(4_294_967_295);
+            largest.set(format!("Seed: {result:?}"))
+        }),
+    );
+    let fewest = status.clone();
+    let host_voices = Element::new(
+        "host-voices",
+        Button::new("Host sets one voice", move |_| {
+            let result = voices_host.write_base(1);
+            fewest.set(format!("Voices: {result:?}"))
+        }),
+    );
+    Ok(section(
+        "stepped-knobs",
+        "Knobs over whole numbers",
+        [
+            intro(
+                "stepped-help",
+                "Drag the Voices knob slowly: it moves in whole steps. The arrows and the wheel move one step, and Shift changes nothing. The seed stays exact to the last digit.",
+            ),
+            Element::new(
+                "stepped-row",
+                Row::new([
+                    Element::new("knob-voices", Knob::new(voices.clone()).show_value(true)),
+                    Element::new(
+                        "voices-field",
+                        InlineInteger::for_parameter(voices).label("Voices"),
+                    ),
+                    Element::new("knob-seed", Knob::new(seed).show_value(true)),
+                ]),
+            ),
+            Element::new("stepped-actions", Row::new([host_voices, host_seed])),
+        ],
+    ))
 }
 
 pub(crate) fn keyboard() -> Element {

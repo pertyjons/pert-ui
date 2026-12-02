@@ -1,6 +1,7 @@
 //! Application-lifetime services: values kept until shutdown, work on
-//! background threads delivered to the UI thread, and repeating application
-//! timers.
+//! background threads delivered to the UI thread, repeating application
+//! timers, mailbox delivery and the host's service of all of these while no
+//! window can flush.
 use super::*;
 use std::any::Any;
 
@@ -129,7 +130,7 @@ impl Runtime {
     /// let mut ui = Runtime::new();
     /// let saved = ui.signal(false);
     /// let done = saved.clone();
-    /// let mailbox = ui.mailbox(Capacity::new(4)?, move |ok: bool| done.set(ok))?;
+    /// let mailbox = ui.mailbox(Capacity::new(4)?, move |_, ok: bool| done.set(ok))?;
     /// let sender = mailbox.sender();
     /// ui.keep_alive(mailbox);
     /// std::thread::spawn(move || sender.send(true)).join().unwrap()?;
@@ -146,7 +147,8 @@ impl Runtime {
     }
 
     /// Runs `work` on a new background thread and hands its result to
-    /// `deliver` on the UI thread, in the first flush after it arrives.
+    /// `deliver` on the UI thread, in the first flush after it arrives or,
+    /// while no window can flush, in the host's application service.
     ///
     /// Timing class of `deliver`: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush).
     ///
@@ -158,7 +160,8 @@ impl Runtime {
     /// the application should show belongs in the result, for example as a
     /// `Result` that `deliver` presents. Arriving results wake the host and
     /// are delivered in arrival order, with the runtime's mailboxes; `deliver`
-    /// may write bindings, and its error is returned from that flush. Nothing
+    /// may write bindings, and its error is returned from that flush or
+    /// service. Nothing
     /// here is safe for time-critical producers, which use the live-data
     /// endpoints instead.
     ///
@@ -172,7 +175,7 @@ impl Runtime {
     ///
     /// The returned handle can [`cancel`](BackgroundTask::cancel) the
     /// delivery; dropping it does not. If `work` panics, nothing is delivered
-    /// and the flush that receives the outcome returns
+    /// and the flush or service that receives the outcome returns
     /// [`RuntimeError::BackgroundPanicked`]. After [`Self::shutdown`] a result
     /// is dropped on its thread and never delivered; shutdown does not wait
     /// for running work.
@@ -217,7 +220,7 @@ impl Runtime {
             let waiting: Rc<RefCell<BTreeMap<u64, Waiting>>> = Rc::default();
             let pending = waiting.clone();
             let capacity = crate::Capacity::new(Self::MAX_BACKGROUND_TASKS)?;
-            let mailbox = self.mailbox(capacity, move |(id, outcome): (u64, Outcome)| {
+            let mailbox = self.mailbox(capacity, move |_, (id, outcome): (u64, Outcome)| {
                 let Some(task) = pending.borrow_mut().remove(&id) else {
                     return Ok(());
                 };
@@ -290,7 +293,7 @@ impl Runtime {
     /// after the late one ran, if its scheduled time has passed. A failing
     /// tick keeps the timer running; its error is returned from that flush, or
     /// from
-    /// [`HostIntegration::service_intervals`](crate::host::HostIntegration::service_intervals). A
+    /// [`HostIntegration::service_application`](crate::host::HostIntegration::service_application). A
     /// running timer keeps the
     /// application's next deadline set, so use it only for work that needs it.
     ///
@@ -355,7 +358,7 @@ impl Runtime {
         Ok(IntervalTimer { cancelled })
     }
 
-    // Documented on `crate::host::HostIntegration::interval_deadline`.
+    /// The earliest due time of a running interval timer.
     #[must_use]
     pub(crate) fn interval_deadline(&self) -> Option<Duration> {
         self.intervals
@@ -365,19 +368,104 @@ impl Runtime {
             .min()
     }
 
-    // Documented on `crate::host::HostIntegration::service_intervals`.
-    pub(crate) fn service_intervals(&mut self, now: Duration) -> Result<(), RuntimeError> {
+    // Documented on `crate::host::HostIntegration::service_deadline`.
+    #[must_use]
+    pub(crate) fn service_deadline(&self) -> Option<Duration> {
+        // An inspection request admitted after the window pass answered one
+        // shares the wake the service consumed, so it is reported due here
+        // rather than left until unrelated input.
+        if !self.shared.tasks.borrow().is_empty()
+            || self.shared.mailbox_pending()
+            || self.shared.inspection_pending()
+        {
+            return Some(self.shared.now.get());
+        }
+        self.interval_deadline()
+    }
+
+    // Documented on `crate::host::HostIntegration::service_application`.
+    pub(crate) fn service_application(&mut self, now: Duration) -> Result<(), RuntimeError> {
         if now < self.shared.now.get() {
             return Err(RuntimeError::TimeReversed);
         }
+
         self.shared.writable()?;
         if self.flush_state.depth.get() == 0 && self.shared.answer_depth.get() == 0 {
-            // An interval error is not a component's: a site of an earlier
+            // Application work is not a component's: a site of an earlier
             // operation must not be reported with it.
             self.shared.reset_failure();
         }
         self.shared.now.set(now);
-        self.dispatch_intervals(now)
+        self.dispatch_tasks()?;
+        self.dispatch_intervals(now)?;
+        // The wake that brought this call must be consumed, or a later send
+        // finds it pending and wakes no one. Live sources drain only in a
+        // shown root's flush, so a shown root keeps the wake for that flush;
+        // with every root hidden no subscriber is presented and servicing the
+        // sources only marks them inactive until a root is shown again.
+        let woke = self.shared.wake.reset();
+        if self.any_root_shown() {
+            if woke {
+                self.shared.source_wake_carry.set(true);
+            }
+        } else {
+            let woke = self.shared.source_wake_carry.replace(false) || woke;
+            self.shared.service_sources(now, woke);
+        }
+        self.deliver_mailboxes()?;
+        // Derived bindings follow what the work above wrote, so no queued
+        // computation keeps the application due while no root flushes.
+        self.shared.settle_computations()
+    }
+
+    /// Hands every mailbox's queued values to its handler, capturing all
+    /// delivery frontiers before any handler runs.
+    ///
+    /// A flush or service nested in a handler delivers nothing: the outer
+    /// delivery holds the frontiers, and a handler is never borrowed twice.
+    /// A handler that selects another window has the previous one selected
+    /// again, so window-specific work after delivery stays where it was.
+    pub(super) fn deliver_mailboxes(&mut self) -> Result<(), RuntimeError> {
+        if self.shared.mailbox_dispatching.replace(true) {
+            return Ok(());
+        }
+        // Cleared on return and on unwind from a panicking handler alike.
+        struct Delivering(Rc<super::Shared>);
+        impl Drop for Delivering {
+            fn drop(&mut self) {
+                self.0.mailbox_dispatching.set(false);
+            }
+        }
+        let _delivering = Delivering(self.shared.clone());
+        let fronts: Vec<_> = {
+            let mut mailboxes = self.shared.mailboxes.borrow_mut();
+            mailboxes.retain(|weak| weak.strong_count() > 0);
+            mailboxes
+                .iter()
+                .filter_map(Weak::upgrade)
+                .map(|mailbox| {
+                    let count = mailbox.pending_len();
+                    (mailbox, count)
+                })
+                .collect()
+        };
+        for (mailbox, count) in fronts {
+            // One value per call, so each handler invocation starts in the
+            // window selected before delivery.
+            for _ in 0..count {
+                let previous = self.current_window();
+                let result = {
+                    let _errors = notify::InputErrorGuard::new(&self.shared);
+                    mailbox.deliver(self, 1)
+                };
+                // A handler may select, or retire, another window.
+                if previous.0.mounted.get() && self.current_window() != previous {
+                    self.select_window(&previous)?;
+                }
+                result?;
+            }
+        }
+        Ok(())
     }
 
     /// Runs every interval timer due at `now`, earliest first.
@@ -434,7 +522,7 @@ impl Runtime {
     ///
     /// Each outermost [`Self::flush`], [`Self::paint`],
     /// [`HostIntegration::flush_windows`](crate::host::HostIntegration::flush_windows) and
-    /// [`HostIntegration::service_intervals`](crate::host::HostIntegration::service_intervals)
+    /// [`HostIntegration::service_application`](crate::host::HostIntegration::service_application)
     /// starts without
     /// a site once it is admitted, so `None` means the latest one succeeded or
     /// failed outside any component, for example in a deferred task. A call

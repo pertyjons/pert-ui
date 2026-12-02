@@ -594,7 +594,7 @@ fn a_call_refused_at_entry_keeps_the_earlier_site() -> TestResult {
     let earlier = ui.last_failure();
     assert!(earlier.is_some());
     assert_eq!(
-        ui.service_intervals(Duration::ZERO),
+        ui.service_application(Duration::ZERO),
         Err(RuntimeError::TimeReversed)
     );
     assert_eq!(ui.last_failure(), earlier);

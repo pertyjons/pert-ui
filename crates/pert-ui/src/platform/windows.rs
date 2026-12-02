@@ -63,7 +63,7 @@ impl Runner {
                 self.app.host.runtime.select_window(&source)?;
                 // A release may select a previously inactive tab before requesting
                 // native movement. Apply that retained visibility transition first.
-                self.app.host.runtime.flush(self.start.elapsed())?;
+                self.app.host.runtime.flush(self.runtime_now())?;
                 let prepared = self
                     .app
                     .host
@@ -265,7 +265,7 @@ impl Runner {
             std::iter::once(&mut self.current).chain(self.parked.values_mut()),
             &affected,
         );
-        let now = self.start.elapsed();
+        let now = self.runtime_now();
         // Settling could retry a backing-off window's update before its
         // deadline, so while any window backs off nothing is flushed.
         let settle = !backing_off(

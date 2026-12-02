@@ -674,3 +674,38 @@ fn the_open_source_list_accepts_a_newly_delivered_option() {
     press(&mut ui, KeyCode::Enter);
     assert_eq!(text(&ui, "saved-source"), ["Saved source: remote"]);
 }
+
+#[test]
+fn stepped_knobs_move_in_whole_steps_and_keep_the_seed_exact() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let voices = find(&ui, &root, "knob-voices");
+    ui.focus(&voices).unwrap();
+    press(&mut ui, KeyCode::ArrowUp);
+    assert_eq!(parameter_base(&mut ui, "voice-count"), AnyValue::Stepped(5));
+    press(&mut ui, KeyCode::End);
+    assert_eq!(parameter_base(&mut ui, "voice-count"), AnyValue::Stepped(7));
+    press(&mut ui, KeyCode::Backspace);
+    assert_eq!(parameter_base(&mut ui, "voice-count"), AnyValue::Stepped(4));
+    let host = find(&ui, &root, "host-voices");
+    click(&mut ui, &host);
+    assert_eq!(parameter_base(&mut ui, "voice-count"), AnyValue::Stepped(1));
+    let seed = find(&ui, &root, "knob-seed");
+    ui.focus(&seed).unwrap();
+    press(&mut ui, KeyCode::ArrowDown);
+    assert_eq!(
+        parameter_base(&mut ui, "seed"),
+        AnyValue::Stepped(4_294_967_294)
+    );
+    settle(&mut ui);
+    let readout = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|item| item.key == "knob-seed")
+        .unwrap()
+        .details
+        .properties["readout"]
+        .clone();
+    assert_eq!(readout, InspectValue::Text("4294967294".into()));
+}

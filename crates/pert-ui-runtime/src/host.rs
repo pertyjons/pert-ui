@@ -105,8 +105,8 @@ pub use crate::{
 ///   [`flush_commands`](Self::flush_commands),
 ///   [`has_command_requests`](Self::has_command_requests),
 ///   [`application_deadline`](Self::application_deadline),
-///   [`interval_deadline`](Self::interval_deadline),
-///   [`service_intervals`](Self::service_intervals),
+///   [`service_deadline`](Self::service_deadline),
+///   [`service_application`](Self::service_application),
 ///   [`service_inspection`](Self::service_inspection),
 ///   [`set_wake_delivery`](Self::set_wake_delivery).
 /// - Windows and presentation: [`select_window`](Self::select_window),
@@ -142,12 +142,13 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// Flushes eligible roots at a shared time, retaining the selected root.
     /// Only each root's pending components run; static roots do not rebuild.
     /// Returns the total update count and earliest application deadline.
-    /// When every root is hidden, deferred tasks are still delivered once, so a
-    /// task cannot keep [`Self::application_deadline`] due without being run.
+    /// When every root is hidden, it calls [`Self::service_application`]
+    /// instead, so a deferred task or mailbox value cannot keep
+    /// [`Self::application_deadline`] due without being delivered.
     ///
     /// # Errors
-    /// Returns the first error of [`Runtime::flush`] for a visible root, or of a
-    /// task delivered while every root is hidden; the remaining roots
+    /// Returns the first error of [`Runtime::flush`] for a visible root, or of
+    /// [`Self::service_application`] while every root is hidden; the remaining roots
     /// are not flushed and the previously selected root is selected again. `Unmounted` when
     /// a root cannot be selected.
     fn flush_windows(&mut self, now: Duration) -> Result<FlushReport, RuntimeError>;
@@ -173,22 +174,47 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// window. Known hidden roots are excluded. Native hosts additionally account
     /// for OS redraw availability and recovery deadlines; reading never polls.
     fn application_deadline(&self) -> Option<Duration>;
-    /// The earliest due time of a running interval timer, for a host that
-    /// schedules its own wakeups; [`Runtime::next_deadline`] and
-    /// [`Self::application_deadline`] include it.
+    /// When [`Self::service_application`] next has work: the current
+    /// [`Runtime::now`] while a deferred task, a mailbox value or an
+    /// inspection request waits, otherwise the earliest due interval timer,
+    /// or `None`. The service does not answer inspection: a host that sees
+    /// a request pending answers it with a flush or
+    /// [`Self::service_inspection`], as the native `App` does on its next
+    /// turn. A host that
+    /// schedules its own wakeups combines it with its windows' deadlines;
+    /// [`Self::application_deadline`] already includes this work.
     #[must_use]
-    fn interval_deadline(&self) -> Option<Duration>;
-    /// Runs the interval timers due at `now` outside a flush, for a host that
-    /// cannot flush a window, such as one whose redraw the window system
-    /// withholds. An ordinary flush runs due timers itself. Advances the
-    /// runtime's time to `now`.
+    fn service_deadline(&self) -> Option<Duration>;
+    /// Runs the application's own work outside a flush, for a host that will
+    /// not flush a root on this turn: every root is hidden, or the window
+    /// system withholds a shown root's redraw. In order: the deferred tasks
+    /// queued before the call, the interval timers due at `now`, then the
+    /// mailbox values, with [`Runtime::spawn`] results, queued before delivery
+    /// began. An ordinary flush runs the same work at its start, so a call
+    /// after a flush finds only what arrived since. Advances the runtime's
+    /// time to `now`.
+    ///
+    /// Live-data sources are shared by the whole runtime and drain in a
+    /// flush. While a root is shown, the service keeps a pending wake for
+    /// the runtime's next flush, of any root or nested in a handler, and
+    /// mailbox handlers read what the last drain left. With every root
+    /// hidden no source has a presented subscriber, so none drains. Either
+    /// way the wake that brought the call is consumed, so the next send wakes
+    /// the host again. Afterwards the service settles derived bindings the
+    /// work wrote, so none keeps the application due.
+    ///
+    /// The native `App` calls this on every event-loop turn after scheduling
+    /// its windows; [`Self::flush_windows`] calls it when every root is
+    /// hidden. A host that sleeps until [`Self::service_deadline`] never needs
+    /// to poll.
     ///
     /// # Errors
     /// `TimeReversed` for a time before the runtime's current one, `Closed`
     /// after shutdown and the phase errors of a write from inside update,
-    /// layout, paint, inspection or delivery, then the first error a tick
-    /// returns; later due timers run in the next call or flush.
-    fn service_intervals(&mut self, now: Duration) -> Result<(), RuntimeError>;
+    /// layout, paint, inspection or delivery, then the first error a task,
+    /// tick or mailbox handler returns; the work after it runs in the next
+    /// call or flush.
+    fn service_application(&mut self, now: Duration) -> Result<(), RuntimeError>;
     /// Answers every queued inspection request now, from the state the last
     /// flush left, without flushing.
     ///
@@ -590,11 +616,11 @@ impl HostIntegration for Runtime {
     fn application_deadline(&self) -> Option<Duration> {
         Runtime::application_deadline(self)
     }
-    fn interval_deadline(&self) -> Option<Duration> {
-        Runtime::interval_deadline(self)
+    fn service_deadline(&self) -> Option<Duration> {
+        Runtime::service_deadline(self)
     }
-    fn service_intervals(&mut self, now: Duration) -> Result<(), RuntimeError> {
-        Runtime::service_intervals(self, now)
+    fn service_application(&mut self, now: Duration) -> Result<(), RuntimeError> {
+        Runtime::service_application(self, now)
     }
     fn service_inspection(&mut self) -> Result<(), RuntimeError> {
         Runtime::service_inspection(self)

@@ -506,8 +506,16 @@ pub(crate) struct Shared {
     source_visibility_dirty: Cell<bool>,
     source_serial: Cell<u64>,
     pub(crate) wake: crate::live_source::Wake,
-    /// Mailboxes from other threads, delivered at the start of each flush.
+    /// A wake the application service took while a shown root waited to
+    /// flush: live sources drain in that root's flush, so the wake is kept
+    /// for it instead of being lost.
+    source_wake_carry: Cell<bool>,
+    /// Mailboxes from other threads, delivered at the start of each flush and
+    /// in the application service.
     mailboxes: RefCell<Vec<Weak<dyn crate::mailbox::Deliverable>>>,
+    /// Set while mailbox handlers run, so a flush nested in one delivers no
+    /// further values and never reborrows a running handler.
+    mailbox_dispatching: Cell<bool>,
     inspection_services: RefCell<Vec<Weak<crate::inspection_service::ServiceInner>>>,
     /// Depth of answering boundaries in progress: an outermost `flush` or
     /// `flush_windows`. Everything nested inside one, including the
@@ -593,7 +601,7 @@ impl Shared {
             previous,
         }
     }
-    fn settle_computations(&self) -> Result<(), RuntimeError> {
+    pub(crate) fn settle_computations(&self) -> Result<(), RuntimeError> {
         for _ in 0..Runtime::MAX_FLUSH_WAVES {
             let pending = std::mem::take(&mut *self.computations.borrow_mut());
             if pending.is_empty() {
@@ -634,33 +642,20 @@ impl Shared {
             source.service(now, woke);
         }
     }
-    /// Captures all delivery frontiers before invoking any mailbox handler.
-    fn deliver_mailboxes(&self) -> Result<(), RuntimeError> {
-        let mailboxes: Vec<_> = {
-            let mut mailboxes = self.mailboxes.borrow_mut();
-            mailboxes.retain(|weak| weak.strong_count() > 0);
-            mailboxes.iter().filter_map(Weak::upgrade).collect()
-        };
-        let fronts: Vec<_> = mailboxes
-            .into_iter()
-            .map(|mailbox| {
-                let count = mailbox.pending_len();
-                (mailbox, count)
-            })
-            .collect();
-        for (mailbox, count) in fronts {
-            mailbox.deliver(count)?;
-        }
-        Ok(())
+    /// Takes the pending wake for this flush's live sources, with one the
+    /// application service kept for it.
+    fn take_source_wake(&self) -> bool {
+        let woke = self.wake.reset();
+        self.source_wake_carry.replace(false) || woke
     }
-    fn mailbox_pending(&self) -> bool {
+    pub(crate) fn mailbox_pending(&self) -> bool {
         self.mailboxes
             .borrow()
             .iter()
             .filter_map(Weak::upgrade)
             .any(|mailbox| mailbox.has_pending())
     }
-    fn inspection_pending(&self) -> bool {
+    pub(crate) fn inspection_pending(&self) -> bool {
         self.inspection_services
             .borrow()
             .iter()
@@ -692,7 +687,11 @@ impl Shared {
         Some(due)
     }
     pub(crate) fn source_deadline(&self, now: Duration) -> Option<Duration> {
-        if self.wake.is_pending() || self.mailbox_pending() || self.inspection_pending() {
+        if self.wake.is_pending()
+            || self.source_wake_carry.get()
+            || self.mailbox_pending()
+            || self.inspection_pending()
+        {
             return Some(now);
         }
         self.scheduled_sources()
@@ -3297,7 +3296,7 @@ impl EventContext {
     /// double-click recognition. Native hosts advance this when dispatching events.
     ///
     /// It is the runtime's time, which only [`Runtime::flush`] and
-    /// [`HostIntegration::service_intervals`](crate::host::HostIntegration::service_intervals)
+    /// [`HostIntegration::service_application`](crate::host::HostIntegration::service_application)
     /// advance: input dispatched without one of
     /// them in between shares one instant. A headless host or test therefore
     /// advances time, for example by flushing with a later time, before the
@@ -3344,7 +3343,7 @@ impl EventContext {
     /// assert_eq!(doubles.get(), 0);
     /// press(&mut ui)?; // same instant as the previous press
     /// assert_eq!(doubles.get(), 1);
-    /// ui.service_intervals(Duration::from_millis(1500))?; // also moves the clock
+    /// ui.service_application(Duration::from_millis(1500))?; // also moves the clock
     /// press(&mut ui)?;
     /// press(&mut ui)?;
     /// assert_eq!(doubles.get(), 2);
@@ -3845,6 +3844,8 @@ struct Entry {
     searchable: bool,
     /// The share of spare main-axis space (`Element::with_grow`).
     grow: u16,
+    /// The grid columns the element takes (`Element::with_column_span`).
+    column_span: std::num::NonZeroU16,
     node: Rc<Node>,
     component: Box<dyn Component>,
     drawing: Vec<crate::DrawCommand>,
@@ -4514,7 +4515,9 @@ impl Runtime {
             source_visibility_dirty: Cell::new(false),
             source_serial: Cell::new(0),
             wake: crate::live_source::Wake::default(),
+            source_wake_carry: Cell::new(false),
             mailboxes: RefCell::new(Vec::new()),
+            mailbox_dispatching: Cell::new(false),
             inspection_services: RefCell::new(Vec::new()),
             answer_depth: Cell::new(0),
             capture_support: Cell::new(false),
@@ -4628,16 +4631,56 @@ impl Runtime {
     ///
     /// Hand [`Mailbox::sender`](crate::Mailbox::sender) handles to workers; each
     /// accepted value wakes the host like a [`LiveWaker`](crate::LiveWaker) and
-    /// reaches `handler` at the start of a later [`Self::flush`], in order, after
-    /// live-data sources are drained and before components update, so values the
-    /// handler writes to signals are shown by that flush. A flush delivers only
-    /// what was queued when its delivery began: all inbox frontiers are captured
-    /// before any handler runs, so sends between handlers wait for the next
-    /// flush regardless of mailbox registration order. Concurrent worker sends
-    /// are included only if accepted before their inbox's frontier is captured.
-    /// A handler error is returned from
-    /// that flush; the value it was given is consumed and the rest stay queued
-    /// for the next flush. The contract is in `docs/contracts.md`.
+    /// reaches `handler`, in order, with `&mut Runtime`, at the start of a
+    /// later [`Self::flush`], after live-data sources are drained and before
+    /// components update, so values the handler writes to signals are shown by
+    /// that flush. While no window can flush, for example while every window is
+    /// hidden, the host delivers them in
+    /// [`HostIntegration::service_application`](crate::host::HostIntegration::service_application)
+    /// instead; there live sources drain first only when no root is shown.
+    ///
+    /// The handler may call any runtime operation, including those that flush,
+    /// such as reconciling children or invoking a command; a flush nested in a
+    /// handler delivers no further mailbox values. A delivery hands over only
+    /// what was queued when it began: all inbox frontiers are captured before
+    /// any handler runs, so sends between handlers wait for the next delivery
+    /// regardless of mailbox registration order. Concurrent worker sends are
+    /// included only if accepted before their inbox's frontier is captured. A
+    /// handler that selects another window has the previous one selected again
+    /// afterwards, if it is still open. A handler error is returned from that
+    /// flush or service; the value it was given is consumed and the rest stay
+    /// queued for the next delivery. The contract is in `docs/contracts.md`.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Button, Capacity, Dynamic, IntoElement, Label, Runtime};
+    /// use std::time::Duration;
+    /// let mut ui = Runtime::new();
+    /// let signed_in = ui.signal(false);
+    /// let root = ui.mount_tree(
+    ///     Dynamic::new(&signed_in, |_, signed_in| {
+    ///         if *signed_in {
+    ///             Label::new("Welcome back").key("greeting")
+    ///         } else {
+    ///             Button::new("Sign in", |_| Ok(())).key("sign-in")
+    ///         }
+    ///     })
+    ///     .key("account"),
+    /// )?;
+    /// let (answers, replies) = std::sync::mpsc::channel();
+    /// // A tool thread signs in and asks whether the greeting is now shown.
+    /// let mailbox = ui.mailbox(Capacity::new(4)?, move |ui, sign_in: bool| {
+    ///     signed_in.set(sign_in)?;
+    ///     ui.flush(ui.now())?;
+    ///     let _ = answers.send(ui.find(&root, &["greeting"])?.is_some());
+    ///     Ok(())
+    /// })?;
+    /// let sender = mailbox.sender();
+    /// std::thread::spawn(move || sender.send(true)).join().unwrap()?;
+    /// ui.flush(Duration::ZERO)?;
+    /// assert_eq!(replies.try_recv()?, true);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// # Errors
     /// Returns `Closed` after shutdown, `WriteDuringInspection` from a
@@ -4647,7 +4690,7 @@ impl Runtime {
     pub fn mailbox<T: Send + 'static>(
         &self,
         capacity: crate::Capacity,
-        handler: impl FnMut(T) -> Result<(), RuntimeError> + 'static,
+        handler: impl FnMut(&mut Runtime, T) -> Result<(), RuntimeError> + 'static,
     ) -> Result<crate::Mailbox<T>, RuntimeError> {
         self.shared.writable()?;
         let (mailbox, deliverable) =
@@ -5985,15 +6028,20 @@ impl Runtime {
             return Err(error);
         }
         self.dispatch_queued_commands()?;
+        // A command's own flush, or a mailbox handler inside it, may have
+        // advanced the time past `now`; the runtime's time never goes back.
+        let now = now.max(self.shared.now.get());
         let flush_guard = FlushGuard::new(self.flush_state.clone());
         self.apply_geometry_change()?;
         self.shared.now.set(now);
         self.dispatch_tasks()?;
         self.dispatch_intervals(now)?;
         self.dispatch_timers(now)?;
-        let woke = self.shared.wake.reset();
+        let woke = self.shared.take_source_wake();
         self.shared.service_sources(now, woke);
-        self.shared.deliver_mailboxes()?;
+        self.deliver_mailboxes()?;
+        // A handler that flushed at a later time moved the runtime there.
+        let now = self.shared.now.get();
         self.promote_due_deadlines(now);
         self.settle_view_scale(now);
         let mut count = self.settle_notification_presentation()?;

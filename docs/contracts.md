@@ -486,6 +486,27 @@ without asking for more; children keep their maximum and minimum heights.
 Without a weight or a justify choice, a row or column keeps its natural size.
 Wrap and Grid do not grow children.
 
+A grid of equal columns (`Grid::equal`) gives every column one width, so
+separate grids with the same column count, cell minimum and gap line up
+when they are given the same width. Each column is at least the cell
+minimum, and widens so that every child's hard minimum width fits the
+columns it spans with the gaps between them. With a bounded width the
+columns share it equally; unbounded, the widest child's intrinsic width,
+spread over its span, sets the common width. The grid's hard minimum width
+is the column count times that minimum column width plus the gaps, and its
+hard minimum height sums each row's tallest child minimum and the row gaps.
+Without a visible child it keeps that width and has no height.
+A child takes the columns of its `Element::with_column_span`, one by
+default; it is element metadata that follows the child's key, so
+redescription changes it in place and requests layout. Children fill rows
+in order, and a span that does not fit what is left of a row starts the
+next row, leaving the rest empty. A grid of tracks takes no spans:
+`Grid::new` rejects a child with a span greater than one, and `Grid::equal`
+rejects a span wider than its column count, both before the description is
+adopted. A child another parent describes is not checked by the grid; an
+equal-column grid lays an oversized span out across the whole row, and a
+track grid lays every child out in one cell.
+
 Containers provide flow, wrapping, grids, scroll areas, adaptive forms,
 resizable splits, tab groups and regions. Nested regions share one runtime.
 Inactive tabs keep local state and suspend presentation deadlines. Focus moves
@@ -628,9 +649,15 @@ work queued with `EventContext::defer`, `EventContext::defer_while_shown` or
 the start of `EventContext::spawn` and a command invocation queued with
 `EventContext::invoke_command` run in the next flush; a mailbox handler or a
 `Runtime::spawn` result runs in the first flush after its value arrives; an
-interval tick runs in the first flush at or after its due time, or in
-`HostIntegration::service_intervals` for a host that cannot flush. A flush nested in a
-deferred task delivers no further deferred tasks ([calling the runtime from
+interval tick runs in the first flush at or after its due time. While no
+window can flush, because every window is hidden or the window system
+withholds a redraw, `HostIntegration::service_application` delivers the same
+application work instead: deferred tasks, due interval ticks and mailbox
+values. The native `App` calls it on every event-loop turn after scheduling
+its windows, and `HostIntegration::flush_windows` when every root is hidden,
+so this work never waits for a window to be shown. A flush nested in a
+deferred task delivers no further deferred tasks, and one nested in a mailbox
+handler no further mailbox values ([calling the runtime from
 callbacks](#calling-the-runtime-from-callbacks)).
 
 ### At parameter delivery
@@ -911,11 +938,22 @@ A time-critical producer may use only the endpoint documented for callback-safe 
 Its bounded, preallocated path has explicit overflow and reclamation behavior.
 Ordinary UI senders and worker mailboxes have different thread and failure
 contracts. Mailbox handlers, background results and interval ticks run [at the
-next flush](#at-the-next-flush). A flush captures all mailbox delivery frontiers before invoking any
-handler; values sent between handlers wait for the next flush regardless of
-registration order. Concurrent worker sends join the current delivery only when
-accepted before their inbox's frontier is captured. Closing or dropping a mailbox
-immediately cancels its undelivered values, including a captured delivery frontier.
+next flush](#at-the-next-flush), or in the application service while no
+window can flush. A mailbox handler receives `&mut Runtime` with each value, so
+a tool or worker command can change the application's data, reconcile its
+views and answer from the result in one UI-thread operation. A delivery
+captures all mailbox frontiers before invoking any handler; values sent
+between handlers wait for the next delivery regardless of registration order.
+Concurrent worker sends join the current delivery only when accepted before
+their inbox's frontier is captured. In a flush, handlers run after live
+sources drain. In the application service with every root hidden, no source
+has a presented subscriber, so samples stay queued for a root's flush. While a
+shown root waits for a withheld redraw, its pending wake is kept for the
+runtime's next flush and handlers read what the last drain left. Sources are
+shared by the runtime, so that flush may be another root's or one a handler
+runs. Either way the service consumes the wake that brought it, so the next
+send wakes the host again. Closing or dropping a mailbox immediately cancels
+its undelivered values, including a captured delivery frontier.
 An `App` initializer returns a mailbox or other application-lifetime value in
 its application state, which `App` keeps until the application ends;
 `Runtime::keep_alive` owns one until shutdown for code that has only the
@@ -926,11 +964,11 @@ result to a UI-thread callback through a runtime-owned mailbox, in arrival
 order with the other mailboxes. At most `Runtime::MAX_BACKGROUND_TASKS` tasks
 wait at once; each holds a reserved place in that mailbox, so a worker's send
 never finds it full. Cancellation discards an undelivered result but cannot stop
-the thread; a panicking work delivers nothing and fails the flush that receives
-its outcome with `BackgroundPanicked`. The work holds no UI handle, and the
+the thread; a panicking work delivers nothing and fails the flush or
+application service that receives its outcome with `BackgroundPanicked`. The work holds no UI handle, and the
 helper is not a callback-safe endpoint. `EventContext::spawn` queues the same
 call from a callback with `EventContext::defer`: the start belongs to the
-application and runs at the next flush whatever happens to the widget or its
+application and runs at the next flush, or application service, whatever happens to the widget or its
 window, its receipt reports the start rather than the result, and only
 shutdown cancels it before it starts.
 
@@ -1224,7 +1262,8 @@ matching `WriteDuring…` error. These callbacks do receive the runtime:
 |---|---|---|
 | Deferred task (`EventContext::defer`, `EventContext::defer_while_shown`, `Runtime::defer`) | `&mut Runtime`, during the next flush | Any operation, including those that flush |
 | Command action (`Runtime::register_command`) | `&mut Runtime`, during invocation | Any operation, including those that flush; invoking itself is a `BorrowConflict` |
-| Interval tick (`Runtime::start_interval`) | `&mut Runtime`, in a flush at or after its due time, or in `HostIntegration::service_intervals` | Any operation, including those that flush; a flush nested in a tick does not run that tick again |
+| Interval tick (`Runtime::start_interval`) | `&mut Runtime`, in a flush at or after its due time, or in `HostIntegration::service_application` | Any operation, including those that flush; a flush nested in a tick does not run that tick again |
+| Mailbox handler (`Runtime::mailbox`) | `&mut Runtime`, in the next flush or `HostIntegration::service_application` after its value arrives | Any operation, including those that flush; a flush nested in a handler delivers no further mailbox values, and the window selected before it is selected again afterwards |
 | Command enabled predicate (`Runtime::command_enabled`) | `&Runtime` | Read-only queries; it cannot change state |
 
 `App`'s initializer and policies also receive `&mut Runtime`, always outside
@@ -1247,8 +1286,12 @@ every window before admission. A flush nested in a deferred task delivers no
 further deferred tasks: tasks queued before delivery started run in order
 after the current one, and tasks queued during delivery wait for the next
 flush. Likewise, commands queued while queued commands are delivered, and
-reveals queued while queued reveals run, wait for the next flush. A nested flush
-does deliver due timers and mailbox messages.
+reveals queued while queued reveals run, wait for the next flush. A flush
+nested in a task does deliver due timers and mailbox messages; one nested in a
+mailbox handler delivers due timers but no mailbox messages, which wait for
+the next delivery. A nested flush may advance the runtime's time; the outer
+flush, and `flush_windows` for its remaining roots, then continue at that
+later time rather than reporting it reversed.
 
 The three calls share one queue, delivered in enqueue order, with
 `Runtime::MAX_TASKS` places across them. They differ in what cancels a task

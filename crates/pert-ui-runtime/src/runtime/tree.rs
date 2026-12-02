@@ -37,6 +37,7 @@ struct MetadataChange {
     detachable: crate::Permission,
     searchable: bool,
     grow: u16,
+    column_span: std::num::NonZeroU16,
     exposed_part: Option<String>,
     layout_changed: bool,
 }
@@ -640,6 +641,7 @@ impl Runtime {
                 detachable,
                 searchable,
                 grow,
+                column_span,
                 exposed_part,
                 layout_changed,
             } = change;
@@ -665,6 +667,7 @@ impl Runtime {
             searchability_changed |= entry.searchable != searchable;
             entry.searchable = searchable;
             entry.grow = grow;
+            entry.column_span = column_span;
             if let Some(parent) = entry.node.logical_parent() {
                 parent.invalidate(Invalidation::Layout);
             }
@@ -1101,7 +1104,8 @@ impl Runtime {
                 let layout_changed = !same_label
                     || !entry.node.detachable.borrow().same_as(&child.detachable)
                     || entry.searchable != child.searchable
-                    || entry.grow != child.grow;
+                    || entry.grow != child.grow
+                    || entry.column_span != child.column_span;
                 if layout_changed || entry.exposed_part != child.exposed_part {
                     changes.push(MetadataChange {
                         serial,
@@ -1112,6 +1116,7 @@ impl Runtime {
                         detachable: child.detachable.clone(),
                         searchable: child.searchable,
                         grow: child.grow,
+                        column_span: child.column_span,
                         exposed_part: child.exposed_part.clone(),
                         layout_changed,
                     });
@@ -1350,6 +1355,7 @@ impl Runtime {
             label_leading: element.label_leading,
             searchable: element.searchable,
             grow: element.grow,
+            column_span: element.column_span,
             node: node.clone(),
             component: element.component,
             drawing: Vec::new(),
@@ -1793,6 +1799,9 @@ impl Runtime {
     }
     pub(crate) fn child_grow(&self, serial: u64) -> u16 {
         self.entries[&serial].grow
+    }
+    pub(crate) fn child_column_span(&self, serial: u64) -> std::num::NonZeroU16 {
+        self.entries[&serial].column_span
     }
     pub(crate) fn child_position(&self, serial: u64) -> crate::Point {
         self.entries[&serial].component.layout_position()

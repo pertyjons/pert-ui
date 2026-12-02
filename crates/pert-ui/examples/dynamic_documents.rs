@@ -58,7 +58,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .take()
         .ok_or("document did not open")?;
     let observed = host.clone();
-    let mailbox = ui.mailbox(Capacity::new(8)?, move |(request, response)| {
+    let mailbox = ui.mailbox(Capacity::new(8)?, move |_, (request, response)| {
         observed.respond(&request, response)?;
         Ok(())
     })?;

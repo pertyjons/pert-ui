@@ -1178,3 +1178,19 @@ fn the_bound_box_follows_its_role_binding() {
     click(&mut ui, &toggle);
     assert_eq!(background(&mut ui), before);
 }
+
+#[test]
+fn equal_column_grids_share_their_column_lines() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "layout");
+    let x = |ui: &Runtime, key: &str| ui.bounds(&find(ui, &root, key)).unwrap().unwrap().x();
+    let width =
+        |ui: &Runtime, key: &str| ui.bounds(&find(ui, &root, key)).unwrap().unwrap().width();
+    assert_eq!(x(&ui, "span-shape"), x(&ui, "cell-attack"));
+    assert_eq!(x(&ui, "span-mode"), x(&ui, "cell-sustain"));
+    // A spanning cell covers two columns and the gap between them.
+    assert_eq!(
+        x(&ui, "span-shape") + width(&ui, "span-shape"),
+        x(&ui, "cell-decay") + width(&ui, "cell-decay")
+    );
+}

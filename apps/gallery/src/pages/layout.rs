@@ -13,7 +13,7 @@ use pert_ui::commands::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 pub(crate) use sections::sections;
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, num::NonZeroU16, rc::Rc};
 pub(crate) use tool_windows::tool_windows;
 pub(crate) use transforms::{transforms, zoom_benchmark};
 
@@ -87,6 +87,7 @@ pub(crate) fn layout(ui: &Runtime, status: &Signal<String>) -> Result<Element, R
                 ),
             ],
         ),
+        equal_columns()?,
         section(
             "containers",
             "Container and Group",
@@ -129,6 +130,48 @@ pub(crate) fn layout(ui: &Runtime, status: &Signal<String>) -> Result<Element, R
             ],
         ),
     ]))
+}
+
+/// Two grids of four equal columns, one with single cells and one with
+/// cells that span two columns, sharing their column lines.
+fn equal_columns() -> Result<Element, RuntimeError> {
+    const FOUR: NonZeroU16 = NonZeroU16::new(4).unwrap();
+    const TWO: NonZeroU16 = NonZeroU16::new(2).unwrap();
+    let cell = Length::from(72);
+    Ok(section(
+        "equal-grid",
+        "Grid: equal columns and spans",
+        [
+            intro(
+                "help",
+                "Both grids have four columns of one shared width. The wide cells take two columns each and start where the first and third small cells start.",
+            ),
+            Element::new(
+                "singles",
+                Grid::equal(
+                    FOUR,
+                    cell,
+                    [
+                        tile("cell-attack", "Attack"),
+                        tile("cell-decay", "Decay"),
+                        tile("cell-sustain", "Sustain"),
+                        tile("cell-release", "Release"),
+                    ],
+                )?,
+            ),
+            Element::new(
+                "spans",
+                Grid::equal(
+                    FOUR,
+                    cell,
+                    [
+                        tile("span-shape", "Shape, two columns").with_column_span(TWO),
+                        tile("span-mode", "Mode, two columns").with_column_span(TWO),
+                    ],
+                )?,
+            ),
+        ],
+    ))
 }
 
 /// Growth, a spacer, justification and cross-axis stretching in rows and a

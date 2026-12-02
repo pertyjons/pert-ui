@@ -213,13 +213,14 @@ impl EventContext {
     ///
     /// The operation belongs to the application, not to the widget: only
     /// runtime shutdown cancels it before delivery. It runs once at the next
-    /// flush even when the widget is hidden or removed first, so a callback
+    /// flush, or in the host's application service when no window flushes,
+    /// even when the widget is hidden or removed first, so a callback
     /// on a surface that closes, such as a [`Select`](crate::Select) change, a
     /// menu row, a [`QuickPick`](crate::QuickPick) choice or a dialog's Save
     /// button, queues its work here, and the work runs after the surface has
     /// closed. It also runs when the callback closes or redocks its detached
     /// window. An operation whose targets may be gone by then reports their
-    /// error, such as `Unmounted`, from the flush; work a component does on
+    /// error, such as `Unmounted`, from the flush or service; work a component does on
     /// itself, which should be skipped with it, uses
     /// [`Self::defer_while_shown`].
     ///
@@ -242,12 +243,13 @@ impl EventContext {
     /// delivery or shutdown.
     ///
     /// The [`TaskReceipt`] may be dropped, as `cx.defer(...)?;` does: a
-    /// failure also propagates from the flush, and the only cancellations,
+    /// failure also propagates from the flush or service that ran it, and the only cancellations,
     /// shutdown and a panic as the operation unwinds, are events the
     /// application sees itself. Keep it to tell a shutdown's cancellation
     /// from success afterwards, such as for a save. Focus/capture are not transferred
     /// to replacement widgets. New operations queued during delivery wait for
-    /// the next flush. Errors propagate from flush and remain in the receipt;
+    /// the next flush. Errors propagate from that flush or service and remain
+    /// in the receipt;
     /// partial application work is not rolled back or replayed. A returned
     /// callback error is an explicit application operation failure, including
     /// a nested runtime error it chooses to propagate; a caught error does not
@@ -259,7 +261,8 @@ impl EventContext {
     /// [`Runtime::focus`] and [`Runtime::flush`] itself. Such a nested flush
     /// settles the tree but delivers no further deferred tasks: tasks queued
     /// before delivery started still run in order after this one, and tasks
-    /// queued from inside it wait for the next flush.
+    /// queued from inside it wait for the next flush or application
+    /// service.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;

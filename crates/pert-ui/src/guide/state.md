@@ -159,8 +159,9 @@ cancellation or shutdown.
 
 A long-lived worker thread hands owned results to the UI thread through a
 [`Runtime::mailbox`]: its [`UiSender`] is [`Send`], a full or closed mailbox returns
-the undelivered value in [`SendError`], and the handler runs on the UI thread,
-where it may write bindings. Mailboxes take locks and can wake the event loop, so
+the undelivered value in [`SendError`], and the handler runs on the UI thread
+with the runtime, where it may write bindings, reconcile views and flush. Values
+are delivered while every window is hidden, and an idle mailbox wakes nothing. Mailboxes take locks and can wake the event loop, so
 they are not endpoints for time-critical producer callbacks.
 
 The mailbox family is in `pert_ui::live`. Retain the mailbox in application
@@ -181,7 +182,7 @@ struct Model {
 fn build(ui: &mut Runtime) -> Result<(Model, WidgetId), RuntimeError> {
     let progress = ui.signal(0_u32);
     let shown = progress.clone();
-    let mailbox = ui.mailbox(Capacity::new(4)?, move |percent| shown.set(percent))?;
+    let mailbox = ui.mailbox(Capacity::new(4)?, move |_, percent| shown.set(percent))?;
     let model = Model { progress, sender: mailbox.sender(), mailbox };
     let sender = model.sender.clone();
     let start = Button::new("Start", move |cx| {

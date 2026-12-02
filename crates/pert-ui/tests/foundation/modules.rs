@@ -108,7 +108,6 @@ mod every_name {
         };
     }
     mod parameter_names {
-        use pert_ui::parameter::KnobVariant;
         use pert_ui::parameter::{
             AnyDeliveryMonitor, AnyParameter, AnyParameterHost, AnyParameterSnapshot,
             AnyPreviewEvent, AnySpec, AnyTerminalEvent, AnyValue, ArcOrigin, AuthorityReceipt,
@@ -121,6 +120,7 @@ mod every_name {
             PreviewEvent, PreviewOutcome, RemoteCommit, RemoteHost, ResponseDisposition, Revision,
             SinkError, SinkErrorKind, Slider, SubmissionDelivery, TerminalEvent,
         };
+        use pert_ui::parameter::{KnobValue, KnobVariant};
     }
     mod commands_names {
         use pert_ui::commands::{
@@ -175,7 +175,6 @@ mod every_glob_combines {
     use pert_ui::{commands::*, component::*, host::*, inspection::*, live::*, parameter::*};
     use pert_ui::{prelude::*, testing::*, windowing::*};
 
-    use self::KnobVariant as _;
     #[cfg(feature = "svg")]
     use self::Svg as _;
     use self::{
@@ -292,6 +291,7 @@ mod every_glob_combines {
     };
     #[cfg(feature = "cpu")]
     use self::{CpuRenderError as _, CpuRenderer as _};
+    use self::{KnobValue as _, KnobVariant as _};
 }
 
 /// Each thematic module with the prelude is enough to construct the members

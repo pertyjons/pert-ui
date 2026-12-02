@@ -4,7 +4,8 @@
 //! thread and owns a handler; its [`UiSender`] handles are `Send` and carry
 //! owned values into a bounded queue. Sending wakes the host through the same
 //! delivery a [`LiveWaker`] uses, and the runtime hands each value to the
-//! handler at the start of a later flush.
+//! handler, with the runtime itself, at the start of a later flush or in the
+//! host's application service while no window can flush.
 //!
 //! [`docs/contracts.md`]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md
 use std::{
@@ -15,7 +16,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 
-use crate::{Capacity, LiveWaker, RuntimeError};
+use crate::{Capacity, LiveWaker, Runtime, RuntimeError};
 
 /// Why [`UiSender::send`] refused a value. The value is returned unchanged.
 ///
@@ -111,7 +112,8 @@ impl<T: Send> UiSender<T> {
     /// Queues `value` for the mailbox's handler and wakes the host.
     ///
     /// Values from one sender arrive in the order they were accepted. An
-    /// accepted value is delivered by a later flush unless the mailbox closes
+    /// accepted value is delivered by a later flush, or by the host's
+    /// application service while no window can flush, unless the mailbox closes
     /// or its runtime shuts down first; closing drops undelivered values on the
     /// UI thread, and that is the only way an accepted value is lost.
     ///
@@ -141,7 +143,7 @@ impl<T: Send> UiSender<T> {
     }
 }
 
-type Handler<T> = Box<dyn FnMut(T) -> Result<(), RuntimeError>>;
+type Handler<T> = Box<dyn FnMut(&mut Runtime, T) -> Result<(), RuntimeError>>;
 
 struct Inbox<T> {
     queue: Arc<Queue<T>>,
@@ -165,7 +167,7 @@ pub(crate) trait Deliverable {
     /// Captures this inbox's delivery frontier before any handler runs.
     fn pending_len(&self) -> usize;
     /// Hands at most the captured number of values to the handler, in order.
-    fn deliver(&self, count: usize) -> Result<(), RuntimeError>;
+    fn deliver(&self, runtime: &mut Runtime, count: usize) -> Result<(), RuntimeError>;
     /// Whether values are waiting.
     fn has_pending(&self) -> bool;
     /// Refuses further sends and drops undelivered values.
@@ -176,20 +178,24 @@ impl<T> Deliverable for Inbox<T> {
     fn pending_len(&self) -> usize {
         self.queue.lock().items.len()
     }
-    fn deliver(&self, count: usize) -> Result<(), RuntimeError> {
+    fn deliver(&self, runtime: &mut Runtime, count: usize) -> Result<(), RuntimeError> {
         // Every inbox's count is captured before any handler runs. Values sent
-        // by a handler therefore wait for the next flush, even in later inboxes.
+        // by a handler therefore wait for the next delivery, even in later
+        // inboxes.
         for _ in 0..count {
             // Borrowed before the value leaves the queue, so a conflict keeps
-            // the value queued instead of dropping it.
+            // the value queued instead of dropping it. The runtime delivers
+            // mailboxes one at a time, so a handler never meets its own borrow.
             let mut handler = self
                 .handler
                 .try_borrow_mut()
                 .map_err(|_| RuntimeError::BorrowConflict)?;
+            // Closing, also from a handler or a shutdown it starts, empties
+            // the queue, which ends this captured frontier here.
             let Some(value) = self.queue.lock().items.pop_front() else {
                 break;
             };
-            handler(value)?;
+            handler(runtime, value)?;
         }
         Ok(())
     }
@@ -211,13 +217,18 @@ impl<T> Deliverable for Inbox<T> {
 /// The UI-thread end of a bounded channel from other threads.
 ///
 /// Created by [`Runtime::mailbox`](crate::Runtime::mailbox), which also takes the
-/// handler. At the start of each flush the runtime hands every value that was
-/// queued when delivery began to the handler, in order, on the UI thread; the
-/// handler may write signals, so a worker's result reaches the components bound
-/// to them. All inbox frontiers are captured before any handler runs, so
-/// values sent between handlers wait for the next flush regardless of inbox
-/// registration order. Concurrent worker sends are included only if accepted
-/// before their inbox's frontier is captured.
+/// handler. The runtime hands every value that was queued when delivery began
+/// to the handler, in order, on the UI thread, together with `&mut Runtime`:
+/// the handler may write signals, so a worker's result reaches the components
+/// bound to them, and it may call any runtime operation, including those that
+/// flush, such as reconciling a view or invoking a command before it answers
+/// the worker. Delivery happens at the start of each flush and, while no
+/// window can flush, in the host's application service, so values still
+/// arrive while every window is hidden. All inbox frontiers are captured
+/// before any handler runs, so values sent between handlers wait for the next
+/// delivery regardless of inbox registration order. Concurrent worker sends
+/// are included only if accepted before their inbox's frontier is captured. A
+/// flush nested in a handler delivers no further mailbox values.
 ///
 /// Dropping the mailbox, calling [`Self::close`] or shutting the runtime down
 /// closes it: every sender then reports [`SendError::Closed`] and undelivered
@@ -231,7 +242,7 @@ impl<T> Deliverable for Inbox<T> {
 /// let mut ui = Runtime::new();
 /// let result = ui.signal(0_u64);
 /// let target = result.clone();
-/// let mailbox = ui.mailbox(Capacity::new(8)?, move |sum: u64| {
+/// let mailbox = ui.mailbox(Capacity::new(8)?, move |_ui, sum: u64| {
 ///     target.set(sum)
 /// })?;
 /// let sender = mailbox.sender();
@@ -272,7 +283,7 @@ impl<T> fmt::Debug for Mailbox<T> {
 impl<T: Send + 'static> Mailbox<T> {
     pub(crate) fn new(
         capacity: Capacity,
-        handler: impl FnMut(T) -> Result<(), RuntimeError> + 'static,
+        handler: impl FnMut(&mut Runtime, T) -> Result<(), RuntimeError> + 'static,
         waker: LiveWaker,
     ) -> (Self, Weak<dyn Deliverable>) {
         let inbox = Rc::new(Inbox {

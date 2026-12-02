@@ -53,6 +53,19 @@ pub enum LayoutError {
     /// A grid was given no column tracks.
     #[error("grid needs at least one column track")]
     NoTracks,
+    /// A grid child's column span cannot be placed: a grid of tracks takes
+    /// no span above one, and an equal-column grid none wider than its
+    /// column count. The fields name the child's key, its span and the
+    /// columns the grid offers a span (one for a grid of tracks).
+    #[error("grid child `{key}` spans {span} columns; the grid allows at most {columns}")]
+    SpanTooWide {
+        /// The key of the child whose span was refused.
+        key: String,
+        /// The child's column span.
+        span: u16,
+        /// The widest span the grid accepts.
+        columns: u16,
+    },
     /// A virtualized list was given zero lanes.
     #[error("a virtual axis needs at least one lane")]
     NoLanes,
@@ -361,6 +374,9 @@ pub struct Element {
     /// The share of a row's or column's spare main-axis space; see
     /// [`Self::with_grow`].
     pub(crate) grow: u16,
+    /// The columns an equal-column grid gives the element; see
+    /// [`Self::with_column_span`].
+    pub(crate) column_span: std::num::NonZeroU16,
     pub(crate) component: Box<dyn Component>,
     pub(crate) reconcile: Reconcile,
     pub(crate) kind: std::any::TypeId,
@@ -435,6 +451,7 @@ impl Element {
             detachable: crate::Permission::allowed(),
             searchable: true,
             grow: 0,
+            column_span: std::num::NonZeroU16::MIN,
             kind: std::any::TypeId::of::<C>(),
             component: Box::new(component),
             reconcile: |current, next| {
@@ -687,6 +704,69 @@ impl Element {
     #[must_use]
     pub fn grow(&self) -> u16 {
         self.grow
+    }
+    /// Sets how many columns of an equal-column [`Grid`](crate::Grid) the
+    /// element takes; one by default.
+    ///
+    /// The grid places the element at the next column where the whole span
+    /// fits in the current row, starting a new row when it does not, and
+    /// gives it the spanned columns' widths plus the gaps between them.
+    /// [`Grid::equal`](crate::Grid::equal) rejects a span wider than its
+    /// column count and [`Grid::new`](crate::Grid::new), whose tracks have
+    /// their own widths, rejects any span above one; other containers ignore
+    /// it. Like [`Self::with_grow`], the span is element metadata that
+    /// reconciliation updates in place under the same key, requesting
+    /// layout of the parent. A custom container reads it with
+    /// [`MeasureContext::column_span`].
+    ///
+    /// A card whose dials take one column and whose menu takes two keeps
+    /// both rows on the same column lines:
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Column, Grid, IntoElement, Label, Length, Runtime, Viewport};
+    /// use std::num::NonZeroU16;
+    /// use std::time::Duration;
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
+    /// let four = NonZeroU16::new(4).ok_or("nonzero")?;
+    /// let two = NonZeroU16::new(2).ok_or("nonzero")?;
+    /// let cell = Length::from(48);
+    /// let root = ui.mount_tree(
+    ///     Column::new([
+    ///         Grid::equal(four, cell, [
+    ///             Label::new("Attack").key("attack"),
+    ///             Label::new("Decay").key("decay"),
+    ///             Label::new("Sustain").key("sustain"),
+    ///             Label::new("Release").key("release"),
+    ///         ])?
+    ///         .key("dials"),
+    ///         Grid::equal(four, cell, [
+    ///             Label::new("Shape").key("shape").with_column_span(two),
+    ///             Label::new("Mode").key("mode").with_column_span(two),
+    ///         ])?
+    ///         .key("menus"),
+    ///     ])
+    ///     .key("card"),
+    /// )?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let x = |key: &str| -> Result<f32, Box<dyn std::error::Error>> {
+    ///     let id = ui.find_descendant(&root, key)?.ok_or("mounted")?;
+    ///     Ok(ui.bounds(&id)?.ok_or("laid out")?.x())
+    /// };
+    /// assert_eq!(x("shape")?, x("attack")?);
+    /// assert_eq!(x("mode")?, x("sustain")?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_column_span(mut self, span: std::num::NonZeroU16) -> Self {
+        self.column_span = span;
+        self
+    }
+    /// The columns this description takes in an equal-column grid; one by
+    /// default.
+    #[must_use]
+    pub fn column_span(&self) -> std::num::NonZeroU16 {
+        self.column_span
     }
     /// An empty element that takes a row's or column's spare space with
     /// weight 1, pushing the elements after it to the far end.
@@ -1078,6 +1158,18 @@ impl MeasureContext<'_> {
     pub fn grow(&self, index: usize) -> Result<u16, RuntimeError> {
         let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
         Ok(self.runtime.child_grow(serial))
+    }
+    /// A child's column span from [`Element::with_column_span`], one by
+    /// default. A custom container that places children in shared columns
+    /// reads it here; the value is the child's own metadata, so a span
+    /// wider than the container's columns is the container's to handle.
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Layout`] with [`LayoutError::InvalidChild`] for an
+    /// index outside the visible children.
+    pub fn column_span(&self, index: usize) -> Result<std::num::NonZeroU16, RuntimeError> {
+        let serial = *self.children.get(index).ok_or(LayoutError::InvalidChild)?;
+        Ok(self.runtime.child_column_span(serial))
     }
     /// Reads a child's hard size limits.
     ///

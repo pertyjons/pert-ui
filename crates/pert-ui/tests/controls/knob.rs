@@ -845,3 +845,53 @@ fn nonlinear_reset_previews_and_commits_the_exact_typed_default() {
         }
     }
 }
+
+#[test]
+fn a_drag_past_the_end_that_moved_the_pointer_still_commits() {
+    let Setup {
+        mut ui,
+        host,
+        center,
+        ..
+    } = setup(Knob::new);
+    host.write_base(100.0).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
+    let up = offset(center, -travel() / 4.0);
+    pointer(&mut ui, up, PointerKind::Move);
+    pointer(&mut ui, up, PointerKind::Release(PointerButton::Primary));
+    // The value stayed at the maximum, but the continuous knob moved, so its
+    // gesture ends in a commit rather than a cancellation.
+    let outcome = ui
+        .inspect()
+        .components
+        .iter()
+        .find(|c| c.key == "knob")
+        .unwrap()
+        .details
+        .properties
+        .get("edit_outcome")
+        .cloned();
+    assert!(
+        matches!(&outcome, Some(InspectValue::Text(text)) if text.starts_with("Committed")),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn page_keys_step_continuous_controls_by_the_same_bits_as_before() {
+    let Setup {
+        mut ui,
+        parameter,
+        knob,
+        host: _host,
+        ..
+    } = setup_spec(
+        ParameterSpec::new("Value", 0.0, 1.0, 0.0).unwrap(),
+        Knob::new,
+    );
+    ui.focus(&knob).unwrap();
+    ui.key_input(KeyCode::PageUp, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::PageUp, KeyAction::Release).unwrap();
+    assert_eq!(base(&parameter).to_bits(), (0.01_f32 * 10.0).to_bits());
+}

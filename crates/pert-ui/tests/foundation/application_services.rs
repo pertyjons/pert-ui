@@ -227,14 +227,14 @@ fn intervals_run_with_every_window_hidden_and_refuse_bad_requests() -> TestResul
     ui.set_window_visible(false)?;
     ui.flush_windows(Duration::from_secs(1))?;
     assert_eq!(count.get()?, 1);
-    ui.service_intervals(Duration::from_secs(2))?;
+    ui.service_application(Duration::from_secs(2))?;
     assert_eq!(count.get()?, 2);
     assert_eq!(
         ui.start_interval(Duration::ZERO, |_| Ok(())).err(),
         Some(RuntimeError::ZeroDelay)
     );
     assert_eq!(
-        ui.service_intervals(Duration::from_secs(1)).err(),
+        ui.service_application(Duration::from_secs(1)).err(),
         Some(RuntimeError::TimeReversed)
     );
     let mut timers = Vec::new();
@@ -299,7 +299,7 @@ fn an_interval_error_names_no_component_from_an_earlier_failure() -> TestResult 
     ui.unmount(&broken)?;
     ui.start_interval(Duration::from_secs(1), |_| Err(RuntimeError::ZeroDelay))?;
     assert_eq!(
-        ui.service_intervals(Duration::from_secs(1)).err(),
+        ui.service_application(Duration::from_secs(1)).err(),
         Some(RuntimeError::ZeroDelay)
     );
     assert_eq!(ui.last_failure(), None);
@@ -331,7 +331,7 @@ fn an_interval_survives_focus_loss_and_cancelled_input_and_stops_at_shutdown() -
     assert_eq!(count.get(), 2);
     ui.shutdown();
     assert_eq!(
-        ui.service_intervals(Duration::from_secs(3)).err(),
+        ui.service_application(Duration::from_secs(3)).err(),
         Some(RuntimeError::Closed)
     );
     assert_eq!(

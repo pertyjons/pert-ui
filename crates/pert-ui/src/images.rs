@@ -31,7 +31,7 @@
 //! let picture = ui.signal(None::<RasterImage>);
 //! let target = picture.clone();
 //! // Keep the mailbox as long as results matter; dropping it closes it.
-//! let mailbox = ui.mailbox(Capacity::new(1)?, move |image: RasterImage| {
+//! let mailbox = ui.mailbox(Capacity::new(1)?, move |_, image: RasterImage| {
 //!     target.set(Some(image))
 //! })?;
 //! ui.mount_tree(Element::new("picture", Image::bound(picture.read_only())))?;

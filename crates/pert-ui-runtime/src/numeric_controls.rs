@@ -58,17 +58,161 @@ enum Shape {
     Linear,
     Rotary,
 }
+
+/// A canonical value family a [`Knob`] edits: `f32` for a continuous
+/// parameter and `i64` for a stepped one.
+///
+/// [`Knob::new`] takes a [`Parameter`] of either family, so a stepped value
+/// such as a voice count can sit in the same row of dials as its continuous
+/// neighbours. The trait is sealed: the two families are the ones whose
+/// mapping, keyboard steps and readout the knob defines, and no other type
+/// can implement it.
+pub trait KnobValue: dial::Dial {}
+impl KnobValue for f32 {}
+impl KnobValue for i64 {}
+
+/// What the numeric controls need from a value family. Private, which seals
+/// [`KnobValue`].
+mod dial {
+    use crate::*;
+    use std::fmt::Display;
+
+    pub trait Dial: ParameterValue + Copy + Default + PartialEq + Display + 'static {
+        /// Whether values lie on a lattice, so the control paints the
+        /// position of the value it reached rather than the pointer's.
+        const STEPPED: bool;
+        /// The inclusive bounds of the specification.
+        fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self);
+        /// The default presentation of a value.
+        fn number(value: Self, places: u8) -> String;
+        /// Parses typed text, without checking the domain.
+        fn parse(text: &str) -> Result<Self, NumberInputError>;
+        /// Whether a parsed value may be proposed at all.
+        fn finite(value: Self) -> bool;
+        /// The value as an inspection property; exact for integers.
+        fn inspect(value: Self) -> InspectValue;
+        /// The value as a semantic number.
+        fn semantic(value: Self) -> f64;
+        /// The value and position one key or wheel step reaches from
+        /// `value`, which sits at `normalized`: forward or back, a page or
+        /// a single step, Shift-fine or not.
+        fn step(
+            spec: &ParameterSpec<Self>,
+            value: Self,
+            normalized: f32,
+            forward: bool,
+            page: bool,
+            fine: bool,
+        ) -> Result<(Self, f32), RuntimeError>;
+    }
+
+    impl Dial for f32 {
+        const STEPPED: bool = false;
+        fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self) {
+            (spec.minimum(), spec.maximum())
+        }
+        fn number(value: Self, places: u8) -> String {
+            // A value rounded to zero has no negative sign, including canonical -0.
+            crate::number_format::unsigned_zero(format!("{:.*}", usize::from(places), value))
+        }
+        fn parse(text: &str) -> Result<Self, NumberInputError> {
+            text.trim()
+                .replace(',', ".")
+                .parse::<f32>()
+                .map_err(|_| NumberInputError::InvalidNumber)
+        }
+        fn finite(value: Self) -> bool {
+            value.is_finite()
+        }
+        fn inspect(value: Self) -> InspectValue {
+            InspectValue::Number(value.into())
+        }
+        fn semantic(value: Self) -> f64 {
+            value.into()
+        }
+        fn step(
+            spec: &ParameterSpec<Self>,
+            _: Self,
+            normalized: f32,
+            forward: bool,
+            page: bool,
+            fine: bool,
+        ) -> Result<(Self, f32), RuntimeError> {
+            // The same arithmetic as before stepped values existed, so a
+            // continuous control commits the same values bit for bit.
+            let step = if fine { 0.001 } else { 0.01 };
+            let size = if page { step * 10.0 } else { step };
+            let n = (normalized + if forward { size } else { -size }).clamp(0.0, 1.0);
+            Ok((spec.denormalize(NormalizedValue::try_from(n)?), n))
+        }
+    }
+
+    impl Dial for i64 {
+        const STEPPED: bool = true;
+        fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self) {
+            (spec.minimum(), spec.maximum())
+        }
+        fn number(value: Self, _: u8) -> String {
+            value.to_string()
+        }
+        fn parse(text: &str) -> Result<Self, NumberInputError> {
+            text.trim()
+                .parse::<i64>()
+                .map_err(|_| NumberInputError::InvalidNumber)
+        }
+        fn finite(_: Self) -> bool {
+            true
+        }
+        fn inspect(value: Self) -> InspectValue {
+            // Text keeps every i64 exact; a number would round above 2^53.
+            InspectValue::Text(value.to_string())
+        }
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "semantic values are f64 by contract"
+        )]
+        fn semantic(value: Self) -> f64 {
+            value as f64
+        }
+        fn step(
+            spec: &ParameterSpec<Self>,
+            value: Self,
+            _: f32,
+            forward: bool,
+            page: bool,
+            _: bool,
+        ) -> Result<(Self, f32), RuntimeError> {
+            // Nothing is finer than one step, so Shift changes nothing.
+            let count = if page {
+                i64::try_from(spec.intervals() / 10)
+                    .unwrap_or(i64::MAX)
+                    .max(1)
+            } else {
+                1
+            };
+            let target = spec.offset(value, if forward { count } else { -count })?;
+            Ok((target, spec.normalize(&target)?.get()))
+        }
+    }
+}
 struct Drag {
     position: Point,
+    /// The pointer's unsnapped position in normalized travel, so movements
+    /// smaller than a stepped value's step add up across events.
     normalized: f32,
-    /// Whether the pointer has moved the value since the press.
+    /// Whether the pointer has moved since the press, which ends a click
+    /// series.
     moved: bool,
+    /// Whether the drag has changed the value since the press.
+    changed: bool,
 }
-struct NumericControl {
-    field: InlineField<f32>,
-    parameter: Parameter<f32>,
-    spec: Option<ParameterSpec<f32>>,
-    value: f32,
+struct NumericControl<T: KnobValue = f32> {
+    field: InlineField<T>,
+    parameter: Parameter<T>,
+    spec: Option<ParameterSpec<T>>,
+    value: T,
+    /// The value's position in normalized travel; during a drag the pointer's
+    /// unsnapped position, which a stepped value paints rounded.
     normalized: f32,
     available: bool,
     /// A retained host delivery fault refuses edits until the host recovers.
@@ -96,19 +240,20 @@ struct NumericControl {
     fixed_cell_slot: Cell<Option<f32>>,
     extent: Cell<f32>,
     inset: Cell<f32>,
-    edit: Option<EditSession<f32>>,
+    edit: Option<EditSession<T>>,
     drag: Option<Drag>,
     key: Option<KeyCode>,
     error: Option<String>,
-    outcome: Option<EditOutcome<f32>>,
+    outcome: Option<EditOutcome<T>>,
 }
-impl NumericControl {
-    fn new(parameter: Parameter<f32>, inline: bool, shape: Shape) -> Self {
+impl<T: KnobValue> NumericControl<T> {
+    fn new(parameter: Parameter<T>, inline: bool, shape: Shape) -> Self {
         Self {
             field: InlineField::new(inline),
             parameter,
             spec: None,
-            value: 0.0,
+            // The parameter's value replaces this in the first update.
+            value: T::default(),
             normalized: 0.0,
             available: false,
             faulted: false,
@@ -164,32 +309,27 @@ impl NumericControl {
         if !self.field.can_step_text() {
             return Ok(());
         }
-        let parsed = self.field.parse(|text| {
-            text.trim()
-                .replace(',', ".")
-                .parse::<f32>()
-                .map_err(|_| NumberInputError::InvalidNumber)
-        });
+        let parsed = self.field.parse(T::parse);
         if let (Ok(value), Some(spec)) = (parsed, &self.spec)
             && let Ok(normalized) = spec.normalize(&value)
         {
-            let step = if cx.modifiers().shift { 0.001 } else { 0.01 };
-            let n = (normalized.get() + if up { step } else { -step }).clamp(0.0, 1.0);
-            let value = spec.denormalize(NormalizedValue::try_from(n)?);
+            let (value, _) = T::step(
+                spec,
+                value,
+                normalized.get(),
+                up,
+                false,
+                cx.modifiers().shift,
+            )?;
             self.field.replace_value(cx, value, value.to_string())?;
             self.field.error = None;
         }
         Ok(())
     }
     fn commit_text(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        let candidate = self.field.parse(|text| {
-            text.trim()
-                .replace(',', ".")
-                .parse::<f32>()
-                .map_err(|_| NumberInputError::InvalidNumber)
-        });
+        let candidate = self.field.parse(T::parse);
         let value = match candidate {
-            Ok(value) if value.is_finite() => value,
+            Ok(value) if T::finite(value) => value,
             Ok(_) => {
                 self.field.error = Some(NumberInputError::NonFinite.into());
                 cx.invalidate(Invalidation::Paint);
@@ -235,20 +375,26 @@ impl NumericControl {
         }
         Ok(())
     }
-    fn number(&self, value: f32) -> String {
-        // A value rounded to zero has no negative sign, including canonical -0.
-        crate::number_format::unsigned_zero(format!(
-            "{:.*}",
-            usize::from(self.decimal_places),
-            value
-        ))
+    fn number(&self, value: T) -> String {
+        T::number(value, self.decimal_places)
     }
     fn columns(&self) -> usize {
         self.spec.as_ref().map_or(1, |spec| {
-            self.number(spec.minimum())
-                .len()
-                .max(self.number(spec.maximum()).len())
+            let (minimum, maximum) = T::bounds(spec);
+            self.number(minimum).len().max(self.number(maximum).len())
         })
+    }
+    /// The position the control paints and reports: a stepped value's own
+    /// position, so the dial moves in whole steps while the pointer's
+    /// unsnapped position accumulates.
+    fn position(&self) -> f32 {
+        if T::STEPPED
+            && let Some(spec) = &self.spec
+            && let Ok(position) = spec.normalize(&self.value)
+        {
+            return position.get();
+        }
+        self.normalized
     }
     /// Inspection keeps the fixed-decimal value padded to the wider endpoint.
     fn value_text(&self, padded: bool) -> String {
@@ -340,7 +486,7 @@ impl NumericControl {
     }
     /// A binding refusal is reported by the control; any other runtime error
     /// is the component's failure.
-    fn result<T>(&mut self, result: Result<T, RuntimeError>) -> Result<Option<T>, RuntimeError> {
+    fn result<R>(&mut self, result: Result<R, RuntimeError>) -> Result<Option<R>, RuntimeError> {
         match result {
             Ok(value) => Ok(Some(value)),
             Err(error @ RuntimeError::Binding(_)) => {
@@ -382,14 +528,36 @@ impl NumericControl {
         cx.invalidate(Invalidation::Paint);
         Ok(self.edit.is_some())
     }
-    /// Whether a wheel step of `delta` in normalized travel changes the
-    /// current value, before any edit begins.
-    fn wheel_changes(&self, delta: f32) -> Result<bool, RuntimeError> {
+    /// Whether a wheel step changes the current value, before any edit
+    /// begins.
+    fn wheel_changes(&self, forward: bool, fine: bool) -> Result<bool, RuntimeError> {
         let snapshot = self.parameter.snapshot().get()?;
         let spec = self.parameter.spec()?;
         let value = snapshot.preview.unwrap_or(snapshot.base);
-        let target = (spec.normalize(&value)?.get() + delta).clamp(0.0, 1.0);
-        Ok(spec.denormalize(NormalizedValue::try_from(target)?) != value)
+        let (target, _) = T::step(
+            &spec,
+            value,
+            spec.normalize(&value)?.get(),
+            forward,
+            false,
+            fine,
+        )?;
+        Ok(target != value)
+    }
+    /// Previews the value one key or wheel step reaches from the current one.
+    fn preview_step(
+        &mut self,
+        cx: &mut EventContext,
+        forward: bool,
+        page: bool,
+        fine: bool,
+    ) -> Result<(), RuntimeError> {
+        if let Some(spec) = &self.spec {
+            let (value, normalized) =
+                T::step(spec, self.value, self.normalized, forward, page, fine)?;
+            self.preview_value(cx, value, normalized)?;
+        }
+        Ok(())
     }
     fn preview(&mut self, cx: &mut EventContext, normalized: f32) -> Result<(), RuntimeError> {
         // Candidate derives from finite geometry; this explicit control limit is the only clamp.
@@ -403,7 +571,7 @@ impl NumericControl {
     fn preview_value(
         &mut self,
         cx: &mut EventContext,
-        value: f32,
+        value: T,
         normalized: f32,
     ) -> Result<(), RuntimeError> {
         if let Some(edit) = &self.edit {
@@ -456,20 +624,39 @@ impl NumericControl {
             // normalized round trip.
             return Ok(());
         }
-        // A press that moved the value was a drag, not half a double-click.
-        self.clicks.reset();
         let normalized = drag.normalized + distance / self.extent.get().max(1.0) * fine;
-        // Incremental baseline avoids jumps when Shift changes during a drag.
-        self.preview(cx, normalized)?;
+        let before = self.value;
+        // A stepped drag that stays within one step reaches the value the
+        // control already shows: only the pointer's position advances, so
+        // the host sees no repeated preview.
+        let within_step = T::STEPPED
+            && self.edit.is_some()
+            && self.spec.as_ref().is_some_and(|spec| {
+                NormalizedValue::try_from(normalized.clamp(0.0, 1.0))
+                    .is_ok_and(|position| spec.denormalize(position) == self.value)
+            });
+        if within_step {
+            self.normalized = normalized.clamp(0.0, 1.0);
+        } else {
+            // Incremental baseline avoids jumps when Shift changes during a drag.
+            self.preview(cx, normalized)?;
+        }
+        let changed = self.value != before;
+        // A press that moved a continuous value, or changed a stepped one,
+        // was a drag, not half a double-click.
+        if changed || !T::STEPPED {
+            self.clicks.reset();
+        }
         if let Some(drag) = &mut self.drag {
             drag.position = point;
             drag.normalized = self.normalized;
             drag.moved = true;
+            drag.changed |= changed;
         }
         Ok(())
     }
 }
-impl NumericControl {
+impl<T: KnobValue> NumericControl<T> {
     /// Ends every pending gesture, edit and typed draft without committing.
     ///
     /// Dropping the session cancels unfinished work through the parameter's
@@ -514,7 +701,7 @@ impl NumericControl {
                     .and_then(|s| s.normalize(&s.default_value()).ok())
                     .map_or(0.0, NormalizedValue::get),
             };
-            let n = self.normalized;
+            let n = self.position();
             let at = |position: f32, fraction: f32| {
                 let angle = (KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * position).to_radians();
                 Point::new(
@@ -661,7 +848,7 @@ impl NumericControl {
         })
     }
 }
-impl Component for NumericControl {
+impl<T: KnobValue> Component for NumericControl<T> {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             field,
@@ -1066,6 +1253,7 @@ impl Component for NumericControl {
                         position: e.position(),
                         normalized: self.normalized,
                         moved: false,
+                        changed: false,
                     });
                 }
             }
@@ -1077,12 +1265,12 @@ impl Component for NumericControl {
                 }
                 // A wheel event is one complete edit. Never steal an existing
                 // pointer/key gesture or leave a session waiting for a release.
-                let step = if cx.modifiers().shift { 0.001 } else { 0.01 };
-                let direction = if delta.y() < 0.0 { 1.0 } else { -1.0 };
+                let fine = cx.modifiers().shift;
+                let forward = delta.y() < 0.0;
                 // A step that would leave the value as it is, as at an endpoint,
                 // starts no edit, so the host records nothing for it.
-                if self.edit.is_none() && self.wheel_changes(direction * step)? && self.begin(cx)? {
-                    self.preview(cx, self.normalized + direction * step)?;
+                if self.edit.is_none() && self.wheel_changes(forward, fine)? && self.begin(cx)? {
+                    self.preview_step(cx, forward, false, fine)?;
                     self.finish(cx)?;
                 }
             }
@@ -1091,10 +1279,17 @@ impl Component for NumericControl {
                 if !e.is_outside() {
                     self.apply_pointer(cx, e.position())?;
                 }
-                if self.shape == Shape::Rotary && self.drag.as_ref().is_some_and(|d| !d.moved) {
-                    // A knob click that moved nothing records no edit: the
-                    // edit is cancelled, so a double-click commits only its
-                    // reset.
+                if self.shape == Shape::Rotary
+                    && self
+                        .drag
+                        .as_ref()
+                        .is_some_and(|d| !if T::STEPPED { d.changed } else { d.moved })
+                {
+                    // A knob press that did not move a continuous value, or
+                    // did not change a stepped one, records no edit: the
+                    // edit is cancelled, so a click alone, a stepped drag
+                    // that stayed within one step and a double-click's first
+                    // press leave the host's history as it was.
                     self.edit = None;
                     self.drag = None;
                     cx.release_pointer();
@@ -1207,20 +1402,16 @@ impl Component for NumericControl {
             }
             _ => return Ok(InputOutcome::Handled),
         }
-        let step = if k.modifiers().shift { 0.001 } else { 0.01 };
-        let value = match control {
-            KeyCode::Home => 0.0,
-            KeyCode::End => 1.0,
-            KeyCode::Backspace => {
-                self.preview_default(cx)?;
-                return Ok(InputOutcome::Handled);
-            }
-            KeyCode::PageUp => self.normalized + step * 10.0,
-            KeyCode::PageDown => self.normalized - step * 10.0,
-            KeyCode::ArrowLeft | KeyCode::ArrowDown => self.normalized - step,
-            _ => self.normalized + step,
-        };
-        self.preview(cx, value)?;
+        let fine = k.modifiers().shift;
+        match control {
+            KeyCode::Home => self.preview(cx, 0.0)?,
+            KeyCode::End => self.preview(cx, 1.0)?,
+            KeyCode::Backspace => self.preview_default(cx)?,
+            KeyCode::PageUp => self.preview_step(cx, true, true, fine)?,
+            KeyCode::PageDown => self.preview_step(cx, false, true, fine)?,
+            KeyCode::ArrowLeft | KeyCode::ArrowDown => self.preview_step(cx, false, false, fine)?,
+            _ => self.preview_step(cx, true, false, fine)?,
+        }
         Ok(InputOutcome::Handled)
     }
     fn input_reset(&mut self) {
@@ -1257,7 +1448,7 @@ impl Component for NumericControl {
             ColorRole::Muted
         });
         let neutral = p.color(ColorRole::Outline);
-        let n = self.normalized;
+        let n = self.position();
         let Some(control) = self.control.get() else {
             return Ok(());
         };
@@ -1349,11 +1540,10 @@ impl Component for NumericControl {
             self.field.inspect(&mut d);
         }
         d.validation.interactive = self.editable();
-        d.properties
-            .insert("value".into(), InspectValue::Number(self.value.into()));
+        d.properties.insert("value".into(), T::inspect(self.value));
         d.properties.insert(
             "normalized".into(),
-            InspectValue::Number(self.normalized.into()),
+            InspectValue::Number(self.position().into()),
         );
         if !self.field.inline && self.show_value {
             d.properties
@@ -1383,9 +1573,15 @@ impl Component for NumericControl {
             Semantics::new(SemanticRole::Slider)
                 .name(name)
                 .value(SemanticValue::Number {
-                    value: self.value.into(),
-                    minimum: self.spec.as_ref().map(|spec| spec.minimum().into()),
-                    maximum: self.spec.as_ref().map(|spec| spec.maximum().into()),
+                    value: T::semantic(self.value),
+                    minimum: self
+                        .spec
+                        .as_ref()
+                        .map(|spec| T::semantic(T::bounds(spec).0)),
+                    maximum: self
+                        .spec
+                        .as_ref()
+                        .map(|spec| T::semantic(T::bounds(spec).1)),
                 })
                 .invalid(
                     self.error.is_some()
@@ -1403,7 +1599,7 @@ impl Component for NumericControl {
     }
 }
 macro_rules! numeric_widget {
-    ($name:ident, $inline:expr, $shape:expr, $doc:literal) => {
+    ($name:ident $(<$t:ident>)?, $value:ty, $inline:expr, $shape:expr, $doc:literal) => {
         #[doc=$doc]
         ///
         /// Uses the parameter's linear/logarithmic mapping without domain-specific
@@ -1412,10 +1608,13 @@ macro_rules! numeric_widget {
         /// cancel. External base writes/metadata changes win over an active edit.
         /// Arrows step 1% of normalized travel; Page keys step 10%; Shift reduces
         /// either by ten. Home/End reach endpoints; Backspace restores the exact typed default for every mapping.
+        /// A [`Knob`] over a stepped parameter steps by whole lattice steps
+        /// instead, as its own documentation describes.
         /// Control, Alt and Super chords of these keys, including Up/Down while
         /// a typed value is edited, are left to command bindings.
         /// While focused, each nonzero vertical wheel event over the control steps
-        /// 1% (0.1% with Shift), upward increasing, clamped to endpoints. Magnitude
+        /// 1% (0.1% with Shift; one lattice step on a stepped knob), upward
+        /// increasing, clamped to endpoints. Magnitude
         /// is not a multiplier. Each wheel event begins, previews and commits one
         /// edit immediately; a step that would not change the value, as at an
         /// endpoint, starts no edit. Wheel events during a pointer/key gesture are consumed
@@ -1435,32 +1634,23 @@ macro_rules! numeric_widget {
         /// cancels a pending edit of the old one, which reports its terminal
         /// outcome, before binding the new one; other properties apply in place.
         #[must_use]
-        pub struct $name(NumericControl);
-        description_debug!($name);
-        impl $name {
+        pub struct $name $(<$t: KnobValue = f32>)? (NumericControl<$value>);
+        impl $(<$t: KnobValue>)? ::std::fmt::Debug for $name $(<$t>)? {
+            /// Shows only the type. A description's content, bindings and
+            /// callbacks are not formatted; where the description is mounted as an
+            /// [`Element`](crate::Element), that element's `Debug` shows its key.
+            fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+                f.debug_struct(stringify!($name)).finish_non_exhaustive()
+            }
+        }
+        impl $(<$t: KnobValue>)? $name $(<$t>)? {
             /// Creates an enabled control sharing the parameter and its edit protocol.
             /// Keep the separate host alive for as long as editing is available.
             /// Displays editable preview/base; remote proposals remain visible with
             /// input disabled while authority is pending, unknown or disconnected.
             /// Effective overlays are separate read-only data for custom displays.
-            pub fn new(parameter: Parameter<f32>) -> Self {
+            pub fn new(parameter: Parameter<$value>) -> Self {
                 Self(NumericControl::new(parameter, $inline, $shape))
-            }
-            /// Sets fixed fractional digits, from 0 through
-            /// [`NumberInputError::MAX_PRECISION`](crate::NumberInputError::MAX_PRECISION);
-            /// the default is 2. Rounding affects presentation only; negative zero
-            /// displays as zero. The number inputs take the same setting under
-            /// the same name and limit.
-            ///
-            /// # Errors
-            /// Returns [`NumberInputError::InvalidPrecision`](crate::NumberInputError::InvalidPrecision)
-            /// above the limit.
-            pub fn decimal_places(mut self, places: u8) -> Result<Self, crate::NumberInputError> {
-                if places > crate::NumberInputError::MAX_PRECISION {
-                    return Err(crate::NumberInputError::InvalidPrecision(places));
-                }
-                self.0.decimal_places = places;
-                Ok(self)
             }
             /// Sets an optional literal unit, empty by default, without changing
             /// canonical values or the parameter mapping. Sliders append it to an
@@ -1499,7 +1689,7 @@ macro_rules! numeric_widget {
                 self
             }
         }
-        impl Component for $name {
+        impl $(<$t: KnobValue>)? Component for $name $(<$t>)? {
             fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
                 self.0.reconcile(next.0)
             }
@@ -1653,9 +1843,32 @@ macro_rules! numeric_widget {
         }
     };
 }
+macro_rules! decimal_api {
+    ($ty:ty) => {
+        impl $ty {
+            /// Sets fixed fractional digits, from 0 through
+            /// [`NumberInputError::MAX_PRECISION`](crate::NumberInputError::MAX_PRECISION);
+            /// the default is 2. Rounding affects presentation only; negative zero
+            /// displays as zero. The number inputs take the same setting under
+            /// the same name and limit. A stepped knob shows whole numbers and
+            /// has no such setting.
+            ///
+            /// # Errors
+            /// Returns [`NumberInputError::InvalidPrecision`](crate::NumberInputError::InvalidPrecision)
+            /// above the limit.
+            pub fn decimal_places(mut self, places: u8) -> Result<Self, crate::NumberInputError> {
+                if places > crate::NumberInputError::MAX_PRECISION {
+                    return Err(crate::NumberInputError::InvalidPrecision(places));
+                }
+                self.0.decimal_places = places;
+                Ok(self)
+            }
+        }
+    };
+}
 macro_rules! readout_api {
-    ($name:ident) => {
-        impl $name {
+    ($name:ident $(<$t:ident>)?, $value:ty) => {
+        impl $(<$t: KnobValue>)? $name $(<$t>)? {
             /// Selects the optional readout typography without enabling it.
             /// Knob defaults to MonospaceMicro and Slider to MonospaceCaption.
             pub fn value_style(mut self, style: TextStyle) -> Self {
@@ -1716,7 +1929,7 @@ macro_rules! readout_api {
             /// assert_eq!(*readout, InspectValue::Text("50.0 %".into()));
             /// # Ok::<(), Box<dyn std::error::Error>>(())
             /// ```
-            pub fn format(mut self, format: NumberFormat<f32>) -> Self {
+            pub fn format(mut self, format: NumberFormat<$value>) -> Self {
                 self.0.field.format = Some(format);
                 self
             }
@@ -1725,25 +1938,31 @@ macro_rules! readout_api {
 }
 numeric_widget!(
     Slider,
+    f32,
     false,
     Shape::Linear,
     "A linear parameter slider, horizontal by default. Primary press sets a position; Shift-drag makes relative fine adjustments. The track and slim thumb use the button theme's corner radius; the thumb spans 65% of IconSize across its travel, within the full control hit area. An editable track shows SurfaceHover under the pointer without changing its size."
 );
 numeric_widget!(
     InlineSlider,
+    f32,
     true,
     Shape::Linear,
     "A one-line parameter row with a caption, a short track, an editable value and a unit, sharing one Tab stop. Inline controls fit toolbars, channel strips and status bars at ControlHeight and follow the ordinary theme metrics for density and zoom. The secondary caption uses `TextStyle::Caption`; the value and unit default to `TextStyle::Monospace` on one baseline. Click the value or press Enter/F2 to type; horizontal value dragging begins after four logical pixels and uses 160 logical pixels for full travel, with Shift dividing sensitivity by ten. Track, key and wheel gestures keep the normal parameter edit protocol. Enter confirms typed values; Escape or loss of context cancels, and invalid text stays editable without changing the base. While typing, keys reach the value before application key commands, as in `TextField`, and `Runtime::text_command` acts on the typed text as the clipboard chords do; outside text mode the row is not a text editor, except that `TextCommand::BeginEdit` begins text mode as Enter/F2 does, requesting focus for it, and answers `Handled`. `BeginEdit` answers `Unavailable` where Enter/F2 does nothing: while the parameter takes no edit (disabled, unavailable, without edit authority or not editable), during a gesture that holds the row's edit (a pressed value, a track drag or a held step key, which then ends on its release as before), and in text mode. Inspection reports text mode as the `text_editing` property. Resting focus schedules no caret work. The caption and unit are literal presentation text outside selection, clipboard text and IME composition. Editable track and value hover uses SurfaceHover without changing row geometry."
 );
 numeric_widget!(
-    Knob,
+    Knob<T>,
+    T,
     false,
     Shape::Rotary,
-    "A rotary parameter control: the slider's edit protocol, keyboard and wheel behavior in a round dial.\n\nThe dial is [`MetricRole::KnobDiameter`] across by default, with a 270-degree scale open at the bottom. [`KnobVariant`] selects the face, Bakelite by default. Primary marks show the extent from [`ArcOrigin`] to the current value. [`MetricRole::KnobStroke`] controls stroke weight. A larger allocation centers the largest square that fits; the optional readout (`show_value`) sits centered below. A primary press on the dial begins one edit without changing the value; vertical dragging moves it, upward increasing, by the full range over [`MetricRole::KnobTravel`] logical pixels, and Shift divides the sensitivity by ten at any point in the drag. The matched release commits a drag that moved the value; a release without movement cancels the edit, so a click alone records no edit for the host. A second primary press within 500 ms and four logical pixels of a press that began an edit and did not move the value is a double-click (counted by [`ClickCounter`]): it begins, previews and commits one edit to the parameter's default, as Backspace does. Hover shows `SurfaceHover` inside the face, and the focus ring surrounds the dial.\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{ArcOrigin, Element, KeyAction, KeyCode, Knob, ParameterId, ParameterSpec, Runtime, Viewport};\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;\nlet (balance, _host) = ui.parameter(\n    ParameterId::new(1, 1, \"balance\")?,\n    ParameterSpec::new(\"Balance\", -1.0, 1.0, 0.0)?,\n)?;\nlet knob = ui.mount_tree(Element::new(\"balance\", Knob::new(balance.clone()).arc_origin(ArcOrigin::Default).show_value(true)))?;\nui.flush(std::time::Duration::ZERO)?;\nassert!(ui.bounds(&knob)?.is_some_and(|dial| dial.width() > 0.0));\nui.focus(&knob)?;\nui.key_input(KeyCode::End, KeyAction::Press)?;\nui.key_input(KeyCode::End, KeyAction::Release)?;\nassert_eq!(balance.snapshot().get()?.base, 1.0);\nui.key_input(KeyCode::Backspace, KeyAction::Press)?;\nui.key_input(KeyCode::Backspace, KeyAction::Release)?;\nassert_eq!(balance.snapshot().get()?.base, 0.0);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```"
+    "A rotary parameter control: the slider's edit protocol, keyboard and wheel behavior in a round dial.\n\nThe knob edits a continuous `Parameter<f32>` or a stepped `Parameter<i64>`; the parameter [`Knob::new`] receives selects the family ([`KnobValue`]), so a stepped value such as a voice count sits in a row of dials beside its continuous neighbours. Over a stepped parameter, dragging moves through whole steps: the pointer's travel accumulates across events, so slow movement still reaches the next step, and the dial shows the value's own position. Arrows and the wheel move one step, Page keys a tenth of the steps (at least one), and Shift has no effect, since nothing is finer than a step. The readout shows the integer exactly and has no decimal places. Inspection reports the `value` property as exact text; the semantic value is an `f64`, exact up to 2^53. The pointer resolves about one part in 2^24 of the travel, so dragging across a very large domain cannot reach every value: type exact values into an [`InlineInteger`](crate::InlineInteger) bound to the same parameter.\n\nThe dial is [`MetricRole::KnobDiameter`] across by default, with a 270-degree scale open at the bottom. [`KnobVariant`] selects the face, Bakelite by default. Primary marks show the extent from [`ArcOrigin`] to the current value. [`MetricRole::KnobStroke`] controls stroke weight. A larger allocation centers the largest square that fits; the optional readout (`show_value`) sits centered below. A primary press on the dial begins one edit without changing the value; vertical dragging moves it, upward increasing, by the full range over [`MetricRole::KnobTravel`] logical pixels, and Shift divides the sensitivity by ten at any point in the drag. The matched release commits a drag that moved the value; a release without movement cancels the edit, so a click alone records no edit for the host. On a stepped knob, movement means a change of value: a drag that stays within one step is cancelled like a click. A second primary press within 500 ms and four logical pixels of a press that began an edit and did not move the value is a double-click (counted by [`ClickCounter`]): it begins, previews and commits one edit to the parameter's default, as Backspace does. Hover shows `SurfaceHover` inside the face, and the focus ring surrounds the dial.\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{ArcOrigin, Element, KeyAction, KeyCode, Knob, ParameterId, ParameterSpec, Runtime, Viewport};\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;\nlet (balance, _host) = ui.parameter(\n    ParameterId::new(1, 1, \"balance\")?,\n    ParameterSpec::new(\"Balance\", -1.0, 1.0, 0.0)?,\n)?;\nlet knob = ui.mount_tree(Element::new(\"balance\", Knob::new(balance.clone()).arc_origin(ArcOrigin::Default).show_value(true)))?;\nui.flush(std::time::Duration::ZERO)?;\nassert!(ui.bounds(&knob)?.is_some_and(|dial| dial.width() > 0.0));\nui.focus(&knob)?;\nui.key_input(KeyCode::End, KeyAction::Press)?;\nui.key_input(KeyCode::End, KeyAction::Release)?;\nassert_eq!(balance.snapshot().get()?.base, 1.0);\nui.key_input(KeyCode::Backspace, KeyAction::Press)?;\nui.key_input(KeyCode::Backspace, KeyAction::Release)?;\nassert_eq!(balance.snapshot().get()?.base, 0.0);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n\nA stepped parameter moves in whole steps and keeps large integers exact:\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{Element, KeyAction, KeyCode, Knob, ParameterId, ParameterSpec, Runtime, Viewport};\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;\nlet (voices, _host) = ui.parameter(\n    ParameterId::new(1, 2, \"voices\")?,\n    ParameterSpec::stepped(\"Voices\", 1, 7, 4)?,\n)?;\nlet knob = ui.mount_tree(Element::new(\"voices\", Knob::new(voices.clone()).show_value(true)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.focus(&knob)?;\nui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;\nui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;\nassert_eq!(voices.snapshot().get()?.base, 5);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```"
 );
-readout_api!(Slider);
-readout_api!(Knob);
-impl Knob {
+readout_api!(Slider, f32);
+readout_api!(Knob<T>, T);
+decimal_api!(Slider);
+decimal_api!(InlineSlider);
+decimal_api!(Knob<f32>);
+impl<T: KnobValue> Knob<T> {
     /// Selects the dial face. Bakelite is the default. Changing the face
     /// preserves the dial geometry and any active parameter gesture.
     pub fn variant(mut self, variant: KnobVariant) -> Self {

@@ -387,7 +387,7 @@ fn presentation_preparation_does_not_replay_mailbox_or_task_frontiers() {
     let delivered = Rc::new(Cell::new(0));
     let captured = delivered.clone();
     let mailbox =
-        s.ui.mailbox(Capacity::new(4).unwrap(), move |_: u32| {
+        s.ui.mailbox(Capacity::new(4).unwrap(), move |_, _: u32| {
             captured.set(captured.get() + 1);
             Ok(())
         })

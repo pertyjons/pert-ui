@@ -342,11 +342,13 @@ impl Explorer {
         // through this slot, filled below.
         let slot: Rc<RefCell<Option<std::rc::Weak<Explorer>>>> = Rc::default();
         let deliver = slot.clone();
-        let mailbox = ui.mailbox(Capacity::new(8)?, move |message: Message| {
-            match deliver.borrow().as_ref().and_then(std::rc::Weak::upgrade) {
-                Some(explorer) => explorer.receive(message),
-                None => Ok(()),
-            }
+        let mailbox = ui.mailbox(Capacity::new(8)?, move |_, message: Message| match deliver
+            .borrow()
+            .as_ref()
+            .and_then(std::rc::Weak::upgrade)
+        {
+            Some(explorer) => explorer.receive(message),
+            None => Ok(()),
         })?;
         let all = View::new(ui, &store, Kind::All, SelectionMode::Multiple)?;
         let shown = all

@@ -274,7 +274,7 @@ impl Runner {
             .window_focused(&mut self.app.host.runtime, focused, backing_off)?
         {
             self.sync_ime();
-            self.app.host.runtime.flush(self.start.elapsed())?;
+            self.app.host.runtime.flush(self.runtime_now())?;
         }
         Ok(())
     }
@@ -469,7 +469,12 @@ impl Runner {
             self.focus(true)?;
         }
         self.current.motion.flush(&mut self.app.host.runtime)?;
-        self.app.host.runtime.flush(self.start.elapsed())?;
+        // A callback in the flush may have selected another window, or
+        // retired this one's root; another window's scene must not reach
+        // this window's renderer. `about_to_wait` closes a retired window.
+        if !self.flush_current()? {
+            return Ok(());
+        }
         self.sync_cursor();
         let scene = self.app.host.runtime.paint()?;
         if let (Some(renderer), Some(window)) = (&mut self.current.renderer, &self.current.window) {
@@ -706,10 +711,28 @@ impl ApplicationHandler<UserEvent> for Runner {
                 | WindowEvent::PinchGesture { .. }
                 | WindowEvent::Focused(true)
         ) && !backing_off
-            && let Err(error) = self.app.host.runtime.flush(self.start.elapsed())
         {
-            self.fail(event_loop, error.into());
-            return;
+            // The flush before input may run callbacks that select another
+            // window or retire this one; the input belongs to this window or
+            // to none. A key release still reaches the runtime, whose
+            // pressed-key state is shared by every window, so the key does
+            // not stay pressed; a release no gesture owns commits nothing.
+            match self
+                .app
+                .host
+                .runtime
+                .flush(self.runtime_now())
+                .map_err(AppError::from)
+                .and_then(|_| self.reselect_current())
+            {
+                Ok(Some(_)) => {}
+                Ok(None) if is_key_release(&event) => {}
+                Ok(None) => return,
+                Err(error) => {
+                    self.fail(event_loop, error);
+                    return;
+                }
+            }
         }
         let result = match event {
             WindowEvent::CloseRequested => {
@@ -761,50 +784,42 @@ impl ApplicationHandler<UserEvent> for Runner {
         self.app.host.runtime.shutdown();
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if let Err(error) = self
-            .app
-            .host
-            .runtime
-            .flush_commands()
-            .map_err(AppError::from)
-            .and_then(|_| self.presentation_requests(event_loop))
-            .and_then(|_| self.complete_closes(event_loop))
-            .and_then(|_| self.retire_windows())
-        {
-            self.fail(event_loop, error);
+        if self.schedule_windows(event_loop).is_none() {
             return;
         }
-        // Interval timers are the application's: they run on time even while
-        // every window's redraw is withheld, and their deadline wakes the loop.
+        // The application's own work runs even when no window flushed: every
+        // window hidden, occluded or waiting for a redraw the compositor
+        // withholds. A window that flushed above took its share already, so
+        // its mailbox handlers ran after its live sources drained.
         if let Err(error) = self
             .app
             .host
             .runtime
-            .service_intervals(self.start.elapsed())
+            .service_application(self.runtime_now())
         {
             self.fail(event_loop, error.into());
             return;
         }
-        let mut ids: Vec<_> = self.parked.keys().copied().collect();
-        if let Some(window) = &self.current.window {
-            ids.push(window.id());
+        // Callbacks in either pass may have closed or retired windows, or
+        // given one new presentation work; scheduling again settles both on
+        // this turn and replaces the deadlines from before the work. A window
+        // whose redraw is withheld stays withheld, and a window whose work was
+        // done in the first pass finds nothing due.
+        let Some(mut next) = self.schedule_windows(event_loop) else {
+            return;
+        };
+        if let Some(deadline) = self.app.host.runtime.service_deadline() {
+            next = Some(next.map_or(deadline, |n| n.min(deadline)));
         }
-        let mut next: Option<Duration> = self.app.host.runtime.interval_deadline();
-        for id in ids {
-            match self.select_native(id) {
-                Ok(true) => {
-                    if let Some(deadline) = self.schedule_current(event_loop) {
-                        next = Some(next.map_or(deadline, |n| n.min(deadline)));
-                    }
-                }
-                Ok(false) => {}
-                Err(error) => {
-                    self.fail(event_loop, error);
-                    return;
-                }
-            }
-        }
-        if self.app.host.runtime.has_presentation_requests()
+        // Work the second pass flushed may itself have retired a root after
+        // that pass retired windows; the next turn closes its native window.
+        let retired = std::iter::once(&self.current)
+            .chain(self.parked.values())
+            .any(|window| {
+                window.window.is_some() && !self.app.host.runtime.contains_window(&window.root)
+            });
+        if retired
+            || self.app.host.runtime.has_presentation_requests()
             || self.app.host.runtime.has_command_requests()
         {
             next = Some(self.start.elapsed());
@@ -814,6 +829,15 @@ impl ApplicationHandler<UserEvent> for Runner {
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
         );
     }
+}
+
+/// Whether a native event releases a physical key.
+fn is_key_release(event: &WindowEvent) -> bool {
+    matches!(
+        event,
+        WindowEvent::KeyboardInput { event, .. }
+            if event.state == winit::event::ElementState::Released
+    )
 }
 
 /// The window-system cursor the adapter shows for a runtime cursor.
