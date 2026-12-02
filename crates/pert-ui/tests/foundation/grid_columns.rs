@@ -382,3 +382,136 @@ fn a_grid_described_without_children_keeps_its_minimum_width() {
     let grid = bounds(&ui, &root, "grid");
     assert_eq!((grid.width(), grid.height()), (160.0, 0.0));
 }
+
+#[test]
+fn row_and_column_gaps_are_separate_in_equal_grids() {
+    let grid = || {
+        Grid::equal(
+            n(3),
+            Length::from(50),
+            [
+                tall("a", 10.0),
+                tall("b", 10.0),
+                tall("c", 10.0),
+                tall("d", 10.0),
+            ],
+        )
+        .unwrap()
+        .gap(Length::from(0))
+        .row_gap(Length::from(4))
+        .key("grid")
+    };
+    let (ui, root, seen) = probed(grid());
+    // The columns touch while the rows are 4 apart.
+    let (a, b, d) = (
+        bounds(&ui, &root, "a"),
+        bounds(&ui, &root, "b"),
+        bounds(&ui, &root, "d"),
+    );
+    assert_eq!(b.x(), a.x() + a.width());
+    assert_eq!(d.y(), a.y() + a.height() + 4.0);
+    // The hard minimum counts the column gap across and the row gap down.
+    let minimum = seen.get().unwrap();
+    assert_eq!((minimum.width(), minimum.height()), (150.0, 24.0));
+    // An equal grid without visible children keeps only the column gaps.
+    let (mut ui, root, seen) = probed(grid());
+    for key in ["a", "b", "c", "d"] {
+        let id = ui.find_descendant(&root, key).unwrap().unwrap();
+        ui.set_visible(&id, false).unwrap();
+    }
+    ui.flush(Duration::ZERO).unwrap();
+    let minimum = seen.get().unwrap();
+    assert_eq!((minimum.width(), minimum.height()), (150.0, 0.0));
+}
+
+#[test]
+fn a_span_counts_the_column_gap_inside_it() {
+    let (ui, root) = mount(
+        212.0,
+        Grid::equal(
+            n(3),
+            Length::from(10),
+            [block("wide", 500.0).with_column_span(n(2))],
+        )
+        .unwrap()
+        .row_gap(Length::from(50))
+        .column_gap(Length::from(6))
+        .key("grid"),
+    );
+    // Three columns of 200 / 3 share 212 with two gaps of 6; the span holds
+    // two of them and the gap between.
+    assert_eq!(bounds(&ui, &root, "wide").width(), 2.0 * 200.0 / 3.0 + 6.0);
+}
+
+#[test]
+fn row_and_column_gaps_are_separate_in_track_grids() {
+    let (ui, root, seen) = probed(
+        Grid::new(
+            [
+                Track::fixed(Length::from(40)),
+                Track::fixed(Length::from(40)),
+            ],
+            [tall("a", 10.0), tall("b", 10.0), tall("c", 10.0)],
+        )
+        .unwrap()
+        .column_gap(Length::from(0))
+        .row_gap(Length::from(4))
+        .key("grid"),
+    );
+    let (a, b, c) = (
+        bounds(&ui, &root, "a"),
+        bounds(&ui, &root, "b"),
+        bounds(&ui, &root, "c"),
+    );
+    assert_eq!(b.x(), a.x() + 40.0);
+    assert_eq!(c.y(), a.y() + a.height().max(b.height()) + 4.0);
+    let minimum = seen.get().unwrap();
+    assert_eq!((minimum.width(), minimum.height()), (80.0, 24.0));
+}
+
+#[test]
+fn the_last_gap_setter_wins_for_each_axis() {
+    let cells = || [tall("a", 10.0), tall("b", 10.0), tall("c", 10.0)];
+    let gaps = |grid: Grid| {
+        let (ui, root, _) = probed(grid.key("grid"));
+        let (a, b, c) = (
+            bounds(&ui, &root, "a"),
+            bounds(&ui, &root, "b"),
+            bounds(&ui, &root, "c"),
+        );
+        (b.x() - a.x() - a.width(), c.y() - a.y() - a.height())
+    };
+    let grid = || Grid::equal(n(2), Length::from(20), cells()).unwrap();
+    assert_eq!(
+        gaps(grid().row_gap(Length::from(9)).gap(Length::from(3))),
+        (3.0, 3.0),
+        "gap replaces both"
+    );
+    assert_eq!(
+        gaps(grid().gap(Length::from(3)).row_gap(Length::from(9))),
+        (3.0, 9.0),
+        "row_gap replaces only the rows"
+    );
+    assert_eq!(
+        gaps(grid().gap(Length::from(3)).column_gap(Length::from(9))),
+        (9.0, 3.0),
+        "column_gap replaces only the columns"
+    );
+}
+
+#[test]
+fn redescribing_a_row_gap_lays_the_grid_out_again() {
+    let describe = |gap: u16| {
+        Grid::equal(n(1), Length::from(20), [tall("a", 10.0), tall("b", 10.0)])
+            .unwrap()
+            .gap(Length::from(0))
+            .row_gap(Length::from(gap))
+            .key("grid")
+    };
+    let (mut ui, root) = mount(400.0, Column::new([describe(2)]).key("root"));
+    let step = |ui: &Runtime| bounds(ui, &root, "b").y() - bounds(ui, &root, "a").y();
+    assert_eq!(step(&ui), 12.0);
+    ui.reconcile_children(&root, vec![describe(7)]).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(step(&ui), 17.0);
+}

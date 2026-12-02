@@ -486,15 +486,23 @@ without asking for more; children keep their maximum and minimum heights.
 Without a weight or a justify choice, a row or column keeps its natural size.
 Wrap and Grid do not grow children.
 
+A grid has a row gap and a column gap, both `MetricRole::ItemGap` by
+default; `Grid::gap` sets both, and `Grid::row_gap` and `Grid::column_gap`
+set one, the last setter winning for each. Widths, spans and the hard
+minimum width use only the column gap, heights only the row gap.
+
 A grid of equal columns (`Grid::equal`) gives every column one width, so
-separate grids with the same column count, cell minimum and gap line up
-when they are given the same width. Each column is at least the cell
+separate grids with the same column count, cell minimum and column gap line
+up when they are given the same width. Each column is at least the cell
 minimum, and widens so that every child's hard minimum width fits the
-columns it spans with the gaps between them. With a bounded width the
+columns it spans with the column gaps between them. With a bounded width the
 columns share it equally; unbounded, the widest child's intrinsic width,
 spread over its span, sets the common width. The grid's hard minimum width
-is the column count times that minimum column width plus the gaps, and its
-hard minimum height sums each row's tallest child minimum and the row gaps.
+is the column count times that minimum column width plus the column gaps,
+and its hard minimum height sums each row's tallest child minimum and the
+row gaps. A cell minimum that must follow the theme belongs in the cells
+themselves: a child's `Component::measure_limits` can read theme metrics and
+text, and every column widens to it.
 Without a visible child it keeps that width and has no height.
 A child takes the columns of its `Element::with_column_span`, one by
 default; it is element metadata that follows the child's key, so

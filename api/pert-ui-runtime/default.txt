@@ -18615,9 +18615,11 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FormSummary
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FormSummary
 pub struct pert_ui_runtime::prelude::Grid
 impl pert_ui_runtime::Grid
+pub fn pert_ui_runtime::Grid::column_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, pert_ui_runtime::Length, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Track>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
+pub fn pert_ui_runtime::Grid::row_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Grid
 pub fn pert_ui_runtime::Grid::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::Grid
@@ -35824,9 +35826,11 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientMappin
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientMapping
 pub struct pert_ui_runtime::Grid
 impl pert_ui_runtime::Grid
+pub fn pert_ui_runtime::Grid::column_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, pert_ui_runtime::Length, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Track>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
+pub fn pert_ui_runtime::Grid::row_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Grid
 pub fn pert_ui_runtime::Grid::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::Grid

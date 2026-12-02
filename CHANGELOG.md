@@ -23,6 +23,7 @@ history (this file at commit f5fde76).
 - Added `Grid::equal` for columns of one shared width,
   `Element::{with_column_span,column_span}`, `MeasureContext::column_span` and
   `LayoutError::SpanTooWide`. Separate grids with the same columns line up.
+- Added `Grid::row_gap` and `Grid::column_gap`; `Grid::gap` still sets both.
 - The gallery shows stepped knobs on Knobs & sliders and equal-column grids
   with spans on Rows, columns & grids.
 - Tooltip help is small and stays clear of its anchor: `TextStyle::Micro` text
