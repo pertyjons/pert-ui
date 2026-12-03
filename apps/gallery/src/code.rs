@@ -45,8 +45,20 @@ const FILES: &[(&str, &str)] = &[
     ("pages/tools.rs", include_str!("pages/tools.rs")),
 ];
 /// Where an example's helpers may live besides its own file.
-static SHARED: LazyLock<[Syntax<'static>; 2]> =
-    LazyLock::new(|| [include_str!("gallery.rs"), include_str!("samples.rs")].map(Syntax::new));
+static SHARED: LazyLock<[Syntax<'static>; 2]> = LazyLock::new(|| {
+    SHARED_SOURCES
+        .each_ref()
+        .map(|source| Syntax::new(source.as_str()))
+});
+static SHARED_SOURCES: LazyLock<[String; 2]> =
+    LazyLock::new(|| [include_str!("gallery.rs"), include_str!("samples.rs")].map(newlines));
+
+/// The source with every line ending as `\n`. A checkout can end lines with
+/// `\r\n`, as Git on Windows does, and a listing is cut from pieces of the
+/// source and joined with `\n`, so mixed endings would leave a `\r` behind.
+fn newlines(source: &str) -> String {
+    source.replace("\r\n", "\n")
+}
 /// The gallery's own frame around an example, which is not part of it.
 const FRAME: &[&str] = &["section", "frame", "page", "wide_page", "intro", "help"];
 
@@ -656,8 +668,16 @@ fn offset(source: &str, line: u32, column: u32) -> Option<usize> {
 pub(crate) fn listing(place: &Location<'_>) -> Option<String> {
     let path = place.file().replace('\\', "/");
     let (_, source) = FILES.iter().find(|(end, _)| path.ends_with(end))?;
-    let offset = offset(source, place.line(), place.column())?;
-    let syntax = Syntax::new(source);
+    listing_at(source, place.line(), place.column())
+}
+
+/// The listing of the example whose card call is at `line` and `column` of
+/// `source`, as [`listing`] describes.
+fn listing_at(source: &str, line: u32, column: u32) -> Option<String> {
+    // Removing `\r` before a line ending moves no line and no column before it.
+    let source = newlines(source);
+    let offset = offset(&source, line, column)?;
+    let syntax = Syntax::new(&source);
     let call = syntax
         .tokens
         .iter()
@@ -722,7 +742,8 @@ pub(crate) fn listing(place: &Location<'_>) -> Option<String> {
 
 /// The items called `names` in the start page's file, in that order.
 pub(crate) fn items(source: &str, names: &[&str]) -> String {
-    let syntax = Syntax::new(source);
+    let source = newlines(source);
+    let syntax = Syntax::new(&source);
     let items: Vec<_> = names.iter().flat_map(|name| syntax.items(name)).collect();
     items.join("\n\n")
 }
@@ -735,7 +756,7 @@ pub(crate) fn method(source: &str, owner: &str, of: &str, name: &str) -> String 
     } else {
         format!("impl {owner} for {of} {{")
     };
-    let Some(block) = Syntax::new(source)
+    let Some(block) = Syntax::new(&newlines(source))
         .items(of)
         .into_iter()
         .find(|item| item.lines().any(|line| line == head))
@@ -1061,6 +1082,39 @@ impl Other { }";
         assert_eq!(offset(source, 2, 11), Some(at));
         assert_eq!(offset(source, 1, 1), Some(0));
         assert_eq!(offset(source, 9, 1), None);
+    }
+
+    #[test]
+    fn a_listing_is_the_same_whichever_line_endings_the_checkout_has() {
+        let (_, source) = FILES
+            .iter()
+            .find(|(end, _)| *end == "pages/chips.rs")
+            .unwrap();
+        let unix = newlines(source);
+        let windows = unix.replace('\n', "\r\n");
+        let mut cards = 0;
+        for (index, text) in unix.lines().enumerate() {
+            let Some(at) = text.find("section(") else {
+                continue;
+            };
+            let line = u32::try_from(index + 1).unwrap();
+            let column = u32::try_from(text[..at].chars().count() + 1).unwrap();
+            let Some(expected) = listing_at(&unix, line, column) else {
+                continue;
+            };
+            cards += 1;
+            assert_eq!(
+                listing_at(&windows, line, column),
+                Some(expected),
+                "line {line}"
+            );
+        }
+        assert!(cards > 0, "no card call found");
+        let shown = items(&windows, &["tag_editor"]);
+        assert!(
+            shown.contains("fn tag_editor(") && !shown.contains('\r'),
+            "{shown}"
+        );
     }
 
     #[test]

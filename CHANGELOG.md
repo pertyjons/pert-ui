@@ -40,6 +40,8 @@ history (this file at commit f5fde76).
   exhausting the stack.
 - The gallery shows stepped knobs on Knobs & sliders and equal-column grids
   with spans on Rows, columns & grids.
+- The gallery's source listings read the same in a checkout with Windows
+  line endings.
 - Tooltip help is small and stays clear of its anchor: `TextStyle::Micro` text
   wrapped at a maximum width, shown on one of eight compass sides chosen by
   where the pointer rests over the anchor (north in the middle and for
