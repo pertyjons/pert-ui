@@ -24,6 +24,15 @@ history (this file at commit f5fde76).
   `Element::{with_column_span,column_span}`, `MeasureContext::column_span` and
   `LayoutError::SpanTooWide`. Separate grids with the same columns line up.
 - Added `Grid::row_gap` and `Grid::column_gap`; `Grid::gap` still sets both.
+- **Dependencies:** Parley 0.14 (from 0.12) and resvg 0.50 (from 0.48.1).
+  Wrapped text gets the right glyphs and kerning at line ends, a line can
+  break inside a ligature, and trailing spaces in bidirectional text follow
+  the paragraph direction. SVG drawings get resvg's rendering fixes and
+  `plus-lighter` blending. `swash` keeps an older copy of `read-fonts` in
+  the graph until it updates.
+- SVG sources that nest deeper than `svg_images::MAX_NESTING` through
+  `<use>` references are rejected as `SvgError::Parse` instead of
+  exhausting the stack.
 - The gallery shows stepped knobs on Knobs & sliders and equal-column grids
   with spans on Rows, columns & grids.
 - Tooltip help is small and stays clear of its anchor: `TextStyle::Micro` text

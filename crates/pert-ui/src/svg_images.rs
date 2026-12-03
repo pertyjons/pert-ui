@@ -92,7 +92,8 @@ pub enum SvgError {
 /// and rasterizing inside a 2 MiB stack, the Rust default for spawned threads,
 /// with room to spare even without optimization, while staying deeper than icons
 /// and illustrations nest in practice. Nesting is counted after XML entities
-/// are expanded, so an entity cannot hide it.
+/// are expanded and again where `<use>` references are expanded, so neither
+/// an entity nor a chain of references can hide it.
 pub const MAX_NESTING: usize = 64;
 
 fn parse(source: &[u8]) -> Result<resvg::usvg::Tree, SvgError> {
@@ -129,6 +130,9 @@ fn parse(source: &[u8]) -> Result<resvg::usvg::Tree, SvgError> {
             resolve_data: Box::new(|_, _, _| None),
             resolve_string: Box::new(|_, _| None),
         },
+        // Nesting through references, as a group using a group that uses
+        // the next, is counted where usvg expands it.
+        max_depth: MAX_NESTING as u32,
         ..usvg::Options::default()
     };
     usvg::Tree::from_xmltree(&document, &options)

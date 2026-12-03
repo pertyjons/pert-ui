@@ -422,6 +422,28 @@ fn excessive_nesting_is_rejected_before_it_can_exhaust_the_stack() {
         assert!(matches!(rasterized, Err(SvgError::Parse(_))));
         assert!(matches!(constructed, Some(SvgError::Parse(_))));
     }
+    // References nest too: each group uses the next one, so the drawing is
+    // deep although its markup is flat.
+    let used = |links: usize| {
+        let groups: String = (0..links)
+            .map(|index| {
+                format!(
+                    r##"<g id="g{index}"><use xlink:href="#g{}"/></g>"##,
+                    index + 1
+                )
+            })
+            .collect();
+        format!(
+            r##"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 16 16"><defs>{groups}<g id="g{links}"><rect width="8" height="8"/></g></defs><use xlink:href="#g0"/></svg>"##
+        )
+    };
+    let (shallow, _) = on_small_stack(used(4));
+    assert!(shallow.unwrap() > 0, "a short chain of uses renders");
+    for links in [svg_images::MAX_NESTING, 300, 5_000] {
+        let (rasterized, constructed) = on_small_stack(used(links));
+        assert!(matches!(rasterized, Err(SvgError::Parse(_))), "{links}");
+        assert!(matches!(constructed, Some(SvgError::Parse(_))), "{links}");
+    }
 }
 
 struct SvgView {

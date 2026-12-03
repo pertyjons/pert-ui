@@ -467,6 +467,8 @@ struct ResolvedSpan {
     brush: usize,
     icon: bool,
 }
+/// The character that holds an inline gap's place in resolved text.
+const OBJECT_REPLACEMENT: char = '\u{FFFC}';
 #[derive(Clone, PartialEq)]
 struct Resolved {
     text: String,
@@ -881,7 +883,15 @@ impl TextService {
                     )
                 }
                 rich::Inline::Gap => {
+                    // Parley places an inline box at an object replacement
+                    // character of its own in the text.
+                    if resolved.text.len() + OBJECT_REPLACEMENT.len_utf8()
+                        > crate::TextEditError::MAX_TEXT_BYTES
+                    {
+                        return Err(crate::TextEditError::TooLarge.into());
+                    }
                     resolved.gaps.push((resolved.text.len(), gap));
+                    resolved.text.push(OBJECT_REPLACEMENT);
                     continue;
                 }
             };
@@ -1348,7 +1358,6 @@ impl TextService {
         for (id, (index, width)) in resolved.gaps.iter().enumerate() {
             builder.push_inline_box(parley::InlineBox {
                 id: id as u64,
-                kind: parley::InlineBoxKind::InFlow,
                 index: *index,
                 width: *width * scale,
                 height: 0.0,
@@ -1361,11 +1370,8 @@ impl TextService {
         if physical_width.is_some_and(|v| !v.is_finite()) {
             return Err(TextError::Geometry);
         }
+        // Start alignment is Parley's default.
         layout.break_all_lines(physical_width);
-        layout.align(
-            parley::Alignment::Start,
-            parley::AlignmentOptions::default(),
-        );
         Ok(layout)
     }
     /// Renders every glyph's coverage at its pixel position, aligning icons to
