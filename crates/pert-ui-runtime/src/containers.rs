@@ -1196,6 +1196,115 @@ impl Track {
     }
 }
 
+/// The narrowest width every column of a [`Grid::equal`] keeps, visible
+/// children or not: a fixed length, a live theme measurement, or a theme
+/// measurement plus a fixed length.
+///
+/// A theme role is resolved at every layout, so a density or metric change
+/// reaches the grid without describing it again. The fixed part is a
+/// logical length like [`Spacing::Fixed`]: it follows DPI and UI zoom but not
+/// density, text size or content. A floor that follows text belongs in a
+/// component that measures that text, such as a cell's
+/// [`Component::measure_limits`]; the grid widens its columns for it.
+///
+/// `Grid::equal` takes `impl Into<ColumnMinimum>`, so it accepts a
+/// [`Length`], a whole number of logical pixels as a `u16`, or a
+/// [`MetricRole`] as well as the constructors below.
+///
+/// ```
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{
+///     ColumnMinimum, Density, Grid, IntoElement, Label, Length, MetricRole, Row, Runtime,
+///     Viewport,
+/// };
+/// use std::num::NonZeroU16;
+/// use std::time::Duration;
+/// let mut ui = Runtime::new();
+/// ui.set_viewport(Viewport::new(800.0, 200.0, 1.0)?)?;
+/// let four = NonZeroU16::new(4).ok_or("nonzero")?;
+/// let two = NonZeroU16::new(2).ok_or("nonzero")?;
+/// // A dial's diameter from the theme plus room for its readout.
+/// let dial_cell = ColumnMinimum::metric_plus(MetricRole::KnobDiameter, Length::from(46));
+/// // A row gives the grid its natural width. It holds two-column menus and
+/// // no dial, yet keeps four dial-wide columns.
+/// let root = ui.mount_tree(
+///     Row::new([Grid::equal(four, dial_cell, [
+///         Label::new("Shape").key("shape").with_column_span(two),
+///         Label::new("Mode").key("mode").with_column_span(two),
+///     ])?
+///     .gap(Length::from(0))
+///     .key("menus")])
+///     .key("card"),
+/// )?;
+/// ui.flush(Duration::ZERO)?;
+/// let width = |ui: &Runtime| -> Result<f32, Box<dyn std::error::Error>> {
+///     let id = ui.find_descendant(&root, "menus")?.ok_or("mounted")?;
+///     Ok(ui.bounds(&id)?.ok_or("laid out")?.width())
+/// };
+/// let diameter = |ui: &Runtime| -> Result<f32, Box<dyn std::error::Error>> {
+///     let theme = ui.theme();
+///     Ok(theme.metrics(theme.density()?)?.metric(MetricRole::KnobDiameter))
+/// };
+/// assert_eq!(width(&ui)?, 4.0 * (diameter(&ui)? + 46.0));
+/// // A density change reaches the grid without describing it again.
+/// ui.theme().set_density(Density::Compact)?;
+/// ui.flush(Duration::ZERO)?;
+/// assert_eq!(width(&ui)?, 4.0 * (diameter(&ui)? + 46.0));
+/// assert_eq!(ColumnMinimum::from(48), ColumnMinimum::fixed(Length::from(48)));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColumnMinimum {
+    role: Option<MetricRole>,
+    offset: Length,
+}
+impl ColumnMinimum {
+    /// A fixed logical width.
+    #[must_use]
+    pub const fn fixed(width: Length) -> Self {
+        Self {
+            role: None,
+            offset: width,
+        }
+    }
+    /// The theme's current value of `role`, resolved at every layout.
+    #[must_use]
+    pub const fn metric(role: MetricRole) -> Self {
+        Self::metric_plus(role, Length::ZERO)
+    }
+    /// The theme's current value of `role`, resolved at every layout, plus
+    /// a fixed logical `offset`.
+    #[must_use]
+    pub const fn metric_plus(role: MetricRole, offset: Length) -> Self {
+        Self {
+            role: Some(role),
+            offset,
+        }
+    }
+    /// The width in logical pixels for this layout. Reading the role
+    /// subscribes the grid to it.
+    fn resolve(self, cx: &MeasureContext<'_>) -> Result<f32, crate::GeometryError> {
+        let metric = self.role.map_or(0.0, |role| cx.metric(role));
+        Ok(Length::new(metric + self.offset.get())?.get())
+    }
+}
+impl From<Length> for ColumnMinimum {
+    fn from(width: Length) -> Self {
+        Self::fixed(width)
+    }
+}
+/// A whole number of logical pixels, as [`ColumnMinimum::fixed`].
+impl From<u16> for ColumnMinimum {
+    fn from(width: u16) -> Self {
+        Self::fixed(Length::from(width))
+    }
+}
+impl From<MetricRole> for ColumnMinimum {
+    fn from(role: MetricRole) -> Self {
+        Self::metric(role)
+    }
+}
+
 /// A row-major grid with explicit column tracks and theme item gaps (8 logical pixels at Standard).
 ///
 /// Rows use their tallest child; empty trailing cells consume no content. Columns
@@ -1264,7 +1373,10 @@ enum Columns {
     /// One sizing rule per column.
     Tracks(Vec<Track>),
     /// A shared width of at least `minimum` for `count` columns.
-    Equal { count: NonZeroU16, minimum: Length },
+    Equal {
+        count: NonZeroU16,
+        minimum: ColumnMinimum,
+    },
 }
 description_debug!(Grid);
 impl Grid {
@@ -1296,14 +1408,20 @@ impl Grid {
     /// `cell_minimum`.
     ///
     /// The columns divide a bounded width equally. Each is at least
-    /// `cell_minimum`, and wider where a child's hard minimum width needs it
-    /// across the columns it spans; unbounded, the widest child's intrinsic
-    /// width spread over its span sets the width. The grid's hard minimum
-    /// width is `columns` times the minimum column width plus the gaps
-    /// between them, so a parent allocates it rather than letting the cells
-    /// overlap. Separate grids with the same column count, cell minimum and
-    /// column gap that are given the same width place their columns on the
-    /// same lines, which keeps the sections of a card aligned.
+    /// `cell_minimum`, a fixed length, a `u16` of logical pixels or a live
+    /// theme measurement as [`ColumnMinimum`] describes, and wider where a
+    /// child's hard minimum width needs it across the columns it spans;
+    /// unbounded, the widest child's intrinsic width spread over its span
+    /// sets the width. The grid's hard minimum width is `columns` times the
+    /// minimum column width plus the gaps between them, so a parent
+    /// allocates it rather than letting the cells overlap. Separate grids
+    /// with the same column count, cell minimum and column gap that are
+    /// given the same width place their columns on the same lines, which
+    /// keeps the sections of a card aligned. The cell minimum holds without
+    /// visible children, so a grid of two-column controls, or one whose cells
+    /// are all hidden, is at least as wide as a grid of single cells. A grid
+    /// that is itself hidden, such as the content of a closed `Collapsible`,
+    /// takes no width at all.
     ///
     /// Children fill the rows in order and take the columns of their
     /// [`Element::with_column_span`], one by default. A child whose span does
@@ -1346,10 +1464,12 @@ impl Grid {
     ///
     /// # Errors
     /// Returns [`LayoutError::SpanTooWide`] for a child that spans more than
-    /// `columns` columns.
+    /// `columns` columns. Layout fails with
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) when the
+    /// resolved cell minimum, or the grid's width from it, overflows.
     pub fn equal(
         columns: NonZeroU16,
-        cell_minimum: Length,
+        cell_minimum: impl Into<ColumnMinimum>,
         children: impl IntoIterator<Item = Element>,
     ) -> Result<Self, LayoutError> {
         let children: Vec<Element> = children.into_iter().collect();
@@ -1359,7 +1479,7 @@ impl Grid {
             column_gap: None,
             columns: Columns::Equal {
                 count: columns,
-                minimum: cell_minimum,
+                minimum: cell_minimum.into(),
             },
             children,
         })
@@ -1451,7 +1571,8 @@ impl Grid {
             Columns::Tracks(_) => Ok(Size::ZERO),
             Columns::Equal { count, minimum } => {
                 let count = f32::from(count.get());
-                let width = minimum.get() * count + self.resolved_gaps(cx).column * (count - 1.0);
+                let width =
+                    minimum.resolve(cx)? * count + self.resolved_gaps(cx).column * (count - 1.0);
                 Ok(Size::new(width, 0.0)?)
             }
         }
@@ -1626,14 +1747,14 @@ struct EqualCells {
 impl EqualCells {
     fn new(
         count: NonZeroU16,
-        minimum: Length,
+        minimum: ColumnMinimum,
         gaps: Gaps,
         cx: &MeasureContext<'_>,
     ) -> Result<Self, RuntimeError> {
         let count = usize::from(count.get());
         let mut spans = Vec::with_capacity(cx.len());
         let mut cells = Vec::with_capacity(cx.len());
-        let mut floor = minimum.get();
+        let mut floor = minimum.resolve(cx)?;
         let (mut row, mut column) = (0, 0);
         for index in 0..cx.len() {
             // A child another parent describes is not checked by the grid; an
@@ -1719,7 +1840,10 @@ impl EqualCells {
         let mut out = Vec::with_capacity(cx.len());
         for (index, (row, first)) in self.cells.iter().enumerate() {
             #[allow(clippy::cast_precision_loss, reason = "columns are at most u16::MAX")]
-            let x = *first as f32 * (column + self.gaps.column);
+            let first = *first as f32;
+            // Multiplied separately, so the first column is at 0 even when a
+            // column and a gap together overflow.
+            let x = first * column + first * self.gaps.column;
             out.push(rect(x, tops[*row], widths[index], heights[*row])?);
         }
         Ok((Size::new(self.extent(column, self.count), y)?, out))

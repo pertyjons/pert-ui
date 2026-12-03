@@ -500,9 +500,16 @@ columns share it equally; unbounded, the widest child's intrinsic width,
 spread over its span, sets the common width. The grid's hard minimum width
 is the column count times that minimum column width plus the column gaps,
 and its hard minimum height sums each row's tallest child minimum and the
-row gaps. A cell minimum that must follow the theme belongs in the cells
-themselves: a child's `Component::measure_limits` can read theme metrics and
-text, and every column widens to it.
+row gaps. The cell minimum is a `ColumnMinimum`: a fixed length, a theme
+role, or a role plus a fixed length, the role resolved at every layout so a
+density or metric change reaches the grid without redescription. It holds
+whatever children are visible, so a grid of wide controls or of hidden cells
+keeps at least the columns of a grid of single cells. A grid that is itself
+hidden, such as a closed collapsible section's content, takes no width, so a
+card keeps its column width through a grid that stays visible. A
+minimum that follows text or other content belongs in the cells: a child's
+`Component::measure_limits` can read theme metrics and measure text, and
+every column widens to it.
 Without a visible child it keeps that width and has no height.
 A child takes the columns of its `Element::with_column_span`, one by
 default; it is element metadata that follows the child's key, so

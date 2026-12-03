@@ -24,6 +24,11 @@ history (this file at commit f5fde76).
   `Element::{with_column_span,column_span}`, `MeasureContext::column_span` and
   `LayoutError::SpanTooWide`. Separate grids with the same columns line up.
 - Added `Grid::row_gap` and `Grid::column_gap`; `Grid::gap` still sets both.
+- **Breaking:** `Grid::equal` takes `impl Into<ColumnMinimum>` for its cell
+  minimum: a `Length`, a `u16`, a `MetricRole` or
+  `ColumnMinimum::metric_plus(role, length)`, resolved at every layout so the
+  columns follow density and metric changes. `Length` arguments still
+  compile; replace `48u16.into()` with `48`.
 - **Dependencies:** Parley 0.14 (from 0.12) and resvg 0.50 (from 0.48.1).
   Wrapped text gets the right glyphs and kerning at line ends, a line can
   break inside a ligature, and trailing spaces in bidirectional text follow

@@ -181,7 +181,9 @@ pub use text_input::{
 pub use text_selection::{SelectionExtension, TextMovement, TextSelection};
 mod form;
 mod layout;
-pub use containers::{Align, Column, Container, Grid, Justify, Length, Row, Track, Wrap};
+pub use containers::{
+    Align, Column, ColumnMinimum, Container, Grid, Justify, Length, Row, Track, Wrap,
+};
 pub use form::Form;
 mod property_grid;
 mod tool_windows;
@@ -469,8 +471,8 @@ pub mod prelude {
     // Vocabulary: layout containers.
     #[doc(no_inline)]
     pub use crate::{
-        Align, ChangeOrigin, Color, ColorRole, Constraints, CursorIcon, Justify, Length,
-        MetricRole, ScrollAxes, Size, SizeLimits, Spacing, Track,
+        Align, ChangeOrigin, Color, ColorRole, ColumnMinimum, Constraints, CursorIcon, Justify,
+        Length, MetricRole, ScrollAxes, Size, SizeLimits, Spacing, Track,
     };
     // Vocabulary: text, labels and editors.
     #[doc(no_inline)]

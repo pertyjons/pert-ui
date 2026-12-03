@@ -1819,6 +1819,8 @@ pub fn pert_ui_runtime::MetricRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::MetricRole
 impl core::cmp::PartialEq for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::MetricRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::MetricRole
@@ -3573,6 +3575,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::Length
 pub fn pert_ui_runtime::Length::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::Length> for f32
 pub fn f32::from(pert_ui_runtime::Length) -> Self
+impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::Length) -> Self
 impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::Length) -> Self
 impl core::convert::From<u16> for pert_ui_runtime::Length
@@ -15624,6 +15628,8 @@ pub fn pert_ui_runtime::MetricRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::MetricRole
 impl core::cmp::PartialEq for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::MetricRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::MetricRole
@@ -17463,6 +17469,32 @@ impl core::marker::Unpin for pert_ui_runtime::Column
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Column
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Column
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Column
+pub struct pert_ui_runtime::prelude::ColumnMinimum
+impl pert_ui_runtime::ColumnMinimum
+pub const fn pert_ui_runtime::ColumnMinimum::fixed(pert_ui_runtime::Length) -> Self
+pub const fn pert_ui_runtime::ColumnMinimum::metric(pert_ui_runtime::MetricRole) -> Self
+pub const fn pert_ui_runtime::ColumnMinimum::metric_plus(pert_ui_runtime::MetricRole, pert_ui_runtime::Length) -> Self
+impl core::clone::Clone for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::Length) -> Self
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
+impl core::convert::From<u16> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(u16) -> Self
+impl core::fmt::Debug for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ColumnMinimum
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ColumnMinimum
+impl core::marker::Freeze for pert_ui_runtime::ColumnMinimum
+impl core::marker::Send for pert_ui_runtime::ColumnMinimum
+impl core::marker::Sync for pert_ui_runtime::ColumnMinimum
+impl core::marker::Unpin for pert_ui_runtime::ColumnMinimum
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ColumnMinimum
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ColumnMinimum
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ColumnMinimum
 pub struct pert_ui_runtime::prelude::Constraints
 impl pert_ui_runtime::Constraints
 pub const fn pert_ui_runtime::Constraints::bounded(pert_ui_runtime::Size) -> Self
@@ -19024,7 +19056,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FormSummary
 pub struct pert_ui_runtime::prelude::Grid
 impl pert_ui_runtime::Grid
 pub fn pert_ui_runtime::Grid::column_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
-pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, pert_ui_runtime::Length, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
+pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, impl core::convert::Into<pert_ui_runtime::ColumnMinimum>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Track>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::row_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
@@ -20334,6 +20366,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::Length
 pub fn pert_ui_runtime::Length::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::Length> for f32
 pub fn f32::from(pert_ui_runtime::Length) -> Self
+impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::Length) -> Self
 impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::Length) -> Self
 impl core::convert::From<u16> for pert_ui_runtime::Length
@@ -29750,6 +29784,8 @@ pub fn pert_ui_runtime::MetricRole::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::MetricRole
 impl core::cmp::PartialEq for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::MetricRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::MetricRole
@@ -33887,6 +33923,32 @@ impl core::marker::Unpin for pert_ui_runtime::Column
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Column
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Column
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Column
+pub struct pert_ui_runtime::ColumnMinimum
+impl pert_ui_runtime::ColumnMinimum
+pub const fn pert_ui_runtime::ColumnMinimum::fixed(pert_ui_runtime::Length) -> Self
+pub const fn pert_ui_runtime::ColumnMinimum::metric(pert_ui_runtime::MetricRole) -> Self
+pub const fn pert_ui_runtime::ColumnMinimum::metric_plus(pert_ui_runtime::MetricRole, pert_ui_runtime::Length) -> Self
+impl core::clone::Clone for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::Length) -> Self
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
+impl core::convert::From<u16> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(u16) -> Self
+impl core::fmt::Debug for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ColumnMinimum
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ColumnMinimum
+impl core::marker::Freeze for pert_ui_runtime::ColumnMinimum
+impl core::marker::Send for pert_ui_runtime::ColumnMinimum
+impl core::marker::Sync for pert_ui_runtime::ColumnMinimum
+impl core::marker::Unpin for pert_ui_runtime::ColumnMinimum
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ColumnMinimum
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ColumnMinimum
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ColumnMinimum
 pub struct pert_ui_runtime::CommandContext
 pub pert_ui_runtime::CommandContext::focused: core::option::Option<pert_ui_runtime::WidgetId>
 pub pert_ui_runtime::CommandContext::repeat: bool
@@ -36527,7 +36589,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientMapping
 pub struct pert_ui_runtime::Grid
 impl pert_ui_runtime::Grid
 pub fn pert_ui_runtime::Grid::column_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
-pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, pert_ui_runtime::Length, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
+pub fn pert_ui_runtime::Grid::equal(core::num::nonzero::NonZeroU16, impl core::convert::Into<pert_ui_runtime::ColumnMinimum>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
 pub fn pert_ui_runtime::Grid::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Track>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Element>) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
 pub fn pert_ui_runtime::Grid::row_gap(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
@@ -38329,6 +38391,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::Length
 pub fn pert_ui_runtime::Length::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::Length> for f32
 pub fn f32::from(pert_ui_runtime::Length) -> Self
+impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::ColumnMinimum
+pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::Length) -> Self
 impl core::convert::From<pert_ui_runtime::Length> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::Length) -> Self
 impl core::convert::From<u16> for pert_ui_runtime::Length
