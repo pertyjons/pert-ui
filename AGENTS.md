@@ -258,16 +258,11 @@ cargo test --locked -p pert-ui-diagnostics -- --ignored
 
 The `cargo run` lines are the packaged examples' headless sessions, with the
 features the workspace build unifies so its examples are reused; a new
-headless example joins them here and in the workflow. The last line compares
-the compiler messages pert-ui shapes with diagnostic attributes against the
-`trybuild` snapshots in `tests/diagnostics/ui/`. It is ignored in ordinary
-runs, and CI's `diagnostics` job runs it with the toolchain
-`rust-toolchain.toml` pins. A changed message or a toolchain update
-regenerates the snapshots with `TRYBUILD=overwrite` and the same command, and
-the `.stderr` diff is reviewed like the `api/` listing.
-[verification.md](docs/verification.md#workspace-gate) explains what a
-snapshot promises and why a `compile_fail` doctest proves a restriction but
-not a message.
+headless example joins them here and in the workflow. The last line checks the
+`trybuild` snapshots of the compiler messages pert-ui shapes; a changed message
+or a toolchain update regenerates them with `TRYBUILD=overwrite`, and the
+`.stderr` diff is reviewed like the `api/` listing
+([verification.md](docs/verification.md#workspace-gate)).
 
 The public API listings under `api/` must match the code. A change that adds,
 removes or changes a public item, a dependency or the toolchain runs the API
@@ -293,12 +288,8 @@ evidence; a stress test alone is not.
 
 The dependency/feature/platform/release row additionally runs every step the
 `headless` job in `.github/workflows/ci.yml` runs beyond the workspace gate,
-as the workflow writes them: release-profile tests, the supported feature
-configurations of `pert-ui` and `pert-ui-core` (Clippy, tests and, where the
-workflow runs it, rustdoc for each), the headless gallery and library
-packaging. Define supported feature configurations, default and relevant
-non-default builds, in the workflow when features are added; do not impose an
-incoherent `--all-features` combination.
+as the workflow writes them. A new feature defines its supported
+configurations there; never an incoherent `--all-features` combination.
 
 CI tests the declared MSRV, which `rust-toolchain.toml` pins for local work, on
 Linux and stable Rust on Linux, macOS and Windows. Run release-profile boundary
@@ -366,17 +357,10 @@ sample app is `publish = false`; every runtime dependency of a published
 library must be registry-resolvable, with a version requirement beside each
 local path.
 
-For each library package, inspect `cargo package --list`, verify packaging, and
-run `cargo publish --dry-run` when its dependency versions are registry-resolvable;
-never use `--no-verify` to claim success. Before the first interdependent
-release, build an isolated consumer, or use a temporary registry, from the
-extracted packages only, and distinguish that local proof from a crates.io dry
-run. It compiles the documented examples and a custom widget without workspace
-patches, sibling paths or private imports. Verify that fonts, shaders, license
-files and README content are included where needed, and that docs.rs can build
-without a display or GPU. Keep build scripts deterministic, without build-time
-downloads or untracked generated files. Publish dependencies in order only when
-authorized.
+Packaging follows the [package and consumer
+checks](docs/verification.md#package-and-consumer-checks). Never use
+`--no-verify` to claim success, keep build scripts deterministic, and publish
+dependencies in order only when authorized.
 
 While the library is unpublished, breaking changes to public APIs and code
 structure are welcome wherever they improve the API, its usability or the code:
@@ -397,24 +381,12 @@ them, and a request to prepare this repository is not a request to publish it.
 
 ## Working practice
 
-`ast-grep` is the tool for structural Rust searches and scoped rewrites
-(verified locally with version 0.45.3, installed through npm). Run
-`ast-grep --version` before relying on it; if it is absent, say so and fall back
-to `rg` rather than presenting a text search as a structural result. Use `rg`
-for file discovery and literal text. Use the full command name, not the `sg`
-alias, and single-quote patterns so the shell preserves metavariables:
-
-```sh
-ast-grep run --lang rust --pattern '$VALUE.unwrap()' --files-with-matches crates apps
-```
-
-`$VALUE` matches one syntax node and `$$$ARGS` zero or more; `--json=compact`
-gives programmatic output and `--debug-query=ast` explains an ambiguous
-pattern. Preview a rewrite with `--rewrite` before applying it with
-`--update-all`, inspect the result and run the checks the code change needs.
-AST matching is syntactic: it does not establish Rust type resolution,
-macro-expanded behavior or safety. Introduce reusable `scan` rules with rule
-tests only when a repeated check warrants them.
+`ast-grep` is the tool for structural Rust searches and scoped rewrites, `rg`
+for file discovery and literal text. Run `ast-grep --version` before relying on
+it; if it is absent, say so and fall back to `rg` rather than presenting a text
+search as a structural result. [Structural
+searches](docs/verification.md#structural-searches) covers the command, its
+patterns, rewrites and limits.
 
 Inspect existing work before edits and preserve unrelated changes. When Git
 metadata is available, inspect status and staged/unstaged diffs before

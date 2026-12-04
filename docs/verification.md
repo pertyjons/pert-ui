@@ -64,8 +64,8 @@ this test.
 Changes to the core live-data protocol additionally run the release-profile
 Loom models named in AGENTS.md. Dependency, feature, platform and release
 changes also need the release tests, feature configurations, headless gallery
-and packaging steps of the workflow's `headless` job, and the MSRV and
-isolated-consumer checks AGENTS.md names. A passing headless
+and packaging steps of the workflow's `headless` job, the MSRV check AGENTS.md
+names and the [package and consumer checks](#package-and-consumer-checks). A passing headless
 gate is evidence for contracts that do not require a native session; it is not
 evidence for GPU output, focus routing or platform integration.
 CI runs `cargo clean` between the base, image/SVG, serde/CPU and packaging
@@ -572,6 +572,38 @@ exploratory: the times and counts describe how each tester worked, not a
 usability score. The harness is described in
 [plans/usability/README.md](../plans/usability/README.md); the run records
 are in Git history.
+
+## Structural searches
+
+`ast-grep` is verified locally with version 0.45.3, installed through npm. Use
+the full command name, not the `sg` alias, and single-quote patterns so the
+shell preserves metavariables:
+
+```sh
+ast-grep run --lang rust --pattern '$VALUE.unwrap()' --files-with-matches crates apps
+```
+
+`$VALUE` matches one syntax node and `$$$ARGS` zero or more; `--json=compact`
+gives programmatic output and `--debug-query=ast` explains an ambiguous
+pattern. Preview a rewrite with `--rewrite` before applying it with
+`--update-all`, inspect the result and run the checks the code change needs.
+AST matching is syntactic: it does not establish Rust type resolution,
+macro-expanded behavior or safety. Introduce reusable `scan` rules with rule
+tests only when a repeated check warrants them.
+
+## Package and consumer checks
+
+For each library package, inspect `cargo package --list`, verify packaging, and
+run `cargo publish --dry-run` when its dependency versions are
+registry-resolvable; never use `--no-verify` to claim success. Before the first
+interdependent release, build an isolated consumer, or use a temporary
+registry, from the extracted packages only, and distinguish that local proof
+from a crates.io dry run. It compiles the documented examples and a custom
+widget without workspace patches, sibling paths or private imports. Verify that
+fonts, shaders, license files and README content are included where needed,
+and that docs.rs can build without a display or GPU. Keep build scripts
+deterministic, without build-time downloads or untracked generated files.
+Publish dependencies in order only when authorized.
 
 ## Review and publication
 
