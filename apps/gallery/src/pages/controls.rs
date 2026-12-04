@@ -954,7 +954,51 @@ pub(crate) fn controls(ui: &Runtime) -> Result<Element, RuntimeError> {
         ),
         proposal_example(ui)?,
         changing_choices(ui)?,
+        grouped_choices(ui)?,
     ]))
+}
+
+fn grouped_choices(ui: &Runtime) -> Result<Element, RuntimeError> {
+    let source = ui.signal("none");
+    let modules = [
+        ("LFO 1", ["lfo1-out", "lfo1-inverted"]),
+        ("LFO 2", ["lfo2-out", "lfo2-inverted"]),
+        ("Envelope 1", ["env1-out", "env1-inverted"]),
+    ];
+    let options = [Choice::new("none", "None")]
+        .into_iter()
+        .chain(ChoiceGroup::new(
+            "Macros",
+            [
+                Choice::new("macro1", "Macro 1"),
+                Choice::new("macro2", "Macro 2"),
+            ],
+        ))
+        .chain(modules.into_iter().flat_map(|(module, [out, inverted])| {
+            ChoiceGroup::new(
+                module,
+                [Choice::new(out, "Out"), Choice::new(inverted, "Inverted")],
+            )
+        }));
+    Ok(section(
+        "grouped-choices",
+        "Grouped options in one dropdown",
+        [
+            intro(
+                "grouped-help",
+                "Open the list: each module's outputs sit under its heading, and the closed dropdown names the module beside the output.",
+            ),
+            Element::new(
+                "modulation-source",
+                Select::new(ui, source.clone(), options)?,
+            )
+            .with_label("Source"),
+            label(
+                "saved-modulation-source",
+                source.map(|value| format!("Saved source: {value}"))?,
+            ),
+        ],
+    ))
 }
 
 fn proposal_example(ui: &Runtime) -> Result<Element, RuntimeError> {

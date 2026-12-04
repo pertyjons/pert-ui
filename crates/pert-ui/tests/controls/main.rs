@@ -29,6 +29,7 @@ mod controlled;
 mod field_status;
 mod focus_within;
 mod forms;
+mod grouped_choices;
 mod inline_numbers;
 mod knob;
 mod link;

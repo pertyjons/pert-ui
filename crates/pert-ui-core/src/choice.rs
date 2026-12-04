@@ -90,7 +90,9 @@ impl TryFrom<String> for ChoiceId {
 /// The label is owned presentation text; it may be empty or equal to another
 /// option's label, and it is never used as identity. The option order in a
 /// specification is the presentation order and the rank used by normalized
-/// positions; it is not an identity either.
+/// positions; it is not an identity either. An option may belong to a
+/// [`ChoiceOptionGroup`], whose label a dropdown shows as a heading; the group
+/// is presentation too and leaves the order and the identities unchanged.
 ///
 /// ```
 /// # use pert_ui_core as pert_ui;
@@ -104,13 +106,16 @@ impl TryFrom<String> for ChoiceId {
 ///
 /// # Serialization
 ///
-/// With the `serde` feature an option has `id`, `label` and an optional `description`.
+/// With the `serde` feature an option has `id`, `label`, an optional
+/// `description` and an optional `group`, the label of its group. Absent and
+/// empty text are the same: no description, no group.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[must_use]
 pub struct ChoiceOption {
     id: ChoiceId,
     label: String,
     description: String,
+    group: String,
 }
 
 // The serde representation; the public type documents it.
@@ -139,6 +144,8 @@ mod serde_impls {
         label: std::borrow::Cow<'a, str>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         description: Option<std::borrow::Cow<'a, str>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        group: Option<std::borrow::Cow<'a, str>>,
     }
 
     /// A format without field names needs every field in its place.
@@ -148,6 +155,7 @@ mod serde_impls {
         id: &'a ChoiceId,
         label: &'a str,
         description: Option<&'a str>,
+        group: Option<&'a str>,
     }
 
     impl Serialize for ChoiceOption {
@@ -157,6 +165,7 @@ mod serde_impls {
                     id: &self.id,
                     label: &self.label,
                     description: self.description(),
+                    group: self.group(),
                 }
                 .serialize(serializer);
             }
@@ -164,6 +173,7 @@ mod serde_impls {
                 id: self.id.clone(),
                 label: std::borrow::Cow::Borrowed(&self.label),
                 description: self.description().map(std::borrow::Cow::Borrowed),
+                group: self.group().map(std::borrow::Cow::Borrowed),
             }
             .serialize(serializer)
         }
@@ -172,8 +182,10 @@ mod serde_impls {
     impl<'de> Deserialize<'de> for ChoiceOption {
         fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
             let repr = OptionRepr::deserialize(deserializer)?;
-            Ok(Self::new(repr.id, repr.label.into_owned())
-                .with_description(repr.description.unwrap_or_default().into_owned()))
+            let mut option = Self::new(repr.id, repr.label.into_owned())
+                .with_description(repr.description.unwrap_or_default().into_owned());
+            option.group = repr.group.unwrap_or_default().into_owned();
+            Ok(option)
         }
     }
 }
@@ -185,6 +197,7 @@ impl ChoiceOption {
             id,
             label: label.into(),
             description: String::new(),
+            group: String::new(),
         }
     }
 
@@ -210,5 +223,87 @@ impl ChoiceOption {
     #[must_use]
     pub fn label(&self) -> &str {
         &self.label
+    }
+
+    /// The label of the [`ChoiceOptionGroup`] this option was built in, absent
+    /// for an option outside a group.
+    #[must_use]
+    pub fn group(&self) -> Option<&str> {
+        (!self.group.is_empty()).then_some(self.group.as_str())
+    }
+}
+
+/// Options that a dropdown presents under one heading, such as the outputs of
+/// one module.
+///
+/// A group is a way to build options, not a level of the domain: it yields
+/// its options in order, each carrying the group's label
+/// ([`ChoiceOption::group`]), and a specification stays one flat list. Values,
+/// identities, the presentation order and the rank used by normalized
+/// positions are those of the flat list; so a group needs no identity of its
+/// own, and two groups may share a label. Flatten the groups into
+/// [`ParameterSpec::choices`](crate::ParameterSpec::choices), together with
+/// options outside any group.
+///
+/// A dropdown shows a heading before each run of options whose group differs
+/// from the option before it, so keep a group's options together. The label is
+/// presentation text; an empty label is no group. Building an option into a
+/// second group replaces its group.
+///
+/// ```
+/// # use pert_ui_core as pert_ui;
+/// use pert_ui::{ChoiceId, ChoiceOption, ChoiceOptionGroup, ParameterSpec};
+/// let none = ChoiceId::new("none")?;
+/// let option = |id: &str, label: &str| Ok::<_, pert_ui::ParameterError>(
+///     ChoiceOption::new(ChoiceId::new(id)?, label));
+/// let source = ParameterSpec::choices(
+///     "From",
+///     [ChoiceOption::new(none.clone(), "None")]
+///         .into_iter()
+///         .chain(ChoiceOptionGroup::new("LFO 1", [option("lfo1-out", "Out")?]))
+///         .chain(ChoiceOptionGroup::new(
+///             "Envelope 1",
+///             [option("env1-out", "Out")?, option("env1-inverted", "Inverted")?],
+///         )),
+///     none,
+/// )?;
+/// let groups: Vec<_> = source.options().iter().map(ChoiceOption::group).collect();
+/// assert_eq!(groups, [None, Some("LFO 1"), Some("Envelope 1"), Some("Envelope 1")]);
+/// # Ok::<(), pert_ui::ParameterError>(())
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[must_use]
+pub struct ChoiceOptionGroup {
+    label: String,
+    options: Vec<ChoiceOption>,
+}
+
+impl ChoiceOptionGroup {
+    /// Collects `options` under the heading `label`, in their order.
+    pub fn new(label: impl Into<String>, options: impl IntoIterator<Item = ChoiceOption>) -> Self {
+        Self {
+            label: label.into(),
+            options: options.into_iter().collect(),
+        }
+    }
+
+    /// The heading text, verbatim.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+}
+
+impl IntoIterator for ChoiceOptionGroup {
+    type Item = ChoiceOption;
+    type IntoIter = std::vec::IntoIter<ChoiceOption>;
+
+    /// Yields the options in order, each carrying this group's label.
+    fn into_iter(self) -> Self::IntoIter {
+        let Self { label, mut options } = self;
+        for option in &mut options {
+            option.group.clone_from(&label);
+        }
+        options.into_iter()
     }
 }

@@ -9,7 +9,7 @@ mod normalized;
 mod parameter;
 mod parameter_id;
 
-pub use choice::{ChoiceId, ChoiceOption};
+pub use choice::{ChoiceId, ChoiceOption, ChoiceOptionGroup};
 pub use edit::{
     EditError, EditOutcome, EditSequence, EditSource, EditToken, ParameterSnapshot, ParameterState,
     PreviewOutcome, Revision,

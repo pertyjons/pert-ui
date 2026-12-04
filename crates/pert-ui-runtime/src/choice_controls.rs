@@ -11,12 +11,14 @@ use std::rc::Rc;
 /// One stable typed choice, independent of its label or presentation order.
 /// Values must be unique within a control. Disabled choices remain visible and
 /// may represent an external selection, but cannot be chosen through input.
+/// A [`ChoiceGroup`] gives choices a heading in a dropdown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[must_use]
 pub struct Choice<T> {
     value: T,
     label: String,
     description: String,
+    group: String,
     content: RichText,
     caption: RichText,
     leading: Option<IconSource>,
@@ -39,6 +41,7 @@ impl<T> Choice<T> {
             value,
             label: content.plain_text(),
             description: String::new(),
+            group: String::new(),
             caption: content.clone(),
             content,
             leading: None,
@@ -108,10 +111,36 @@ impl<T> Choice<T> {
         (!self.description.is_empty()).then_some(self.description.as_str())
     }
 
+    /// The label of the [`ChoiceGroup`] this choice was built in, absent for
+    /// a choice outside a group.
+    #[must_use]
+    pub fn group(&self) -> Option<&str> {
+        (!self.group.is_empty()).then_some(self.group.as_str())
+    }
+
+    /// Places the choice in the group labeled `group`; empty text is none.
+    pub(crate) fn in_group(mut self, group: &str) -> Self {
+        group.clone_into(&mut self.group);
+        self
+    }
     pub(crate) fn semantic_item(&self) -> crate::SemanticItem {
         let mut item = crate::SemanticItem::new(self.label());
         item.description = self.description().map(str::to_owned);
+        item.group = self.group().map(str::to_owned);
         item
+    }
+    /// The content a closed dropdown shows for this choice: the group's label
+    /// and a `›` in muted text before the choice's own content, so a label
+    /// such as "Out" names its group outside the list as well. The separator
+    /// is text, so the plain text reads "LFO 1 › Out".
+    pub(crate) fn presented(&self) -> RichText {
+        let Some(group) = self.group() else {
+            return self.content.clone();
+        };
+        let mut shown = RichText::new()
+            .span(TextSpan::new(format!("{group} \u{203a} ")).color_role(ColorRole::Muted));
+        shown.parts.extend(self.content.parts.iter().cloned());
+        shown
     }
     /// Stable application value associated with this option.
     pub fn value(&self) -> &T {
@@ -134,6 +163,78 @@ impl<T> Choice<T> {
         let changed = self.enabled != enabled;
         self.enabled = enabled;
         changed
+    }
+}
+
+/// Choices that a dropdown presents under one heading, such as the outputs
+/// of one module.
+///
+/// A group is a way to build choices, not a level of the value: it yields its
+/// choices in order, each carrying the group's label ([`Choice::group`]), and
+/// a control still takes one flat list. Values, their uniqueness and the
+/// presentation order are those of the flat list, so a group needs no value
+/// of its own and two groups may share a label. Flatten the groups into the
+/// list a control takes, together with choices outside any group. A choice
+/// parameter's groups come from its specification's
+/// [`ChoiceOptionGroup`](crate::ChoiceOptionGroup)s.
+///
+/// [`Select`] and [`InlineSelect`] show a heading before each run of choices
+/// whose group differs from the choice before it, and a divider where grouped
+/// choices give way to ungrouped ones, so keep a group's choices together.
+/// Headings are neither highlighted nor chosen, and the keyboard passes over
+/// them. A closed dropdown shows a grouped choice as its group's label and
+/// its own label, such as "LFO 1 › Out", with the group muted. Inspection
+/// reports each item's group
+/// ([`SemanticItem::group`](crate::SemanticItem::group)). Other choice
+/// controls keep the group on their choices and present them as before.
+/// The label is presentation text; an empty label is no group. Building a
+/// choice into a second group replaces its group.
+///
+/// ```
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{Choice, ChoiceGroup, Runtime, Select};
+/// let ui = Runtime::new();
+/// let source = ui.signal("none");
+/// let options = [Choice::new("none", "None")]
+///     .into_iter()
+///     .chain(ChoiceGroup::new("LFO 1", [Choice::new("lfo1-out", "Out")]))
+///     .chain(ChoiceGroup::new("Envelope 1", [
+///         Choice::new("env1-out", "Out"),
+///         Choice::new("env1-inverted", "Inverted"),
+///     ]));
+/// let select = Select::new(&ui, source, options)?;
+/// # Ok::<(), pert_ui::ChoiceError>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use]
+pub struct ChoiceGroup<T> {
+    label: String,
+    choices: Vec<Choice<T>>,
+}
+impl<T> ChoiceGroup<T> {
+    /// Collects `choices` under the heading `label`, in their order.
+    pub fn new(label: impl Into<String>, choices: impl IntoIterator<Item = Choice<T>>) -> Self {
+        Self {
+            label: label.into(),
+            choices: choices.into_iter().collect(),
+        }
+    }
+    /// The heading text, verbatim.
+    #[must_use]
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+}
+impl<T> IntoIterator for ChoiceGroup<T> {
+    type Item = Choice<T>;
+    type IntoIter = std::vec::IntoIter<Choice<T>>;
+    /// Yields the choices in order, each carrying this group's label.
+    fn into_iter(self) -> Self::IntoIter {
+        let Self { label, mut choices } = self;
+        for choice in &mut choices {
+            choice.group.clone_from(&label);
+        }
+        choices.into_iter()
     }
 }
 

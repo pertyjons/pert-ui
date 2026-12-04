@@ -35,6 +35,12 @@ history (this file at commit f5fde76).
   the paragraph direction. SVG drawings get resvg's rendering fixes and
   `plus-lighter` blending. `swash` keeps an older copy of `read-fonts` in
   the graph until it updates.
+- Added `ChoiceGroup` and `ChoiceOptionGroup`, with `Choice::group` and
+  `ChoiceOption::group`: options built in a group keep one flat list, and
+  `Select` and `InlineSelect` show a heading before each group and name a
+  grouped choice as "Group › Label" when closed. A choice parameter's groups
+  come from its specification. `ChoiceOption` serializes an optional `group`.
+- Inspection schema 22 adds `SemanticItem::group`.
 - SVG sources that nest deeper than `svg_images::MAX_NESTING` through
   `<use>` references are rejected as `SvgError::Parse` instead of
   exhausting the stack.

@@ -17,6 +17,45 @@ fn position(value: f32) -> Result<NormalizedValue, NormalizedValueError> {
 }
 
 #[test]
+fn option_groups_present_one_flat_domain() -> TestResult {
+    let flat = [
+        ChoiceOption::new(id("none")?, "None"),
+        ChoiceOption::new(id("lfo")?, "Out"),
+        ChoiceOption::new(id("env")?, "Out"),
+    ];
+    let [none, lfo, env] = flat.clone();
+    let grouped: Vec<_> = [none]
+        .into_iter()
+        .chain(ChoiceOptionGroup::new("LFO 1", [lfo]))
+        .chain(ChoiceOptionGroup::new("Envelope 1", [env]))
+        .collect();
+    let groups: Vec<_> = grouped.iter().map(ChoiceOption::group).collect();
+    assert_eq!(groups, [None, Some("LFO 1"), Some("Envelope 1")]);
+    // Groups change neither identities, order nor positions.
+    let flat = ParameterSpec::choices("From", flat, id("none")?)?;
+    let grouped = ParameterSpec::choices("From", grouped, id("none")?)?;
+    for option in ["none", "lfo", "env"] {
+        assert_eq!(grouped.index_of(&id(option)?), flat.index_of(&id(option)?));
+        assert_eq!(
+            grouped.normalize(&id(option)?)?,
+            flat.normalize(&id(option)?)?
+        );
+    }
+    // A second group replaces the first, and an empty label is none.
+    let option = grouped.option(&id("lfo")?).ok_or("lfo")?.clone();
+    let regrouped = ChoiceOptionGroup::new("Modulators", [option.clone()]);
+    assert_eq!(regrouped.label(), "Modulators");
+    let regrouped = regrouped.into_iter().next().ok_or("one option")?;
+    assert_eq!(regrouped.group(), Some("Modulators"));
+    let ungrouped = ChoiceOptionGroup::new("", [option])
+        .into_iter()
+        .next()
+        .ok_or("one")?;
+    assert_eq!(ungrouped.group(), None);
+    Ok(())
+}
+
+#[test]
 fn stepped_lattice_rejects_off_step_values_and_unaligned_maxima() -> TestResult {
     let spec = ParameterSpec::stepped("Octave", -3, 5, -1)?.with_step(step(2)?)?;
     for value in [-3, -1, 1, 3, 5] {

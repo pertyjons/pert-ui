@@ -11,15 +11,22 @@ use std::rc::Rc;
 
 type Chosen<T> = Box<dyn FnMut(&T, &mut EventContext) -> Result<(), RuntimeError>>;
 /// Row positions of an option list. A menu branch shares them to place a
-/// submenu beside its row; a separator adds a band before its row.
+/// submenu beside its row; a separator or a group heading adds a band before
+/// its row.
 #[derive(Default)]
 pub(crate) struct RowGeometry {
     row: Cell<f32>,
     band: Cell<f32>,
+    /// Height of a group heading's band.
+    heading: Cell<f32>,
     pub(crate) offset: Cell<f32>,
     /// Indices of the rows preceded by a separator band, ascending and never 0.
-    /// A reconciled menu list takes a new description's separators.
+    /// A reconciled menu list takes a new description's separators; a
+    /// dropdown's list derives them from its options' groups at arrangement.
     separators: RefCell<Vec<usize>>,
+    /// Indices of the rows preceded by a group heading, ascending, never
+    /// shared with a separator. Only a dropdown's list has headings.
+    headings: RefCell<Vec<usize>>,
     /// Number of rows, whose total extent bounds the offset.
     count: Cell<usize>,
     /// A row the list asked to scroll into view at the next arrangement.
@@ -60,13 +67,12 @@ impl RowGeometry {
     }
     /// Unscrolled top of a row; the top of the row count is the list's height.
     pub(crate) fn top(&self, index: usize) -> f32 {
-        let bands = self
-            .separators
-            .borrow()
-            .iter()
-            .take_while(|s| **s <= index)
-            .count();
-        index as f32 * self.row.get() + bands as f32 * self.band.get()
+        let before = |bands: &RefCell<Vec<usize>>| {
+            bands.borrow().iter().take_while(|s| **s <= index).count() as f32
+        };
+        index as f32 * self.row.get()
+            + before(&self.separators) * self.band.get()
+            + before(&self.headings) * self.heading.get()
     }
     /// The row under an unscrolled vertical position; none over a separator.
     fn index_at(&self, y: f32, count: usize) -> Option<usize> {
@@ -99,6 +105,10 @@ impl LiveLabel {
         content
     }
 }
+
+/// A dropdown's derived bands: the rows preceded by a separator, and the
+/// rows preceded by a heading with its text.
+type GroupBands<'a> = (Vec<usize>, Vec<(usize, &'a str)>);
 
 pub(crate) struct OptionList<T> {
     options: Vec<Choice<T>>,
@@ -135,6 +145,8 @@ pub(crate) struct OptionList<T> {
     /// Present when the rows are menu commands rather than options of a value.
     pub(crate) menu: Option<MenuRows>,
     text: RefCell<Vec<TextLayout>>,
+    /// Prepared group headings, in the order of `geometry.headings`.
+    heading_text: RefCell<Vec<TextLayout>>,
     pub(crate) geometry: Rc<RowGeometry>,
     descriptions: RefCell<Vec<Option<TextLayout>>>,
     viewport: Cell<Size>,
@@ -173,6 +185,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             on_left: None,
             menu: None,
             text: RefCell::new(Vec::new()),
+            heading_text: RefCell::new(Vec::new()),
             geometry: Rc::new(RowGeometry {
                 separators: RefCell::new(separators),
                 ..RowGeometry::default()
@@ -180,6 +193,32 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             descriptions: RefCell::default(),
             viewport: Cell::new(Size::ZERO),
         }
+    }
+    /// The bands a dropdown's list puts between its rows: a heading before
+    /// each run of options whose group differs from the option before it,
+    /// and a separator where grouped options give way to ungrouped ones. A
+    /// menu's separators come from its description and its rows have no
+    /// groups, so it gets `None`.
+    fn group_bands(&self) -> Option<GroupBands<'_>> {
+        if self.menu.is_some() {
+            return None;
+        }
+        let (mut separators, mut headings) = (Vec::new(), Vec::new());
+        let mut previous = None;
+        for (index, option) in self.options.iter().enumerate() {
+            let group = option.group();
+            if group != previous {
+                match group {
+                    Some(label) => headings.push((index, label)),
+                    None => separators.push(index),
+                }
+            }
+            previous = group;
+        }
+        Some((separators, headings))
+    }
+    fn heading_height(cx: &MeasureContext<'_>, text: &TextLayout) -> f32 {
+        text.size().height() + 1.5 * cx.metric(MetricRole::ControlPaddingY)
     }
     fn description_layouts(
         &self,
@@ -230,6 +269,23 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                 rect(0.0, top + (band - line) / 2.0, size.width(), line)?,
                 p.color(ColorRole::Divider),
             );
+        }
+        let heading = geometry.heading.get();
+        for (index, text) in geometry
+            .headings
+            .borrow()
+            .iter()
+            .zip(self.heading_text.borrow().iter())
+        {
+            let top = geometry.top(*index) - heading - offset;
+            if top + heading <= 0.0 || top >= size.height() {
+                continue;
+            }
+            text.paint(
+                p,
+                crate::Point::new(pad, top + p.metric(MetricRole::ControlPaddingY))?,
+                p.color(ColorRole::Muted),
+            )?;
         }
         let lead = if self.menu.as_ref().is_some_and(MenuRows::marked) {
             p.metric(MetricRole::IconSize) + p.metric(MetricRole::IconGap)
@@ -627,24 +683,40 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             label = label.max(t.size().width());
             h = h.max(t.size().height() + 2.0 * cx.metric(MetricRole::ControlPaddingY));
         }
+        // Up to eight rows show before the list scrolls, with the bands
+        // before them.
+        let shown = self.options.len().clamp(1, 8);
+        let mut headed: f32 = 0.0;
+        let bands = match self.group_bands() {
+            Some((separators, headings)) => {
+                // Every heading takes the tallest one's height, as arranged.
+                let mut tallest: f32 = 0.0;
+                for (_, group) in &headings {
+                    let t = cx.text(group, None, TextStyle::Caption)?;
+                    label = label.max(t.size().width());
+                    tallest = tallest.max(Self::heading_height(cx, &t));
+                }
+                let before = headings.iter().filter(|(index, _)| *index < shown).count();
+                headed = before as f32 * tallest;
+                separators.iter().filter(|index| **index < shown).count()
+            }
+            None => self
+                .geometry
+                .separators
+                .borrow()
+                .iter()
+                .filter(|index| **index < shown)
+                .count(),
+        };
         let (lead, trail) = self.columns(cx)?;
         let width = cx
             .metric(MetricRole::ControlWidth)
             .max(2.0 * cx.metric(MetricRole::ControlPaddingX) + lead + label + trail);
         let descriptions = self.description_layouts(cx, available.width().unwrap_or(width))?;
         let footer = Self::footer_height(&descriptions, cx);
-        // Up to eight rows show before the list scrolls, with their separators.
-        let shown = self.options.len().clamp(1, 8);
-        let bands = self
-            .geometry
-            .separators
-            .borrow()
-            .iter()
-            .filter(|index| **index < shown)
-            .count();
         Ok(Size::new(
             width,
-            footer + h * shown as f32 + bands as f32 * cx.metric(MetricRole::ItemGap),
+            footer + h * shown as f32 + bands as f32 * cx.metric(MetricRole::ItemGap) + headed,
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
@@ -668,6 +740,23 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 }),
         );
         self.geometry.band.set(m.metric(MetricRole::ItemGap));
+        if let Some((separators, headings)) = self.group_bands() {
+            let texts: Vec<_> = headings
+                .iter()
+                .map(|(_, group)| m.text(group, None, TextStyle::Caption))
+                .collect::<Result<_, _>>()?;
+            // Every heading has the height of the tallest, so `top` needs one.
+            self.geometry.heading.set(
+                texts
+                    .iter()
+                    .map(|text| Self::heading_height(m, text))
+                    .fold(0.0, f32::max),
+            );
+            *self.geometry.separators.borrow_mut() = separators;
+            *self.geometry.headings.borrow_mut() =
+                headings.into_iter().map(|(index, _)| index).collect();
+            *self.heading_text.borrow_mut() = texts;
+        }
         let descriptions = self.description_layouts(m, s.width())?;
         let footer = Self::footer_height(&descriptions, m)
             .min((s.height() - self.geometry.row.get()).max(0.0));
@@ -1129,7 +1218,7 @@ impl<T: Clone + Eq + 'static> SelectAnchor<T> {
             .size()
             .width();
         for option in &self.options {
-            let text = option.content().clone().trailing_icon(Icon::ChevronDown);
+            let text = option.presented().trailing_icon(Icon::ChevronDown);
             width = width.max(cx.rich_text(&text, None, TextStyle::Body)?.size().width());
         }
         Ok(width)
@@ -1255,7 +1344,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         self.parameter_name = reading.name;
         let value = reading.value;
         let shown = match self.options.iter().find(|c| c.value() == &value) {
-            Some(choice) => choice.content().clone(),
+            Some(choice) => choice.presented(),
             // A binding or role is read, and so subscribed, only while shown.
             None => self.placeholder.read(cx)?,
         };

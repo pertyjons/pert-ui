@@ -137,7 +137,7 @@ mod toolbar;
 pub use breadcrumb::{Breadcrumb, BreadcrumbSegment};
 pub use chip::Chip;
 pub use choice_controls::{
-    Checkbox, Choice, ChoiceError, InlineChoice, RadioGroup, SegmentedControl, Toggle,
+    Checkbox, Choice, ChoiceError, ChoiceGroup, InlineChoice, RadioGroup, SegmentedControl, Toggle,
 };
 pub use collapsible::{Accordion, Collapsible, ExpandMode, ExpansionChange, Section};
 pub use command_palette::{
@@ -350,13 +350,13 @@ pub use signal::{CombineInput, CombineInputs, ReadSignal, Signal, StateOwner};
 
 #[doc(inline)]
 pub use pert_ui_core::{
-    AnyParameterSnapshot, AnySpec, AnyValue, Capacity, ChoiceId, ChoiceOption, DrainReport,
-    EditError, EditOutcome, EditSequence, EditSource, EditToken, HostValue, Incarnation, LiveError,
-    LiveItem, NormalizedValue, NormalizedValueError, ParameterError, ParameterFamily, ParameterId,
-    ParameterIdError, ParameterMapping, ParameterSnapshot, ParameterSpec, ParameterState,
-    ParameterValue, PowerExponent, PreviewOutcome, PublishOutcome, Revision, Sample, SampleWindow,
-    SampleWindowEntry, Sequence, SeriesConfig, SeriesConsumer, SeriesEndpoint, Timestamp, WakeFlag,
-    series_bridge,
+    AnyParameterSnapshot, AnySpec, AnyValue, Capacity, ChoiceId, ChoiceOption, ChoiceOptionGroup,
+    DrainReport, EditError, EditOutcome, EditSequence, EditSource, EditToken, HostValue,
+    Incarnation, LiveError, LiveItem, NormalizedValue, NormalizedValueError, ParameterError,
+    ParameterFamily, ParameterId, ParameterIdError, ParameterMapping, ParameterSnapshot,
+    ParameterSpec, ParameterState, ParameterValue, PowerExponent, PreviewOutcome, PublishOutcome,
+    Revision, Sample, SampleWindow, SampleWindowEntry, Sequence, SeriesConfig, SeriesConsumer,
+    SeriesEndpoint, Timestamp, WakeFlag, series_bridge,
 };
 
 /// The names an application's first program writes, for
@@ -482,7 +482,7 @@ pub mod prelude {
     };
     // Vocabulary: choice and value controls.
     #[doc(no_inline)]
-    pub use crate::{Choice, MultiSelectCommit, Orientation};
+    pub use crate::{Choice, ChoiceGroup, MultiSelectCommit, Orientation};
     // Vocabulary: disclosure and tabs.
     #[doc(no_inline)]
     pub use crate::{ExpandMode, ExpansionChange, Section, SelectionChange, Tab};
@@ -755,14 +755,14 @@ pub mod parameter {
     pub use crate::{
         AnyDeliveryMonitor, AnyParameter, AnyParameterHost, AnyParameterSnapshot, AnyPreviewEvent,
         AnySpec, AnyTerminalEvent, AnyValue, ArcOrigin, AuthorityReceipt, AuthorityResponse,
-        AuthorityStatus, BindingError, ChoiceId, ChoiceOption, DeliveryError, DeliveryMonitor,
-        DeliveryResolution, DeliverySnapshot, DeliveryStatus, EditError, EditOutcome, EditSequence,
-        EditSession, EditSource, EditToken, HostValue, InlineSlider, Knob, KnobValue, KnobVariant,
-        NormalizedValue, NormalizedValueError, Parameter, ParameterError, ParameterFamily,
-        ParameterHost, ParameterId, ParameterIdError, ParameterMapping, ParameterSnapshot,
-        ParameterSpec, ParameterState, ParameterValue, PowerExponent, PreviewEvent, PreviewOutcome,
-        RemoteCommit, RemoteHost, ResponseDisposition, Revision, SinkError, SinkErrorKind, Slider,
-        SubmissionDelivery, TerminalEvent,
+        AuthorityStatus, BindingError, ChoiceId, ChoiceOption, ChoiceOptionGroup, DeliveryError,
+        DeliveryMonitor, DeliveryResolution, DeliverySnapshot, DeliveryStatus, EditError,
+        EditOutcome, EditSequence, EditSession, EditSource, EditToken, HostValue, InlineSlider,
+        Knob, KnobValue, KnobVariant, NormalizedValue, NormalizedValueError, Parameter,
+        ParameterError, ParameterFamily, ParameterHost, ParameterId, ParameterIdError,
+        ParameterMapping, ParameterSnapshot, ParameterSpec, ParameterState, ParameterValue,
+        PowerExponent, PreviewEvent, PreviewOutcome, RemoteCommit, RemoteHost, ResponseDisposition,
+        Revision, SinkError, SinkErrorKind, Slider, SubmissionDelivery, TerminalEvent,
     };
 }
 

@@ -448,6 +448,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_core::ChoiceId
 pub struct pert_ui_core::ChoiceOption
 impl pert_ui_core::ChoiceOption
 pub fn pert_ui_core::ChoiceOption::description(&self) -> core::option::Option<&str>
+pub fn pert_ui_core::ChoiceOption::group(&self) -> core::option::Option<&str>
 pub fn pert_ui_core::ChoiceOption::id(&self) -> &pert_ui_core::ChoiceId
 pub fn pert_ui_core::ChoiceOption::label(&self) -> &str
 pub fn pert_ui_core::ChoiceOption::new(pert_ui_core::ChoiceId, impl core::convert::Into<alloc::string::String>) -> Self
@@ -471,6 +472,29 @@ impl core::marker::Unpin for pert_ui_core::ChoiceOption
 impl core::marker::UnsafeUnpin for pert_ui_core::ChoiceOption
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_core::ChoiceOption
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_core::ChoiceOption
+pub struct pert_ui_core::ChoiceOptionGroup
+impl pert_ui_core::ChoiceOptionGroup
+pub fn pert_ui_core::ChoiceOptionGroup::label(&self) -> &str
+pub fn pert_ui_core::ChoiceOptionGroup::new(impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_core::ChoiceOption>) -> Self
+impl core::clone::Clone for pert_ui_core::ChoiceOptionGroup
+pub fn pert_ui_core::ChoiceOptionGroup::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_core::ChoiceOptionGroup
+impl core::cmp::PartialEq for pert_ui_core::ChoiceOptionGroup
+pub fn pert_ui_core::ChoiceOptionGroup::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_core::ChoiceOptionGroup
+pub fn pert_ui_core::ChoiceOptionGroup::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::iter::traits::collect::IntoIterator for pert_ui_core::ChoiceOptionGroup
+pub type pert_ui_core::ChoiceOptionGroup::IntoIter = alloc::vec::into_iter::IntoIter<pert_ui_core::ChoiceOption>
+pub type pert_ui_core::ChoiceOptionGroup::Item = pert_ui_core::ChoiceOption
+pub fn pert_ui_core::ChoiceOptionGroup::into_iter(self) -> Self::IntoIter
+impl core::marker::StructuralPartialEq for pert_ui_core::ChoiceOptionGroup
+impl core::marker::Freeze for pert_ui_core::ChoiceOptionGroup
+impl core::marker::Send for pert_ui_core::ChoiceOptionGroup
+impl core::marker::Sync for pert_ui_core::ChoiceOptionGroup
+impl core::marker::Unpin for pert_ui_core::ChoiceOptionGroup
+impl core::marker::UnsafeUnpin for pert_ui_core::ChoiceOptionGroup
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_core::ChoiceOptionGroup
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_core::ChoiceOptionGroup
 #[non_exhaustive] pub struct pert_ui_core::DrainReport
 pub pert_ui_core::DrainReport::accepted: u64
 pub pert_ui_core::DrainReport::discarded: u64

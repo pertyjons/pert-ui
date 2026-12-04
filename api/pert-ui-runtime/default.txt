@@ -5,6 +5,7 @@ pub use pert_ui_runtime::AnyValue
 pub use pert_ui_runtime::Capacity
 pub use pert_ui_runtime::ChoiceId
 pub use pert_ui_runtime::ChoiceOption
+pub use pert_ui_runtime::ChoiceOptionGroup
 pub use pert_ui_runtime::DrainReport
 pub use pert_ui_runtime::EditError
 pub use pert_ui_runtime::EditOutcome
@@ -3999,6 +4000,7 @@ pub pert_ui_runtime::component::SemanticItem::checked: core::option::Option<bool
 pub pert_ui_runtime::component::SemanticItem::description: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::component::SemanticItem::disabled: bool
 pub pert_ui_runtime::component::SemanticItem::expanded: core::option::Option<bool>
+pub pert_ui_runtime::component::SemanticItem::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::component::SemanticItem::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::component::SemanticItem::selected: bool
 pub pert_ui_runtime::component::SemanticItem::shortcut: core::option::Option<alloc::string::String>
@@ -12632,6 +12634,7 @@ pub pert_ui_runtime::inspection::SemanticItem::checked: core::option::Option<boo
 pub pert_ui_runtime::inspection::SemanticItem::description: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::SemanticItem::disabled: bool
 pub pert_ui_runtime::inspection::SemanticItem::expanded: core::option::Option<bool>
+pub pert_ui_runtime::inspection::SemanticItem::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::SemanticItem::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::SemanticItem::selected: bool
 pub pert_ui_runtime::inspection::SemanticItem::shortcut: core::option::Option<alloc::string::String>
@@ -13263,6 +13266,7 @@ pub use pert_ui_runtime::parameter::AnySpec
 pub use pert_ui_runtime::parameter::AnyValue
 pub use pert_ui_runtime::parameter::ChoiceId
 pub use pert_ui_runtime::parameter::ChoiceOption
+pub use pert_ui_runtime::parameter::ChoiceOptionGroup
 pub use pert_ui_runtime::parameter::EditError
 pub use pert_ui_runtime::parameter::EditOutcome
 pub use pert_ui_runtime::parameter::EditSequence
@@ -16569,6 +16573,7 @@ impl<T> pert_ui_runtime::Choice<T>
 pub fn pert_ui_runtime::Choice<T>::content(&self) -> &pert_ui_runtime::RichText
 pub fn pert_ui_runtime::Choice<T>::description(&self) -> core::option::Option<&str>
 pub fn pert_ui_runtime::Choice<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::Choice<T>::group(&self) -> core::option::Option<&str>
 pub fn pert_ui_runtime::Choice<T>::icon(T, impl core::convert::Into<pert_ui_runtime::IconSource>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Choice<T>::is_enabled(&self) -> bool
 pub fn pert_ui_runtime::Choice<T>::label(&self) -> &str
@@ -16593,6 +16598,29 @@ impl<T> core::marker::Unpin for pert_ui_runtime::Choice<T> where T: core::marker
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::Choice<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Choice<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Choice<T> where T: core::panic::unwind_safe::UnwindSafe
+pub struct pert_ui_runtime::prelude::ChoiceGroup<T>
+impl<T> pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::label(&self) -> &str
+pub fn pert_ui_runtime::ChoiceGroup<T>::new(impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> Self
+impl<T: core::clone::Clone> core::clone::Clone for pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::clone(&self) -> Self
+impl<T: core::cmp::Eq> core::cmp::Eq for pert_ui_runtime::ChoiceGroup<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::eq(&self, &Self) -> bool
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_runtime::ChoiceGroup<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::iter::traits::collect::IntoIterator for pert_ui_runtime::ChoiceGroup<T>
+pub type pert_ui_runtime::ChoiceGroup<T>::IntoIter = alloc::vec::into_iter::IntoIter<pert_ui_runtime::Choice<T>>
+pub type pert_ui_runtime::ChoiceGroup<T>::Item = pert_ui_runtime::Choice<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::into_iter(self) -> Self::IntoIter
+impl<T> core::marker::Freeze for pert_ui_runtime::ChoiceGroup<T>
+impl<T> !core::marker::Send for pert_ui_runtime::ChoiceGroup<T>
+impl<T> !core::marker::Sync for pert_ui_runtime::ChoiceGroup<T>
+impl<T> core::marker::Unpin for pert_ui_runtime::ChoiceGroup<T> where T: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::ChoiceGroup<T>
+impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ChoiceGroup<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ChoiceGroup<T> where T: core::panic::unwind_safe::UnwindSafe
 pub struct pert_ui_runtime::prelude::Collapsible
 impl pert_ui_runtime::Collapsible
 pub fn pert_ui_runtime::Collapsible::bind_expanded(self, impl core::convert::Into<pert_ui_runtime::Signal<bool>>) -> Self
@@ -24883,6 +24911,7 @@ pub pert_ui_runtime::testing::SemanticItem::checked: core::option::Option<bool>
 pub pert_ui_runtime::testing::SemanticItem::description: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::SemanticItem::disabled: bool
 pub pert_ui_runtime::testing::SemanticItem::expanded: core::option::Option<bool>
+pub pert_ui_runtime::testing::SemanticItem::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::SemanticItem::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::SemanticItem::selected: bool
 pub pert_ui_runtime::testing::SemanticItem::shortcut: core::option::Option<alloc::string::String>
@@ -32728,6 +32757,7 @@ impl<T> pert_ui_runtime::Choice<T>
 pub fn pert_ui_runtime::Choice<T>::content(&self) -> &pert_ui_runtime::RichText
 pub fn pert_ui_runtime::Choice<T>::description(&self) -> core::option::Option<&str>
 pub fn pert_ui_runtime::Choice<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::Choice<T>::group(&self) -> core::option::Option<&str>
 pub fn pert_ui_runtime::Choice<T>::icon(T, impl core::convert::Into<pert_ui_runtime::IconSource>, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::Choice<T>::is_enabled(&self) -> bool
 pub fn pert_ui_runtime::Choice<T>::label(&self) -> &str
@@ -32752,6 +32782,29 @@ impl<T> core::marker::Unpin for pert_ui_runtime::Choice<T> where T: core::marker
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::Choice<T> where T: core::marker::UnsafeUnpin
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Choice<T> where T: core::panic::unwind_safe::RefUnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Choice<T> where T: core::panic::unwind_safe::UnwindSafe
+pub struct pert_ui_runtime::ChoiceGroup<T>
+impl<T> pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::label(&self) -> &str
+pub fn pert_ui_runtime::ChoiceGroup<T>::new(impl core::convert::Into<alloc::string::String>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> Self
+impl<T: core::clone::Clone> core::clone::Clone for pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::clone(&self) -> Self
+impl<T: core::cmp::Eq> core::cmp::Eq for pert_ui_runtime::ChoiceGroup<T>
+impl<T: core::cmp::PartialEq> core::cmp::PartialEq for pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::eq(&self, &Self) -> bool
+impl<T: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_runtime::ChoiceGroup<T>
+impl<T: core::fmt::Debug> core::fmt::Debug for pert_ui_runtime::ChoiceGroup<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::iter::traits::collect::IntoIterator for pert_ui_runtime::ChoiceGroup<T>
+pub type pert_ui_runtime::ChoiceGroup<T>::IntoIter = alloc::vec::into_iter::IntoIter<pert_ui_runtime::Choice<T>>
+pub type pert_ui_runtime::ChoiceGroup<T>::Item = pert_ui_runtime::Choice<T>
+pub fn pert_ui_runtime::ChoiceGroup<T>::into_iter(self) -> Self::IntoIter
+impl<T> core::marker::Freeze for pert_ui_runtime::ChoiceGroup<T>
+impl<T> !core::marker::Send for pert_ui_runtime::ChoiceGroup<T>
+impl<T> !core::marker::Sync for pert_ui_runtime::ChoiceGroup<T>
+impl<T> core::marker::Unpin for pert_ui_runtime::ChoiceGroup<T> where T: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::ChoiceGroup<T>
+impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ChoiceGroup<T> where T: core::panic::unwind_safe::RefUnwindSafe
+impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ChoiceGroup<T> where T: core::panic::unwind_safe::UnwindSafe
 pub struct pert_ui_runtime::ClickCounter
 impl pert_ui_runtime::ClickCounter
 pub const pert_ui_runtime::ClickCounter::DEFAULT_DISTANCE: pert_ui_runtime::Length
@@ -40839,6 +40892,7 @@ pub pert_ui_runtime::SemanticItem::checked: core::option::Option<bool>
 pub pert_ui_runtime::SemanticItem::description: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::SemanticItem::disabled: bool
 pub pert_ui_runtime::SemanticItem::expanded: core::option::Option<bool>
+pub pert_ui_runtime::SemanticItem::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::SemanticItem::name: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::SemanticItem::selected: bool
 pub pert_ui_runtime::SemanticItem::shortcut: core::option::Option<alloc::string::String>

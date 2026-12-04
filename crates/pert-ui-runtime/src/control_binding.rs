@@ -225,6 +225,7 @@ impl ValueBinding<ChoiceId> for Parameter<ChoiceId> {
                     .map(|option| {
                         Choice::new(option.id().clone(), option.label())
                             .with_description(option.description().unwrap_or_default())
+                            .in_group(option.group().unwrap_or_default())
                     })
                     .collect(),
             ),

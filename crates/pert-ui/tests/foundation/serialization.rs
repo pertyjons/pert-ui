@@ -745,13 +745,13 @@ fn with_version(text: &str, version: u32) -> String {
 }
 
 fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) {
-    for version in [20, 22] {
+    for version in [21, 23] {
         let error = serde_json::from_str::<T>(&with_version(text, version))
             .expect_err("another revision is rejected")
             .to_string();
         assert!(
             error.starts_with(&format!(
-                "inspection schema version {version} is not supported (this build writes 21)"
+                "inspection schema version {version} is not supported (this build writes 22)"
             )),
             "{error}"
         );
@@ -759,13 +759,13 @@ fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(tex
 }
 
 #[test]
-fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_21() -> TestResult {
-    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 21);
+fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_22() -> TestResult {
+    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 22);
     let mut ui = ui()?;
     let rows = ui.mount_tree(Element::new("rows", TwoRows))?;
     ui.flush(Duration::ZERO)?;
     let snapshot = ui.inspect();
-    assert_eq!(snapshot.schema_version, 21);
+    assert_eq!(snapshot.schema_version, 22);
     let items = |components: &[ComponentInspection]| -> Vec<Option<[f32; 4]>> {
         components
             .iter()
@@ -782,11 +782,11 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_21() -> 
     );
     assert_eq!(items(&round_trip(&query)?.components), expected);
 
-    // Empty envelopes decode at 21, and no other revision does.
+    // Empty envelopes decode at 22, and no other revision does.
     let empty = serde_json::to_string(&Runtime::new().inspect())?;
     assert_eq!(
         serde_json::from_str::<InspectionSnapshot>(&empty)?.schema_version,
-        21
+        22
     );
     rejects_other_revisions::<InspectionSnapshot>(&empty);
     let empty_query = serde_json::to_string(&ui.query(&InspectionQuery::new()))?;
@@ -826,18 +826,18 @@ fn the_schema_version_is_written_first_and_read_wherever_it_is() -> TestResult {
         &ui.query(&InspectionQuery::components(Selector::key("rows")).detail(Detail::Semantics)),
     )?;
     for text in [&snapshot, &query] {
-        assert!(text.starts_with(r#"{"schema_version":21,"#), "{text}");
+        assert!(text.starts_with(r#"{"schema_version":22,"#), "{text}");
     }
     // Moved to the end, the version is still checked.
     let moved = |text: &str, version: u32| {
-        let body = text.replacen(r#""schema_version":21,"#, "", 1);
+        let body = text.replacen(r#""schema_version":22,"#, "", 1);
         format!(
             r#"{},"schema_version":{version}}}"#,
             body.strip_suffix('}').unwrap_or(&body)
         )
     };
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 21)).is_ok());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 21)).is_ok());
+    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 22)).is_ok());
+    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 22)).is_ok());
     assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 17)).is_err());
     assert!(serde_json::from_str::<QueryResult>(&moved(&query, 17)).is_err());
     Ok(())
@@ -1006,6 +1006,35 @@ fn choice_help_is_optional_on_the_wire() -> TestResult {
         serde_json::to_string(&described.with_description(""))?,
         legacy
     );
+    Ok(())
+}
+
+#[test]
+fn a_choice_group_is_optional_on_the_wire() -> TestResult {
+    let legacy = r#"{"id":"lp","label":"Low pass"}"#;
+    let bare: ChoiceOption = serde_json::from_str(legacy)?;
+    assert_eq!(bare.group(), None);
+    let grouped = ChoiceOptionGroup::new("Filters", [bare.clone()])
+        .into_iter()
+        .next()
+        .ok_or("one option")?;
+    assert_eq!(grouped.group(), Some("Filters"));
+    assert_eq!(
+        serde_json::to_string(&grouped)?,
+        r#"{"id":"lp","label":"Low pass","group":"Filters"}"#
+    );
+    for option in [&bare, &grouped] {
+        assert_eq!(&round_trip(option)?, option);
+        assert_eq!(&crate::binary_codec::round_trip(option)?, option);
+    }
+    // An empty label is no group, on the wire as in the builder.
+    let empty = ChoiceOptionGroup::new("", [bare.clone()])
+        .into_iter()
+        .next()
+        .ok_or("one option")?;
+    assert_eq!(serde_json::to_string(&empty)?, legacy);
+    let read: ChoiceOption = serde_json::from_str(r#"{"id":"lp","label":"Low pass","group":""}"#)?;
+    assert_eq!(read, bare);
     Ok(())
 }
 

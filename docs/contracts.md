@@ -69,6 +69,17 @@ the scrolling rows. The list reserves space for the longest wrapped help
 when measured, so browsing alone does not move the rows. A constrained popup
 prioritizes one row and clips excess help. Browsing does not submit an edit.
 
+Groups are presentation of one flat list. `ChoiceGroup` and, in a parameter
+specification, `ChoiceOptionGroup` give their options a group label and yield
+them in order; values, identities, order and normalized positions stay those
+of the flat list, so grouping adds no option source. A dropdown's list draws
+a heading before each run of options whose group differs from the option
+before it and a divider where grouped options give way to ungrouped ones.
+Headings are bands, not items: they are never highlighted or chosen, and
+inspection reports each item's group instead. A closed dropdown names a
+grouped choice as its group and label ("LFO 1 › Out"). There is one level of
+groups; other choice controls keep the group and present options as before.
+
 Choice controls choose their option ownership at construction: fixed `new`
 lists validate immediately, reactive `bound` lists validate during update, and
 `for_parameter` takes options only from the parameter specification. No builder

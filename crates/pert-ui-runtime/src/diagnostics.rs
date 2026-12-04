@@ -410,6 +410,11 @@ pub struct SemanticItem {
     /// Help describing this item while browsing. Empty text is absent in inspections.
     #[cfg_attr(feature = "serde", serde(default))]
     pub description: Option<String>,
+    /// The heading of the group the row is presented under, such as a
+    /// [`ChoiceGroup`](crate::ChoiceGroup)'s label; absent for a row outside a
+    /// group. Empty text is absent in inspections. Schema 22 added this field.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub group: Option<String>,
     /// Whether this row is the chosen or highlighted one.
     pub selected: bool,
     /// Whether this row cannot be acted on. A disabled row offers no actions.
@@ -475,6 +480,7 @@ impl SemanticItem {
         Self {
             name: Some(name.into()).filter(|name| !name.is_empty()),
             description: None,
+            group: None,
             selected: false,
             disabled: false,
             expanded: None,
@@ -604,6 +610,9 @@ impl SemanticItem {
         }
         if self.description.as_deref() == Some("") {
             self.description = None;
+        }
+        if self.group.as_deref() == Some("") {
+            self.group = None;
         }
         normalize_actions(&mut self.actions, self.disabled);
     }
@@ -1237,7 +1246,7 @@ impl InspectionSnapshot {
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 21;
+    pub const SCHEMA_VERSION: u32 = 22;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;
