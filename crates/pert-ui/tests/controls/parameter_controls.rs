@@ -191,7 +191,8 @@ fn segmented_choices_come_from_the_spec_and_keep_identity_through_reorder() -> T
         Some(SemanticValue::Choice {
             selected: Some(1),
             count: 3,
-            label: Some("Sawtooth".into())
+            label: Some("Sawtooth".into()),
+            group: None,
         })
     );
     ui.key_input(KeyCode::Home, KeyAction::Press)?;
@@ -223,7 +224,8 @@ fn radio_and_inline_choice_share_one_parameter() -> TestResult {
         Some(SemanticValue::Choice {
             selected: Some(2),
             count: 3,
-            label: Some("Square".into())
+            label: Some("Square".into()),
+            group: None,
         })
     );
     ui.focus(&children[1])?;

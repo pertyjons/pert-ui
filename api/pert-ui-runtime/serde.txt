@@ -2421,6 +2421,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SemanticRole
 pub pert_ui_runtime::component::SemanticValue::Bool(bool)
 pub pert_ui_runtime::component::SemanticValue::Choice
 pub pert_ui_runtime::component::SemanticValue::Choice::count: usize
+pub pert_ui_runtime::component::SemanticValue::Choice::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::component::SemanticValue::Choice::label: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::component::SemanticValue::Choice::selected: core::option::Option<usize>
 pub pert_ui_runtime::component::SemanticValue::Number
@@ -12163,6 +12164,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SemanticRole
 pub pert_ui_runtime::inspection::SemanticValue::Bool(bool)
 pub pert_ui_runtime::inspection::SemanticValue::Choice
 pub pert_ui_runtime::inspection::SemanticValue::Choice::count: usize
+pub pert_ui_runtime::inspection::SemanticValue::Choice::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::SemanticValue::Choice::label: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::SemanticValue::Choice::selected: core::option::Option<usize>
 pub pert_ui_runtime::inspection::SemanticValue::Number
@@ -24729,6 +24731,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SemanticRole
 pub pert_ui_runtime::testing::SemanticValue::Bool(bool)
 pub pert_ui_runtime::testing::SemanticValue::Choice
 pub pert_ui_runtime::testing::SemanticValue::Choice::count: usize
+pub pert_ui_runtime::testing::SemanticValue::Choice::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::SemanticValue::Choice::label: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::SemanticValue::Choice::selected: core::option::Option<usize>
 pub pert_ui_runtime::testing::SemanticValue::Number
@@ -31034,6 +31037,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SemanticRole
 pub pert_ui_runtime::SemanticValue::Bool(bool)
 pub pert_ui_runtime::SemanticValue::Choice
 pub pert_ui_runtime::SemanticValue::Choice::count: usize
+pub pert_ui_runtime::SemanticValue::Choice::group: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::SemanticValue::Choice::label: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::SemanticValue::Choice::selected: core::option::Option<usize>
 pub pert_ui_runtime::SemanticValue::Number

@@ -40,7 +40,17 @@ history (this file at commit f5fde76).
   `Select` and `InlineSelect` show a heading before each group and name a
   grouped choice as "Group › Label" when closed. A choice parameter's groups
   come from its specification. `ChoiceOption` serializes an optional `group`.
-- Inspection schema 22 adds `SemanticItem::group`.
+  **Breaking:** a `ChoiceOption` or choice `ParameterSpec` written in a binary
+  (non-self-describing) format by an earlier version no longer reads back;
+  write it again with this version. Their documentation now says that a
+  binary form reads back only with the version that wrote it.
+- PageUp and PageDown in a dropdown or menu list step by the rows that are
+  visible, counting separator and heading bands.
+- Inspection schema 23 adds `SemanticItem::group` and a `group` on
+  `SemanticValue::Choice`, the chosen option's group, so a dropdown's value
+  tells "LFO 1 › Out" from "Envelope 1 › Out"; content search matches a
+  grouped choice as the dropdown shows it. **Breaking:** a pattern that names
+  the fields of `SemanticValue::Choice` without `..` adds `group`.
 - SVG sources that nest deeper than `svg_images::MAX_NESTING` through
   `<use>` references are rejected as `SvgError::Parse` instead of
   exhausting the stack.

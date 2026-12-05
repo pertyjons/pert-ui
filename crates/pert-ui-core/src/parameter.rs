@@ -175,6 +175,14 @@ impl From<PowerExponent> for f32 {
 /// `bool` and `{ options }` for [`ChoiceId`]. Reading one rebuilds it through
 /// the constructors above, so an invalid domain or default is rejected, never
 /// clamped.
+///
+/// The form carries no version of its own. A self-describing format such as
+/// JSON reads a specification an earlier version wrote, since fields that
+/// later versions add are optional, and rejects fields it does not know. A
+/// binary format without field names reads fields by position, so it reads
+/// back only what the same pert-ui version wrote. To keep specifications
+/// across versions, store them in a self-describing format or inside a schema
+/// the application versions itself.
 #[must_use]
 pub struct ParameterSpec<T: ParameterValue> {
     name: String,

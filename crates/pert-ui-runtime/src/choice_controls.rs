@@ -112,13 +112,14 @@ impl<T> Choice<T> {
     }
 
     /// The label of the [`ChoiceGroup`] this choice was built in, absent for
-    /// a choice outside a group.
+    /// a choice outside a group or in a group whose label is empty or only
+    /// whitespace.
     #[must_use]
     pub fn group(&self) -> Option<&str> {
-        (!self.group.is_empty()).then_some(self.group.as_str())
+        (!self.group.trim().is_empty()).then_some(self.group.as_str())
     }
 
-    /// Places the choice in the group labeled `group`; empty text is none.
+    /// Places the choice in the group labeled `group`; blank text is none.
     pub(crate) fn in_group(mut self, group: &str) -> Self {
         group.clone_into(&mut self.group);
         self
@@ -187,8 +188,12 @@ impl<T> Choice<T> {
 /// reports each item's group
 /// ([`SemanticItem::group`](crate::SemanticItem::group)). Other choice
 /// controls keep the group on their choices and present them as before.
-/// The label is presentation text; an empty label is no group. Building a
-/// choice into a second group replaces its group.
+/// Inspection keeps the choice's own label as its name and in the chosen
+/// value's `label`, with the group beside it in the value's `group`
+/// ([`SemanticValue::Choice`](crate::SemanticValue::Choice)), so a reader
+/// tells two "Out" choices apart without reading the items. The label is presentation text; a label that is
+/// empty or only whitespace is no group. Building a choice into a second
+/// group replaces its group.
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
@@ -1623,6 +1628,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                 selected: chosen,
                 count: self.choices.len(),
                 label: chosen.map(|index| self.choices[index].label.clone()),
+                // These controls show no group headings.
+                group: None,
             })
             .items(self.choices.iter().enumerate().map(|(index, choice)| {
                 let item = SemanticItem::new(choice.label.as_str())

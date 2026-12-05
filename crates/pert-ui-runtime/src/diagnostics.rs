@@ -312,6 +312,14 @@ pub enum SemanticValue {
         count: usize,
         /// The chosen option's presented label, when one is chosen.
         label: Option<String>,
+        /// The heading of the group the chosen option is presented under, as
+        /// its item's [`SemanticItem::group`]; absent when nothing is chosen,
+        /// the option is outside a group or the control shows no groups. A
+        /// dropdown shows the two as "LFO 1 › Out", so a reader tells options
+        /// with the same label apart by their groups. Schema 23 added this
+        /// field.
+        #[cfg_attr(feature = "serde", serde(default))]
+        group: Option<String>,
     },
 }
 
@@ -412,7 +420,9 @@ pub struct SemanticItem {
     pub description: Option<String>,
     /// The heading of the group the row is presented under, such as a
     /// [`ChoiceGroup`](crate::ChoiceGroup)'s label; absent for a row outside a
-    /// group. Empty text is absent in inspections. Schema 22 added this field.
+    /// group. Empty text is absent in inspections. The row's name stays its own
+    /// label; a chosen row's group is also in
+    /// [`SemanticValue::Choice`]'s `group`. Schema 22 added this field.
     #[cfg_attr(feature = "serde", serde(default))]
     pub group: Option<String>,
     /// Whether this row is the chosen or highlighted one.
@@ -1246,7 +1256,7 @@ impl InspectionSnapshot {
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 22;
+    pub const SCHEMA_VERSION: u32 = 23;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;

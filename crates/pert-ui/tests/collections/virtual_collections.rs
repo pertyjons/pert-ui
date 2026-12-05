@@ -365,6 +365,7 @@ fn the_selection_is_application_state_that_the_list_draws_and_never_prunes() -> 
             selected: None,
             count: 2,
             label: None,
+            group: None,
         })
     );
     assert!(semantics.items.is_empty(), "rows are never enumerated");

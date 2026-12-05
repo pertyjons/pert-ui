@@ -332,7 +332,11 @@ impl Runtime {
             semantics.value.as_ref().and_then(|value| match value {
                 SemanticValue::Text(text) => Some(text.clone()),
                 SemanticValue::Number { value, .. } => Some(value.to_string()),
-                SemanticValue::Choice { label, .. } => label.clone(),
+                // As a dropdown shows it: "LFO 1 › Out" for a grouped choice.
+                SemanticValue::Choice { label, group, .. } => match (group, label) {
+                    (Some(group), Some(label)) => Some(format!("{group} \u{203a} {label}")),
+                    _ => label.clone(),
+                },
                 SemanticValue::Bool(_) => None,
             })
         };

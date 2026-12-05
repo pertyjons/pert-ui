@@ -34,11 +34,16 @@ pub(crate) struct RowGeometry {
 }
 impl RowGeometry {
     /// Scrolls row `index` into a viewport of `height`; returns whether the
-    /// offset changed.
+    /// offset changed. The first row of a group brings its heading along.
     fn reveal_row(&self, index: usize, height: f32) -> bool {
         let before = self.offset.get();
-        let top = self.top(index);
-        let bottom = top + self.row.get();
+        let bottom = self.top(index) + self.row.get();
+        let top = self.top(index)
+            - if self.headings.borrow().contains(&index) {
+                self.heading.get()
+            } else {
+                0.0
+            };
         if top < self.offset.get() {
             self.offset.set(top);
         } else if bottom > self.offset.get() + height {
@@ -73,6 +78,18 @@ impl RowGeometry {
         index as f32 * self.row.get()
             + before(&self.separators) * self.band.get()
             + before(&self.headings) * self.heading.get()
+    }
+    /// The number of rows wholly inside a viewport of `height` at the current
+    /// offset, at least one: the step of PageUp and PageDown.
+    fn page(&self, height: f32) -> usize {
+        let (offset, row) = (self.offset.get(), self.row.get());
+        (0..self.count.get())
+            .filter(|index| {
+                let top = self.top(*index);
+                top >= offset && top + row <= offset + height
+            })
+            .count()
+            .max(1)
     }
     /// The row under an unscrolled vertical position; none over a separator.
     fn index_at(&self, y: f32, count: usize) -> Option<usize> {
@@ -964,9 +981,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                     .as_ref()
                     .and_then(|v| enabled.iter().position(|c| c == v))
                     .unwrap_or(0);
-                let page = (self.viewport.get().height() / self.geometry.row.get().max(1.0))
-                    .floor()
-                    .max(1.0) as usize;
+                self.geometry.count.set(self.options.len());
+                let page = self.geometry.page(self.viewport.get().height());
                 let next = match control {
                     KeyCode::Home => 0,
                     KeyCode::End => enabled.len() - 1,
@@ -1102,6 +1118,9 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 selected: active,
                 count: self.options.len(),
                 label: active.map(|index| self.options[index].label().to_owned()),
+                group: active
+                    .and_then(|index| self.options[index].group())
+                    .map(str::to_owned),
             })
             .items(items)
             .disabled(!self.focusable())
@@ -1600,6 +1619,9 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                     selected: chosen,
                     count: self.options.len(),
                     label: chosen.map(|index| self.options[index].label().to_owned()),
+                    group: chosen
+                        .and_then(|index| self.options[index].group())
+                        .map(str::to_owned),
                 })
                 .items(self.options.iter().enumerate().map(|(index, option)| {
                     option

@@ -3063,6 +3063,7 @@ impl Component for VirtualList {
                     selected: self.active_index,
                     count,
                     label: None,
+                    group: None,
                 })
                 .enabled_actions((count > 0).then_some(SemanticAction::Select))
                 .enabled_actions(self.overflows().then_some(SemanticAction::Scroll))

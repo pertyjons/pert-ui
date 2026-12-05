@@ -82,6 +82,7 @@ fn controls_report_role_name_value_and_the_actions_their_state_allows() {
             selected: Some(1),
             count: 2,
             label: Some("Second".into()),
+            group: None,
         })
     );
     assert_eq!(mode.actions, [SemanticAction::Select]);
@@ -308,6 +309,7 @@ fn a_select_reports_its_choice_and_whether_its_list_is_open() {
             selected: Some(1),
             count: 3,
             label: Some("Two".into()),
+            group: None,
         })
     );
     assert_eq!(anchor.expanded, Some(false));
@@ -450,6 +452,7 @@ fn rows_drawn_by_one_component_are_described_as_items() {
             selected: Some(0),
             count: 3,
             label: Some("Settings".into()),
+            group: None,
         })
     );
     assert_eq!(tabs.items[1].actions, [SemanticAction::Select]);

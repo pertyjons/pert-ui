@@ -745,13 +745,13 @@ fn with_version(text: &str, version: u32) -> String {
 }
 
 fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) {
-    for version in [21, 23] {
+    for version in [22, 24] {
         let error = serde_json::from_str::<T>(&with_version(text, version))
             .expect_err("another revision is rejected")
             .to_string();
         assert!(
             error.starts_with(&format!(
-                "inspection schema version {version} is not supported (this build writes 22)"
+                "inspection schema version {version} is not supported (this build writes 23)"
             )),
             "{error}"
         );
@@ -759,13 +759,13 @@ fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(tex
 }
 
 #[test]
-fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_22() -> TestResult {
-    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 22);
+fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_23() -> TestResult {
+    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 23);
     let mut ui = ui()?;
     let rows = ui.mount_tree(Element::new("rows", TwoRows))?;
     ui.flush(Duration::ZERO)?;
     let snapshot = ui.inspect();
-    assert_eq!(snapshot.schema_version, 22);
+    assert_eq!(snapshot.schema_version, 23);
     let items = |components: &[ComponentInspection]| -> Vec<Option<[f32; 4]>> {
         components
             .iter()
@@ -782,11 +782,11 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_22() -> 
     );
     assert_eq!(items(&round_trip(&query)?.components), expected);
 
-    // Empty envelopes decode at 22, and no other revision does.
+    // Empty envelopes decode at 23, and no other revision does.
     let empty = serde_json::to_string(&Runtime::new().inspect())?;
     assert_eq!(
         serde_json::from_str::<InspectionSnapshot>(&empty)?.schema_version,
-        22
+        23
     );
     rejects_other_revisions::<InspectionSnapshot>(&empty);
     let empty_query = serde_json::to_string(&ui.query(&InspectionQuery::new()))?;
@@ -826,18 +826,18 @@ fn the_schema_version_is_written_first_and_read_wherever_it_is() -> TestResult {
         &ui.query(&InspectionQuery::components(Selector::key("rows")).detail(Detail::Semantics)),
     )?;
     for text in [&snapshot, &query] {
-        assert!(text.starts_with(r#"{"schema_version":22,"#), "{text}");
+        assert!(text.starts_with(r#"{"schema_version":23,"#), "{text}");
     }
     // Moved to the end, the version is still checked.
     let moved = |text: &str, version: u32| {
-        let body = text.replacen(r#""schema_version":22,"#, "", 1);
+        let body = text.replacen(r#""schema_version":23,"#, "", 1);
         format!(
             r#"{},"schema_version":{version}}}"#,
             body.strip_suffix('}').unwrap_or(&body)
         )
     };
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 22)).is_ok());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 22)).is_ok());
+    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 23)).is_ok());
+    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 23)).is_ok());
     assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 17)).is_err());
     assert!(serde_json::from_str::<QueryResult>(&moved(&query, 17)).is_err());
     Ok(())

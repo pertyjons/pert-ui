@@ -77,7 +77,9 @@ a heading before each run of options whose group differs from the option
 before it and a divider where grouped options give way to ungrouped ones.
 Headings are bands, not items: they are never highlighted or chosen, and
 inspection reports each item's group instead. A closed dropdown names a
-grouped choice as its group and label ("LFO 1 › Out"). There is one level of
+grouped choice as its group and label ("LFO 1 › Out"); its inspected value
+keeps the option's label and reports the group beside it, so equal labels in
+different groups stay distinct. There is one level of
 groups; other choice controls keep the group and present options as before.
 
 Choice controls choose their option ownership at construction: fixed `new`
@@ -1865,7 +1867,13 @@ versioned and validated. The following policy applies to published versions.
 Before 1.0, a documented breaking public API change uses a new minor version
 and an explicit changelog note. Patch releases preserve the published API
 contract. Persisted formats carry their own version independently of the
-crate version. Backend changes are reviewed for observable facade and runtime
+crate version. The serde forms of value types such as `ParameterSpec` and
+`ChoiceOption` are not persisted formats and carry no version: a
+self-describing format reads what an earlier version wrote because added
+fields are optional, while a binary format without field names reads fields
+by position and reads back only what the same version wrote. An application
+that keeps them across versions stores them self-describing or inside its own
+versioned schema. Backend changes are reviewed for observable facade and runtime
 effects. A growing public error enum is `#[non_exhaustive]`; a deliberately
 closed enum says so in rustdoc so a consumer can match it exhaustively.
 Inspection records that only the runtime builds are `#[non_exhaustive]` and

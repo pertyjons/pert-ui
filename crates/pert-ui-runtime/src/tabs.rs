@@ -1878,6 +1878,7 @@ impl Component for Tabs {
                     selected,
                     count: self.order.len(),
                     label: selected.map(|index| self.name(index)),
+                    group: None,
                 })
                 .items(self.order.iter().enumerate().map(|(index, (key, _))| {
                     let item = SemanticItem::new(self.name(index))

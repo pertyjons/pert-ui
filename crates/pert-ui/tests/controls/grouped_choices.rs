@@ -1,6 +1,8 @@
 //! Grouped choices: a dropdown's headings and dividers, how a closed dropdown
-//! names a grouped choice, keyboard and pointer choice past headings, a
-//! revealed selection below headings, and groups from a choice parameter.
+//! names and reports a grouped choice, keyboard and pointer choice past headings, an
+//! inline dropdown over a bound list that regroups, blank group labels,
+//! revealing rows and paging past headings, and groups from a choice
+//! parameter.
 use pert_ui::testing::Driver;
 use pert_ui::*;
 
@@ -93,8 +95,119 @@ fn a_grouped_dropdown_heads_each_group_and_names_the_group_when_closed() -> Test
         anchor_text(driver.runtime(), &control)?,
         "LFO 1 \u{203a} Out"
     );
+    // The value keeps the option's label and names its group beside it, so
+    // two choices labelled "Out" stay distinct without reading the items.
     let anchor = driver.semantics(&control)?;
     assert_eq!(anchor.items[3].group.as_deref(), Some("LFO 1"));
+    assert_eq!(
+        anchor.value,
+        Some(SemanticValue::Choice {
+            selected: Some(3),
+            count: 5,
+            label: Some("Out".into()),
+            group: Some("LFO 1".into()),
+        })
+    );
+    // The open list's value follows the highlight the same way.
+    driver.click(&control)?;
+    let list = driver.semantics(&options)?;
+    assert!(matches!(
+        list.value,
+        Some(SemanticValue::Choice { selected: Some(3), group: Some(ref group), .. })
+            if group == "LFO 1"
+    ));
+    driver.key(KeyCode::Home)?;
+    let list = driver.semantics(&options)?;
+    assert!(matches!(
+        list.value,
+        Some(SemanticValue::Choice {
+            selected: Some(0),
+            group: None,
+            ..
+        })
+    ));
+    driver.key(KeyCode::Escape)?;
+    Ok(())
+}
+
+#[test]
+fn an_inline_dropdown_heads_groups_and_reserves_the_widest_grouped_name() -> TestResult {
+    let mut ui = Runtime::new();
+    let value = ui.signal("none");
+    let choices = ui.signal(sources().collect::<Vec<_>>());
+    let control = InlineSelect::bound(&ui, value.clone(), choices.read_only()).label("From");
+    let select = mount(&mut ui, control)?;
+    let mut driver = Driver::new(&mut ui);
+    driver.settle()?;
+    let control = driver.exposed_part(&select, "control")?;
+    let options = driver.exposed_part(&select, "options")?;
+    let width = |driver: &Driver<'_>| -> TestResult<f32> {
+        Ok(driver
+            .runtime()
+            .bounds(&control)?
+            .ok_or("anchor laid out")?
+            .values()[2])
+    };
+    let closed = width(&driver)?;
+    assert!(closed < 400.0, "the inline anchor keeps its own width");
+    driver.click(&control)?;
+    let items = driver.semantics(&options)?.items;
+    let groups: Vec<_> = items.iter().map(|item| item.group.as_deref()).collect();
+    assert_eq!(
+        groups,
+        [None, Some("Macros"), Some("Macros"), Some("LFO 1"), None]
+    );
+    let heading = gap(&items, 0, 1)?;
+    assert!(heading > 10.0, "heading band {heading}");
+    assert_eq!(gap(&items, 2, 3)?, heading);
+
+    // Choosing the longest grouped name neither widens nor moves the anchor.
+    driver.click_item(&options, 2)?;
+    assert_eq!(value.get()?, "m2");
+    assert_eq!(
+        anchor_text(driver.runtime(), &control)?,
+        "Macros \u{203a} Macro 2"
+    );
+    assert_eq!(width(&driver)?, closed);
+
+    // A bound list that drops its groups while open loses its headings, and
+    // the closed anchor names the choice by its own label.
+    driver.click(&control)?;
+    choices.set(vec![
+        Choice::new("none", "None"),
+        Choice::new("m2", "Macro 2"),
+    ])?;
+    driver.settle()?;
+    let items = driver.semantics(&options)?.items;
+    assert!(items.iter().all(|item| item.group.is_none()));
+    assert_eq!(gap(&items, 0, 1)?, 0.0, "the heading band is gone");
+    driver.key(KeyCode::Escape)?;
+    assert_eq!(anchor_text(driver.runtime(), &control)?, "Macro 2");
+    Ok(())
+}
+
+#[test]
+fn a_blank_group_label_is_no_group() -> TestResult {
+    let blank = ChoiceGroup::new(" \t", [Choice::new(1, "One")])
+        .into_iter()
+        .next()
+        .ok_or("one choice")?;
+    assert_eq!(blank.group(), None);
+    let mut ui = Runtime::new();
+    let value = ui.signal(0);
+    let choices = [Choice::new(0, "Zero")]
+        .into_iter()
+        .chain(ChoiceGroup::new("  ", [Choice::new(1, "One")]));
+    let control = Select::new(&ui, value, choices)?;
+    let select = mount(&mut ui, control)?;
+    let mut driver = Driver::new(&mut ui);
+    driver.settle()?;
+    let control = driver.exposed_part(&select, "control")?;
+    let options = driver.exposed_part(&select, "options")?;
+    driver.click(&control)?;
+    let items = driver.semantics(&options)?.items;
+    assert_eq!(items[1].group, None);
+    assert_eq!(gap(&items, 0, 1)?, 0.0, "no heading band");
     Ok(())
 }
 
@@ -130,12 +243,78 @@ fn a_selection_below_many_headings_is_revealed_when_the_list_opens() -> TestResu
         top + height <= list[1] + list[3] + 0.01,
         "the whole row is inside the list"
     );
+    // Home scrolls back to the top with the first group's heading in view.
+    driver.key(KeyCode::Home)?;
+    let items = driver.semantics(&options)?.items;
+    let heading = gap(&items, 3, 4)?;
+    let first = items[0].bounds.ok_or("first row visible")?;
+    assert!(
+        first[1] >= list[1] + heading - 0.01,
+        "the first heading is visible: row at {} in a list at {}",
+        first[1],
+        list[1]
+    );
     // Pressing End from the top reaches the same row, so the scroll range
     // counts every heading band.
-    driver.key(KeyCode::Home)?;
     driver.key(KeyCode::End)?;
     let items = driver.semantics(&options)?.items;
     assert_eq!(items.last().and_then(|item| item.bounds), last.bounds);
+    // Moving up onto a group's first row brings its heading into view.
+    while !driver.semantics(&options)?.items[4].selected {
+        driver.key(KeyCode::ArrowUp)?;
+    }
+    let row = driver.semantics(&options)?.items[4]
+        .bounds
+        .ok_or("row 4 visible")?;
+    assert!(
+        row[1] >= list[1] + heading - 0.01,
+        "Module 2's heading is visible: row at {} in a list at {}",
+        row[1],
+        list[1]
+    );
+    Ok(())
+}
+
+#[test]
+fn paging_steps_by_the_rows_visible_between_headings() -> TestResult {
+    let mut ui = Runtime::new();
+    let modules = (1..=6).map(|module| {
+        ChoiceGroup::new(
+            format!("Module {module}"),
+            (1..=4).map(move |output| Choice::new(module * 10 + output, format!("Out {output}"))),
+        )
+    });
+    let value = ui.signal(11);
+    let control = Select::new(&ui, value, modules.flatten())?;
+    let select = mount(&mut ui, control)?;
+    let mut driver = Driver::new(&mut ui);
+    driver.settle()?;
+    let control = driver.exposed_part(&select, "control")?;
+    let options = driver.exposed_part(&select, "options")?;
+    driver.click(&control)?;
+    let list = driver
+        .runtime()
+        .bounds(&options)?
+        .ok_or("list laid out")?
+        .values();
+    let inside = |bounds: Option<[f32; 4]>| {
+        bounds.is_some_and(|[_, top, _, height]| {
+            top >= list[1] - 0.01 && top + height <= list[1] + list[3] + 0.01
+        })
+    };
+    let items = driver.semantics(&options)?.items;
+    assert!(items[0].selected);
+    let visible = items.iter().filter(|item| inside(item.bounds)).count();
+    assert!(
+        visible > 1 && visible < items.len(),
+        "{visible} rows visible"
+    );
+    // PageDown moves to the row just past the visible ones, not past rows
+    // the headings pushed out of view.
+    driver.key(KeyCode::PageDown)?;
+    let items = driver.semantics(&options)?.items;
+    let highlighted = items.iter().position(|item| item.selected);
+    assert_eq!(highlighted, Some(visible));
     Ok(())
 }
 
@@ -185,13 +364,19 @@ fn a_choice_parameter_takes_its_groups_from_the_specification() -> TestResult {
         "LFO 1 \u{203a} Out"
     );
 
-    // A replaced specification regroups the open list's rows.
+    // A replaced specification regroups the open list's rows and renames the
+    // closed anchor's choice.
+    driver.click(&control)?;
     host.replace_spec(ParameterSpec::choices(
         "From",
         [option("none", "None")?, option("lfo1-out", "LFO 1 out")?],
         ChoiceId::new("none")?,
     )?)?;
     driver.settle()?;
+    let items = driver.semantics(&options)?.items;
+    let groups: Vec<_> = items.iter().map(|item| item.group.as_deref()).collect();
+    assert_eq!(groups, [None, None]);
+    assert_eq!(gap(&items, 0, 1)?, 0.0, "the heading band is gone");
     assert_eq!(anchor_text(driver.runtime(), &control)?, "LFO 1 out");
     Ok(())
 }

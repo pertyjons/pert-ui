@@ -41,17 +41,19 @@ fn option_groups_present_one_flat_domain() -> TestResult {
             flat.normalize(&id(option)?)?
         );
     }
-    // A second group replaces the first, and an empty label is none.
+    // A second group replaces the first, and an empty or blank label is none.
     let option = grouped.option(&id("lfo")?).ok_or("lfo")?.clone();
     let regrouped = ChoiceOptionGroup::new("Modulators", [option.clone()]);
     assert_eq!(regrouped.label(), "Modulators");
     let regrouped = regrouped.into_iter().next().ok_or("one option")?;
     assert_eq!(regrouped.group(), Some("Modulators"));
-    let ungrouped = ChoiceOptionGroup::new("", [option])
-        .into_iter()
-        .next()
-        .ok_or("one")?;
-    assert_eq!(ungrouped.group(), None);
+    for blank in ["", "  \t"] {
+        let ungrouped = ChoiceOptionGroup::new(blank, [option.clone()])
+            .into_iter()
+            .next()
+            .ok_or("one")?;
+        assert_eq!(ungrouped.group(), None, "{blank:?}");
+    }
     Ok(())
 }
 

@@ -108,7 +108,10 @@ impl TryFrom<String> for ChoiceId {
 ///
 /// With the `serde` feature an option has `id`, `label`, an optional
 /// `description` and an optional `group`, the label of its group. Absent and
-/// empty text are the same: no description, no group.
+/// empty text are the same: no description, no group; a blank group is
+/// written as absent. A binary format without field names reads the fields
+/// by position, so it reads back only what the same pert-ui version wrote, as
+/// for [`ParameterSpec`](crate::ParameterSpec#serialization).
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[must_use]
 pub struct ChoiceOption {
@@ -226,10 +229,11 @@ impl ChoiceOption {
     }
 
     /// The label of the [`ChoiceOptionGroup`] this option was built in, absent
-    /// for an option outside a group.
+    /// for an option outside a group or in a group whose label is empty or
+    /// only whitespace.
     #[must_use]
     pub fn group(&self) -> Option<&str> {
-        (!self.group.is_empty()).then_some(self.group.as_str())
+        (!self.group.trim().is_empty()).then_some(self.group.as_str())
     }
 }
 
@@ -246,9 +250,10 @@ impl ChoiceOption {
 /// options outside any group.
 ///
 /// A dropdown shows a heading before each run of options whose group differs
-/// from the option before it, so keep a group's options together. The label is
-/// presentation text; an empty label is no group. Building an option into a
-/// second group replaces its group.
+/// from the option before it, and a divider where grouped options give way to
+/// ungrouped ones, so keep a group's options together. The label is
+/// presentation text; a label that is empty or only whitespace is no group.
+/// Building an option into a second group replaces its group.
 ///
 /// ```
 /// # use pert_ui_core as pert_ui;

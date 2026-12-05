@@ -1846,3 +1846,26 @@ fn a_list_nested_in_an_item_reporter_continues_its_order_across_steps() {
         assert_eq!(found, expected, "limit {limit}, budget {budget}");
     }
 }
+
+#[test]
+fn a_grouped_choice_is_found_by_its_group_as_the_dropdown_shows_it() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let value = ui.signal("lfo1");
+    let choices = [Choice::new("none", "None")]
+        .into_iter()
+        .chain(ChoiceGroup::new("LFO 1", [Choice::new("lfo1", "Out")]));
+    ui.mount_tree(Element::new(
+        "from",
+        Select::new(&ui, value, choices).unwrap(),
+    ))
+    .unwrap();
+    settle(&mut ui);
+    let hits = search(&ui, "LFO 1");
+    assert!(
+        hits.iter()
+            .any(|hit| hit.field == ContentField::Value && hit.text == "LFO 1 \u{203a} Out"),
+        "{hits:?}"
+    );
+}
