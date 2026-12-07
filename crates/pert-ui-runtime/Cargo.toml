@@ -23,6 +23,7 @@ pert-ui-core.workspace = true
 thiserror.workspace = true
 serde = { workspace = true, optional = true }
 parley.workspace = true
+skrifa.workspace = true
 swash.workspace = true
 unicode-segmentation.workspace = true
 miniz_oxide.workspace = true

@@ -147,18 +147,26 @@ pub enum MotionPreference {
     Reduced,
 }
 
-/// Text coverage strategy for this runtime. The default keeps the retained
-/// line masks. The phase-aware mode is experimental and may use more UI-thread
-/// raster work and cache memory during scrolling.
+/// Text coverage strategy for this runtime.
+///
+/// [`PhaseLine`](Self::PhaseLine) is the default: it rasterizes glyphs for
+/// their quarter-pixel horizontal physical phase while snapping vertical
+/// baselines to whole physical pixels, which may use additional UI-thread
+/// raster work and cache memory during fractional horizontal scrolling.
+/// [`LineMask`](Self::LineMask) reuses a single prepared mask per text run
+/// while still snapping vertical baselines to whole physical pixels on
+/// fractional origin changes.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum TextRenderingMode {
-    /// Reuse the prepared coverage mask for each text run.
-    #[default]
+    /// Reuse one prepared coverage mask per text run, snapped vertically to
+    /// whole physical pixels while keeping exact horizontal coordinates.
     LineMask,
-    /// Rasterize glyphs for their final quarter-pixel physical phase, then
-    /// composite adjacent glyphs of one brush into a run mask before drawing.
-    /// A phase mask that exceeds raster limits uses the already prepared line
-    /// mask for that paint.
+    /// Rasterize glyphs for their quarter-pixel horizontal physical phase while
+    /// snapping vertical baselines to whole physical pixels, then composite
+    /// adjacent glyphs of one brush into an integer-aligned run mask before
+    /// drawing. This is the default; a phase mask that exceeds raster limits
+    /// falls back to the already prepared line mask for that paint.
+    #[default]
     PhaseLine,
 }
 
@@ -258,7 +266,7 @@ impl std::fmt::Debug for UiSettings {
 }
 impl UiSettings {
     /// Returns the current text coverage strategy, initially
-    /// [`TextRenderingMode::LineMask`]. The choice belongs to this runtime and
+    /// [`TextRenderingMode::PhaseLine`]. The choice belongs to this runtime and
     /// is not persisted by the library.
     ///
     /// # Errors
@@ -270,9 +278,9 @@ impl UiSettings {
 
     /// Selects a text coverage strategy. Returns false when unchanged. The
     /// next paint refreshes text commands without remeasuring text or changing
-    /// caret and selection geometry. The experimental mode may rerasterize when
-    /// text changes its fractional physical-pixel position, including during
-    /// scrolling.
+    /// caret and selection geometry. [`TextRenderingMode::PhaseLine`] (the
+    /// default) may re-composite when text changes its horizontal fractional
+    /// physical-pixel position.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
@@ -280,9 +288,9 @@ impl UiSettings {
     /// # fn main() -> Result<(), pert_ui::RuntimeError> {
     /// let ui = Runtime::new();
     /// let settings = ui.ui_settings();
-    /// assert_eq!(settings.text_rendering()?, TextRenderingMode::LineMask);
-    /// assert!(settings.set_text_rendering(TextRenderingMode::PhaseLine)?);
-    /// assert!(!settings.set_text_rendering(TextRenderingMode::PhaseLine)?);
+    /// assert_eq!(settings.text_rendering()?, TextRenderingMode::PhaseLine);
+    /// assert!(settings.set_text_rendering(TextRenderingMode::LineMask)?);
+    /// assert!(!settings.set_text_rendering(TextRenderingMode::LineMask)?);
     /// # Ok(())
     /// # }
     /// ```

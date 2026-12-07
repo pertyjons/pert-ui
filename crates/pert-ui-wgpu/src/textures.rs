@@ -55,6 +55,7 @@ pub(super) struct Kind {
     pub(super) resource: ResourceKind,
     pub(super) label: &'static str,
     pub(super) shader: &'static str,
+    pub(super) text_shader: Option<&'static str>,
     pub(super) blend: wgpu::BlendState,
     pub(super) format: wgpu::TextureFormat,
     pub(super) bytes_per_pixel: u32,
@@ -67,6 +68,7 @@ pub(super) const MASKS: Kind = Kind {
     resource: ResourceKind::Mask,
     label: "coverage",
     shader: include_str!("masks.wgsl"),
+    text_shader: Some(include_str!("text_masks.wgsl")),
     blend: wgpu::BlendState::ALPHA_BLENDING,
     format: wgpu::TextureFormat::R8Unorm,
     bytes_per_pixel: 1,
@@ -77,6 +79,7 @@ pub(super) const IMAGES: Kind = Kind {
     resource: ResourceKind::Image,
     label: "image",
     shader: include_str!("images.wgsl"),
+    text_shader: None,
     blend: wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING,
     format: wgpu::TextureFormat::Rgba8UnormSrgb,
     bytes_per_pixel: 4,
@@ -281,6 +284,7 @@ impl<T: Pixels> Shared<T> {
 // renderer's current scene binds.
 pub(super) struct Textures<T> {
     pub(super) pipeline: wgpu::RenderPipeline,
+    pub(super) text_pipeline: Option<wgpu::RenderPipeline>,
     shared: Rc<Shared<T>>,
     // Index-aligned with the prepared scene's resource table; holding the
     // entries here is what keeps them alive while the scene uses them.
@@ -290,6 +294,7 @@ impl<T> Clone for Textures<T> {
     fn clone(&self) -> Self {
         Self {
             pipeline: self.pipeline.clone(),
+            text_pipeline: self.text_pipeline.clone(),
             shared: self.shared.clone(),
             bound: Vec::new(),
         }
@@ -307,41 +312,46 @@ impl<T: Pixels> Textures<T> {
             bind_group_layouts: &[Some(&shared.layout)],
             immediate_size: 0,
         });
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(kind.label),
-            source: wgpu::ShaderSource::Wgsl(kind.shader.into()),
-        });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(kind.label),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vertex"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
-                    array_stride: 32,
-                    step_mode: wgpu::VertexStepMode::Vertex,
-                    attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x4,2=>Float32x2],
-                })],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fragment"),
-                compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(kind.blend),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let build = |label: &str, wgsl: &str| {
+            let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+            });
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vertex"),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: 32,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![0=>Float32x2,1=>Float32x4,2=>Float32x2],
+                    })],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fragment"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format,
+                        blend: Some(kind.blend),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: Default::default(),
+                depth_stencil: None,
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let pipeline = build(kind.label, kind.shader);
+        let text_pipeline = kind.text_shader.map(|wgsl| build("text-coverage", wgsl));
         Self {
             pipeline,
+            text_pipeline,
             shared: shared.clone(),
             bound: Vec::new(),
         }

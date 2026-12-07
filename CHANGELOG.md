@@ -7,6 +7,25 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- **Breaking:** `DrawCommand::DrawMask` gained a `blend: MaskBlend` field; add
+  `blend: MaskBlend::Linear` (or `..` when ignoring it) in custom display-list
+  match arms.
+- Improved text sharpness across both `pert-ui-wgpu` and `pert-ui-cpu`:
+  - Enabled `skrifa`'s smooth grayscale autohinter (`SmoothMode::Normal`,
+    `preserve_linear_metrics: true`) for unhinted TrueType fonts lacking `fpgm`
+    and `cvt ` tables (including the bundled Noto Sans and Noto Sans Mono
+    variable fonts), snapping horizontal stems vertically while keeping linear
+    horizontal advances.
+  - Made `TextRenderingMode::PhaseLine` the default, using quarter-pixel
+    horizontal phasing with whole-physical-pixel vertical snapping (4 phases
+    instead of 16), whole-pixel vertical snapping in `LineMask` and 1:1 icon
+    snapping, whole-physical-pixel rounded multi-line heights, exact `f64`
+    pixel-offset placement, rounded integer glyph compositing, and LRU eviction
+    in the phase glyph and line caches.
+  - Added `MaskBlend` (`Linear`, `Text`), `MaskBlend::contrast_factor`,
+    `MaskBlend::apply_contrast`, `MaskBlend::adjust_coverage`, and
+    `Painter::draw_mask_blended` with shared foreground-luminance contrast
+    compensation (`text_masks.wgsl` and `pert-ui-cpu`) for text and icon masks.
 - Added analytic outer box shadows: `BoxShadow`, `Painter::shadow_shape`,
   `Container::shadow`, `Container::shadow_role`, `DrawCommand::DrawShadow`,
   `PreparedShadow`, `ShadowParameters`, `LimitError::ShadowRecords` and

@@ -1782,6 +1782,7 @@ dependencies = [
  "pert-ui-core",
  "png",
  "serde",
+ "skrifa",
  "swash",
  "thiserror 2.0.21",
  "unicode-segmentation",

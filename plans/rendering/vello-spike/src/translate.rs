@@ -124,7 +124,7 @@ impl Translator {
                         ctx.fill_rect(&r);
                     }
                 }
-                DrawCommand::DrawMask { rect, mask, color, turn, clip } => {
+                DrawCommand::DrawMask { rect, mask, color, turn, blend: _, clip } => {
                     let Some(area) = snap(rect, clip, sx, sy) else { continue };
                     let mask = &scene.masks()[mask.index()];
                     let id = match self.masks.get(mask) {

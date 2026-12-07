@@ -358,24 +358,33 @@ Outward physical rounding can leave a bounded shift below one physical pixel;
 selection fill and preedit underline remain unpinned and clipped. TextArea
 rustdoc specifies the presentation and freshness limits.
 
-`UiSettings::set_text_rendering` chooses between the retained line mask
-(`LineMask`, the default) and quarter-pixel phase glyphs composited into a run
-mask (`PhaseLine`). The latter is experimental. It uses Swash grayscale
-coverage and hinting, then composites glyphs of one brush before they enter
-the display list. A mode change repaints text without changing layout,
-caret or selection geometry. For scrolling text the phase mode repaints
-when its physical origin changes, even when the source content is unchanged.
-Glyph and line caches each admit at most 16 MiB of coverage data per runtime;
-cache keys, metadata and retained display-list resources add memory. Glyph
-coverage is shared while a phase-specific run mask is built. Rotated text
-and text stretched during a live zoom use the default path until their stable
-geometry is prepared. Both CPU and GPU consume the same display list, so this
-setting does not select a backend. The gallery's Text rendering page offers
-live controls for visual comparison.
-On a phase-cache miss, inline icons also use an unphased reference raster to
-keep their vertical alignment when fractional coverage changes the ink bounds.
-If phase coverage exceeds a raster limit, that paint uses its already prepared
-line mask.
+`UiSettings::set_text_rendering` chooses between quarter-pixel horizontal phase
+glyphs composited into an integer-aligned run mask (`PhaseLine`, the default)
+and a single retained line mask (`LineMask`). Both modes snap vertical text
+baselines to whole physical pixels so horizontal stems stay sharp without
+blurring across rows, round multi-line text line heights to whole physical
+pixels for even baseline rhythm, and snap 1:1 icons to whole physical pixels.
+Glyph rasterization drives `skrifa` directly with smooth grayscale hinting
+(`SmoothMode::Normal`, `preserve_linear_metrics: true`), snapping horizontal
+stems vertically while keeping Parley's linear horizontal advances, and routing
+unhinted TrueType fonts lacking `fpgm` and `cvt ` tables (such as the bundled
+Noto Sans and Noto Sans Mono variable fonts) to `skrifa`'s autohinter instead
+of a no-op bytecode interpreter. Text and icon masks record `MaskBlend::Text`, applying
+foreground-luminance contrast compensation (`MaskBlend::adjust_coverage`)
+identically in `pert-ui-wgpu` (`text_masks.wgsl`) and `pert-ui-cpu` so
+light-on-dark text avoids linear-blending halos and dark-on-light text retains
+crisp weight on sRGB surfaces; vector fills, SVGs and `Painter::draw_mask` keep
+`MaskBlend::Linear`. A mode change repaints text without changing layout, caret
+or selection geometry. Phase glyph and run-mask caches use LRU eviction and
+each admit at most 16 MiB of coverage data per runtime; cache keys, metadata
+and retained display-list resources add memory. Quarter-turned text reuses the zero-phase mask in `PhaseLine` mode, while text
+stretched during a live zoom uses the unphased mask until its stable geometry is
+prepared. Both CPU and GPU consume the same display list, so this setting does
+not select a backend. The gallery's Text rendering page offers live controls
+for visual comparison. On a phase-cache miss, inline icons also use an unphased
+reference raster to keep their vertical alignment when fractional coverage
+changes the ink bounds. If phase coverage exceeds a raster limit, that paint
+uses its already prepared line mask.
 
 `RasterImage` and `Image` separate owned pixels from layout and sampling.
 Decoding belongs to optional facade features. Vector paths preserve geometry

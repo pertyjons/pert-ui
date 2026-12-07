@@ -375,19 +375,27 @@ fn phase_modes_keep_vertical_ink_aligned_with_line_mask() -> TestResult<()> {
                 centers[1]
             );
             if let Some(previous) = &previous {
+                // Vertical baselines snap to whole physical pixels in both
+                // modes so horizontal stems never blur across rows: ink stays
+                // monotonically non-decreasing across quarter-pixel steps and
+                // moves by one full pixel from 10.0 to 11.0.
                 assert!(
-                    centers[1] > previous[1],
+                    centers[1] + 0.01 >= previous[1],
                     "at scale={scale}, the phase text moved upward as y increased: {previous:?} -> {centers:?}"
                 );
             }
             previous = Some(centers);
         }
+        assert!(previous.is_some());
     }
     Ok(())
 }
 
 #[test]
 fn phase_line_repaints_when_scroll_changes_physical_origin() -> TestResult<()> {
+    // Vertical fractional scrolling snaps Y to whole physical pixels and reuses
+    // the same crisp Y=0 phase mask; horizontal fractional scrolling picks a
+    // distinct quarter-pixel X-phase mask while keeping integer placement.
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(400.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new(
@@ -397,20 +405,21 @@ fn phase_line_repaints_when_scroll_changes_physical_origin() -> TestResult<()> {
             Column::new([
                 Element::new(
                     "lead",
-                    Container::default().preferred_size(Size::from([150, 60])),
+                    Container::default().preferred_size(Size::from([600, 60])),
                 ),
                 Element::new("label", Label::new("Hamburgefonts 0123456789")),
                 Element::new(
                     "tail",
-                    Container::default().preferred_size(Size::from([150, 300])),
+                    Container::default().preferred_size(Size::from([600, 300])),
                 ),
             ]),
-        )),
+        ))
+        .axes(pert_ui::ScrollAxes::Both),
     ))?;
     ui.ui_settings()
         .set_text_rendering(TextRenderingMode::PhaseLine)?;
     ui.flush(Duration::ZERO)?;
-    let mut masks = Vec::new();
+    let mut vertical_masks = Vec::new();
     for delta in [20.0, 0.5, 0.5] {
         ui.pointer_input(PointerEvent::new(
             Point::new(10.0, 10.0)?,
@@ -419,10 +428,27 @@ fn phase_line_repaints_when_scroll_changes_physical_origin() -> TestResult<()> {
         ui.flush(Duration::ZERO)?;
         let (mask, phase) = source_mask(&ui.paint()?)?;
         assert!(phase.iter().all(|value| value.abs() < 0.001));
-        masks.push(mask.content_key());
+        vertical_masks.push(mask.content_key());
     }
-    assert_ne!(masks[0], masks[1]);
-    assert_ne!(masks[1], masks[2]);
+    assert_eq!(vertical_masks[0], vertical_masks[1]);
+    assert_eq!(vertical_masks[1], vertical_masks[2]);
+
+    // Fractional horizontal scroll selects a new quarter-pixel X phase.
+    let mut horizontal_masks = Vec::new();
+    for delta in [0.0, 0.5, 0.5] {
+        if delta != 0.0 {
+            ui.pointer_input(PointerEvent::new(
+                Point::new(10.0, 10.0)?,
+                PointerKind::Scroll(Point::new(delta, 0.0)?),
+            ))?;
+            ui.flush(Duration::ZERO)?;
+        }
+        let (mask, phase) = source_mask(&ui.paint()?)?;
+        assert!(phase.iter().all(|value| value.abs() < 0.001));
+        horizontal_masks.push(mask.content_key());
+    }
+    assert_ne!(horizontal_masks[0], horizontal_masks[1]);
+    assert_eq!(horizontal_masks[0], horizontal_masks[2]);
     Ok(())
 }
 

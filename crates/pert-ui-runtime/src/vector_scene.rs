@@ -526,6 +526,7 @@ impl VectorRasterizer {
                         rect,
                         color,
                         turn: crate::QuarterTurn::None,
+                        blend: crate::MaskBlend::Linear,
                         clip,
                     }
                 }
@@ -534,6 +535,7 @@ impl VectorRasterizer {
                     rect,
                     color,
                     turn,
+                    blend,
                     clip,
                 } => DrawCommand::DrawMask {
                     mask: MaskId(
@@ -544,6 +546,7 @@ impl VectorRasterizer {
                     rect,
                     color,
                     turn,
+                    blend,
                     clip,
                 },
                 DrawCommand::DrawImage {
@@ -702,6 +705,7 @@ mod tests {
             mask: MaskId(3),
             color: Color::WHITE,
             turn: crate::QuarterTurn::None,
+            blend: crate::MaskBlend::Linear,
             clip: None,
         });
         assert_eq!(

@@ -1116,6 +1116,78 @@ impl Viewport {
     }
 }
 
+/// Luminance-aware contrast strength for [`MaskBlend::Text`].
+///
+/// Kept within `[-1, 1]` so `alpha + alpha * (1 - alpha) * k` stays strictly
+/// monotonic on `[0, 1]` while preserving exact `0.0` and `1.0` endpoints.
+const TEXT_CONTRAST: f32 = 0.45;
+
+/// How a coverage mask's alpha is shaped before linear source-over blending.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+#[non_exhaustive]
+pub enum MaskBlend {
+    /// Blend raw coverage directly in linear light (vector fills, SVGs and
+    /// general masks).
+    #[default]
+    Linear,
+    /// Apply foreground-luminance contrast compensation for glyph coverage so
+    /// light-on-dark text avoids over-bright linear halos and dark-on-light
+    /// text retains crisp weight on sRGB surfaces.
+    Text,
+}
+
+impl MaskBlend {
+    /// Returns the per-color contrast factor `k` used to shape coverage
+    /// `alpha` via `(alpha + alpha * (1.0 - alpha) * k).clamp(0.0, 1.0)`.
+    ///
+    /// Always `0.0` for [`Self::Linear`]. For [`Self::Text`], computes the
+    /// foreground's IEC sRGB lightness `l` from its linear luminance and
+    /// returns `0.45 * (1.0 - 2.0 * l)` (negative for light text on dark
+    /// surfaces, positive for dark text on light surfaces).
+    #[must_use]
+    pub fn contrast_factor(self, color: Color) -> f32 {
+        match self {
+            Self::Linear => 0.0,
+            Self::Text => {
+                let [r, g, b, _] = color.channels();
+                let y = (0.2126 * r + 0.7152 * g + 0.0722 * b).clamp(0.0, 1.0);
+                let l = if y <= 0.003_130_8 {
+                    12.92 * y
+                } else {
+                    1.055 * y.max(0.003_130_8).powf(1.0 / 2.4) - 0.055
+                };
+                TEXT_CONTRAST * (1.0 - 2.0 * l)
+            }
+        }
+    }
+
+    /// Applies a precomputed [`Self::contrast_factor`] `contrast_factor` to raw
+    /// mask `coverage` (clamped to `0.0..=1.0`).
+    ///
+    /// Renderers that evaluate many pixels of the same color can compute
+    /// `contrast_factor` once per command and pass it here for each sample,
+    /// avoiding repeated luminance work while sharing the exact formula with
+    /// [`Self::adjust_coverage`].
+    #[must_use]
+    pub fn apply_contrast(coverage: f32, contrast_factor: f32) -> f32 {
+        let alpha = coverage.clamp(0.0, 1.0);
+        if contrast_factor == 0.0 {
+            alpha
+        } else {
+            (alpha + alpha * (1.0 - alpha) * contrast_factor).clamp(0.0, 1.0)
+        }
+    }
+
+    /// Shapes raw mask `coverage` (in `0.0..=1.0`) for straight linear
+    /// foreground `color` before premultiplied linear source-over blending.
+    ///
+    /// Both `pert-ui-cpu` and `pert-ui-wgpu` evaluate this formula.
+    #[must_use]
+    pub fn adjust_coverage(self, coverage: f32, color: Color) -> f32 {
+        Self::apply_contrast(coverage, self.contrast_factor(color))
+    }
+}
+
 /// A backend-independent drawing operation, in logical window coordinates.
 ///
 /// Backends interpret commands in order, clip to the display list's viewport, and
@@ -1151,7 +1223,12 @@ pub enum DrawCommand {
         /// Straight-alpha linear RGBA fill.
         color: Color,
     },
-    /// Draw a linear alpha-coverage mask, tinted by a straight-alpha color.
+    /// Draw an alpha-coverage mask, tinted by a straight-alpha color.
+    ///
+    /// Backends sample the mask using `turn`, shape the sampled coverage with
+    /// `blend` (`MaskBlend::Linear` leaves coverage unchanged; `MaskBlend::Text`
+    /// applies [`MaskBlend::adjust_coverage`]), multiply `color`'s alpha by the
+    /// result, and blend in linear light.
     DrawMask {
         /// Destination bounds in logical pixels; the full source maps to these bounds.
         rect: Rect,
@@ -1162,6 +1239,8 @@ pub enum DrawCommand {
         /// Quarter turn of the source inside `rect`; see
         /// [`QuarterTurn::corners`](crate::QuarterTurn::corners).
         turn: crate::QuarterTurn,
+        /// Coverage shaping applied before linear source-over blending.
+        blend: MaskBlend,
         /// Additional window-coordinate clip; cropping must preserve source UVs.
         clip: Option<Rect>,
     },
@@ -1750,12 +1829,33 @@ impl Painter {
         color: Color,
         turn: crate::QuarterTurn,
     ) {
+        self.draw_mask_blended(image, rect, color, turn, MaskBlend::Linear);
+    }
+    /// Records a coverage mask turned by `turn` inside `rect` with an explicit
+    /// [`MaskBlend`] mode, using the active clip.
+    ///
+    /// Placement, quarter-turn orientation, resource sharing and clipping match
+    /// [`Self::draw_mask_turned`]. [`TextLayout::paint`](crate::TextLayout::paint)
+    /// and [`TextLayout::paint_turned`](crate::TextLayout::paint_turned) record
+    /// [`MaskBlend::Text`] so glyph edges receive foreground-luminance contrast
+    /// compensation under linear-light blending; vector fills,
+    /// [`Self::draw_mask`] and [`Self::draw_mask_turned`] use
+    /// [`MaskBlend::Linear`].
+    pub fn draw_mask_blended(
+        &mut self,
+        image: &MaskImage,
+        rect: Rect,
+        color: Color,
+        turn: crate::QuarterTurn,
+        blend: MaskBlend,
+    ) {
         let mask = MaskId(self.list.masks.intern(image));
         self.list.fills.push(DrawCommand::DrawMask {
             rect,
             mask,
             color,
             turn,
+            blend,
             clip: self.clip,
         });
     }

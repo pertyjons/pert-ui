@@ -171,6 +171,7 @@ evidence for any of them.
 | Analytic shape parity (the shape fixtures of the same check) | Passed 2026-11-11, run by itself: over rounded and cut corners, borders, arcs, triangles and clips at sub-pixel phases and scales 1, 1.25 and 2, and geometry up to 65 000 pixels from its span, decided pixels kept their tier and edge pixels differed by at most one per channel, which set the edge tier. The gallery's GPU interaction check passed the same day (39 steps); built-in widgets do not record `DrawShape` yet, so it is evidence that the pipeline's presence disturbs nothing, not for shapes on screen. No other adapter has run. |
 | Stroke parity (the stroke fixtures of the same check) | Passed 2026-11-13 on Fedora 45, GNOME/Wayland, Intel UHD Graphics 770, Mesa 26.2.6, Vulkan: over the three joins and caps, open and closed paths, short segments, a reversal, a point, widths from a quarter pixel to twelve, a miter limit of eight, a translucent stroke, geometry a million pixels away, an ellipse, an open cubic and quadratic path (since 0.3.117) and a clip that cuts segments, at scales 1, 1.25 and 2, decided pixels stayed within one step and edge pixels differed by at most one per channel, two where two strokes' edges overlap. Passed again 2026-11-16 on the same system with Rust 1.100.0 and fixtures added for strokes under a view transform at factors 3.5 and 12 and for miters 12 000 to 24 000 pixels long under a miter limit of 8 000: no decided pixel differed, edge pixels by at most one. Passed again later that day with 0.3.121, where the same check also draws each stroke fixture's `DisplayList::rasterized` masks on the GPU against the CPU renderer's own strokes: the largest difference was 0.0095 in linear light, within the masks' eight-bit rounding and placement plus the frames' encoding to bytes. No other adapter has run. |
 | Analytic box-shadow parity (the shadow fixtures of the same check) and built-in surface shadows | Passed 2026-12-07 on Fedora 45, kernel 7.3.6-300.fc45.x86_64, GNOME/Wayland, Intel UHD Graphics 770, Vulkan: the non-overlapping shadow corpus (blurred rounded, asymmetric cut + negative spread, overlapping diagonal corners under clip, zero-blur positive spread using `PreparedShape::PARITY_MARGIN`, and white glow exercising the `solid_box` split path) at scales 1, 1.25 and 2 stayed within one 8-bit channel (0 on zero-blur 100%, 1 across all blurred and edge pixels). The gallery's GPU interaction check (`pert-ui-gallery --interaction-check`) passed the same day with default shadows enabled on popovers, dialogs, menus, selects, quick picks, toasts and floating tool windows, and CPU captures of the dark gallery showcase and a light-theme 2× dialog were inspected visually. Release-mode CPU shadow timing (`pert-ui-cpu::tests::cpu_shadow_timing_probe`, 1280×800 at scale 2): a 440×260 dialog (`blur_radius = 24`) added 17.5 ms median over a 1.5 ms unshadowed frame, and a 240×180 popover (`blur_radius = 12`) added 6.1 ms over 1.4 ms. **Missing evidence:** the J1 resize multi-run probe re-check for `inherited_clip`, before/after GPU timing on shadow and non-shadow workloads, other GPU adapters, and Windows and macOS native runs. |
+| Text rendering (`skrifa` autohinting, `PhaseLine` X-phase + whole-pixel Y default, `MaskBlend::Text`) | Passed 2026-12-07 on Fedora 45, kernel 7.3.6-300.fc45.x86_64, GNOME/Wayland, Intel UHD Graphics 770, Vulkan: `pert-ui-wgpu::tests::native_cpu_gpu_parity` passed across `text`, `text phase line` (75%, 90%, 100%, 125%) and `phase inline icon` (75%, 90%, 125%) with at most one 8-bit channel difference between `text_masks.wgsl` and `pert-ui-cpu`. Before/after dark-theme CPU captures at 100% and 125% scale were inspected visually. **Missing evidence:** other GPU adapters, native gallery hand-check on Windows and macOS, and light-theme GPU capture. |
 
 Run `cargo run --locked -p pert-ui-native-checks` on an unlocked desktop session
 with a hardware GPU to exercise the opt-in native suite. Besides the libtest
@@ -250,10 +251,13 @@ have tests that need no GPU.
 
 ### Text rendering modes
 
-The gallery switches live widget text between `LineMask` and `PhaseLine`.
-Headless tests cover switching, one mask command per text run, vertical ink
-alignment at 75%, 90%, 100%, 125% and 150% zoom, and repaint during fractional
-scrolling. A rich-text pixel test checks four inline icons across x/y
+`PhaseLine` is the default mode, combining quarter-pixel horizontal phasing (4
+phases) with whole-physical-pixel vertical baseline snapping; `LineMask`
+reuses one prepared mask per run while also snapping vertical baselines to whole
+physical pixels. The gallery switches live widget text between `LineMask` and
+`PhaseLine`. Headless tests cover switching, one mask command per text run,
+vertical ink alignment at 75%, 90%, 100%, 125% and 150% zoom, and repaint during
+fractional scrolling. A rich-text pixel test checks four inline icons across x/y
 quarter-pixel positions at those zoom levels, comparing absolute ink positions
 and icon-to-text alignment with `LineMask`. A retention test checks that
 whole-pixel scrolling reuses local drawing commands while fractional scrolling
@@ -269,7 +273,10 @@ input/preparation, CPU rendering and GPU offscreen rendering plus readback:
 PERT_UI_TEXT_MODE_REPORT_DIR=/tmp/pert-ui-text-modes cargo test --locked --release -p pert-ui-wgpu native_text_rendering_probe -- --ignored --nocapture
 ```
 
-On Fedora 44 Wayland, Intel Core i9-12900 and UHD Graphics 770 (Vulkan),
+The timing table and 16-phase cache numbers below are historical baseline
+measurements from the earlier two-axis (16-phase) `PhaseLine` prototype before
+vertical baseline snapping reduced normal painting to 4 horizontal phases and
+LRU cache eviction replaced FIFO eviction. On Fedora 44 Wayland, Intel Core i9-12900 and UHD Graphics 770 (Vulkan),
 three release runs of 20 visible rows over 32 quarter-pixel scroll steps gave
 these ranges of run medians:
 

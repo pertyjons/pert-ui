@@ -329,8 +329,8 @@ mod tests {
     /// The unphased rasters with area that `reference` places, in the order
     /// the lines, glyph runs and glyphs are visited: every glyph outside an
     /// atom of tabs alone (with `tab_ink`, those too), skipping zero-area
-    /// rasters such as a space's. Computed with Swash directly, not through
-    /// the service.
+    /// rasters such as a space's. Computed with `GlyphRasterizer` directly,
+    /// without going through `TextService`.
     fn expected_placements(reference: &TextLayout, text: &str, tab_ink: bool) -> Vec<Placed> {
         let shaped = &reference.shaped;
         let icons: Vec<usize> = reference
@@ -341,7 +341,7 @@ mod tests {
             .map(|run| run.brush)
             .collect();
         let mut placed = Vec::new();
-        let mut context = swash::scale::ScaleContext::new();
+        let mut rasterizer = super::super::raster::GlyphRasterizer::new();
         for line in shaped.lines() {
             // Pen positions of the glyphs of atoms of tabs alone on this line.
             let mut tabs = Vec::new();
@@ -381,26 +381,31 @@ mod tests {
                 let icon = icons.contains(&brush);
                 let run = glyph_run.run();
                 let font = run.font();
-                let font_ref =
-                    swash::FontRef::from_index(font.data.as_ref(), font.index as usize).unwrap();
-                let mut scaler = context
-                    .builder(font_ref)
-                    .size(run.font_size())
-                    .hint(true)
-                    .normalized_coords(run.normalized_coords().iter().map(|c| c.to_bits()))
-                    .build();
+                let coords: Vec<i16> = run
+                    .normalized_coords()
+                    .iter()
+                    .map(|c| c.to_bits())
+                    .collect();
+                let mut run_rasterizer = rasterizer
+                    .run(
+                        (font.data.id(), font.index),
+                        font.data.as_ref(),
+                        font.index,
+                        run.font_size(),
+                        &coords,
+                    )
+                    .unwrap();
                 for glyph in glyph_run.positioned_glyphs() {
                     if tabs.iter().any(|x| (x - glyph.x).abs() < 0.01) {
                         continue;
                     }
-                    let Some(image) = swash::scale::Render::new(&[swash::scale::Source::Outline])
-                        .format(swash::zeno::Format::Alpha)
-                        .offset(swash::zeno::Vector::new(
+                    let Some(image) = run_rasterizer.render(
+                        u16::try_from(glyph.id).unwrap(),
+                        swash::zeno::Vector::new(
                             glyph.x - glyph.x.floor(),
-                            glyph.y - glyph.y.floor(),
-                        ))
-                        .render(&mut scaler, u16::try_from(glyph.id).unwrap())
-                    else {
+                            -(glyph.y - glyph.y.floor()),
+                        ),
+                    ) else {
                         continue;
                     };
                     if image.placement.width == 0 || image.placement.height == 0 {
@@ -1580,7 +1585,7 @@ mod tests {
         };
         // Without a vertical phase the space's raster has no area.
         for phase in [[1, 0], [0, 0], [3, 0]] {
-            let bytes = service.phase_glyph_bytes;
+            let bytes = service.phase_glyphs.bytes;
             let entries = service.phase_glyphs.len();
             let before = empty(&service);
             assert!(!service.phase_parts(&first, phase).unwrap().is_empty());
@@ -1589,7 +1594,7 @@ mod tests {
             assert_eq!(admitted.len(), 1, "phase {phase:?}: the space is admitted");
             assert_eq!(admitted[0].2, 0, "at zero bytes");
             assert_eq!(service.phase_glyphs.len(), entries + 3);
-            let a_and_b = service.phase_glyph_bytes - bytes;
+            let a_and_b = service.phase_glyphs.bytes - bytes;
             // Another line misses its phase-line entry; its two letters are
             // new, its space is not.
             let lines = service.phase_lines.len();
@@ -1600,10 +1605,10 @@ mod tests {
             // The first line again, its phase-line entry evicted: no glyph
             // is admitted again.
             service.phase_lines.clear();
-            let (order, total) = (service.phase_order.len(), service.phase_glyph_bytes);
+            let (order, total) = (service.phase_glyphs.order.len(), service.phase_glyphs.bytes);
             assert!(!service.phase_parts(&first, phase).unwrap().is_empty());
-            assert_eq!(service.phase_order.len(), order);
-            assert_eq!(service.phase_glyph_bytes, total);
+            assert_eq!(service.phase_glyphs.order.len(), order);
+            assert_eq!(service.phase_glyphs.bytes, total);
             assert!(total - bytes > a_and_b);
         }
     }

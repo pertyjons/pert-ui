@@ -4,6 +4,7 @@ mod fit;
 mod fonts;
 mod icons;
 mod prepared;
+mod raster;
 mod registry;
 mod rich;
 mod tabs;
@@ -267,6 +268,7 @@ enum RasterPass {
 struct MaskPart {
     image: MaskImage,
     offset: [f32; 2],
+    offset_px: [i64; 2],
     brush: usize,
 }
 impl TextLayout {
@@ -331,6 +333,12 @@ impl TextLayout {
             .text
             .clone()
             .with_service(|service| Ok(service.coverage(self)?))?;
+        let snap_icon = turn == crate::QuarterTurn::None
+            && ((f64::from(factor) * painter.physical_scale / f64::from(self.scale)) - 1.0).abs()
+                < 0.001;
+        if snap_icon {
+            painter.grid_aligned.set(true);
+        }
         painter.with_clip(rect, |painter| {
             for p in parts.iter() {
                 let part = turn.place(
@@ -342,11 +350,29 @@ impl TextLayout {
                         p.image.height() as f32 / self.scale * factor,
                     )?,
                 )?;
-                painter.draw_mask_turned(
+                let (dx, dy) = if snap_icon {
+                    let px = painter.physical_origin[0]
+                        + f64::from(x + part.x()) * painter.physical_scale;
+                    let py = painter.physical_origin[1]
+                        + f64::from(y + part.y()) * painter.physical_scale;
+                    (
+                        (((px + 0.5).floor() - px) / painter.physical_scale) as f32,
+                        (((py + 0.5).floor() - py) / painter.physical_scale) as f32,
+                    )
+                } else {
+                    (0.0, 0.0)
+                };
+                painter.draw_mask_blended(
                     &p.image,
-                    Rect::new(x + part.x(), y + part.y(), part.width(), part.height())?,
+                    Rect::new(
+                        x + part.x() + dx,
+                        y + part.y() + dy,
+                        part.width(),
+                        part.height(),
+                    )?,
                     color,
                     turn,
+                    crate::MaskBlend::Text,
                 );
             }
             Ok::<(), DrawError>(())
@@ -392,46 +418,57 @@ impl TextLayout {
     ) -> Result<(), DrawError> {
         let (x, y) = (origin.x(), origin.y());
         painter.text_drawn.set(true);
-        let phase_parts = if turn == crate::QuarterTurn::None
-            && painter.text_rendering != crate::TextRenderingMode::LineMask
-            && (painter.physical_scale - f64::from(self.scale)).abs() < 0.001
-        {
-            let physical = [
-                painter.physical_origin[0] + f64::from(x) * painter.physical_scale,
-                painter.physical_origin[1] + f64::from(y) * painter.physical_scale,
-            ];
-            let snapped = physical.map(|value| (value * 4.0).round() * 0.25);
-            let anchor = snapped.map(f64::floor);
-            let phase = [
-                ((snapped[0] - anchor[0]) * 4.0) as u8,
-                ((snapped[1] - anchor[1]) * 4.0) as u8,
-            ];
-            let text = painter.text.clone();
-            match text.with_service(|service| Ok(service.phase_parts(self, phase)?)) {
-                Ok(parts) => Some((
-                    parts,
-                    [
-                        ((anchor[0] - physical[0]) / painter.physical_scale) as f32,
-                        ((anchor[1] - physical[1]) / painter.physical_scale) as f32,
-                    ],
-                )),
-                // Phase coverage can be one pixel larger than the already
-                // prepared mask. Retain valid text at the raster limit.
-                Err(RuntimeError::Text(TextError::TooLarge(_))) => None,
-                Err(error) => return Err(error.into()),
+        let scale_matches = (painter.physical_scale - f64::from(self.scale)).abs() < 0.001;
+        let unstretched = turn == crate::QuarterTurn::None && scale_matches;
+        let physical = [
+            painter.physical_origin[0] + f64::from(x) * painter.physical_scale,
+            painter.physical_origin[1] + f64::from(y) * painter.physical_scale,
+        ];
+        let phase_parts =
+            if scale_matches && painter.text_rendering != crate::TextRenderingMode::LineMask {
+                // Keep quarter-pixel horizontal phasing while snapping vertical
+                // baselines to whole physical pixels so horizontal stems stay crisp
+                // and phase caches hold 4 phases instead of 16. Quarter-turned text
+                // shares the zero-phase mask so turning never triggers a second
+                // rasterization or duplicate mask texture.
+                let (phase, anchor) = if turn == crate::QuarterTurn::None {
+                    let snapped_x = (physical[0] * 4.0 + 0.5).floor() * 0.25;
+                    let anchor = [snapped_x.floor(), (physical[1] + 0.5).floor()];
+                    ([((snapped_x - anchor[0]) * 4.0) as u8, 0], Some(anchor))
+                } else {
+                    ([0, 0], None)
+                };
+                let text = painter.text.clone();
+                match text.with_service(|service| Ok(service.phase_parts(self, phase)?)) {
+                    Ok(parts) => Some((parts, anchor)),
+                    // Phase coverage can be one pixel larger than the already
+                    // prepared mask. Retain valid text at the raster limit.
+                    Err(RuntimeError::Text(TextError::TooLarge(_))) => None,
+                    Err(error) => return Err(error.into()),
+                }
+            } else {
+                None
+            };
+        let (parts, snapped_anchor) = match phase_parts {
+            Some((parts, anchor)) => (parts, anchor),
+            None => {
+                // Snap 1:1 LineMask text vertically to whole physical pixels so
+                // horizontal stems stay crisp while preserving exact horizontal
+                // alignment (for example right-aligned monospace readouts).
+                let anchor = if unstretched {
+                    painter.grid_aligned.set(true);
+                    Some([physical[0], (physical[1] + 0.5).floor()])
+                } else {
+                    None
+                };
+                (
+                    painter
+                        .text
+                        .clone()
+                        .with_service(|service| Ok(service.coverage(self)?))?,
+                    anchor,
+                )
             }
-        } else {
-            None
-        };
-        let (parts, shift) = match phase_parts {
-            Some(phased) => phased,
-            None => (
-                painter
-                    .text
-                    .clone()
-                    .with_service(|service| Ok(service.coverage(self)?))?,
-                [0.0, 0.0],
-            ),
         };
         for part in parts.iter() {
             let tint = match self.colors[part.brush] {
@@ -439,26 +476,36 @@ impl TextLayout {
                 TextColor::Literal(c) => c,
                 TextColor::Role(r) => painter.color(r),
             };
-            let placed = turn.place(
-                self.size,
+            let dest = if let Some(anchor) = snapped_anchor {
+                // Compute final local coordinates directly in f64 from integer
+                // physical pixel offsets to avoid intermediate f32 drift at
+                // non-binary scales (e.g. 0.9, 1.1).
+                let scale = painter.physical_scale;
+                let dest_x = ((anchor[0] + part.offset_px[0] as f64 - painter.physical_origin[0])
+                    / scale) as f32;
+                let dest_y = ((anchor[1] + part.offset_px[1] as f64 - painter.physical_origin[1])
+                    / scale) as f32;
+                let dest_w = (f64::from(part.image.width()) / scale) as f32;
+                let dest_h = (f64::from(part.image.height()) / scale) as f32;
+                Rect::new(dest_x, dest_y, dest_w, dest_h)?
+            } else {
+                let placed = turn.place(
+                    self.size,
+                    Rect::new(
+                        part.offset[0],
+                        part.offset[1],
+                        part.image.width() as f32 / self.scale,
+                        part.image.height() as f32 / self.scale,
+                    )?,
+                )?;
                 Rect::new(
-                    part.offset[0],
-                    part.offset[1],
-                    part.image.width() as f32 / self.scale,
-                    part.image.height() as f32 / self.scale,
-                )?,
-            )?;
-            painter.draw_mask_turned(
-                &part.image,
-                Rect::new(
-                    x + placed.x() + shift[0],
-                    y + placed.y() + shift[1],
+                    x + placed.x(),
+                    y + placed.y(),
                     placed.width(),
                     placed.height(),
-                )?,
-                tint,
-                turn,
-            );
+                )?
+            };
+            painter.draw_mask_blended(&part.image, dest, tint, turn, crate::MaskBlend::Text);
         }
         Ok(())
     }
@@ -523,7 +570,81 @@ struct PhaseGlyphKey {
 }
 #[derive(Clone)]
 struct CachedGlyph {
-    image: Arc<swash::scale::image::Image>,
+    image: Arc<raster::GlyphRaster>,
+}
+/// Bounded LRU cache keyed by `K`, evicting least-recently-used entries by
+/// entry count and byte budget.
+struct LruCache<K, V> {
+    entries: HashMap<K, (V, usize, u64)>,
+    order: BTreeMap<u64, K>,
+    next_stamp: u64,
+    bytes: usize,
+    max_entries: usize,
+    max_bytes: usize,
+}
+impl<K: Clone + Eq + std::hash::Hash, V: Clone> LruCache<K, V> {
+    fn new(max_entries: usize, max_bytes: usize) -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: BTreeMap::new(),
+            next_stamp: 0,
+            bytes: 0,
+            max_entries,
+            max_bytes,
+        }
+    }
+    fn get(&mut self, key: &K) -> Option<V> {
+        let (value, _, stamp) = self.entries.get_mut(key)?;
+        self.order.remove(stamp);
+        let next = self.next_stamp;
+        self.next_stamp += 1;
+        *stamp = next;
+        self.order.insert(next, key.clone());
+        Some(value.clone())
+    }
+    fn contains_key(&self, key: &K) -> bool {
+        self.entries.contains_key(key)
+    }
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+    #[cfg(test)]
+    fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.entries.iter().map(|(k, (v, _, _))| (k, v))
+    }
+    #[cfg(test)]
+    fn values(&self) -> impl Iterator<Item = &V> {
+        self.entries.values().map(|(v, _, _)| v)
+    }
+    #[cfg(test)]
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.order.clear();
+        self.bytes = 0;
+    }
+    fn insert(&mut self, key: K, value: V, bytes: usize) {
+        if bytes > self.max_bytes {
+            return;
+        }
+        if let Some((_, old_bytes, old_stamp)) = self.entries.remove(&key) {
+            self.order.remove(&old_stamp);
+            self.bytes -= old_bytes;
+        }
+        while self.entries.len() >= self.max_entries || self.bytes + bytes > self.max_bytes {
+            let Some((_, old_key)) = self.order.pop_first() else {
+                break;
+            };
+            if let Some((_, old_bytes, _)) = self.entries.remove(&old_key) {
+                self.bytes -= old_bytes;
+            }
+        }
+        let stamp = self.next_stamp;
+        self.next_stamp += 1;
+        self.bytes += bytes;
+        self.order.insert(stamp, key.clone());
+        self.entries.insert(key, (value, bytes, stamp));
+    }
 }
 #[derive(Clone, Eq, Hash, PartialEq)]
 struct PhaseLineKey {
@@ -655,22 +776,14 @@ pub(crate) struct TextService {
     pub(crate) fonts: parley::FontContext,
     pub(crate) registry: registry::Registry,
     layout: parley::LayoutContext<TextBrush>,
-    scale: swash::scale::ScaleContext,
+    rasterizer: raster::GlyphRasterizer,
     cache: prepared::PreparedCache,
-    /// Reused outline and bounds buffers of measurement's placements.
-    outline: swash::scale::outline::Outline,
-    bounds_scratch: swash::zeno::Scratch,
     /// Renders coverage at preparation, as before it became lazy, so unit
     /// tests can read it; a test of laziness turns it off.
     #[cfg(test)]
     eager_coverage: bool,
-    font_keys: BTreeMap<(u64, u32), swash::CacheKey>,
-    phase_glyphs: HashMap<PhaseGlyphKey, CachedGlyph>,
-    phase_order: VecDeque<PhaseGlyphKey>,
-    phase_glyph_bytes: usize,
-    phase_lines: HashMap<PhaseLineKey, Arc<[MaskPart]>>,
-    phase_line_order: VecDeque<PhaseLineKey>,
-    phase_line_bytes: usize,
+    phase_glyphs: LruCache<PhaseGlyphKey, CachedGlyph>,
+    phase_lines: LruCache<PhaseLineKey, Arc<[MaskPart]>>,
     /// Recent truncation results, so a layout pass at an unchanged width
     /// reuses its cut instead of searching again.
     fits: VecDeque<(FitKey, usize)>,
@@ -730,19 +843,12 @@ impl TextService {
             fonts,
             registry,
             layout: parley::LayoutContext::new(),
-            scale: swash::scale::ScaleContext::new(),
+            rasterizer: raster::GlyphRasterizer::new(),
             cache: prepared::PreparedCache::default(),
-            outline: swash::scale::outline::Outline::new(),
-            bounds_scratch: swash::zeno::Scratch::new(),
             #[cfg(test)]
             eager_coverage: true,
-            font_keys: BTreeMap::new(),
-            phase_glyphs: HashMap::new(),
-            phase_order: VecDeque::new(),
-            phase_glyph_bytes: 0,
-            phase_lines: HashMap::new(),
-            phase_line_order: VecDeque::new(),
-            phase_line_bytes: 0,
+            phase_glyphs: LruCache::new(4096, CACHE_BYTES),
+            phase_lines: LruCache::new(PHASE_LINE_ENTRIES, CACHE_BYTES),
             fits: VecDeque::new(),
             #[cfg(test)]
             resolutions: Cell::new(0),
@@ -1321,8 +1427,13 @@ impl TextService {
         builder.push_default(parley::FontFamily::from(
             self.registry.fonts[resolved.default_font].family.as_str(),
         ));
+        // Round text line height to whole physical pixels so multi-line text
+        // keeps an even baseline rhythm instead of alternating 19/20 px rows.
+        let line_height = |size: f32| (size * 1.4 * scale).round().max(1.0) / scale;
         builder.push_default(parley::StyleProperty::FontSize(resolved.default_size));
-        builder.push_default(parley::LineHeight::Absolute(resolved.default_size * 1.4));
+        builder.push_default(parley::LineHeight::Absolute(line_height(
+            resolved.default_size,
+        )));
         for (span, family) in resolved.spans.iter().zip(families) {
             builder.push(
                 parley::FontFamily::from(family.as_str()),
@@ -1340,7 +1451,7 @@ impl TextService {
                 parley::LineHeight::Absolute(if span.icon {
                     span.size
                 } else {
-                    span.size * 1.4
+                    line_height(span.size)
                 }),
                 span.range.clone(),
             );
@@ -1378,10 +1489,10 @@ impl TextService {
         layout.break_all_lines(physical_width);
         Ok(layout)
     }
-    /// Renders every glyph's coverage at its pixel position, aligning icons to
-    /// their neighboring text. Returns the glyphs and the canvas grown to
-    /// contain them, as `[left, top, right, bottom]` physical pixels.
-    /// Places every drawn glyph of `layout` on the physical pixel grid.
+    /// Places every drawn glyph of `layout` on the physical pixel grid, aligning
+    /// icons to their neighboring text, and returns the glyphs together with the
+    /// canvas grown to contain them as `[left, top, right, bottom]` physical
+    /// pixels.
     ///
     /// With `pass` [`RasterPass::Bounds`], glyph placements are computed from
     /// the outlines' bounds exactly as rasterizing would place them, and no
@@ -1421,28 +1532,21 @@ impl TextService {
                 let alignment = alignments.get(&brush).copied();
                 let run = glyph_run.run();
                 let font = run.font();
-                let coordinates: Vec<i16> = if cache {
-                    run.normalized_coords()
-                        .iter()
-                        .map(|coord| coord.to_bits())
-                        .collect()
-                } else {
-                    Vec::new()
+                let coordinates: Vec<i16> = run
+                    .normalized_coords()
+                    .iter()
+                    .map(|coord| coord.to_bits())
+                    .collect();
+                let font_id = (font.data.id(), font.index);
+                let Some(mut run_rasterizer) = self.rasterizer.run(
+                    font_id,
+                    font.data.as_ref(),
+                    font.index,
+                    run.font_size(),
+                    &coordinates,
+                ) else {
+                    return Err(TextError::Font);
                 };
-                let mut font_ref =
-                    swash::FontRef::from_index(font.data.as_ref(), font.index as usize)
-                        .ok_or(TextError::Font)?;
-                font_ref.key = *self
-                    .font_keys
-                    .entry((font.data.id(), font.index))
-                    .or_default();
-                let mut scaler = self
-                    .scale
-                    .builder(font_ref)
-                    .size(run.font_size())
-                    .hint(true)
-                    .normalized_coords(run.normalized_coords().iter().map(|coord| coord.to_bits()))
-                    .build();
                 for glyph in glyph_run.positioned_glyphs() {
                     let id = u16::try_from(glyph.id).map_err(|_| TextError::Font)?;
                     let x = if cache {
@@ -1456,7 +1560,7 @@ impl TextService {
                         glyph.y
                     };
                     let key = cache.then(|| PhaseGlyphKey {
-                        font: (font.data.id(), font.index),
+                        font: font_id,
                         size: run.font_size().to_bits(),
                         coordinates: coordinates.clone(),
                         glyph: id,
@@ -1465,32 +1569,23 @@ impl TextService {
                             ((y - y.floor()) * 4.0).round() as u8 % 4,
                         ],
                     });
-                    let cached = key
-                        .as_ref()
-                        .and_then(|key| self.phase_glyphs.get(key).cloned());
+                    let cached = key.as_ref().and_then(|key| self.phase_glyphs.get(key));
+                    let offset = swash::zeno::Vector::new(
+                        x - x.floor(),
+                        // Outline offset points upward in Y; destination
+                        // coordinates point downward.
+                        -(y - y.floor()),
+                    );
                     let cached = if let Some(cached) = cached {
                         Some(cached)
                     } else if pass == RasterPass::Bounds {
-                        glyph_placement(
-                            &mut scaler,
-                            &mut self.outline,
-                            &mut self.bounds_scratch,
-                            id,
-                            // Swash's outline offset points upward in Y;
-                            // destination coordinates point downward.
-                            swash::zeno::Vector::new(x - x.floor(), -(y - y.floor())),
-                        )
+                        run_rasterizer
+                            .placement(id, offset)
+                            .map(|image| CachedGlyph {
+                                image: Arc::new(image),
+                            })
                     } else {
-                        let image = swash::scale::Render::new(&[swash::scale::Source::Outline])
-                            .format(swash::zeno::Format::Alpha)
-                            .offset(swash::zeno::Vector::new(
-                                x - x.floor(),
-                                // Swash's outline offset points upward in Y;
-                                // destination coordinates point downward.
-                                -(y - y.floor()),
-                            ))
-                            .render(&mut scaler, id);
-                        image.map(|image| CachedGlyph {
+                        run_rasterizer.render(id, offset).map(|image| CachedGlyph {
                             image: Arc::new(image),
                         })
                     };
@@ -1501,22 +1596,8 @@ impl TextService {
                     if let Some(key) = key
                         && !self.phase_glyphs.contains_key(&key)
                     {
-                        let bytes = image.data.len();
-                        if bytes <= CACHE_BYTES {
-                            while self.phase_order.len() >= 4096
-                                || self.phase_glyph_bytes + bytes > CACHE_BYTES
-                            {
-                                let Some(old) = self.phase_order.pop_front() else {
-                                    break;
-                                };
-                                if let Some(evicted) = self.phase_glyphs.remove(&old) {
-                                    self.phase_glyph_bytes -= evicted.image.data.len();
-                                }
-                            }
-                            self.phase_glyph_bytes += bytes;
-                            self.phase_order.push_back(key.clone());
-                            self.phase_glyphs.insert(key, cached.clone());
-                        }
+                        self.phase_glyphs
+                            .insert(key, cached.clone(), image.data.len());
                     }
                     // An alpha raster has one byte per pixel, rendered or not.
                     let glyph_bytes = (image.placement.width as usize)
@@ -1544,13 +1625,13 @@ impl TextService {
                         // the new top bearing so it stays with neighboring text.
                         let unphased = (cache && phase[1] != 0)
                             .then(|| {
-                                swash::scale::Render::new(&[swash::scale::Source::Outline])
-                                    .format(swash::zeno::Format::Alpha)
-                                    .offset(swash::zeno::Vector::new(
+                                run_rasterizer.render(
+                                    id,
+                                    swash::zeno::Vector::new(
                                         glyph.x - glyph.x.floor(),
                                         -(glyph.y - glyph.y.floor()),
-                                    ))
-                                    .render(&mut scaler, id)
+                                    ),
+                                )
                             })
                             .flatten();
                         if let Some(reference) = &unphased {
@@ -1628,42 +1709,29 @@ impl TextService {
             phase,
         };
         if let Some(parts) = self.phase_lines.get(&line_key) {
-            return Ok(parts.clone());
+            return Ok(parts);
         }
         let (glyphs, bounds) =
             self.rasterize_glyphs(&layout.shaped, &layout.signature, RasterPass::Phase(phase))?;
-        let original_left = (-layout.origin[0] * layout.scale).round() as i64;
-        let original_top = (-layout.origin[1] * layout.scale).round() as i64;
+        let original_left = layout.canvas[0];
+        let original_top = layout.canvas[1];
         let mut parts = composite(&glyphs, bounds, layout.scale)?;
-        let dx = (bounds[0] - original_left) as f32 / layout.scale;
-        let dy = (bounds[1] - original_top) as f32 / layout.scale;
+        let dx_px = bounds[0] - original_left;
+        let dy_px = bounds[1] - original_top;
+        let dx = dx_px as f32 / layout.scale;
+        let dy = dy_px as f32 / layout.scale;
         for part in &mut parts {
             part.offset[0] += dx;
             part.offset[1] += dy;
+            part.offset_px[0] += dx_px;
+            part.offset_px[1] += dy_px;
         }
         let bytes = parts
             .iter()
             .map(|part| part.image.pixels().len() + size_of::<MaskPart>())
             .sum::<usize>();
         let parts: Arc<[MaskPart]> = parts.into();
-        if bytes <= CACHE_BYTES {
-            while self.phase_line_order.len() >= PHASE_LINE_ENTRIES
-                || self.phase_line_bytes + bytes > CACHE_BYTES
-            {
-                let Some(old) = self.phase_line_order.pop_front() else {
-                    break;
-                };
-                if let Some(evicted) = self.phase_lines.remove(&old) {
-                    self.phase_line_bytes -= evicted
-                        .iter()
-                        .map(|part| part.image.pixels().len() + size_of::<MaskPart>())
-                        .sum::<usize>();
-                }
-            }
-            self.phase_line_bytes += bytes;
-            self.phase_line_order.push_back(line_key.clone());
-            self.phase_lines.insert(line_key, parts.clone());
-        }
+        self.phase_lines.insert(line_key, parts.clone(), bytes);
         Ok(parts)
     }
 }
@@ -1672,7 +1740,7 @@ impl TextService {
 struct PlacedGlyph {
     x: i64,
     y: i64,
-    image: Arc<swash::scale::image::Image>,
+    image: Arc<raster::GlyphRaster>,
     brush: usize,
 }
 impl PlacedGlyph {
@@ -1874,7 +1942,8 @@ fn composite(
                 let px = (glyph.x - l) as usize + index % gw;
                 let py = (glyph.y - t) as usize + index / gw;
                 let dest = pixels.get_mut(py * w + px).ok_or(TextError::Geometry)?;
-                *dest = (u16::from(coverage) + u16::from(*dest) * (255 - u16::from(coverage)) / 255)
+                *dest = (u16::from(coverage)
+                    + (u16::from(*dest) * (255 - u16::from(coverage)) + 127) / 255)
                     as u8;
             }
         }
@@ -1882,41 +1951,11 @@ fn composite(
             image: MaskImage::new(w as u32, (run.rect[3] - t) as u32, pixels)
                 .map_err(|_| TextError::TooLarge(TextLimit::Coverage))?,
             offset: [(l - left) as f32 / scale, (t - top) as f32 / scale],
+            offset_px: [l - left, t - top],
             brush,
         });
     }
     Ok(parts)
-}
-
-/// Where rendering glyph `id` at the subpixel `offset` would place its
-/// raster, computed from the outline's bounds without rendering it, as
-/// swash's outline renderer and zeno's mask placement compute it. `None` when
-/// the glyph has no outline, as rendering returns no image.
-fn glyph_placement(
-    scaler: &mut swash::scale::Scaler<'_>,
-    outline: &mut swash::scale::outline::Outline,
-    scratch: &mut swash::zeno::Scratch,
-    id: u16,
-    offset: swash::zeno::Vector,
-) -> Option<CachedGlyph> {
-    if !scaler.has_outlines() || !scaler.scale_outline_into(id, outline) {
-        return None;
-    }
-    let bounds = scratch.bounds(outline.path(), swash::zeno::Style::default(), None);
-    let min = (bounds.min + offset).floor();
-    let max = (bounds.max + offset).ceil();
-    let mut image = swash::scale::image::Image::new();
-    image.placement = swash::zeno::Placement {
-        left: min.x as i32,
-        // A bottom-left origin, as the renderer uses: the top row is the
-        // upper edge of the bounds.
-        top: (min.y.floor() + (max.y - min.y)) as i32,
-        width: (max.x - min.x) as u32,
-        height: (max.y - min.y) as u32,
-    };
-    Some(CachedGlyph {
-        image: Arc::new(image),
-    })
 }
 
 #[cfg(test)]
@@ -1952,7 +1991,7 @@ mod tests {
                 assert!(Arc::ptr_eq(&cached, &warmed[y_phase as usize * 60 + row]));
             }
         }
-        assert!(service.phase_line_bytes <= CACHE_BYTES);
+        assert!(service.phase_lines.bytes <= CACHE_BYTES);
         Ok(())
     }
 
@@ -2013,10 +2052,10 @@ mod tests {
                         if frame >= phases {
                             samples.push(start.elapsed());
                         }
-                        peak_line_bytes = peak_line_bytes.max(service.phase_line_bytes);
-                        peak_glyph_bytes = peak_glyph_bytes.max(service.phase_glyph_bytes);
-                        assert!(service.phase_line_bytes <= CACHE_BYTES);
-                        assert!(service.phase_glyph_bytes <= CACHE_BYTES);
+                        peak_line_bytes = peak_line_bytes.max(service.phase_lines.bytes);
+                        peak_glyph_bytes = peak_glyph_bytes.max(service.phase_glyphs.bytes);
+                        assert!(service.phase_lines.bytes <= CACHE_BYTES);
+                        assert!(service.phase_glyphs.bytes <= CACHE_BYTES);
                         assert!(service.phase_lines.len() <= PHASE_LINE_ENTRIES);
                         assert!(service.phase_glyphs.len() <= 4096);
                     }
@@ -3307,5 +3346,102 @@ mod rich_tests {
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn bundled_noto_fonts_use_skrifa_autohinter() {
+        use skrifa::raw::TableProvider;
+        for font in [fonts::BundledFont::Body, fonts::BundledFont::Monospace] {
+            let bytes = font.bytes();
+            let parsed = skrifa::FontRef::from_index(bytes, 0).unwrap();
+            assert!(parsed.data_for_tag(skrifa::Tag::new(b"fpgm")).is_none());
+            assert!(parsed.data_for_tag(skrifa::Tag::new(b"cvt ")).is_none());
+            // Compare autohinted raster from our rasterizer against raw swash
+            // (which selects skrifa's no-op bytecode interpreter because of the
+            // 7-byte prep stub): autohinting snaps stems and changes coverage.
+            let mut rasterizer = raster::GlyphRasterizer::new();
+            let gid = skrifa::MetadataProvider::charmap(&parsed)
+                .map('H')
+                .unwrap()
+                .to_u32() as u16;
+            let hinted = rasterizer
+                .run((font.index() as u64, 0), bytes, 0, 14.0, &[])
+                .unwrap()
+                .render(gid, swash::zeno::Vector::ZERO)
+                .unwrap();
+            let mut swash_ctx = swash::scale::ScaleContext::new();
+            let swash_ref = swash::FontRef::from_index(bytes, 0).unwrap();
+            let mut scaler = swash_ctx.builder(swash_ref).size(14.0).hint(true).build();
+            let unhinted = swash::scale::Render::new(&[swash::scale::Source::Outline])
+                .format(swash::zeno::Format::Alpha)
+                .render(&mut scaler, gid)
+                .unwrap();
+            assert_ne!(
+                hinted.data, unhinted.data,
+                "{font:?} must be autohinted rather than left unhinted"
+            );
+        }
+    }
+
+    #[test]
+    fn phase_lru_evicts_least_recently_used_entry() {
+        let mut cache = LruCache::new(2, 1024);
+        cache.insert("a", 1usize, 10);
+        cache.insert("b", 2usize, 10);
+        // Touch "a" so "b" becomes least recently used.
+        assert_eq!(cache.get(&"a"), Some(1));
+        cache.insert("c", 3usize, 10);
+        assert!(cache.contains_key(&"a"));
+        assert!(!cache.contains_key(&"b"));
+        assert!(cache.contains_key(&"c"));
+        assert_eq!(cache.bytes, 20);
+    }
+
+    #[test]
+    fn multiline_body_keeps_uniform_whole_pixel_baseline_cadence() {
+        let mut service = TextService::new().unwrap();
+        let layout = service
+            .prepare("one\ntwo\nthree\nfour\nfive", None, 1.0, TextStyle::Body)
+            .unwrap();
+        let baselines: Vec<f32> = layout
+            .shaped
+            .lines()
+            .map(|line| line.metrics().baseline)
+            .collect();
+        assert_eq!(baselines.len(), 5);
+        for pair in baselines.windows(2) {
+            assert_eq!(
+                pair[1] - pair[0],
+                20.0,
+                "expected even 20 px cadence, got {baselines:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn mask_blend_text_contrast_is_monotonic_finite_and_luminance_aware() {
+        use crate::MaskBlend;
+        let white = Color::WHITE;
+        let black = Color::from_srgb8(0, 0, 0, 255);
+        assert_eq!(MaskBlend::Linear.contrast_factor(white), 0.0);
+        assert_eq!(MaskBlend::Linear.contrast_factor(black), 0.0);
+        let k_white = MaskBlend::Text.contrast_factor(white);
+        let k_black = MaskBlend::Text.contrast_factor(black);
+        assert!(k_white.is_finite() && k_white < 0.0);
+        assert!(k_black.is_finite() && k_black > 0.0);
+        for color in [white, black, Color::from_srgb8(120, 140, 180, 255)] {
+            assert_eq!(MaskBlend::Text.adjust_coverage(0.0, color), 0.0);
+            assert_eq!(MaskBlend::Text.adjust_coverage(1.0, color), 1.0);
+            let mut prev = 0.0;
+            for step in 1..=100 {
+                let a = step as f32 / 100.0;
+                let adj = MaskBlend::Text.adjust_coverage(a, color);
+                assert!(adj.is_finite() && adj >= prev && adj <= 1.0);
+                prev = adj;
+            }
+        }
+        // Dark-on-light strengthens mid-coverage; light-on-dark attenuates halos.
+        assert!(MaskBlend::Text.adjust_coverage(0.5, black) > 0.5);
+        assert!(MaskBlend::Text.adjust_coverage(0.5, white) < 0.5);
     }
 }

@@ -89,14 +89,13 @@ impl Runtime {
             // composed, not the phase of their local text coverage.
             let origin_key = physical_origin.map(|value| (value - value.floor()).to_bits());
             let text_mode = self.shared.text_rendering.get();
-            // Drawing placed on the physical grid follows the origin's phase.
+            // Drawing placed on the physical grid (including snapped LineMask
+            // text and 1:1 icons) follows the origin's fractional pixel phase.
             if entry.grid_aligned && entry.text_origin != Some(origin_key) {
                 entry.paint_dirty.set(true);
             }
             if entry.text_drawn
-                && (entry.text_mode != text_mode
-                    || (text_mode != crate::TextRenderingMode::LineMask
-                        && entry.text_origin != Some(origin_key)))
+                && (entry.text_mode != text_mode || entry.text_origin != Some(origin_key))
             {
                 entry.paint_dirty.set(true);
             }
@@ -274,6 +273,7 @@ impl Runtime {
                         mask,
                         color,
                         turn,
+                        blend,
                         clip: local_clip,
                     } => {
                         let local_clip = local_clip.map(place).transpose()?;
@@ -300,6 +300,7 @@ impl Runtime {
                             mask: crate::MaskId(mask),
                             color,
                             turn,
+                            blend,
                             clip,
                         }
                     }

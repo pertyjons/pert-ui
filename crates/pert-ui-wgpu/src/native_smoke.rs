@@ -752,6 +752,18 @@ impl Renderer {
                                 pass.set_pipeline(&self.pipelines.masks.pipeline);
                                 pass.set_bind_group(0, self.pipelines.masks.bind(index, 0)?, &[]);
                             }
+                            Source::TextMask(index) => {
+                                let pipeline = self
+                                    .pipelines
+                                    .masks
+                                    .text_pipeline
+                                    .as_ref()
+                                    .ok_or_else(|| {
+                                        RenderError::Graphics("missing text mask pipeline".into())
+                                    })?;
+                                pass.set_pipeline(pipeline);
+                                pass.set_bind_group(0, self.pipelines.masks.bind(index, 0)?, &[]);
+                            }
                             Source::Image { index, filter } => {
                                 pass.set_pipeline(&self.pipelines.images.pipeline);
                                 pass.set_bind_group(

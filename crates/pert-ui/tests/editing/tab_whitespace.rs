@@ -374,11 +374,11 @@ fn a_narrow_text_area_treats_a_hanging_tab_as_a_hanging_space() {
             Some([49.0, 6.0, 1.0, 20.0]),
             vec![[12.0, 6.0, 38.0, 20.0]],
         ),
-        ("text end", "14..14", Some([45.6, 45.0, 1.0, 20.0]), vec![]),
+        ("text end", "14..14", Some([45.6, 46.0, 1.0, 20.0]), vec![]),
         (
             "after a sideways scroll",
             "14..14",
-            Some([45.6, 45.0, 1.0, 20.0]),
+            Some([45.6, 46.0, 1.0, 20.0]),
             vec![],
         ),
     ];
@@ -500,11 +500,11 @@ fn a_narrow_right_to_left_text_area_keeps_its_hanging_tab_in_the_extent_of_a_spa
         ),
         // The last line's caret: the pre-fix tab origin placed it 3 pixels
         // further right, at 36.2.
-        ("text end", "22..22", Some([33.2, 45.0, 1.0, 20.0]), vec![]),
+        ("text end", "22..22", Some([33.2, 46.0, 1.0, 20.0]), vec![]),
         (
             "after a sideways scroll",
             "22..22",
-            Some([33.2, 45.0, 1.0, 20.0]),
+            Some([33.2, 46.0, 1.0, 20.0]),
             vec![],
         ),
     ];
@@ -545,13 +545,13 @@ fn right_to_left_selectable_text_selects_at_fixed_points_after_the_origin_moved(
     // allocation, where its mark measured 40. A hanging space, whose empty
     // raster once measured 42, now measures the same.
     let bounds = ui.bounds(&id).unwrap().unwrap();
-    assert_eq!(bounds.values(), [0.0, 0.0, 37.0, 59.0]);
+    assert_eq!(bounds.values(), [0.0, 0.0, 37.0, 60.0]);
     let space = value.replace('\t', " ");
     let twin = ui
         .event(&id, |cx| cx.text(&space, Some(38.0), TextStyle::Monospace))
         .unwrap()
         .unwrap();
-    assert_eq!(twin.size(), Size::new(37.0, 59.0).unwrap());
+    assert_eq!(twin.size(), Size::new(37.0, 60.0).unwrap());
     let layout = ui
         .event(&id, |cx| cx.text(value, Some(38.0), TextStyle::Monospace))
         .unwrap()

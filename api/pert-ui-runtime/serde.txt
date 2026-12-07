@@ -1038,6 +1038,7 @@ pub pert_ui_runtime::component::DrawCommand::DrawImage::sampling: pert_ui_runtim
 pub pert_ui_runtime::component::DrawCommand::DrawImage::tint: pert_ui_runtime::Color
 pub pert_ui_runtime::component::DrawCommand::DrawImage::turn: pert_ui_runtime::QuarterTurn
 pub pert_ui_runtime::component::DrawCommand::DrawMask
+pub pert_ui_runtime::component::DrawCommand::DrawMask::blend: pert_ui_runtime::MaskBlend
 pub pert_ui_runtime::component::DrawCommand::DrawMask::clip: core::option::Option<pert_ui_runtime::Rect>
 pub pert_ui_runtime::component::DrawCommand::DrawMask::color: pert_ui_runtime::Color
 pub pert_ui_runtime::component::DrawCommand::DrawMask::mask: pert_ui_runtime::MaskId
@@ -1807,6 +1808,33 @@ impl core::marker::Unpin for pert_ui_runtime::LineJoin
 impl core::marker::UnsafeUnpin for pert_ui_runtime::LineJoin
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::LineJoin
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::LineJoin
+#[non_exhaustive] pub enum pert_ui_runtime::component::MaskBlend
+pub pert_ui_runtime::component::MaskBlend::Linear
+pub pert_ui_runtime::component::MaskBlend::Text
+impl pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::adjust_coverage(self, f32, pert_ui_runtime::Color) -> f32
+pub fn pert_ui_runtime::MaskBlend::apply_contrast(f32, f32) -> f32
+pub fn pert_ui_runtime::MaskBlend::contrast_factor(self, pert_ui_runtime::Color) -> f32
+impl core::clone::Clone for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::MaskBlend
+impl core::cmp::PartialEq for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::MaskBlend
+impl core::marker::StructuralPartialEq for pert_ui_runtime::MaskBlend
+impl core::marker::Freeze for pert_ui_runtime::MaskBlend
+impl core::marker::Send for pert_ui_runtime::MaskBlend
+impl core::marker::Sync for pert_ui_runtime::MaskBlend
+impl core::marker::Unpin for pert_ui_runtime::MaskBlend
+impl core::marker::UnsafeUnpin for pert_ui_runtime::MaskBlend
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MaskBlend
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MaskBlend
 #[non_exhaustive] pub enum pert_ui_runtime::component::MetricRole
 pub pert_ui_runtime::component::MetricRole::BodySize
 pub pert_ui_runtime::component::MetricRole::BorderWidth
@@ -3879,6 +3907,7 @@ pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_runtime::RasterI
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color)
+pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn, pert_ui_runtime::MaskBlend)
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)
@@ -28059,6 +28088,7 @@ pub pert_ui_runtime::DrawCommand::DrawImage::sampling: pert_ui_runtime::ImageSam
 pub pert_ui_runtime::DrawCommand::DrawImage::tint: pert_ui_runtime::Color
 pub pert_ui_runtime::DrawCommand::DrawImage::turn: pert_ui_runtime::QuarterTurn
 pub pert_ui_runtime::DrawCommand::DrawMask
+pub pert_ui_runtime::DrawCommand::DrawMask::blend: pert_ui_runtime::MaskBlend
 pub pert_ui_runtime::DrawCommand::DrawMask::clip: core::option::Option<pert_ui_runtime::Rect>
 pub pert_ui_runtime::DrawCommand::DrawMask::color: pert_ui_runtime::Color
 pub pert_ui_runtime::DrawCommand::DrawMask::mask: pert_ui_runtime::MaskId
@@ -29920,6 +29950,33 @@ impl core::marker::Unpin for pert_ui_runtime::ListingErrorKind
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ListingErrorKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ListingErrorKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ListingErrorKind
+#[non_exhaustive] pub enum pert_ui_runtime::MaskBlend
+pub pert_ui_runtime::MaskBlend::Linear
+pub pert_ui_runtime::MaskBlend::Text
+impl pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::adjust_coverage(self, f32, pert_ui_runtime::Color) -> f32
+pub fn pert_ui_runtime::MaskBlend::apply_contrast(f32, f32) -> f32
+pub fn pert_ui_runtime::MaskBlend::contrast_factor(self, pert_ui_runtime::Color) -> f32
+impl core::clone::Clone for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::MaskBlend
+impl core::cmp::PartialEq for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::MaskBlend
+pub fn pert_ui_runtime::MaskBlend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::MaskBlend
+impl core::marker::StructuralPartialEq for pert_ui_runtime::MaskBlend
+impl core::marker::Freeze for pert_ui_runtime::MaskBlend
+impl core::marker::Send for pert_ui_runtime::MaskBlend
+impl core::marker::Sync for pert_ui_runtime::MaskBlend
+impl core::marker::Unpin for pert_ui_runtime::MaskBlend
+impl core::marker::UnsafeUnpin for pert_ui_runtime::MaskBlend
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MaskBlend
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MaskBlend
 #[non_exhaustive] pub enum pert_ui_runtime::MetricRole
 pub pert_ui_runtime::MetricRole::BodySize
 pub pert_ui_runtime::MetricRole::BorderWidth
@@ -39666,6 +39723,7 @@ pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_runtime::RasterI
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color)
+pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn, pert_ui_runtime::MaskBlend)
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)

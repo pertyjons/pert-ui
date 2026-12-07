@@ -474,7 +474,7 @@ fn parts<'a>(
 ) -> Result<(pert_ui_runtime::Rect, Color, Option<pert_ui_runtime::Rect>, Source<'a>, QuarterTurn), CpuRenderError> {
     Ok(match *command {
         DrawCommand::FillRect { rect, color } => (rect, color, None, Source::Fill, QuarterTurn::None),
-        DrawCommand::DrawMask { rect, mask, color, turn, clip } => {
+        DrawCommand::DrawMask { rect, mask, color, turn, blend: _, clip } => {
             let mask = scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
             (rect, color, clip, Source::Mask(mask), turn)
         }

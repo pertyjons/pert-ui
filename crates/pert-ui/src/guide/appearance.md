@@ -244,13 +244,14 @@ assert_eq!(ui.paint()?.viewport().scale(), 1.875);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-# Experimental text coverage
+# Text coverage modes
 
-[`UiSettings::set_text_rendering`] chooses the default retained line mask or
-phase-aware glyphs composited into a run mask. The phase mode is experimental.
-The setting applies to ordinary widget
-text on both CPU and GPU, belongs to one runtime, and is not persisted by the
-library. Switching repaints text while retaining its layout and caret geometry.
+[`UiSettings::set_text_rendering`] chooses between the default quarter-pixel
+horizontal phase run mask (`PhaseLine`, snapped vertically to whole physical
+pixels) and the single retained line mask (`LineMask`). The setting applies to
+ordinary widget text on both CPU and GPU, belongs to one runtime, and is not
+persisted by the library. Switching repaints text while retaining its layout
+and caret geometry.
 
 ```rust
 use pert_ui::{TextRenderingMode, Viewport, prelude::*};
@@ -258,8 +259,8 @@ let mut ui = Runtime::new();
 ui.set_viewport(Viewport::new(480.0, 120.0, 1.0)?)?;
 ui.mount_tree(Element::new("sample", Label::new("Compare text rendering")))?;
 let settings = ui.ui_settings();
-assert_eq!(settings.text_rendering()?, TextRenderingMode::LineMask);
-settings.set_text_rendering(TextRenderingMode::PhaseLine)?;
+assert_eq!(settings.text_rendering()?, TextRenderingMode::PhaseLine);
+settings.set_text_rendering(TextRenderingMode::LineMask)?;
 ui.flush(std::time::Duration::ZERO)?;
 let _frame = ui.paint()?;
 # Ok::<(), Box<dyn std::error::Error>>(())

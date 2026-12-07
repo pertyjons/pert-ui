@@ -141,7 +141,7 @@ impl std::fmt::Debug for CpuRenderer {
 /// What one command draws: a solid fill, a tinted mask or a tinted image.
 enum Source<'a> {
     Fill,
-    Mask(&'a MaskImage),
+    Mask(&'a MaskImage, f32),
     Image(&'a RasterImage, ImageSampling),
 }
 
@@ -407,10 +407,13 @@ fn check(
                 prepared.map(|prepared| (prepared, premultiplied(*color))),
             ));
         }
-        DrawCommand::DrawMask { mask, .. } => scene
-            .mask(*mask)
-            .map(|_| ())
-            .ok_or(CpuRenderError::InvalidReference),
+        DrawCommand::DrawMask { mask, blend, .. } => {
+            scene.mask(*mask).ok_or(CpuRenderError::InvalidReference)?;
+            match blend {
+                pert_ui_runtime::MaskBlend::Linear | pert_ui_runtime::MaskBlend::Text => Ok(()),
+                _ => Err(CpuRenderError::Unsupported),
+            }
+        }
         DrawCommand::DrawImage {
             image, sampling, ..
         } => {
@@ -560,10 +563,12 @@ impl Frame {
                 mask,
                 color,
                 turn,
+                blend,
                 clip,
             } => {
                 let mask = scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
-                (rect, color, clip, Source::Mask(mask), turn)
+                let contrast_k = blend.contrast_factor(color);
+                (rect, color, clip, Source::Mask(mask, contrast_k), turn)
             }
             DrawCommand::DrawImage {
                 rect,
@@ -615,11 +620,12 @@ impl Frame {
             for column in columns.clone() {
                 let source_color = match &source {
                     Source::Fill => tint,
-                    Source::Mask(mask) => {
+                    Source::Mask(mask, contrast_k) => {
                         let center_x = (column as f64 + 0.5) / self.scale_x;
                         let u = ((center_x - x) / w) as f32;
                         let [su, sv] = turn.source(u, v);
-                        let coverage = sample_mask(mask, su, sv);
+                        let raw = sample_mask(mask, su, sv);
+                        let coverage = pert_ui_runtime::MaskBlend::apply_contrast(raw, *contrast_k);
                         tint.map(|channel| channel * coverage)
                     }
                     Source::Image(image, sampling) => {

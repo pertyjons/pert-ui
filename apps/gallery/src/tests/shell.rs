@@ -452,17 +452,17 @@ fn settings_menu_selects_text_rendering() {
     settle(&mut ui);
     assert_eq!(
         ui.ui_settings().text_rendering().unwrap(),
-        TextRenderingMode::LineMask
-    );
-    choose_setting(&mut ui, 5, 1);
-    assert_eq!(
-        ui.ui_settings().text_rendering().unwrap(),
         TextRenderingMode::PhaseLine
     );
     choose_setting(&mut ui, 5, 0);
     assert_eq!(
         ui.ui_settings().text_rendering().unwrap(),
         TextRenderingMode::LineMask
+    );
+    choose_setting(&mut ui, 5, 1);
+    assert_eq!(
+        ui.ui_settings().text_rendering().unwrap(),
+        TextRenderingMode::PhaseLine
     );
     assert!(ui.validation_report().issues.is_empty());
 }

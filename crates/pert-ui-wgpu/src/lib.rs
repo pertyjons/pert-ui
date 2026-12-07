@@ -19,8 +19,8 @@ mod strokes;
 mod textures;
 
 use pert_ui_runtime::{
-    Color, DisplayList, DrawCommand, ImageSampling, MaskImage, PhysicalExtent, QuarterTurn,
-    RasterImage,
+    Color, DisplayList, DrawCommand, ImageSampling, MaskBlend, MaskImage, PhysicalExtent,
+    QuarterTurn, RasterImage,
 };
 use retained::{RetainedGeometry, changed_bytes};
 use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
@@ -37,6 +37,7 @@ enum Source {
     Shadow,
     Stroke(u32),
     Mask(usize),
+    TextMask(usize),
     Image { index: usize, filter: usize },
 }
 impl Source {
@@ -681,6 +682,14 @@ impl Renderer {
                             pass.set_pipeline(&pipelines.masks.pipeline);
                             pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
                         }
+                        Source::TextMask(index) => {
+                            let pipeline =
+                                pipelines.masks.text_pipeline.as_ref().ok_or_else(|| {
+                                    RenderError::Graphics("missing text mask pipeline".into())
+                                })?;
+                            pass.set_pipeline(pipeline);
+                            pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+                        }
                         Source::Image { index, filter } => {
                             pass.set_pipeline(&pipelines.images.pipeline);
                             pass.set_bind_group(0, pipelines.images.bind(index, filter)?, &[]);
@@ -1287,11 +1296,21 @@ fn geometry_commands(
                 clip,
                 mask,
                 turn,
+                blend,
             } => {
                 scene
                     .mask(mask)
                     .ok_or_else(|| RenderError::Graphics("invalid scene mask reference".into()))?;
-                (rect, color, clip, Source::Mask(mask.index()), turn)
+                let source = match blend {
+                    MaskBlend::Linear => Source::Mask(mask.index()),
+                    MaskBlend::Text => Source::TextMask(mask.index()),
+                    _ => {
+                        return Err(RenderError::UnsupportedGraphics(
+                            "unknown mask blend mode".into(),
+                        ));
+                    }
+                };
+                (rect, color, clip, source, turn)
             }
             DrawCommand::DrawImage {
                 rect,
@@ -1769,5 +1788,23 @@ impl Renderer {
         };
         renderer.resize(extent)?;
         Ok(renderer)
+    }
+}
+
+#[cfg(test)]
+mod text_mask_tests {
+    use pert_ui_runtime::{Color, MaskBlend};
+
+    #[test]
+    fn text_mask_shader_matches_runtime_contrast_constant() {
+        let shader = include_str!("text_masks.wgsl");
+        // Verify the WGSL shader carries the same contrast constant as
+        // `MaskBlend::Text::contrast_factor` (for pure black, l = 0 -> k = 0.45).
+        let expected_k = MaskBlend::Text.contrast_factor(Color::from_srgb8(0, 0, 0, 255));
+        let expected_literal = format!("{expected_k:.2}");
+        assert!(
+            shader.contains(&format!("let k = {expected_literal} * (1.0 - 2.0 * l);")),
+            "text_masks.wgsl contrast constant drifted from MaskBlend::Text ({expected_k})"
+        );
     }
 }

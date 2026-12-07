@@ -240,8 +240,8 @@ pub use inspection_paint::{InspectedRamp, PaintInspection};
 mod gradient;
 mod theme_paint;
 pub use drawing::{
-    Color, DisplayList, DrawCommand, DrawError, HexColorError, MaskId, MaskImage, OpaqueColor,
-    Painter, PhysicalExtent, Rect, TranslucentColorError, Viewport,
+    Color, DisplayList, DrawCommand, DrawError, HexColorError, MaskBlend, MaskId, MaskImage,
+    OpaqueColor, Painter, PhysicalExtent, Rect, TranslucentColorError, Viewport,
 };
 pub use gradient::{
     Gradient, GradientError, GradientExtend, GradientId, GradientMapping, GradientRangePolicy,
@@ -666,10 +666,10 @@ pub mod component {
     #[doc(no_inline)]
     pub use crate::{
         BoxShadow, Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand,
-        FillRule, Icon, IconSource, ImageId, ImageSampling, Length, LineCap, LineJoin, MaskId,
-        MaskImage, MetricRole, PaintRole, Painter, Path, PathBuilder, PathElement, QuarterTurn,
-        RasterImage, RichText, Shape, ShapeStyle, StrokeStyle, TextLayout, TextOverflow, TextStyle,
-        VectorGeometry, VectorId,
+        FillRule, Icon, IconSource, ImageId, ImageSampling, Length, LineCap, LineJoin, MaskBlend,
+        MaskId, MaskImage, MetricRole, PaintRole, Painter, Path, PathBuilder, PathElement,
+        QuarterTurn, RasterImage, RichText, Shape, ShapeStyle, StrokeStyle, TextLayout,
+        TextOverflow, TextStyle, VectorGeometry, VectorId,
     };
     #[doc(no_inline)]
     pub use crate::{ClickCounter, DraftAlign, DraftEditor, DraftEditorController, DraftSelection};

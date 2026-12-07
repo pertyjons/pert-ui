@@ -361,7 +361,7 @@ fn right_to_left_hanging_whitespace_and_the_right_edge_start_show_the_caret() {
             // The space no longer widens the text: its twin's caret is the
             // tab's, where the old empty raster moved it to 37.2.
             assert!(
-                near(caret, [33.2, 45.0, 1.0, 20.0]) || scale != 1.0,
+                near(caret, [33.2, 46.0, 1.0, 20.0]) || scale != 1.0,
                 "{caret:?}"
             );
             assert_eq!(f.scroll_x(), 0.0, "{context}");
