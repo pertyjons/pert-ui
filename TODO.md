@@ -78,3 +78,16 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
   without the span's margin and skipping the corner loop. Before trying more,
   find where the time goes with GPU timestamp queries: the read-back in the
   measured time hides the shape pass's own share.
+- [ ] 2026-12-07 `crates/pert-ui-runtime/src/drawing.rs` `Painter::focus_ring`
+  — Improvement (contrast): the single-color inward ring is hard to see on
+  fills close to `FocusRing`, and `FocusRingContrast` is not drawn by any
+  built-in control. Draw a two-band ring as one shape so both renderers agree,
+  and decide keyboard-only focus with it (`plans/layout-consistency.md`).
+- [ ] 2026-12-07 `crates/pert-ui-runtime/src/choice_controls.rs`, `select.rs`,
+  `inline_controls.rs` — Component API conventions: text editors take an
+  `editable` Permission while signal-bound choice controls have no read-only
+  state; only a read-only parameter gives them one. Add `editable`/`read_only`
+  builders with a stated rule for a permission that changes on redescription.
+- [ ] 2026-12-07 `crates/pert-ui-wgpu`, `crates/pert-ui-cpu` gradients —
+  Verification: no test compares a gradient's GPU output with the CPU
+  renderer's; add a native check on a hardware GPU.

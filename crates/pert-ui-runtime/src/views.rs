@@ -135,7 +135,7 @@ impl Component for View {
 /// reconcile by key.
 #[must_use]
 pub struct Group {
-    title: String,
+    title: crate::text_source::Caption,
     inner: Container,
     padding: Spacing,
     framed: bool,
@@ -145,7 +145,7 @@ impl Group {
     /// Creates an untitled group.
     pub fn new(content: Element) -> Self {
         Self {
-            title: String::new(),
+            title: crate::text_source::Caption::new(TextSource::default()),
             padding: Spacing::Theme(MetricRole::GroupPadding),
             framed: true,
             inner: Container::new(content)
@@ -171,7 +171,10 @@ impl Group {
         self
     }
     /// Creates a group with a semantic heading above its content.
-    pub fn titled(title: impl Into<String>, content: Element) -> Self {
+    ///
+    /// The title is fixed text, a bound text that the heading and the
+    /// accessible name follow, or a [`StringRole`] of the library's strings.
+    pub fn titled(title: impl Into<TextSource>, content: Element) -> Self {
         let title = title.into();
         let mut group = Self::new(
             Element::new(
@@ -187,7 +190,7 @@ impl Group {
             )
             .structural(),
         );
-        group.title = title;
+        group.title = crate::text_source::Caption::new(title);
         group
     }
 }
@@ -201,7 +204,7 @@ impl Component for Group {
         } = next;
         // The heading label is a descendant and reconciles itself; the title
         // kept here is the group's accessible name, read at inspection.
-        self.title = title;
+        self.title.reconcile(title);
         let inner = self.inner.reconcile(inner);
         let layout = self.padding != padding;
         let paint = self.framed != framed;
@@ -233,6 +236,9 @@ impl Component for Group {
         self.inner.take_children()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        // The heading label reads a bound title itself; this read keeps the
+        // accessible name current.
+        self.title.update_paint(cx)?;
         self.inner.update(cx)
     }
     fn measure(
@@ -260,7 +266,7 @@ impl Component for Group {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = self.inner.inspect();
-        details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.title.as_str()));
+        details.semantics = Some(Semantics::new(SemanticRole::Group).name(self.title.text()));
         details
     }
     fn keyboard_event(
@@ -926,9 +932,10 @@ impl Divider {
             _ui_thread: std::marker::PhantomData,
         }
     }
-    /// Selects a vertical separator for use in a row or explicitly sized container.
-    pub fn vertical(mut self) -> Self {
-        self.vertical = true;
+    /// Selects the line's direction. A vertical separator is for a row or an
+    /// explicitly sized container.
+    pub fn orientation(mut self, orientation: crate::Orientation) -> Self {
+        self.vertical = orientation == crate::Orientation::Vertical;
         self
     }
     /// Sets equal space on both sides of the line; fixed or live theme role.
@@ -1011,7 +1018,7 @@ impl Component for Divider {
                 self.thickness.get().min((size.height() - inset).max(0.0)),
             )?
         };
-        painter.fill_rect(rect, painter.color(ColorRole::Divider));
+        painter.fill_line(rect, painter.color(ColorRole::Divider));
         Ok(())
     }
 }

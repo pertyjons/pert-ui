@@ -103,7 +103,7 @@ fn vertical_divider_uses_row_content_height_instead_of_parent_height() {
                 "row",
                 Row::new([
                     Element::new("button", Button::new("Action", |_| Ok(()))),
-                    Element::new("divider", Divider::new().vertical()),
+                    Element::new("divider", Divider::new().orientation(Orientation::Vertical)),
                     Element::new(
                         "tall",
                         Container::default().preferred_size(Size::from([20, height])),
@@ -359,7 +359,7 @@ fn a_bounded_row_keeps_virtual_list_work_bounded() {
                             VirtualList::new(source.read_only(), 40.0).unwrap(),
                         )]),
                     ),
-                    Element::new("divider", Divider::new().vertical()),
+                    Element::new("divider", Divider::new().orientation(Orientation::Vertical)),
                 ]),
             ))
             .unwrap();

@@ -223,12 +223,23 @@ fn application_permission_cannot_override_read_only_choice_parameters() -> TestR
         } else {
             find(&ui, &root, "select").unwrap()
         };
+        // A read-only control is a Tab stop that shows its value and
+        // refuses every edit.
         ui.focus_next(FocusDirection::Forward)?;
-        assert!(ui.focused().is_none());
-        ui.focus(&target)?;
+        assert_eq!(ui.focused(), Some(target.clone()), "kind {kind}");
         press(&mut ui, KeyCode::ArrowDown);
         press(&mut ui, KeyCode::Enter);
         assert_eq!(value.snapshot().get()?.base, one);
+        let key = if kind < 3 { "control" } else { "select" };
+        let semantics = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == key)
+            .and_then(|c| c.details.semantics)
+            .unwrap();
+        assert!(semantics.read_only && !semantics.disabled, "kind {kind}");
+        assert!(semantics.actions.is_empty(), "kind {kind}");
         host.replace_spec(spec()?)?;
         ui.flush(Duration::ZERO)?;
         ui.focus(&target)?;

@@ -386,7 +386,7 @@ impl Workload {
                             Element::new(
                                 "widgets-meter-vertical",
                                 LevelMeter::new(self.level.clone(), level.clone())
-                                    .axis(MeterAxis::Vertical)
+                                    .orientation(Orientation::Vertical)
                                     .color(ColorRole::Secondary)
                                     .running_signal(running.clone()),
                             ),

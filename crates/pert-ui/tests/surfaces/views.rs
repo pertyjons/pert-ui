@@ -692,7 +692,7 @@ fn redescribed_group_updates_accessible_name_padding_and_frame() {
 fn redescribed_divider_applies_orientation_and_spacing() {
     fn divider(vertical: bool, spacing: Option<u16>) -> Vec<Element> {
         let divider = if vertical {
-            Divider::new().vertical()
+            Divider::new().orientation(Orientation::Vertical)
         } else {
             Divider::new()
         };

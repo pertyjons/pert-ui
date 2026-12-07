@@ -78,7 +78,7 @@ use std::rc::Rc;
 #[must_use]
 pub struct FileBrowser {
     controller: FileBrowserController,
-    row_height: f32,
+    row_height: crate::RowHeight,
     folder_filter: Option<crate::Permission>,
     current: String,
     /// The string table the parts were last described with.
@@ -91,7 +91,8 @@ pub struct FileBrowser {
 description_debug!(FileBrowser);
 impl FileBrowser {
     /// Creates a browser over `controller` whose tree and list rows are
-    /// `row_height` logical pixels tall.
+    /// `row_height` tall: a fixed number of logical pixels, or a theme
+    /// measurement the rows follow (see [`RowHeight`](crate::RowHeight)).
     ///
     /// # Errors
     /// Returns [`GeometryError::NonFinite`](crate::GeometryError::NonFinite)
@@ -101,8 +102,9 @@ impl FileBrowser {
     /// for zero.
     pub fn new(
         controller: &FileBrowserController,
-        row_height: f32,
+        row_height: impl Into<crate::RowHeight>,
     ) -> Result<Self, crate::GeometryError> {
+        let row_height = row_height.into();
         // Validate row geometry before Element extracts initial parts.
         let _ = Tree::new(controller.tree(), row_height)?;
         Ok(Self {

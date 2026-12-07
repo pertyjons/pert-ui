@@ -158,10 +158,10 @@ mod every_name {
     mod live_names {
         use pert_ui::live::{
             Capacity, Delivery, DrainReport, Freshness, Incarnation, LevelMeter, LiveError,
-            LiveItem, LiveWaker, Mailbox, MeterAxis, ParameterSpec, PublishOutcome, Sample,
-            SampleWindow, SampleWindowEntry, SendError, Sequence, SeriesConfig, SeriesConsumer,
-            SeriesEndpoint, SeriesSource, Telemetry, Timestamp, Trace, UiSender, WakeError,
-            WakeFlag, series_bridge,
+            LiveItem, LiveWaker, Mailbox, ParameterSpec, PublishOutcome, Sample, SampleWindow,
+            SampleWindowEntry, SendError, Sequence, SeriesConfig, SeriesConsumer, SeriesEndpoint,
+            SeriesSource, Telemetry, Timestamp, Trace, UiSender, WakeError, WakeFlag,
+            series_bridge,
         };
     }
 }
@@ -232,7 +232,7 @@ mod every_glob_combines {
         ListSelection as _, ListSelectionChange as _, ListSource as _, ListingDelivery as _,
         ListingError as _, ListingErrorKind as _, LiveError as _, LiveItem as _, LiveWaker as _,
         Magnification as _, Mailbox as _, MaskId as _, MaskImage as _, MeasureContext as _,
-        Menu as _, MenuBar as _, MenuItem as _, MeterAxis as _, MetricRole as _, Modifiers as _,
+        Menu as _, MenuBar as _, MenuItem as _, MetricRole as _, Modifiers as _,
         MotionPreference as _, MultiSelect as _, MultiSelectCommit as _, NativeWindowId as _,
         NativeWindowOptions as _, NavigationHistory as _, NormalizedValue as _,
         NormalizedValueError as _, Notifier as _, NumberFormat as _, NumberInputError as _,

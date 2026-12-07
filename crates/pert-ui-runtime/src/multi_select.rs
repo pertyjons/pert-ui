@@ -678,8 +678,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
         let mark = cx.metric(MetricRole::IconSize) + cx.metric(MetricRole::IconGap);
         Ok(Size::new(
             2.0 * cx.metric(MetricRole::ControlPaddingX) + mark + text.width(),
-            (text.height() + 2.0 * cx.metric(MetricRole::ControlPaddingY))
-                .max(cx.metric(MetricRole::ControlHeight)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
@@ -1075,7 +1074,8 @@ struct Trigger<T> {
     painted: RefCell<Option<crate::controls::Painted>>,
 }
 impl<T: Clone + Eq + Hash + 'static> Trigger<T> {
-    /// Leading padding, trailing padding with the chevron, and vertical padding.
+    /// Leading padding before chips, trailing padding with the chevron, and
+    /// vertical padding. The placeholder is inset by `ControlPaddingX`.
     fn padding(metric: impl Fn(MetricRole) -> f32) -> (f32, f32, f32) {
         (
             metric(MetricRole::ControlPaddingY),
@@ -1171,18 +1171,27 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         Ok(())
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        let (lead, trail, vertical) = Self::padding(|role| cx.metric(role));
-        let content = if self.shows_chips() && !cx.is_empty() {
+        let (mut lead, trail, vertical) = Self::padding(|role| cx.metric(role));
+        let chips = self.shows_chips() && !cx.is_empty();
+        let content = if chips {
             let inner = a.width().map(|width| (width - lead - trail).max(0.0));
             cx.measure(0, Constraints::new(inner, None)?)?
         } else {
+            lead = cx.metric(MetricRole::ControlPaddingX);
             cx.rich_text(&self.placeholder, None, TextStyle::Body)?
                 .size()
         };
         let natural = (content.width() + lead + trail).max(cx.metric(MetricRole::ControlWidth));
         Ok(Size::new(
             a.width().map_or(natural, |width| natural.min(width)),
-            (content.height() + 2.0 * vertical).max(cx.metric(MetricRole::ControlHeight)),
+            // Chips keep half the control's vertical padding per side, so
+            // one row of them is the control height; the placeholder is
+            // text in a framed control.
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(if chips {
+                (content.height() - 2.0 * vertical).max(0.0)
+            } else {
+                content.height()
+            }),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
@@ -1278,10 +1287,14 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         painted.foreground = Some(text);
         if let Some((placeholder, chevron)) = self.prepared.borrow().as_ref() {
             if !self.shows_chips() {
-                let (lead, _, _) = Self::padding(|role| p.metric(role));
+                // The placeholder starts where a Select's caption does; only
+                // chips, which carry their own padding, use the tighter lead.
                 placeholder.paint(
                     p,
-                    crate::Point::new(lead, centered(s.height(), placeholder.size().height()))?,
+                    crate::Point::new(
+                        p.metric(MetricRole::ControlPaddingX),
+                        centered(s.height(), placeholder.size().height()),
+                    )?,
                     p.color(ColorRole::Muted),
                 )?;
             }
@@ -1807,10 +1820,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
                 .expose_part("control"),
             Element::new(
                 "popup",
-                Container::new(Element::new("panel", panel).structural())
-                    .background_role(ColorRole::Surface)
-                    .border_role(ColorRole::PanelBorder)
-                    .cursor(CursorIcon::Default)
+                crate::popover::transient_panel(Element::new("panel", panel).structural())
                     .padding(MetricRole::ControlPaddingX),
             )
             .structural(),

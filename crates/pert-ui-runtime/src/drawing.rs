@@ -1477,6 +1477,9 @@ impl DisplayList {
 pub struct Painter {
     pub(crate) font_reads: std::cell::Cell<u64>,
     pub(crate) text_drawn: std::cell::Cell<bool>,
+    /// Whether this drawing placed something on the physical pixel grid, so
+    /// that it is drawn again when the component's sub-pixel position changes.
+    pub(crate) grid_aligned: std::cell::Cell<bool>,
     pub(crate) text_rendering: crate::TextRenderingMode,
     pub(crate) physical_origin: [f64; 2],
     pub(crate) physical_scale: f64,
@@ -1883,6 +1886,105 @@ impl Painter {
     #[must_use]
     pub const fn view_scale(&self) -> f32 {
         self.view_scale
+    }
+    /// Fills a thin straight line, such as a separator, an underline or a
+    /// caret, so that it shows at every display scale.
+    ///
+    /// `rect` is the line in logical pixels; its smaller side is the
+    /// thickness. A [filled rectangle](Self::fill_rect) covers the pixels
+    /// whose centers it contains, so a line thinner than a physical pixel can
+    /// cover none, and equal lines at different positions can differ by a
+    /// pixel. This rounds the thickness to whole physical pixels, at least
+    /// one, about the line's own center, and the line then covers that many
+    /// pixel rows or columns wherever it lies: outside a
+    /// [view transform](crate::ViewTransform) its edges are moved onto the
+    /// nearest physical pixel boundaries, and the component is painted again
+    /// when its sub-pixel position changes. Inside a view transform the
+    /// thickness is rounded the same way and the position is not moved, so
+    /// the count can differ by one there. A line that grows this way
+    /// and lay inside the component's bounds and the active clip stays
+    /// inside them where they have room for it. A zero thickness draws
+    /// nothing.
+    /// The length is unchanged, and layout is not moved.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::*;
+    ///
+    /// fn underline(painter: &mut Painter, width: f32, y: f32) -> Result<(), DrawError> {
+    ///     let thickness = painter.metric(MetricRole::BorderWidth);
+    ///     let color = painter.color(ColorRole::Divider);
+    ///     painter.fill_line(Rect::new(0.0, y, width, thickness)?, color);
+    ///     Ok(())
+    /// }
+    /// ```
+    pub fn fill_line(&mut self, rect: Rect, color: Color) {
+        let [x, y, w, h] = rect.values();
+        let thickness = w.min(h);
+        if thickness <= 0.0 {
+            return;
+        }
+        let scale = self.pixel_scale();
+        let pixels = (f64::from(thickness) * scale).round().max(1.0);
+        // A span of exactly `pixels` physical pixels contains that many pixel
+        // centers wherever it starts. Rounding to `f32` must not shorten it.
+        let mut snapped = (pixels / scale) as f32;
+        if f64::from(snapped) * scale < pixels {
+            snapped = f32::from_bits(snapped.to_bits() + 1);
+        }
+        let grown = snapped - thickness;
+        // A line that grew keeps an edge it had inside the component and the
+        // active clip, so an edge line is not cut thin again; a line outside
+        // them stays outside.
+        let [cx, cy, cw, ch] = self
+            .clip
+            .map_or(Rect::from_size(self.size()), |clip| {
+                clip.intersection(Rect::from_size(self.size()))
+            })
+            .values();
+        // Without a view transform the component's own position on the
+        // physical grid is known, and the line's edges go onto pixel
+        // boundaries, half a pixel from every center.
+        let aligned = (self.physical_scale - scale).abs() < 1e-6;
+        if aligned {
+            self.grid_aligned.set(true);
+        }
+        let place = |start: f32, low: f32, extent: f32, origin: f64| {
+            let centered = start - grown / 2.0;
+            let inside = start >= low && start + thickness <= low + extent;
+            let kept = inside && extent >= snapped;
+            // Rounding can put the upper limit a unit below the lower one.
+            let high = (low + extent - snapped).max(low);
+            let placed = if grown > 0.0 && kept {
+                centered.clamp(low, high)
+            } else {
+                centered
+            };
+            if !aligned {
+                return placed;
+            }
+            let physical = origin + f64::from(placed) * scale;
+            let local = |edge: f64| ((edge - origin) / scale) as f32;
+            let nearest = local(physical.round());
+            // A line kept inside its limits is not rounded out of them.
+            if kept && nearest < low {
+                local(physical.ceil())
+            } else if kept && nearest > high {
+                local(physical.floor())
+            } else {
+                nearest
+            }
+        };
+        let [ox, oy] = self.physical_origin;
+        let line = if h <= w {
+            Rect::new(x, place(y, cy, ch, oy), w, snapped)
+        } else {
+            Rect::new(place(x, cx, cw, ox), y, snapped, h)
+        };
+        // The inputs are a valid rectangle and a finite positive scale.
+        if let Ok(line) = line {
+            self.fill_rect(line, color);
+        }
     }
     /// Fills a rectangle with a solid color or a component-local gradient.
     /// A gradient uses the analytic rectangle's pixel-center coverage. Its

@@ -818,15 +818,16 @@ impl Tabs {
         if changed {
             self.reveal.set(true);
         }
-        let mut height = cx.metric(MetricRole::TabHeight);
-        let vertical = cx.metric(MetricRole::ControlPaddingY) * 2.0;
+        let tab = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed)
+            .min_height(Length::new(cx.metric(MetricRole::TabHeight))?);
+        let mut height = tab.minimum_height();
         let texts = self
             .order
             .iter()
             .map(|(_, title)| cx.rich_text(title, None, TextStyle::Body))
             .collect::<Result<Vec<_>, _>>()?;
         for text in &texts {
-            height = height.max(text.size().height() + vertical);
+            height = height.max(tab.height(text.size().height()));
         }
         if self.height.replace(height) != height {
             self.reveal.set(true);
@@ -1471,10 +1472,7 @@ impl Component for Tabs {
         // The keyboard equivalent of dragging the selected title one place.
         if self.reorder.is_some()
             && cx.focused()
-            && modifiers.alt
-            && !modifiers.shift
-            && !modifiers.control
-            && !modifiers.super_key
+            && crate::activation::alt_only(modifiers)
             && matches!(control, KeyCode::ArrowLeft | KeyCode::ArrowRight)
         {
             self.move_selected(cx, control == KeyCode::ArrowRight)?;
@@ -1675,6 +1673,8 @@ impl Component for Tabs {
         let border = painter
             .metric(MetricRole::BorderWidth)
             .min(self.height.get());
+        // A plain rectangle: the tabs' shapes snap their edges by the same
+        // pixel-center rule and meet this line without a gap.
         painter.fill_rect(
             Rect::new(0.0, self.height.get() - border, size.width(), border)?,
             painter.color(ColorRole::Divider),

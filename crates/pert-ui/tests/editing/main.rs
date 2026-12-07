@@ -23,6 +23,7 @@ mod input_controls;
 mod input_normalization;
 mod input_notifications;
 mod input_states;
+mod narrow_fields;
 mod open_selected;
 mod search_field;
 mod selectable_text;

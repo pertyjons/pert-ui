@@ -48,6 +48,8 @@ const COLOR_SECTIONS: &[(&str, &[ColorRole])] = {
                 Muted,
                 TextSelection,
                 OnTextSelection,
+                Selection,
+                OnSelection,
                 Scrim,
             ],
         ),

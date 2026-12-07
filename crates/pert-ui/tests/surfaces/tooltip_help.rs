@@ -11,6 +11,15 @@ fn ui() -> Runtime {
     let ui = Runtime::new();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
+    // A tooltip keeps its anchor's minimum size. These tests place buttons in
+    // rectangles 30 high, so the control height is 30 here.
+    let theme = ui.theme();
+    let metrics = theme
+        .metrics(Density::Standard)
+        .unwrap()
+        .with_metric(MetricRole::ControlHeight, Length::from(30))
+        .unwrap();
+    theme.set_metrics(Density::Standard, metrics).unwrap();
     ui
 }
 fn point(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) -> InputOutcome {
@@ -205,8 +214,9 @@ fn a_side_without_room_gives_way_and_help_never_covers_its_anchor() {
     let [x, y, w, _] = bounds(&ui, &root, "popup");
     assert_eq!((x + w, y), (310.0 - GAP, 150.0 + GAP));
     // North slides along the edge to stay inside the window.
-    let (mut ui, root) = placed(370.0, 120.0, 30.0, 30.0, "Somewhat longer help");
-    hover(&mut ui, 385.0, 135.0);
+    // The anchor is a button's minimum width, which the tooltip keeps.
+    let (mut ui, root) = placed(336.0, 120.0, 64.0, 30.0, "Somewhat longer help");
+    hover(&mut ui, 368.0, 135.0);
     let [x, y, w, h] = bounds(&ui, &root, "popup");
     assert_eq!(x + w, 400.0);
     assert_eq!(y + h, 120.0 - GAP);

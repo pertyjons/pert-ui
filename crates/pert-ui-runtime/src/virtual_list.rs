@@ -574,7 +574,7 @@ impl ListController {
 /// [reordering](VirtualList::reorderable), are left to command bindings. A primary press on an item that the item's own content did
 /// not handle makes it active and selects it with the same modifiers, Control
 /// toggling. Enter runs [`VirtualList::on_activate`]. Selected items get a
-/// TabSelected fill beneath their content, and the active item the
+/// [`ColorRole::Selection`] fill beneath their content, and the active item the
 /// [`ColorRole::FocusRing`] ring while the list has focus. An interactive row uses SurfaceHover
 /// beneath its content while hovered, with selection taking precedence.
 /// Interactive content inside an item keeps its own input, hover feedback and
@@ -655,6 +655,8 @@ impl ListController {
 #[must_use]
 pub struct VirtualList {
     items: ReadSignal<ListSource>,
+    /// What the axis's line extent follows.
+    row: RowHeight,
     /// Interior-mutable because arrangement records measured extents.
     axis: RefCell<VirtualAxis>,
     horizontal: bool,
@@ -680,6 +682,9 @@ pub struct VirtualList {
     selection_pending: Vec<Option<crate::ListSelectionChange>>,
     notifier: Option<crate::Notifier>,
     outline: bool,
+    /// Whether an owner's scrollbar crosses this list's at the far end, so
+    /// the thumb stops a lane short of the corner.
+    crossing: Option<Rc<dyn Fn() -> bool>>,
     /// Whether interactive content inside items takes part in Tab traversal.
     item_stops: bool,
     /// The key of an item kept mounted outside the range ([`Self::keep_mounted`]).
@@ -711,6 +716,8 @@ pub struct VirtualList {
     needed: Cell<Option<(usize, usize)>>,
     reveal_seen: Unserved,
     revealing: Revealing,
+    /// Layout gave the rows another height since the last update.
+    extent_changed: Cell<bool>,
     drag: Option<f32>,
     focused: bool,
     active: Option<String>,
@@ -877,6 +884,61 @@ struct Armed {
     deferred: bool,
 }
 
+/// The height of a collection's rows: a fixed number of logical pixels, or
+/// a theme measurement the rows follow.
+///
+/// A plain number converts to [`Self::Fixed`] and a [`MetricRole`] to
+/// [`Self::Metric`], so `VirtualList::new(items, 24.0)` keeps rows 24 pixels
+/// tall in every density, while
+/// `VirtualList::new(items, MetricRole::ControlHeight)` makes them as tall
+/// as a control and lets them follow a density change. Rows that hold
+/// controls or an editable cell need at least the control height.
+///
+/// A constructor validates a fixed height. A measurement is read at layout:
+/// a theme that sets it to zero fails that layout with
+/// [`GeometryError::Empty`](crate::GeometryError::Empty), and the rows keep
+/// their last valid height. When the height changes, the row at the top of
+/// the viewport stays there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RowHeight {
+    /// This many logical pixels, whatever the density. It must be finite and
+    /// positive.
+    Fixed(f32),
+    /// The current value of a theme measurement, read at layout, so a
+    /// density or metrics change lays the rows out again. The measurement
+    /// must be positive; a theme that sets it to zero fails the layout with
+    /// [`GeometryError::Empty`](crate::GeometryError::Empty).
+    Metric(MetricRole),
+}
+impl From<f32> for RowHeight {
+    fn from(height: f32) -> Self {
+        Self::Fixed(height)
+    }
+}
+impl From<MetricRole> for RowHeight {
+    fn from(role: MetricRole) -> Self {
+        Self::Metric(role)
+    }
+}
+impl RowHeight {
+    /// The height before any layout: the fixed value, or the measurement's
+    /// built-in Standard value until the theme is read.
+    pub(crate) fn initial(self) -> f32 {
+        match self {
+            Self::Fixed(height) => height,
+            Self::Metric(role) => crate::ThemeMetrics::default().metric(role),
+        }
+    }
+    /// The height in the current theme, subscribing the layout to a
+    /// measurement it follows.
+    pub(crate) fn resolve(self, cx: &MeasureContext<'_>) -> f32 {
+        match self {
+            Self::Fixed(height) => height,
+            Self::Metric(role) => cx.metric(role),
+        }
+    }
+}
+
 // A drag resting this close to an edge of an overflowing list scrolls it.
 pub(crate) const AUTOSCROLL_ZONE: f32 = 24.0;
 // The fastest autoscroll, reached at the edge itself, per tick.
@@ -887,8 +949,9 @@ impl VirtualList {
     /// The lines mounted before and after the visible ones by default.
     pub const DEFAULT_OVERSCAN: usize = 4;
 
-    /// Creates a vertical single-lane list over a binding of rows with a fixed
-    /// logical row height.
+    /// Creates a vertical single-lane list over a binding of rows with one
+    /// row height: a fixed number of logical pixels, or a theme measurement
+    /// the rows follow (see [`RowHeight`]).
     ///
     /// `items` is a binding of a [`ListSource`], not the [`ListItems`] value:
     /// wrap the rows with [`ListSource::new`] in a signal and pass the signal,
@@ -903,10 +966,11 @@ impl VirtualList {
     /// for zero.
     pub fn new(
         items: impl Into<ReadSignal<ListSource>>,
-        row_height: f32,
+        row_height: impl Into<RowHeight>,
     ) -> Result<Self, crate::GeometryError> {
         let items: ReadSignal<ListSource> = items.into();
-        Ok(Self::over(items, VirtualAxis::new(row_height)?))
+        let row = row_height.into();
+        Ok(Self::over(items, VirtualAxis::new(row.initial())?, row))
     }
 
     /// Creates a vertical single-lane list whose rows have their own heights.
@@ -930,15 +994,40 @@ impl VirtualList {
     /// for zero.
     pub fn estimated(
         items: impl Into<ReadSignal<ListSource>>,
-        estimate: f32,
+        estimate: impl Into<RowHeight>,
     ) -> Result<Self, crate::GeometryError> {
         let items: ReadSignal<ListSource> = items.into();
-        Ok(Self::over(items, VirtualAxis::estimated(estimate)?))
+        let row = estimate.into();
+        Ok(Self::over(
+            items,
+            VirtualAxis::estimated(row.initial())?,
+            row,
+        ))
     }
 
-    fn over(items: ReadSignal<ListSource>, axis: VirtualAxis) -> Self {
+    /// Gives the axis the row height of the current theme. Only a height
+    /// that follows a theme measurement can change.
+    fn follow_row_height(&self, cx: &MeasureContext<'_>) -> Result<(), RuntimeError> {
+        if matches!(self.row, RowHeight::Metric(_)) {
+            let height = self.row.resolve(cx);
+            let anchored = self
+                .axis
+                .borrow_mut()
+                .set_item_extent(height, self.offset.get())?;
+            if let Some(offset) = anchored {
+                // The row at the top of the viewport stays there; a pending
+                // reveal is aimed again at the next update.
+                self.offset.set(offset);
+                self.extent_changed.set(true);
+            }
+        }
+        Ok(())
+    }
+
+    fn over(items: ReadSignal<ListSource>, axis: VirtualAxis, row: RowHeight) -> Self {
         Self {
             items,
+            row,
             axis: RefCell::new(axis),
             horizontal: false,
             overscan: Self::DEFAULT_OVERSCAN,
@@ -953,6 +1042,7 @@ impl VirtualList {
             notifier: None,
             activate: None,
             outline: true,
+            crossing: None,
             item_stops: true,
             keep: None,
             on_text: None,
@@ -969,6 +1059,7 @@ impl VirtualList {
             needed: Cell::new(None),
             reveal_seen: Unserved::default(),
             revealing: Revealing::default(),
+            extent_changed: Cell::new(false),
             drag: None,
             focused: false,
             active: None,
@@ -1046,6 +1137,14 @@ impl VirtualList {
     /// for its active cell, turns it off.
     pub fn active_outline(mut self, outline: bool) -> Self {
         self.outline = outline;
+        self
+    }
+
+    /// Reserves the far end of the scrollbar's track while `crossing` returns
+    /// true, for an owner whose own bar crosses there, as a table's
+    /// horizontal bar does.
+    pub(crate) fn crossing_bar(mut self, crossing: impl Fn() -> bool + 'static) -> Self {
+        self.crossing = Some(Rc::new(crossing));
         self
     }
 
@@ -1927,15 +2026,21 @@ impl VirtualList {
     }
 
     fn bar(&self) -> Result<scrollbar::ScrollbarGeometry, crate::GeometryError> {
+        let extents = self.bar_extents.get();
+        let reserved = if self.crossing.as_ref().is_some_and(|crossing| crossing()) {
+            extents.lane
+        } else {
+            0.0
+        };
         scrollbar::geometry(
-            self.bar_extents.get(),
+            extents,
             Rect::from_size(self.viewport.get()),
             !self.horizontal,
             // The bar is drawn in `f32`; its thumb moves in whole pixels, far
             // coarser than the rounding of either value.
             self.axis().extent() as f32,
             self.offset.get() as f32,
-            0.0,
+            reserved,
         )
     }
 
@@ -2314,6 +2419,16 @@ impl Component for VirtualList {
                 request.receipt.finish(ListRevealStatus::NotFound);
             }
         }
+        // A reveal aimed with the earlier row height is aimed again.
+        if self.extent_changed.take()
+            && let Some((key, _)) = &self.revealing.0
+            && let Some(index) = items.index_of(key)
+        {
+            self.offset
+                .set(self.axis().reveal(index, self.offset.get(), self.main()));
+            self.needed.take();
+            cx.request_layout();
+        }
         let (start, end) = self.needed.take().unwrap_or_else(|| self.wanted());
         let count = self.axis().count();
         let (start, end) = (start.min(count), end.min(count));
@@ -2414,7 +2529,7 @@ impl Component for VirtualList {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let _ = cx;
+        self.follow_row_height(cx)?;
         // The natural size of an unconstrained list; a long list is given a
         // viewport, so the rounding of a huge extent never places anything.
         let extent = self.axis().extent() as f32;
@@ -2435,6 +2550,7 @@ impl Component for VirtualList {
         self.viewport.set(size);
         self.bar_extents
             .set(scrollbar::Extents::read(cx.measurement()));
+        self.follow_row_height(cx.measurement())?;
         if self.axis().is_estimated() {
             self.measure_lines(cx, size)?;
         }
@@ -2936,7 +3052,7 @@ impl Component for VirtualList {
                 painter.fill_rect(
                     slot.intersection(bounds),
                     painter.color(if selected {
-                        ColorRole::TabSelected
+                        ColorRole::Selection
                     } else {
                         ColorRole::SurfaceHover
                     }),

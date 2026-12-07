@@ -284,7 +284,7 @@ const METRIC_DEFAULTS: [(MetricRole, [f32; 3]); METRIC_ROLE_COUNT] = [
     (MetricRole::TabHeight, [30.0, 36.0, 44.0]),
     (MetricRole::IconGap, [4.0, 6.0, 8.0]),
     (MetricRole::IconSize, [16.0, 16.0, 20.0]),
-    (MetricRole::TabGap, [2.0, 2.0, 3.0]),
+    (MetricRole::TabGap, [2.0, 2.0, 4.0]),
     (MetricRole::ResizeWidth, [6.0, 8.0, 12.0]),
     (MetricRole::BorderWidth, [1.0, 1.0, 1.0]),
     (MetricRole::FocusWidth, [2.0, 2.0, 2.0]),
@@ -510,7 +510,9 @@ pub enum ColorRole {
     Error,
     /// Text and icons on Error.
     OnError,
-    /// Warning indication.
+    /// Warning indication. Built-in controls also paint warning messages in
+    /// this role directly on neutral backgrounds, so the built-in palettes
+    /// keep it at 4.5:1 against Background, Surface and SurfaceContainer.
     Warning,
     /// Text and icons on Warning.
     OnWarning,
@@ -554,8 +556,7 @@ pub enum ColorRole {
     /// but overriding `OnPrimary` does not change it.
     FocusRingContrast,
     /// Resting enabled action-control fill. Disabled framed [`crate::Button`]s
-    /// use `Surface` with an `Outline` border instead; disabled dropdowns have
-    /// their own presentation and still use this fill.
+    /// and dropdowns use `Surface` with an `Outline` border instead.
     Button,
     /// Hovered action control fill.
     ButtonHover,
@@ -577,6 +578,16 @@ pub enum ColorRole {
     TabSelected,
     /// Navigation text. Follows `OnSurface` by default.
     OnTab,
+    /// Fill behind the selected rows of a list, a tree, a table or a file
+    /// browser, and behind the highlighted row of a quick pick. Selection
+    /// stays while the pointer and the keyboard move elsewhere, so it is
+    /// quieter than `Primary`, which marks the row a menu or a choice popup
+    /// would act on, and separate from `TabSelected`, which marks the shown
+    /// tab, segment or tool window.
+    Selection,
+    /// Text and icons on `Selection`. Follows `OnSurface` by default, so a
+    /// selected row keeps the color of the rows around it.
+    OnSelection,
     /// Resting border of panels and floating surfaces, visible without
     /// selection or focus. Follows `Divider` by default; override it to frame
     /// floating surfaces more strongly than separators.
@@ -692,6 +703,8 @@ crate::tables::variant_list! {
         Tab,
         TabSelected,
         OnTab,
+        Selection,
+        OnSelection,
         PanelBorder,
         Divider,
         Tooltip,
@@ -786,8 +799,8 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::OnSecondary,          own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
     (ColorRole::Error,                own(c(0.95, 0.30, 0.26),    c(0.55, 0.025, 0.035))),
     (ColorRole::OnError,              own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
-    (ColorRole::Warning,              own(c(0.95, 0.48, 0.06),    c(0.95, 0.48, 0.06))),
-    (ColorRole::OnWarning,            own(Color::BACKGROUND,      c(0.015, 0.02, 0.03))),
+    (ColorRole::Warning,              own(c(0.95, 0.48, 0.06),    c(0.34, 0.09, 0.0))),
+    (ColorRole::OnWarning,            own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
     (ColorRole::Info,                 own(c(0.08, 0.48, 0.65),    c(0.02, 0.20, 0.34))),
     (ColorRole::OnInfo,               own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
     (ColorRole::Success,              own(c(0.08, 0.55, 0.22),    c(0.02, 0.22, 0.065))),
@@ -808,6 +821,8 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::Tab,                  own(Color::TAB,             c(0.84, 0.87, 0.92))),
     (ColorRole::TabSelected,          own(Color::TAB_SELECTED,    c(0.64, 0.77, 0.95))),
     (ColorRole::OnTab,                follows(ColorRole::OnSurface)),
+    (ColorRole::Selection,            own(c(0.045, 0.095, 0.17),  c(0.64, 0.77, 0.95))),
+    (ColorRole::OnSelection,          follows(ColorRole::OnSurface)),
     (ColorRole::PanelBorder,          follows(ColorRole::Divider)),
     (ColorRole::Divider,              own(c(0.20, 0.24, 0.30),    c(0.30, 0.35, 0.43))),
     (ColorRole::Tooltip,              follows(ColorRole::Surface)),
@@ -950,7 +965,7 @@ impl Palette {
     /// `primary`, and optionally `secondary` for the `Secondary` roles.
     ///
     /// The accent roles (`Primary`, `FocusRing`, `PrimaryContainer`,
-    /// `TextSelection`, `Link` and `TabSelected`) take the seed's hue and the
+    /// `TextSelection`, `Link`, `TabSelected` and `Selection`) take the seed's hue and the
     /// seed's chroma relative to the built-in `Primary`. The `Secondary` roles
     /// do the same with `secondary`; without it they take the primary seed's
     /// change, keeping the built-in hue offset between the two. Neutral roles
@@ -1646,6 +1661,7 @@ mod tests {
         let followers = [
             (OnButton, OnSurface),
             (OnTab, OnSurface),
+            (OnSelection, OnSurface),
             (OnTextSelection, OnSurface),
             (OnSurfaceContainer, OnSurface),
             (OnPrimaryContainer, OnSurface),

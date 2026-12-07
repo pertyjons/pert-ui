@@ -27,7 +27,7 @@ enum Class {
 const fn class(role: ColorRole) -> Class {
     use ColorRole::*;
     match role {
-        Primary | FocusRing | PrimaryContainer | TextSelection | Link | TabSelected => {
+        Primary | FocusRing | PrimaryContainer | TextSelection | Link | TabSelected | Selection => {
             Class::Accent
         }
         Secondary | SecondaryContainer => Class::Secondary,
@@ -40,7 +40,7 @@ const fn class(role: ColorRole) -> Class {
         OnButton | ButtonPressed | OnButtonPressed | OnTab | PanelBorder | Tooltip | OnTooltip
         | TooltipBorder | OnSurfaceContainer | OnPrimaryContainer | OnSecondaryContainer
         | OnErrorContainer | OnWarningContainer | OnInfoContainer | OnSuccessContainer
-        | OnTextSelection => Class::Follower,
+        | OnTextSelection | OnSelection => Class::Follower,
     }
 }
 

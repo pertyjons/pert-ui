@@ -119,6 +119,47 @@ pub(crate) fn key_result(code: KeyCode, armed: bool, modifiers: Modifiers) -> In
 pub(crate) fn steps_with(modifiers: Modifiers) -> bool {
     !modifiers.control && !modifiers.alt && !modifiers.super_key
 }
+/// The arrow a divider's resize key acts as, and whether it is the coarse
+/// page step: PageUp moves a divider like the arrow toward the start of its
+/// axis and PageDown like the arrow toward the end. `sideways` says whether
+/// the divider moves left and right.
+pub(crate) fn divider_key(code: KeyCode, sideways: bool) -> (KeyCode, bool) {
+    match (code, sideways) {
+        (KeyCode::PageUp, true) => (KeyCode::ArrowLeft, true),
+        (KeyCode::PageDown, true) => (KeyCode::ArrowRight, true),
+        (KeyCode::PageUp, false) => (KeyCode::ArrowUp, true),
+        (KeyCode::PageDown, false) => (KeyCode::ArrowDown, true),
+        _ => (code, false),
+    }
+}
+/// Whether a divider handles its resize key with these modifiers: Shift is
+/// the fine step of an arrow and no part of the page step, and Control, Alt
+/// and Super chords are left to command bindings.
+pub(crate) fn divider_chord(coarse: bool, modifiers: Modifiers) -> bool {
+    steps_with(modifiers) && !(coarse && modifiers.shift)
+}
+/// Logical pixels one key press moves a divider: the step of an arrow, the
+/// fine step of an arrow with Shift, as on value controls, and the coarse
+/// step of PageUp and PageDown.
+pub(crate) fn divider_step(coarse: bool, modifiers: Modifiers) -> f32 {
+    if coarse {
+        32.0
+    } else if modifiers.shift {
+        1.0
+    } else {
+        8.0
+    }
+}
+/// The index one place after or before `current` in a short closed set of
+/// `len` items, wrapping past either end as menus, tabs and radio groups do.
+/// `len` must not be zero.
+pub(crate) fn wrapping_step(current: usize, len: usize, forward: bool) -> usize {
+    if forward {
+        (current + 1) % len
+    } else {
+        (current + len - 1) % len
+    }
+}
 /// Whether `modifiers` are Alt alone, the documented reorder chord of lists,
 /// trees, tables and tabs; chords that add Shift, Control or Super belong to
 /// command bindings.

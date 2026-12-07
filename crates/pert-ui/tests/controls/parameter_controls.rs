@@ -119,21 +119,22 @@ fn a_revision_change_during_activation_cancels_instead_of_retargeting() -> TestR
 }
 
 #[test]
-fn read_only_unavailable_and_faulted_parameters_disable_the_control() -> TestResult {
+fn a_read_only_parameter_is_shown_and_an_unreachable_one_disables_the_control() -> TestResult {
     let mut ui = Runtime::new();
     let (solo, host) = ui.parameter(
         ParameterId::new(1, 1, "solo")?,
         ParameterSpec::boolean("Solo", false)?.read_only(),
     )?;
     let toggle = mount(&mut ui, InlineToggle::for_parameter(solo.clone()))?;
-    // Not focusable while read-only: Tab skips it to the neighbor.
+    // Read-only is a Tab stop that refuses edits, not a disabled control.
     ui.focus_next(FocusDirection::Forward)?;
-    assert_ne!(ui.focused().as_ref(), Some(&toggle));
+    assert_eq!(ui.focused().as_ref(), Some(&toggle));
     key(&mut ui, KeyCode::Space);
     assert!(!solo.snapshot().get()?.base);
     let semantics_now = semantics(&ui, "control")?;
     assert_eq!(semantics_now.name.as_deref(), Some("Solo"));
-    assert!(semantics_now.disabled);
+    assert!(semantics_now.read_only && !semantics_now.disabled);
+    assert!(semantics_now.actions.is_empty());
 
     // Editable again, then faulted by a failing sink.
     host.replace_spec(ParameterSpec::boolean("Solo", false)?)?;
@@ -144,7 +145,8 @@ fn read_only_unavailable_and_faulted_parameters_disable_the_control() -> TestRes
     assert!(solo.snapshot().get()?.base);
     assert_eq!(solo.delivery_status().get()?, DeliveryStatus::Faulted);
     frame(&mut ui);
-    assert!(semantics(&ui, "control")?.disabled);
+    let faulted = semantics(&ui, "control")?;
+    assert!(faulted.disabled && !faulted.read_only);
     key(&mut ui, KeyCode::Space);
     assert!(solo.snapshot().get()?.base);
 
@@ -506,6 +508,65 @@ fn wide_lattices_step_exactly_and_never_leave_a_session_open() -> TestResult {
     let snapshot = value.snapshot().get()?;
     assert_eq!((snapshot.base, snapshot.edit_source), (0, None));
     assert_eq!(log.borrow().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_read_only_continuous_control_takes_focus_and_refuses_edits() -> TestResult {
+    let mut ui = Runtime::new();
+    let (gain, host) = ui.parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?.read_only(),
+    )?;
+    let slider = mount(&mut ui, Slider::new(gain.clone()))?;
+    ui.focus_next(FocusDirection::Forward)?;
+    assert_eq!(ui.focused().as_ref(), Some(&slider));
+    key(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(gain.snapshot().get()?.base, 0.25);
+    let shown = semantics(&ui, "control")?;
+    assert!(shown.read_only && !shown.disabled);
+    assert!(shown.actions.is_empty());
+    // Editable again: the same control edits.
+    host.replace_spec(ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?)?;
+    frame(&mut ui);
+    let shown = semantics(&ui, "control")?;
+    assert!(!shown.read_only && !shown.disabled);
+    key(&mut ui, KeyCode::ArrowRight);
+    assert!(gain.snapshot().get()?.base > 0.25);
+    Ok(())
+}
+
+#[test]
+fn an_inline_slider_drops_a_press_when_its_parameter_becomes_read_only() -> TestResult {
+    let mut ui = Runtime::new();
+    let (gain, host) = ui.parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?,
+    )?;
+    let slider = mount(&mut ui, InlineSlider::new(gain.clone()))?;
+    let bounds = ui.bounds(&slider)?.ok_or("arranged")?;
+    // The value slot is at the trailing end of the row.
+    let point = Point::new(
+        bounds.x() + bounds.width() - 6.0,
+        bounds.y() + bounds.height() / 2.0,
+    )?;
+    ui.pointer_input(PointerEvent::new(
+        point,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    host.replace_spec(ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?.read_only())?;
+    frame(&mut ui);
+    let shown = semantics(&ui, "control")?;
+    assert!(shown.read_only && !shown.disabled);
+    // The press is gone: moving and releasing neither edits nor opens text.
+    let moved = Point::new(point.x() - 40.0, point.y())?;
+    ui.pointer_input(PointerEvent::new(moved, PointerKind::Move))?;
+    ui.pointer_input(PointerEvent::new(
+        moved,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    frame(&mut ui);
+    assert_eq!(gain.snapshot().get()?.base, 0.25);
     Ok(())
 }
 

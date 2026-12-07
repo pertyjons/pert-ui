@@ -35,6 +35,53 @@ history (this file at commit f5fde76).
   validation (including retained commands) and post-submit stroke-atlas
   marking; `SeriesConsumer::observe` acquire ordering; display-handle-backed
   softbuffer contexts and isolated command backoff in the native host.
+- **Breaking:** `Group::titled` and `InlineText::placeholder` take
+  `impl Into<TextSource>`, so a title or placeholder can be a binding or a
+  `StringRole`; `&str` and `String` still compile, and another `Into<String>`
+  value is converted with `String::from` first. The inline placeholder shows
+  as plain text.
+- Consistency fixes: an empty MultiSelect insets its placeholder like a
+  Select caption; AlertDialog buttons end at the trailing edge; the
+  MultiSelect popup and toast buttons follow a themed popup or control
+  surface, and toast buttons show a pressed state; the light palette's
+  `Warning` is readable on neutral surfaces, with a white `OnWarning`; a
+  Table's row scrollbar stops short of the corner it shares with the column
+  scrollbar; a Field with a long message no longer fails layout; names on a
+  vertical tool stripe are inset by `ControlPaddingX`; a Collapsible or
+  Accordion header's focus ring is square like its hover fill.
+- Added `ControlBox`, `ControlBoxKind` and the sealed `MetricSource`: the
+  padding, minimum height and height rule built-in controls size themselves
+  with, for custom controls that should line up with them. Controls in a row
+  now share one height at every density, scale and zoom; a control grows
+  only when its content with the vertical padding exceeds `ControlHeight` by
+  more than half of `ControlPaddingY`.
+- Added `Painter::fill_line`, which draws a divider or rule in whole physical
+  pixels; built-in dividers and rules no longer vanish at fractional scales.
+- Added `ColorRole::Selection` and `ColorRole::OnSelection`; selected list
+  rows and the QuickPick's active row use them instead of `TabSelected` and
+  `Primary`. A custom theme that restyled those rows through the tab or
+  accent role sets `Selection`.
+- Added `RowHeight`: `VirtualList::new`/`estimated`, `Tree::new`,
+  `Table::new`, `FileBrowser::new` and `FileDialog::row_height` take a number
+  of logical pixels or a `MetricRole` the rows follow across density changes.
+- **Breaking:** removed `FileDialog::DEFAULT_ROW_HEIGHT`; the dialog's rows
+  default to `MetricRole::ControlHeight`. Pass `24.0` to
+  `FileDialog::row_height` for the earlier height.
+- **Breaking:** removed `MeterAxis`; `LevelMeter::orientation` takes
+  `Orientation`. `Divider::vertical()` is `Divider::orientation(Orientation::Vertical)`,
+  and `Slider::value_style`/`Knob::value_style` are `style`.
+- **Breaking:** a control bound to a read-only parameter stays focusable and
+  reports `read_only` instead of `disabled`, with its value at full contrast;
+  it still refuses every edit. Unavailable and faulted parameters disable the
+  control as before. Parameter-bound number inputs are unchanged: they stay
+  selectable text and report every refusal as read-only.
+- Behavior changes: Split, tool-window and PropertyGrid dividers move 8 px per
+  arrow, 1 px with Shift and 32 px with PageUp/PageDown; tool-stripe and
+  Accordion arrows wrap; a Tooltip reports its anchor's size limits to
+  the enclosing layout; inline choice segments and text InlineToggles use
+  half the horizontal padding; `TabGap` is
+  4 px at Comfortable density; the text caret no longer fails layout in a
+  field narrower than the caret.
 
 - **Breaking:** a `Runtime::mailbox` handler receives the runtime,
   `FnMut(&mut Runtime, T)`, so it can reconcile views and flush; prepend `_,`

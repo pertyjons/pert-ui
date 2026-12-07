@@ -340,6 +340,8 @@ struct BooleanControl {
     enabled: bool,
     enablement: Permission,
     editable: bool,
+    /// The bound parameter is read-only: shown and focusable, never edited.
+    read_only: bool,
     revision: Revision,
     switch: bool,
     input: ActivationState,
@@ -357,6 +359,7 @@ impl BooleanControl {
             enabled: true,
             enablement: Permission::allowed(),
             editable: true,
+            read_only: false,
             revision: Revision::INITIAL,
             switch,
             input: ActivationState::default(),
@@ -366,6 +369,10 @@ impl BooleanControl {
     }
     fn interactive(&self) -> bool {
         self.enabled && self.editable
+    }
+    /// Enabled and showing a read-only parameter.
+    fn shows_read_only(&self) -> bool {
+        self.enabled && self.read_only
     }
     fn toggle(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let next = !self.value.current()?;
@@ -389,6 +396,7 @@ impl Component for BooleanControl {
             switch: _,
             checked: _,
             editable: _,
+            read_only: _,
             revision: _,
             input: _,
             cancel_pending: _,
@@ -450,7 +458,7 @@ impl Component for BooleanControl {
         }
     }
     fn focusable(&self) -> bool {
-        self.interactive()
+        self.interactive() || self.shows_read_only()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
@@ -458,6 +466,7 @@ impl Component for BooleanControl {
         self.enabled = enabled;
         self.checked = reading.value;
         self.editable = reading.editable;
+        self.read_only = reading.read_only;
         if std::mem::take(&mut self.cancel_pending) || (!self.interactive() && self.input.pressed())
         {
             self.input.reset();
@@ -491,8 +500,7 @@ impl Component for BooleanControl {
             icon + cx.metric(MetricRole::IconGap)
                 + text.size().width()
                 + 2.0 * cx.metric(MetricRole::ControlPaddingX),
-            cx.metric(MetricRole::ControlHeight)
-                .max(text.size().height() + 2.0 * cx.metric(MetricRole::ControlPaddingY)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
@@ -569,7 +577,14 @@ impl Component for BooleanControl {
         let x = p.metric(MetricRole::ControlPaddingX);
         let y = (size.height() - side) / 2.0;
         let width = side * if self.switch { 2.0 } else { 1.0 };
-        let color = p.color(if !enabled {
+        // A read-only mark keeps the text's contrast without the accent that
+        // invites a click; an unavailable one is muted.
+        let read_only = self.shows_read_only();
+        let color = p.color(if read_only && self.checked {
+            ColorRole::OnSurface
+        } else if read_only {
+            ColorRole::Outline
+        } else if !enabled {
             ColorRole::Muted
         } else if self.checked {
             ColorRole::Primary
@@ -624,7 +639,7 @@ impl Component for BooleanControl {
                     x + width + p.metric(MetricRole::IconGap),
                     centered(size.height(), text.size().height()),
                 )?,
-                p.color(if enabled {
+                p.color(if enabled || read_only {
                     ColorRole::OnSurface
                 } else {
                     ColorRole::Muted
@@ -645,7 +660,11 @@ impl Component for BooleanControl {
         d.properties
             .insert("checked".into(), InspectValue::Bool(self.checked));
         d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.interactive()));
+            .insert("enabled".into(), InspectValue::Bool(self.focusable()));
+        d.properties.insert(
+            "read_only".into(),
+            InspectValue::Bool(self.shows_read_only()),
+        );
         d.validation.interactive = self.interactive();
         d.semantics = Some(
             Semantics::new(if self.switch {
@@ -655,8 +674,9 @@ impl Component for BooleanControl {
             })
             .name(self.caption.text())
             .value(SemanticValue::Bool(self.checked))
-            .disabled(!self.interactive())
-            .enabled_actions([SemanticAction::Toggle]),
+            .read_only(self.shows_read_only())
+            .disabled(!self.interactive() && !self.shows_read_only())
+            .actions(self.interactive().then_some(SemanticAction::Toggle)),
         );
         d
     }
@@ -791,7 +811,8 @@ macro_rules! boolean_widget {
             /// Each activation that changes the value is one begin/commit pair at
             /// the revision observed when the press started; a revision change in
             /// between cancels the activation instead of retargeting it. The
-            /// control is disabled while the parameter is read-only, unavailable
+            /// control shows a read-only parameter and takes focus without
+            /// accepting edits; it is disabled while the parameter is unavailable
             /// or has a delivery fault, or while remote authority is pending, unknown
             /// or disconnected. Keep the `ParameterHost` alive for as
             /// long as editing is available.
@@ -975,6 +996,8 @@ pub struct RadioGroup<T> {
     source: Option<ReadSignal<Vec<Choice<T>>>>,
     value: Rc<dyn ValueBinding<T>>,
     editable: bool,
+    /// The bound parameter is read-only: shown and focusable, never edited.
+    read_only: bool,
     revision: Revision,
     /// The name and selection last read from a binding whose options
     /// validated: a rebind keeps them, as the last valid presentation, until
@@ -1024,6 +1047,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             source: None,
             value,
             editable: true,
+            read_only: false,
             revision: Revision::INITIAL,
             name: None,
             selected: None,
@@ -1115,7 +1139,16 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     /// text otherwise; ordinary segmented controls share the widest segment.
     fn segment_widths(&self, cx: &MeasureContext<'_>) -> Result<Vec<f32>, RuntimeError> {
         let band = cx.metric(MetricRole::ControlHeight);
-        let pad = cx.metric(MetricRole::ControlPaddingX);
+        // Inline segments take the inline control's half padding.
+        let pad = crate::ControlBox::new(
+            cx,
+            if self.inline {
+                crate::ControlBoxKind::Inline
+            } else {
+                crate::ControlBoxKind::Framed
+            },
+        )
+        .padding_x();
         let mut widths = Vec::with_capacity(self.choices.len());
         let mut widest: f32 = 0.0;
         for c in &self.choices {
@@ -1183,7 +1216,8 @@ impl RadioGroup<ChoiceId> {
     /// Choosing a different option is one begin/commit pair at the revision
     /// observed when the interaction started; a revision change in between
     /// cancels the activation instead of retargeting it. Choosing the selected
-    /// option is a no-op. The group is disabled while the parameter is read-only,
+    /// option is a no-op. A read-only parameter is shown and takes focus
+    /// without accepting edits; the group is disabled while the parameter is
     /// unavailable, faulted, or has pending/unknown/disconnected remote authority.
     /// The specification is the only option source. A parameter-bound control
     /// cannot be given a separate list; use [`Self::bound`] with a local signal
@@ -1219,6 +1253,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             help_moved: _,
             hovered: _,
             editable: _,
+            read_only: _,
             revision: _,
             name: _,
             selected: _,
@@ -1314,7 +1349,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         }
     }
     fn focusable(&self) -> bool {
-        self.enabled && self.editable && self.choices.iter().any(|c| c.enabled)
+        self.enabled && (self.editable || self.read_only) && self.choices.iter().any(|c| c.enabled)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
@@ -1345,6 +1380,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         }
         self.enabled = enabled;
         self.editable = reading.editable;
+        self.read_only = reading.read_only;
         if !self.enabled || !self.editable {
             if self.input.pressed() || self.pressed.is_some() {
                 cx.cancel_input();
@@ -1389,22 +1425,16 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let mut width: f32 = 0.0;
-        let mut height = cx.metric(MetricRole::ControlHeight);
+        let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
+        let mut height = control.minimum_height();
         for c in &self.choices {
             let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
             width = width.max(t.size().width());
-            height = height.max(t.size().height() + 2.0 * cx.metric(MetricRole::ControlPaddingY));
+            height = height.max(control.height(t.size().height()));
         }
         if self.segmented {
             let widths = self.segment_widths(cx)?;
-            return Ok(Size::new(
-                widths.iter().sum::<f32>(),
-                if self.inline {
-                    cx.metric(MetricRole::ControlHeight)
-                } else {
-                    height
-                },
-            )?);
+            return Ok(Size::new(widths.iter().sum::<f32>(), height)?);
         }
         Ok(Size::new(
             width
@@ -1426,14 +1456,11 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                     .rich_text(c.content(), None, TextStyle::Body)
             })
             .collect::<Result<_, _>>()?;
-        self.row_height.set(text.iter().fold(
-            cx.measurement().metric(MetricRole::ControlHeight),
-            |h, t| {
-                h.max(
-                    t.size().height() + 2.0 * cx.measurement().metric(MetricRole::ControlPaddingY),
-                )
-            },
-        ));
+        let control = crate::ControlBox::new(cx.measurement(), crate::ControlBoxKind::Framed);
+        self.row_height
+            .set(text.iter().fold(control.minimum_height(), |h, t| {
+                h.max(control.height(t.size().height()))
+            }));
         let widths = if self.inline {
             self.segment_widths(cx.measurement())?
         } else {
@@ -1504,7 +1531,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        if !self.focusable() {
+        if !self.focusable() || !self.editable {
             return Ok(InputOutcome::Ignored);
         }
         if activation_key(control) {
@@ -1587,9 +1614,16 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         {
             let top = i as f32 * h;
             let enabled = self.enabled && self.editable && c.enabled;
+            // A read-only group keeps the text's contrast without the accent
+            // that invites a click; an unavailable one is muted.
+            let read_only = self.enabled && self.read_only && c.enabled;
             let checked = self.selected.as_ref() == Some(&c.value);
             let rect = Rect::new(x, top + (h - side) / 2.0, side, side)?;
-            let color = p.color(if !enabled {
+            let color = p.color(if read_only && checked {
+                ColorRole::OnSurface
+            } else if read_only {
+                ColorRole::Outline
+            } else if !enabled {
                 ColorRole::Muted
             } else if checked {
                 ColorRole::Primary
@@ -1612,7 +1646,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                     x + side + p.metric(MetricRole::IconGap),
                     top + centered(h, text.size().height()),
                 )?,
-                p.color(if enabled {
+                p.color(if enabled || read_only {
                     ColorRole::OnSurface
                 } else {
                     ColorRole::Muted
@@ -1626,7 +1660,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
-        d.validation.interactive = self.focusable();
+        d.validation.interactive = self.focusable() && self.editable;
         d.properties.insert(
             "options".into(),
             InspectValue::Number(self.choices.len() as f64),
@@ -1663,8 +1697,9 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                     None => item,
                 }
             }))
+            .read_only(self.enabled && self.read_only)
             .disabled(!self.focusable())
-            .enabled_actions([SemanticAction::Select]),
+            .actions((self.focusable() && self.editable).then_some(SemanticAction::Select)),
         );
         if self.inline {
             d.properties
@@ -1725,11 +1760,13 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
                         x + centered(width, text.size().width()),
                         centered(height, text.size().height()),
                     )?,
-                    p.color(if enabled {
-                        ColorRole::OnTab
-                    } else {
-                        ColorRole::Muted
-                    }),
+                    p.color(
+                        if enabled || (self.enabled && self.read_only && choice.enabled) {
+                            ColorRole::OnTab
+                        } else {
+                            ColorRole::Muted
+                        },
+                    ),
                 )?;
                 if self.input.focused && self.active.as_ref() == Some(&choice.value) {
                     p.focus_ring(group, shape)?;

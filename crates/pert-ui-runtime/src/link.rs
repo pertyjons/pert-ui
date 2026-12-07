@@ -387,7 +387,7 @@ pub(crate) fn paint_link(
             thickness,
         )
         .map_err(DrawError::from)?;
-        painter.fill_rect(line, color);
+        painter.fill_line(line, color);
     }
     Ok(())
 }

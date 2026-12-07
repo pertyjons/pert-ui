@@ -1496,8 +1496,7 @@ impl Component for WindowTitle {
         *self.prepared.borrow_mut() = Some(layout);
         Ok(Size::new(
             (size.width() + padding).min(a.width().unwrap_or(f32::MAX)),
-            (size.height() + 2.0 * cx.metric(MetricRole::ControlPaddingY))
-                .max(cx.metric(MetricRole::ControlHeight)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(size.height()),
         )?)
     }
     fn arrange(&self, _: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {

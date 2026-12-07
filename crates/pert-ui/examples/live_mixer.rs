@@ -23,9 +23,9 @@
 //! `native` feature, `--window` opens it in a native window instead.
 use pert_ui::{
     Capacity, CommandReceipt, CommandScope, Delivery, DeliveryMonitor, DeliverySnapshot,
-    EditOutcome, InspectValue, KeyChord, KeyCode, LevelMeter, Mailbox, MeterAxis, MetricRole,
-    Orientation, PowerExponent, SeriesConfig, SeriesEndpoint, SinkError, SinkErrorKind, Timestamp,
-    UiSender, Workspace, series_bridge,
+    EditOutcome, InspectValue, KeyChord, KeyCode, LevelMeter, Mailbox, MetricRole, Orientation,
+    PowerExponent, SeriesConfig, SeriesEndpoint, SinkError, SinkErrorKind, Timestamp, UiSender,
+    Workspace, series_bridge,
 };
 use pert_ui::{parameter::*, prelude::*, windowing::*};
 use std::{
@@ -458,7 +458,7 @@ fn mount(
                                 Element::new(
                                     "meter",
                                     LevelMeter::new(source, level.clone())
-                                        .axis(MeterAxis::Vertical),
+                                        .orientation(Orientation::Vertical),
                                 ),
                             ])
                             .align(Align::Stretch),

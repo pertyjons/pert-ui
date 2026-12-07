@@ -289,6 +289,13 @@ contract:
   [`ColorRole::FocusRing`] describes: [`Painter::stroke_shape`] on the
   control's bounds at [`MetricRole::FocusWidth`] while
   [`Painter::focus_within`] holds.
+- **The size** of a control with a caption comes from [`ControlBox`], which
+  the built-in controls use: it adds the themed padding to the content and
+  keeps the control at [`MetricRole::ControlHeight`] while one line fits, at
+  every density, display scale and zoom. This control has no caption and
+  takes the control height directly. A separator or an underline is drawn
+  with [`Painter::fill_line`], which keeps a thin line visible at every
+  scale.
 
 ```
 use pert_ui::{component::*, prelude::*};

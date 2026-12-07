@@ -388,7 +388,9 @@ impl Toolbar {
                     strip.push(
                         Element::new(
                             group.key.clone(),
-                            Divider::new().vertical().spacing(MetricRole::IconGap),
+                            Divider::new()
+                                .orientation(crate::Orientation::Vertical)
+                                .spacing(MetricRole::IconGap),
                         )
                         .structural(),
                     );
@@ -995,7 +997,7 @@ impl Component for Toolbar {
         } else {
             size.height() - thickness
         };
-        p.fill_rect(
+        p.fill_line(
             Rect::new(0.0, y, size.width(), thickness)?,
             p.color(ColorRole::PanelBorder),
         );

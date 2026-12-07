@@ -172,8 +172,10 @@ struct Drag {
 /// Two retained children with an independently resizable themed divider (8 logical pixels at Standard).
 ///
 /// Equal shares and enabled resizing are defaults. Pointer dragging commits on
-/// primary release. Arrow keys resize by 8 logical pixels (Shift: 32), with native
-/// repeats; release commits once all owned arrow keys are up. Control, Alt and
+/// primary release. Arrow keys resize by 8 logical pixels (Shift: 1, the fine
+/// step, as on value controls), and PageUp and PageDown by 32 toward the start
+/// and the end, with native
+/// repeats; release commits once all owned keys are up. Control, Alt and
 /// Super chords are left to command bindings. Escape, context loss
 /// or locking cancels a tentative resize and restores its original preference.
 /// One input source owns resizing at a time: arrows are ignored during a drag,
@@ -827,6 +829,8 @@ impl Component for SplitPane {
         if self.drag.is_some() {
             return Ok(InputOutcome::Handled);
         }
+        let (control, coarse) =
+            crate::activation::divider_key(control, self.axis == SplitAxis::LeftRight);
         let direction = match (self.axis, control) {
             (SplitAxis::LeftRight, KeyCode::ArrowLeft)
             | (SplitAxis::TopBottom, KeyCode::ArrowUp) => -1.0,
@@ -838,7 +842,7 @@ impl Component for SplitPane {
         // this split already holds keep resizing.
         if event.transition == KeyTransition::Pressed
             && !self.keys.contains(&event.code)
-            && !crate::activation::steps_with(keyboard.modifiers())
+            && !crate::activation::divider_chord(coarse, keyboard.modifiers())
         {
             return Ok(InputOutcome::Ignored);
         }
@@ -866,12 +870,7 @@ impl Component for SplitPane {
                 cx,
                 self.allocate(geometry.available, geometry.limits, self.current(geometry))
                     .0
-                    + direction
-                        * if keyboard.modifiers().shift {
-                            32.0
-                        } else {
-                            8.0
-                        },
+                    + direction * crate::activation::divider_step(coarse, keyboard.modifiers()),
             )?;
         }
         Ok(InputOutcome::Handled)
@@ -904,6 +903,8 @@ impl Component for SplitPane {
             } else {
                 Rect::new(x, y + (h - thickness) / 2.0, w, thickness)?
             };
+            // A plain rectangle: the grip below is aligned to this line's own
+            // pixel phase.
             painter.fill_rect(line, color);
             if self.enabled && w > 0.0 && h > 0.0 {
                 let across = if self.axis == SplitAxis::LeftRight {

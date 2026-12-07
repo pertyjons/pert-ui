@@ -658,6 +658,7 @@ pub pert_ui_runtime::component::ColorRole::OnPrimary
 pub pert_ui_runtime::component::ColorRole::OnPrimaryContainer
 pub pert_ui_runtime::component::ColorRole::OnSecondary
 pub pert_ui_runtime::component::ColorRole::OnSecondaryContainer
+pub pert_ui_runtime::component::ColorRole::OnSelection
 pub pert_ui_runtime::component::ColorRole::OnSuccess
 pub pert_ui_runtime::component::ColorRole::OnSuccessContainer
 pub pert_ui_runtime::component::ColorRole::OnSurface
@@ -678,6 +679,7 @@ pub pert_ui_runtime::component::ColorRole::ScrollbarThumb
 pub pert_ui_runtime::component::ColorRole::ScrollbarThumbHover
 pub pert_ui_runtime::component::ColorRole::Secondary
 pub pert_ui_runtime::component::ColorRole::SecondaryContainer
+pub pert_ui_runtime::component::ColorRole::Selection
 pub pert_ui_runtime::component::ColorRole::Success
 pub pert_ui_runtime::component::ColorRole::SuccessContainer
 pub pert_ui_runtime::component::ColorRole::Surface
@@ -795,6 +797,26 @@ impl core::marker::Unpin for pert_ui_runtime::CommandStatus
 impl core::marker::UnsafeUnpin for pert_ui_runtime::CommandStatus
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CommandStatus
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CommandStatus
+pub enum pert_ui_runtime::component::ControlBoxKind
+pub pert_ui_runtime::component::ControlBoxKind::Chip
+pub pert_ui_runtime::component::ControlBoxKind::Framed
+pub pert_ui_runtime::component::ControlBoxKind::Inline
+impl core::clone::Clone for pert_ui_runtime::ControlBoxKind
+pub fn pert_ui_runtime::ControlBoxKind::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ControlBoxKind
+impl core::cmp::PartialEq for pert_ui_runtime::ControlBoxKind
+pub fn pert_ui_runtime::ControlBoxKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ControlBoxKind
+pub fn pert_ui_runtime::ControlBoxKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ControlBoxKind
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ControlBoxKind
+impl core::marker::Freeze for pert_ui_runtime::ControlBoxKind
+impl core::marker::Send for pert_ui_runtime::ControlBoxKind
+impl core::marker::Sync for pert_ui_runtime::ControlBoxKind
+impl core::marker::Unpin for pert_ui_runtime::ControlBoxKind
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlBoxKind
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlBoxKind
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlBoxKind
 #[non_exhaustive] pub enum pert_ui_runtime::component::CornerKind
 pub pert_ui_runtime::component::CornerKind::Cut
 pub pert_ui_runtime::component::CornerKind::Round
@@ -1778,6 +1800,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
 pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::from(pert_ui_runtime::MetricRole) -> Self
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::MetricRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::MetricRole
@@ -2720,6 +2744,8 @@ pub fn pert_ui_runtime::ArrangeContext<'_>::refresh_forwarded(&self, usize) -> c
 pub fn pert_ui_runtime::ArrangeContext<'_>::request_update(&self)
 impl core::fmt::Debug for pert_ui_runtime::ArrangeContext<'_>
 pub fn pert_ui_runtime::ArrangeContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
+pub fn pert_ui_runtime::ArrangeContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl<'a> core::marker::Freeze for pert_ui_runtime::ArrangeContext<'a>
 impl<'a> !core::marker::Send for pert_ui_runtime::ArrangeContext<'a>
 impl<'a> !core::marker::Sync for pert_ui_runtime::ArrangeContext<'a>
@@ -3000,6 +3026,32 @@ impl core::marker::Unpin for pert_ui_runtime::Constraints
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Constraints
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Constraints
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Constraints
+pub struct pert_ui_runtime::component::ControlBox
+impl pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::content_rect(&self, pert_ui_runtime::Size) -> core::result::Result<pert_ui_runtime::Rect, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::ControlBox::height(&self, f32) -> f32
+pub fn pert_ui_runtime::ControlBox::min_height(self, pert_ui_runtime::Length) -> Self
+pub const fn pert_ui_runtime::ControlBox::minimum_height(&self) -> f32
+pub fn pert_ui_runtime::ControlBox::new(&impl pert_ui_runtime::MetricSource, pert_ui_runtime::ControlBoxKind) -> Self
+pub const fn pert_ui_runtime::ControlBox::padding_x(&self) -> f32
+pub const fn pert_ui_runtime::ControlBox::padding_y(&self) -> f32
+pub fn pert_ui_runtime::ControlBox::size(&self, pert_ui_runtime::Size) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::ControlBox::width(&self, f32) -> f32
+impl core::clone::Clone for pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ControlBox
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ControlBox
+impl core::marker::Freeze for pert_ui_runtime::ControlBox
+impl core::marker::Send for pert_ui_runtime::ControlBox
+impl core::marker::Sync for pert_ui_runtime::ControlBox
+impl core::marker::Unpin for pert_ui_runtime::ControlBox
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlBox
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlBox
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlBox
 pub struct pert_ui_runtime::component::Corner
 impl pert_ui_runtime::Corner
 pub const pert_ui_runtime::Corner::SQUARE: Self
@@ -3602,6 +3654,8 @@ pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Opti
 pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_runtime::Viewport
 impl core::fmt::Debug for pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::MeasureContext<'_>
+pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl<'a> core::marker::Freeze for pert_ui_runtime::MeasureContext<'a>
 impl<'a> !core::marker::Send for pert_ui_runtime::MeasureContext<'a>
 impl<'a> !core::marker::Sync for pert_ui_runtime::MeasureContext<'a>
@@ -3700,6 +3754,7 @@ pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
+pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
 pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_runtime::Rect, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -3727,6 +3782,8 @@ pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_runtime::Path, 
 pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_runtime::Point], pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl !core::marker::Freeze for pert_ui_runtime::Painter
 impl !core::marker::Send for pert_ui_runtime::Painter
 impl !core::marker::Sync for pert_ui_runtime::Painter
@@ -9715,6 +9772,16 @@ pub fn pert_ui_runtime::component::ContentRows::mounted_rows_current(&self) -> b
 pub fn pert_ui_runtime::component::ContentRows::reveal(&self, &str) -> core::result::Result<pert_ui_runtime::ListRevealReceipt, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::ContentRows::revision(&self) -> u64
 pub fn pert_ui_runtime::component::ContentRows::text(&self, usize) -> core::option::Option<alloc::string::String>
+pub trait pert_ui_runtime::component::MetricSource: pert_ui_runtime::control_box::sealed::Sealed
+pub fn pert_ui_runtime::component::MetricSource::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
+pub fn pert_ui_runtime::ArrangeContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::MeasureContext<'_>
+pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::ThemeMetrics
+pub fn pert_ui_runtime::ThemeMetrics::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub mod pert_ui_runtime::host
 #[non_exhaustive] pub enum pert_ui_runtime::host::CaptureError
 pub pert_ui_runtime::host::CaptureError::Backend(alloc::string::String)
@@ -12954,27 +13021,6 @@ impl core::marker::Unpin for pert_ui_runtime::Freshness
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Freshness
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Freshness
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Freshness
-pub enum pert_ui_runtime::live::MeterAxis
-pub pert_ui_runtime::live::MeterAxis::Horizontal
-pub pert_ui_runtime::live::MeterAxis::Vertical
-impl core::clone::Clone for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::clone(&self) -> Self
-impl core::cmp::Eq for pert_ui_runtime::MeterAxis
-impl core::cmp::PartialEq for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::eq(&self, &Self) -> bool
-impl core::default::Default for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::default() -> Self
-impl core::fmt::Debug for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for pert_ui_runtime::MeterAxis
-impl core::marker::StructuralPartialEq for pert_ui_runtime::MeterAxis
-impl core::marker::Freeze for pert_ui_runtime::MeterAxis
-impl core::marker::Send for pert_ui_runtime::MeterAxis
-impl core::marker::Sync for pert_ui_runtime::MeterAxis
-impl core::marker::Unpin for pert_ui_runtime::MeterAxis
-impl core::marker::UnsafeUnpin for pert_ui_runtime::MeterAxis
-impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MeterAxis
-impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MeterAxis
 pub enum pert_ui_runtime::live::SendError<T>
 pub pert_ui_runtime::live::SendError::Closed(T)
 pub pert_ui_runtime::live::SendError::Full(T)
@@ -13022,9 +13068,9 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::WakeError
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::WakeError
 pub struct pert_ui_runtime::live::LevelMeter
 impl pert_ui_runtime::LevelMeter
-pub fn pert_ui_runtime::LevelMeter::axis(self, pert_ui_runtime::MeterAxis) -> Self
 pub fn pert_ui_runtime::LevelMeter::color(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::LevelMeter::new(pert_ui_runtime::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
+pub fn pert_ui_runtime::LevelMeter::orientation(self, pert_ui_runtime::Orientation) -> Self
 pub fn pert_ui_runtime::LevelMeter::peak_hold(self, core::time::Duration) -> Self
 pub fn pert_ui_runtime::LevelMeter::running_signal(self, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::LevelMeter
@@ -13840,7 +13886,7 @@ pub fn pert_ui_runtime::Knob<T>::unit(self, impl core::convert::Into<alloc::stri
 impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
 pub fn pert_ui_runtime::Knob<T>::format(self, pert_ui_runtime::NumberFormat<T>) -> Self
 pub fn pert_ui_runtime::Knob<T>::show_value(self, bool) -> Self
-pub fn pert_ui_runtime::Knob<T>::value_style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::Knob<T>::style(self, pert_ui_runtime::TextStyle) -> Self
 impl<T: pert_ui_runtime::KnobValue> core::fmt::Debug for pert_ui_runtime::Knob<T>
 pub fn pert_ui_runtime::Knob<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Component for pert_ui_runtime::Knob<T>
@@ -14053,7 +14099,7 @@ pub fn pert_ui_runtime::Slider::unit(self, impl core::convert::Into<alloc::strin
 impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::format(self, pert_ui_runtime::NumberFormat<f32>) -> Self
 pub fn pert_ui_runtime::Slider::show_value(self, bool) -> Self
-pub fn pert_ui_runtime::Slider::value_style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::Slider::style(self, pert_ui_runtime::TextStyle) -> Self
 impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::orientation(self, pert_ui_runtime::Orientation) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Slider
@@ -14249,6 +14295,7 @@ pub pert_ui_runtime::prelude::ColorRole::OnPrimary
 pub pert_ui_runtime::prelude::ColorRole::OnPrimaryContainer
 pub pert_ui_runtime::prelude::ColorRole::OnSecondary
 pub pert_ui_runtime::prelude::ColorRole::OnSecondaryContainer
+pub pert_ui_runtime::prelude::ColorRole::OnSelection
 pub pert_ui_runtime::prelude::ColorRole::OnSuccess
 pub pert_ui_runtime::prelude::ColorRole::OnSuccessContainer
 pub pert_ui_runtime::prelude::ColorRole::OnSurface
@@ -14269,6 +14316,7 @@ pub pert_ui_runtime::prelude::ColorRole::ScrollbarThumb
 pub pert_ui_runtime::prelude::ColorRole::ScrollbarThumbHover
 pub pert_ui_runtime::prelude::ColorRole::Secondary
 pub pert_ui_runtime::prelude::ColorRole::SecondaryContainer
+pub pert_ui_runtime::prelude::ColorRole::Selection
 pub pert_ui_runtime::prelude::ColorRole::Success
 pub pert_ui_runtime::prelude::ColorRole::SuccessContainer
 pub pert_ui_runtime::prelude::ColorRole::Surface
@@ -15237,6 +15285,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
 pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::from(pert_ui_runtime::MetricRole) -> Self
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::MetricRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::MetricRole
@@ -15450,6 +15500,28 @@ impl core::marker::Unpin for pert_ui_runtime::QuarterTurn
 impl core::marker::UnsafeUnpin for pert_ui_runtime::QuarterTurn
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::QuarterTurn
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::QuarterTurn
+pub enum pert_ui_runtime::prelude::RowHeight
+pub pert_ui_runtime::prelude::RowHeight::Fixed(f32)
+pub pert_ui_runtime::prelude::RowHeight::Metric(pert_ui_runtime::MetricRole)
+impl core::clone::Clone for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::eq(&self, &Self) -> bool
+impl core::convert::From<f32> for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::from(f32) -> Self
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::from(pert_ui_runtime::MetricRole) -> Self
+impl core::fmt::Debug for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::RowHeight
+impl core::marker::StructuralPartialEq for pert_ui_runtime::RowHeight
+impl core::marker::Freeze for pert_ui_runtime::RowHeight
+impl core::marker::Send for pert_ui_runtime::RowHeight
+impl core::marker::Sync for pert_ui_runtime::RowHeight
+impl core::marker::Unpin for pert_ui_runtime::RowHeight
+impl core::marker::UnsafeUnpin for pert_ui_runtime::RowHeight
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::RowHeight
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::RowHeight
 #[non_exhaustive] pub enum pert_ui_runtime::prelude::RuntimeError
 pub pert_ui_runtime::prelude::RuntimeError::AlreadyDetached
 pub pert_ui_runtime::prelude::RuntimeError::AmbiguousExposedPart
@@ -17587,8 +17659,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DirectoryResponse
 pub struct pert_ui_runtime::prelude::Divider
 impl pert_ui_runtime::Divider
 pub fn pert_ui_runtime::Divider::new() -> Self
+pub fn pert_ui_runtime::Divider::orientation(self, pert_ui_runtime::Orientation) -> Self
 pub fn pert_ui_runtime::Divider::spacing(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
-pub fn pert_ui_runtime::Divider::vertical(self) -> Self
 impl core::default::Default for pert_ui_runtime::Divider
 pub fn pert_ui_runtime::Divider::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::Divider
@@ -18110,7 +18182,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FieldHandle
 pub struct pert_ui_runtime::prelude::FileBrowser
 impl pert_ui_runtime::FileBrowser
 pub fn pert_ui_runtime::FileBrowser::folder_filter(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
-pub fn pert_ui_runtime::FileBrowser::new(&pert_ui_runtime::FileBrowserController, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::FileBrowser::new(&pert_ui_runtime::FileBrowserController, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 impl core::fmt::Debug for pert_ui_runtime::FileBrowser
 pub fn pert_ui_runtime::FileBrowser::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::FileBrowser
@@ -18217,13 +18289,12 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FileBrowserCo
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FileBrowserController
 pub struct pert_ui_runtime::prelude::FileDialog
 impl pert_ui_runtime::FileDialog
-pub const pert_ui_runtime::FileDialog::DEFAULT_ROW_HEIGHT: f32
 pub const pert_ui_runtime::FileDialog::DEFAULT_SIZE: [u16; 2]
 pub const pert_ui_runtime::FileDialog::MINIMUM_SIZE: [u16; 2]
 pub fn pert_ui_runtime::FileDialog::in_view(&impl pert_ui_runtime::StateOwner, &pert_ui_runtime::FileDialogController, pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::FileDialog::in_window(&impl pert_ui_runtime::StateOwner, &pert_ui_runtime::FileDialogController, pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::FileDialog::on_outcome(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, pert_ui_runtime::FileDialogOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
-pub fn pert_ui_runtime::FileDialog::row_height(self, f32) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
+pub fn pert_ui_runtime::FileDialog::row_height(self, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialog::size(self, pert_ui_runtime::Size) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 impl core::fmt::Debug for pert_ui_runtime::FileDialog
 pub fn pert_ui_runtime::FileDialog::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -18760,7 +18831,7 @@ impl pert_ui_runtime::Group
 pub fn pert_ui_runtime::Group::frameless(self) -> Self
 pub fn pert_ui_runtime::Group::new(pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::Group::padding(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
-pub fn pert_ui_runtime::Group::titled(impl core::convert::Into<alloc::string::String>, pert_ui_runtime::Element) -> Self
+pub fn pert_ui_runtime::Group::titled(impl core::convert::Into<pert_ui_runtime::TextSource>, pert_ui_runtime::Element) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Group
 pub fn pert_ui_runtime::Group::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::Group
@@ -19589,7 +19660,7 @@ pub fn pert_ui_runtime::InlineText::normalize(self, impl core::ops::function::Fn
 pub fn pert_ui_runtime::InlineText::on_modified(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::InlineText::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, core::option::Option<&pert_ui_runtime::InputRejection>) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::InlineText::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
-pub fn pert_ui_runtime::InlineText::placeholder(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_runtime::InlineText::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineText::style(self, pert_ui_runtime::TextStyle) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InlineText
 pub fn pert_ui_runtime::InlineText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -22323,7 +22394,7 @@ pub struct pert_ui_runtime::prelude::Table
 impl pert_ui_runtime::Table
 pub fn pert_ui_runtime::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::Element, pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Table::cell_tab_stops(self, bool) -> Self
-pub fn pert_ui_runtime::Table::new(&pert_ui_runtime::TableController, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::Table::new(&pert_ui_runtime::TableController, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Table::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
@@ -23196,7 +23267,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Track
 pub struct pert_ui_runtime::prelude::Tree
 impl pert_ui_runtime::Tree
 pub fn pert_ui_runtime::Tree::drag_operations(self, pert_ui_runtime::DropOperations) -> Self
-pub fn pert_ui_runtime::Tree::new(&pert_ui_runtime::TreeController, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::Tree::new(&pert_ui_runtime::TreeController, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::Tree::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Tree::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Tree::reorder_permission(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
@@ -23460,11 +23531,11 @@ pub const pert_ui_runtime::VirtualList::DEFAULT_OVERSCAN: usize
 pub fn pert_ui_runtime::VirtualList::active_outline(self, bool) -> Self
 pub fn pert_ui_runtime::VirtualList::controller(self, pert_ui_runtime::ListController) -> Self
 pub fn pert_ui_runtime::VirtualList::drag_operations(self, pert_ui_runtime::DropOperations) -> Self
-pub fn pert_ui_runtime::VirtualList::estimated(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::VirtualList::estimated(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::VirtualList::item_tab_stops(self, bool) -> Self
 pub fn pert_ui_runtime::VirtualList::keep_mounted(self, pert_ui_runtime::ReadSignal<core::option::Option<alloc::string::String>>) -> Self
 pub fn pert_ui_runtime::VirtualList::lanes(self, usize) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
-pub fn pert_ui_runtime::VirtualList::new(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::VirtualList::new(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::VirtualList::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::VirtualList::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::VirtualList::on_text_input(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
@@ -26570,6 +26641,7 @@ pub pert_ui_runtime::ColorRole::OnPrimary
 pub pert_ui_runtime::ColorRole::OnPrimaryContainer
 pub pert_ui_runtime::ColorRole::OnSecondary
 pub pert_ui_runtime::ColorRole::OnSecondaryContainer
+pub pert_ui_runtime::ColorRole::OnSelection
 pub pert_ui_runtime::ColorRole::OnSuccess
 pub pert_ui_runtime::ColorRole::OnSuccessContainer
 pub pert_ui_runtime::ColorRole::OnSurface
@@ -26590,6 +26662,7 @@ pub pert_ui_runtime::ColorRole::ScrollbarThumb
 pub pert_ui_runtime::ColorRole::ScrollbarThumbHover
 pub pert_ui_runtime::ColorRole::Secondary
 pub pert_ui_runtime::ColorRole::SecondaryContainer
+pub pert_ui_runtime::ColorRole::Selection
 pub pert_ui_runtime::ColorRole::Success
 pub pert_ui_runtime::ColorRole::SuccessContainer
 pub pert_ui_runtime::ColorRole::Surface
@@ -26837,6 +26910,26 @@ impl core::marker::Unpin for pert_ui_runtime::ContentTarget
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ContentTarget
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ContentTarget
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ContentTarget
+pub enum pert_ui_runtime::ControlBoxKind
+pub pert_ui_runtime::ControlBoxKind::Chip
+pub pert_ui_runtime::ControlBoxKind::Framed
+pub pert_ui_runtime::ControlBoxKind::Inline
+impl core::clone::Clone for pert_ui_runtime::ControlBoxKind
+pub fn pert_ui_runtime::ControlBoxKind::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ControlBoxKind
+impl core::cmp::PartialEq for pert_ui_runtime::ControlBoxKind
+pub fn pert_ui_runtime::ControlBoxKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ControlBoxKind
+pub fn pert_ui_runtime::ControlBoxKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ControlBoxKind
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ControlBoxKind
+impl core::marker::Freeze for pert_ui_runtime::ControlBoxKind
+impl core::marker::Send for pert_ui_runtime::ControlBoxKind
+impl core::marker::Sync for pert_ui_runtime::ControlBoxKind
+impl core::marker::Unpin for pert_ui_runtime::ControlBoxKind
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlBoxKind
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlBoxKind
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlBoxKind
 #[non_exhaustive] pub enum pert_ui_runtime::CornerKind
 pub pert_ui_runtime::CornerKind::Cut
 pub pert_ui_runtime::CornerKind::Round
@@ -29150,27 +29243,6 @@ impl core::marker::Unpin for pert_ui_runtime::ListingErrorKind
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ListingErrorKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ListingErrorKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ListingErrorKind
-pub enum pert_ui_runtime::MeterAxis
-pub pert_ui_runtime::MeterAxis::Horizontal
-pub pert_ui_runtime::MeterAxis::Vertical
-impl core::clone::Clone for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::clone(&self) -> Self
-impl core::cmp::Eq for pert_ui_runtime::MeterAxis
-impl core::cmp::PartialEq for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::eq(&self, &Self) -> bool
-impl core::default::Default for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::default() -> Self
-impl core::fmt::Debug for pert_ui_runtime::MeterAxis
-pub fn pert_ui_runtime::MeterAxis::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::Copy for pert_ui_runtime::MeterAxis
-impl core::marker::StructuralPartialEq for pert_ui_runtime::MeterAxis
-impl core::marker::Freeze for pert_ui_runtime::MeterAxis
-impl core::marker::Send for pert_ui_runtime::MeterAxis
-impl core::marker::Sync for pert_ui_runtime::MeterAxis
-impl core::marker::Unpin for pert_ui_runtime::MeterAxis
-impl core::marker::UnsafeUnpin for pert_ui_runtime::MeterAxis
-impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::MeterAxis
-impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::MeterAxis
 #[non_exhaustive] pub enum pert_ui_runtime::MetricRole
 pub pert_ui_runtime::MetricRole::BodySize
 pub pert_ui_runtime::MetricRole::BorderWidth
@@ -29215,6 +29287,8 @@ impl core::cmp::PartialEq for pert_ui_runtime::MetricRole
 pub fn pert_ui_runtime::MetricRole::eq(&self, &Self) -> bool
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::ColumnMinimum
 pub fn pert_ui_runtime::ColumnMinimum::from(pert_ui_runtime::MetricRole) -> Self
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::from(pert_ui_runtime::MetricRole) -> Self
 impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::Spacing
 pub fn pert_ui_runtime::Spacing::from(pert_ui_runtime::MetricRole) -> Self
 impl core::fmt::Debug for pert_ui_runtime::MetricRole
@@ -30045,6 +30119,28 @@ impl core::marker::Unpin for pert_ui_runtime::RevealStatus
 impl core::marker::UnsafeUnpin for pert_ui_runtime::RevealStatus
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::RevealStatus
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::RevealStatus
+pub enum pert_ui_runtime::RowHeight
+pub pert_ui_runtime::RowHeight::Fixed(f32)
+pub pert_ui_runtime::RowHeight::Metric(pert_ui_runtime::MetricRole)
+impl core::clone::Clone for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::eq(&self, &Self) -> bool
+impl core::convert::From<f32> for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::from(f32) -> Self
+impl core::convert::From<pert_ui_runtime::MetricRole> for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::from(pert_ui_runtime::MetricRole) -> Self
+impl core::fmt::Debug for pert_ui_runtime::RowHeight
+pub fn pert_ui_runtime::RowHeight::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::RowHeight
+impl core::marker::StructuralPartialEq for pert_ui_runtime::RowHeight
+impl core::marker::Freeze for pert_ui_runtime::RowHeight
+impl core::marker::Send for pert_ui_runtime::RowHeight
+impl core::marker::Sync for pert_ui_runtime::RowHeight
+impl core::marker::Unpin for pert_ui_runtime::RowHeight
+impl core::marker::UnsafeUnpin for pert_ui_runtime::RowHeight
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::RowHeight
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::RowHeight
 #[non_exhaustive] pub enum pert_ui_runtime::RuntimeError
 pub pert_ui_runtime::RuntimeError::AlreadyDetached
 pub pert_ui_runtime::RuntimeError::AmbiguousExposedPart
@@ -32071,6 +32167,8 @@ pub fn pert_ui_runtime::ArrangeContext<'_>::refresh_forwarded(&self, usize) -> c
 pub fn pert_ui_runtime::ArrangeContext<'_>::request_update(&self)
 impl core::fmt::Debug for pert_ui_runtime::ArrangeContext<'_>
 pub fn pert_ui_runtime::ArrangeContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
+pub fn pert_ui_runtime::ArrangeContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl<'a> core::marker::Freeze for pert_ui_runtime::ArrangeContext<'a>
 impl<'a> !core::marker::Send for pert_ui_runtime::ArrangeContext<'a>
 impl<'a> !core::marker::Sync for pert_ui_runtime::ArrangeContext<'a>
@@ -33918,6 +34016,32 @@ impl core::marker::Unpin for pert_ui_runtime::ContextMenuController
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ContextMenuController
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ContextMenuController
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ContextMenuController
+pub struct pert_ui_runtime::ControlBox
+impl pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::content_rect(&self, pert_ui_runtime::Size) -> core::result::Result<pert_ui_runtime::Rect, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::ControlBox::height(&self, f32) -> f32
+pub fn pert_ui_runtime::ControlBox::min_height(self, pert_ui_runtime::Length) -> Self
+pub const fn pert_ui_runtime::ControlBox::minimum_height(&self) -> f32
+pub fn pert_ui_runtime::ControlBox::new(&impl pert_ui_runtime::MetricSource, pert_ui_runtime::ControlBoxKind) -> Self
+pub const fn pert_ui_runtime::ControlBox::padding_x(&self) -> f32
+pub const fn pert_ui_runtime::ControlBox::padding_y(&self) -> f32
+pub fn pert_ui_runtime::ControlBox::size(&self, pert_ui_runtime::Size) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::ControlBox::width(&self, f32) -> f32
+impl core::clone::Clone for pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::ControlBox
+pub fn pert_ui_runtime::ControlBox::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ControlBox
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ControlBox
+impl core::marker::Freeze for pert_ui_runtime::ControlBox
+impl core::marker::Send for pert_ui_runtime::ControlBox
+impl core::marker::Sync for pert_ui_runtime::ControlBox
+impl core::marker::Unpin for pert_ui_runtime::ControlBox
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlBox
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlBox
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlBox
 pub struct pert_ui_runtime::Corner
 impl pert_ui_runtime::Corner
 pub const pert_ui_runtime::Corner::SQUARE: Self
@@ -34284,8 +34408,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DisplayList
 pub struct pert_ui_runtime::Divider
 impl pert_ui_runtime::Divider
 pub fn pert_ui_runtime::Divider::new() -> Self
+pub fn pert_ui_runtime::Divider::orientation(self, pert_ui_runtime::Orientation) -> Self
 pub fn pert_ui_runtime::Divider::spacing(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
-pub fn pert_ui_runtime::Divider::vertical(self) -> Self
 impl core::default::Default for pert_ui_runtime::Divider
 pub fn pert_ui_runtime::Divider::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::Divider
@@ -35115,7 +35239,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FieldHandle
 pub struct pert_ui_runtime::FileBrowser
 impl pert_ui_runtime::FileBrowser
 pub fn pert_ui_runtime::FileBrowser::folder_filter(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
-pub fn pert_ui_runtime::FileBrowser::new(&pert_ui_runtime::FileBrowserController, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::FileBrowser::new(&pert_ui_runtime::FileBrowserController, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 impl core::fmt::Debug for pert_ui_runtime::FileBrowser
 pub fn pert_ui_runtime::FileBrowser::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::FileBrowser
@@ -35222,13 +35346,12 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FileBrowserCo
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FileBrowserController
 pub struct pert_ui_runtime::FileDialog
 impl pert_ui_runtime::FileDialog
-pub const pert_ui_runtime::FileDialog::DEFAULT_ROW_HEIGHT: f32
 pub const pert_ui_runtime::FileDialog::DEFAULT_SIZE: [u16; 2]
 pub const pert_ui_runtime::FileDialog::MINIMUM_SIZE: [u16; 2]
 pub fn pert_ui_runtime::FileDialog::in_view(&impl pert_ui_runtime::StateOwner, &pert_ui_runtime::FileDialogController, pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::FileDialog::in_window(&impl pert_ui_runtime::StateOwner, &pert_ui_runtime::FileDialogController, pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::FileDialog::on_outcome(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, pert_ui_runtime::FileDialogOutcome) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
-pub fn pert_ui_runtime::FileDialog::row_height(self, f32) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
+pub fn pert_ui_runtime::FileDialog::row_height(self, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialog::size(self, pert_ui_runtime::Size) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 impl core::fmt::Debug for pert_ui_runtime::FileDialog
 pub fn pert_ui_runtime::FileDialog::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -36032,7 +36155,7 @@ impl pert_ui_runtime::Group
 pub fn pert_ui_runtime::Group::frameless(self) -> Self
 pub fn pert_ui_runtime::Group::new(pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::Group::padding(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
-pub fn pert_ui_runtime::Group::titled(impl core::convert::Into<alloc::string::String>, pert_ui_runtime::Element) -> Self
+pub fn pert_ui_runtime::Group::titled(impl core::convert::Into<pert_ui_runtime::TextSource>, pert_ui_runtime::Element) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Group
 pub fn pert_ui_runtime::Group::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::Group
@@ -37019,7 +37142,7 @@ pub fn pert_ui_runtime::InlineText::normalize(self, impl core::ops::function::Fn
 pub fn pert_ui_runtime::InlineText::on_modified(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::InlineText::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, core::option::Option<&pert_ui_runtime::InputRejection>) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::InlineText::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
-pub fn pert_ui_runtime::InlineText::placeholder(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_runtime::InlineText::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineText::style(self, pert_ui_runtime::TextStyle) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InlineText
 pub fn pert_ui_runtime::InlineText::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -37568,7 +37691,7 @@ pub fn pert_ui_runtime::Knob<T>::unit(self, impl core::convert::Into<alloc::stri
 impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Knob<T>
 pub fn pert_ui_runtime::Knob<T>::format(self, pert_ui_runtime::NumberFormat<T>) -> Self
 pub fn pert_ui_runtime::Knob<T>::show_value(self, bool) -> Self
-pub fn pert_ui_runtime::Knob<T>::value_style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::Knob<T>::style(self, pert_ui_runtime::TextStyle) -> Self
 impl<T: pert_ui_runtime::KnobValue> core::fmt::Debug for pert_ui_runtime::Knob<T>
 pub fn pert_ui_runtime::Knob<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<T: pert_ui_runtime::KnobValue> pert_ui_runtime::Component for pert_ui_runtime::Knob<T>
@@ -37759,9 +37882,9 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Length
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Length
 pub struct pert_ui_runtime::LevelMeter
 impl pert_ui_runtime::LevelMeter
-pub fn pert_ui_runtime::LevelMeter::axis(self, pert_ui_runtime::MeterAxis) -> Self
 pub fn pert_ui_runtime::LevelMeter::color(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::LevelMeter::new(pert_ui_runtime::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
+pub fn pert_ui_runtime::LevelMeter::orientation(self, pert_ui_runtime::Orientation) -> Self
 pub fn pert_ui_runtime::LevelMeter::peak_hold(self, core::time::Duration) -> Self
 pub fn pert_ui_runtime::LevelMeter::running_signal(self, impl core::convert::Into<pert_ui_runtime::ReadSignal<bool>>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::LevelMeter
@@ -38261,6 +38384,8 @@ pub fn pert_ui_runtime::MeasureContext<'_>::text(&self, &str, core::option::Opti
 pub fn pert_ui_runtime::MeasureContext<'_>::viewport(&self) -> pert_ui_runtime::Viewport
 impl core::fmt::Debug for pert_ui_runtime::MeasureContext<'_>
 pub fn pert_ui_runtime::MeasureContext<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::MeasureContext<'_>
+pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl<'a> core::marker::Freeze for pert_ui_runtime::MeasureContext<'a>
 impl<'a> !core::marker::Send for pert_ui_runtime::MeasureContext<'a>
 impl<'a> !core::marker::Sync for pert_ui_runtime::MeasureContext<'a>
@@ -38724,6 +38849,7 @@ pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
+pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
 pub fn pert_ui_runtime::Painter::icon(&mut self, impl core::convert::Into<pert_ui_runtime::IconSource>, pert_ui_runtime::Rect, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -38751,6 +38877,8 @@ pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_runtime::Path, 
 pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_runtime::Point], pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl !core::marker::Freeze for pert_ui_runtime::Painter
 impl !core::marker::Send for pert_ui_runtime::Painter
 impl !core::marker::Sync for pert_ui_runtime::Painter
@@ -41305,7 +41433,7 @@ pub fn pert_ui_runtime::Slider::unit(self, impl core::convert::Into<alloc::strin
 impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::format(self, pert_ui_runtime::NumberFormat<f32>) -> Self
 pub fn pert_ui_runtime::Slider::show_value(self, bool) -> Self
-pub fn pert_ui_runtime::Slider::value_style(self, pert_ui_runtime::TextStyle) -> Self
+pub fn pert_ui_runtime::Slider::style(self, pert_ui_runtime::TextStyle) -> Self
 impl pert_ui_runtime::Slider
 pub fn pert_ui_runtime::Slider::orientation(self, pert_ui_runtime::Orientation) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Slider
@@ -41690,7 +41818,7 @@ pub struct pert_ui_runtime::Table
 impl pert_ui_runtime::Table
 pub fn pert_ui_runtime::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::Element, pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Table::cell_tab_stops(self, bool) -> Self
-pub fn pert_ui_runtime::Table::new(&pert_ui_runtime::TableController, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::Table::new(&pert_ui_runtime::TableController, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Table::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
@@ -42417,6 +42545,8 @@ impl core::fmt::Debug for pert_ui_runtime::ThemeMetrics
 pub fn pert_ui_runtime::ThemeMetrics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Copy for pert_ui_runtime::ThemeMetrics
 impl core::marker::StructuralPartialEq for pert_ui_runtime::ThemeMetrics
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::ThemeMetrics
+pub fn pert_ui_runtime::ThemeMetrics::metric(&self, pert_ui_runtime::MetricRole) -> f32
 impl core::marker::Freeze for pert_ui_runtime::ThemeMetrics
 impl core::marker::Send for pert_ui_runtime::ThemeMetrics
 impl core::marker::Sync for pert_ui_runtime::ThemeMetrics
@@ -43209,7 +43339,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TranslucentColorE
 pub struct pert_ui_runtime::Tree
 impl pert_ui_runtime::Tree
 pub fn pert_ui_runtime::Tree::drag_operations(self, pert_ui_runtime::DropOperations) -> Self
-pub fn pert_ui_runtime::Tree::new(&pert_ui_runtime::TreeController, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::Tree::new(&pert_ui_runtime::TreeController, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::Tree::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Tree::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Tree::reorder_permission(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
@@ -43871,11 +44001,11 @@ pub const pert_ui_runtime::VirtualList::DEFAULT_OVERSCAN: usize
 pub fn pert_ui_runtime::VirtualList::active_outline(self, bool) -> Self
 pub fn pert_ui_runtime::VirtualList::controller(self, pert_ui_runtime::ListController) -> Self
 pub fn pert_ui_runtime::VirtualList::drag_operations(self, pert_ui_runtime::DropOperations) -> Self
-pub fn pert_ui_runtime::VirtualList::estimated(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::VirtualList::estimated(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::VirtualList::item_tab_stops(self, bool) -> Self
 pub fn pert_ui_runtime::VirtualList::keep_mounted(self, pert_ui_runtime::ReadSignal<core::option::Option<alloc::string::String>>) -> Self
 pub fn pert_ui_runtime::VirtualList::lanes(self, usize) -> core::result::Result<Self, pert_ui_runtime::LayoutError>
-pub fn pert_ui_runtime::VirtualList::new(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, f32) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::VirtualList::new(impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ListSource>>, impl core::convert::Into<pert_ui_runtime::RowHeight>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::VirtualList::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::VirtualList::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &pert_ui_runtime::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::VirtualList::on_text_input(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
@@ -49536,6 +49666,16 @@ pub fn pert_ui_runtime::ListItems::key(&self, usize) -> core::option::Option<all
 pub fn pert_ui_runtime::ListItems::len(&self) -> usize
 pub fn pert_ui_runtime::ListItems::semantic_item(&self, usize) -> core::option::Option<pert_ui_runtime::SemanticItem>
 pub fn pert_ui_runtime::ListItems::text(&self, usize) -> core::option::Option<alloc::string::String>
+pub trait pert_ui_runtime::MetricSource: pert_ui_runtime::control_box::sealed::Sealed
+pub fn pert_ui_runtime::MetricSource::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::ArrangeContext<'_>
+pub fn pert_ui_runtime::ArrangeContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::MeasureContext<'_>
+pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
+pub fn pert_ui_runtime::Painter::metric(&self, pert_ui_runtime::MetricRole) -> f32
+impl pert_ui_runtime::MetricSource for pert_ui_runtime::ThemeMetrics
+pub fn pert_ui_runtime::ThemeMetrics::metric(&self, pert_ui_runtime::MetricRole) -> f32
 pub trait pert_ui_runtime::StateOwner: pert_ui_runtime::signal::sealed::StateOwnerSeal
 pub fn pert_ui_runtime::StateOwner::signal<T>(&self, T) -> pert_ui_runtime::Signal<T>
 pub fn pert_ui_runtime::StateOwner::ui_settings(&self) -> pert_ui_runtime::UiSettings

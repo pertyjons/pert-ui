@@ -323,14 +323,14 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
                     Element::new(
                         "horizontal",
                         Slider::new(parameter.clone())
-                            .value_style(TextStyle::Micro)
+                            .style(TextStyle::Micro)
                             .show_value(true)
                             .unit("%"),
                     ),
                     Element::new(
                         "vertical",
                         Slider::new(parameter.clone())
-                            .value_style(TextStyle::Body)
+                            .style(TextStyle::Body)
                             .orientation(Orientation::Vertical)
                             .show_value(true)
                             .unit("%"),
@@ -339,7 +339,7 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
                         "knob",
                         Knob::new(parameter.clone())
                             .show_value(true)
-                            .value_style(TextStyle::MonospaceMicro)
+                            .style(TextStyle::MonospaceMicro)
                             .unit("%"),
                     ),
                 ]),

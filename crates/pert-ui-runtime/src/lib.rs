@@ -88,7 +88,7 @@ pub use views::{Divider, Group, ScrollArea, ScrollAxes, View};
 pub use virtual_axis::VirtualAxis;
 pub use virtual_list::{
     ListController, ListDropMark, ListDropPlacement, ListDropPoint, ListItems, ListRevealReceipt,
-    ListRevealStatus, ListSource, RowItem, VirtualList,
+    ListRevealStatus, ListSource, RowHeight, RowItem, VirtualList,
 };
 mod axis_mapping;
 pub use axis_mapping::AxisMapping;
@@ -96,6 +96,7 @@ mod zoom_view;
 pub use zoom_view::{ScaleLimits, WheelGesture, ZoomController, ZoomView};
 mod activation;
 mod choice_controls;
+mod control_box;
 mod number_format;
 pub use number_format::{NumberFormat, NumberLocale, NumberLocaleError};
 mod strings;
@@ -126,7 +127,7 @@ pub use field_status::{Field, FieldHandle, FieldStatus, FormFields, FormSummary}
 mod inline_controls;
 mod live_widgets;
 mod popover;
-pub use live_widgets::{LevelMeter, MeterAxis, Trace};
+pub use live_widgets::{LevelMeter, Trace};
 mod progress;
 pub use progress::{ProgressBar, ProgressStatus, Spinner};
 mod menu;
@@ -143,6 +144,7 @@ pub use collapsible::{Accordion, Collapsible, ExpandMode, ExpansionChange, Secti
 pub use command_palette::{
     CommandMatcher, CommandPalette, CommandPaletteController, CommandPaletteStatus,
 };
+pub use control_box::{ControlBox, ControlBoxKind, MetricSource};
 mod quick_pick;
 pub use controls::{Button, Label};
 pub use quick_pick::{
@@ -503,9 +505,9 @@ pub mod prelude {
         EditorOutcome, EditorTrigger, FilterCounts, FilterMatcher, FilterOutcome, FilterTarget,
         FocusDirection, HiddenActive, ListController, ListDrop, ListDropMark, ListDropPlacement,
         ListDropPoint, ListDropPosition, ListFilter, ListItems, ListRevealReceipt,
-        ListRevealStatus, ListSelection, ListSelectionChange, ListSource, RowItem, SelectionMode,
-        SortDirection, TableColumn, TableController, TableItems, TableSort, TableSource,
-        TreeController, TreeItems, TreeSource,
+        ListRevealStatus, ListSelection, ListSelectionChange, ListSource, RowHeight, RowItem,
+        SelectionMode, SortDirection, TableColumn, TableController, TableItems, TableSort,
+        TableSource, TreeController, TreeItems, TreeSource,
     };
     // Vocabulary: files.
     #[doc(no_inline)]
@@ -652,7 +654,8 @@ pub mod component {
     #[doc(no_inline)]
     pub use crate::{
         ArrangeContext, ChildInfo, ChildReveal, Component, ComponentDetails, ContentRows,
-        EventContext, Invalidation, MeasureContext, Notifier, UpdateContext, WidgetId,
+        ControlBox, ControlBoxKind, EventContext, Invalidation, MeasureContext, MetricSource,
+        Notifier, UpdateContext, WidgetId,
     };
     #[doc(no_inline)]
     pub use crate::{
@@ -1002,9 +1005,9 @@ pub mod live {
     #[doc(no_inline)]
     pub use crate::{
         Capacity, Delivery, DrainReport, Freshness, Incarnation, LevelMeter, LiveError, LiveItem,
-        LiveWaker, Mailbox, MeterAxis, ParameterSpec, PublishOutcome, Sample, SampleWindow,
-        SampleWindowEntry, SendError, Sequence, SeriesConfig, SeriesConsumer, SeriesEndpoint,
-        SeriesSource, Telemetry, Timestamp, Trace, UiSender, WakeError, WakeFlag, series_bridge,
+        LiveWaker, Mailbox, ParameterSpec, PublishOutcome, Sample, SampleWindow, SampleWindowEntry,
+        SendError, Sequence, SeriesConfig, SeriesConsumer, SeriesEndpoint, SeriesSource, Telemetry,
+        Timestamp, Trace, UiSender, WakeError, WakeFlag, series_bridge,
     };
 }
 

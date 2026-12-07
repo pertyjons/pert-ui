@@ -69,6 +69,8 @@ pub struct InlineToggle {
     enabled: bool,
     enablement: Permission,
     editable: bool,
+    /// The bound parameter is read-only: shown and focusable, never edited.
+    read_only: bool,
     revision: Revision,
     input: ActivationState,
     help: HelpTimer,
@@ -100,8 +102,10 @@ impl InlineToggle {
     /// The parameter's name feeds inspection, the delayed help and, unless an
     /// icon or glyph is set, the shown character. Activation follows
     /// [`Toggle::for_parameter`]: one begin/commit pair per changed value at the
-    /// revision observed at press, disabled while the parameter is read-only,
-    /// unavailable, faulted, or has pending/unknown/disconnected remote authority.
+    /// revision observed at press. A read-only parameter is shown and takes
+    /// focus without accepting edits; the toggle is disabled while the
+    /// parameter is unavailable, faulted, or has pending/unknown/disconnected
+    /// remote authority.
     /// [`Self::name`] replaces the parameter's name, and [`Self::icon`] or
     /// [`Self::glyph`] decorates the control without replacing it.
     pub fn for_parameter(parameter: Parameter<bool>) -> Self {
@@ -127,6 +131,7 @@ impl InlineToggle {
             enabled: true,
             enablement: Permission::allowed(),
             editable: true,
+            read_only: false,
             revision: Revision::INITIAL,
             input: ActivationState::default(),
             help: HelpTimer::default(),
@@ -197,6 +202,10 @@ impl InlineToggle {
     fn interactive(&self) -> bool {
         self.enabled && self.editable
     }
+    /// Enabled and showing a read-only parameter.
+    fn shows_read_only(&self) -> bool {
+        self.enabled && self.read_only
+    }
     fn toggle(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let next = !self.value.current()?;
         if self.value.choose(cx, next, self.revision)?
@@ -222,6 +231,7 @@ impl Component for InlineToggle {
             enablement,
             checked: _,
             editable: _,
+            read_only: _,
             revision: _,
             input: _,
             help: _,
@@ -321,7 +331,7 @@ impl Component for InlineToggle {
         }
     }
     fn focusable(&self) -> bool {
-        self.interactive()
+        self.interactive() || self.shows_read_only()
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
         self.interactive().then_some(CursorIcon::Default)
@@ -332,6 +342,7 @@ impl Component for InlineToggle {
         self.enabled = enabled;
         self.checked = reading.value;
         self.editable = reading.editable;
+        self.read_only = reading.read_only;
         if !self.interactive() && self.input.pressed() {
             self.input.reset();
             cx.cancel_input();
@@ -366,12 +377,14 @@ impl Component for InlineToggle {
         self.help.update(cx, hovered, focused)
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        let band = cx.metric(MetricRole::ControlHeight);
+        let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
         let text = cx.rich_text(&self.content, None, TextStyle::Body)?;
+        // At least square, so a letter and an icon are the same button.
+        let band = control.height(text.size().height());
         let width = if self.icon_only {
             band
         } else {
-            (text.size().width() + 2.0 * cx.metric(MetricRole::ControlPaddingX)).max(band)
+            control.width(text.size().width()).max(band)
         };
         Ok(Size::new(width, band)?)
     }
@@ -429,11 +442,16 @@ impl Component for InlineToggle {
         let shape = rounded(p.metric(MetricRole::CornerRadius))?;
         let pressed = self.input.pressed();
         let enabled = self.interactive();
+        // A read-only toggle that is on takes the selected-tab pair: it
+        // reads as chosen without the accent that invites a click.
+        let read_only = self.shows_read_only();
         let fill = if pressed {
             Some(ColorRole::ButtonPressed)
         } else if self.checked {
             Some(if enabled {
                 ColorRole::Primary
+            } else if read_only {
+                ColorRole::TabSelected
             } else {
                 ColorRole::Muted
             })
@@ -446,7 +464,13 @@ impl Component for InlineToggle {
             p.fill_shape(rect, shape, p.color(role))?;
         }
         if let Some(text) = self.prepared.borrow().as_ref() {
-            let color = p.color(if !enabled {
+            let color = p.color(if read_only {
+                if self.checked {
+                    ColorRole::OnTab
+                } else {
+                    ColorRole::OnSurface
+                }
+            } else if !enabled {
                 if self.checked {
                     ColorRole::Surface
                 } else {
@@ -485,7 +509,11 @@ impl Component for InlineToggle {
         d.properties
             .insert("checked".into(), InspectValue::Bool(self.checked));
         d.properties
-            .insert("enabled".into(), InspectValue::Bool(self.interactive()));
+            .insert("enabled".into(), InspectValue::Bool(self.focusable()));
+        d.properties.insert(
+            "read_only".into(),
+            InspectValue::Bool(self.shows_read_only()),
+        );
         d.properties
             .insert("help_open".into(), InspectValue::Bool(self.help.shown()));
         d.validation.interactive = self.interactive();
@@ -493,8 +521,9 @@ impl Component for InlineToggle {
             Semantics::new(SemanticRole::Switch)
                 .name(name)
                 .value(SemanticValue::Bool(self.checked))
-                .disabled(!self.interactive())
-                .enabled_actions([SemanticAction::Toggle]),
+                .read_only(self.shows_read_only())
+                .disabled(!self.interactive() && !self.shows_read_only())
+                .actions(self.interactive().then_some(SemanticAction::Toggle)),
         );
         d
     }

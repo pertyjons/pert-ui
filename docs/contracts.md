@@ -156,8 +156,9 @@ chips, links, menu rows, tab and window titles) still fail on such text.
 #### Placeholders and library text
 
 Placeholders and the builders that replace a library text take a `TextSource`
-too: the `placeholder` of TextField, TextArea, SearchField, Select,
-InlineSelect, MultiSelect (with `search_placeholder`) and CollectionFilter, the
+too: the `placeholder` of TextField, TextArea, SearchField, InlineText (shown
+as plain text), Select, InlineSelect, MultiSelect (with `search_placeholder`)
+and CollectionFilter, the
 names and texts of QuickPick, CommandPalette, ColorSwatch, ColorPicker,
 HistoryNavigator and CollectionFilter, `ToastHost::dismiss_label`,
 `Toolbar::more_label` and `Chip::remove_name`. Their library defaults are
@@ -167,7 +168,7 @@ library text back explicitly by passing its `StringRole`.
 #### Titles and inspection labels
 
 Titles and secondary texts take a `TextSource` as well: Tab, Section and
-Property titles, Collapsible titles, BreadcrumbSegment labels, Field labels and
+Property titles, Collapsible and Group titles, BreadcrumbSegment labels, Field labels and
 help, the inline row captions, `TableColumn` titles, FloatingWindow and
 ToolWindow titles and chrome labels, AlertDialog texts, and Toast and Banner
 messages and action labels. `Element::with_label` accepts a binding: the
@@ -203,6 +204,26 @@ activation. A Checkbox or Toggle made with `for_parameter` shows and follows the
 specification's name; its slots decorate the name without replacing it, and
 `label` replaces the name with an application text source. InlineToggle's
 `name` replaces a parameter's name the same way.
+
+### Control geometry
+
+A control sizes itself with `ControlBox`, which resolves the themed padding,
+the minimum height and the height rule of one of three variants. Framed
+controls (buttons, fields, dropdowns, checkbox and radio rows, menu-bar
+titles, collapsible headers, tool stripe buttons) take `ControlPaddingX` and
+`ControlPaddingY` and are at least `ControlHeight` tall; tabs use the same box
+with `TabHeight` as the minimum. Inline controls (the `Inline*` family and
+breadcrumb segments) take half the horizontal padding and the same height.
+A chip takes half the vertical padding and has no control-height minimum, so
+one row of chips fits a framed control. Link stays the size of its text.
+
+Every variant grows with content taller than one line of body text. Text is
+measured in whole physical pixels, so at fractional scales one line can be a
+fraction taller than the minimum height allows for; such a line may use up to
+a quarter of the padding above and below it before the control grows, so
+controls in one row keep one height at every density, display scale and zoom.
+A custom control that sizes itself with `ControlBox` follows the same rule;
+one that adds the raw padding metrics to its text does not.
 
 ### Component redescription
 
@@ -389,6 +410,21 @@ is cancelled, never committed. Revoked editability keeps focus, selection and
 copying, cancels composition and editing gestures and saves nothing. What
 either does to an editor's draft is the [draft policy](#draft-policy)'s.
 InlineText has no separate read-only state.
+
+A control bound to a parameter separates the same two states. A reachable
+parameter whose specification is read-only makes the control read-only: it
+stays a Tab stop, shows its value at the text's contrast without the accent,
+takes no hover or pressed state, refuses every edit and leaves its keys to the
+enclosing commands; its semantics report `read_only`, not `disabled`, and
+offer no action. A dropdown in that state does not open. A dropped host, a
+faulted delivery, a remote authority that is not ready and revoked enablement
+make the control unavailable instead: muted, not focusable and `disabled`.
+Checkbox, Toggle, InlineToggle, RadioGroup, SegmentedControl, InlineChoice,
+Select, InlineSelect, Slider, Knob and InlineSlider follow this, and report
+`enabled` and `read_only` properties as editors do. Signal-bound
+choice controls have no read-only state of their own. Parameter-bound number
+inputs are the exception: they are text editors, stay focusable for selection
+and copying, and present an unreachable parameter as read-only too.
 
 Slider, Knob,
 InlineSlider, ColorSwatch, ColorPicker, Collapsible and Accordion take an
@@ -1065,6 +1101,16 @@ left to command bindings. Repeats and the release of a key the component
 already owns keep working when modifiers change. Text editors keep their own
 text chords, such as Control+Up to the start of a field.
 
+Arrow keys wrap past either end in a short closed set, where every item is in
+view: menus and choice popups, tabs, radio and segmented groups, toast
+actions, tool stripe buttons and accordion headers. They stop at the ends of
+lists, trees and tables, whose rows scroll. PageUp and PageDown never wrap.
+
+Shift with an arrow is the fine step wherever a key adjusts a quantity: value
+controls, and the dividers of a split, a tool window and a property grid,
+which move 8 logical pixels by an arrow, 1 with Shift and 32 by PageUp or
+PageDown.
+
 ### Commands and modal admission
 
 Commands have application, window or view scopes. Physical key identities and
@@ -1682,6 +1728,16 @@ following copies and never computes. An override is kept exactly, and
 source's current color, which may itself be overridden, and any other role
 returns to its base value, the seeded value on a seeded palette and the
 built-in value otherwise.
+
+Three fills mark a chosen item, by how long the mark lasts. `Primary` with
+`OnPrimary` marks the row a menu or a choice popup would act on, which moves
+with the pointer and the arrow keys. `Selection` marks selected rows in lists, trees,
+tables and file browsers, whose content keeps its own colors, and with
+`OnSelection` the highlighted row of a quick pick, where match highlights
+stay readable. `TabSelected`
+with `OnTab` marks the shown tab, the chosen segment and an expanded tool
+window's stripe button. `SurfaceHover` is the pointer over an item none of
+them marks.
 
 Seeding keeps every generated role's built-in WCAG relative luminance and
 alpha, so the built-in luminance contrasts hold; it does not measure hue, and

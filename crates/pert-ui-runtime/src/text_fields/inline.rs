@@ -439,8 +439,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                     0.0
                 }
                 + self.stepper_width(cx),
-            (label.height().max(value.height()) + cx.metric(MetricRole::ControlPaddingY))
-                .max(cx.metric(MetricRole::ControlHeight)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Inline)
+                .height(label.height().max(value.height())),
         )
         .map_err(Into::into)
     }
@@ -640,9 +640,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let px = cx
             .metric(MetricRole::ControlPaddingX)
             .min(size.width() / 2.0);
-        let py = cx
-            .metric(MetricRole::ControlPaddingY)
-            .min(size.height() / 2.0);
+        let py = self.editor.inset_y(
+            cx.metric(MetricRole::ControlPaddingY),
+            size.height(),
+            cx.text("Mg", None, self.editor.style)?.size().height(),
+        );
         let stepper = self
             .stepper_width(cx)
             .min((size.width() - 2.0 * px).max(0.0));
@@ -682,9 +684,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         let px = p
             .metric(MetricRole::ControlPaddingX)
             .min(size.width() / 2.0);
-        let py = p
-            .metric(MetricRole::ControlPaddingY)
-            .min(size.height() / 2.0);
+        let py = self.editor.inset_y(
+            p.metric(MetricRole::ControlPaddingY),
+            size.height(),
+            p.text("Mg", None, self.editor.style)?.size().height(),
+        );
         let area = match self.editor.area.get() {
             Some(area) => area,
             None => Rect::new(

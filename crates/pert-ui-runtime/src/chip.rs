@@ -283,9 +283,9 @@ impl Component for Chip {
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
         let metric = |role| cx.metric(role);
-        let (pad_x, pad_y) = self.padding(metric);
+        let (pad_x, _) = self.padding(metric);
         let height =
-            (text.size().height() + 2.0 * pad_y).max(cx.metric(MetricRole::IconSize) + 2.0 * pad_y);
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Chip).height(text.size().height());
         Ok(Size::new(
             text.size().width() + 2.0 * pad_x + self.remove_width(metric)
                 - if self.can_remove() { pad_x / 2.0 } else { 0.0 },

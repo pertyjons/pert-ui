@@ -573,7 +573,9 @@ fn a_fill_child_follows_the_height_a_shrunk_child_wraps_to() -> TestResult {
         200.0,
         Column::new([Row::new([
             Wrapping(3000.0).key("text").with_grow(1),
-            Divider::new().vertical().key("divider"),
+            Divider::new()
+                .orientation(Orientation::Vertical)
+                .key("divider"),
             fixed("side", 50.0, 10.0),
         ])
         .gap(no_gap()?)
@@ -982,7 +984,9 @@ fn a_divider_counts_with_its_fill_height() -> TestResult {
         20.0,
         Row::new([
             Wrapping(1500.0).key("text").with_grow(1),
-            Divider::new().vertical().key("divider"),
+            Divider::new()
+                .orientation(Orientation::Vertical)
+                .key("divider"),
             fixed("side", 50.0, 10.0),
         ])
         .gap(no_gap()?)

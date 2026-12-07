@@ -301,8 +301,8 @@ impl Stripe {
             .and_then(|active| keys.iter().position(|key| key == active))
             .unwrap_or(0);
         let next = match code {
-            code if code == back => current.saturating_sub(1),
-            code if code == forward => (current + 1).min(keys.len() - 1),
+            code if code == back => crate::activation::wrapping_step(current, keys.len(), false),
+            code if code == forward => crate::activation::wrapping_step(current, keys.len(), true),
             KeyCode::Home => 0,
             KeyCode::End => keys.len() - 1,
             _ => return false,
@@ -342,6 +342,7 @@ impl Stripe {
 /// Theme measurements a button uses.
 #[derive(Clone, Copy)]
 struct Metrics {
+    frame: crate::ControlBox,
     control: f32,
     padding_x: f32,
     padding_y: f32,
@@ -351,6 +352,7 @@ struct Metrics {
 impl Metrics {
     fn read(cx: &MeasureContext<'_>) -> Self {
         Self {
+            frame: crate::ControlBox::new(cx, crate::ControlBoxKind::Framed),
             control: cx.metric(MetricRole::ControlHeight),
             padding_x: cx.metric(MetricRole::ControlPaddingX),
             padding_y: cx.metric(MetricRole::ControlPaddingY),
@@ -399,7 +401,7 @@ fn lay_out(
         let name_size = name.as_ref().map_or(Size::ZERO, |text| text.size());
         let width = metrics
             .control
-            .max(name_size.width() + 2.0 * metrics.padding_y);
+            .max(name_size.width() + 2.0 * metrics.padding_x);
         let icon_height = if has_icon { metrics.control } else { 0.0 };
         let name_height = if name.is_some() {
             name_size.height() + metrics.padding_y
@@ -449,9 +451,7 @@ fn lay_out(
         } else {
             metrics.control
         };
-        let height = metrics
-            .control
-            .max(name_size.height() + 2.0 * metrics.padding_y);
+        let height = metrics.frame.height(name_size.height());
         let start = (width - content) / 2.0;
         let icon = has_icon
             .then(|| Rect::new(start, (height - icon_side) / 2.0, icon_side, icon_side))
@@ -715,7 +715,7 @@ impl Component for Stripe {
             ToolEdge::Top => Rect::new(0.0, (size.height() - line).max(0.0), size.width(), line)?,
             ToolEdge::Bottom => Rect::new(0.0, 0.0, size.width(), line)?,
         };
-        p.fill_rect(rule, p.color(ColorRole::Divider));
+        p.fill_line(rule, p.color(ColorRole::Divider));
         let model = self.link.model();
         for placed in self.placed.borrow().iter() {
             if placed.rect.intersection(Rect::from_size(size)).is_empty() {
@@ -742,10 +742,13 @@ impl Component for Stripe {
                     p.color(ColorRole::SurfaceHover),
                 )?;
             }
-            let color = p.color(if allowed {
-                ColorRole::OnSurface
-            } else {
+            let color = p.color(if !allowed {
                 ColorRole::Muted
+            } else if expanded {
+                // The foreground paired with the TabSelected fill.
+                ColorRole::OnTab
+            } else {
+                ColorRole::OnSurface
             });
             if let Some((icon, rect)) = &placed.icon {
                 p.icon(icon.clone(), *rect, color)?;

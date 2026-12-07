@@ -14,6 +14,11 @@ pub(crate) struct Reading<T> {
     /// Whether user edits may begin: always for signals; for parameters an
     /// available, editable, unfaulted binding.
     pub(crate) editable: bool,
+    /// Whether the value is shown but never editable here: an available,
+    /// unfaulted parameter whose specification is read-only. Unlike an
+    /// unavailable binding, such a control stays focusable and presents its
+    /// value at full contrast.
+    pub(crate) read_only: bool,
     /// The parameter revision observed, the expected revision of the next edit.
     pub(crate) revision: Revision,
     /// The parameter's display name, for controls whose label follows it.
@@ -67,6 +72,7 @@ impl<T: Clone + PartialEq + 'static> ValueBinding<T> for Signal<T> {
         Ok(Reading {
             value: cx.read_paint(self)?,
             editable: true,
+            read_only: false,
             revision: Revision::INITIAL,
             name: None,
             options: None,
@@ -95,6 +101,7 @@ impl ValueBinding<bool> for Controlled {
         Ok(Reading {
             value: self.0,
             editable: true,
+            read_only: false,
             revision: Revision::INITIAL,
             name: None,
             options: None,
@@ -126,11 +133,13 @@ pub(crate) fn authority_allows_edit<T>(status: Option<&AuthorityStatus<T>>) -> b
     )
 }
 
-/// Reads a parameter's snapshot, delivery status and specification together.
+/// Reads a parameter's snapshot, delivery status and specification
+/// together, with whether edits may begin and whether the parameter is
+/// read-only: reachable, with a specification that refuses edits.
 pub(crate) fn read_parameter<T: ParameterValue>(
     parameter: &Parameter<T>,
     cx: &mut UpdateContext,
-) -> Result<(ParameterSnapshot<T>, ParameterSpec<T>, bool), RuntimeError> {
+) -> Result<(ParameterSnapshot<T>, ParameterSpec<T>, bool, bool), RuntimeError> {
     let snapshot = cx.read_paint(&parameter.snapshot())?;
     let status = cx.read_paint(&parameter.delivery_status())?;
     // Metadata replacement advances the revision, so the snapshot subscription
@@ -141,11 +150,12 @@ pub(crate) fn read_parameter<T: ParameterValue>(
         .map(|status| cx.read_paint(&status))
         .transpose()?;
     let authority_ready = authority_allows_edit(authority.as_ref());
-    let editable = snapshot.available
-        && spec.is_editable()
-        && status != DeliveryStatus::Faulted
-        && authority_ready;
-    Ok((snapshot, spec, editable))
+    // A dropped host, a faulted delivery and a remote authority that is not
+    // ready make the parameter unavailable, which is not read-only.
+    let reachable = snapshot.available && status != DeliveryStatus::Faulted && authority_ready;
+    let editable = reachable && spec.is_editable();
+    let read_only = reachable && !spec.is_editable();
+    Ok((snapshot, spec, editable, read_only))
 }
 
 /// Maps a binding failure to the control contract: runtime errors propagate,
@@ -186,10 +196,11 @@ fn displayed<T: Clone>(snapshot: &ParameterSnapshot<T>) -> T {
 
 impl ValueBinding<bool> for Parameter<bool> {
     fn read(&self, cx: &mut UpdateContext) -> Result<Reading<bool>, RuntimeError> {
-        let (snapshot, spec, editable) = read_parameter(self, cx)?;
+        let (snapshot, spec, editable, read_only) = read_parameter(self, cx)?;
         Ok(Reading {
             value: displayed(&snapshot),
             editable,
+            read_only,
             revision: snapshot.revision,
             name: Some(spec.name().to_owned()),
             options: None,
@@ -213,10 +224,11 @@ impl ValueBinding<bool> for Parameter<bool> {
 
 impl ValueBinding<ChoiceId> for Parameter<ChoiceId> {
     fn read(&self, cx: &mut UpdateContext) -> Result<Reading<ChoiceId>, RuntimeError> {
-        let (snapshot, spec, editable) = read_parameter(self, cx)?;
+        let (snapshot, spec, editable, read_only) = read_parameter(self, cx)?;
         Ok(Reading {
             value: displayed(&snapshot),
             editable,
+            read_only,
             revision: snapshot.revision,
             name: Some(spec.name().to_owned()),
             options: Some(

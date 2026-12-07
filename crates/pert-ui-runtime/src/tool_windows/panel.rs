@@ -650,7 +650,7 @@ impl Component for Panel {
             );
         }
         let line = p.metric(MetricRole::BorderWidth).min(header.height);
-        p.fill_rect(
+        p.fill_line(
             Rect::new(0.0, header.height - line, w, line)?,
             p.color(ColorRole::Divider),
         );

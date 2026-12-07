@@ -459,7 +459,13 @@ fn accordion_keys_move_the_active_header_and_toggle_it() {
         details(&ui, "accordion").properties.get("active"),
         Some(&InspectValue::Text("a".into()))
     );
+    // Arrows wrap past either end, as in tabs and menus.
     press(&mut ui, KeyCode::ArrowUp);
+    assert_eq!(
+        details(&ui, "accordion").properties.get("active"),
+        Some(&InspectValue::Text("c".into()))
+    );
+    press(&mut ui, KeyCode::ArrowDown);
     assert_eq!(
         details(&ui, "accordion").properties.get("active"),
         Some(&InspectValue::Text("a".into()))

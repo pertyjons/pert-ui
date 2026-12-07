@@ -392,6 +392,36 @@ impl VirtualAxis {
         measured.set(line, extent);
         Ok(if above { offset + change } else { offset })
     }
+    /// Replaces the extent of every line, or the estimate of an estimated
+    /// axis, whose measurements are then forgotten since they were taken at
+    /// the old one. Returns, when the extent changed, the scroll offset that
+    /// keeps the line at `offset` where it was: the same line, entered by
+    /// the same share of its extent.
+    ///
+    /// # Errors
+    /// As [`Self::new`], for an extent that is not finite and positive; the
+    /// axis is then unchanged.
+    pub(crate) fn set_item_extent(
+        &mut self,
+        item_extent: f32,
+        offset: f64,
+    ) -> Result<Option<f64>, GeometryError> {
+        positive(item_extent)?;
+        if item_extent == self.item_extent {
+            return Ok(None);
+        }
+        if self.lines() == 0 {
+            self.item_extent = item_extent;
+            return Ok(Some(0.0));
+        }
+        let line = self.line_at(offset);
+        let start = self.line_start(line);
+        let share =
+            ((offset - start) / (self.line_start(line + 1) - start).max(1e-6)).clamp(0.0, 1.0);
+        self.item_extent = item_extent;
+        self.forget();
+        Ok(Some(self.line_start(line) + share * f64::from(item_extent)))
+    }
     /// Forgets every measured extent, returning all lines to the estimate. Use it
     /// when the items changed so that a line no longer holds what was measured.
     pub fn forget(&mut self) {

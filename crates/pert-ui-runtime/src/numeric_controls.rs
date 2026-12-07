@@ -25,13 +25,17 @@ pub enum KnobVariant {
     Diode,
 }
 
-/// Direction of a linear slider. Positions increase rightward or upward.
+/// Direction of a linear control or line: a slider, a level meter, a
+/// virtual list's scroll axis or a divider. Positions increase rightward or
+/// upward.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Orientation {
-    /// Along x; the default. A slider has its minimum on the left.
+    /// Along x; the default. A slider has its minimum on the left and a
+    /// divider is a horizontal line.
     #[default]
     Horizontal,
-    /// Along y. A slider has its minimum at the bottom.
+    /// Along y. A slider has its minimum at the bottom and a divider is a
+    /// vertical line.
     Vertical,
 }
 /// Where a knob's value arc starts filling.
@@ -486,6 +490,27 @@ impl<T: KnobValue> NumericControl<T> {
             && !self.authority_blocked
             && self.spec.as_ref().is_some_and(ParameterSpec::is_editable)
     }
+    /// Enabled and showing a reachable parameter whose specification is
+    /// read-only: the value is presented at full contrast and takes focus,
+    /// and no edit begins.
+    fn shows_read_only(&self) -> bool {
+        self.enabled
+            && self.available
+            && !self.faulted
+            && !self.authority_blocked
+            && self.spec.as_ref().is_some_and(|spec| !spec.is_editable())
+    }
+    /// The role of the filled track, the thumb and the knob's value arc: the
+    /// accent only while the value can be edited.
+    fn accent(&self) -> ColorRole {
+        if self.editable() {
+            ColorRole::Primary
+        } else if self.shows_read_only() {
+            ColorRole::OnSurface
+        } else {
+            ColorRole::Muted
+        }
+    }
     /// A binding refusal is reported by the control; any other runtime error
     /// is the component's failure.
     fn result<R>(&mut self, result: Result<R, RuntimeError>) -> Result<Option<R>, RuntimeError> {
@@ -685,11 +710,7 @@ impl<T: KnobValue> NumericControl<T> {
         control: Rect,
         enabled: bool,
     ) -> Result<(), DrawError> {
-        let active = p.color(if enabled {
-            ColorRole::Primary
-        } else {
-            ColorRole::Muted
-        });
+        let active = p.color(self.accent());
         let [x, y, side, _] = control.values();
         let radius = side * 0.5 - p.metric(MetricRole::FocusWidth);
         let stroke = p.metric(MetricRole::KnobStroke).min(radius * 0.22);
@@ -783,7 +804,7 @@ impl<T: KnobValue> NumericControl<T> {
                 }
             }
         }
-        self.paint_value(p, enabled)?;
+        self.paint_value(p, enabled || self.shows_read_only())?;
         if self.focused {
             focus_ring(p, control)?;
         }
@@ -955,7 +976,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
     }
     fn focusable(&self) -> bool {
         // In text mode focus belongs to the row's child editor.
-        self.editable() && !self.field.drafting()
+        (self.editable() || self.shows_read_only()) && !self.field.drafting()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
@@ -1003,7 +1024,15 @@ impl<T: KnobValue> Component for NumericControl<T> {
             if self.edit.is_none() && self.field.editing {
                 self.field.stop_text();
             }
-            self.field.enabled(self.editable());
+            // A read-only value keeps the text's contrast; the control gates
+            // every gesture on editability itself.
+            self.field
+                .enabled(self.editable() || self.shows_read_only());
+            if !self.editable() && self.field.pressed() {
+                // A press armed before the parameter stopped being editable.
+                self.input_reset();
+                cx.cancel_input();
+            }
             self.field
                 .display_value(self.value, self.number(self.value))?;
             self.field.update(cx)?;
@@ -1318,6 +1347,11 @@ impl<T: KnobValue> Component for NumericControl<T> {
         k: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = k.control_key(e);
+        // A read-only control is focused to be read; its keys stay with the
+        // enclosing commands.
+        if self.shows_read_only() {
+            return Ok(InputOutcome::Ignored);
+        }
         if self.field.inline && self.field.editing {
             let drafting = self.field.drafting();
             if control == KeyCode::Escape && e.transition == KeyTransition::Pressed {
@@ -1452,11 +1486,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
             self.field.paint(p)?;
         }
         let enabled = self.editable();
-        let active = p.color(if enabled {
-            ColorRole::Primary
-        } else {
-            ColorRole::Muted
-        });
+        let active = p.color(self.accent());
         let neutral = p.color(ColorRole::Outline);
         let n = self.position();
         let Some(control) = self.control.get() else {
@@ -1529,7 +1559,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
             )?
         };
         p.fill_shape(thumb, shape, active)?;
-        self.paint_value(p, enabled)?;
+        self.paint_value(p, enabled || self.shows_read_only())?;
         let rect = Rect::from_size(size);
         if self.focused {
             focus_ring(p, rect)?;
@@ -1563,6 +1593,10 @@ impl<T: KnobValue> Component for NumericControl<T> {
             .insert("editing".into(), InspectValue::Bool(self.edit.is_some()));
         d.properties
             .insert("editable".into(), InspectValue::Bool(self.editable()));
+        d.properties.insert(
+            "read_only".into(),
+            InspectValue::Bool(self.shows_read_only()),
+        );
         if let Some(error) = &self.error {
             d.properties
                 .insert("edit_error".into(), InspectValue::Text(error.clone()));
@@ -1598,12 +1632,15 @@ impl<T: KnobValue> Component for NumericControl<T> {
                         || (self.field.inline && self.field.error.is_some())
                         || matches!(self.outcome, Some(EditOutcome::Rejected(_))),
                 )
-                .disabled(!self.editable())
-                .enabled_actions([
-                    SemanticAction::SetValue,
-                    SemanticAction::Increment,
-                    SemanticAction::Decrement,
-                ]),
+                .read_only(self.shows_read_only())
+                .disabled(!self.editable() && !self.shows_read_only())
+                .actions(self.editable().then_some(()).into_iter().flat_map(|()| {
+                    [
+                        SemanticAction::SetValue,
+                        SemanticAction::Increment,
+                        SemanticAction::Decrement,
+                    ]
+                })),
         );
         d
     }
@@ -1881,7 +1918,7 @@ macro_rules! readout_api {
         impl $(<$t: KnobValue>)? $name $(<$t>)? {
             /// Selects the optional readout typography without enabling it.
             /// Knob defaults to MonospaceMicro and Slider to MonospaceCaption.
-            pub fn value_style(mut self, style: TextStyle) -> Self {
+            pub fn style(mut self, style: TextStyle) -> Self {
                 self.0.value_style = style;
                 self
             }

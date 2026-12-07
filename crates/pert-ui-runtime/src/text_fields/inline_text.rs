@@ -101,7 +101,7 @@ pub struct InlineText {
     value: Source,
     slot: DraftSlot<()>,
     text: String,
-    placeholder: String,
+    placeholder: crate::text_source::Caption,
     /// Whether the label takes focus and edits now: `enablement` as last read.
     enabled: bool,
     /// The described availability, read in update.
@@ -231,7 +231,7 @@ impl InlineText {
             slot,
             edits,
             text: String::new(),
-            placeholder: String::new(),
+            placeholder: crate::text_source::Caption::new(crate::TextSource::default()),
             enabled: true,
             enablement: Permission::allowed(),
             rejected: None,
@@ -251,8 +251,13 @@ impl InlineText {
         }
     }
     /// Shows muted text while the bound value is empty and editing is not active.
-    pub fn placeholder(mut self, text: impl Into<String>) -> Self {
-        self.placeholder = text.into();
+    ///
+    /// Takes fixed text, a bound text that is followed, or a
+    /// [`StringRole`](crate::StringRole) of the library's strings. The
+    /// placeholder is shown as plain text in the field's style; the styling
+    /// and icons of a [`RichText`](crate::RichText) are not shown.
+    pub fn placeholder(mut self, text: impl Into<crate::TextSource>) -> Self {
+        self.placeholder = crate::text_source::Caption::new(text);
         self
     }
     /// Overrides the body typography used at rest and while editing.
@@ -604,6 +609,9 @@ impl InlineText {
             }
             cx.request_layout();
         }
+        if self.placeholder.update(cx)? {
+            cx.request_layout();
+        }
         self.slot.update(cx);
         self.focused = cx.focus_within();
         let text = match &self.value {
@@ -642,7 +650,7 @@ impl InlineText {
     }
     fn rest_text(&self) -> (&str, bool) {
         if self.text.is_empty() {
-            (&self.placeholder, true)
+            (self.placeholder.text(), true)
         } else {
             (&self.text, false)
         }
@@ -827,8 +835,7 @@ impl Component for InlineText {
             self.slot.set_style(next.slot.style());
             invalidation = Some(Invalidation::Layout);
         }
-        if self.placeholder != next.placeholder {
-            self.placeholder = next.placeholder;
+        if self.placeholder.reconcile(next.placeholder) {
             invalidation = Some(Invalidation::Layout);
         }
         if self.in_row != next.in_row {
@@ -881,16 +888,17 @@ impl Component for InlineText {
         self.modified.deliver(cx, dirty)
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        let pad = cx.metric(MetricRole::ControlPaddingX) * 0.5;
+        let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
         let style = self.slot.style();
         let text = cx.text(&self.text, None, style)?.size();
-        let placeholder = cx.text(&self.placeholder, None, style)?.size();
+        let placeholder = cx.text(self.placeholder.text(), None, style)?.size();
         Ok(Size::new(
-            text.width()
-                .max(placeholder.width())
-                .max(cx.metric(MetricRole::IconSize))
-                + 2.0 * pad,
-            cx.metric(MetricRole::ControlHeight),
+            control.width(
+                text.width()
+                    .max(placeholder.width())
+                    .max(cx.metric(MetricRole::IconSize)),
+            ),
+            control.height(text.height().max(placeholder.height())),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -1119,7 +1127,7 @@ impl Component for InlineText {
         }
         d.properties.insert(
             "placeholder".into(),
-            InspectValue::Text(self.placeholder.clone()),
+            InspectValue::Text(self.placeholder.text().to_owned()),
         );
         if let Some(error) = self.rejected {
             d.properties.insert(
@@ -1144,7 +1152,7 @@ impl Component for InlineText {
         let editable = self.enabled && self.rejected.is_none();
         d.semantics = Some(
             Semantics::new(SemanticRole::TextInput)
-                .description(self.placeholder.as_str())
+                .description(self.placeholder.text())
                 .value(SemanticValue::Text(self.text.clone()))
                 .disabled(!self.enabled)
                 .read_only(self.rejected.is_some())

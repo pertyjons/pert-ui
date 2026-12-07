@@ -8,20 +8,10 @@
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DrawError, EventContext,
     InputOutcome, InspectValue, Invalidation, KeyEvent, KeyboardState, LayoutError, MeasureContext,
-    MetricRole, NormalizedValue, Painter, ParameterSpec, ReadSignal, Rect, RuntimeError,
-    SemanticRole, SemanticValue, Semantics, SeriesSource, Size, UpdateContext,
+    MetricRole, NormalizedValue, Orientation, Painter, ParameterSpec, ReadSignal, Rect,
+    RuntimeError, SemanticRole, SemanticValue, Semantics, SeriesSource, Size, UpdateContext,
 };
 use std::time::Duration;
-
-/// Which way a [`LevelMeter`] grows.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub enum MeterAxis {
-    /// From the left edge toward the right. The default.
-    #[default]
-    Horizontal,
-    /// From the bottom edge upward.
-    Vertical,
-}
 
 /// Position of a sample on a scale, or `None` for a value that is not a number.
 /// Finite values outside the scale rest at its nearest end: a display limit, the
@@ -132,7 +122,7 @@ fn leaf(cx: &ArrangeContext<'_>) -> Result<(), RuntimeError> {
 pub struct LevelMeter {
     source: SeriesSource<f32>,
     scale: ParameterSpec<f32>,
-    axis: MeterAxis,
+    axis: Orientation,
     color: ColorRole,
     running: Option<ReadSignal<bool>>,
     hold: Option<Duration>,
@@ -151,7 +141,7 @@ impl LevelMeter {
         Self {
             source,
             scale,
-            axis: MeterAxis::Horizontal,
+            axis: Orientation::Horizontal,
             color: ColorRole::Primary,
             running: None,
             hold: None,
@@ -161,8 +151,9 @@ impl LevelMeter {
             available: false,
         }
     }
-    /// Chooses the direction the bar grows in.
-    pub fn axis(mut self, axis: MeterAxis) -> Self {
+    /// Chooses the direction the bar grows in: from the left edge toward the
+    /// right, the default, or from the bottom edge upward.
+    pub fn orientation(mut self, axis: Orientation) -> Self {
         self.axis = axis;
         self
     }
@@ -191,13 +182,13 @@ impl LevelMeter {
     /// The rectangle from the scale's start to `position`, `thickness` across.
     fn bar(&self, size: Size, position: f32, thickness: f32) -> Result<Rect, crate::GeometryError> {
         match self.axis {
-            MeterAxis::Horizontal => Rect::new(
+            Orientation::Horizontal => Rect::new(
                 0.0,
                 (size.height() - thickness) / 2.0,
                 size.width() * position,
                 thickness,
             ),
-            MeterAxis::Vertical => {
+            Orientation::Vertical => {
                 let length = size.height() * position;
                 Rect::new(
                     (size.width() - thickness) / 2.0,
@@ -313,8 +304,8 @@ impl Component for LevelMeter {
         let thickness = cx.metric(MetricRole::MeterThickness);
         let fit = |limit: Option<f32>| limit.map_or(length, |limit| limit.min(length));
         Ok(match self.axis {
-            MeterAxis::Horizontal => Size::new(fit(available.width()), thickness)?,
-            MeterAxis::Vertical => Size::new(thickness, fit(available.height()))?,
+            Orientation::Horizontal => Size::new(fit(available.width()), thickness)?,
+            Orientation::Vertical => Size::new(thickness, fit(available.height()))?,
         })
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
@@ -323,14 +314,14 @@ impl Component for LevelMeter {
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let across = match self.axis {
-            MeterAxis::Horizontal => size.height(),
-            MeterAxis::Vertical => size.width(),
+            Orientation::Horizontal => size.height(),
+            Orientation::Vertical => size.width(),
         };
         let thickness = painter.metric(MetricRole::MeterThickness).min(across);
         let level = position(&self.scale, self.shown()).unwrap_or(0.0);
         let length = match self.axis {
-            MeterAxis::Horizontal => size.width(),
-            MeterAxis::Vertical => size.height(),
+            Orientation::Horizontal => size.width(),
+            Orientation::Vertical => size.height(),
         };
         let filled = length * level;
         let remainder = length - filled;
@@ -342,13 +333,13 @@ impl Component for LevelMeter {
         if remainder > gap {
             let full = self.bar(size, 1.0, thickness)?;
             let track = match self.axis {
-                MeterAxis::Horizontal => Rect::new(
+                Orientation::Horizontal => Rect::new(
                     full.x() + filled + gap,
                     full.y(),
                     remainder - gap,
                     thickness,
                 )?,
-                MeterAxis::Vertical => Rect::new(full.x(), full.y(), thickness, remainder - gap)?,
+                Orientation::Vertical => Rect::new(full.x(), full.y(), thickness, remainder - gap)?,
             };
             painter.fill_rect(track, painter.color(ColorRole::Outline));
         }
@@ -369,13 +360,13 @@ impl Component for LevelMeter {
             let stroke = painter.metric(MetricRole::BorderWidth);
             let full = self.bar(size, held, thickness)?;
             let marker = match self.axis {
-                MeterAxis::Horizontal => Rect::new(
+                Orientation::Horizontal => Rect::new(
                     (full.width() - stroke).max(0.0),
                     full.y(),
                     stroke.min(size.width()),
                     thickness,
                 )?,
-                MeterAxis::Vertical => {
+                Orientation::Vertical => {
                     Rect::new(full.x(), full.y(), thickness, stroke.min(size.height()))?
                 }
             };

@@ -401,6 +401,7 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (ButtonPressed, OnButtonPressed),
         (Tab, OnTab),
         (TabSelected, OnTab),
+        (Selection, OnSelection),
         (SurfaceContainer, OnSurfaceContainer),
         (PrimaryContainer, OnPrimaryContainer),
         (SecondaryContainer, OnSecondaryContainer),
@@ -414,12 +415,18 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (Surface, Highlight),
         (SurfaceHover, Highlight),
         (Background, Highlight),
+        // A quick pick marks matches on its highlighted row.
+        (Selection, Highlight),
         (Surface, Muted),
         (Background, Muted),
         (SurfaceHover, Muted),
         (Background, Error),
         (Surface, Error),
         (SurfaceContainer, Error),
+        // A Field paints its warning message in Warning on these.
+        (Background, Warning),
+        (Surface, Warning),
+        (SurfaceContainer, Warning),
     ];
     // Only non-text component boundaries and focus indicators use the 3:1
     // minimum. The single-color focus ring borders the surroundings.

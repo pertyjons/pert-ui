@@ -308,6 +308,30 @@ fn each_group_shows_one_tool_window_and_two_groups_share_the_edge() -> TestResul
 }
 
 #[test]
+fn stripe_arrows_wrap_past_either_end() -> TestResult {
+    let mut ui = ui();
+    let root = ui.mount_tree(Element::new("frame", layout()))?;
+    flush(&mut ui);
+    let stripe = find(&ui, &root, "stripe-left");
+    ui.focus(&stripe)?;
+    flush(&mut ui);
+    press(&mut ui, KeyCode::Home);
+    let selected = |ui: &Runtime| {
+        stripe_items(ui, "stripe-left")
+            .iter()
+            .position(|item| item.selected)
+    };
+    let last = stripe_items(&ui, "stripe-left").len() - 1;
+    assert!(last > 0, "the stripe has several buttons");
+    assert_eq!(selected(&ui), Some(0));
+    press(&mut ui, KeyCode::ArrowUp);
+    assert_eq!(selected(&ui), Some(last), "Up from the first wraps");
+    press(&mut ui, KeyCode::ArrowDown);
+    assert_eq!(selected(&ui), Some(0), "Down from the last wraps");
+    Ok(())
+}
+
+#[test]
 fn stripe_keys_move_between_buttons_and_toggle() -> TestResult {
     let mut ui = ui();
     let root = ui.mount_tree(Element::new("frame", layout()))?;

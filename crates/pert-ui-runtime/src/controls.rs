@@ -857,8 +857,7 @@ impl Component for Button {
         Ok(Size::new(
             (text.size().width() + 2.0 * cx.metric(MetricRole::ControlPaddingX))
                 .max(self.minimum_width(cx)),
-            (text.size().height() + 2.0 * cx.metric(MetricRole::ControlPaddingY))
-                .max(cx.metric(MetricRole::ControlHeight)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {

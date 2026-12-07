@@ -118,6 +118,60 @@ fn a_scroll_area_thumb_is_emphasized_over_its_bar_and_while_dragged() {
     assert_eq!(thumbs(&mut ui).1.len(), 0);
 }
 
+#[test]
+fn a_tables_vertical_thumb_stops_short_of_the_corner_its_bars_share() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(150.0, 150.0, 1.0).unwrap())
+        .unwrap();
+    let state = TableController::new(
+        &ui,
+        ListSelection::new(&ui, SelectionMode::Single),
+        [
+            TableColumn::new("a", "A").width(Length::new(120.0).unwrap()),
+            TableColumn::new("b", "B").width(Length::new(120.0).unwrap()),
+        ],
+        TableSource::new(Numbers),
+    )
+    .unwrap();
+    ui.mount_tree(Element::new("table", Table::new(&state, 24.0).unwrap()))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    // Scroll both ways to the end, where each thumb reaches its track's end.
+    pointer(
+        &mut ui,
+        Point::new(50.0, 100.0).unwrap(),
+        PointerKind::Scroll(Point::new(9_000.0, 9_000.0).unwrap()),
+    );
+    pointer(
+        &mut ui,
+        Point::new(50.0, 100.0).unwrap(),
+        PointerKind::Scroll(Point::new(0.0, 9_000.0).unwrap()),
+    );
+    pointer(&mut ui, Point::new(20.0, 60.0).unwrap(), PointerKind::Move);
+    let lane = {
+        let theme = ui.theme();
+        theme
+            .metrics(theme.density().unwrap())
+            .unwrap()
+            .metric(MetricRole::ScrollbarLane)
+    };
+    let (resting, _) = thumbs(&mut ui);
+    let vertical = resting
+        .iter()
+        .find(|thumb| thumb.height() > thumb.width())
+        .expect("the rows' thumb");
+    let horizontal = resting
+        .iter()
+        .find(|thumb| thumb.width() > thumb.height())
+        .expect("the columns' thumb");
+    assert!(
+        vertical.y() + vertical.height() <= 150.0 - lane + 0.01,
+        "the rows' thumb ends at {}",
+        vertical.y() + vertical.height()
+    );
+    assert!(horizontal.x() + horizontal.width() <= 150.0 - lane + 0.01);
+}
+
 struct Rows(usize);
 impl ListItems for Rows {
     fn len(&self) -> usize {

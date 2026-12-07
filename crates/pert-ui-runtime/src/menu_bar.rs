@@ -356,8 +356,7 @@ impl Component for MenuTitle {
             .size();
         Ok(Size::new(
             text.width() + 2.0 * cx.metric(MetricRole::ControlPaddingX),
-            (text.height() + 2.0 * cx.metric(MetricRole::ControlPaddingY))
-                .max(cx.metric(MetricRole::ControlHeight)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
@@ -1130,7 +1129,7 @@ impl Component for MenuBar {
             p.color(ColorRole::Surface),
         );
         let line = p.metric(MetricRole::BorderWidth).min(row);
-        p.fill_rect(
+        p.fill_line(
             rect(0.0, row - line, size.width(), line)?,
             p.color(ColorRole::Divider),
         );

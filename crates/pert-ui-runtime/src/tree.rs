@@ -942,7 +942,9 @@ pub struct Tree {
 }
 description_debug!(Tree);
 impl Tree {
-    /// Creates a tree over a controller with a fixed logical row height.
+    /// Creates a tree over a controller with one row height: a fixed number
+    /// of logical pixels, or a theme measurement the rows follow (see
+    /// [`RowHeight`](crate::RowHeight)).
     ///
     /// # Errors
     /// Returns [`GeometryError::NonFinite`](crate::GeometryError::NonFinite)
@@ -950,7 +952,10 @@ impl Tree {
     /// [`GeometryError::Negative`](crate::GeometryError::Negative) for a
     /// negative one and [`GeometryError::Empty`](crate::GeometryError::Empty)
     /// for zero.
-    pub fn new(controller: &TreeController, row_height: f32) -> Result<Self, crate::GeometryError> {
+    pub fn new(
+        controller: &TreeController,
+        row_height: impl Into<crate::RowHeight>,
+    ) -> Result<Self, crate::GeometryError> {
         Ok(Self {
             list: VirtualList::new(controller.items(), row_height)?
                 .selection(controller.selection())

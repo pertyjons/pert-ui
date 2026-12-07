@@ -292,7 +292,7 @@ integer parameter, it moves through whole values and keeps large integers
 exact, so a voice count can sit among continuous dials. It offers Bakelite, Orbit and Diode faces with the same hit area and
 gestures. Bakelite is the default. Compose a separate label for a heading.
 Enable the value below the dial with `show_value(true)`. Knob and Slider
-accept `value_style` for their readouts. The defaults are MonospaceMicro and
+accept `style` for their readouts. The defaults are MonospaceMicro and
 MonospaceCaption respectively. InlineSlider accepts `style` for its value,
 unit and editable draft. A custom rotary control can use the same public
 parameter binding and draw with [`Painter::stroke_arc`] and
@@ -307,9 +307,9 @@ let (amount, host) = ui.parameter(
 )?;
 ui.mount_tree(Element::new("controls", Row::new([
     Element::new("slider", Slider::new(amount.clone()).show_value(true)
-        .value_style(pert_ui::TextStyle::MonospaceMicro).decimal_places(1)?.unit("%")),
+        .style(pert_ui::TextStyle::MonospaceMicro).decimal_places(1)?.unit("%")),
     Element::new("knob", Knob::new(amount.clone()).variant(KnobVariant::Orbit)
-        .show_value(true).value_style(pert_ui::TextStyle::Micro)),
+        .show_value(true).style(pert_ui::TextStyle::Micro)),
     Element::new("vertical", Slider::new(amount.clone()).orientation(Orientation::Vertical).show_value(true)),
 ])))?;
 // Retain the authoritative owner while these controls should remain available.

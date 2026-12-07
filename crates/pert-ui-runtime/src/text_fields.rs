@@ -2672,9 +2672,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let line = cx.text("Mg", None, self.style)?.size().height();
-        let height = (line * if self.multi { 6.0 } else { 1.0 }
-            + 2.0 * cx.metric(MetricRole::ControlPaddingY))
-        .max(cx.metric(MetricRole::ControlHeight));
+        let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
+        let height = control.height(line * if self.multi { 6.0 } else { 1.0 });
         let width = if self.multi { 320.0_f32 } else { 240.0_f32 };
         Ok(Size::new(
             available.width().map_or(width, |w| w.min(width)),
@@ -2702,14 +2701,28 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.selection.get()
         }
     }
+    /// Vertical inset of the editing area in a field `height` tall: the
+    /// control padding, less what a single line `line` tall needs when it
+    /// does not fit between the padding, as at fractional scales where the
+    /// field keeps the control height (see [`ControlBox`](crate::ControlBox)).
+    fn inset_y(&self, padding: f32, height: f32, line: f32) -> f32 {
+        let inset = padding.min(height / 2.0);
+        if self.multi {
+            inset
+        } else {
+            inset.min(((height - line) / 2.0).max(0.0))
+        }
+    }
     fn arrange(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.bar_extents.set(scrollbar::Extents::read(cx));
         let px = cx
             .metric(MetricRole::ControlPaddingX)
             .min(size.width() / 2.0);
-        let py = cx
-            .metric(MetricRole::ControlPaddingY)
-            .min(size.height() / 2.0);
+        let py = self.inset_y(
+            cx.metric(MetricRole::ControlPaddingY),
+            size.height(),
+            cx.text("Mg", None, self.style)?.size().height(),
+        );
         let inner = Rect::new(
             px,
             py,
@@ -2783,9 +2796,11 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let px = cx
             .metric(MetricRole::ControlPaddingX)
             .min(size.width() / 2.0);
-        let py = cx
-            .metric(MetricRole::ControlPaddingY)
-            .min(size.height() / 2.0);
+        let py = self.inset_y(
+            cx.metric(MetricRole::ControlPaddingY),
+            size.height(),
+            cx.text("Mg", None, self.style)?.size().height(),
+        );
         let gap = cx.metric(MetricRole::IconGap);
         let (mut x, y) = (px, py);
         let mut w = (size.width() - 2.0 * px).max(0.0);
@@ -3060,9 +3075,11 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let px = p
             .metric(MetricRole::ControlPaddingX)
             .min(size.width() / 2.0);
-        let py = p
-            .metric(MetricRole::ControlPaddingY)
-            .min(size.height() / 2.0);
+        let py = self.inset_y(
+            p.metric(MetricRole::ControlPaddingY),
+            size.height(),
+            p.text("Mg", None, self.style)?.size().height(),
+        );
         let inner = Rect::new(
             px,
             py,
@@ -3225,7 +3242,15 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let [ix, iy, iw, ih] = p.inner.values();
         let w = w.min(iw);
         let h = h.min(ih);
-        let caret = Rect::new(x.clamp(ix, ix + iw - w), y.clamp(iy, iy + ih - h), w, h).ok()?;
+        // Rounding can put the far bound a fraction below the near one when
+        // the caret fills the inner box; `clamp` panics on such bounds.
+        let caret = Rect::new(
+            x.clamp(ix, (ix + iw - w).max(ix)),
+            y.clamp(iy, (iy + ih - h).max(iy)),
+            w,
+            h,
+        )
+        .ok()?;
         Some(TextInputState {
             caret,
             session: self.ime_session?,

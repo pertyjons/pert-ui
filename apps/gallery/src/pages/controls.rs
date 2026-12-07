@@ -807,7 +807,7 @@ pub(crate) fn input(
                 "knob-formatted",
                 Knob::new(parameter.clone())
                     .variant(KnobVariant::Diode)
-                    .value_style(TextStyle::MonospaceCaption)
+                    .style(TextStyle::MonospaceCaption)
                     .show_value(true)
                     .format(
                         NumberFormat::new(

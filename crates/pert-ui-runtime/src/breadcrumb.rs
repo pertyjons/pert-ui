@@ -289,6 +289,15 @@ impl Breadcrumb {
             .max(cx.metric(MetricRole::ControlHeight));
         Ok((widths, more))
     }
+    /// The row is as tall as its tallest segment, never less than the
+    /// control height.
+    fn row_height(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+        let mut height = cx.metric(MetricRole::ControlHeight);
+        for (segment, text) in self.segments.iter().zip(&self.texts) {
+            height = height.max(crumb_size(cx, &segment.presented(text))?.height());
+        }
+        Ok(height)
+    }
     fn separator_width(cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
         Ok(cx
             .rich_text(
@@ -402,7 +411,7 @@ impl Component for Breadcrumb {
         let narrowest = Self::row_width(&widths, more, separator, self.collapsible());
         Ok(SizeLimits::at_least(Size::new(
             narrowest.min(Self::row_width(&widths, more, separator, 0)),
-            cx.metric(MetricRole::ControlHeight),
+            self.row_height(cx)?,
         )?))
     }
     fn measure(
@@ -413,7 +422,7 @@ impl Component for Breadcrumb {
         let (widths, more) = self.widths(cx)?;
         let full = Self::row_width(&widths, more, Self::separator_width(cx)?, 0);
         let width = available.width().map_or(full, |limit| limit.min(full));
-        Ok(Size::new(width, cx.metric(MetricRole::ControlHeight))?)
+        Ok(Size::new(width, self.row_height(cx)?)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let m = cx.measurement();
@@ -483,10 +492,7 @@ impl Component for Breadcrumb {
 /// measurement and the breadcrumb's collapse decision.
 fn crumb_size(cx: &MeasureContext<'_>, content: &RichText) -> Result<Size, RuntimeError> {
     let text = cx.rich_text(content, None, TextStyle::Body)?;
-    Ok(Size::new(
-        text.size().width() + cx.metric(MetricRole::ControlPaddingX),
-        cx.metric(MetricRole::ControlHeight),
-    )?)
+    Ok(crate::ControlBox::new(cx, crate::ControlBoxKind::Inline).size(text.size())?)
 }
 
 /// One segment of a breadcrumb: a link-like activatable label, or the current

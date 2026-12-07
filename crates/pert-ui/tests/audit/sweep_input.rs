@@ -330,14 +330,29 @@ fn modified_resize_chords_yield_and_shift_still_resizes() {
     for modifiers in [Modifiers::PRIMARY, alt()] {
         chord_yields(&mut ui, &split, KeyCode::ArrowRight, modifiers, "split");
     }
+    // Shift is the fine arrow step and no part of the page step.
+    chord_yields(&mut ui, &split, KeyCode::PageDown, shift(), "split");
     let before = width(&ui, &split, "first");
     ui.native_modifiers(shift()).unwrap();
     send(&mut ui, KeyCode::ArrowRight, KeyAction::Press);
     send(&mut ui, KeyCode::ArrowRight, KeyAction::Release);
     ui.native_modifiers(Modifiers::default()).unwrap();
     assert!(
+        (width(&ui, &split, "first") - before - 1.0).abs() < 1e-3,
+        "Shift resizes by the fine step"
+    );
+    let before = width(&ui, &split, "first");
+    send(&mut ui, KeyCode::PageDown, KeyAction::Press);
+    send(&mut ui, KeyCode::PageDown, KeyAction::Release);
+    assert!(
         (width(&ui, &split, "first") - before - 32.0).abs() < 1e-3,
-        "Shift resizes"
+        "PageDown resizes by the coarse step"
+    );
+    send(&mut ui, KeyCode::PageUp, KeyAction::Press);
+    send(&mut ui, KeyCode::PageUp, KeyAction::Release);
+    assert!(
+        (width(&ui, &split, "first") - before).abs() < 1e-3,
+        "PageUp resizes back"
     );
 
     let mut ui = runtime();
@@ -351,6 +366,7 @@ fn modified_resize_chords_yield_and_shift_still_resizes() {
     for modifiers in [Modifiers::PRIMARY, alt()] {
         chord_yields(&mut ui, &grid, KeyCode::ArrowRight, modifiers, "grid");
     }
+    chord_yields(&mut ui, &grid, KeyCode::PageUp, shift(), "grid");
 
     let mut ui = runtime();
     let tools = ui
@@ -376,6 +392,13 @@ fn modified_resize_chords_yield_and_shift_still_resizes() {
             "tool divider",
         );
     }
+    chord_yields(
+        &mut ui,
+        &divider,
+        KeyCode::PageDown,
+        shift(),
+        "tool divider",
+    );
     let stripe = ui.find_descendant(&tools, "stripe-left").unwrap().unwrap();
     for (code, modifiers) in [
         (KeyCode::ArrowDown, Modifiers::PRIMARY),

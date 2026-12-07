@@ -546,6 +546,7 @@ impl Component for DialogPanel {
 }
 
 /// Explicit confirmation with Cancel before the affirmative action in focus order.
+/// The buttons end at the dialog's trailing edge.
 ///
 /// Escape always maps to cancellation, outside clicks do nothing, and affirmation
 /// requires its button or an explicit controller call. The host takes the outcome
@@ -703,10 +704,14 @@ impl Component for AlertDialog {
                             )
                             .structural()
                             .expose_part("accept"),
-                        ]),
+                        ])
+                        // The buttons end at the trailing edge, as the file
+                        // dialog's do.
+                        .justify(Justify::End),
                     )
                     .structural(),
-                ]),
+                ])
+                .align(Align::Stretch),
             ));
         }
         self.dialog.take_children()

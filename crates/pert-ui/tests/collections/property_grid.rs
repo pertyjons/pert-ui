@@ -350,7 +350,7 @@ fn keys_resize_while_the_grid_has_focus_and_focus_loss_cancels() -> TestResult {
 
     key(&mut ui, KeyCode::ShiftLeft, KeyAction::Press);
     key(&mut ui, KeyCode::ArrowRight, KeyAction::Press);
-    assert_eq!(label_width(&ui, "grid"), 112.0);
+    assert_eq!(label_width(&ui, "grid"), 81.0, "Shift is the fine step");
     key(&mut ui, KeyCode::ShiftLeft, KeyAction::Release);
     // Focus moves to an editor while the arrow is held: the resize cancels.
     let editor = find(&ui, &root, "a-editor");

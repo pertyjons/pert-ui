@@ -754,17 +754,9 @@ impl Field {
             0.0
         }
     }
-    fn texts(
-        &self,
-        cx: &MeasureContext<'_>,
-        width: Option<f32>,
-    ) -> Result<(Option<TextLayout>, Option<TextLayout>), RuntimeError> {
-        let indent = self.spinner_indent(cx);
-        let prepare = |text: Option<RichText>, style, indent: f32| {
-            text.filter(|text| !text.plain_text().is_empty())
-                .map(|text| cx.rich_text(&text, width.map(|w| (w - indent).max(1.0)), style))
-                .transpose()
-        };
+    /// The label and the line below the control, each absent while empty.
+    fn contents(&self) -> (Option<RichText>, Option<RichText>) {
+        let shown = |text: RichText| (!text.plain_text().is_empty()).then_some(text);
         let label = (!self.label_hidden).then(|| {
             let label = self.label.display().into_owned();
             if self.required && !self.label.text().is_empty() {
@@ -778,9 +770,22 @@ impl Field {
             Some(message) if !message.is_empty() => RichText::from(message),
             _ => self.help.display().into_owned(),
         };
+        (label.and_then(shown), shown(message))
+    }
+    fn texts(
+        &self,
+        cx: &MeasureContext<'_>,
+        width: Option<f32>,
+    ) -> Result<(Option<TextLayout>, Option<TextLayout>), RuntimeError> {
+        let indent = self.spinner_indent(cx);
+        let prepare = |text: Option<RichText>, style, indent: f32| {
+            text.map(|text| cx.rich_text(&text, width.map(|w| (w - indent).max(1.0)), style))
+                .transpose()
+        };
+        let (label, message) = self.contents();
         Ok((
             prepare(label, TextStyle::Body, 0.0)?,
-            prepare(Some(message), TextStyle::Caption, indent)?,
+            prepare(message, TextStyle::Caption, indent)?,
         ))
     }
     fn block(text: &Option<TextLayout>, gap: f32) -> f32 {
@@ -862,12 +867,24 @@ impl Component for Field {
         if cx.is_empty() {
             return Ok(SizeLimits::default());
         }
-        let (label, message) = self.texts(cx, None)?;
+        // The texts wrap to the control's width, so the smallest field has one
+        // line of each. A sample line gives that height without shaping a
+        // long message unwrapped, which could exceed the text raster limit.
+        let (label, message) = self.contents();
         let gap = Self::gap(cx);
+        let line = |shown: bool, style| -> Result<f32, RuntimeError> {
+            Ok(if shown {
+                cx.text("Mg", None, style)?.size().height() + gap
+            } else {
+                0.0
+            })
+        };
         let minimum = cx.limits(0)?.minimum();
         Ok(SizeLimits::at_least(Size::new(
             minimum.width(),
-            minimum.height() + Self::block(&label, gap) + Self::block(&message, gap),
+            minimum.height()
+                + line(label.is_some(), TextStyle::Body)?
+                + line(message.is_some(), TextStyle::Caption)?,
         )?))
     }
     fn measure(

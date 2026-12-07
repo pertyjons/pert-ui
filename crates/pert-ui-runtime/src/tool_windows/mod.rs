@@ -566,7 +566,8 @@ fn floating_frame(frame: Option<Rect>, size: Size) -> Result<Rect, RuntimeError>
 /// starts at its description's [`ToolWindow::extent`] or a quarter of the
 /// inner extent, never below 64 logical pixels while the center keeps 64.
 /// The divider between a panel and the center resizes it: a pointer drag
-/// commits on release, arrow keys move it by 8 logical pixels (Shift: 32)
+/// commits on release, arrow keys move it by 8 logical pixels (Shift: 1, the
+/// fine step) and PageUp and PageDown by 32
 /// while the divider has focus, and Escape restores the size from before the
 /// resize. Control, Alt and Super arrow chords are left to command bindings. A collapsed tool window takes no space and is not presented, but
 /// keeps its component state, drafts and scroll positions and its last size,
@@ -626,7 +627,8 @@ fn floating_frame(frame: Option<Rect>, size: Size) -> Result<Rect, RuntimeError>
 /// as [`ToolWindowController::set_mode`] is.
 ///
 /// **Keyboard.** Each stripe is one Tab stop: unmodified arrow keys along the
-/// stripe move between its buttons, unmodified Home and End jump to the first
+/// stripe move between its buttons, wrapping past either end as tabs and
+/// menus do, unmodified Home and End jump to the first
 /// and last, and unmodified Enter or Space expands or collapses the button's
 /// tool window; modified chords are left to command bindings. Expanding from a
 /// stripe moves focus into the panel. Shortcuts such as Alt+1 are the

@@ -271,6 +271,7 @@ impl Component for EdgeDivider {
         if self.drag.is_some() {
             return Ok(InputOutcome::Handled);
         }
+        let (control, coarse) = crate::activation::divider_key(control, self.edge.vertical());
         let direction = match (self.edge, control) {
             (ToolEdge::Left, KeyCode::ArrowRight)
             | (ToolEdge::Right, KeyCode::ArrowLeft)
@@ -286,7 +287,7 @@ impl Component for EdgeDivider {
         // a floating frame's Alt+arrow move; held keys keep resizing.
         if event.transition == KeyTransition::Pressed
             && !self.keys.contains(&event.code)
-            && !crate::activation::steps_with(keyboard.modifiers())
+            && !crate::activation::divider_chord(coarse, keyboard.modifiers())
         {
             return Ok(InputOutcome::Ignored);
         }
@@ -314,11 +315,7 @@ impl Component for EdgeDivider {
             _ => {}
         }
         if let Some(extent) = self.current() {
-            let step = if keyboard.modifiers().shift {
-                32.0
-            } else {
-                8.0
-            };
+            let step = crate::activation::divider_step(coarse, keyboard.modifiers());
             self.resize_to(cx, extent + direction * step);
         }
         Ok(InputOutcome::Handled)
@@ -355,7 +352,7 @@ impl Component for EdgeDivider {
         } else {
             Rect::new(0.0, (h - thickness) / 2.0, w, thickness)?
         };
-        p.fill_rect(line, color);
+        p.fill_line(line, color);
         if self.enabled && w > 0.0 && h > 0.0 {
             let along = if self.edge.vertical() { h } else { w };
             let length = (p.metric(MetricRole::IconSize) * 1.5).min(along);

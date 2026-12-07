@@ -1289,14 +1289,20 @@ impl Component for ToastStack {
                 (&t.dismiss, t.dismiss_rect, true, false),
             ] {
                 if visible && !rect.is_empty() {
-                    p.fill_shape(
+                    // The frame a Button has, so a themed button surface
+                    // reaches these buttons too.
+                    let pressed = self.input.pressed() && self.pressed == Some((item.id, action));
+                    crate::controls::control_frame(
+                        p,
                         rect,
-                        shape,
-                        p.color(if self.hovered_control == Some((item.id, action)) {
-                            ColorRole::ButtonHover
+                        if pressed {
+                            PaintRole::ButtonFramePressed
+                        } else if self.hovered_control == Some((item.id, action)) {
+                            PaintRole::ButtonFrameHover
                         } else {
-                            ColorRole::Button
-                        }),
+                            PaintRole::ButtonFrame
+                        },
+                        false,
                     )?;
                     let [x, y, w, h] = rect.values();
                     p.with_clip(rect, |p| {
@@ -1306,7 +1312,11 @@ impl Component for ToastStack {
                                 x + (w - text.size().width()).max(0.0) / 2.0,
                                 y + (h - text.size().height()).max(0.0) / 2.0,
                             )?,
-                            p.color(ColorRole::OnButton),
+                            p.color(if pressed {
+                                ColorRole::OnButtonPressed
+                            } else {
+                                ColorRole::OnButton
+                            }),
                         )
                     })?;
                 }

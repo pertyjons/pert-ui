@@ -703,10 +703,7 @@ fn a_readout_follows_the_selected_style_and_restores_the_live_default() {
         ui.flush(Duration::ZERO).unwrap();
     };
     let dial = || Knob::new(parameter.clone());
-    describe(
-        &mut ui,
-        dial().show_value(true).value_style(TextStyle::Heading),
-    );
+    describe(&mut ui, dial().show_value(true).style(TextStyle::Heading));
     let heading = bounds(&ui);
     assert!(heading.height() > original.height());
     ui.theme()
@@ -722,10 +719,7 @@ fn a_readout_follows_the_selected_style_and_restores_the_live_default() {
     describe(&mut ui, dial().show_value(true));
     assert!(bounds(&ui).height() > heading.height());
     let mut hidden = dial();
-    assert_eq!(
-        hidden.reconcile(dial().value_style(TextStyle::Heading)),
-        None
-    );
+    assert_eq!(hidden.reconcile(dial().style(TextStyle::Heading)), None);
     assert_eq!(
         hidden.reconcile(dial().variant(KnobVariant::Diode)),
         Some(Invalidation::Paint)

@@ -89,6 +89,10 @@ impl Runtime {
             // composed, not the phase of their local text coverage.
             let origin_key = physical_origin.map(|value| (value - value.floor()).to_bits());
             let text_mode = self.shared.text_rendering.get();
+            // Drawing placed on the physical grid follows the origin's phase.
+            if entry.grid_aligned && entry.text_origin != Some(origin_key) {
+                entry.paint_dirty.set(true);
+            }
             if entry.text_drawn
                 && (entry.text_mode != text_mode
                     || (text_mode != crate::TextRenderingMode::LineMask
@@ -123,6 +127,7 @@ impl Runtime {
                     text: self.text.clone(),
                     font_reads: Cell::new(0),
                     text_drawn: Cell::new(false),
+                    grid_aligned: Cell::new(false),
                     text_rendering: text_mode,
                     physical_origin,
                     physical_scale: viewport.scale() * f64::from(entry.node.scale.get()),
@@ -169,6 +174,7 @@ impl Runtime {
                 entry.node.viewport_paint.set(painter.viewport_read.get());
                 entry.node.font_paint.set(painter.font_reads.get());
                 entry.text_drawn = painter.text_drawn.get();
+                entry.grid_aligned = painter.grid_aligned.get();
                 entry.text_origin = Some(origin_key);
                 entry.text_mode = text_mode;
                 self.shared.font_subscribers.borrow_mut().track(&entry.node);

@@ -109,9 +109,12 @@ fn the_meter_shows_the_peak_of_what_arrived_and_holds_it_when_nothing_does() {
 #[test]
 fn partial_meter_levels_leave_a_visible_gap_and_track_in_both_axes_and_themes() {
     for mode in [ThemeMode::Dark, ThemeMode::Light] {
-        for axis in [MeterAxis::Horizontal, MeterAxis::Vertical] {
+        for axis in [Orientation::Horizontal, Orientation::Vertical] {
             let mut rig = Rig::new(8, |_, source| {
-                Element::new("meter", LevelMeter::new(source, unit("Level")).axis(axis))
+                Element::new(
+                    "meter",
+                    LevelMeter::new(source, unit("Level")).orientation(axis),
+                )
             });
             rig.ui.theme().set_mode(mode).unwrap();
             rig.ui.flush(Duration::ZERO).unwrap();
@@ -120,7 +123,7 @@ fn partial_meter_levels_leave_a_visible_gap_and_track_in_both_axes_and_themes() 
                 .bounds(&rig.ui.children(&rig.root).unwrap()[0])
                 .unwrap()
                 .unwrap();
-            let length = if axis == MeterAxis::Horizontal {
+            let length = if axis == Orientation::Horizontal {
                 size.width()
             } else {
                 size.height()
@@ -143,12 +146,12 @@ fn partial_meter_levels_leave_a_visible_gap_and_track_in_both_axes_and_themes() 
                     continue;
                 }
                 assert_eq!(track.len(), 1, "{mode:?} {axis:?} {level}");
-                let gap = if axis == MeterAxis::Horizontal {
+                let gap = if axis == Orientation::Horizontal {
                     track[0][0] - (fill[0][0] + fill[0][2])
                 } else {
                     fill[0][1] - (track[0][1] + track[0][3])
                 };
-                let remaining_track = if axis == MeterAxis::Horizontal {
+                let remaining_track = if axis == Orientation::Horizontal {
                     track[0][2]
                 } else {
                     track[0][3]

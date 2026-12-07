@@ -1531,7 +1531,10 @@ pub struct Table {
     grip: std::cell::Cell<f32>,
     bar_extents: Cell<scrollbar::Extents>,
     size: Cell<Size>,
-    row_height: f32,
+    row: crate::RowHeight,
+    /// The row height in the theme of the last layout, for the scrollbars,
+    /// which have no metric access.
+    row_height: Cell<f32>,
     activate: Rc<RefCell<Option<CellHandler>>>,
     /// The body list forwards its selection changes here, observing them only
     /// once a callback is installed.
@@ -1611,9 +1614,11 @@ impl Table {
         self.reorder_permission = self.reorder_permission.and(permission);
         self
     }
-    /// Creates a table over a controller with a fixed logical row height.
+    /// Creates a table over a controller with one row height: a fixed number
+    /// of logical pixels, or a theme measurement the rows follow (see
+    /// [`RowHeight`](crate::RowHeight)).
     ///
-    /// The row is fixed, and a cell gives its content at most that height, so
+    /// A cell gives its content at most the row height, so
     /// choose it for the tallest content. Every single-line control, such as
     /// a button, a text field or a checkbox, measures at least the theme's
     /// ControlHeight, so a row with controls, or with an
@@ -1624,10 +1629,12 @@ impl Table {
     /// Development validation reports content taller than the row as
     /// [`ValidationCode::ExceedsFixedHeight`](crate::ValidationCode::ExceedsFixedHeight).
     ///
-    /// A mounted table keeps the height it was created with, also across a
-    /// density change and when described again. An application that lets the
-    /// user switch density gives the table the height of the largest preset
-    /// it offers: the largest ControlHeight over those
+    /// A mounted table keeps the row height it was created with when
+    /// described again. A fixed number stays the same across a density
+    /// change, so an application that lets the user switch density either
+    /// passes [`MetricRole::ControlHeight`], and the rows follow the
+    /// density, or gives the table the height of the largest preset it
+    /// offers: the largest ControlHeight over those
     /// [`Density`](crate::Density) values, 40 logical pixels for
     /// `Comfortable` with the default metrics.
     ///
@@ -1674,8 +1681,9 @@ impl Table {
     /// for zero.
     pub fn new(
         controller: &TableController,
-        row_height: f32,
+        row_height: impl Into<crate::RowHeight>,
     ) -> Result<Self, crate::GeometryError> {
+        let row_height = row_height.into();
         let activate: Rc<RefCell<Option<CellHandler>>> = Rc::new(RefCell::new(None));
         let (handler, column) = (activate.clone(), controller.active_column());
         let on_selection: Rc<RefCell<Option<SelectionHandler>>> = Rc::new(RefCell::new(None));
@@ -1698,6 +1706,11 @@ impl Table {
                     .controller(controller.0.reveal.clone())
                     // The active cell is outlined by its row instead.
                     .active_outline(false)
+                    // The table's horizontal bar crosses the rows' bar.
+                    .crossing_bar({
+                        let shared = controller.0.shared.clone();
+                        move || shared.maximum_offset() > 0.0
+                    })
                     .keep_mounted(controller.0.shared.editing.row.read_only())
                     // The callbacks forward to the table's, which follow a
                     // re-description of the table.
@@ -1752,7 +1765,8 @@ impl Table {
             grip: std::cell::Cell::new(0.0),
             bar_extents: Cell::new(scrollbar::Extents::STANDARD),
             size: Cell::new(Size::ZERO),
-            row_height,
+            row: row_height,
+            row_height: Cell::new(row_height.initial()),
             activate,
             on_selection,
             observe_selection,
@@ -1993,12 +2007,19 @@ impl Table {
                     .then_some((index, false))
             })
     }
+    /// Keeps the row height the body list accepts: an invalid measurement
+    /// fails the body's layout and leaves the last valid height here too.
+    fn follow_row_height(&self, height: f32) {
+        if height.is_finite() && height > 0.0 {
+            self.row_height.set(height);
+        }
+    }
     fn bar(&self) -> Result<scrollbar::ScrollbarGeometry, crate::GeometryError> {
         let shared = &self.state.0.shared;
         let size = self.size.get();
         let extents = self.bar_extents.get();
         let body = (size.height() - self.header.get()).max(0.0);
-        let crossing = self.rows.get() as f32 * self.row_height > body;
+        let crossing = self.rows.get() as f32 * self.row_height.get() > body;
         scrollbar::geometry(
             extents,
             Rect::from_size(size),
@@ -2629,6 +2650,7 @@ impl Component for Table {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let header = cx.metric(MetricRole::ControlHeight);
+        self.follow_row_height(self.row.resolve(cx));
         let body = cx.measure(
             0,
             Constraints::new(
@@ -2643,6 +2665,7 @@ impl Component for Table {
         if cx.len() != 2 {
             return Err(LayoutError::InvalidChild.into());
         }
+        self.follow_row_height(self.row.resolve(cx.measurement()));
         cx.place(1, Rect::new(0.0, 0.0, 0.0, 0.0)?)?;
         let header = cx
             .measurement()
@@ -2755,13 +2778,14 @@ impl Component for Table {
                 }
                 Ok(())
             })?;
-            painter.fill_rect(
-                Rect::new(start + width - border, 0.0, border, header)?
-                    .intersection(Rect::from_size(size)),
+            // Unclipped, so a divider scrolled partly past an edge keeps
+            // its position; the painter cuts what lies outside.
+            painter.fill_line(
+                Rect::new(start + width - border, 0.0, border, header)?,
                 painter.color(ColorRole::Divider),
             );
         }
-        painter.fill_rect(
+        painter.fill_line(
             Rect::new(
                 0.0,
                 (header - border).max(0.0),

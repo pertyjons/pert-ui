@@ -101,7 +101,7 @@ pub struct FileDialog {
     controller: FileDialogController,
     scope: Scope,
     size: Size,
-    row_height: f32,
+    row_height: crate::RowHeight,
     anchor: Option<Element>,
     /// Built with the constructor's state owner, which owns its open state.
     selector: Option<Select<String>>,
@@ -119,9 +119,6 @@ impl FileDialog {
     /// The smallest content width and height [`Self::size`] accepts, in
     /// logical pixels.
     pub const MINIMUM_SIZE: [u16; 2] = [480, 320];
-    /// The browser's row height unless [`Self::row_height`] replaces it, in
-    /// logical pixels.
-    pub const DEFAULT_ROW_HEIGHT: f32 = 24.0;
 
     /// Describes a dialog that is modal to its owner's window.
     ///
@@ -154,7 +151,7 @@ impl FileDialog {
             controller: controller.clone(),
             scope,
             size: Size::from(Self::DEFAULT_SIZE),
-            row_height: Self::DEFAULT_ROW_HEIGHT,
+            row_height: crate::RowHeight::Metric(crate::MetricRole::ControlHeight),
             anchor: Some(anchor),
             selector: Some(Select::bound(
                 ui,
@@ -209,13 +206,20 @@ impl FileDialog {
         self.size = size;
         Ok(self)
     }
-    /// Sets the height of the browser's tree and list rows in logical pixels,
-    /// replacing an earlier one.
+    /// Sets the height of the browser's tree and list rows, replacing an
+    /// earlier one: a fixed number of logical pixels, or a theme measurement
+    /// the rows follow (see [`RowHeight`](crate::RowHeight)). By default the
+    /// rows are [`MetricRole::ControlHeight`](crate::MetricRole::ControlHeight)
+    /// tall and follow the density.
     ///
     /// # Errors
     /// [`FileDialogError::Geometry`] for a height that is not finite,
     /// negative or zero.
-    pub fn row_height(mut self, height: f32) -> Result<Self, FileDialogError> {
+    pub fn row_height(
+        mut self,
+        height: impl Into<crate::RowHeight>,
+    ) -> Result<Self, FileDialogError> {
+        let height = height.into();
         // The browser's own validation, before any part is built.
         let _ = FileBrowser::new(&self.controller.0.browser, height)?;
         self.row_height = height;

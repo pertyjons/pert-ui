@@ -1673,12 +1673,12 @@ impl PickRow {
         let name_role = if !self.enabled {
             ColorRole::Muted
         } else if self.highlighted {
-            ColorRole::OnTab
+            ColorRole::OnSelection
         } else {
             ColorRole::OnSurface
         };
         let detail_role = if self.enabled && self.highlighted {
-            ColorRole::OnTab
+            ColorRole::OnSelection
         } else {
             ColorRole::Muted
         };
@@ -1784,7 +1784,7 @@ impl Component for PickRow {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
         if self.highlighted {
-            p.fill_rect(Rect::from_size(size), p.color(ColorRole::TabSelected));
+            p.fill_rect(Rect::from_size(size), p.color(ColorRole::Selection));
         } else if self.hovered {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::SurfaceHover));
         }

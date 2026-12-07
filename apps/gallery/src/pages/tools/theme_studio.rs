@@ -32,6 +32,7 @@ impl Preset {
             (Tab, self.surface),
             (Button, self.control),
             (TabSelected, self.control),
+            (Selection, self.control),
             (SurfaceHover, self.hover),
             (ButtonHover, self.hover),
             (OnSurface, self.foreground),

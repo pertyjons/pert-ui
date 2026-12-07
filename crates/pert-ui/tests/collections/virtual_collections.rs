@@ -323,7 +323,7 @@ fn the_selection_is_application_state_that_the_list_draws_and_never_prunes() -> 
         let color = theme
             .palette(theme.mode().unwrap())
             .unwrap()
-            .color(ColorRole::TabSelected);
+            .color(ColorRole::Selection);
         ui.paint()
             .unwrap()
             .commands()
@@ -525,6 +525,93 @@ fn rows_measured_above_the_viewport_do_not_move_what_is_on_screen() -> TestResul
             was.y(),
             now.y()
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn rows_given_a_theme_measurement_follow_the_density() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    let items = ui.signal(ListSource::new(Labels(100)));
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), MetricRole::ControlHeight)?,
+    ))?;
+    let fixed = ui.mount_tree(Element::new(
+        "fixed",
+        VirtualList::new(items.read_only(), ROW)?,
+    ))?;
+    let control = |ui: &Runtime, density| -> Result<f32, RuntimeError> {
+        Ok(ui
+            .theme()
+            .metrics(density)?
+            .metric(MetricRole::ControlHeight))
+    };
+    for density in [Density::Standard, Density::Comfortable, Density::Compact] {
+        ui.theme().set_density(density)?;
+        ui.flush(Duration::ZERO)?;
+        let height = control(&ui, density)?;
+        assert_eq!(bounds(&ui, &list, "item-0").height(), height, "{density:?}");
+        assert_eq!(bounds(&ui, &list, "item-1").y(), height, "{density:?}");
+        // Every row that fits the viewport is mounted at the new height.
+        let last = (200.0 / height).ceil() as usize - 1;
+        assert!(
+            is_mounted(&ui, &list, &format!("item-{last}")),
+            "{density:?}"
+        );
+        assert_eq!(bounds(&ui, &fixed, "item-0").height(), ROW, "{density:?}");
+    }
+    // A measurement the theme sets to zero is refused at layout.
+    let theme = ui.theme();
+    let zero = theme
+        .metrics(Density::Compact)?
+        .with_metric(MetricRole::ControlHeight, Length::from(0))?;
+    theme.set_metrics(Density::Compact, zero)?;
+    assert!(matches!(
+        ui.flush(Duration::ZERO),
+        Err(RuntimeError::Geometry(GeometryError::Empty))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_density_change_keeps_the_top_row_and_a_pending_reveal() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    // Rows are created at the Standard height and laid out at Comfortable.
+    ui.theme().set_density(Density::Comfortable)?;
+    let items = ui.signal(ListSource::new(Labels(1000)));
+    let controller = ListController::new(&ui);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), MetricRole::ControlHeight)?
+            .controller(controller.clone()),
+    ))?;
+    let receipt = controller.reveal("item-500")?;
+    ui.flush(Duration::ZERO)?;
+    assert!(
+        matches!(receipt.status(), ListRevealStatus::Mounted(_)),
+        "{:?}",
+        receipt.status()
+    );
+    let shown = bounds(&ui, &list, "item-500");
+    assert!(
+        shown.y() >= 0.0 && shown.y() + shown.height() <= 200.0,
+        "{shown:?}"
+    );
+    // Another density keeps the row at the top of the viewport there.
+    let top = (0..1000)
+        .map(|index| format!("item-{index}"))
+        .find(|key| is_mounted(&ui, &list, key) && bounds(&ui, &list, key).y() >= 0.0)
+        .unwrap();
+    let before = bounds(&ui, &list, &top).y();
+    for density in [Density::Compact, Density::Standard] {
+        ui.theme().set_density(density)?;
+        ui.flush(Duration::ZERO)?;
+        assert!(is_mounted(&ui, &list, &top), "{density:?}");
+        let y = bounds(&ui, &list, &top).y();
+        assert!((y - before).abs() <= 40.0 && y >= -40.0, "{density:?}: {y}");
     }
     Ok(())
 }

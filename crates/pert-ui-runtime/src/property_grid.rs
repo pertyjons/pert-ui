@@ -221,7 +221,8 @@ enum Session {
 /// content overflows. Between the columns lies a resize zone ResizeWidth wide
 /// (8 logical pixels at standard density): a primary drag there resizes the
 /// label column. While the grid itself has keyboard focus, Left and Right
-/// resize it by 8 logical pixels (32 with Shift), with native repeats; Control,
+/// resize it by 8 logical pixels (1 with Shift, the fine step), PageUp and
+/// PageDown by 32, with native repeats; Control,
 /// Alt and Super chords are left to command bindings. A drag
 /// previews on this grid and commits on release; keys commit once every held
 /// arrow key is up. Escape, focus loss, hiding and removal cancel a tentative
@@ -806,7 +807,7 @@ impl Component for PropertyGrid {
         } else {
             ColorRole::ResizeHandleHover
         };
-        painter.fill_rect(
+        painter.fill_line(
             Rect::new(x + (w - thickness) / 2.0, y, thickness, h)?,
             painter.color(role),
         );
@@ -887,6 +888,7 @@ impl Component for PropertyGrid {
         if !self.resizable || !cx.focused() {
             return Ok(InputOutcome::Ignored);
         }
+        let (control, coarse) = crate::activation::divider_key(control, true);
         let direction = match control {
             KeyCode::ArrowLeft => -1.0,
             KeyCode::ArrowRight => 1.0,
@@ -899,7 +901,7 @@ impl Component for PropertyGrid {
         // the divider already holds keep resizing.
         if event.transition == KeyTransition::Pressed
             && !self.keys.contains(&event.code)
-            && !crate::activation::steps_with(keyboard.modifiers())
+            && !crate::activation::divider_chord(coarse, keyboard.modifiers())
         {
             return Ok(InputOutcome::Ignored);
         }
@@ -922,11 +924,7 @@ impl Component for PropertyGrid {
             _ => {}
         }
         if let Some(geometry) = self.geometry.get() {
-            let step = if keyboard.modifiers().shift {
-                32.0
-            } else {
-                8.0
-            };
+            let step = crate::activation::divider_step(coarse, keyboard.modifiers());
             self.move_to(cx, geometry.label + direction * step)?;
         }
         Ok(InputOutcome::Handled)

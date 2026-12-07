@@ -165,7 +165,9 @@ fn nested_rows_pass_the_allocated_height_down() -> TestResult {
 fn a_vertical_divider_and_hidden_children_follow_the_stretched_height() -> TestResult {
     let row = Row::new([
         fixed("left", 10.0, 20.0),
-        Divider::new().vertical().key("divider"),
+        Divider::new()
+            .orientation(Orientation::Vertical)
+            .key("divider"),
         fixed("hidden", 10.0, 380.0),
     ])
     .align(Align::Stretch);
@@ -238,7 +240,7 @@ fn a_stretched_vertical_slider_and_meter_use_the_whole_height() -> TestResult {
     let (_endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(8)?));
     let source = ui.series_source(consumer, Delivery::Polled);
     let meter = LevelMeter::new(source, ParameterSpec::new("Level", 0.0, 1.0, 0.0)?)
-        .axis(MeterAxis::Vertical);
+        .orientation(Orientation::Vertical);
     let row = Row::new([
         Element::new(
             "fader",

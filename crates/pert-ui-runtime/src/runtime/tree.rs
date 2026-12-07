@@ -1395,6 +1395,7 @@ impl Runtime {
             foreground: 0,
             paint_dirty: Cell::new(true),
             text_drawn: false,
+            grid_aligned: false,
             text_origin: None,
             text_mode: self.shared.text_rendering.get(),
             subscriptions: Vec::new(),

@@ -460,9 +460,11 @@ impl SearchField {
         let px = cx
             .metric(MetricRole::ControlPaddingX)
             .min(size.width() / 2.0);
-        let py = cx
-            .metric(MetricRole::ControlPaddingY)
-            .min(size.height() / 2.0);
+        let py = self.editor.inset_y(
+            cx.metric(MetricRole::ControlPaddingY),
+            size.height(),
+            cx.text("Mg", None, self.editor.style)?.size().height(),
+        );
         let gap = cx.metric(MetricRole::IconGap);
         let side = cx
             .metric(MetricRole::IconSize)

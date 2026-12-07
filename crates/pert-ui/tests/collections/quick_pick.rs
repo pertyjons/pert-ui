@@ -379,7 +379,7 @@ fn highlighted_picker_labels_use_the_foreground_paired_with_the_fill() {
     let tab_text = Color::from_linear(0.1, 0.9, 0.2, 1.0).unwrap();
     let surface_text = Color::from_linear(0.8, 0.1, 0.7, 1.0).unwrap();
     s.ui.theme()
-        .set_color(ThemeMode::Dark, ColorRole::OnTab, tab_text)
+        .set_color(ThemeMode::Dark, ColorRole::OnSelection, tab_text)
         .unwrap();
     s.ui.theme()
         .set_color(ThemeMode::Dark, ColorRole::OnSurface, surface_text)

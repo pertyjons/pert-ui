@@ -659,7 +659,7 @@ impl NumberSource<i64> for IntegerParameter {
         })
     }
     fn read(&self, cx: &mut UpdateContext) -> Result<NumberReading<i64>, RuntimeError> {
-        let (snapshot, spec, editable) =
+        let (snapshot, spec, editable, _) =
             crate::control_binding::read_parameter(&self.parameter, cx)?;
         let step = i64::try_from(spec.step().get()).unwrap_or(i64::MAX);
         let reading = NumberReading {
@@ -800,7 +800,7 @@ impl NumberSource<f64> for DecimalParameter {
         })
     }
     fn read(&self, cx: &mut UpdateContext) -> Result<NumberReading<f64>, RuntimeError> {
-        let (snapshot, spec, editable) =
+        let (snapshot, spec, editable, _) =
             crate::control_binding::read_parameter(&self.parameter, cx)?;
         let reading = NumberReading {
             value: shown(snapshot.preview.unwrap_or(snapshot.base)),

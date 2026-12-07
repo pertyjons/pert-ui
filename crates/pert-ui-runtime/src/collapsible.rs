@@ -28,18 +28,16 @@ enum Armed {
 /// Theme measurements a header row uses, read during layout.
 #[derive(Clone, Copy)]
 struct Metrics {
-    height: f32,
+    control: crate::ControlBox,
     padding_x: f32,
-    padding_y: f32,
     icon: f32,
     gap: f32,
 }
 impl Metrics {
     fn read(cx: &MeasureContext<'_>) -> Self {
         Self {
-            height: cx.metric(MetricRole::ControlHeight),
+            control: crate::ControlBox::new(cx, crate::ControlBoxKind::Framed),
             padding_x: cx.metric(MetricRole::ControlPaddingX),
-            padding_y: cx.metric(MetricRole::ControlPaddingY),
             icon: cx.metric(MetricRole::IconSize),
             gap: cx.metric(MetricRole::IconGap),
         }
@@ -54,7 +52,7 @@ impl Metrics {
         width.map(|width| (width - self.lead() - self.padding_x).max(0.0))
     }
     fn header_height(self, text: &TextLayout) -> f32 {
-        self.height.max(text.size().height() + 2.0 * self.padding_y)
+        self.control.height(text.size().height())
     }
 }
 
@@ -198,9 +196,8 @@ impl Headers {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let metrics = Metrics {
-            height: p.metric(MetricRole::ControlHeight),
+            control: crate::ControlBox::new(p, crate::ControlBoxKind::Framed),
             padding_x: p.metric(MetricRole::ControlPaddingX),
-            padding_y: p.metric(MetricRole::ControlPaddingY),
             icon: p.metric(MetricRole::IconSize),
             gap: p.metric(MetricRole::IconGap),
         };
@@ -215,7 +212,7 @@ impl Headers {
                 p.fill_rect(rect, p.color(ColorRole::SurfaceHover));
             }
             let line = border.min(h);
-            p.fill_rect(
+            p.fill_line(
                 Rect::new(x, y + h - line, w, line)?,
                 p.color(ColorRole::Divider),
             );
@@ -244,10 +241,9 @@ impl Headers {
                 }),
             )?;
             if self.focused && self.active.as_ref() == Some(&placed.key) {
-                p.focus_ring(
-                    rect,
-                    Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
-                )?;
+                // The header is a full-width band, so its ring is square like
+                // its hover fill.
+                p.focus_ring(rect, Shape::RECTANGLE)?;
             }
         }
         Ok(())
@@ -900,7 +896,8 @@ impl From<Section> for Element {
 ///
 /// **Input.** The accordion is one Tab stop with an active header, which
 /// starts at the first section and is outlined while the accordion has focus.
-/// Up and Down move the active header to the previous or next section, Home
+/// Up and Down move the active header to the previous or next section,
+/// wrapping past either end, Home
 /// and End to the first or last, and unmodified Enter or Space toggle it (on release, as
 /// a button does). A primary press and release on any header toggles that
 /// section and makes it the active header. Escape cancels an armed press, and
@@ -1182,8 +1179,8 @@ impl Accordion {
             .and_then(|key| rows.iter().position(|row| &row.key == key))
             .unwrap_or(0);
         let next = match code {
-            KeyCode::ArrowUp => current.saturating_sub(1),
-            KeyCode::ArrowDown => (current + 1).min(rows.len() - 1),
+            KeyCode::ArrowUp => crate::activation::wrapping_step(current, rows.len(), false),
+            KeyCode::ArrowDown => crate::activation::wrapping_step(current, rows.len(), true),
             KeyCode::Home => 0,
             KeyCode::End => rows.len() - 1,
             _ => return false,

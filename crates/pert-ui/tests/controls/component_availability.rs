@@ -257,9 +257,10 @@ fn application_permission_cannot_override_parameter_read_only() -> TestResult {
         };
         let target = ui.mount_tree(element)?;
         ui.flush(Duration::ZERO)?;
+        // A read-only control is a Tab stop that shows its value and
+        // refuses every edit.
         ui.focus_next(FocusDirection::Forward)?;
-        assert_ne!(ui.focused(), Some(target.clone()));
-        ui.focus(&target)?;
+        assert_eq!(ui.focused(), Some(target.clone()));
         activate(&mut ui, kind)?;
         assert!(!value.snapshot().get()?.base);
         host.replace_spec(ParameterSpec::boolean("Value", false)?)?;

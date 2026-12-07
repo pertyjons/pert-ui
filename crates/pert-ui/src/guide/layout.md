@@ -146,7 +146,7 @@ ui.flush(Duration::ZERO)?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Drag the divider or focus it and use its axis arrows (8 pixels; Shift: 32).
+Drag the divider or focus it and use its axis arrows (8 pixels; Shift: 1; PageUp and PageDown: 32).
 Release commits; Escape, context loss, locking or losing a child cancels and restores
 the original preference. One input source owns a resize at a time: arrow resizing
 is ignored during a pointer drag, and pointer resize admission is ignored while

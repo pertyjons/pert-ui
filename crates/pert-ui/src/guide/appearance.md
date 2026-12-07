@@ -171,8 +171,10 @@ assert!(hover.contrast_ratio(surface) > 1.0);
 ```
 
 Built-in `Muted` supports normal-size text on `Background`, `Surface` and
-`SurfaceHover` at a minimum 4.5:1 contrast. Highlighted QuickPick rows use `OnTab`
-with `TabSelected` for enabled names and details. Spinner animation multiplies
+`SurfaceHover` at a minimum 4.5:1 contrast. Selected list, tree and table rows
+and highlighted QuickPick rows use `Selection`, with `OnSelection` for the
+quick pick's enabled names and details; `TabSelected` marks the shown tab,
+segment or tool window, and `Primary` the row a menu or choice popup acts on. Spinner animation multiplies
 its dot opacity by the configured `Primary` alpha, including reduced motion.
 
 # Density and measurements

@@ -3858,6 +3858,8 @@ struct Entry {
     foreground: usize,
     paint_dirty: Cell<bool>,
     text_drawn: bool,
+    /// The last paint placed drawing on the physical pixel grid.
+    grid_aligned: bool,
     text_origin: Option<[u64; 2]>,
     text_mode: settings::TextRenderingMode,
     children: Vec<u64>,

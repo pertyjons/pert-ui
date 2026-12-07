@@ -282,7 +282,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                 continue;
             }
             let line = p.metric(MetricRole::BorderWidth).min(band);
-            p.fill_rect(
+            p.fill_line(
                 rect(0.0, top + (band - line) / 2.0, size.width(), line)?,
                 p.color(ColorRole::Divider),
             );
@@ -694,11 +694,12 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let mut label: f32 = 0.0;
-        let mut h = cx.metric(MetricRole::ControlHeight);
+        let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
+        let mut h = control.minimum_height();
         for c in &self.options {
             let t = cx.rich_text(c.content(), None, TextStyle::Body)?;
             label = label.max(t.size().width());
-            h = h.max(t.size().height() + 2.0 * cx.metric(MetricRole::ControlPaddingY));
+            h = h.max(control.height(t.size().height()));
         }
         // Up to eight rows show before the list scrolls, with the bands
         // before them.
@@ -749,13 +750,12 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             })
             .collect::<Result<_, _>>()?;
         let m = cx.measurement();
-        self.geometry.row.set(
-            texts
-                .iter()
-                .fold(m.metric(MetricRole::ControlHeight), |h, t| {
-                    h.max(t.size().height() + 2.0 * m.metric(MetricRole::ControlPaddingY))
-                }),
-        );
+        let control = crate::ControlBox::new(m, crate::ControlBoxKind::Framed);
+        self.geometry
+            .row
+            .set(texts.iter().fold(control.minimum_height(), |h, t| {
+                h.max(control.height(t.size().height()))
+            }));
         self.geometry.band.set(m.metric(MetricRole::ItemGap));
         if let Some((separators, headings)) = self.group_bands() {
             let texts: Vec<_> = headings
@@ -1019,7 +1019,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             p.size().height() - rows.height(),
         )?;
         p.with_clip(footer, |p| {
-            p.fill_rect(
+            p.fill_line(
                 rect(
                     0.0,
                     rows.height(),
@@ -1157,6 +1157,8 @@ struct SelectTarget<T> {
 struct SelectAnchor<T> {
     value: Rc<dyn ValueBinding<T>>,
     editable: bool,
+    /// The bound parameter is read-only: shown and focusable, never opened.
+    read_only: bool,
     revision: Revision,
     target: Rc<SelectTarget<T>>,
     options: Vec<Choice<T>>,
@@ -1181,6 +1183,15 @@ struct SelectAnchor<T> {
     painted: RefCell<Option<crate::controls::Painted>>,
 }
 impl<T: Clone + Eq + 'static> SelectAnchor<T> {
+    /// Whether the user may open the list and choose.
+    fn interactive(&self) -> bool {
+        self.enabled && self.editable && self.options.iter().any(Choice::is_enabled)
+    }
+    /// Enabled and showing a read-only parameter: the value is presented
+    /// at full contrast and takes focus, and the list does not open.
+    fn shows_read_only(&self) -> bool {
+        self.enabled && self.read_only && self.options.iter().any(Choice::is_enabled)
+    }
     /// The keys a closed trigger with a session keeps: Escape cancels the
     /// edit and an unmodified Tab confirms it unchanged, each reported once.
     /// `None` leaves the key to ordinary handling, as for an armed press.
@@ -1266,6 +1277,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             hint,
             placeholder,
             editable: _,
+            read_only: _,
             revision: _,
             // The retained list's callback and popover share these.
             target,
@@ -1330,7 +1342,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         }
     }
     fn focusable(&self) -> bool {
-        self.enabled && self.editable && self.options.iter().any(Choice::is_enabled)
+        self.interactive() || self.shows_read_only()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.availability.read_paint(cx)?;
@@ -1349,6 +1361,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         }
         self.enabled = enabled;
         self.editable = reading.editable;
+        self.read_only = reading.read_only;
         if !self.enabled || !self.editable {
             if self.input.pressed() {
                 cx.cancel_input();
@@ -1379,18 +1392,18 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         let _ = a;
         if self.inline {
-            let pad = cx.metric(MetricRole::ControlPaddingX) * 0.5;
+            let control = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline);
+            let line = cx.rich_text(&self.text, None, TextStyle::Body)?.size();
             return Ok(Size::new(
-                2.0 * pad + self.caption_width(cx)? + self.reserved_width(cx)?,
-                cx.metric(MetricRole::ControlHeight),
+                control.width(self.caption_width(cx)? + self.reserved_width(cx)?),
+                control.height(line.height()),
             )?);
         }
         let t = cx.rich_text(&self.text, None, TextStyle::Body)?.size();
         Ok(Size::new(
             (t.width() + 2.0 * cx.metric(MetricRole::ControlPaddingX))
                 .max(cx.metric(MetricRole::ControlWidth)),
-            (t.height() + 2.0 * cx.metric(MetricRole::ControlPaddingY))
-                .max(cx.metric(MetricRole::ControlHeight)),
+            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(t.height()),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
@@ -1418,7 +1431,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         cx: &mut EventContext,
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        if !self.focusable()
+        if !self.interactive()
             || matches!(e.kind(),PointerKind::Press(b)|PointerKind::Release(b) if b!=PointerButton::Primary)
             || matches!(e.kind(), PointerKind::Scroll(_) | PointerKind::Pinch(_))
         {
@@ -1436,7 +1449,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         keys: &KeyboardState,
     ) -> Result<InputOutcome, RuntimeError> {
         let control = keys.control_key(e);
-        if !self.focusable() {
+        if !self.interactive() {
             return Ok(InputOutcome::Ignored);
         }
         if let Some(outcome) = self.session_key(e, control, keys) {
@@ -1476,7 +1489,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         // With a session the closed trigger keeps Escape and Tab ahead of
         // surfaces and capture bindings; otherwise it is no editor.
         let event = input.editing_event(transition);
-        if self.focusable()
+        if self.interactive()
             && matches!(input.physical, KeyCode::Escape | KeyCode::Tab)
             && self.session_key(event, input.physical, keys) == Some(InputOutcome::Handled)
         {
@@ -1505,7 +1518,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let s = p.size();
         let rect = Rect::from_size(s);
         if self.inline {
-            if self.input.hovered && self.focusable() {
+            if self.input.hovered && self.interactive() {
                 p.fill_shape(
                     rect,
                     rounded(p.metric(MetricRole::CornerRadius))?,
@@ -1552,7 +1565,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         let mut painted = crate::controls::control_frame(
             p,
             rect,
-            if !self.focusable() {
+            if !self.interactive() {
                 PaintRole::SelectFrameDisabled
             } else if self.input.hovered {
                 PaintRole::SelectFrameHover
@@ -1563,8 +1576,12 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             false,
         )?;
         if let Some(text) = self.prepared.borrow().as_ref() {
-            let foreground = p.color(if self.focusable() {
+            // A read-only value sits on the inactive frame at the text's
+            // full contrast.
+            let foreground = p.color(if self.interactive() {
                 ColorRole::OnButton
+            } else if self.shows_read_only() {
+                ColorRole::OnSurface
             } else {
                 ColorRole::Muted
             });
@@ -1599,9 +1616,13 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                 InspectValue::Text(self.label.text().to_owned()),
             );
         }
-        d.validation.interactive = self.focusable();
+        d.validation.interactive = self.interactive();
         d.properties
             .insert("enabled".into(), InspectValue::Bool(self.focusable()));
+        d.properties.insert(
+            "read_only".into(),
+            InspectValue::Bool(self.shows_read_only()),
+        );
         let current = self.value.current().ok();
         let chosen = self
             .options
@@ -1627,16 +1648,17 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
                     option
                         .semantic_item()
                         .selected(chosen == Some(index))
-                        .disabled(!self.focusable() || !option.is_enabled())
+                        .disabled(!self.interactive() || !option.is_enabled())
                         .action(SemanticAction::Select)
                 }))
                 .expanded(open)
+                .read_only(self.shows_read_only())
                 .disabled(!self.focusable())
-                .enabled_actions([if open {
+                .actions(self.interactive().then_some(if open {
                     SemanticAction::Collapse
                 } else {
                     SemanticAction::Expand
-                }]),
+                })),
         );
         d
     }
@@ -1805,6 +1827,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
         let anchor = SelectAnchor {
             value,
             editable: true,
+            read_only: false,
             revision: Revision::INITIAL,
             target,
             options,
@@ -1994,7 +2017,8 @@ impl<T: Clone + Eq + 'static> Select<T> {
 impl Select<ChoiceId> {
     /// Creates a closed dropdown bound to a choice parameter; the specification
     /// supplies options, labels and order, and replacing it updates the list.
-    /// The anchor is disabled while the parameter is read-only, unavailable or
+    /// A read-only parameter is shown and takes focus, and its list does not
+    /// open. The anchor is disabled while the parameter is unavailable or
     /// has a delivery fault, or its remote authority is pending, unknown or
     /// disconnected. `ui` supplies internal UI-local open state and must
     /// own the parameter. The specification's name is the anchor's
