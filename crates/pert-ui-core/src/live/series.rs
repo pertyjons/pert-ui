@@ -278,17 +278,17 @@ impl<T> core::fmt::Debug for SeriesEndpoint<T> {
 /// producer. Dropping the consumer closes the bridge: the endpoint's next
 /// publish returns [`PublishOutcome::Closed`].
 ///
-/// A drain performs, in this order: an acquire load of the incarnation; an
-/// acquire load of the disconnected flag; an acquire load of the exhausted
-/// flag; an acquire load of the last assigned sequence; one acquire load of
-/// the written counter, the drain frontier; relaxed loads of every slot up to
-/// it; a release store of the read counter, only after the last slot field
+/// A drain performs, in this order: an acquire load of the disconnected flag;
+/// an acquire load of the exhausted flag; an acquire load of the last assigned
+/// sequence; one acquire load of the written counter, the drain frontier; an
+/// acquire load of the incarnation; relaxed loads of every slot up to the
+/// frontier; a release store of the read counter, only after the last slot field
 /// was read; then relaxed loads of the rejected and dropped totals, which is
 /// why those counts can run one drain ahead of the missing numbers they
 /// correspond to (see [`DrainReport`]). The producer acquires
 /// that counter before it overwrites a slot, so a slot is never read while it
-/// is written, and a drain that observed the disconnected flag also observes
-/// every item published before it.
+/// is written, and a drain that observed the disconnected or exhausted flag
+/// also observes every restart and every item published before it.
 #[must_use = "dropping the consumer closes the bridge"]
 pub struct SeriesConsumer<T> {
     shared: Arc<Shared>,
@@ -409,6 +409,7 @@ impl<T: LiveItem> SeriesConsumer<T> {
     }
 
     /// Returns the bridge configuration.
+    #[must_use]
     pub const fn config(&self) -> &SeriesConfig {
         &self.config
     }
@@ -453,16 +454,16 @@ impl<T: LiveItem> SeriesConsumer<T> {
     /// Performs the ordered loads that start every drain and returns the last
     /// assigned sequence and the frontier.
     fn observe(&mut self) -> (u64, u64) {
+        self.disconnected = self.shared.disconnected.load(Ordering::Acquire);
+        self.exhausted = self.shared.exhausted.load(Ordering::Acquire);
+        let last_assigned = self.shared.last_assigned.load(Ordering::Acquire);
+        let frontier = self.shared.written.load(Ordering::Acquire);
         let incarnation = self.shared.incarnation.load(Ordering::Acquire);
         if let Some(incarnation) = Incarnation::from_raw(incarnation)
             && incarnation > self.incarnation
         {
             self.begin_incarnation(incarnation);
         }
-        self.disconnected = self.shared.disconnected.load(Ordering::Acquire);
-        self.exhausted = self.shared.exhausted.load(Ordering::Acquire);
-        let last_assigned = self.shared.last_assigned.load(Ordering::Acquire);
-        let frontier = self.shared.written.load(Ordering::Acquire);
         (last_assigned, frontier)
     }
 

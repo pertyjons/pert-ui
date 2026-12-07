@@ -69,4 +69,6 @@ listing pert-ui no-default-svg --no-default-features --features svg
 listing pert-ui serde --features serde
 listing pert-ui no-default-serde --no-default-features --features serde
 listing pert-ui cpu --features cpu
+listing pert-ui no-default-cpu --no-default-features --features cpu
+listing pert-ui desktop-cpu --features desktop-cpu
 listing pert-ui no-default-desktop-cpu --no-default-features --features desktop-cpu

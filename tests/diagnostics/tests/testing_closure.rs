@@ -399,6 +399,25 @@ impl Index {
 
     /// The followed edges a member's text names.
     fn edges(&mut self, via: &str, text: &str, payload: bool, origin: &str) -> Vec<Edge> {
+        self.edges_inner(via, text, payload, origin, true)
+    }
+
+    /// Followed edges from a declaration or inherent `impl` header's generic
+    /// bounds, supertraits and `where` clause. Private sealed supertraits are
+    /// not declared in the public listing and are skipped rather than reported
+    /// as unresolved.
+    fn header_edges(&mut self, via: &str, text: &str, origin: &str) -> Vec<Edge> {
+        self.edges_inner(via, text, false, origin, false)
+    }
+
+    fn edges_inner(
+        &mut self,
+        via: &str,
+        text: &str,
+        payload: bool,
+        origin: &str,
+        report_unresolved: bool,
+    ) -> Vec<Edge> {
         let mut edges = Vec::new();
         for (_, _, segments) in pert_paths(text) {
             match self.type_segment(&segments, segments.len()) {
@@ -407,14 +426,13 @@ impl Index {
                     target,
                     payload,
                 }),
-                None => {
-                    if segments.last().is_some_and(|s| upper(s)) {
-                        self.problems.push(format!(
-                            "unresolved type path `{}` in `{origin}`",
-                            segments.join("::")
-                        ));
-                    }
+                None if report_unresolved && segments.last().is_some_and(|s| upper(s)) => {
+                    self.problems.push(format!(
+                        "unresolved type path `{}` in `{origin}`",
+                        segments.join("::")
+                    ));
                 }
+                None => {}
             }
         }
         edges
@@ -471,7 +489,7 @@ impl Index {
                 .iter()
                 .find_map(|k| line.strip_prefix(k).map(|rest| (*k, rest)))
             {
-                let (segments, _) = split_path(rest);
+                let (segments, generics, tail) = split_path_generics(rest);
                 let key = TypeKey {
                     package: segments[0].clone(),
                     name: segments[segments.len() - 1].clone(),
@@ -487,6 +505,9 @@ impl Index {
                     .or_default()
                     .groups
                     .push((raw.to_owned(), Vec::new()));
+                let mut header_edges = self.header_edges("header", generics, raw);
+                header_edges.extend(self.header_edges("header", tail, raw));
+                self.add_edges(&key, header_edges);
                 block = if keyword == "pub trait " {
                     Block::TraitDeclaration(key.clone())
                 } else {
@@ -494,7 +515,7 @@ impl Index {
                 };
                 group = Some(key);
             } else if let Some(header) = line.strip_prefix("impl") {
-                block = self.impl_block(header);
+                block = self.impl_block(raw, header);
                 self.record(&group, line);
             } else if let Some((keyword, rest)) = ITEMS
                 .iter()
@@ -520,17 +541,19 @@ impl Index {
         }
     }
 
-    fn impl_block(&mut self, header: &str) -> Block {
-        let header = skip_generics(header).trim_start();
+    fn impl_block(&mut self, raw: &str, header: &str) -> Block {
+        let after_generics = skip_generics(header);
+        let impl_generics = &header[..header.len() - after_generics.len()];
+        let header = after_generics.trim_start();
         let (trait_text, target) = match find_top_level(header, " for ") {
             Some(at) => (Some(&header[..at]), &header[at + 5..]),
             None => (None, header),
         };
-        let target = match find_top_level(target, " where ") {
-            Some(at) => &target[..at],
-            None => target,
+        let (target, where_clause) = match find_top_level(target, " where ") {
+            Some(at) => (&target[..at], &target[at..]),
+            None => (target, ""),
         };
-        let (segments, _) = split_path(target);
+        let (segments, target_generics, _) = split_path_generics(target);
         let key = self
             .type_segment(&segments, segments.len())
             .map(|(_, key)| key);
@@ -543,7 +566,15 @@ impl Index {
                 }
                 Block::TraitImpl
             }
-            None => Block::Inherent(key),
+            None => {
+                if let Some(key) = &key {
+                    let mut edges = self.header_edges("impl", impl_generics, raw);
+                    edges.extend(self.header_edges("impl", target_generics, raw));
+                    edges.extend(self.header_edges("impl", where_clause, raw));
+                    self.add_edges(key, edges);
+                }
+                Block::Inherent(key)
+            }
         }
     }
 

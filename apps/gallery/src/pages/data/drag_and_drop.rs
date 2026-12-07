@@ -295,17 +295,14 @@ impl Component for Chip {
     ) -> Result<InputOutcome, RuntimeError> {
         match event.kind() {
             PointerKind::Press(PointerButton::Primary) => {
-                self.armed = Some(event.position());
                 cx.capture_pointer()?;
+                self.armed = Some(event.position());
             }
             PointerKind::Move => {
                 if let Some(start) = self.armed
                     && (event.position().x() - start.x()).hypot(event.position().y() - start.y())
                         >= DRAG_THRESHOLD
                 {
-                    self.armed = None;
-                    self.dragging = true;
-                    cx.invalidate(Invalidation::Paint);
                     cx.start_drag(
                         DragPayload::new(Swatch(self.name)),
                         // All three, so that the open bin shows each
@@ -317,9 +314,12 @@ impl Component for Chip {
                         ))
                         .hot_spot(Point::new(12.0, 12.0)?),
                     )?;
+                    self.armed = None;
+                    self.dragging = true;
+                    cx.invalidate(Invalidation::Paint);
                 }
             }
-            PointerKind::Release(_) => {
+            PointerKind::Release(PointerButton::Primary) if self.armed.is_some() => {
                 self.armed = None;
                 cx.release_pointer();
             }

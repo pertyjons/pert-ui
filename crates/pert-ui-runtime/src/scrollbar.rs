@@ -96,7 +96,7 @@ impl ScrollbarGeometry {
         } else {
             (x, width - self.thumb.width())
         };
-        (travel > 0.0)
+        (travel > 0.0 && self.maximum > 0.0)
             .then(|| ((self.along(point) - start - grab) / travel).clamp(0.0, 1.0) * self.maximum)
     }
 }
@@ -123,12 +123,17 @@ pub(crate) fn geometry(
         (width, height)
     };
     let track = (length - reserved).max(0.0);
-    let thumb = (track * length / content)
-        .max(extents.minimum_thumb)
-        .min(track);
+    let thumb = if content > 0.0 {
+        (f64::from(track) * f64::from(length) / f64::from(content)) as f32
+    } else {
+        track
+    }
+    .max(extents.minimum_thumb)
+    .min(track);
     let maximum = content - length;
     let start = if maximum > 0.0 {
-        offset / maximum * (track - thumb)
+        let fraction = (f64::from(offset) / f64::from(maximum)).clamp(0.0, 1.0);
+        (fraction * f64::from((track - thumb).max(0.0))) as f32
     } else {
         0.0
     };

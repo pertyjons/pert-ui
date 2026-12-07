@@ -181,6 +181,7 @@ fn layout(
                 _ if change.overlay => "made an overlay".to_owned(),
                 _ => "docked".to_owned(),
             },
+            ToolWindowChangeKind::Geometry => "resized".to_owned(),
             _ if change.expanded => "expanded".to_owned(),
             _ => "collapsed".to_owned(),
         };

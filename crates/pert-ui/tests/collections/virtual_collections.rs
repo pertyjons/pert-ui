@@ -241,11 +241,12 @@ fn multiple_selection_toggles_extends_and_moves_without_selecting() -> TestResul
     held(&mut ui, KeyCode::ShiftLeft, KeyCode::Home);
     assert_eq!(selected(&selection), set(&["item-0", "item-1", "item-2"]));
 
-    // Control moves the active item and leaves the selection alone; Space toggles.
+    // Control moves the active item and leaves the selection alone; Space or
+    // Ctrl+Space toggles it.
     held(&mut ui, KeyCode::ControlLeft, KeyCode::End);
     assert_eq!(selection.active().get()?.as_deref(), Some("item-49"));
     assert_eq!(selected(&selection), set(&["item-0", "item-1", "item-2"]));
-    press(&mut ui, KeyCode::Space);
+    held(&mut ui, KeyCode::ControlLeft, KeyCode::Space);
     assert!(selection.is_selected("item-49")?);
     press(&mut ui, KeyCode::Space);
     assert!(!selection.is_selected("item-49")?);

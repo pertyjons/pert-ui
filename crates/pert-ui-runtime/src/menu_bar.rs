@@ -1081,7 +1081,7 @@ impl Component for MenuBar {
             KeyTransition::Pressed | KeyTransition::Repeated
         );
         let core = self.state.core();
-        if control == KeyCode::F10 && keys.modifiers() == Modifiers::default() {
+        if control == KeyCode::F10 && keys.chord_modifiers(e) == Modifiers::default() {
             if e.transition == KeyTransition::Pressed {
                 if core.engaged()? {
                     core.leave(cx)?;

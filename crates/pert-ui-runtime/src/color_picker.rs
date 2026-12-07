@@ -478,8 +478,12 @@ impl ColorPicker {
     }
     /// Restricts edits and focus with a fixed or reactive permission; allowed
     /// by default. Repeated calls combine restrictions; every condition must
-    /// allow. Unlike the picker's options, the permission follows same-key
-    /// redescription, which replaces it with the new description's.
+    /// allow. Unlike the picker's options, a standalone picker's permission
+    /// follows same-key redescription, which replaces it with the new
+    /// description's; [`Self::into_popover`] retains its initial anchor and
+    /// picker parts (including fixed permissions) until a new key, so use a
+    /// reactive [`Permission`] to toggle availability on a popover-wrapped
+    /// picker without changing its key.
     ///
     /// The picker and its parts read a bound permission in their update.
     /// Revoking it ends a pointer gesture without writing the binding, as
@@ -563,9 +567,11 @@ impl ColorPicker {
     /// a press outside, which also cancel a running gesture; edits already
     /// committed stay. The picker is the content, keyed `picker`. The open
     /// state is the popover's own. Compatible same-key redescription retains the
-    /// entire composition: open state, anchor, picker binding/options, focus and
-    /// active draft or gesture. Use a new key to change its binding/options or
-    /// switch to an ordinary externally controlled [`Popover::new`] surface.
+    /// entire composition: open state, anchor, picker binding/options, fixed
+    /// permissions, focus and active draft or gesture (only [`Self::on_change`]
+    /// is replaced; use a reactive [`Permission`] to change availability in
+    /// place, or a new key to change its binding/options or switch to an
+    /// ordinary externally controlled [`Popover::new`] surface).
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
@@ -1282,11 +1288,15 @@ impl Component for ColorPart {
             event.transition,
             KeyTransition::Pressed | KeyTransition::Repeated
         ) {
-            return Ok(if self.stepped(self.hsva, control, false).is_some() {
-                InputOutcome::Handled
-            } else {
-                InputOutcome::Ignored
-            });
+            return Ok(
+                if crate::activation::steps_with(keyboard.chord_modifiers(event))
+                    && self.stepped(self.hsva, control, false).is_some()
+                {
+                    InputOutcome::Handled
+                } else {
+                    InputOutcome::Ignored
+                },
+            );
         }
         // Control, Alt and Super chords are left to command bindings.
         if !crate::activation::steps_with(keyboard.chord_modifiers(event)) {

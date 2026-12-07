@@ -129,13 +129,11 @@ impl Runtime {
         let mut current = entry;
         while current.addressing == crate::layout::Addressing::Structural {
             current = self.entries.get(&current.node.logical_parent_serial()?)?;
+            if current.component.inspect().semantics.is_some() {
+                return None;
+            }
             if let Some(label) = named(current) {
-                return current
-                    .component
-                    .inspect()
-                    .semantics
-                    .is_none()
-                    .then_some(label);
+                return Some(label);
             }
         }
         None
@@ -563,6 +561,12 @@ fn item_bounds(
     let scale = f64::from(scale);
     let (left, top) = (bx + scale * x, by + scale * y);
     let (right, bottom) = (left + scale * w, top + scale * h);
+    if ![left, top, right, bottom]
+        .iter()
+        .all(|value| value.is_finite())
+    {
+        return None;
+    }
     let (left, top) = (left.max(cx), top.max(cy));
     let (right, bottom) = (right.min(cx + cw), bottom.min(cy + ch));
     let visible = [left, top, right - left, bottom - top];

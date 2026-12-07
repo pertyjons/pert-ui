@@ -5,8 +5,8 @@
 use std::num::NonZeroU64;
 
 use pert_ui_core::{
-    AnyParameterSnapshot, ChoiceId, ChoiceOption, EditSource, NormalizedValue, ParameterId,
-    ParameterMapping, ParameterSnapshot, ParameterSpec, PowerExponent, Revision,
+    AnyParameterSnapshot, ChoiceId, ChoiceOption, ChoiceOptionGroup, EditSource, NormalizedValue,
+    ParameterId, ParameterMapping, ParameterSnapshot, ParameterSpec, PowerExponent, Revision,
 };
 
 fn round_trip<T>(value: &T)
@@ -275,5 +275,23 @@ fn a_power_mapping_round_trips_and_an_invalid_exponent_is_rejected()
     }
     assert!(serde_json::from_str::<PowerExponent>("0.5").is_ok());
     assert!(serde_json::from_str::<PowerExponent>("0.05").is_err());
+    Ok(())
+}
+
+#[test]
+fn blank_choice_groups_canonicalize_for_equality_and_round_trip()
+-> Result<(), Box<dyn std::error::Error>> {
+    let ungrouped = ChoiceOption::new(choice("a"), "Alpha");
+    let blank_group = ChoiceOptionGroup::new("  \t ", [ChoiceOption::new(choice("a"), "Alpha")])
+        .into_iter()
+        .next()
+        .expect("one option");
+    assert_eq!(blank_group.group(), None);
+    assert_eq!(blank_group, ungrouped);
+    round_trip(&blank_group);
+    let from_json: ChoiceOption =
+        serde_json::from_str(r#"{"id":"a","label":"Alpha","group":"   "}"#)?;
+    assert_eq!(from_json.group(), None);
+    assert_eq!(from_json, ungrouped);
     Ok(())
 }

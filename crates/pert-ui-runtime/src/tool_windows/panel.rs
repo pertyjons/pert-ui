@@ -441,8 +441,8 @@ impl Component for Panel {
                     return Ok(InputOutcome::Ignored);
                 };
                 let moved = cx.to_local_delta(Point::new(
-                    event.position().x() - drag.pointer.x(),
-                    event.position().y() - drag.pointer.y(),
+                    (f64::from(event.position().x()) - f64::from(drag.pointer.x())) as f32,
+                    (f64::from(event.position().y()) - f64::from(drag.pointer.y())) as f32,
                 )?);
                 let [x, y, width, height] = drag.frame.values();
                 let frame = if drag.resize {
@@ -453,7 +453,14 @@ impl Component for Panel {
                         (height + moved.y()).max(super::FLOAT_MINIMUM_HEIGHT),
                     )?
                 } else {
-                    Rect::new(x + moved.x(), y + moved.y(), width, height)?
+                    let (nx, ny) = clamp_floating_origin(
+                        f64::from(x) + f64::from(moved.x()),
+                        f64::from(y) + f64::from(moved.y()),
+                        width,
+                        height,
+                        cx.parent_size(),
+                    );
+                    Rect::new(nx, ny, width, height)?
                 };
                 let _ = self.set_frame(cx, Some(frame));
                 Ok(InputOutcome::Handled)
@@ -701,12 +708,13 @@ impl Component for Panel {
         // Alt+arrows move a floating frame by eight logical pixels, and
         // Alt+Shift+arrows resize it, as for a floating window, when the
         // content leaves the keys unhandled.
+        let chord_modifiers = keyboard.chord_modifiers(event);
         if self.drag.is_none()
-            && keyboard.modifiers().alt
+            && chord_modifiers.alt
             // Only Alt, optionally with Shift to resize; other chords belong
             // to command bindings.
-            && !keyboard.modifiers().control
-            && !keyboard.modifiers().super_key
+            && !chord_modifiers.control
+            && !chord_modifiers.super_key
             && matches!(
                 event.transition,
                 KeyTransition::Pressed | KeyTransition::Repeated
@@ -723,7 +731,7 @@ impl Component for Panel {
             if let (Some((dx, dy)), Some(origin), Some(size)) =
                 (delta, cx.position_in_parent(), cx.size())
             {
-                let frame = if keyboard.modifiers().shift {
+                let frame = if chord_modifiers.shift {
                     Rect::new(
                         origin.x(),
                         origin.y(),
@@ -731,12 +739,14 @@ impl Component for Panel {
                         (size.height() + dy).max(super::FLOAT_MINIMUM_HEIGHT),
                     )?
                 } else {
-                    Rect::new(
-                        origin.x() + dx,
-                        origin.y() + dy,
+                    let (nx, ny) = clamp_floating_origin(
+                        f64::from(origin.x()) + f64::from(dx),
+                        f64::from(origin.y()) + f64::from(dy),
                         size.width(),
                         size.height(),
-                    )?
+                        cx.parent_size(),
+                    );
+                    Rect::new(nx, ny, size.width(), size.height())?
                 };
                 // Each key step commits, as for a floating window.
                 if self.set_frame(cx, Some(frame)) {
@@ -811,4 +821,21 @@ impl Component for Panel {
         }
         details
     }
+}
+
+/// Clamps a floating tool-window origin so at least `FLOAT_REACHABLE` logical
+/// pixels remain reachable inside `parent`, matching `WindowFrame`.
+fn clamp_floating_origin(
+    x: f64,
+    y: f64,
+    width: f32,
+    height: f32,
+    parent: Option<Size>,
+) -> (f32, f32) {
+    let Some(parent) = parent else {
+        return (x as f32, y as f32);
+    };
+    let max_x = f64::from((parent.width() - width.min(super::FLOAT_REACHABLE)).max(0.0));
+    let max_y = f64::from((parent.height() - height.min(super::FLOAT_REACHABLE)).max(0.0));
+    (x.clamp(0.0, max_x) as f32, y.clamp(0.0, max_y) as f32)
 }

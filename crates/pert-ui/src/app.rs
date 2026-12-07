@@ -262,8 +262,8 @@ type Initialize<S> = Box<dyn FnOnce(&mut Runtime) -> Result<S, AppError>>;
 ///
 /// Requires the default `desktop` feature, or `desktop-cpu`, and a main-thread
 /// call to `run`. With `desktop-cpu` alone every window presents CPU frames, as
-/// `App::software_rendering` chooses with `desktop` and `cpu`, and wgpu is
-/// not compiled. When both features are enabled, for example because another
+/// `App::software_rendering` chooses when both `desktop` and `desktop-cpu` are
+/// enabled, and wgpu is not compiled. When both features are enabled, for example because another
 /// dependency enables `desktop` through Cargo's feature unification, the GPU
 /// renderer is present and is the default again; `software_rendering` then
 /// chooses CPU frames.
@@ -755,7 +755,7 @@ impl<S: 'static> App<S> {
     ///     .run()
     /// }
     /// ```
-    #[cfg(feature = "cpu")]
+    #[cfg(feature = "desktop-cpu")]
     pub fn software_rendering(mut self) -> Self {
         self.host.software = true;
         self
@@ -882,6 +882,14 @@ impl<S: 'static> App<S> {
     /// [`HeadlessApp::admit_close`] runs the same steps in a test. The
     /// [type's example](Self#application-state) keeps the window open while
     /// the state holds unsaved text.
+    ///
+    /// # Platform limits
+    ///
+    /// On macOS, winit 0.30 installs a default application menu whose Quit
+    /// item (`Cmd+Q`) invokes `NSApplication::terminate:` directly, bypassing
+    /// `WindowEvent::CloseRequested`, this callback and `App::run`'s return
+    /// path. Closing a window via its close button (`Cmd+W` / title-bar close)
+    /// or [`Runtime::request_close`] runs this policy as documented.
     pub fn on_close(
         mut self,
         handler: impl FnMut(
@@ -979,7 +987,12 @@ impl<S: 'static> App<S> {
     /// windows' recovery failures is unspecified; it is not a cross-window error
     /// history.
     /// Unsupported graphics fail explicitly; no software/legacy fallback is used
-    /// unless the application chose `App::software_rendering` (`cpu` feature).
+    /// unless the application chose `App::software_rendering` (`desktop-cpu`
+    /// feature).
+    ///
+    /// On macOS, terminating through the default winit 0.30 Quit menu item
+    /// (`Cmd+Q`) exits inside AppKit before `run` can return cleanup errors;
+    /// closing the primary window normally runs full shutdown and returns here.
     ///
     /// # Panics
     /// When called on a thread other than the main thread, on every supported

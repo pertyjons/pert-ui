@@ -104,8 +104,8 @@ impl Component for BrandMark {
     ) -> Result<InputOutcome, RuntimeError> {
         match event.kind() {
             PointerKind::Press(PointerButton::Primary) => {
-                self.pressed = true;
                 cx.capture_pointer()?;
+                self.pressed = true;
                 cx.invalidate(Invalidation::Paint);
                 Ok(InputOutcome::Handled)
             }

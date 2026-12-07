@@ -628,9 +628,8 @@ impl Component for ScrollArea {
         self.axes != ScrollAxes::None
     }
     fn focusable(&self) -> bool {
-        let e = self.extent.get();
-        let v = self.viewport.get();
-        self.axes != ScrollAxes::None && (e.width() > v.width() || e.height() > v.height())
+        let (h, v) = self.bars();
+        h || v
     }
     fn measure(
         &self,

@@ -1139,8 +1139,12 @@ impl Tree {
         let target = match (right, row.expandable, row.expanded) {
             (true, true, false) => return self.state.set_expanded(&row.key, true),
             (false, true, true) => return self.state.set_expanded(&row.key, false),
-            // An expanded node's first child is the next row.
-            (true, true, true) => Some(index + 1).filter(|next| *next < flat.rows.len()),
+            // An expanded node's first child is the next row, when it has one.
+            (true, true, true) => Some(index + 1).filter(|next| {
+                flat.rows
+                    .get(*next)
+                    .is_some_and(|child| child.parent == Some(index))
+            }),
             (false, ..) => row.parent,
             (true, false, _) => None,
         };

@@ -271,6 +271,9 @@ pub enum StringRole {
     FileDialogInvalidName,
     /// The file dialog's refusal of a name several entries share.
     FileDialogAmbiguousName,
+    /// The drag preview label for a multi-item list drag: `{count}` is the
+    /// number of dragged items.
+    DragItemCount,
 }
 
 crate::tables::variant_list! {
@@ -303,7 +306,7 @@ crate::tables::variant_list! {
         FileDialogType, FileDialogPlaces, FileDialogRecent, FileDialogNewFolder,
         FileDialogFolderName, FileDialogCreate, FileDialogCreateFailed, FileDialogReplaceQuestion, FileDialogReplace, FileDialogBack,
         FileDialogUnusable, FileDialogNotAllFiles, FileDialogInvalidName,
-        FileDialogAmbiguousName,
+        FileDialogAmbiguousName, DragItemCount,
     ];
 }
 const STRING_ROLE_COUNT: usize = STRING_ROLES.len();
@@ -319,7 +322,7 @@ impl StringRole {
         match self {
             Self::RemoveItem => &["item"],
             Self::BackTo | Self::ForwardTo => &["place"],
-            Self::AtLeastCharacters | Self::AtMostCharacters => &["count"],
+            Self::AtLeastCharacters | Self::AtMostCharacters | Self::DragItemCount => &["count"],
             Self::NotHexColor => &["reason"],
             Self::ColorAreaValue => &["saturation", "value"],
             Self::CommandRan
@@ -504,6 +507,7 @@ const ENGLISH: [(StringRole, &str); STRING_ROLE_COUNT] = [
         StringRole::FileDialogAmbiguousName,
         "Several entries have this name",
     ),
+    (StringRole::DragItemCount, "{count} items"),
 ];
 
 /// Places the English rows at their roles' indices, rejecting a missing or
@@ -883,6 +887,11 @@ pub enum UiMessage<'a> {
         /// The host's message.
         reason: &'a str,
     },
+    /// [`StringRole::DragItemCount`].
+    DragItemCount {
+        /// The number of dragged items.
+        count: usize,
+    },
 }
 
 impl UiMessage<'_> {
@@ -910,6 +919,7 @@ impl UiMessage<'_> {
             Self::FileDialogChoose { .. } => StringRole::FileDialogChoose,
             Self::FileDialogReplaceQuestion { .. } => StringRole::FileDialogReplaceQuestion,
             Self::FileDialogCreateFailed { .. } => StringRole::FileDialogCreateFailed,
+            Self::DragItemCount { .. } => StringRole::DragItemCount,
         }
     }
 
@@ -919,7 +929,12 @@ impl UiMessage<'_> {
         match (self, name) {
             (Self::RemoveItem { item }, "item") => out.push_str(item),
             (Self::BackTo { place } | Self::ForwardTo { place }, "place") => out.push_str(place),
-            (Self::AtLeastCharacters { count } | Self::AtMostCharacters { count }, "count") => {
+            (
+                Self::AtLeastCharacters { count }
+                | Self::AtMostCharacters { count }
+                | Self::DragItemCount { count },
+                "count",
+            ) => {
                 let _ = write!(out, "{count}");
             }
             (Self::NotHexColor { reason }, "reason")
@@ -995,6 +1010,7 @@ mod tests {
             UiMessage::FileDialogChoose { name: "x" },
             UiMessage::FileDialogReplaceQuestion { name: "x" },
             UiMessage::FileDialogCreateFailed { reason: "x" },
+            UiMessage::DragItemCount { count: 7 },
         ];
         for message in messages {
             let text = strings.format(message);

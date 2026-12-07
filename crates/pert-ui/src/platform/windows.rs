@@ -12,10 +12,13 @@ impl Runner {
             self.app.host.runtime.select_window(&self.current.root)?;
             return Ok(true);
         }
-        let Some(next) = self.parked.remove(&id) else {
+        let Some(mut next) = self.parked.remove(&id) else {
             return Ok(false);
         };
         if !self.app.host.runtime.contains_window(&next.root) {
+            if self.retired_error.is_none() {
+                self.retired_error = next.component_recovery.error.take();
+            }
             return Ok(false);
         }
         let previous = std::mem::replace(&mut self.current, next);
@@ -96,6 +99,9 @@ impl Runner {
                 native.size = size;
                 native.window = Some(window.clone());
                 native.renderer = Some(renderer);
+                native
+                    .apply_visibility(&mut self.app.host.runtime, native.shown())
+                    .map_err(|error| window_failure(&error))?;
                 self.parked.insert(window.id(), native);
                 Ok(PresentationStatus::Presented(root))
             }
@@ -156,6 +162,9 @@ impl Runner {
         event_loop: &ActiveEventLoop,
     ) -> Result<(), AppError> {
         for request in self.app.host.runtime.take_presentation_requests()? {
+            if event_loop.exiting() {
+                break;
+            }
             if let crate::PresentationAction::Close(root) = request.action() {
                 self.begin_close(event_loop, root.clone(), Some(request))?;
                 continue;
@@ -299,7 +308,12 @@ impl Runner {
                 return restored.map_err(AppError::from);
             }
             crate::NativeCloseAction::Defer(decision) => {
-                self.app.host.runtime.read_signal(&decision)?;
+                if let Err(error) = self.app.host.runtime.read_signal(&decision) {
+                    return Self::finish_close_requests(
+                        request.into_iter().collect(),
+                        Err(error.into()),
+                    );
+                }
                 self.closing.push(PendingClose {
                     window,
                     decision,
@@ -334,6 +348,9 @@ impl Runner {
     pub(super) fn complete_closes(&mut self, event_loop: &ActiveEventLoop) -> Result<(), AppError> {
         let mut index = 0;
         while index < self.closing.len() {
+            if event_loop.exiting() {
+                break;
+            }
             if !self
                 .app
                 .host

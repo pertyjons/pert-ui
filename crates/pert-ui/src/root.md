@@ -79,7 +79,7 @@ modules re-export their `pert_ui_runtime` namesakes.
 | Keyboard, inspection and profiling | [`Runtime::command_key_input`], [`Runtime::key_input`], [`Runtime::inspect`], [`InspectionService`], [`Runtime::request_capture`], [`Runtime::set_profiling`] | [diagnostics](crate::guide::diagnostics) |
 | Headless tests | [`testing`]: [`testing::Driver`] clicks, types, presses keys and settles; [`HeadlessApp`] (feature `native`) runs an `App`'s close policy without a window and hands the test the state its initializer returned | [testing an application](crate::guide::testing) |
 | Custom hosts | [`host`]: [`host::HostIntegration`] holds what a host that drives a [`Runtime`] in place of [`App`] calls, with a complete host loop | [diagnostics](crate::guide::diagnostics) |
-| Rendering without a GPU | [`cpu`] (feature `cpu`): [`CpuRenderer`] renders frames and serves captures headlessly; `App::software_rendering` presents them in native windows | [diagnostics](crate::guide::diagnostics) |
+| Rendering without a GPU | [`cpu`] (feature `cpu`): [`CpuRenderer`] renders frames and serves captures headlessly; `App::software_rendering` (`desktop-cpu`) presents them in native windows | [diagnostics](crate::guide::diagnostics) |
 
 Custom widgets implement [`Component`] and use the same public measurement,
 binding, input and [`Painter`] contracts as the built-in widgets; the guide's

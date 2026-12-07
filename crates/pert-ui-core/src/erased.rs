@@ -57,6 +57,7 @@ impl AnySpec {
     }
 
     /// Returns the default value, tagged with the same family.
+    #[must_use]
     pub fn default_value(&self) -> AnyValue {
         match self {
             Self::Continuous(spec) => AnyValue::Continuous(spec.default_value()),
@@ -216,6 +217,7 @@ impl AnyParameterSnapshot {
     /// taken from a live `ParameterState` always lies in its domain; for values
     /// from anywhere else, use [`Self::try_new`], which applies the checks
     /// deserialization does.
+    #[must_use]
     pub fn new<T: ParameterValue>(spec: ParameterSpec<T>, state: ParameterSnapshot<T>) -> Self {
         T::snapshot_into_any(spec, state)
     }
@@ -296,6 +298,7 @@ impl AnyParameterSnapshot {
     }
 
     /// Returns the authoritative base value, tagged.
+    #[must_use]
     pub fn base(&self) -> AnyValue {
         match self {
             Self::Continuous { state, .. } => AnyValue::Continuous(state.base),

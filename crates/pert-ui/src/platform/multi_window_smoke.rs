@@ -283,7 +283,7 @@ fn three_native_surfaces_animate_settle_and_redock() -> Result<(), AppError> {
 
 /// The same run with software presentation: every native window gets its own
 /// softbuffer surface, and detach, close and redock keep working.
-#[cfg(feature = "cpu")]
+#[cfg(feature = "desktop-cpu")]
 #[test]
 #[ignore = "requires a native desktop session"]
 fn three_software_surfaces_animate_settle_and_redock() -> Result<(), AppError> {
@@ -355,7 +355,7 @@ fn three_surfaces(software: bool) -> Result<(), AppError> {
         )?);
     }
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), event_loop.create_proxy());
+    let runner = Runner::new(app.start()?.into(), &event_loop);
     let mut driver = Driver {
         runner,
         running,
@@ -487,7 +487,7 @@ fn a_native_close_request_saves_the_focused_draft_before_the_policy() -> Result<
         Ok(NativeCloseAction::KeepOpen)
     });
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), event_loop.create_proxy());
+    let runner = Runner::new(app.start()?.into(), &event_loop);
     let mut driver = CloseRequestDriver {
         runner,
         field,

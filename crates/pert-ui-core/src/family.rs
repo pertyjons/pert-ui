@@ -15,8 +15,8 @@ use crate::{
 /// error messages.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum ParameterFamily {
-    /// Finite `f32` values in an inclusive range with a linear or logarithmic
-    /// position mapping.
+    /// Finite `f32` values in an inclusive range with a linear, logarithmic or
+    /// power position mapping.
     Continuous,
     /// Exact `i64` values on a lattice of positive steps anchored at the minimum.
     Stepped,

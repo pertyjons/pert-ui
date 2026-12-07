@@ -1549,3 +1549,54 @@ fn a_written_value_past_a_preparation_limit_fails_the_next_preparation() {
     value.set("\n".repeat(3)).unwrap();
     frame(&mut ui);
 }
+
+#[test]
+fn rtl_word_delete_follows_logical_order() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(320.0, 80.0, 1.0).unwrap())
+        .unwrap();
+    let value = ui.signal(String::from("שלום עולם"));
+    let root = ui
+        .mount_tree(Element::new("field", TextField::new(value.clone())))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    ui.focus(&root).unwrap();
+
+    let word_mod = if cfg!(target_os = "macos") {
+        KeyCode::AltLeft
+    } else {
+        KeyCode::ControlLeft
+    };
+    let cmd_mod = if cfg!(target_os = "macos") {
+        KeyCode::SuperLeft
+    } else {
+        KeyCode::ControlLeft
+    };
+    // Move caret to logical end (visual left in RTL). Word-Backspace must
+    // delete the preceding logical word ("עולם"), not stop at visual left.
+    ui.key_input(cmd_mod, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::End, KeyAction::Release).unwrap();
+    ui.key_input(cmd_mod, KeyAction::Release).unwrap();
+    ui.key_input(word_mod, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::Backspace, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::Backspace, KeyAction::Release)
+        .unwrap();
+    ui.key_input(word_mod, KeyAction::Release).unwrap();
+    assert_eq!(value.get().unwrap(), "שלום ");
+
+    // Reset and move caret to logical start via Ctrl/Cmd+Home, then Word-Delete
+    // must delete the first logical word ("שלום").
+    value.set(String::from("שלום עולם")).unwrap();
+    ui.flush(Duration::from_millis(16)).unwrap();
+    ui.key_input(cmd_mod, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::Home, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::Home, KeyAction::Release).unwrap();
+    ui.key_input(cmd_mod, KeyAction::Release).unwrap();
+
+    ui.key_input(word_mod, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::Delete, KeyAction::Press).unwrap();
+    ui.key_input(KeyCode::Delete, KeyAction::Release).unwrap();
+    ui.key_input(word_mod, KeyAction::Release).unwrap();
+    assert_eq!(value.get().unwrap(), " עולם");
+}

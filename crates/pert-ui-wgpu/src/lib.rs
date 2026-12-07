@@ -589,10 +589,10 @@ impl Renderer {
                 "recreated surface no longer supports the selected alpha policy".into(),
             ));
         }
-        if self.extent.is_some() {
-            surface.configure(&self.device, &self.config);
-        }
         self.surface = surface;
+        if self.extent.is_some() {
+            self.surface.configure(&self.device, &self.config);
+        }
         Ok(())
     }
 
@@ -714,6 +714,7 @@ impl Renderer {
         if self.extent.is_none() {
             return Ok(Frame::Occluded);
         }
+        self.prepare_scene(scene)?;
         let texture = self.surface.get_current_texture();
         if matches!(texture, wgpu::CurrentSurfaceTexture::Outdated) {
             self.surface.configure(&self.device, &self.config);
@@ -722,10 +723,10 @@ impl Renderer {
             Ok(frame) => frame,
             Err(outcome) => return Ok(outcome),
         };
-        self.prepare_scene(scene)?;
         let view = frame.texture.create_view(&Default::default());
         let encoder = self.encode(&view, self.presentation_destination())?;
         self.queue.submit([encoder.finish()]);
+        self.atlas.mark_drawn(&self.encoded.strokes);
         before_present();
         self.queue.present(frame);
         if suboptimal {
@@ -752,9 +753,9 @@ impl Renderer {
     ///   and for the scene limits of [`render`](Self::render). The extent
     ///   itself was checked against the device texture dimension by
     ///   [`resize`](Self::resize).
-    /// - [`RenderError::Drawing`] and [`RenderError::UnsupportedGraphics`] as for
-    ///   `render`; `UnsupportedGraphics` also for a surface format that is not
-    ///   8-bit sRGB.
+    /// - [`RenderError::Shape`], [`RenderError::Drawing`] and
+    ///   [`RenderError::UnsupportedGraphics`] as for `render`;
+    ///   `UnsupportedGraphics` also for a surface format that is not 8-bit sRGB.
     /// - [`RenderError::Graphics`] for read-back failures and timeouts.
     pub fn render_offscreen(
         &mut self,
@@ -829,6 +830,7 @@ impl Renderer {
             },
         );
         self.queue.submit([encoder.finish()]);
+        self.atlas.mark_drawn(&self.encoded.strokes);
         // The deadline bounds the wait for the GPU, not the preparation above.
         let deadline = std::time::Instant::now() + Self::READBACK_TIMEOUT;
         let (send, receive) = std::sync::mpsc::sync_channel(1);
@@ -901,14 +903,6 @@ impl Renderer {
             }
             let encoded = self.encoded.prepare_for(&scene, mapping, record_budget)?;
             let bytes = &encoded.bytes;
-            let mut upload = changed_bytes(&self.encoded.bytes, bytes);
-            self.pipelines
-                .masks
-                .prepare(&self.device, &self.queue, scene.masks())?;
-            self.pipelines
-                .images
-                .prepare(&self.device, &self.queue, scene.images())?;
-            self.batches = encoded.batches.clone();
             let max = self.device.limits().max_buffer_size;
             if bytes.len() as u64 > max {
                 return Err(LimitError::VertexBuffer {
@@ -917,6 +911,13 @@ impl Renderer {
                 }
                 .into());
             }
+            let mut upload = changed_bytes(&self.encoded.bytes, bytes);
+            self.pipelines
+                .masks
+                .prepare(&self.device, &self.queue, scene.masks())?;
+            self.pipelines
+                .images
+                .prepare(&self.device, &self.queue, scene.images())?;
             if !bytes.is_empty() {
                 let required = bytes.len() as u64;
                 if self
@@ -946,13 +947,15 @@ impl Renderer {
             // Nothing after this point fails, so the records the buffer
             // holds and `self.encoded`, which the next upload is compared
             // with, change together.
-            self.upload_records(&encoded.records);
+            self.batches = encoded.batches.clone();
+            self.upload_records(&encoded.records, record_budget);
             self.atlas.upload(
                 &self.device,
                 &self.queue,
                 &self.pipelines.strokes,
                 &self.encoded.strokes,
                 &encoded.strokes,
+                record_budget,
             );
             self.encoded = encoded;
             self.scene = Some(scene);
@@ -963,8 +966,7 @@ impl Renderer {
     // Uploads the changed part of the frame's shape records, growing the
     // storage buffer geometrically and rebinding it when it is replaced.
     // Preparation has already checked the records against the binding limit.
-    fn upload_records(&mut self, records: &[u8]) {
-        let limits = self.device.limits();
+    fn upload_records(&mut self, records: &[u8], record_budget: u64) {
         if records.is_empty() {
             return;
         }
@@ -978,7 +980,7 @@ impl Renderer {
             let capacity = required
                 .checked_next_power_of_two()
                 .unwrap_or(required)
-                .min(limits.max_buffer_size)
+                .min(record_budget)
                 .max(required);
             upload = 0..records.len();
             let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1048,6 +1050,27 @@ fn push_quad(bytes: &mut Vec<u8>, vertices: [[f32; 8]; 6]) {
 // indices counted from `records`' start, as any other batch's is of vertices
 // from `bytes`' start. A stroke is prepared into `stroke`, which holds the
 // last one: it has neither vertices nor a batch until the frame places it.
+fn validate_command_gradients(
+    scene: &DisplayList,
+    command: &DrawCommand,
+) -> Result<(), RenderError> {
+    if let DrawCommand::DrawShape { fill, border, .. } = command {
+        for paint in [fill.as_ref(), border.as_ref().map(|b| b.paint()).as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            if let pert_ui_runtime::Paint::Gradient(id) = paint
+                && scene.gradient(*id).is_none()
+            {
+                return Err(RenderError::Graphics(
+                    "invalid scene gradient reference".into(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn geometry_commands(
     scene: &DisplayList,
     commands: &[DrawCommand],
@@ -1063,6 +1086,7 @@ fn geometry_commands(
         return Ok(());
     }
     for command in commands {
+        validate_command_gradients(scene, command)?;
         if let DrawCommand::DrawShape {
             geometry,
             fill,

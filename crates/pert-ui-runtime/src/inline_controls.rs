@@ -971,7 +971,9 @@ impl Component for InlineReadout {
                 },
             );
         }
-        if e.transition == KeyTransition::Pressed && matches!(control, KeyCode::Enter | KeyCode::F2)
+        if e.transition == KeyTransition::Pressed
+            && keys.chord_modifiers(e) == Modifiers::default()
+            && matches!(control, KeyCode::Enter | KeyCode::F2)
         {
             self.begin(cx)?;
             return Ok(InputOutcome::Handled);

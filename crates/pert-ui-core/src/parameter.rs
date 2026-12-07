@@ -328,6 +328,7 @@ impl<T: ParameterValue> ParameterSpec<T> {
     /// positions are valid only for the current specification; actions carry a
     /// [`ChoiceId`], never a stale index. This does not allocate for numeric
     /// families, mutate state or submit an edit.
+    #[must_use]
     pub fn denormalize(&self, position: NormalizedValue) -> T {
         T::denormalize(&self.domain, &self.default, position)
     }
@@ -551,6 +552,7 @@ impl ParameterSpec<ChoiceId> {
     }
 
     /// Returns the options in presentation order.
+    #[must_use]
     pub fn options(&self) -> &[ChoiceOption] {
         &self.domain.options
     }

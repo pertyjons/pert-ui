@@ -69,10 +69,11 @@ impl ActivationState {
         control: KeyCode,
     ) -> bool {
         if control == KeyCode::Escape {
-            if !self.pressed() {
+            if event.transition != KeyTransition::Pressed || !self.pressed() {
                 return false;
             }
-            self.reset();
+            self.pointer = false;
+            self.key = None;
             cx.release_pointer();
             cx.invalidate(Invalidation::Paint);
             return false;

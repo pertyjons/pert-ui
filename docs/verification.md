@@ -81,11 +81,7 @@ The toolchain and declared minimum Rust version are 1.100.0 since 0.3.116.
 The update changed no library source: the diagnostics package now names
 the facade it depends on, which Cargo's new unused-dependency lint asks for;
 the compiler-message snapshots gained the context lines rustc now prints;
-and the API listings spell a derived method's own type as `Self`. Parley is at 0.12.0. Its
-[release](https://github.com/linebender/parley/releases/tag/v0.12.0)
-adds grapheme-sized shaped clusters, CSS-like line-box and whitespace behavior,
-vertical alignment for spans and inline boxes, CJK line-break control and the
-lower-level `parley_engine`. The runtime keeps Parley's paragraph layout because
+and the API listings spell a derived method's own type as `Self`. Parley is at 0.14.0 (since the 0.12.0 upgrade that added grapheme-sized shaped clusters, CSS-like line-box and whitespace behavior, vertical alignment for spans and inline boxes, CJK line-break control and the lower-level `parley_engine`). The runtime keeps Parley's paragraph layout because
 its current text controls need Parley's line breaking, alignment and editing
 geometry. It uses the new vertical alignment for icon spans while continuing to
 center icon ink on neighboring text; current plain and rich text preserve their

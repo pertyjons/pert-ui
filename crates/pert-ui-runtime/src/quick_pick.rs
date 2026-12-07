@@ -1191,10 +1191,10 @@ impl Component for QuickPick {
         ]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        // The panel's name may come from the string table or a binding, also
-        // while closed.
-        self.shared.read_texts(cx)?;
         if !self.claim() {
+            // The panel's name may come from the string table or a binding,
+            // also while closed.
+            self.shared.read_texts(cx)?;
             // Another picker presents the controller. Stay subscribed to its
             // session so that this one claims it when the next session opens
             // after the other picker unmounted.
@@ -1218,6 +1218,9 @@ impl Component for QuickPick {
             // visibility transition is guaranteed to remeasure the panel.
             cx.request_layout();
         }
+        // Read texts after adopting any pending config so a redescribed bound
+        // name stays subscribed once this session closes.
+        self.shared.read_texts(cx)?;
         self.status = status;
         self.shown = status == PickStatus::Open;
         Ok(())

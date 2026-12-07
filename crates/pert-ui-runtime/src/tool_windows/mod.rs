@@ -673,16 +673,16 @@ fn floating_frame(frame: Option<Rect>, size: Size) -> Result<Rect, RuntimeError>
 /// nested in another layout's center or tool window: the reveal opens the
 /// path from the outermost layout inwards.
 ///
-/// **Changes** of expansion, placement and mode are reported to
+/// **Changes** of expansion, placement, mode and geometry are reported to
 /// [`Self::on_change`] as a [`ToolWindowChange`] with its
 /// [`ToolWindowChangeKind`] and [`ChangeOrigin`]: [`ChangeOrigin::User`] for
-/// stripe buttons, hide buttons, the options menu, drags and an overlay
+/// stripe buttons, hide buttons, the options menu, drags, divider/floating
+/// geometry commits and an overlay
 /// hiding when focus leaves it, [`ChangeOrigin::Reveal`],
 /// [`ChangeOrigin::Restore`], [`ChangeOrigin::Redescription`] when a new
 /// description collapses a tool window, [`ChangeOrigin::Presentation`] when a
 /// native window closes or a detach fails, and [`ChangeOrigin::Application`]
-/// for controller calls. Moving or resizing a floating frame is not reported,
-/// as resizing a panel is not.
+/// for controller calls.
 ///
 /// **Workspace.** The layout takes part in [`Workspace`] persistence as the
 /// `tool-windows` kind with the maps `expanded` (every tool window's flag),
@@ -963,7 +963,8 @@ impl ToolWindowLayout {
         self.persist = persist;
         self
     }
-    /// Reports each expansion change after it took effect, with its origin,
+    /// Reports each expansion, placement, mode and geometry change after it
+    /// took effect, with its origin,
     /// from an event phase as [`Component::deliver_notifications`] describes.
     /// A new description replaces the callback; a description without one
     /// discards changes not yet delivered.

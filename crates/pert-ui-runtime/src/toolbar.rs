@@ -141,14 +141,22 @@ struct Shared {
     /// so the toolbar can move it between them, and carried over by key when
     /// the toolbar is described again.
     ids: RefCell<BTreeMap<String, WidgetId>>,
-    /// Open state of the overflow surface. Reconciliation points a new
-    /// description's metadata at the mounted signal, so its "More" button opens
-    /// the surface the toolbar reads.
-    open: RefCell<Signal<bool>>,
+    /// Open intent of the overflow surface, paired with a revision signal that
+    /// wakes `Toolbar::update`. Keeping the flag in a `Cell` lets `Toolbar::update`
+    /// clear stale open intent when the toolbar widens or switches to Wrap
+    /// without writing a signal during update.
+    open: Cell<bool>,
+    open_revision: RefCell<Signal<u64>>,
 }
 impl Shared {
-    fn open(&self) -> Signal<bool> {
-        self.open.borrow().clone()
+    fn open_revision(&self) -> Signal<u64> {
+        self.open_revision.borrow().clone()
+    }
+    fn set_open(&self, open: bool) -> Result<(), RuntimeError> {
+        self.open.set(open);
+        let signal = self.open_revision();
+        let next = signal.get()?.wrapping_add(1);
+        signal.set(next)
     }
     /// Carries per-item state of `previous` over to this metadata by key:
     /// entries of a key that survives with the same kind keep their value, the
@@ -249,14 +257,14 @@ const OVERFLOW: &str = "overflow";
 /// label or by the string table's [`StringRole::ToolbarMore`](crate::StringRole::ToolbarMore).
 fn more_button(shared: &Rc<Shared>, configured: Option<TextSource>) -> Element {
     let opener = shared.clone();
-    let open = shared.open();
+    let revision = shared.open_revision();
     let label = crate::runtime::settings::library_text(
-        open.shared(),
+        revision.shared(),
         configured,
         crate::StringRole::ToolbarMore,
     );
     let more = Button::icon(Icon::MoreHorizontal, label.clone(), move |_| {
-        opener.open().set(true)
+        opener.set_open(true)
     })
     .frameless();
     let button = Element::new("button", more).structural();
@@ -412,7 +420,8 @@ impl Toolbar {
             items,
             desired: RefCell::new(vec![false; count]),
             ids: RefCell::new(BTreeMap::new()),
-            open: RefCell::new(ui.signal(false)),
+            open: Cell::new(false),
+            open_revision: RefCell::new(ui.signal(0_u64)),
         });
         strip.push(more_button(&shared, None));
         strip.push(
@@ -708,7 +717,8 @@ impl Component for Toolbar {
         let paint = below != self.below;
         let desired = shared.remap(previous, &previous.desired.borrow(), false);
         *shared.desired.borrow_mut() = desired;
-        *shared.open.borrow_mut() = previous.open();
+        shared.open.set(previous.open.get());
+        *shared.open_revision.borrow_mut() = previous.open_revision();
         // A surviving group keeps its identity wherever it is, a collapsed one
         // in the overflow surface included.
         *shared.ids.borrow_mut() = previous
@@ -757,7 +767,7 @@ impl Component for Toolbar {
         Ok(InputOutcome::Ignored)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let open = cx.read(&self.shared.open())?;
+        let _ = cx.read(&self.shared.open_revision())?;
         let present = self.shared.read_shown(cx)?;
         let desired = self.shared.desired.borrow().clone();
         let mut changed = false;
@@ -769,8 +779,11 @@ impl Component for Toolbar {
             self.applied = desired;
             changed = true;
         }
-        let shown =
-            open && self.policy == ToolbarOverflow::Collapse && self.applied.iter().any(|c| *c);
+        let collapsed = self.policy == ToolbarOverflow::Collapse && self.applied.iter().any(|c| *c);
+        if !collapsed {
+            self.shared.open.set(false);
+        }
+        let shown = self.shared.open.get() && collapsed;
         if shown != self.shown {
             self.shown = shown;
             changed = true;
@@ -799,7 +812,7 @@ impl Component for Toolbar {
         _: &mut EventContext,
         _: SurfaceDismissal,
     ) -> Result<(), RuntimeError> {
-        self.shared.open().set(false)?;
+        self.shared.set_open(false)?;
         self.shown = false;
         Ok(())
     }

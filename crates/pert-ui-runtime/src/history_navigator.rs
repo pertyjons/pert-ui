@@ -55,9 +55,9 @@ impl<T: Clone + Eq + 'static> Shared<T> {
 ///   the history dropped while the list was open is refused with a message.
 ///
 /// Each part is a Tab stop. Whether the buttons and the list are offered at
-/// all is the application's choice: both are offered by default,
-/// [`Self::buttons`] and [`Self::list`] set a constant and the `*_signal`
-/// variants follow a binding the application can change at run time. A part that is not offered is not presented and takes no space; a
+/// all is the application's choice: both are offered by default, and
+/// [`Self::buttons`] and [`Self::list`] accept any `impl Into<Permission>`,
+/// fixed or bound to a signal the application can change at run time. A part that is not offered is not presented and takes no space; a
 /// list hidden while it is open is no longer presented.
 ///
 /// Keyboard shortcuts and the mouse's side buttons are the application's:

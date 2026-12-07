@@ -21,7 +21,6 @@ use winit::window::Window;
 /// Software presentation never constructs the GPU-only variants, which the
 /// shared host code still matches.
 #[cfg(not(feature = "gpu"))]
-#[allow(dead_code)]
 mod software_only {
     /// Why a window could not be presented.
     #[derive(Clone, Debug, thiserror::Error)]
@@ -43,6 +42,7 @@ mod software_only {
     }
     /// A device notification; software presentation sends none.
     #[derive(Clone, Debug)]
+    #[expect(dead_code, reason = "GPU-only notices matched by shared host code")]
     pub(crate) enum Notice {
         Lost(String),
         Error(String),
@@ -50,6 +50,10 @@ mod software_only {
     /// What one presentation did.
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     #[must_use = "a frame that was not presented needs the host's recovery step"]
+    #[expect(
+        dead_code,
+        reason = "GPU-only frame outcomes matched by shared host code"
+    )]
     pub(crate) enum Frame {
         Presented,
         Retry,
@@ -65,7 +69,7 @@ pub(super) enum Presenter {
     #[cfg(feature = "gpu")]
     Gpu(Box<Renderer>),
     /// CPU frames presented through softbuffer.
-    #[cfg(feature = "cpu")]
+    #[cfg(feature = "desktop-cpu")]
     Software(Box<software::Software>),
 }
 
@@ -74,19 +78,20 @@ impl Presenter {
     /// otherwise a new GPU device whose notices go to `notify`.
     pub(super) fn new(
         software: bool,
+        display: winit::event_loop::OwnedDisplayHandle,
         window: Arc<Window>,
         width: u32,
         height: u32,
         notify: impl Fn(Notice) + Send + Sync + 'static,
     ) -> Result<Self, RenderError> {
-        #[cfg(all(feature = "cpu", feature = "gpu"))]
+        #[cfg(all(feature = "desktop-cpu", feature = "gpu"))]
         if software {
             return Ok(Self::Software(Box::new(software::Software::new(
-                window, width, height,
+                display, window, width, height,
             )?)));
         }
-        #[cfg(not(feature = "cpu"))]
-        let _ = software;
+        #[cfg(not(feature = "desktop-cpu"))]
+        let _ = (software, display);
         #[cfg(feature = "gpu")]
         return Ok(Self::Gpu(Box::new(Renderer::new(
             window,
@@ -98,13 +103,13 @@ impl Presenter {
         {
             let _ = (software, notify);
             Ok(Self::Software(Box::new(software::Software::new(
-                window, width, height,
+                display, window, width, height,
             )?)))
         }
     }
 
     /// A presenter of the same kind for another window: a surface on the same
-    /// GPU device, or another software surface.
+    /// GPU device, or another software surface sharing the same context.
     pub(super) fn new_surface(
         &self,
         window: Arc<Window>,
@@ -116,10 +121,10 @@ impl Presenter {
             Self::Gpu(renderer) => Ok(Self::Gpu(Box::new(
                 renderer.new_surface(window, crate::PhysicalExtent::new(width, height))?,
             ))),
-            #[cfg(feature = "cpu")]
-            Self::Software(_) => Ok(Self::Software(Box::new(software::Software::new(
-                window, width, height,
-            )?))),
+            #[cfg(feature = "desktop-cpu")]
+            Self::Software(software) => Ok(Self::Software(Box::new(
+                software.new_surface(window, width, height)?,
+            ))),
         }
     }
 
@@ -128,7 +133,7 @@ impl Presenter {
         match self {
             #[cfg(feature = "gpu")]
             Self::Gpu(renderer) => renderer.resize(crate::PhysicalExtent::new(width, height)),
-            #[cfg(feature = "cpu")]
+            #[cfg(feature = "desktop-cpu")]
             Self::Software(software) => software.resize(width, height),
         }
     }
@@ -142,7 +147,7 @@ impl Presenter {
         match self {
             #[cfg(feature = "gpu")]
             Self::Gpu(renderer) => renderer.render(scene, before_present),
-            #[cfg(feature = "cpu")]
+            #[cfg(feature = "desktop-cpu")]
             Self::Software(software) => software.render(&scene, before_present),
         }
     }
@@ -152,7 +157,7 @@ impl Presenter {
         match self {
             #[cfg(feature = "gpu")]
             Self::Gpu(renderer) => renderer.recreate(window),
-            #[cfg(feature = "cpu")]
+            #[cfg(feature = "desktop-cpu")]
             Self::Software(software) => software.recreate(window),
         }
     }
@@ -165,32 +170,34 @@ impl Presenter {
         match self {
             #[cfg(feature = "gpu")]
             Self::Gpu(renderer) => renderer.render_offscreen(scene),
-            #[cfg(feature = "cpu")]
+            #[cfg(feature = "desktop-cpu")]
             Self::Software(software) => software.render_offscreen(&scene),
         }
     }
 }
 
-#[cfg(feature = "cpu")]
+#[cfg(feature = "desktop-cpu")]
 mod software {
     use super::*;
     use pert_ui_cpu::{CpuRenderError, CpuRenderer};
     use pert_ui_runtime::LimitError;
-    use std::num::NonZeroU32;
+    use std::{num::NonZeroU32, rc::Rc};
 
     /// A softbuffer surface fed by the CPU renderer.
     pub(in crate::platform) struct Software {
-        surface: softbuffer::Surface<Arc<Window>, Arc<Window>>,
+        context: Rc<softbuffer::Context<winit::event_loop::OwnedDisplayHandle>>,
+        surface: softbuffer::Surface<winit::event_loop::OwnedDisplayHandle, Arc<Window>>,
         renderer: CpuRenderer,
         /// The configured size, or `None` while either dimension is zero.
         extent: Option<(NonZeroU32, NonZeroU32)>,
     }
 
-    fn surface(
+    fn surface_on(
+        context: &softbuffer::Context<winit::event_loop::OwnedDisplayHandle>,
         window: Arc<Window>,
-    ) -> Result<softbuffer::Surface<Arc<Window>, Arc<Window>>, RenderError> {
-        let context = softbuffer::Context::new(window.clone()).map_err(unsupported)?;
-        softbuffer::Surface::new(&context, window).map_err(unsupported)
+    ) -> Result<softbuffer::Surface<winit::event_loop::OwnedDisplayHandle, Arc<Window>>, RenderError>
+    {
+        softbuffer::Surface::new(context, window).map_err(unsupported)
     }
 
     /// A platform softbuffer cannot drive is an unsupported configuration;
@@ -219,23 +226,39 @@ mod software {
 
     impl Software {
         pub(in crate::platform) fn new(
+            display: winit::event_loop::OwnedDisplayHandle,
             window: Arc<Window>,
             width: u32,
             height: u32,
         ) -> Result<Self, RenderError> {
+            let context = Rc::new(softbuffer::Context::new(display).map_err(unsupported)?);
+            Self::with_context(context, window, width, height)
+        }
+
+        pub(in crate::platform) fn new_surface(
+            &self,
+            window: Arc<Window>,
+            width: u32,
+            height: u32,
+        ) -> Result<Self, RenderError> {
+            Self::with_context(self.context.clone(), window, width, height)
+        }
+
+        fn with_context(
+            context: Rc<softbuffer::Context<winit::event_loop::OwnedDisplayHandle>>,
+            window: Arc<Window>,
+            width: u32,
+            height: u32,
+        ) -> Result<Self, RenderError> {
+            let surface = surface_on(&context, window)?;
             let mut software = Self {
-                surface: surface(window)?,
+                context,
+                surface,
                 renderer: CpuRenderer::new(),
                 extent: None,
             };
-            // A window already beyond the frame budget starts unconfigured: the
-            // host resizes every new or resumed presenter next and reports the
-            // limit through its error policy there, as for any later resize,
-            // rather than failing the whole application here.
-            match software.resize(width, height) {
-                Ok(()) | Err(RenderError::Limit(LimitError::FrameSize { .. })) => Ok(software),
-                Err(error) => Err(error),
-            }
+            software.resize(width, height)?;
+            Ok(software)
         }
 
         pub(in crate::platform) fn resize(
@@ -302,7 +325,7 @@ mod software {
             &mut self,
             window: Arc<Window>,
         ) -> Result<(), RenderError> {
-            self.surface = surface(window)?;
+            self.surface = surface_on(&self.context, window)?;
             if let Some((width, height)) = self.extent {
                 self.surface.resize(width, height).map_err(unsupported)?;
             }

@@ -491,6 +491,7 @@ pub struct Button {
     enabled: bool,
     enablement: Permission,
     input: ActivationState,
+    cancel_pending: bool,
     prepared: RefCell<Option<TextLayout>>,
     frameless: bool,
     /// The paints the last frame used, which inspection reports; `None`
@@ -599,6 +600,7 @@ impl Button {
             enabled: true,
             enablement: Permission::allowed(),
             input: ActivationState::default(),
+            cancel_pending: false,
             prepared: RefCell::new(None),
             frameless: false,
             painted: RefCell::new(None),
@@ -800,6 +802,9 @@ impl Component for Button {
         self.enablement = next.enablement;
         if let Some(enabled) = self.enablement.fixed() {
             if self.enabled && !enabled {
+                if self.input.pressed() {
+                    self.cancel_pending = true;
+                }
                 self.input.reset();
             }
             self.enabled = enabled;
@@ -834,7 +839,7 @@ impl Component for Button {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.enabled = self.enablement.read_paint(cx)?;
-        if !self.enabled && self.input.pressed() {
+        if std::mem::take(&mut self.cancel_pending) || (!self.enabled && self.input.pressed()) {
             self.input.reset();
             cx.cancel_input();
         }

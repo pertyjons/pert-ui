@@ -173,9 +173,11 @@ type RefusalReport =
 ///   [revealable](Self::revealable) concealed text.
 /// - On macOS: Cmd+Left and Cmd+Right move to the line's ends, Cmd+Up,
 ///   Cmd+Down, Cmd+Home and Cmd+End to the text's ends, Option+Left and
-///   Option+Right by word, and Option+Backspace and Option+Delete delete a
-///   word; Cmd+A, Cmd+C, Cmd+X, Cmd+V, Cmd+Z and Shift+Cmd+Z select, copy,
-///   cut, paste, undo and redo.
+///   Option+Right by word, Option+Backspace and Option+Delete delete a
+///   word, and Cmd+Backspace and Cmd+Delete delete to the line's ends;
+///   Cmd+A, Cmd+C, Cmd+X, Cmd+V, Cmd+Z and Shift+Cmd+Z select, copy,
+///   cut, paste, undo and redo. A `TextField`, which has one line, leaves
+///   Up and Down with Option or Control to commands.
 /// - Elsewhere: Ctrl+Up, Ctrl+Down, Ctrl+Home and Ctrl+End move to the text's
 ///   ends, Ctrl+Left and Ctrl+Right by word, and Ctrl+Backspace and
 ///   Ctrl+Delete delete a word; Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z,
@@ -1277,23 +1279,24 @@ pub(crate) fn place_menu(
     )
 }
 
-/// Whether the platform's command modifier is held: Command on macOS, Control
-/// without Alt elsewhere. The editors and `SelectableText` share it.
+/// Whether the platform's command modifier is held without extra non-Shift
+/// modifiers: Command on macOS, Control elsewhere. The editors and
+/// `SelectableText` share it.
 pub(crate) fn command_modifier(m: crate::Modifiers) -> bool {
     if cfg!(target_os = "macos") {
-        m.super_key
+        m.super_key && !m.control && !m.alt
     } else {
-        m.control && !m.alt
+        m.control && !m.alt && !m.super_key
     }
 }
 
-/// Whether the platform's word-movement modifier is held: Option on macOS,
-/// Control without Alt elsewhere.
+/// Whether the platform's word-movement modifier is held without extra
+/// non-Shift modifiers: Option on macOS, Control elsewhere.
 pub(crate) fn word_modifier(m: crate::Modifiers) -> bool {
     if cfg!(target_os = "macos") {
-        m.alt
+        m.alt && !m.control && !m.super_key
     } else {
-        m.control && !m.alt
+        m.control && !m.alt && !m.super_key
     }
 }
 
@@ -1627,9 +1630,27 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     fn fitting<T>(prepared: Result<T, RuntimeError>) -> Result<Option<T>, RuntimeError> {
         match prepared {
             Ok(prepared) => Ok(Some(prepared)),
-            Err(RuntimeError::Text(crate::TextError::TooLarge(_))) => Ok(None),
+            Err(
+                RuntimeError::Text(crate::TextError::TooLarge(_))
+                | RuntimeError::TextEdit(crate::TextEditError::TooLarge),
+            ) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+    /// Whether `text` fits this editor's byte and character rules, including
+    /// the expanded bullet count of a concealed editor.
+    fn check_bound(&self, text: &str) -> Result<(), TextEditError> {
+        check_text(text, self.multi)?;
+        if self.concealed
+            && text
+                .graphemes(true)
+                .count()
+                .saturating_mul(CONCEAL_DOT.len())
+                > crate::TextEditError::MAX_TEXT_BYTES
+        {
+            return Err(TextEditError::TooLarge);
+        }
+        Ok(())
     }
     /// Whether a length limit is set.
     fn limited(&self) -> bool {
@@ -1863,7 +1884,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 }
                 Ok(Some(InputOutcome::Handled))
             }
-            KeyCode::Enter => {
+            KeyCode::Enter if !(m.control || m.alt || m.super_key) => {
                 if !busy
                     && e.transition == KeyTransition::Pressed
                     && self.complete(cx, EditorTrigger::Enter)?
@@ -1952,7 +1973,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         // it would have at that update.
         let current = value.get()?;
         if current != self.observed {
-            if check_text(&current, self.multi).is_ok() {
+            if self.check_bound(&current).is_ok() {
                 self.observed.clone_from(&current);
                 self.sync_text(current);
             } else {
@@ -2359,7 +2380,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(InputOutcome::Ignored);
         }
         let clipboard = match cx.clipboard_text() {
-            Ok(text) => !text.trim().is_empty(),
+            Ok(text) => !text.is_empty(),
             // An absent or empty clipboard disables pasting rather than failing;
             // a real read failure still propagates.
             Err(RuntimeError::Clipboard(ClipboardError::NoText | ClipboardError::Unavailable)) => {
@@ -2598,7 +2619,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             // Refused text is kept out of the editor rather than failing every
             // flush: the field keeps its previous text, marks the refusal and
             // accepts no edits, so it never overwrites the application's value.
-            match check_text(&text, self.multi) {
+            match self.check_bound(&text) {
                 Ok(()) => {
                     self.rejected = None;
                     // Only a changed binding is an external write; in draft
@@ -3229,7 +3250,15 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
     ) -> Result<bool, RuntimeError> {
         let mut candidate = self.text.clone();
         candidate.replace_range(range.clone(), insert);
-        if candidate.len() > crate::TextEditError::MAX_TEXT_BYTES {
+        if candidate.len() > crate::TextEditError::MAX_TEXT_BYTES
+            || self.shown(&candidate).len() > crate::TextEditError::MAX_TEXT_BYTES
+            || (self.concealed
+                && candidate
+                    .graphemes(true)
+                    .count()
+                    .saturating_mul(CONCEAL_DOT.len())
+                    > crate::TextEditError::MAX_TEXT_BYTES)
+        {
             // A full field refuses the edit like any editor at its limit;
             // valid input is not a component failure.
             return Ok(false);
@@ -3383,16 +3412,8 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(outcome);
         }
         let m = cx.modifiers();
-        let command = if cfg!(target_os = "macos") {
-            m.super_key
-        } else {
-            m.control && !m.alt
-        };
-        let word = if cfg!(target_os = "macos") {
-            m.alt
-        } else {
-            m.control && !m.alt
-        };
+        let command = command_modifier(m);
+        let word = word_modifier(m);
         if e.code == KeyCode::Escape {
             if self.bar_drag.take().is_some() {
                 // The drag's emphasis ends; as on release, the bar stays
@@ -3455,7 +3476,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             return Ok(InputOutcome::Handled);
         }
         let layout = self.layout(cx)?;
-        if command && e.code == KeyCode::KeyA {
+        if command && !m.shift && e.code == KeyCode::KeyA {
             self.selection
                 .set(TextSelection::snapped(&layout, 0, usize::MAX));
             self.changed(cx);
@@ -3463,7 +3484,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         // The chords and the context menu share one implementation, so a custom
         // editor reproducing the contract behaves identically for both.
-        if command && matches!(e.code, KeyCode::KeyC | KeyCode::KeyX) {
+        if command && !m.shift && matches!(e.code, KeyCode::KeyC | KeyCode::KeyX) {
             let which = if e.code == KeyCode::KeyX {
                 crate::TextCommand::Cut
             } else {
@@ -3472,25 +3493,29 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.command(cx, which)?;
             return Ok(InputOutcome::Handled);
         }
-        if command && e.code == KeyCode::KeyV {
+        if command && !m.shift && e.code == KeyCode::KeyV {
             self.command(cx, crate::TextCommand::Paste)?;
             return Ok(InputOutcome::Handled);
         }
         if command
-            && (e.code == KeyCode::KeyZ || (!cfg!(target_os = "macos") && e.code == KeyCode::KeyY))
+            && (e.code == KeyCode::KeyZ
+                || (!cfg!(target_os = "macos") && !m.shift && e.code == KeyCode::KeyY))
         {
             if !self.locked() {
                 self.undo(cx, m.shift || e.code == KeyCode::KeyY)?;
             }
             return Ok(InputOutcome::Handled);
         }
-        // A single line has no line to move to: off macOS, where these chords
-        // have no editing meaning either, Alt or Super with Up or Down is left
-        // to the ancestors and command bindings.
+        // A single line has no line to move to: modified Up/Down chords that
+        // have no single-line editing meaning are left to ancestors and
+        // command bindings (Option/Control on macOS, Alt/Super elsewhere).
         if !self.multi
-            && !cfg!(target_os = "macos")
             && matches!(e.code, KeyCode::ArrowUp | KeyCode::ArrowDown)
-            && (m.alt || m.super_key)
+            && if cfg!(target_os = "macos") {
+                m.alt || m.control
+            } else {
+                m.alt || m.super_key
+            }
         {
             return Ok(InputOutcome::Ignored);
         }
@@ -3508,45 +3533,66 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         match e.code {
             KeyCode::Backspace | KeyCode::Delete => {
+                let line_delete = cfg!(target_os = "macos") && command;
                 let mut range = self.real_range();
                 if range.is_empty() {
-                    // Word boundaries of concealed text are secret, so a word
-                    // deletion takes everything before or after the caret.
-                    if self.concealed && word {
+                    // Word and line boundaries of concealed text are secret, so
+                    // modified deletion takes everything before or after the caret.
+                    if self.concealed && (word || line_delete) {
                         if e.code == KeyCode::Backspace {
                             range.start = 0;
                         } else {
                             range.end = self.text.len();
                         }
+                    } else if line_delete {
+                        let sel = self.selection.get();
+                        let a = sel
+                            .moved(
+                                &layout,
+                                TextMovement::LineStart,
+                                crate::SelectionExtension::Collapse,
+                            )
+                            .focus_byte();
+                        let b = sel
+                            .moved(
+                                &layout,
+                                TextMovement::LineEnd,
+                                crate::SelectionExtension::Collapse,
+                            )
+                            .focus_byte();
+                        let (line_start, line_end) = (a.min(b), a.max(b));
+                        if e.code == KeyCode::Backspace {
+                            range.start = line_start.min(range.start);
+                        } else {
+                            range.end = line_end.max(range.end);
+                        }
+                    } else if word {
+                        if e.code == KeyCode::Backspace {
+                            range.start = self.text[..range.start]
+                                .unicode_word_indices()
+                                .next_back()
+                                .map_or(0, |(i, _)| i);
+                        } else {
+                            range.end = self.text[range.end..]
+                                .unicode_word_indices()
+                                .next()
+                                .map_or(self.text.len(), |(i, w)| range.end + i + w.len());
+                        }
                     } else if e.code == KeyCode::Backspace {
-                        range.start = if word {
-                            self.text[..range.start]
-                                .unicode_word_indices()
-                                .next_back()
-                                .map_or(0, |(i, _)| i)
-                        } else {
-                            self.text[..range.start]
-                                .grapheme_indices(true)
-                                .next_back()
-                                .map_or(0, |(i, _)| i)
-                        };
+                        range.start = self.text[..range.start]
+                            .grapheme_indices(true)
+                            .next_back()
+                            .map_or(0, |(i, _)| i);
                     } else {
-                        range.end = if word {
-                            self.text[range.end..]
-                                .unicode_word_indices()
-                                .next()
-                                .map_or(self.text.len(), |(i, w)| range.end + i + w.len())
-                        } else {
-                            self.text[range.end..]
-                                .graphemes(true)
-                                .next()
-                                .map_or(range.end, |s| range.end + s.len())
-                        };
+                        range.end = self.text[range.end..]
+                            .graphemes(true)
+                            .next()
+                            .map_or(range.end, |s| range.end + s.len());
                     }
                 }
                 self.replace(cx, range, "", true)?;
             }
-            KeyCode::Enter => {
+            KeyCode::Enter if !(m.control || m.alt || m.super_key) => {
                 if self.multi {
                     self.insert(cx, "\n")?;
                 } else if e.transition == KeyTransition::Pressed

@@ -2035,3 +2035,115 @@ fn shutdown_keeps_errors_queued_before_closing_and_notifies_observers() {
         assert!(stage.journal.take().is_empty());
     }
 }
+
+#[test]
+fn a_drag_with_a_preview_inside_a_dialog_keeps_modal_blocking_and_opener_focus() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let dialog = DialogController::new(&ui);
+    let journal = Rc::new(Journal::default());
+    let outside_clicks = Rc::new(Cell::new(0usize));
+    let clicks = outside_clicks.clone();
+    let open_dialog = dialog.clone();
+    let dialog_journal = journal.clone();
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new(
+                    "dialog",
+                    Dialog::new(
+                        dialog.clone(),
+                        Element::new("opener", Button::new("Open", move |_| open_dialog.open())),
+                        Element::new(
+                            "body",
+                            Row::new([
+                                Element::new(
+                                    "source",
+                                    Source::new("source", &dialog_journal).preview(),
+                                ),
+                                Element::new(
+                                    "target",
+                                    Target::new("target", Answer::Accept, &dialog_journal),
+                                ),
+                            ])
+                            .gap(10u16),
+                        ),
+                    ),
+                ),
+                Element::new(
+                    "outside",
+                    Button::new("Outside", move |_| {
+                        clicks.set(clicks.get() + 1);
+                        Ok(())
+                    }),
+                ),
+            ]),
+        ))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+
+    let opener_id = crate::support::find(&ui, &root, "opener").unwrap();
+    let outside_id = crate::support::find(&ui, &root, "outside").unwrap();
+    ui.focus(&opener_id).unwrap();
+    assert_eq!(ui.focused().as_ref(), Some(&opener_id));
+
+    dialog.open().unwrap();
+    ui.flush(Duration::from_millis(16)).unwrap();
+    assert_ne!(ui.focused().as_ref(), Some(&opener_id));
+    assert_eq!(ui.focus(&outside_id), Err(RuntimeError::ModalBlocked));
+
+    let source_id = crate::support::find(&ui, &root, "source").unwrap();
+    let target_id = crate::support::find(&ui, &root, "target").unwrap();
+    let source_bounds = ui.bounds(&source_id).unwrap().unwrap();
+    let target_bounds = ui.bounds(&target_id).unwrap().unwrap();
+    let outside_bounds = ui.bounds(&outside_id).unwrap().unwrap();
+
+    let sx = source_bounds.x() + source_bounds.width() * 0.5;
+    let sy = source_bounds.y() + source_bounds.height() * 0.5;
+    let tx = target_bounds.x() + target_bounds.width() * 0.5;
+    let ty = target_bounds.y() + target_bounds.height() * 0.5;
+    ui.pointer_input(PointerEvent::new(
+        point(sx, sy),
+        PointerKind::Press(PointerButton::Primary),
+    ))
+    .unwrap();
+    ui.pointer_input(PointerEvent::new(point(tx, ty), PointerKind::Move))
+        .unwrap();
+    assert!(ui.drag_active());
+    assert!(ui.inspect().components.iter().any(|c| c.key == "chip"));
+    ui.pointer_input(PointerEvent::new(
+        point(tx, ty),
+        PointerKind::Release(PointerButton::Primary),
+    ))
+    .unwrap();
+    assert!(!ui.drag_active());
+    assert!(ui.inspect().components.iter().all(|c| c.key != "chip"));
+
+    // Immediately after unmounting the preview root (before any flush/layout),
+    // the dialog must still block focus and pointer clicks on components behind
+    // it.
+    assert_eq!(ui.focus(&outside_id), Err(RuntimeError::ModalBlocked));
+    let ox = outside_bounds.x() + outside_bounds.width() * 0.5;
+    let oy = outside_bounds.y() + outside_bounds.height() * 0.5;
+    ui.pointer_input(PointerEvent::new(
+        point(ox, oy),
+        PointerKind::Press(PointerButton::Primary),
+    ))
+    .unwrap();
+    ui.pointer_input(PointerEvent::new(
+        point(ox, oy),
+        PointerKind::Release(PointerButton::Primary),
+    ))
+    .unwrap();
+    assert_eq!(outside_clicks.get(), 0);
+
+    // Even after a subsequent flush/layout, the dialog retains its original
+    // opener and restores focus to it on close.
+    ui.flush(Duration::from_millis(32)).unwrap();
+    dialog.cancel().unwrap();
+    ui.flush(Duration::from_millis(48)).unwrap();
+    assert_eq!(ui.focused().as_ref(), Some(&opener_id));
+    ui.unmount(&root).unwrap();
+}

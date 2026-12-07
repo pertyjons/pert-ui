@@ -450,6 +450,7 @@ impl Atlas {
         pipelines: &Pipelines,
         before: &Frame,
         frame: &Frame,
+        record_budget: u64,
     ) {
         let pages = frame.pages() as usize;
         if self.side != frame.side {
@@ -489,7 +490,7 @@ impl Atlas {
             *self.drawn.get_mut() = None;
             return;
         }
-        let limit = device.limits().max_buffer_size;
+        let limit = record_budget;
         let replaced = [
             (
                 &mut self.segments,
@@ -601,8 +602,17 @@ impl Atlas {
         if frame.pages() as usize > self.pages.len() {
             return Err(missing());
         }
-        *self.drawn.borrow_mut() = Some(frame.places.clone());
         Ok(())
+    }
+
+    /// Records that `frame`'s coverage passes were submitted to the queue.
+    pub(super) fn mark_drawn(&self, frame: &Frame) {
+        if !frame.places.is_empty() {
+            let mut drawn = self.drawn.borrow_mut();
+            if drawn.as_deref() != Some(frame.places.as_slice()) {
+                *drawn = Some(frame.places.clone());
+            }
+        }
     }
 
     /// The binding of page `index`, for the composite.

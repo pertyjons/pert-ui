@@ -27,9 +27,16 @@ pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
     let relative = directory
         .strip_prefix(ROOT)
         .map_err(|_| ListingError::new(ListingErrorKind::NotFound, "outside the sample library"))?;
-    let relative = relative.to_string_lossy();
-    Ok(match relative.as_ref() {
-        "" => vec![
+    let parts: Vec<&str> = relative
+        .components()
+        .map(|component| match component {
+            std::path::Component::Normal(name) => name.to_str(),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| ListingError::new(ListingErrorKind::NotFound, "No such folder"))?;
+    Ok(match parts.as_slice() {
+        [] => vec![
             folder("Drums"),
             folder("Synths"),
             folder("Projects"),
@@ -45,16 +52,16 @@ pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
                 ListingError::new(ListingErrorKind::Other, "the entry could not be read"),
             ),
         ],
-        "Drums" => vec![folder("Kicks"), folder("Snares"), file("loop-120.wav")],
-        "Drums/Kicks" => numbered("kick", 40),
-        "Drums/Snares" => numbered("snare", 12),
-        "Synths" => vec![folder("Pads"), file("bass.wav"), file("lead.wav")],
-        "Synths/Pads" => numbered("pad", 6),
-        "Projects" | "Latest project" => {
+        ["Drums"] => vec![folder("Kicks"), folder("Snares"), file("loop-120.wav")],
+        ["Drums", "Kicks"] => numbered("kick", 40),
+        ["Drums", "Snares"] => numbered("snare", 12),
+        ["Synths"] => vec![folder("Pads"), file("bass.wav"), file("lead.wav")],
+        ["Synths", "Pads"] => numbered("pad", 6),
+        ["Projects"] | ["Latest project"] => {
             vec![folder("Mixes"), file("song.project"), file("notes.txt")]
         }
-        "Projects/Mixes" | "Latest project/Mixes" => vec![],
-        "Locked" => {
+        ["Projects", "Mixes"] | ["Latest project", "Mixes"] => vec![],
+        ["Locked"] => {
             return Err(ListingError::new(
                 ListingErrorKind::PermissionDenied,
                 "Permission denied",
@@ -169,36 +176,58 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
     })?;
     let slow = ui.signal(false);
     let (sender, latency) = (mailbox.sender(), slow.clone());
+    // One bounded background worker serves slow-listing requests rather than
+    // spawning an unbounded thread per navigation; it exits once its sender
+    // drops at runtime shutdown.
+    let worker: Rc<OnceCell<std::sync::mpsc::SyncSender<DirectoryRequest>>> =
+        Rc::new(OnceCell::new());
     let controller = FileBrowserController::new(
         ui,
         ListSelection::new(ui, SelectionMode::Multiple),
         [ROOT],
         move |request| {
-            let sender = sender.clone();
-            // The callback must not block: a slow listing waits on a thread.
+            // The callback must not block: a slow listing waits on a worker thread.
             if latency.get().unwrap_or(false) {
-                std::thread::spawn(move || {
-                    std::thread::sleep(Duration::from_millis(600));
-                    let listing = listing(request.directory());
-                    let mut response = request.respond(listing);
-                    // A worker may wait: retry while the mailbox is full.
-                    loop {
-                        match sender.send(response) {
-                            Ok(()) => break,
-                            Err(SendError::Full(refused)) => {
-                                response = refused;
-                                std::thread::sleep(Duration::from_millis(10));
+                let channel = worker.get_or_init(|| {
+                    let (tx, rx) = std::sync::mpsc::sync_channel::<DirectoryRequest>(64);
+                    let worker_sender = sender.clone();
+                    let _ = std::thread::Builder::new()
+                        .name("gallery-slow-listing".to_owned())
+                        .spawn(move || {
+                            while let Ok(request) = rx.recv() {
+                                std::thread::sleep(Duration::from_millis(600));
+                                let listing = listing(request.directory());
+                                let mut response = request.respond(listing);
+                                // A worker may wait: retry while the mailbox is full.
+                                loop {
+                                    match worker_sender.send(response) {
+                                        Ok(()) => break,
+                                        Err(SendError::Full(refused)) => {
+                                            response = refused;
+                                            std::thread::sleep(Duration::from_millis(10));
+                                        }
+                                        // The page and its browser are gone.
+                                        Err(SendError::Closed(_)) => return,
+                                    }
+                                }
                             }
-                            // The page and its browser are gone: nothing is
-                            // left to show the listing.
-                            Err(SendError::Closed(_)) => break,
-                        }
-                    }
+                        });
+                    tx
                 });
-            } else {
-                let listing = listing(request.directory());
-                send_or_keep(&sender, &backlog, request.respond(listing));
+                match channel.try_send(request) {
+                    Ok(()) => return,
+                    Err(
+                        std::sync::mpsc::TrySendError::Full(request)
+                        | std::sync::mpsc::TrySendError::Disconnected(request),
+                    ) => {
+                        let listing = listing(request.directory());
+                        send_or_keep(&sender, &backlog, request.respond(listing));
+                        return;
+                    }
+                }
             }
+            let listing = listing(request.directory());
+            send_or_keep(&sender, &backlog, request.respond(listing));
         },
     )
     .map_err(ApplicationError::new)?;
@@ -349,15 +378,25 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
     };
     // `first` is where a purpose starts until it has a remembered folder: an
     // explicit starting folder would otherwise take precedence over it.
-    let opener = |key: &str, title: &str, request: FileDialogRequest, first: Option<&str>| {
+    let opener = |key: &str, title: &str, request: FileDialogRequest, first: Option<&[&str]>| {
         let (dialog, memory) = (dialog.clone(), memory.clone());
-        let first = first.map(|folder| Path::new(ROOT).join(folder));
+        let first = first.map(|parts| {
+            parts
+                .iter()
+                .fold(std::path::PathBuf::from(ROOT), |path, segment| {
+                    path.join(segment)
+                })
+        });
         Element::new(
             key,
             Button::new(title, move |_| {
                 let request = match &first {
                     Some(first) if memory.last_folder(request.context_key()).is_none() => {
-                        request.clone().start_folder(first)
+                        match request.clone().start_folder(first) {
+                            Ok(request) => request,
+                            Err(FileDialogError::Runtime(error)) => return Err(error),
+                            Err(error) => return Err(ApplicationError::new(error).into()),
+                        }
                     }
                     _ => request.clone(),
                 };
@@ -389,7 +428,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
             "open-files",
             "Open files…",
             asked(FileDialogMode::OpenFiles, "open-samples")?,
-            Some("Drums/Kicks"),
+            Some(&["Drums", "Kicks"]),
         ),
         opener(
             "choose-folder",
@@ -406,7 +445,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
                 .filters([filters[1].clone(), filters[0].clone(), filters[2].clone()])
                 .and_then(|request| request.suggested_name("notes"))
                 .map_err(ApplicationError::new)?,
-            Some("Projects"),
+            Some(&["Projects"]),
         ),
     ])
     .gap(MetricRole::ItemGap);

@@ -149,6 +149,9 @@ struct Shared<T> {
     /// over the draft.
     observed: RefCell<Option<(Vec<T>, u64)>>,
     chain: RefCell<Option<Chain<T>>>,
+    /// The last validated filtered list observed by the panel, used by
+    /// keyboard navigation if a reactive option list is temporarily invalid.
+    last_valid: RefCell<Option<Filtered<T>>>,
     /// What the popup's rows show, as the panel's last successful update
     /// read it, for the popup list's items, which inspection reads without
     /// reading signals.
@@ -422,8 +425,21 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
         let Some(chain) = self.chain.borrow().clone() else {
             return Ok(());
         };
-        let filtered = chain.filtered.get()?;
-        let current = chain.highlighted.get()?;
+        let options = self.desc.borrow().options.clone();
+        let (filtered, current) = if validate(&options.get()?).is_ok() {
+            (chain.filtered.get()?, chain.highlighted.get()?)
+        } else if let Some(filtered) = self.last_valid.borrow().clone() {
+            let highlight = self.highlight.get()?;
+            let enabled = filtered.enabled_keys();
+            let current = highlight
+                .as_deref()
+                .filter(|key| enabled.contains(key))
+                .or_else(|| enabled.first().copied())
+                .map(str::to_owned);
+            (filtered, current)
+        } else {
+            return Ok(());
+        };
         if key == SearchKey::Submit {
             if let Some(row) = current.as_deref().and_then(|key| filtered.row(key)) {
                 let value = row.choice.value().clone();
@@ -831,8 +847,7 @@ impl<T: Clone + Eq + Hash + 'static> Panel<T> {
     }
 }
 impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
-    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        self.shared.adopt(&next.shared);
+    fn reconcile(&mut self, _next: Self) -> Option<Invalidation> {
         (self.seen != self.shared.generation.get()).then(|| {
             self.seen = self.shared.generation.get();
             Invalidation::Layout
@@ -887,7 +902,9 @@ impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
                 chain
             }
         };
-        let count = cx.read(&chain.filtered)?.rows.len();
+        let filtered = cx.read(&chain.filtered)?;
+        let count = filtered.rows.len();
+        *self.shared.last_valid.borrow_mut() = Some(filtered);
         let source = cx.read(&chain.source)?;
         // The rows read these too; the list's items read them from here.
         let shown: HashSet<T> = cx.read_paint(&self.shared.shown())?.into_iter().collect();
@@ -1085,8 +1102,7 @@ impl<T: Clone + Eq + Hash + 'static> Trigger<T> {
     }
 }
 impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
-    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        self.shared.adopt(&next.shared);
+    fn reconcile(&mut self, _next: Self) -> Option<Invalidation> {
         if self.seen == self.shared.generation.get() {
             return None;
         }
@@ -1565,6 +1581,7 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
                 draft: ui.signal(Vec::new()),
                 observed: RefCell::new(None),
                 chain: RefCell::new(None),
+                last_valid: RefCell::new(None),
                 presented: RefCell::new(Presented {
                     shown: HashSet::new(),
                     highlighted: None,

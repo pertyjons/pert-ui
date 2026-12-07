@@ -374,10 +374,11 @@ pub(crate) fn toolbar_page(
 
 fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, AppError> {
     let [pan_id, send_id, level_id] = ids;
-    let (pan, _pan_host) = ui.parameter(pan_id, ParameterSpec::new("Pan", -1.0, 1.0, 0.0)?)?;
-    let (send, _send_host) = ui.parameter(send_id, ParameterSpec::new("Send", 0.0, 1.0, 0.25)?)?;
-    let (level, _level_host) =
+    let (pan, pan_host) = ui.parameter(pan_id, ParameterSpec::new("Pan", -1.0, 1.0, 0.0)?)?;
+    let (send, send_host) = ui.parameter(send_id, ParameterSpec::new("Send", 0.0, 1.0, 0.25)?)?;
+    let (level, level_host) =
         ui.parameter(level_id, ParameterSpec::new("Level", 0.0, 1.0, 0.8)?)?;
+    ui.keep_alive((pan_host, send_host, level_host));
     let muted = ui.signal(false);
     let solo = ui.signal(false);
     // Decibel presentation is supplied by the application, not the library.

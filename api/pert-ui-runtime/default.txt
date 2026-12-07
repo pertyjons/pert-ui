@@ -14587,6 +14587,7 @@ pub pert_ui_runtime::prelude::FileDialogError::InvalidContext
 pub pert_ui_runtime::prelude::FileDialogError::InvalidFilter
 pub pert_ui_runtime::prelude::FileDialogError::InvalidName
 pub pert_ui_runtime::prelude::FileDialogError::InvalidPlace
+pub pert_ui_runtime::prelude::FileDialogError::InvalidRoot(std::path::PathBuf)
 pub pert_ui_runtime::prelude::FileDialogError::NoRoots
 pub pert_ui_runtime::prelude::FileDialogError::Runtime(pert_ui_runtime::RuntimeError)
 pub pert_ui_runtime::prelude::FileDialogError::TooSmall
@@ -17327,7 +17328,6 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ContextMenuContr
 pub struct pert_ui_runtime::prelude::DecimalInput(_)
 impl pert_ui_runtime::DecimalInput
 pub fn pert_ui_runtime::DecimalInput::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
-pub fn pert_ui_runtime::DecimalInput::precision(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
 impl pert_ui_runtime::DecimalInput
 pub fn pert_ui_runtime::DecimalInput::disabled(self) -> Self
 pub fn pert_ui_runtime::DecimalInput::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
@@ -18369,7 +18369,7 @@ pub fn pert_ui_runtime::FileDialogRequest::mode(&self) -> pert_ui_runtime::FileD
 pub fn pert_ui_runtime::FileDialogRequest::name(&self) -> &str
 pub fn pert_ui_runtime::FileDialogRequest::new(pert_ui_runtime::FileDialogMode) -> Self
 pub fn pert_ui_runtime::FileDialogRequest::start(&self) -> core::option::Option<&std::path::Path>
-pub fn pert_ui_runtime::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn pert_ui_runtime::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialogRequest::suggested_name(self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialogRequest::title(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::FileDialogRequest::title_text(&self) -> core::option::Option<&str>
@@ -19225,7 +19225,6 @@ impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InlineChoice<
 pub struct pert_ui_runtime::prelude::InlineDecimal(_)
 impl pert_ui_runtime::InlineDecimal
 pub fn pert_ui_runtime::InlineDecimal::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
-pub fn pert_ui_runtime::InlineDecimal::precision(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
 impl pert_ui_runtime::InlineDecimal
 pub fn pert_ui_runtime::InlineDecimal::disabled(self) -> Self
 pub fn pert_ui_runtime::InlineDecimal::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
@@ -27791,6 +27790,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FieldStatus
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FieldStatus
 #[non_exhaustive] pub enum pert_ui_runtime::FileBrowserError
 pub pert_ui_runtime::FileBrowserError::DuplicateRoot(std::path::PathBuf)
+pub pert_ui_runtime::FileBrowserError::InvalidRoot(std::path::PathBuf)
 pub pert_ui_runtime::FileBrowserError::NoRoots
 pub pert_ui_runtime::FileBrowserError::Runtime(pert_ui_runtime::RuntimeError)
 impl core::clone::Clone for pert_ui_runtime::FileBrowserError
@@ -27825,6 +27825,7 @@ pub pert_ui_runtime::FileDialogError::InvalidContext
 pub pert_ui_runtime::FileDialogError::InvalidFilter
 pub pert_ui_runtime::FileDialogError::InvalidName
 pub pert_ui_runtime::FileDialogError::InvalidPlace
+pub pert_ui_runtime::FileDialogError::InvalidRoot(std::path::PathBuf)
 pub pert_ui_runtime::FileDialogError::NoRoots
 pub pert_ui_runtime::FileDialogError::Runtime(pert_ui_runtime::RuntimeError)
 pub pert_ui_runtime::FileDialogError::TooSmall
@@ -30679,6 +30680,7 @@ pub pert_ui_runtime::StringRole::CommandNotAvailable
 pub pert_ui_runtime::StringRole::CommandRan
 pub pert_ui_runtime::StringRole::CommandUnavailable
 pub pert_ui_runtime::StringRole::DialogCancel
+pub pert_ui_runtime::StringRole::DragItemCount
 pub pert_ui_runtime::StringRole::EntryFailed
 pub pert_ui_runtime::StringRole::FileBrowserEmptyFolder
 pub pert_ui_runtime::StringRole::FileBrowserEntries
@@ -31469,6 +31471,8 @@ pub pert_ui_runtime::UiMessage::CommandNotAvailable
 pub pert_ui_runtime::UiMessage::CommandNotAvailable::command: &'a str
 pub pert_ui_runtime::UiMessage::CommandRan
 pub pert_ui_runtime::UiMessage::CommandRan::command: &'a str
+pub pert_ui_runtime::UiMessage::DragItemCount
+pub pert_ui_runtime::UiMessage::DragItemCount::count: usize
 pub pert_ui_runtime::UiMessage::EntryFailed
 pub pert_ui_runtime::UiMessage::EntryFailed::name: &'a str
 pub pert_ui_runtime::UiMessage::EntryFailed::reason: &'a str
@@ -33939,7 +33943,6 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Corner
 pub struct pert_ui_runtime::DecimalInput(_)
 impl pert_ui_runtime::DecimalInput
 pub fn pert_ui_runtime::DecimalInput::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
-pub fn pert_ui_runtime::DecimalInput::precision(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
 impl pert_ui_runtime::DecimalInput
 pub fn pert_ui_runtime::DecimalInput::disabled(self) -> Self
 pub fn pert_ui_runtime::DecimalInput::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
@@ -35371,7 +35374,7 @@ pub fn pert_ui_runtime::FileDialogRequest::mode(&self) -> pert_ui_runtime::FileD
 pub fn pert_ui_runtime::FileDialogRequest::name(&self) -> &str
 pub fn pert_ui_runtime::FileDialogRequest::new(pert_ui_runtime::FileDialogMode) -> Self
 pub fn pert_ui_runtime::FileDialogRequest::start(&self) -> core::option::Option<&std::path::Path>
-pub fn pert_ui_runtime::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn pert_ui_runtime::FileDialogRequest::start_folder(self, impl core::convert::Into<std::path::PathBuf>) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialogRequest::suggested_name(self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialogRequest::title(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn pert_ui_runtime::FileDialogRequest::title_text(&self) -> core::option::Option<&str>
@@ -35689,6 +35692,7 @@ impl pert_ui_runtime::FontManager
 pub const pert_ui_runtime::FontManager::MAX_CUSTOM_FONTS: usize
 pub const pert_ui_runtime::FontManager::MAX_TOTAL_BYTES: usize
 pub fn pert_ui_runtime::FontManager::default_font(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FontManager::default_font_binding(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::FontId>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::icon_glyph(&self, pert_ui_runtime::FontId, char) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::material_icon(&self, &str) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::register(&self, pert_ui_runtime::FontData) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
@@ -36566,7 +36570,6 @@ impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InlineChoice<
 pub struct pert_ui_runtime::InlineDecimal(_)
 impl pert_ui_runtime::InlineDecimal
 pub fn pert_ui_runtime::InlineDecimal::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
-pub fn pert_ui_runtime::InlineDecimal::precision(self, u8) -> core::result::Result<Self, pert_ui_runtime::NumberInputError>
 impl pert_ui_runtime::InlineDecimal
 pub fn pert_ui_runtime::InlineDecimal::disabled(self) -> Self
 pub fn pert_ui_runtime::InlineDecimal::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self

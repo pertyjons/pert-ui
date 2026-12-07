@@ -50,6 +50,10 @@ pub(super) struct WindowData {
     /// cancellation that clears focus leaves the ones it did not cancel, hide
     /// or remove here, so focus returning inside them tells them nothing new.
     pub(super) focus_within: Vec<u64>,
+    /// Components currently marked `hover_within == true`, innermost first.
+    /// Diffed in `update_hover_path` so hiding, unmounting or reparenting a
+    /// hovered leaf still clears surviving former ancestors.
+    pub(super) hover_within: Vec<u64>,
     pub(super) surfaces: Vec<surfaces::ActiveSurface>,
     pub(super) surface_error: Option<RuntimeError>,
     pub(super) deferred_surface_dismissals: BTreeMap<u64, crate::SurfaceDismissal>,
@@ -118,6 +122,7 @@ impl WindowData {
             }),
             focus_errors: std::collections::VecDeque::new(),
             focus_within: Vec::new(),
+            hover_within: Vec::new(),
             surfaces: Vec::new(),
             surface_error: None,
             deferred_surface_dismissals: BTreeMap::new(),
@@ -734,6 +739,23 @@ impl Runtime {
             return Err(RuntimeError::Hidden);
         }
         self.movement_cleanup(&view)?;
+        // Cleanup callbacks may have retired the destination window or hidden
+        // the logical parent; revalidate before mutating ownership so a
+        // failure leaves the detached root intact.
+        if !self.contains_window(&destination) {
+            return Err(RuntimeError::Unmounted);
+        }
+        if !destination.0.visible.get() {
+            return Err(RuntimeError::Hidden);
+        }
+        if let Some(parent) = view.0.logical_parent() {
+            if !parent.mounted.get() {
+                return Err(RuntimeError::Unmounted);
+            }
+            if !parent.visible.get() {
+                return Err(RuntimeError::Hidden);
+            }
+        }
         // The detached window is retired below; a session in it ends first.
         if self.drag_in_window() {
             self.cancel_drag_infallibly();
@@ -1428,6 +1450,9 @@ impl WindowData {
 impl Runtime {
     // Documented on `crate::host::HostIntegration::application_deadline`.
     pub(crate) fn application_deadline(&self) -> Option<Duration> {
+        if self.shared.closed.get() {
+            return None;
+        }
         if !self.shared.tasks.borrow().is_empty()
             || self.drag_needs_service()
             || !self.shared.computations.borrow().is_empty()
@@ -1438,6 +1463,7 @@ impl Runtime {
             || !self.shared.requested_children.borrow().is_empty()
             || !self.shared.requested_text_commands.borrow().is_empty()
             || !self.shared.reveal_requests.borrow().is_empty()
+            || self.shared.has_deferred()
             || self.shared.notifications_due()
         {
             return Some(self.now());

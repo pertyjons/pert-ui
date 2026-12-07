@@ -87,6 +87,10 @@ impl Driver {
         // The ceiling is the reported rate, or the 60 Hz fallback when unknown.
         let ceiling = rate.map_or(60.0, PresentationRate::hertz);
         assert!(
+            frames > presented && !measured.is_empty(),
+            "animation presented no frames during measurement"
+        );
+        assert!(
             update_rate <= ceiling * 1.05 && frame_rate <= ceiling * 1.05,
             "animation exceeded the {ceiling} Hz ceiling"
         );
@@ -141,7 +145,7 @@ fn animation_follows_the_monitor_presentation_rate() -> Result<(), AppError> {
         },
     ))?;
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), event_loop.create_proxy());
+    let runner = Runner::new(app.start()?.into(), &event_loop);
     let mut driver = Driver {
         runner,
         updates,

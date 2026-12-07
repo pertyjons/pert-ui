@@ -7,6 +7,35 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- **Breaking:** removed deprecated `DecimalInput::precision` and
+  `InlineDecimal::precision`; replace with `decimal_places`.
+- **Breaking:** `FileDialogRequest::start_folder` now returns
+  `Result<Self, FileDialogError>` and rejects empty or Windows drive-relative
+  paths; propagate the error with `?`.
+- **Breaking:** `App::software_rendering` and its `softbuffer` dependency moved
+  from the headless `cpu` feature to `desktop-cpu`; enable `desktop-cpu` for
+  native software presentation and keep `cpu` for headless rendering and
+  captures.
+- Added `FontManager::default_font_binding` to observe default-font changes per
+  `FontRole`.
+- Added `FileBrowserError::InvalidRoot` and `FileDialogError::InvalidRoot` for
+  empty or Windows drive-relative root paths, and `StringRole::DragItemCount` /
+  `UiMessage::DragItemCount` for localizing multi-item list drag counts.
+- Keyboard shortcuts in editors, controls and collections leave modified
+  command chords (such as Ctrl+Shift+A/C/V/Y and modified Enter) to command
+  bindings while keeping Ctrl+Space for non-contiguous list toggling; macOS
+  editors support Cmd+Backspace and Cmd+Delete for logical line deletion.
+- Persisted workspace text and `FrameError` deserialization reject unknown
+  fields, duplicate entries and malformed values; blank choice groups
+  canonicalize to ungrouped.
+- Cross-platform, rendering and runtime fixes: Windows NTFS junction
+  classification, reserved filename rejection and case-insensitive root
+  matching in the file browser and file dialog; consistent fractional-baseline
+  glyph rasterization; wgpu surface reconfiguration, gradient reference
+  validation (including retained commands) and post-submit stroke-atlas
+  marking; `SeriesConsumer::observe` acquire ordering; display-handle-backed
+  softbuffer contexts and isolated command backoff in the native host.
+
 - **Breaking:** a `Runtime::mailbox` handler receives the runtime,
   `FnMut(&mut Runtime, T)`, so it can reconcile views and flush; prepend `_,`
   to a handler that does not need it. Mailbox values, and so spawned task

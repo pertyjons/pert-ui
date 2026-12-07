@@ -253,6 +253,7 @@ impl Wake {
         self.shared
             .shut_down
             .store(true, std::sync::atomic::Ordering::Release);
+        let _ = self.shared.flag.reset();
         lock_delivery(&self.shared.deliver, |slot| *slot = None);
     }
 }

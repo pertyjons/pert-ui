@@ -151,6 +151,9 @@ impl Svg {
     /// The aspect-preserving rectangle the drawing occupies inside `allocation`.
     fn placement(&self, allocation: Size) -> Result<Rect, crate::GeometryError> {
         let preferred = self.preferred();
+        if preferred.width() <= 0.0 || preferred.height() <= 0.0 {
+            return Ok(Rect::from_size(Size::ZERO));
+        }
         let scale =
             (allocation.width() / preferred.width()).min(allocation.height() / preferred.height());
         let (width, height) = (preferred.width() * scale, preferred.height() * scale);
@@ -234,12 +237,14 @@ impl Component for Svg {
         let scale = cx.measurement().raster_scale();
         let Ok(rect) = self.placement(size) else {
             self.raster.replace(None);
+            self.failure.replace(None);
             return Ok(());
         };
         let physical = |extent: f32| (f64::from(extent) * scale).round().max(0.0) as u32;
         let (width, height) = (physical(rect.width()), physical(rect.height()));
         if width == 0 || height == 0 {
             self.raster.replace(None);
+            self.failure.replace(None);
             return Ok(());
         }
         if self

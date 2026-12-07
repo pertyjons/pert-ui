@@ -349,8 +349,11 @@ impl Gradient {
             let norm = dx * dx + dy * dy;
             (dx / norm / sx, dy / norm / sy)
         };
-        if (x * sx).abs() > 4194304.
-            || (y * sy).abs() > 4194304.
+        let origin = [x * sx, y * sy];
+        if !origin[0].is_finite()
+            || !origin[1].is_finite()
+            || origin[0].abs() > 4194304.
+            || origin[1].abs() > 4194304.
             || [a, b].iter().any(|v| {
                 !v.is_finite()
                     || v.abs() > 65536.
@@ -359,7 +362,6 @@ impl Gradient {
         {
             return Err(GradientError::OutOfRange);
         }
-        let origin = [x * sx, y * sy];
         let axis = [dx * sx, dy * sy].map(|v| v as f32);
         if axis.iter().any(|v| !v.is_finite()) {
             return Err(GradientError::OutOfRange);
@@ -403,7 +405,10 @@ impl Gradient {
         } else {
             a.hypot(b)
         };
-        if uncertainty > gap / 1024. || (hard && uncertainty > slope * 0.25) {
+        if !uncertainty.is_finite()
+            || uncertainty > gap / 1024.
+            || (hard && (!slope.is_finite() || uncertainty > slope * 0.25))
+        {
             return Err(GradientError::OutOfRange);
         }
         Ok(GradientMapping {

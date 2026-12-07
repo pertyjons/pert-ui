@@ -192,6 +192,11 @@ impl<K: Ord + Clone> RequestTracker<K> {
 
     /// Keeps the pending requests whose keys `wanted` accepts and cancels the
     /// others.
+    ///
+    /// # Panics
+    /// Panics if `wanted` re-entrantly calls methods on this same
+    /// [`RequestTracker`], because the pending map is mutably borrowed while
+    /// `wanted` runs.
     pub fn retain(&self, mut wanted: impl FnMut(&K) -> bool) {
         self.pending.borrow_mut().retain(|key, _| wanted(key));
     }

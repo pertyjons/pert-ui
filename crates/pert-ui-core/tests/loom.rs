@@ -282,3 +282,112 @@ fn consumer_drop_racing_a_publish_closes_the_bridge() {
         );
     });
 }
+
+/// A restart followed immediately by dropping the endpoint is never lost when
+/// a concurrent drain observes `disconnected == true`: the consumer always
+/// sees the new incarnation and an empty window.
+#[test]
+fn restart_and_drop_racing_a_drain_never_loses_the_restart() {
+    loom::model(|| {
+        let (mut endpoint, mut consumer) = series_bridge::<u64>(config(2));
+        assert_eq!(
+            endpoint.publish(10, Timestamp::new(1)),
+            PublishOutcome::Accepted
+        );
+        let producer = thread::spawn(move || {
+            let second = endpoint.restart().expect("restart");
+            drop(endpoint);
+            second
+        });
+        let disconnected = consumer.drain().disconnected;
+        if disconnected {
+            assert!(
+                consumer.report().incarnation_changed,
+                "a drain that saw disconnected must also observe the prior restart"
+            );
+            assert!(
+                consumer.window().is_empty(),
+                "stale prior-incarnation items must not survive a restart + drop"
+            );
+        }
+        let second = producer.join().expect("producer");
+        if !disconnected {
+            let report = *consumer.drain();
+            assert!(report.disconnected);
+            assert_eq!(consumer.incarnation(), second);
+            assert!(consumer.window().is_empty());
+        } else {
+            assert_eq!(consumer.incarnation(), second);
+        }
+    });
+}
+
+/// A restart followed by dropping the endpoint racing `resume()` never loses
+/// the incarnation change once `disconnected == true` is observed.
+#[test]
+fn restart_and_drop_racing_resume_never_loses_the_restart() {
+    loom::model(|| {
+        let (mut endpoint, mut consumer) = series_bridge::<u64>(config(2));
+        assert_eq!(
+            endpoint.publish(10, Timestamp::new(1)),
+            PublishOutcome::Accepted
+        );
+        let _ = consumer.drain();
+        let producer = thread::spawn(move || {
+            let second = endpoint.restart().expect("restart");
+            drop(endpoint);
+            second
+        });
+        let disconnected = consumer.resume().disconnected;
+        if disconnected {
+            assert!(consumer.report().incarnation_changed);
+            assert!(consumer.window().is_empty());
+        }
+        let second = producer.join().expect("producer");
+        if !disconnected {
+            let report = *consumer.drain();
+            assert!(report.disconnected);
+            assert_eq!(consumer.incarnation(), second);
+            assert!(consumer.window().is_empty());
+        } else {
+            assert_eq!(consumer.incarnation(), second);
+        }
+    });
+}
+
+/// An invalid `f32::NAN` publish racing `resume()` clears the window as soon
+/// as the rejection or missing sequence is observed, and never leaves a quiet
+/// lossless report once the producer has finished.
+#[test]
+fn invalid_publish_racing_resume_reports_the_loss() {
+    loom::model(|| {
+        let (mut endpoint, mut consumer) = series_bridge::<f32>(config(2));
+        assert_eq!(
+            endpoint.publish(1.0, Timestamp::new(1)),
+            PublishOutcome::Accepted
+        );
+        let _ = consumer.drain();
+        let producer = thread::spawn(move || {
+            assert_eq!(
+                endpoint.publish(f32::NAN, Timestamp::new(2)),
+                PublishOutcome::Invalid
+            );
+            drop(endpoint);
+        });
+        let first = *consumer.resume();
+        if first.rejected > 0 || first.missing > 0 {
+            assert!(consumer.window().is_empty());
+        }
+        producer.join().expect("producer");
+        let mut rejected = first.rejected;
+        let mut missing = first.missing;
+        if !first.disconnected {
+            let second = *consumer.drain();
+            assert!(second.disconnected);
+            rejected += second.rejected;
+            missing += second.missing;
+        }
+        assert_eq!(rejected, 1);
+        assert_eq!(missing, 1);
+    });
+}

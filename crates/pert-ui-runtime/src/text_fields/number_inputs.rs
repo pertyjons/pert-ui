@@ -1107,7 +1107,7 @@ impl<T: Number> NumberEditor<T> {
                 }
                 Ok(Some(InputOutcome::Handled))
             }
-            KeyCode::Enter => {
+            KeyCode::Enter if !(chord.control || chord.alt || chord.super_key) => {
                 if pressed && !busy {
                     self.complete(cx, EditorTrigger::Enter)?;
                 }
@@ -1674,6 +1674,7 @@ impl<T: Number> NumberEditor<T> {
                 return Ok(InputOutcome::Ignored);
             }
             if event.transition == KeyTransition::Pressed
+                && chord == Modifiers::default()
                 && matches!(control, KeyCode::Enter | KeyCode::F2)
             {
                 // Only a field refused since mount has no valid value to show.
@@ -2973,14 +2974,6 @@ macro_rules! precision_api {
                 }
                 self.0.precision = Some(digits);
                 Ok(self)
-            }
-            /// The former name of [`Self::decimal_places`], with the same rules.
-            ///
-            /// # Errors
-            /// Those of [`Self::decimal_places`].
-            #[deprecated(note = "renamed to `decimal_places`, the name the sliders use")]
-            pub fn precision(self, digits: u8) -> Result<Self, NumberInputError> {
-                self.decimal_places(digits)
             }
         }
     };

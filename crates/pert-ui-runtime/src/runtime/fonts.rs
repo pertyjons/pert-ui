@@ -94,6 +94,37 @@ impl FontManager {
             .text
             .with_service(|s| Ok(s.registry.default_id(role)))
     }
+    /// Returns a read-only binding that follows the resolved default font for
+    /// `role`, including [`FontRole::Heading`] inheriting changes to
+    /// [`FontRole::Body`] while unoverridden.
+    ///
+    /// Reading the binding inside a component's update or deriving from it with
+    /// [`ReadSignal::map`] subscribes to changes made through
+    /// [`Self::set_default`] and [`Self::reset_default`] without rebuilding
+    /// unrelated views.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{FontRole, Runtime};
+    /// let ui = Runtime::new();
+    /// let body = ui.fonts().default_font_binding(FontRole::Body)?;
+    /// assert_eq!(body.get()?, ui.fonts().default_font(FontRole::Body)?);
+    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down.
+    pub fn default_font_binding(&self, role: FontRole) -> Result<ReadSignal<FontId>, RuntimeError> {
+        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
+        shared.readable()?;
+        let current = shared
+            .text
+            .with_service(|s| Ok(s.registry.default_id(role)))?;
+        Ok(shared
+            .settings_signals
+            .default_font(role)
+            .read_cloned(&shared, &current))
+    }
     /// Changes a role's font. Only readers of changed roles are invalidated;
     /// explicit-font text is unaffected. Heading inherits Body until overridden.
     ///
@@ -123,6 +154,17 @@ impl FontManager {
             .text
             .with_service(|s| Ok(s.registry.set_default(role, font.as_ref())?))?;
         shared.font_subscribers.borrow_mut().notify(changed);
+        for affected in crate::text::FONT_ROLES {
+            if changed & affected.mask() != 0 {
+                let resolved = shared
+                    .text
+                    .with_service(|s| Ok(s.registry.default_id(affected)))?;
+                shared
+                    .settings_signals
+                    .default_font(affected)
+                    .publish_cloned(resolved)?;
+            }
+        }
         Ok(())
     }
     /// Resolves an upstream snake_case name from the complete bundled Material

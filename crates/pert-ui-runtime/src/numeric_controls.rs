@@ -243,6 +243,7 @@ struct NumericControl<T: KnobValue = f32> {
     edit: Option<EditSession<T>>,
     drag: Option<Drag>,
     key: Option<KeyCode>,
+    cancel_pending: bool,
     error: Option<String>,
     outcome: Option<EditOutcome<T>>,
 }
@@ -286,6 +287,7 @@ impl<T: KnobValue> NumericControl<T> {
             edit: None,
             drag: None,
             key: None,
+            cancel_pending: false,
             error: None,
             outcome: None,
         }
@@ -880,6 +882,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
             edit: _,
             drag: _,
             key: _,
+            cancel_pending: _,
             error: _,
             outcome: _,
             hovered: _,
@@ -888,6 +891,9 @@ impl<T: KnobValue> Component for NumericControl<T> {
         if !parameter.snapshot().same_source(&self.parameter.snapshot()) {
             // Cancel the old parameter's edit before rebinding, so no pending
             // gesture or typed value can commit to either parameter.
+            if self.busy() {
+                self.cancel_pending = true;
+            }
             self.abandon();
             // A click on the old parameter is not half of a double-click on
             // the new one.
@@ -905,6 +911,9 @@ impl<T: KnobValue> Component for NumericControl<T> {
         if let Some(enabled) = self.enablement.fixed().filter(|_| enabled != self.enabled) {
             // A fixed denial applies at once; a binding is read at update.
             if !enabled {
+                if self.busy() {
+                    self.cancel_pending = true;
+                }
                 self.abandon();
             }
             self.enabled = enabled;
@@ -950,9 +959,9 @@ impl<T: KnobValue> Component for NumericControl<T> {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
-        if self.enabled && !enabled && self.busy() {
-            // Revocation ends a gesture, held key or typed value without
-            // committing it.
+        if std::mem::take(&mut self.cancel_pending) || (self.enabled && !enabled && self.busy()) {
+            // Revocation or reconciliation rebind/denial ends any gesture, held
+            // key or pointer capture without committing.
             self.input_reset();
             cx.cancel_input();
         }
@@ -1346,6 +1355,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
         }
         if self.field.inline
             && !self.field.pressed()
+            && k.chord_modifiers(e) == Modifiers::default()
             && matches!(control, KeyCode::Enter | KeyCode::F2)
             && e.transition == KeyTransition::Pressed
         {

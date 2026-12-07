@@ -69,7 +69,7 @@
   <rect class="app" x="460" y="96" width="220" height="80" rx="10"/>
   <text class="text name mono" x="478" y="124">apps/gallery</text>
   <text class="text muted body" x="478" y="146">Gallery and screenshots,</text>
-  <text class="text muted body" x="478" y="163">features png, svg and cpu</text>
+  <text class="text muted body" x="478" y="163">features png, svg and desktop-cpu</text>
 
   <rect class="app" x="700" y="96" width="220" height="80" rx="10"/>
   <text class="text name mono" x="718" y="124">apps/native-checks</text>

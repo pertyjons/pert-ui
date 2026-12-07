@@ -116,7 +116,7 @@ fn sample(ui: &Runtime) -> Result<Workspace, WorkspaceError> {
                 // uses a ratio that survives that exactly and restores equal.
                 ViewState::new("split")?
                     .with("rule", WorkspaceValue::text("ratio")?)?
-                    .with("extent", WorkspaceValue::number(0.625).unwrap())?
+                    .with("extent", WorkspaceValue::number(0.625)?)?
             } else {
                 state.clone()
             };

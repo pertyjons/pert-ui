@@ -749,3 +749,45 @@ fn help_follows_the_side_where_the_pointer_rests() {
             .any(|c| c.key == "popup" && c.visible)
     );
 }
+
+#[test]
+fn channel_strip_and_property_grid_parameters_stay_live_and_editable() {
+    let (mut ui, root) = mounted();
+    let numeric_value = |ui: &Runtime, key: &str| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == key && c.visible)
+            .and_then(|c| c.details.semantics)
+            .and_then(|s| match s.value {
+                Some(SemanticValue::Number { value, .. }) => Some(value),
+                _ => None,
+            })
+            .expect("visible numeric control with a live parameter value")
+    };
+    open(&mut ui, &root, "toolbar");
+    let strip = find(&ui, &root, "channel-strip");
+    for key in ["pan", "send", "level"] {
+        let control = find(&ui, &strip, key);
+        let before = numeric_value(&ui, key);
+        ui.focus(&control).unwrap();
+        settle(&mut ui);
+        press(&mut ui, KeyCode::ArrowRight);
+        let after = numeric_value(&ui, key);
+        assert!(
+            after > before,
+            "channel strip {key} should be editable: before={before}, after={after}"
+        );
+    }
+    open(&mut ui, &root, "properties");
+    let knob = find(&ui, &root, "level-input");
+    let before = numeric_value(&ui, "level-input");
+    ui.focus(&knob).unwrap();
+    settle(&mut ui);
+    press(&mut ui, KeyCode::ArrowRight);
+    let after = numeric_value(&ui, "level-input");
+    assert!(
+        after > before,
+        "property grid level knob should be editable: before={before}, after={after}"
+    );
+}

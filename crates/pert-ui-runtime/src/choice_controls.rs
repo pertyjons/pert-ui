@@ -121,7 +121,11 @@ impl<T> Choice<T> {
 
     /// Places the choice in the group labeled `group`; blank text is none.
     pub(crate) fn in_group(mut self, group: &str) -> Self {
-        group.clone_into(&mut self.group);
+        if group.trim().is_empty() {
+            self.group.clear();
+        } else {
+            group.clone_into(&mut self.group);
+        }
         self
     }
     pub(crate) fn semantic_item(&self) -> crate::SemanticItem {
@@ -236,8 +240,13 @@ impl<T> IntoIterator for ChoiceGroup<T> {
     /// Yields the choices in order, each carrying this group's label.
     fn into_iter(self) -> Self::IntoIter {
         let Self { label, mut choices } = self;
+        let group = if label.trim().is_empty() {
+            String::new()
+        } else {
+            label
+        };
         for choice in &mut choices {
-            choice.group.clone_from(&label);
+            choice.group.clone_from(&group);
         }
         choices.into_iter()
     }
@@ -334,6 +343,7 @@ struct BooleanControl {
     revision: Revision,
     switch: bool,
     input: ActivationState,
+    cancel_pending: bool,
     text: RefCell<Option<TextLayout>>,
 }
 impl BooleanControl {
@@ -350,6 +360,7 @@ impl BooleanControl {
             revision: Revision::INITIAL,
             switch,
             input: ActivationState::default(),
+            cancel_pending: false,
             text: RefCell::new(None),
         }
     }
@@ -380,13 +391,20 @@ impl Component for BooleanControl {
             editable: _,
             revision: _,
             input: _,
+            cancel_pending: _,
             text: _,
         } = next;
         self.on_change = on_change;
         let mut invalidation = None;
+        if let Some(controlled) = (&*value as &dyn std::any::Any).downcast_ref::<Controlled>() {
+            self.checked = controlled.0;
+        }
         if !same_binding(&self.value, &value) {
             // A pending activation belongs to the old target: cancel it rather
             // than let its release toggle the new one.
+            if self.input.pressed() {
+                self.cancel_pending = true;
+            }
             self.input.reset();
             self.value = value;
             self.revision = Revision::INITIAL;
@@ -396,6 +414,9 @@ impl Component for BooleanControl {
             if let Some(enabled) = enablement.fixed() {
                 self.enabled = enabled;
                 if !enabled {
+                    if self.input.pressed() {
+                        self.cancel_pending = true;
+                    }
                     self.input.reset();
                 }
             }
@@ -437,7 +458,8 @@ impl Component for BooleanControl {
         self.enabled = enabled;
         self.checked = reading.value;
         self.editable = reading.editable;
-        if !self.interactive() && self.input.pressed() {
+        if std::mem::take(&mut self.cancel_pending) || (!self.interactive() && self.input.pressed())
+        {
             self.input.reset();
             cx.cancel_input();
         }
@@ -1831,6 +1853,16 @@ impl<T: Clone + Eq + 'static> Component for SegmentedControl<T> {
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         self.0.hover_changed(cx, hovered);
     }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.0.focus_lost(cx)
+    }
+    fn focus_within_changed(
+        &mut self,
+        cx: &mut EventContext,
+        within: bool,
+    ) -> Result<(), RuntimeError> {
+        self.0.focus_within_changed(cx, within)
+    }
     fn focusable(&self) -> bool {
         self.0.focusable()
     }
@@ -1988,6 +2020,16 @@ impl<T: Clone + Eq + 'static> Component for InlineChoice<T> {
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         self.0.hover_changed(cx, hovered);
+    }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.0.focus_lost(cx)
+    }
+    fn focus_within_changed(
+        &mut self,
+        cx: &mut EventContext,
+        within: bool,
+    ) -> Result<(), RuntimeError> {
+        self.0.focus_within_changed(cx, within)
     }
     fn focusable(&self) -> bool {
         self.0.focusable()

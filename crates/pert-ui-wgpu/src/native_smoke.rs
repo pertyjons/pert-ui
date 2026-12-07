@@ -679,6 +679,7 @@ impl Renderer {
         let start = std::time::Instant::now();
         let encoder = self.encode_probe_pass(view, damage)?;
         let submission = self.queue.submit([encoder.finish()]);
+        self.atlas.mark_drawn(&self.encoded.strokes);
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(submission),
@@ -812,6 +813,7 @@ impl Renderer {
             );
         }
         let submission = self.queue.submit([encoder.finish()]);
+        self.atlas.mark_drawn(&self.encoded.strokes);
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(submission),
@@ -1398,6 +1400,7 @@ impl Renderer {
             },
         );
         self.queue.submit([encoder.finish()]);
+        self.atlas.mark_drawn(&self.encoded.strokes);
         let (send, receive) = std::sync::mpsc::sync_channel(1);
         buffer
             .slice(..)

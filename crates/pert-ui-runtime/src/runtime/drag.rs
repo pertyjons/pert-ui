@@ -735,8 +735,8 @@ impl Runtime {
             },
         );
         // Ordinary hover resumes under the pointer at the next flush.
-        self.window.shared.stack_hover_pending.set(true);
-        self.window.shared.scene_dirty.set(true);
+        source.window().stack_hover_pending.set(true);
+        source.window().scene_dirty.set(true);
         failure.map_or(Ok(InputOutcome::Handled), Err)
     }
 

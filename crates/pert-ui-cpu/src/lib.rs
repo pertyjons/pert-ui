@@ -44,8 +44,8 @@ pub enum CpuRenderError {
     /// as a border on an arc or a triangle is.
     #[error(transparent)]
     Shape(#[from] ShapePrepareError),
-    /// A command names a mask or image that its scene does not hold, as an ID
-    /// copied from another scene would.
+    /// A command names a mask, image, vector or gradient that its scene does
+    /// not hold, as an ID copied from another scene would.
     #[error("a command refers to a resource missing from its scene")]
     InvalidReference,
     /// The scene uses a drawing command or sampling mode this renderer does
@@ -159,7 +159,8 @@ impl CpuRenderer {
     /// [`CpuRenderError::Limit`] with [`LimitError::FrameSize`] beyond
     /// [`FrameImage::MAX_BYTES`], [`CpuRenderError::AllocationFailed`] when the
     /// frame's pixel buffer cannot be allocated,
-    /// [`CpuRenderError::Drawing`] when vector preparation fails,
+    /// [`CpuRenderError::Drawing`] when vector or gradient preparation fails,
+    /// [`CpuRenderError::Shape`] when a shape cannot be prepared for the frame,
     /// [`CpuRenderError::InvalidReference`] for a command naming a resource its
     /// scene lacks and [`CpuRenderError::Unsupported`] for a command or sampling
     /// mode this renderer does not know. The retained vector coverage then stays

@@ -11,7 +11,8 @@ pub(super) struct PendingCapture {
     request: crate::CaptureRequest,
     /// The error of the flush that admitted it, carried into the reply.
     flush_error: Option<crate::RuntimeError>,
-    handle: crate::inspection_service::ReplyHandle<Result<crate::Capture, crate::CaptureError>>,
+    pub(super) handle:
+        crate::inspection_service::ReplyHandle<Result<crate::Capture, crate::CaptureError>>,
     /// This request's identity, which every job listed for it shares.
     token: std::sync::Arc<()>,
 }
@@ -83,7 +84,7 @@ impl Runtime {
     ) {
         // A closed runtime has no host left to render; the dropped handle
         // reports cancellation, as shutdown does for what was already queued.
-        if self.shared.closed.get() {
+        if self.shared.closed.get() || handle.is_cancelled() {
             return;
         }
         if !self.shared.capture_support.get() {
@@ -103,6 +104,10 @@ impl Runtime {
             }
         };
         let extent = Self::frame_extent(&region.viewport);
+        if extent.is_empty() {
+            handle.answer(Err(crate::CaptureError::Hidden), flush_error);
+            return;
+        }
         let bytes = u64::from(extent.width())
             .checked_mul(u64::from(extent.height()))
             .and_then(|pixels| pixels.checked_mul(4));
@@ -245,6 +250,10 @@ impl Runtime {
         if !presentable || !entry.node.visible.get() {
             return Err(crate::CaptureError::Hidden);
         }
+        let _ = entry
+            .node
+            .committed_geometry()
+            .ok_or(crate::CaptureError::Unmeasured)?;
         let bounds = entry
             .node
             .bounds
@@ -370,8 +379,14 @@ impl Runtime {
         // Outward to the pixel grid, then inside the frame.
         let left = (f64::from(x) * scale_x).floor().max(0.0) as u32;
         let top = (f64::from(y) * scale_y).floor().max(0.0) as u32;
-        let right = ((f64::from(x + width) * scale_x).ceil().max(0.0) as u32).min(frame.width());
-        let bottom = ((f64::from(y + height) * scale_y).ceil().max(0.0) as u32).min(frame.height());
+        let right = (((f64::from(x) + f64::from(width)) * scale_x)
+            .ceil()
+            .max(0.0) as u32)
+            .min(frame.width());
+        let bottom = (((f64::from(y) + f64::from(height)) * scale_y)
+            .ceil()
+            .max(0.0) as u32)
+            .min(frame.height());
         let image = frame.crop(
             left.min(frame.width()),
             top.min(frame.height()),

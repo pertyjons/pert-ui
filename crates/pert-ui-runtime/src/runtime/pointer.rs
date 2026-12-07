@@ -507,6 +507,18 @@ impl Runtime {
                 PointerEvent::new(event.position(), PointerKind::Leave),
             )?;
         }
+        // Revalidate capture after pre-dispatch flushes so a component
+        // unmounted during flush cannot be retargeted (and a final release
+        // still reaches a surviving capture owner).
+        let captured = if self.window.buttons.is_empty() {
+            captured.filter(|serial| self.entries.contains_key(serial))
+        } else {
+            self.window
+                .shared
+                .capture
+                .get()
+                .filter(|serial| self.entries.contains_key(serial))
+        };
         let target = captured.or(hit);
         let result = if let Some(serial) = target {
             if matches!(event.kind(), PointerKind::Press(_))
@@ -519,7 +531,9 @@ impl Runtime {
                 let queued = self.window.focus_errors.len();
                 let focused = self.window.focus.clone();
                 while let Some(current) = focus {
-                    let entry = &self.entries[&current];
+                    let Some(entry) = self.entries.get(&current) else {
+                        break;
+                    };
                     if entry.component.focusable() {
                         let id = WidgetId(entry.node.clone());
                         focus_error = self.focus_without_reveal(&id).err();

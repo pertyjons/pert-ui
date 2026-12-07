@@ -181,7 +181,7 @@ mod wire {
                     center: [core::primitive::f64; 2],
                     #[serde(with = "pair")]
                     radii: [core::primitive::f64; 2],
-                    #[serde(with = "unit")]
+                    #[serde(with = "half_open_unit")]
                     inner: core::primitive::f32,
                     ramp: InspectedRamp,
                 },
@@ -210,6 +210,26 @@ mod wire {
         }
     }
 
+    /// A number that is valid in 0..1. Rounding must not carry it to 1.0 or
+    /// outside 0..1.
+    mod half_open_unit {
+        pub(super) use super::f32::serialize;
+        use super::*;
+
+        pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<core::primitive::f32, D::Error> {
+            let wide = f64::deserialize(deserializer)?;
+            let narrow = wide as core::primitive::f32;
+            let lost = wide.is_finite() && !narrow.is_finite();
+            if lost || (0. ..1.).contains(&wide) != (0. ..1.).contains(&narrow) {
+                return Err(serde::de::Error::custom(format!(
+                    "{wide} does not fit an f32"
+                )));
+            }
+            Ok(narrow)
+        }
+    }
     /// A number that is valid in 0..=1. Rounding must not make it so.
     mod unit {
         pub(super) use super::f32::serialize;

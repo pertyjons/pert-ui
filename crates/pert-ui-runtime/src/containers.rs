@@ -1733,15 +1733,15 @@ struct Gaps {
 
 /// The resolved geometry of an equal-column grid for one measurement pass.
 struct EqualCells {
-    count: usize,
+    count: u16,
     gaps: Gaps,
     /// The narrowest column width: the cell minimum, widened for children's
     /// hard minimum widths across their spans.
     floor: f32,
     /// Each visible child's span, capped at the column count.
-    spans: Vec<usize>,
+    spans: Vec<u16>,
     /// Each visible child's (row, first column).
-    cells: Vec<(usize, usize)>,
+    cells: Vec<(usize, u16)>,
     rows: usize,
 }
 impl EqualCells {
@@ -1751,16 +1751,16 @@ impl EqualCells {
         gaps: Gaps,
         cx: &MeasureContext<'_>,
     ) -> Result<Self, RuntimeError> {
-        let count = usize::from(count.get());
+        let count = count.get();
         let mut spans = Vec::with_capacity(cx.len());
         let mut cells = Vec::with_capacity(cx.len());
         let mut floor = minimum.resolve(cx)?;
-        let (mut row, mut column) = (0, 0);
+        let (mut row, mut column) = (0usize, 0u16);
         for index in 0..cx.len() {
             // A child another parent describes is not checked by the grid; an
             // oversized span takes the whole row.
-            let span = usize::from(cx.column_span(index)?.get()).min(count);
-            if column + span > count {
+            let span = cx.column_span(index)?.get().min(count);
+            if u32::from(column) + u32::from(span) > u32::from(count) {
                 row += 1;
                 column = 0;
             }
@@ -1784,13 +1784,11 @@ impl EqualCells {
     }
     /// The column width at which `span` columns and their inner gaps hold
     /// `width`.
-    #[allow(clippy::cast_precision_loss, reason = "spans are at most u16::MAX")]
-    fn per_column(width: f32, span: usize, gap: f32) -> f32 {
-        (width - gap * (span - 1) as f32) / span as f32
+    fn per_column(width: f32, span: u16, gap: f32) -> f32 {
+        (width - gap * f32::from(span - 1)) / f32::from(span)
     }
-    #[allow(clippy::cast_precision_loss, reason = "spans are at most u16::MAX")]
-    fn extent(&self, column: f32, span: usize) -> f32 {
-        column * span as f32 + self.gaps.column * (span - 1) as f32
+    fn extent(&self, column: f32, span: u16) -> f32 {
+        column * f32::from(span) + self.gaps.column * f32::from(span - 1)
     }
     fn minimum(&self, cx: &MeasureContext<'_>) -> Result<Size, RuntimeError> {
         let mut rows = vec![0.0f32; self.rows];
@@ -1839,8 +1837,7 @@ impl EqualCells {
         }
         let mut out = Vec::with_capacity(cx.len());
         for (index, (row, first)) in self.cells.iter().enumerate() {
-            #[allow(clippy::cast_precision_loss, reason = "columns are at most u16::MAX")]
-            let first = *first as f32;
+            let first = f32::from(*first);
             // Multiplied separately, so the first column is at 0 even when a
             // column and a gap together overflow.
             let x = first * column + first * self.gaps.column;

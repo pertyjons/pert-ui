@@ -217,7 +217,7 @@ fn a_tool_thread_captures_the_window_and_a_widget_from_the_real_renderer() -> Re
 /// The same check with software presentation: the window presents CPU frames
 /// through softbuffer, creates no GPU device, and its captures follow the
 /// same contract.
-#[cfg(feature = "cpu")]
+#[cfg(feature = "desktop-cpu")]
 #[test]
 #[ignore = "requires a native desktop session"]
 fn software_presentation_captures_the_window_and_a_widget() -> Result<(), AppError> {
@@ -297,7 +297,7 @@ fn capture_smoke(software: bool) -> Result<(), AppError> {
             let _ = wake.send_event(UserEvent::Wake);
         }
     });
-    let runner = Runner::new(app.start()?.into(), event_loop.create_proxy());
+    let runner = Runner::new(app.start()?.into(), &event_loop);
     let mut driver = Driver {
         runner,
         replies,
@@ -322,7 +322,7 @@ fn capture_smoke(software: bool) -> Result<(), AppError> {
     let presenter = match &driver.runner.current.renderer {
         #[cfg(feature = "gpu")]
         Some(super::Presenter::Gpu(_)) => "gpu",
-        #[cfg(feature = "cpu")]
+        #[cfg(feature = "desktop-cpu")]
         Some(super::Presenter::Software(_)) => "software",
         None => "none",
     };

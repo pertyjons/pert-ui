@@ -91,6 +91,7 @@ pub struct EditToken {
 
 impl EditToken {
     /// Returns the full target identity, including its runtime incarnation.
+    #[must_use]
     pub fn target(&self) -> &ParameterId {
         &self.target
     }
@@ -332,11 +333,13 @@ impl<T: ParameterValue> ParameterState<T> {
     }
 
     /// Returns the immutable complete target identity.
+    #[must_use]
     pub fn id(&self) -> &ParameterId {
         &self.id
     }
 
     /// Returns the current validated specification.
+    #[must_use]
     pub fn spec(&self) -> &ParameterSpec<T> {
         &self.spec
     }

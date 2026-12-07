@@ -4065,7 +4065,7 @@ pub struct Runtime {
     intervals: BTreeMap<u64, application::Interval>,
     interval_serial: u64,
     /// Timers whose tick runs now, out of `intervals` but still counted.
-    intervals_ticking: usize,
+    intervals_ticking: Rc<Cell<usize>>,
 }
 
 /// Shows the primary window, not the component tree or the application's
@@ -4571,7 +4571,7 @@ impl Runtime {
             background: None,
             intervals: BTreeMap::new(),
             interval_serial: 0,
-            intervals_ticking: 0,
+            intervals_ticking: Rc::new(Cell::new(0)),
         }
     }
 
@@ -4735,6 +4735,13 @@ impl Runtime {
         self.shared.writable()?;
         if self.flush_state.depth.get() > 0 || self.shared.answer_depth.get() > 0 {
             return Err(RuntimeError::BorrowConflict);
+        }
+        // Consume the wake that triggered this service call so subsequent
+        // cross-thread inspection requests observe a fresh wake edge; if a
+        // root is shown, carry the wake so live sources still drain on flush.
+        let woke = self.shared.wake.reset();
+        if woke && self.any_root_shown() {
+            self.shared.source_wake_carry.set(true);
         }
         let shared = self.shared.clone();
         shared.answer_inspection(self, None);
@@ -5508,7 +5515,9 @@ impl Runtime {
     // Documented on `crate::host::HostIntegration::cancel_input`.
     pub(crate) fn cancel_input(&mut self) -> Result<(), RuntimeError> {
         self.shared.writable()?;
-        self.cancel_drag_infallibly();
+        if self.drag_in_window() {
+            self.cancel_drag_infallibly();
+        }
         self.cancel_held(crate::HeldCancellation::InputFailure);
         self.suppressed_keys
             .extend(self.command_presses.keys().copied());
@@ -5649,9 +5658,10 @@ impl Runtime {
         self.shared.writable()?;
         self.check(id)?;
         id.0.local_visible.set(visible);
-        let parent_visible =
-            id.0.presentation_parent()
-                .is_none_or(|parent| parent.visible.get());
+        let parent_visible = id.0.presentation_parent().map_or_else(
+            || self.window.shared.visible.get(),
+            |parent| parent.visible.get(),
+        );
         let allowed = id.0.presentation_parent_serial().is_none_or(|serial| {
             self.entries[&serial]
                 .component
@@ -5833,6 +5843,9 @@ impl Runtime {
     /// [`HostIntegration::application_deadline`](crate::host::HostIntegration::application_deadline).
     #[must_use]
     pub fn next_deadline(&self) -> Option<Duration> {
+        if self.shared.closed.get() {
+            return None;
+        }
         if !self.shared.tasks.borrow().is_empty()
             || self.drag_needs_service()
             || !self.shared.computations.borrow().is_empty()
@@ -6915,6 +6928,10 @@ impl Runtime {
             parameter.shut_down();
         }
         self.retain_shutdown_errors();
+        self.window.restore_focus = false;
+        self.window.shared.layout_pending.set(false);
+        self.window.shared.stack_hover_pending.set(false);
+        self.shared.source_wake_carry.set(false);
         self.shared.closed.set(true);
         self.shared.font_subscribers.borrow_mut().0.clear();
         self.text.clear();

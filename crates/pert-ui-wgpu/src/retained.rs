@@ -80,6 +80,7 @@ impl RetainedGeometry {
         let mut fresh = Vec::new();
         let mut batches = Vec::with_capacity(2);
         for (index, command) in scene.commands().iter().enumerate() {
+            crate::validate_command_gradients(scene, command)?;
             let vector = match command {
                 DrawCommand::DrawVector { vector, .. } => scene.vector(*vector),
                 _ => None,
@@ -404,5 +405,46 @@ mod tests {
         // when the rest is equal.
         assert_eq!(changed_bytes(&[1; 100], &[1; 200]), 100..200);
         assert_eq!(changed_bytes(&[1; 200], &[1; 100]), 0..0);
+    }
+
+    #[test]
+    fn retained_shape_validates_gradient_references() -> Result<(), Box<dyn std::error::Error>> {
+        struct GradientBox;
+        impl Component for GradientBox {
+            fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+                let rect = Rect::new(2.0, 2.0, 20.0, 20.0)?;
+                let gradient = Gradient::linear(
+                    Point::new(0.0, 0.0)?,
+                    Point::new(20.0, 0.0)?,
+                    [(0.0, Color::ACCENT), (1.0, Color::WHITE)],
+                )?;
+                p.fill_rect(rect, gradient);
+                Ok(())
+            }
+        }
+        let viewport = Viewport::new(40.0, 40.0, 1.0)?;
+        let mut ui = Runtime::new();
+        ui.set_viewport(viewport)?;
+        ui.mount_tree(Element::new("box", GradientBox))?;
+        ui.flush(Duration::ZERO)?;
+        let scene = ui.paint()?;
+        assert_eq!(scene.gradients().len(), 1);
+
+        let cached = RetainedGeometry::default().prepare(&scene)?;
+        assert_eq!(cached.encoded_commands, 1);
+        let kept = cached.prepare(&scene)?;
+        assert_eq!(kept.encoded_commands, 0);
+
+        let mut empty = Runtime::new();
+        empty.set_viewport(viewport)?;
+        let empty_scene = empty.paint()?;
+        assert!(empty_scene.gradients().is_empty());
+        let err = crate::validate_command_gradients(&empty_scene, &scene.commands()[0])
+            .expect_err("dangling gradient reference must be rejected");
+        assert!(matches!(err, RenderError::Graphics(_)), "{err:?}");
+        Ok(())
     }
 }

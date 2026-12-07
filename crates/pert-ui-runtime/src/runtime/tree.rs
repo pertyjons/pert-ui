@@ -88,6 +88,16 @@ fn validate_traced(elements: &[Element], trail: &mut Vec<String>) -> Result<u64,
     Ok(count)
 }
 
+/// Keeps accumulated nested view scales strictly finite and positive so deep
+/// `ViewTransform` nesting cannot underflow to `0.0` or overflow to infinity.
+fn clamp_view_scale(scale: f32) -> f32 {
+    if scale.is_nan() {
+        1.0
+    } else {
+        scale.clamp(1.0 / 1_048_576.0, 1_048_576.0)
+    }
+}
+
 impl Runtime {
     /// Mounts an owned component tree with sibling-scoped stable keys.
     ///
@@ -687,8 +697,11 @@ impl Runtime {
             .map(|(_, serial)| *serial)
             .collect();
         let mut removed = Vec::new();
-        let focused = self.window.focus.as_ref().map(|id| id.0.serial);
-        let mut focus_successors = Vec::new();
+        let focused_by_window: Vec<(u64, u64)> = std::iter::once(&self.window)
+            .chain(self.parked_windows.values())
+            .filter_map(|w| w.focus.as_ref().map(|id| (w.shared.serial, id.0.serial)))
+            .collect();
+        let mut focus_successors: Vec<(u64, Vec<Weak<Node>>)> = Vec::new();
         for (serial, mut order) in patches {
             // Children another parent describes are not listed here; they keep
             // their positions among the described ones.
@@ -698,19 +711,23 @@ impl Runtime {
                     order.insert(index.min(order.len()), *child);
                 }
             }
-            if let Some(focused) = focused
-                && !order.contains(&focused)
-                && let Some(position) = current.iter().position(|id| *id == focused)
-                && self.entries[&focused].component.focus_siblings_on_removal()
-            {
-                // Following siblings nearest first, then preceding ones.
-                let kind = self.entries[&focused].kind;
-                focus_successors = current[position + 1..]
-                    .iter()
-                    .chain(current[..position].iter().rev())
-                    .filter(|id| order.contains(id) && self.entries[*id].kind == kind)
-                    .map(|id| Rc::downgrade(&self.entries[id].node))
-                    .collect();
+            for &(window_serial, focused) in &focused_by_window {
+                if !order.contains(&focused)
+                    && let Some(position) = current.iter().position(|id| *id == focused)
+                    && self.entries[&focused].component.focus_siblings_on_removal()
+                {
+                    // Following siblings nearest first, then preceding ones.
+                    let kind = self.entries[&focused].kind;
+                    let successors: Vec<Weak<Node>> = current[position + 1..]
+                        .iter()
+                        .chain(current[..position].iter().rev())
+                        .filter(|id| order.contains(id) && self.entries[*id].kind == kind)
+                        .map(|id| Rc::downgrade(&self.entries[id].node))
+                        .collect();
+                    if !successors.is_empty() {
+                        focus_successors.push((window_serial, successors));
+                    }
+                }
             }
             let entry = self
                 .entries
@@ -746,9 +763,18 @@ impl Runtime {
         for serial in removed {
             self.remove_subtree(serial);
         }
-        if !focus_successors.is_empty() && self.window.focus.is_none() {
-            focus_successors.append(&mut self.window.focus_fallback);
-            self.window.focus_fallback = focus_successors;
+        for (window_serial, mut successors) in focus_successors {
+            let target = if self.window.shared.serial == window_serial {
+                Some(&mut self.window)
+            } else {
+                self.parked_windows.get_mut(&window_serial)
+            };
+            if let Some(window) = target
+                && window.focus.is_none()
+            {
+                successors.append(&mut window.focus_fallback);
+                window.focus_fallback = successors;
+            }
         }
         self.apply_pending_workspace();
         // All fallible mounting/validation is complete before property callbacks.
@@ -966,7 +992,8 @@ impl Runtime {
         let Some(entry) = self.entries.get(&serial) else {
             return;
         };
-        let content = scale * entry.component.child_transform().scale().get();
+        let scale = clamp_view_scale(scale);
+        let content = clamp_view_scale(scale * entry.component.child_transform().scale().get());
         let changed = entry.node.scale.replace(scale) != scale;
         let content_changed = entry.node.content_scale.replace(content) != content;
         if changed {
@@ -1285,7 +1312,9 @@ impl Runtime {
         }
         let serial = self.serial.checked_add(1).ok_or(RuntimeError::Exhausted)?;
         let parent_node = parent.map(|id| self.entries[&id].node.clone());
-        let visible = parent_node.as_ref().is_none_or(|n| n.visible.get())
+        let visible = parent_node
+            .as_ref()
+            .map_or_else(|| self.window.shared.visible.get(), |n| n.visible.get())
             && parent
                 .is_none_or(|serial| self.entries[&serial].component.child_visible(&element.key));
         let node = Rc::new(Node {
@@ -1379,17 +1408,17 @@ impl Runtime {
         self.entries.insert(serial, entry);
         self.structure_generation = self.structure_generation.wrapping_add(1);
         self.keys.insert(scoped_key, serial);
-        let scale = self.inherited_scale(serial);
+        let scale = clamp_view_scale(self.inherited_scale(serial));
         node.scale.set(scale);
         node.prepared_scale.set(scale);
-        node.content_scale.set(
+        node.content_scale.set(clamp_view_scale(
             scale
                 * self.entries[&serial]
                     .component
                     .child_transform()
                     .scale()
                     .get(),
-        );
+        ));
         if !visible {
             self.entries
                 .get_mut(&serial)
@@ -1440,7 +1469,11 @@ impl Runtime {
     }
 
     pub(super) fn raise_ancestors(&mut self, mut serial: u64) {
-        while let Some(parent) = self.entries[&serial].node.presentation_parent_serial() {
+        while let Some(parent) = self
+            .entries
+            .get(&serial)
+            .and_then(|entry| entry.node.presentation_parent_serial())
+        {
             if let Some(entry) = self.entries.get_mut(&parent)
                 && entry.component.stacks_children()
                 && entry.raised_children.last().copied() != Some(serial)
@@ -1634,6 +1667,7 @@ impl Runtime {
                 // Hiding cancels: a hidden ancestor is not told later that
                 // focus left it.
                 self.window.focus_within.retain(|id| *id != serial);
+                self.window.hover_within.retain(|id| *id != serial);
                 if self
                     .window
                     .pointer_target
@@ -1641,6 +1675,7 @@ impl Runtime {
                     .is_some_and(|id| id.0.serial == serial)
                 {
                     self.window.pointer_target = None;
+                    self.window.shared.stack_hover_pending.set(true);
                 }
                 node.hover_within.set(false);
                 node.stop_deadline();
@@ -1719,6 +1754,37 @@ impl Runtime {
     }
     fn remove_subtree_in_window(&mut self, serial: u64) {
         self.window.focus_within.retain(|id| *id != serial);
+        self.window.hover_within.retain(|id| *id != serial);
+        if self
+            .window
+            .pointer_target
+            .as_ref()
+            .is_some_and(|id| id.0.serial == serial)
+        {
+            self.window.pointer_target = None;
+            self.window.shared.stack_hover_pending.set(true);
+        }
+        let is_detached_window = self
+            .entries
+            .get(&serial)
+            .is_some_and(|e| e.node.detached.get());
+        if is_detached_window {
+            self.window.surfaces.clear();
+        } else if self
+            .window
+            .surfaces
+            .iter()
+            .any(|surface| surface.root == serial || surface.owner == serial)
+        {
+            // Keep the surface record until `sync_surfaces` runs so focus
+            // restores to `opener` before removing it.
+            self.window.shared.layout_pending.set(true);
+        }
+        if self.shared.application_modal.get() == Some(serial) {
+            self.shared.application_modal.set(None);
+        }
+        self.window.help_sides.borrow_mut().remove(&serial);
+        self.window.help_rechosen.borrow_mut().remove(&serial);
         self.defer_surface_dismissal(serial, crate::SurfaceDismissal::OwnerRemoved);
         self.structure_generation = self.structure_generation.wrapping_add(1);
         let Some(mut entry) = self.entries.remove(&serial) else {

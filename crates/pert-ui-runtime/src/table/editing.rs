@@ -383,6 +383,10 @@ impl TableController {
             .as_ref()
             .filter(|open| open.row == row && open.column == column && !open.failed)
         {
+            let _ = self.0.reveal.reveal(row.to_owned())?;
+            if let Some(index) = self.0.shared.column_index(column) {
+                let _ = self.0.shared.reveal_column(index)?;
+            }
             if let Some(host) = &open.host {
                 cx.request_focus_within(host)?;
             }
@@ -435,10 +439,18 @@ impl TableController {
     }
     fn make_active(&self, row: &str, column: &str) -> Result<(), RuntimeError> {
         if self.0.selection.active().get()?.as_deref() != Some(row) {
-            self.0.selection.set_active(Some(row.to_owned()))?;
+            self.0
+                .selection
+                .with_origin(crate::ChangeOrigin::User, || {
+                    self.0.selection.set_active(Some(row.to_owned()))
+                })?;
         }
         if self.0.shared.active_column.get()?.as_deref() != Some(column) {
             self.0.shared.active_column.set(Some(column.to_owned()))?;
+        }
+        let _ = self.0.reveal.reveal(row.to_owned())?;
+        if let Some(index) = self.0.shared.column_index(column) {
+            let _ = self.0.shared.reveal_column(index)?;
         }
         Ok(())
     }

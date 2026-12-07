@@ -97,6 +97,7 @@ impl ParameterId {
     }
 
     /// Returns the stable, case-sensitive parameter key within the host object.
+    #[must_use]
     pub fn key(&self) -> &str {
         &self.key
     }

@@ -5,7 +5,7 @@ use crate::{SurfaceDismissal, SurfaceKind};
 #[derive(Clone)]
 pub(super) struct ActiveSurface {
     pub(super) root: u64,
-    owner: u64,
+    pub(super) owner: u64,
     pub(super) kind: SurfaceKind,
     opener: Option<WidgetId>,
     admitted: bool,
@@ -154,7 +154,7 @@ impl Runtime {
                 .iter()
                 .rev()
                 .find(|s| {
-                    s.kind.modal()
+                    self.active_modal_kind(s.root).is_some()
                         && self
                             .window
                             .focus
@@ -309,7 +309,7 @@ impl Runtime {
             .window
             .surfaces
             .iter()
-            .filter(|s| s.kind == SurfaceKind::Tooltip)
+            .filter(|s| s.kind == SurfaceKind::Tooltip && self.entries.contains_key(&s.owner))
             .map(|s| s.owner)
             .collect();
         let mut serial = hit;
@@ -344,6 +344,7 @@ impl Runtime {
             .rev()
             .find(|s| {
                 s.kind.interactive()
+                    && self.entries.contains_key(&s.root)
                     && (s.kind != SurfaceKind::ViewDialog
                         || self
                             .window
@@ -676,10 +677,11 @@ impl Runtime {
                 return Err(RuntimeError::ModalConflict);
             }
             if kind == SurfaceKind::ApplicationDialog {
-                let conflict = self
-                    .parked_windows
-                    .values()
-                    .any(|window| window.surfaces.iter().any(|surface| surface.kind.modal()));
+                let conflict = self.parked_windows.values().any(|window| {
+                    window.surfaces.iter().any(|surface| {
+                        surface.kind.modal() && self.entries.contains_key(&surface.root)
+                    })
+                });
                 if conflict || !self.window.shared.visible.get() {
                     self.dismiss_owner(owner, SurfaceDismissal::ModalConflict)?;
                     return Err(RuntimeError::ModalConflict);
@@ -802,21 +804,20 @@ impl Runtime {
                 .get(&id)
                 .and_then(|e| e.node.presentation_parent_serial());
         }
-        // Only old/new ancestry is touched; stationary pointer input does not
-        // invalidate unrelated components or create a polling deadline.
-        let mut old = self.window.pointer_target.as_ref().map(|id| id.0.serial);
-        while let Some(id) = old {
-            let Some(entry) = self.entries.get(&id) else {
-                break;
-            };
-            let hover = path.contains(&id);
-            if entry.node.hover_within.replace(hover) != hover {
-                changed.push((id, hover));
+        // Diff against the exact set of serials last marked hovered, so hiding,
+        // unmounting or reparenting a hovered leaf still clears surviving
+        // former ancestors.
+        let previous = std::mem::replace(&mut self.window.hover_within, path.clone());
+        for id in previous {
+            if !path.contains(&id)
+                && let Some(entry) = self.entries.get(&id)
+                && entry.node.hover_within.replace(false)
+            {
+                changed.push((id, false));
                 if entry.node.hover_reader.get() {
                     entry.node.invalidate(Invalidation::Paint);
                 }
             }
-            old = entry.node.presentation_parent_serial();
         }
         for id in path {
             let node = &self.entries[&id].node;

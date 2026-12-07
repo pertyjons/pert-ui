@@ -332,7 +332,7 @@ impl Runtime {
         self.intervals
             .retain(|_, interval| !interval.cancelled.get());
         // A timer whose tick is running is out of the map but still counts.
-        if self.intervals.len() + self.intervals_ticking >= Self::MAX_INTERVALS {
+        if self.intervals.len() + self.intervals_ticking.get() >= Self::MAX_INTERVALS {
             return Err(RuntimeError::IntervalsFull);
         }
         let due = self
@@ -371,12 +371,16 @@ impl Runtime {
     // Documented on `crate::host::HostIntegration::service_deadline`.
     #[must_use]
     pub(crate) fn service_deadline(&self) -> Option<Duration> {
+        if self.shared.closed.get() {
+            return None;
+        }
         // An inspection request admitted after the window pass answered one
         // shares the wake the service consumed, so it is reported due here
         // rather than left until unrelated input.
         if !self.shared.tasks.borrow().is_empty()
             || self.shared.mailbox_pending()
             || self.shared.inspection_pending()
+            || self.shared.has_deferred()
         {
             return Some(self.shared.now.get());
         }
@@ -413,6 +417,7 @@ impl Runtime {
             self.shared.service_sources(now, woke);
         }
         self.deliver_mailboxes()?;
+        self.shared.dispatch_deferred();
         // Derived bindings follow what the work above wrote, so no queued
         // computation keeps the application due while no root flushes.
         self.shared.settle_computations()
@@ -495,22 +500,36 @@ impl Runtime {
             if interval.cancelled.get() {
                 continue;
             }
-            self.intervals_ticking += 1;
+            struct Ticking(Rc<Cell<usize>>);
+            impl Drop for Ticking {
+                fn drop(&mut self) {
+                    self.0.set(self.0.get().saturating_sub(1));
+                }
+            }
+            self.intervals_ticking.set(self.intervals_ticking.get() + 1);
             let result = {
+                let _ticking = Ticking(self.intervals_ticking.clone());
                 let _errors = notify::InputErrorGuard::new(&self.shared);
                 (interval.tick)(self)
             };
-            self.intervals_ticking -= 1;
-            let scheduled = interval.due.saturating_add(interval.period);
-            interval.due = if scheduled > now {
-                scheduled
-            } else {
-                now.saturating_add(interval.period)
-            };
+            let next_due = interval
+                .due
+                .checked_add(interval.period)
+                .filter(|&scheduled| scheduled > now)
+                .or_else(|| now.checked_add(interval.period));
+            let mut overflowed = false;
             if !interval.cancelled.get() && !self.shared.closed.get() {
-                self.intervals.insert(id, interval);
+                if let Some(due) = next_due {
+                    interval.due = due;
+                    self.intervals.insert(id, interval);
+                } else {
+                    overflowed = true;
+                }
             }
             result?;
+            if overflowed {
+                return Err(RuntimeError::Exhausted);
+            }
         }
         Ok(())
     }

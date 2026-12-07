@@ -885,6 +885,19 @@ impl<T: ParameterValue> EditSession<T> {
                 || crate::EventStatus::Failed(error.to_string()),
             );
         })?;
+        if let Some(remote) = parameter.remote.borrow().as_ref() {
+            let result = remote.submit(parameter, &self.gesture.token, sequence, value)?;
+            if let Some(tracked) = parameter
+                .tracked
+                .borrow_mut()
+                .as_mut()
+                .filter(|tracked| tracked.token == self.gesture.token)
+            {
+                tracked.commit_sequence.get_or_insert(sequence);
+            }
+            self.gesture.sequence.set(sequence.get());
+            return Ok(result);
+        }
         if let Some(tracked) = parameter
             .tracked
             .borrow_mut()
@@ -892,11 +905,6 @@ impl<T: ParameterValue> EditSession<T> {
             .filter(|tracked| tracked.token == self.gesture.token)
         {
             tracked.commit_sequence.get_or_insert(sequence);
-        }
-        if let Some(remote) = parameter.remote.borrow().as_ref() {
-            let result = remote.submit(parameter, &self.gesture.token, sequence, value)?;
-            self.gesture.sequence.set(sequence.get());
-            return Ok(result);
         }
         let result = parameter.change(crate::EventKind::EditCommit, |state| {
             state.commit(&self.gesture.token, sequence, value)
@@ -983,6 +991,14 @@ impl Runtime {
     /// ID. Registration prunes dead inspection references in a linear pass over
     /// the retained registry. Inspection also prunes; neither operation schedules
     /// work.
+    ///
+    /// Registers a parameter and returns its UI-facing [`Parameter`] handle and
+    /// its authoritative [`ParameterHost`].
+    ///
+    /// **Keep the returned [`ParameterHost`] alive** (for example in your
+    /// application state or with [`Runtime::keep_alive`]): dropping it—including
+    /// via a discarded `let (param, _host) = ui.parameter(...)` binding—immediately
+    /// removes the parameter, leaving controls bound to `param` unavailable.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;

@@ -14,7 +14,8 @@ are model-checked with `loom`. Reducing a window, such as holding a peak between
 two frames, is the consuming widget's own policy.
 It has no window, GPU or operating-system service dependency.
 Linear mapping is the default for continuous values; logarithmic mapping is
-available for positive domains. No application unit or meaning is assigned to values. `ParameterState`
+available for positive domains, and power mapping shapes any domain with a
+positive exponent. No application unit or meaning is assigned to values. `ParameterState`
 separates base/preview/effective values and validates begin/update/commit/cancel,
 revision conflicts, target removal and replay. It owns no background processor or undo
 stack. Observable UI bindings, component lifecycles and numeric formatting/parsing

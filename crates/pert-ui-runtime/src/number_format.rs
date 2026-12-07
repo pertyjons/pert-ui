@@ -238,12 +238,10 @@ impl NumberLocale {
     ///
     /// # Errors
     /// [`NumberLocaleError::InvalidSeparator`] for a digit, a sign, `e`/`E`, a
-    /// control character or a line or paragraph separator (U+2028, U+2029),
-    /// which single-line controls cannot show, and [`NumberLocaleError::SameSeparators`] when both
-    /// separators are the same character or both are spaces: a space grouping
-    /// also accepts the other spaces (space, no-break space, narrow no-break
-    /// space), so a space decimal separator beside it would make text such as
-    /// `1 234` ambiguous.
+    /// control character, a line or paragraph separator (U+2028, U+2029) or a
+    /// whitespace decimal separator,
+    /// which single-line controls cannot show or parse unambiguously, and [`NumberLocaleError::SameSeparators`] when both
+    /// separators are the same character or both are spaces.
     pub fn new(decimal: char, grouping: Option<char>) -> Result<Self, NumberLocaleError> {
         for separator in std::iter::once(decimal).chain(grouping) {
             if separator.is_ascii_digit()
@@ -258,6 +256,9 @@ impl NumberLocale {
             && (grouping == decimal || (is_space(grouping) && is_space(decimal)))
         {
             return Err(NumberLocaleError::SameSeparators { decimal, grouping });
+        }
+        if decimal.is_whitespace() {
+            return Err(NumberLocaleError::InvalidSeparator(decimal));
         }
         Ok(Self { decimal, grouping })
     }
@@ -505,6 +506,10 @@ mod tests {
         assert_eq!(
             NumberLocale::new('.', Some('-')),
             Err(NumberLocaleError::InvalidSeparator('-'))
+        );
+        assert_eq!(
+            NumberLocale::new(' ', None),
+            Err(NumberLocaleError::InvalidSeparator(' '))
         );
     }
 }

@@ -67,8 +67,8 @@ use std::{
 /// Packages whose ignored tests are native checks, with the features their
 /// tests are built with. An ignored test in any test target of one of these
 /// is, by convention, a check that needs a desktop session. The facade adds
-/// `cpu` so its software presentation checks are built too.
-const PACKAGES: [(&str, &str); 2] = [("pert-ui", "cpu"), ("pert-ui-wgpu", "")];
+/// `desktop-cpu` so its software presentation checks are built too.
+const PACKAGES: [(&str, &str); 2] = [("pert-ui", "desktop-cpu"), ("pert-ui-wgpu", "")];
 /// Name fragment of the check that replaces the session clipboard.
 const CLIPBOARD: &str = "clipboard";
 /// Name under which the gallery's two-process restart check is listed.
@@ -524,10 +524,14 @@ fn workspace_restart(gallery: &Path, timeout: Duration) -> Outcome {
         }
     }
     // The file is this run's own; a failed save may not have created it.
+    // Preserve an earlier failure or timeout if cleanup also fails.
     match std::fs::remove_file(&path) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Outcome::Failed(format!("could not remove {path:?}: {error}")),
+        Err(error) if matches!(outcome, Outcome::Passed(_)) => {
+            return Outcome::Failed(format!("could not remove {path:?}: {error}"));
+        }
+        Err(_) => {}
     }
     match outcome {
         Outcome::Passed(_) => Outcome::Passed(start.elapsed()),
@@ -590,7 +594,10 @@ fn session_locked() -> Option<bool> {
     if !cfg!(target_os = "linux") {
         return None;
     }
-    let id = std::env::var("XDG_SESSION_ID").unwrap_or_else(|_| "auto".into());
+    let id = std::env::var("XDG_SESSION_ID")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "auto".into());
     let hint = first_line(
         "loginctl",
         &["show-session", &id, "-p", "LockedHint", "--value"],

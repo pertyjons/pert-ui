@@ -311,9 +311,9 @@ const METRIC_DEFAULTS: [(MetricRole, [f32; 3]); METRIC_ROLE_COUNT] = [
 // Evaluates every built-in preset at compile time, so a missing or duplicated
 // row fails the build.
 const BUILT_IN_METRICS: PerDensity<ThemeMetrics> = PerDensity {
-    compact: ThemeMetrics::for_density(Density::Compact),
-    standard: ThemeMetrics::for_density(Density::Standard),
-    comfortable: ThemeMetrics::for_density(Density::Comfortable),
+    compact: ThemeMetrics::build_for_density(Density::Compact),
+    standard: ThemeMetrics::build_for_density(Density::Standard),
+    comfortable: ThemeMetrics::build_for_density(Density::Comfortable),
 };
 /// Owned, validated measurements for one density, independent of color mode.
 /// Copies are detached; install with [`ThemeManager::set_metrics`]. Default is
@@ -337,12 +337,10 @@ impl Default for ThemeMetrics {
 impl ThemeMetrics {
     /// Built-in measurements. Typography, border and focus widths do not shrink
     /// with density; all values are further scaled by DPI and UI zoom.
-    #[expect(
-        clippy::missing_panics_doc,
-        reason = "the assertions check the fixed default table, which `BUILT_IN_METRICS` \
-                  evaluates for every density at compile time, so no caller can reach them"
-    )]
     pub const fn for_density(density: Density) -> Self {
+        *BUILT_IN_METRICS.get(density)
+    }
+    const fn build_for_density(density: Density) -> Self {
         let mut values = [None; METRIC_ROLE_COUNT];
         let mut index = 0;
         while index < METRIC_DEFAULTS.len() {

@@ -246,11 +246,11 @@ Workspace gate, as CI runs it (`--locked` keeps `Cargo.lock` authoritative):
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-cargo run --locked -p pert-ui --features png,svg,cpu --example live_mixer
-cargo run --locked -p pert-ui --features png,svg,cpu --example dynamic_documents
-cargo run --locked -p pert-ui --features png,svg,cpu --example diagram_editor
-cargo run --locked -p pert-ui --features png,svg,cpu --example log_explorer -- --lines 10000
-cargo run --locked -p pert-ui --features png,svg,cpu --example inventory -- --items 2000
+cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example live_mixer
+cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_documents
+cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_editor
+cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
+cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
 cargo test --locked --workspace --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo test --locked -p pert-ui-diagnostics -- --ignored

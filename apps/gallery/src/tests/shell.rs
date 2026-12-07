@@ -400,10 +400,6 @@ fn a_category_remembers_the_page_last_shown() {
 #[test]
 fn the_gallery_menu_bar_opens_about_and_help_dialogs() {
     let (mut ui, root) = mounted();
-    eprintln!(
-        "FOCUS {:?}",
-        ui.focused().map(|f| ui.key(&f).unwrap().to_owned())
-    );
     let tabs = find(&ui, &root, "page-tree");
     assert!(!dialog_shown(&ui, "about"));
     // Nothing has focus at start, and F10 still reaches the bar. Help's last

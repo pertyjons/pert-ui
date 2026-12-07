@@ -55,6 +55,9 @@ pub enum FileDialogError {
     /// No root folder was given.
     #[error("a file dialog needs at least one root folder")]
     NoRoots,
+    /// A root or starting folder path was empty or drive-relative.
+    #[error("the folder path {} is not valid", .0.display())]
+    InvalidRoot(PathBuf),
     /// The same root folder was given twice.
     #[error("the root folder {} was given twice", .0.display())]
     DuplicateRoot(PathBuf),
@@ -96,6 +99,7 @@ impl From<FileBrowserError> for FileDialogError {
     fn from(error: FileBrowserError) -> Self {
         match error {
             FileBrowserError::NoRoots => Self::NoRoots,
+            FileBrowserError::InvalidRoot(root) => Self::InvalidRoot(root),
             FileBrowserError::DuplicateRoot(root) => Self::DuplicateRoot(root),
             FileBrowserError::Runtime(error) => Self::Runtime(error),
         }
@@ -110,10 +114,46 @@ fn valid_key(text: &str) -> bool {
         && !text.chars().any(char::is_control)
 }
 
+/// Whether `name` ends with a Windows-stripped dot/space or uses a reserved
+/// DOS device stem (`CON`, `PRN`, `AUX`, `NUL`, `COM1`..`COM9`, `LPT1`..`LPT9`,
+/// with or without an extension).
+fn is_windows_reserved_name(name: &str) -> bool {
+    if name.ends_with('.') || name.ends_with(' ') {
+        return true;
+    }
+    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
+    matches!(
+        stem.to_ascii_uppercase().as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 /// Whether `name` is one file name: one normal path component without a
 /// separator, and text the name field accepts ([`TextField::check`]), so the
-/// dialog never judges a name the field refused to show. Names a filesystem
-/// may still reject are the application's to discover when it writes.
+/// dialog never judges a name the field refused to show. On Windows it also
+/// rejects trailing dots/spaces and reserved DOS device stems. Names a
+/// filesystem may still reject are the application's to discover when it writes.
 fn valid_name(name: &str) -> bool {
     use std::path::Component;
     let separators: &[char] = if cfg!(windows) {
@@ -121,6 +161,9 @@ fn valid_name(name: &str) -> bool {
     } else {
         &['/', '\0']
     };
+    if cfg!(windows) && is_windows_reserved_name(name) {
+        return false;
+    }
     let mut components = Path::new(name).components();
     !name.is_empty()
         && !name.contains(separators)
@@ -153,7 +196,7 @@ impl FilePlace {
         let (label, folder) = (label.into(), folder.into());
         if label.trim().is_empty()
             || label.chars().any(char::is_control)
-            || folder.as_os_str().is_empty()
+            || !crate::file_browser::path_is_valid_folder(&folder)
         {
             return Err(FileDialogError::InvalidPlace);
         }
@@ -398,9 +441,16 @@ impl FileDialogRequest {
     /// starts in the remembered folder, else in the controller's first root.
     /// To prefer a remembered folder over a default of the application's,
     /// set this only when [`FileDialogMemory::last_folder`] is `None`.
-    pub fn start_folder(mut self, folder: impl Into<PathBuf>) -> Self {
-        self.start = Some(folder.into());
-        self
+    /// # Errors
+    /// [`FileDialogError::InvalidRoot`] for an empty path (or on Windows a
+    /// bare drive-relative path such as `C:`).
+    pub fn start_folder(mut self, folder: impl Into<PathBuf>) -> Result<Self, FileDialogError> {
+        let folder = folder.into();
+        if !crate::file_browser::path_is_valid_folder(&folder) {
+            return Err(FileDialogError::InvalidRoot(folder));
+        }
+        self.start = Some(folder);
+        Ok(self)
     }
     /// The name field's initial text in [`FileDialogMode::SaveFile`]; other
     /// modes ignore it.
@@ -682,9 +732,20 @@ impl Facts<'_> {
             return Decision::Refuse(Refusal::InvalidName);
         }
         let named = |name: &str| {
-            let name = OsStr::new(name);
-            let mut found = listing.iter().filter(move |entry| entry.name() == name);
-            (found.next(), found.next().is_some())
+            let exact = OsStr::new(name);
+            let mut found = listing.iter().filter(move |entry| entry.name() == exact);
+            let first = found.next();
+            if first.is_some() {
+                return (first, found.next().is_some());
+            }
+            if cfg!(any(windows, target_os = "macos")) {
+                let folded = name.to_lowercase();
+                let mut folded_found = listing
+                    .iter()
+                    .filter(move |entry| entry.name().to_string_lossy().to_lowercase() == folded);
+                return (folded_found.next(), folded_found.next().is_some());
+            }
+            (None, false)
         };
         if let (Some(entry), false) = named(self.name)
             && is_folder(entry)
@@ -1673,7 +1734,7 @@ impl FileDialogController {
         self.apply_predicate()?;
         match remembered {
             Some(folder) => {
-                let root_tried = folder == inner.first_root;
+                let root_tried = crate::file_browser::paths_equivalent(&folder, &inner.first_root);
                 self.seek(folder, root_tried, false)
             }
             None => inner.browser.navigate(start),

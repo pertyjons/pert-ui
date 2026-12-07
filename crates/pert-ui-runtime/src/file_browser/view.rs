@@ -298,13 +298,13 @@ impl PathBar {
             .controller
             .roots()
             .iter()
-            .filter(|root| current.starts_with(root))
+            .filter(|root| super::path_starts_with(current, root))
             .max_by_key(|root| root.components().count());
         let mut folders: Vec<&Path> = current
             .ancestors()
             .take_while(|ancestor| {
                 !ancestor.as_os_str().is_empty()
-                    && root.is_none_or(|root| ancestor.starts_with(root))
+                    && root.is_none_or(|root| super::path_starts_with(ancestor, root))
             })
             .collect();
         folders.reverse();

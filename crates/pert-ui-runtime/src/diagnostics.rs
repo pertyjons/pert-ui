@@ -624,6 +624,9 @@ impl SemanticItem {
         if self.group.as_deref() == Some("") {
             self.group = None;
         }
+        if self.shortcut.as_deref() == Some("") {
+            self.shortcut = None;
+        }
         normalize_actions(&mut self.actions, self.disabled);
     }
     /// Offers one action while the row is not disabled, keeping the list sorted

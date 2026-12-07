@@ -43,10 +43,6 @@ fn malformed_duplicate_fields_and_invalid_public_maps_cannot_round_trip() {
             "entry \"tabs\" tabs selected=\"a\" selected=\"b\"",
             "duplicate field",
         ),
-        (
-            "entry \"table\" table widths={\"a\"=1.0 \"a\"=2.0}",
-            "duplicate map key",
-        ),
     ] {
         assert_eq!(
             Workspace::decode(&format!("pert-ui-workspace 2\n{body}\n")),
@@ -54,6 +50,12 @@ fn malformed_duplicate_fields_and_invalid_public_maps_cannot_round_trip() {
             "{body}"
         );
     }
+    assert_eq!(
+        Workspace::decode(
+            "pert-ui-workspace 2\nentry \"table\" table widths={\"a\"=1.0 \"a\"=2.0}\n"
+        ),
+        Err(WorkspaceError::DuplicateKey("a".into())),
+    );
     assert!(matches!(
         WorkspaceValue::map([(String::new(), WorkspaceValue::flag(true))]),
         Err(WorkspaceError::InvalidName(_))

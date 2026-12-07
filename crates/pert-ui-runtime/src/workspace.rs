@@ -1027,28 +1027,32 @@ fn write_value(out: &mut String, value: &WorkspaceValue) {
 fn decode_settings(scanner: &mut Scanner<'_>) -> Result<WorkspaceSettings, WorkspaceError> {
     let mut settings = WorkspaceSettings::default();
     let mut seen = std::collections::BTreeSet::new();
-    while !scanner.at_end() {
-        let name = scanner.word()?;
+    while !scanner.at_end_raw() {
+        scanner.require_space()?;
+        if scanner.rest().is_empty() {
+            break;
+        }
+        let name = scanner.word_here()?;
         if !seen.insert(name) {
             return Err(malformed("duplicate setting"));
         }
         scanner.expect('=')?;
         match name {
             "zoom" => {
-                let factor = canonical_number(scanner.bare()?)?;
+                let factor = canonical_number(scanner.bare_here()?)?;
                 settings.zoom = Some(
                     crate::UiZoom::new(factor).map_err(|_| malformed("zoom outside 0.75..=2.0"))?,
                 );
             }
             "mode" => {
-                settings.mode = Some(match scanner.bare()? {
+                settings.mode = Some(match scanner.bare_here()? {
                     "dark" => crate::ThemeMode::Dark,
                     "light" => crate::ThemeMode::Light,
                     other => return Err(malformed(&format!("unknown theme mode `{other}`"))),
                 });
             }
             "density" => {
-                settings.density = Some(match scanner.bare()? {
+                settings.density = Some(match scanner.bare_here()? {
                     "compact" => crate::Density::Compact,
                     "standard" => crate::Density::Standard,
                     "comfortable" => crate::Density::Comfortable,
@@ -1058,15 +1062,24 @@ fn decode_settings(scanner: &mut Scanner<'_>) -> Result<WorkspaceSettings, Works
             other => return Err(malformed(&format!("unknown setting `{other}`"))),
         }
     }
+    if seen.is_empty() {
+        return Err(malformed("empty settings line"));
+    }
     Ok(settings)
 }
 
 fn decode_entry(scanner: &mut Scanner<'_>) -> Result<(WorkspacePath, ViewState), WorkspaceError> {
-    let path = scanner.quoted()?;
+    scanner.require_space()?;
+    let path = scanner.quoted_here()?;
     let path = decode_path(&path)?;
-    let mut state = ViewState::new(scanner.word()?)?;
-    while !scanner.at_end() {
-        let name = scanner.word()?.to_owned();
+    scanner.require_space()?;
+    let mut state = ViewState::new(scanner.word_here()?)?;
+    while !scanner.at_end_raw() {
+        scanner.require_space()?;
+        if scanner.rest().is_empty() {
+            break;
+        }
+        let name = scanner.word_here()?.to_owned();
         if state.get(&name).is_some() {
             return Err(malformed("duplicate field"));
         }
@@ -1125,6 +1138,16 @@ impl<'a> Scanner<'a> {
             self.position += 1;
         }
     }
+    fn at_end_raw(&self) -> bool {
+        self.rest().is_empty()
+    }
+    fn require_space(&mut self) -> Result<(), WorkspaceError> {
+        if !self.rest().starts_with(' ') {
+            return Err(malformed("expected space separator"));
+        }
+        self.skip_spaces();
+        Ok(())
+    }
     /// Whether the scanner stands at a space or at the end of the line.
     pub(crate) fn at_gap(&self) -> bool {
         let rest = self.rest();
@@ -1145,6 +1168,9 @@ impl<'a> Scanner<'a> {
     /// A bare token of `A-Za-z0-9_-`, used for names, kinds and settings values.
     pub(crate) fn word(&mut self) -> Result<&'a str, WorkspaceError> {
         self.skip_spaces();
+        self.word_here()
+    }
+    fn word_here(&mut self) -> Result<&'a str, WorkspaceError> {
         let rest = self.rest();
         let end = rest
             .bytes()
@@ -1156,9 +1182,8 @@ impl<'a> Scanner<'a> {
         self.position += end;
         Ok(&rest[..end])
     }
-    /// A bare token up to the next space, used for numeric settings values.
-    fn bare(&mut self) -> Result<&'a str, WorkspaceError> {
-        self.skip_spaces();
+    /// A bare token up to the next space, starting immediately without skipping spaces.
+    fn bare_here(&mut self) -> Result<&'a str, WorkspaceError> {
         let rest = self.rest();
         let end = rest.find(' ').unwrap_or(rest.len());
         if end == 0 {
@@ -1169,6 +1194,9 @@ impl<'a> Scanner<'a> {
     }
     pub(crate) fn quoted(&mut self) -> Result<String, WorkspaceError> {
         self.skip_spaces();
+        self.quoted_here()
+    }
+    fn quoted_here(&mut self) -> Result<String, WorkspaceError> {
         self.expect('"')?;
         let mut value = String::new();
         loop {
@@ -1195,28 +1223,31 @@ impl<'a> Scanner<'a> {
         }
     }
     fn value(&mut self, maps: bool) -> Result<WorkspaceValue, WorkspaceError> {
-        self.skip_spaces();
         let rest = self.rest();
         if rest.starts_with('"') {
-            return WorkspaceValue::text(self.quoted()?);
+            return WorkspaceValue::text(self.quoted_here()?);
         }
         if rest.starts_with('{') {
             if !maps {
                 return Err(WorkspaceError::NestedMap);
             }
             self.expect('{')?;
-            let mut values = BTreeMap::new();
+            let mut entries = Vec::new();
+            let mut first = true;
             loop {
-                self.skip_spaces();
+                if first || self.rest().starts_with(' ') {
+                    self.skip_spaces();
+                } else if !self.rest().starts_with('}') {
+                    return Err(malformed("expected space separator"));
+                }
                 if self.rest().starts_with('}') {
                     self.expect('}')?;
-                    return WorkspaceValue::map(values);
+                    return WorkspaceValue::map(entries);
                 }
-                let key = self.quoted()?;
+                first = false;
+                let key = self.quoted_here()?;
                 self.expect('=')?;
-                if values.insert(key, self.value(false)?).is_some() {
-                    return Err(malformed("duplicate map key"));
-                }
+                entries.push((key, self.value(false)?));
             }
         }
         let token = {
@@ -1614,6 +1645,22 @@ mod serde_impls {
         deserializer.deserialize_map(Unique(std::marker::PhantomData))
     }
 
+    /// Scalar-only map entry values, preventing recursive stack growth on
+    /// hostile serde inputs; a nested `Map` fails immediately at depth 1.
+    #[derive(Deserialize)]
+    enum UncheckedScalar {
+        Flag(bool),
+        Integer(i64),
+        Number(f64),
+        Text(String),
+        Map(#[serde(deserialize_with = "reject_nested_map")] ()),
+    }
+
+    fn reject_nested_map<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
+        let _ = serde::de::IgnoredAny::deserialize(deserializer)?;
+        Err(D::Error::custom(WorkspaceError::NestedMap))
+    }
+
     /// The representation without its validation; every value goes through
     /// [`WorkspaceValue::validate`] before it becomes one.
     #[derive(Deserialize)]
@@ -1622,7 +1669,19 @@ mod serde_impls {
         Integer(i64),
         Number(f64),
         Text(String),
-        Map(#[serde(deserialize_with = "unique_map")] BTreeMap<String, Unchecked>),
+        Map(#[serde(deserialize_with = "unique_map")] BTreeMap<String, UncheckedScalar>),
+    }
+
+    impl From<UncheckedScalar> for WorkspaceValue {
+        fn from(value: UncheckedScalar) -> Self {
+            match value {
+                UncheckedScalar::Flag(flag) => Self(super::Repr::Flag(flag)),
+                UncheckedScalar::Integer(integer) => Self(super::Repr::Integer(integer)),
+                UncheckedScalar::Number(number) => Self(super::Repr::Number(number)),
+                UncheckedScalar::Text(text) => Self(super::Repr::Text(text)),
+                UncheckedScalar::Map(()) => Self(super::Repr::Map(BTreeMap::new())),
+            }
+        }
     }
 
     impl From<Unchecked> for WorkspaceValue {
@@ -1704,9 +1763,21 @@ mod serde_impls {
         state: std::borrow::Cow<'a, ViewState>,
     }
 
+    fn current_schema<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+        let found = u32::deserialize(deserializer)?;
+        if found != Workspace::SCHEMA_VERSION {
+            return Err(D::Error::custom(WorkspaceError::UnsupportedVersion {
+                found,
+                supported: Workspace::SCHEMA_VERSION,
+            }));
+        }
+        Ok(found)
+    }
+
     #[derive(Deserialize, Serialize)]
     #[serde(deny_unknown_fields)]
     struct DocumentRepr<'a> {
+        #[serde(deserialize_with = "current_schema")]
         schema_version: u32,
         settings: WorkspaceSettings,
         entries: Vec<EntryRepr<'a>>,

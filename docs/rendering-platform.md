@@ -105,7 +105,8 @@ without a display or GPU. Browser rendering is not implemented.
 
 ### Software presentation
 
-With the `cpu` feature an application can call `App::software_rendering`.
+With the `desktop-cpu` feature an application can call `App::software_rendering`
+(or omit `desktop` so every window presents on the CPU without compiling wgpu).
 Every native window then presents frames rendered by `CpuRenderer` through
 softbuffer, and no GPU adapter or device is created. It is opt-in and chosen
 once before `run`: an unsupported GPU still fails explicitly, and nothing
@@ -381,6 +382,11 @@ justify them.
 
 The default facade owns windows and translates native pointer, keyboard, IME,
 scale and monitor events into runtime events. The runtime remains headless.
+On macOS, winit 0.30's default application menu wires Quit (`Cmd+Q`) directly
+to `NSApplication::terminate:`, bypassing `WindowEvent::CloseRequested` and
+`App::on_close` and terminating before `App::run` returns cleanup errors;
+closing windows through their close button or `Runtime::request_close` runs
+`App::on_close` and full runtime shutdown normally.
 The selected native stack uses current window and GPU dependencies with Metal
 on macOS, DirectX 12 on Windows and Vulkan with Wayland on Linux. Compatible
 integrated hardware is preferred; CPU or virtual adapters are rejected. The

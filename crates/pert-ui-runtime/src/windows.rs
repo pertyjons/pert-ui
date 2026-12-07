@@ -1366,13 +1366,14 @@ impl Component for WindowFrame {
             return Ok(InputOutcome::Handled);
         }
         // Focus the frame itself, then Alt+arrows moves and Alt+Shift+arrows resizes.
+        let chord_modifiers = keyboard.chord_modifiers(event);
         if self.drag.is_none()
             && cx.focused()
-            && keyboard.modifiers().alt
+            && chord_modifiers.alt
             // Only Alt, optionally with Shift to resize; other chords belong
             // to command bindings.
-            && !keyboard.modifiers().control
-            && !keyboard.modifiers().super_key
+            && !chord_modifiers.control
+            && !chord_modifiers.super_key
             && matches!(
                 event.transition,
                 KeyTransition::Pressed | KeyTransition::Repeated
@@ -1386,7 +1387,7 @@ impl Component for WindowFrame {
                 _ => return Ok(InputOutcome::Ignored),
             };
             if let Some(g) = self.geometry.get() {
-                if keyboard.modifiers().shift {
+                if chord_modifiers.shift {
                     if !self.resizable || self.status != WindowStatus::Open {
                         return Ok(InputOutcome::Handled);
                     }

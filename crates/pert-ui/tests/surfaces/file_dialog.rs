@@ -731,7 +731,11 @@ fn a_new_session_starts_clean_in_its_starting_folder() {
     let _ = stage.accepted();
     settle(&mut stage.ui);
 
-    stage.open(request(FileDialogMode::OpenFiles).start_folder("/r/sub"));
+    stage.open(
+        request(FileDialogMode::OpenFiles)
+            .start_folder("/r/sub")
+            .unwrap(),
+    );
     assert_eq!(stage.current(), PathBuf::from("/r/sub"));
     stage.answer("/r/sub", vec![file("/r/sub/x"), file("/r/sub/y")]);
     assert!(!stage.confirm(), "the earlier selection is gone");
@@ -1543,7 +1547,8 @@ fn an_accepted_session_is_remembered_per_context() {
             .unwrap()
             .filters(text_filters())
             .unwrap()
-            .start_folder("/r/sub"),
+            .start_folder("/r/sub")
+            .unwrap(),
         "/r/sub",
     );
     assert!(selection.folder_remembered());
@@ -1630,7 +1635,7 @@ fn remembering(folder: &str) -> FileDialogMemory {
 #[test]
 fn an_explicit_starting_folder_takes_precedence_and_is_not_searched_for() {
     let mut stage = stage_with(&remembering("/r/sub"));
-    stage.open(folder_in("project").start_folder("/r/else"));
+    stage.open(folder_in("project").start_folder("/r/else").unwrap());
     assert_eq!(stage.current(), PathBuf::from("/r/else"));
     assert_eq!(
         stage.fail("/r/else", ListingErrorKind::NotFound),
@@ -1717,7 +1722,7 @@ fn a_reopened_dialog_is_not_moved_by_the_earlier_sessions_search() {
     assert!(stage.dialog.cancel().unwrap());
     let _ = stage.outcome();
     settle(&mut stage.ui);
-    stage.open(folder_in("export").start_folder("/r/z"));
+    stage.open(folder_in("export").start_folder("/r/z").unwrap());
     let late = stage.take_request(Path::new("/r/a/b"));
     assert_eq!(
         stage
@@ -1736,8 +1741,8 @@ fn dialogs_sharing_a_memory_keep_each_others_updates() {
     let memory = FileDialogMemory::new();
     let (mut first, mut second) = (stage_with(&memory), stage_with(&memory));
     // Both open before either accepts: neither writes back what it opened with.
-    first.open(folder_in("project").start_folder("/r/one"));
-    second.open(folder_in("export").start_folder("/r/two"));
+    first.open(folder_in("project").start_folder("/r/one").unwrap());
+    second.open(folder_in("export").start_folder("/r/two").unwrap());
     first.answer("/r/one", listing());
     second.answer("/r/two", listing());
     assert!(first.confirm());
@@ -1753,8 +1758,8 @@ fn dialogs_sharing_a_memory_keep_each_others_updates() {
     settle(&mut second.ui);
 
     // For one context the later accept wins.
-    first.open(folder_in("project").start_folder("/r/a"));
-    second.open(folder_in("project").start_folder("/r/b"));
+    first.open(folder_in("project").start_folder("/r/a").unwrap());
+    second.open(folder_in("project").start_folder("/r/b").unwrap());
     first.answer("/r/a", listing());
     second.answer("/r/b", listing());
     assert!(second.confirm());
@@ -1769,7 +1774,7 @@ fn a_folder_whose_path_is_not_unicode_is_not_remembered() {
     let odd = PathBuf::from("/r").join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
     let memory = remembering("/r/sub");
     let mut stage = stage_with(&memory);
-    stage.open(folder_in("project").start_folder(&odd));
+    stage.open(folder_in("project").start_folder(&odd).unwrap());
     let request = stage.take_request(&odd);
     stage
         .dialog
@@ -1825,7 +1830,11 @@ fn places_and_recent_folders_are_offered_beside_the_browser() {
     settle(&mut stage.ui);
 
     // The accepted folder is a recent one in the next session.
-    stage.opened(request(FileDialogMode::ChooseFolder).start_folder("/r"));
+    stage.opened(
+        request(FileDialogMode::ChooseFolder)
+            .start_folder("/r")
+            .unwrap(),
+    );
     let recent = widget(&stage.ui, &stage.root, "recent-0");
     assert_eq!(
         support::semantics_of(&stage.ui, &recent).and_then(|semantics| semantics.name),
@@ -1859,7 +1868,8 @@ fn the_memory_document_round_trips_and_is_deterministic() {
         let asked = request(FileDialogMode::OpenFile)
             .filters(text_filters())
             .unwrap()
-            .start_folder(folder);
+            .start_folder(folder)
+            .unwrap();
         let asked = match context {
             Some(context) => asked.context(context).unwrap(),
             None => asked,
@@ -2024,7 +2034,7 @@ fn another_folders_listing_neither_ends_nor_advances_the_search() {
             .context("project")
             .unwrap()
     };
-    stage.accept_in(asked().start_folder("/r/sub"), "/r/sub");
+    stage.accept_in(asked().start_folder("/r/sub").unwrap(), "/r/sub");
     stage.open(asked());
     assert_eq!(stage.current(), PathBuf::from("/r/sub"));
     stage.answer("/r", listing());
@@ -2035,7 +2045,7 @@ fn another_folders_listing_neither_ends_nor_advances_the_search() {
     // A kept failure of the remembered folder shows while the fresh answer
     // is due: another folder's listing must not move the dialog on.
     let mut stage = stage_with(&remembering("/r/x"));
-    stage.open(folder_in("other").start_folder("/r/x"));
+    stage.open(folder_in("other").start_folder("/r/x").unwrap());
     stage.fail("/r/x", ListingErrorKind::NotFound);
     assert!(stage.dialog.cancel().unwrap());
     let _ = stage.outcome();
@@ -2070,7 +2080,11 @@ fn the_search_goes_on_above_the_first_root() {
 fn a_memory_given_during_a_session_is_the_next_sessions() {
     let (first, second) = (FileDialogMemory::new(), FileDialogMemory::new());
     let mut stage = stage_with(&first);
-    stage.open(request(FileDialogMode::OpenFile).start_folder("/r/one"));
+    stage.open(
+        request(FileDialogMode::OpenFile)
+            .start_folder("/r/one")
+            .unwrap(),
+    );
     let _ = stage.dialog.clone().with_memory(&second);
     stage.answer("/r/one", vec![file("/r/one/a.txt")]);
     stage.click_row(0);
@@ -2080,7 +2094,9 @@ fn a_memory_given_during_a_session_is_the_next_sessions() {
     assert_eq!(first.last_folder(None), Some("/r/one".into()));
     assert_eq!(second, FileDialogMemory::new());
     stage.accept_in(
-        request(FileDialogMode::OpenFile).start_folder("/r/two"),
+        request(FileDialogMode::OpenFile)
+            .start_folder("/r/two")
+            .unwrap(),
         "/r/two",
     );
     assert_eq!(first.last_folder(None), Some("/r/one".into()));
@@ -2091,7 +2107,7 @@ fn a_memory_given_during_a_session_is_the_next_sessions() {
 fn a_dismissed_session_leaves_the_memory_as_it_was() -> TestResult {
     let memory = remembering("/r/sub");
     let mut stage = stage_with(&memory);
-    stage.open(folder_in("project").start_folder("/r/else"));
+    stage.open(folder_in("project").start_folder("/r/else").unwrap());
     stage.answer("/r/else", listing());
     stage.ui.set_visible(&stage.root, false)?;
     settle(&mut stage.ui);

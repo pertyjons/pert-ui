@@ -82,6 +82,7 @@ pub struct Link {
     underline: LinkUnderline,
     style: TextStyle,
     input: ActivationState,
+    cancel_pending: bool,
     prepared: RefCell<Option<TextLayout>>,
 }
 description_debug!(Link);
@@ -107,6 +108,7 @@ impl Link {
             underline: LinkUnderline::default(),
             style: TextStyle::Body,
             input: ActivationState::default(),
+            cancel_pending: false,
             prepared: RefCell::new(None),
         }
     }
@@ -164,6 +166,9 @@ impl Component for Link {
         self.enablement = next.enablement;
         if let Some(enabled) = self.enablement.fixed() {
             if self.enabled && !enabled {
+                if self.input.pressed() {
+                    self.cancel_pending = true;
+                }
                 self.input.reset();
             }
             self.enabled = enabled;
@@ -193,7 +198,10 @@ impl Component for Link {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.enabled = self.enablement.read_paint(cx)?;
-        if !self.enabled {
+        if std::mem::take(&mut self.cancel_pending) {
+            self.input.reset();
+            cx.cancel_input();
+        } else if !self.enabled {
             if self.input.pressed() {
                 cx.cancel_input();
             }

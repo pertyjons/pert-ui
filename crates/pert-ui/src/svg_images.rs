@@ -274,7 +274,6 @@ fn render(
     if !fits {
         return Err(SvgError::TooLarge { width, height });
     }
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).ok_or(SvgError::InvalidSize)?;
     let size = tree.size();
     if size.width() <= 0.0 || size.height() <= 0.0 {
         return Err(SvgError::InvalidSize);
@@ -284,6 +283,10 @@ fn render(
     let scale = (width as f32 / size.width()).min(height as f32 / size.height());
     let x = (width as f32 - size.width() * scale) / 2.0;
     let y = (height as f32 - size.height() * scale) / 2.0;
+    if !scale.is_finite() || scale <= 0.0 || !x.is_finite() || !y.is_finite() {
+        return Err(SvgError::InvalidSize);
+    }
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).ok_or(SvgError::InvalidSize)?;
     let transform = resvg::tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, x, y);
     resvg::render(tree, transform, &mut pixmap.as_mut());
     Ok(pixmap)

@@ -242,10 +242,14 @@ impl Runtime {
                             (origin.0 + f64::from(view) * f64::from(local_origin.x())) as f32,
                             (origin.1 + f64::from(view) * f64::from(local_origin.y())) as f32,
                         )?;
+                        let vector_scale = scale * view;
+                        if !vector_scale.is_finite() || vector_scale <= 0.0 {
+                            return Err(crate::GeometryError::NonPositiveScale.into());
+                        }
                         crate::DrawCommand::DrawVector {
                             vector,
                             origin,
-                            scale: scale * view,
+                            scale: vector_scale,
                             color,
                             clip,
                         }
@@ -406,12 +410,9 @@ impl Runtime {
     pub(crate) fn needs_paint(&self) -> bool {
         !self.window.focus_errors.is_empty()
             || self.window.shared.scene_dirty.get()
-            || self
-                .shared
-                .captures
-                .borrow()
-                .iter()
-                .any(|capture| capture.window == self.window.shared.serial)
+            || self.shared.captures.borrow().iter().any(|capture| {
+                !capture.handle.is_cancelled() && capture.window == self.window.shared.serial
+            })
             || self.window.restore_focus
             || self.window.shared.stack_hover_pending.get()
             || !self.shared.requested_removals.borrow().is_empty()

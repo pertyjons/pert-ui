@@ -23,26 +23,26 @@ pub mod guide;
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
-#[cfg(all(feature = "native", not(any(feature = "gpu", feature = "cpu"))))]
+#[cfg(all(feature = "native", not(any(feature = "gpu", feature = "desktop-cpu"))))]
 compile_error!(
     "the `native` feature needs a renderer: enable `desktop` (GPU) or `desktop-cpu` (CPU)"
 );
 
 #[doc(inline)]
 pub use pert_ui_runtime::*;
-#[cfg(feature = "native")]
+#[cfg(all(feature = "native", any(feature = "gpu", feature = "desktop-cpu")))]
 mod app;
 #[cfg(feature = "cpu")]
 pub mod cpu;
 #[cfg(feature = "images")]
 pub mod images;
-#[cfg(feature = "native")]
+#[cfg(all(feature = "native", any(feature = "gpu", feature = "desktop-cpu")))]
 mod platform;
 #[cfg(feature = "svg")]
 pub mod svg_images;
 // Placement: every widget, including a feature-gated one, is at the crate root;
 // a feature module holds its loaders, rasterizers and their errors.
-#[cfg(feature = "native")]
+#[cfg(all(feature = "native", any(feature = "gpu", feature = "desktop-cpu")))]
 pub use app::{App, AppError, AppShutdownError, ErrorAction, NativeCloseAction};
 #[cfg(feature = "svg")]
 pub use svg_images::component::Svg;
@@ -145,7 +145,7 @@ pub mod prelude {
     #[cfg(feature = "svg")]
     #[doc(no_inline)]
     pub use crate::Svg;
-    #[cfg(feature = "native")]
+    #[cfg(all(feature = "native", any(feature = "gpu", feature = "desktop-cpu")))]
     #[doc(no_inline)]
     pub use crate::{
         App, AppError, AppShutdownError, ErrorAction, NativeCloseAction, NativeWindowId,

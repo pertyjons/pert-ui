@@ -4,8 +4,8 @@ use super::paint_widgets::{Face, Tile};
 use crate::card::Beside;
 use crate::gallery::{label, panel, wide_page};
 use pert_ui::{
-    AppError, Density, FontId, FontManager, FontRole, OpaqueColor, Palette, ThemeMetrics,
-    component::*, prelude::*,
+    AppError, Density, FontId, FontRole, OpaqueColor, Palette, ThemeMetrics, component::*,
+    prelude::*,
 };
 
 /// Splits a role's name into words: `OnSurface` reads "Text on surface".
@@ -494,14 +494,13 @@ enum Typeface {
     Other,
 }
 
-/// Keeps the selectors equal to the fonts, which other pages change too. No
-/// binding reports a font, but measuring text with it does.
+/// Keeps the selectors equal to the default fonts, which other pages change too,
+/// by subscribing directly to [`pert_ui::FontManager::default_font_binding`].
 struct FollowFonts {
-    fonts: FontManager,
-    faces: Vec<(FontRole, TextStyle, FontId, Signal<Typeface>)>,
+    faces: Vec<(ReadSignal<FontId>, FontId, Signal<Typeface>)>,
     sans: FontId,
     mono: FontId,
-    seen: std::cell::RefCell<Vec<FontId>>,
+    seen: Vec<FontId>,
     notifier: Option<Notifier>,
     content: Option<Element>,
 }
@@ -510,36 +509,21 @@ impl Component for FollowFonts {
         self.content.take().into_iter().collect()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.notifier.get_or_insert_with(|| cx.notifier());
-        Ok(())
-    }
-    fn measure(
-        &self,
-        cx: &MeasureContext<'_>,
-        available: Constraints,
-    ) -> Result<Size, RuntimeError> {
-        for (_, style, ..) in &self.faces {
-            let _ = cx.text("x", None, *style)?;
-        }
-        cx.measure(0, available)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        let now = self
+        let notifier = self.notifier.get_or_insert_with(|| cx.notifier());
+        let now: Vec<FontId> = self
             .faces
             .iter()
-            .map(|face| self.fonts.default_font(face.0));
-        let now: Vec<_> = now.collect::<Result<_, _>>()?;
-        if *self.seen.borrow() != now {
-            self.seen.replace(now);
-            if let Some(notifier) = &self.notifier {
-                notifier.request();
-            }
+            .map(|(binding, ..)| cx.read_paint(binding))
+            .collect::<Result<_, _>>()?;
+        if self.seen != now {
+            self.seen = now;
+            notifier.request();
         }
-        cx.place(0, Rect::from_size(size))
+        Ok(())
     }
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
-        for (role, _, default, face) in &self.faces {
-            let font = self.fonts.default_font(*role)?;
+        for (binding, default, face) in &self.faces {
+            let font = binding.get()?;
             let shows = |face| match face {
                 Typeface::Default => font == *default,
                 Typeface::Sans => font == self.sans,
@@ -570,7 +554,11 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
         (FontRole::Monospace, TextStyle::Monospace),
     ] {
         let face = ui.signal(Typeface::Default);
-        faces.push((role, style, fonts.default_font(role)?, face.clone()));
+        faces.push((
+            fonts.default_font_binding(role)?,
+            fonts.default_font(role)?,
+            face.clone(),
+        ));
         let (fonts, sans, mono) = (fonts.clone(), sans.clone(), mono.clone());
         let title = format!("{role:?}");
         let choice = Select::new(
@@ -676,11 +664,10 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
             "typefaces",
             "Typefaces",
             [FollowFonts {
-                fonts: fonts.clone(),
                 faces,
                 sans,
                 mono,
-                seen: Default::default(),
+                seen: Vec::new(),
                 notifier: None,
                 content: Some(Column::new(rows).key("rows").structural()),
             }

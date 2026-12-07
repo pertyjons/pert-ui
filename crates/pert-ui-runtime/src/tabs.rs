@@ -1467,7 +1467,7 @@ impl Component for Tabs {
             cx.release_pointer();
             return Ok(InputOutcome::Handled);
         }
-        let modifiers = keyboard.modifiers();
+        let modifiers = keyboard.chord_modifiers(event);
         // The keyboard equivalent of dragging the selected title one place.
         if self.reorder.is_some()
             && cx.focused()

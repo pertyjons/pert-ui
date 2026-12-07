@@ -28,6 +28,23 @@ impl ComponentRecovery {
         }
         Err(error)
     }
+    /// Handles an application-service failure without cancelling a specific
+    /// window's input.
+    pub(super) fn handle_service(
+        &mut self,
+        app: &mut crate::app::Running,
+        error: AppError,
+        now: Duration,
+    ) -> Result<Duration, AppError> {
+        let (action, error) = app.handle_error(error)?;
+        if action == crate::ErrorAction::Retry
+            && let Some(deadline) = self.retry(now)
+        {
+            self.error = Some(error);
+            return Ok(deadline);
+        }
+        Err(error)
+    }
     fn retry(&mut self, now: Duration) -> Option<Duration> {
         if self.attempts >= 3 {
             return None;
@@ -135,22 +152,28 @@ impl Runner {
             window.renderer = None;
         }
         self.create_renderer()?;
-        let renderer = self
-            .current
-            .renderer
-            .as_ref()
-            .ok_or_else(|| AppError::Graphics("missing recovery device".into()))?;
+        let mut ids: Vec<_> = self.parked.keys().copied().collect();
         for window in self.parked.values_mut() {
             if let Some(native) = &window.window {
                 window.renderer = Some(
-                    renderer
-                        .new_surface(native.clone(), window.size.width, window.size.height)
+                    self.current
+                        .renderer
+                        .as_ref()
+                        .ok_or_else(|| AppError::Graphics("missing recovery device".into()))?
+                        .new_surface(native.clone(), 0, 0)
                         .map_err(AppError::from_renderer)?,
                 );
-                window.device_recreated();
             }
         }
-        self.current.device_recreated();
+        if let Some(window) = &self.current.window {
+            ids.push(window.id());
+        }
+        for id in ids {
+            if self.select_native(id)? {
+                self.current.device_recreated();
+                self.resize(self.current.size)?;
+            }
+        }
         Ok(())
     }
     /// The time for the runtime's next flush or service: the event loop's
@@ -204,42 +227,60 @@ impl Runner {
         &mut self,
         event_loop: &ActiveEventLoop,
     ) -> Option<Option<Duration>> {
-        if let Err(error) = self
-            .app
-            .host
-            .runtime
-            .flush_commands()
-            .map_err(AppError::from)
-            .and_then(|_| self.presentation_requests(event_loop))
-            .and_then(|_| self.complete_closes(event_loop))
-            .and_then(|_| self.retire_windows())
-        {
-            self.fail(event_loop, error);
+        if event_loop.exiting() || self.error.is_some() {
+            return None;
+        }
+        let now = self.start.elapsed();
+        let mut next: Option<Duration> = None;
+        if self.command_recovery.waiting(now) {
+            next = self.command_recovery.retry_at;
+        } else {
+            match self
+                .app
+                .host
+                .runtime
+                .flush_commands()
+                .map_err(AppError::from)
+                .and_then(|_| self.presentation_requests(event_loop))
+                .and_then(|_| self.complete_closes(event_loop))
+                .and_then(|_| self.retire_windows())
+            {
+                Ok(()) => self.command_recovery = ComponentRecovery::default(),
+                Err(error) => {
+                    return self.fail_commands(event_loop, error).map(Some);
+                }
+            }
+        }
+        if event_loop.exiting() || self.error.is_some() {
             return None;
         }
         let mut ids: Vec<_> = self.parked.keys().copied().collect();
         if let Some(window) = &self.current.window {
             ids.push(window.id());
         }
-        let mut next: Option<Duration> = None;
         for id in ids {
+            if event_loop.exiting() || self.error.is_some() {
+                return None;
+            }
             match self.select_native(id) {
                 Ok(true) => {
                     if let Some(deadline) = self.schedule_current(event_loop) {
                         next = Some(next.map_or(deadline, |n| n.min(deadline)));
                     }
+                    if event_loop.exiting() || self.error.is_some() {
+                        return None;
+                    }
                 }
                 Ok(false) => {}
                 Err(error) => {
-                    self.fail(event_loop, error);
-                    return None;
+                    return self.fail(event_loop, error).map(Some);
                 }
             }
         }
         Some(next)
     }
     pub(super) fn schedule_current(&mut self, event_loop: &ActiveEventLoop) -> Option<Duration> {
-        if self.error.is_some() {
+        if event_loop.exiting() || self.error.is_some() {
             return None;
         }
         // Read on native event turns, never by adding a display-polling timer.
@@ -252,8 +293,7 @@ impl Runner {
             .and_then(|monitor| monitor.refresh_rate_millihertz())
             .and_then(|rate| crate::PresentationRate::new(f64::from(rate) / 1000.0).ok());
         if let Err(error) = self.app.host.runtime.set_presentation_rate(rate) {
-            self.fail(event_loop, error.into());
-            return None;
+            return self.fail(event_loop, error.into());
         }
         let now = self.start.elapsed();
         let mut next: Option<Duration> = None;
@@ -262,8 +302,7 @@ impl Runner {
             match self.smoke_step(event_loop) {
                 Ok(deadline) => next = Some(next.map_or(deadline, |time| time.min(deadline))),
                 Err(error) => {
-                    self.fail(event_loop, error);
-                    return None;
+                    return self.fail(event_loop, error);
                 }
             }
         }
@@ -273,16 +312,14 @@ impl Runner {
                 (a, b) => a.or(b),
             };
             if let Err(error) = self.app.host.runtime.service_inspection() {
-                self.fail(event_loop, error.into());
-                return None;
+                return self.fail(event_loop, error.into());
             }
         } else if !self.active() {
             // An occluded, lost or zero-sized window flushes nothing; answer
             // inspection from the last flush so a request is not stranded,
             // and report its captures unavailable rather than leaving them.
             if let Err(error) = self.app.host.runtime.service_inspection() {
-                self.fail(event_loop, error.into());
-                return None;
+                return self.fail(event_loop, error.into());
             }
             self.process_captures();
         } else {
@@ -294,8 +331,7 @@ impl Runner {
             if !self.current.redraw_pending
                 && let Err(error) = self.current.motion.flush(&mut self.app.host.runtime)
             {
-                self.fail(event_loop, error.into());
-                return None;
+                return self.fail(event_loop, error.into());
             }
             let ready = updates_ready(
                 &self.app.host.runtime,
@@ -304,8 +340,7 @@ impl Runner {
             );
             let flush_at = now.max(self.app.host.runtime.now());
             if let Err(error) = prepare_updates(&mut self.app.host.runtime, flush_at, ready) {
-                self.fail(event_loop, error.into());
-                return None;
+                return self.fail(event_loop, error.into());
             }
             // A callback in that flush may have selected another window or
             // retired this one's root; the next scheduling pass closes it.
@@ -313,8 +348,7 @@ impl Runner {
                 Ok(Some(_)) => {}
                 Ok(None) => return next,
                 Err(error) => {
-                    self.fail(event_loop, error);
-                    return None;
+                    return self.fail(event_loop, error);
                 }
             }
             // A capture admitted while the redraw is withheld was flushed for

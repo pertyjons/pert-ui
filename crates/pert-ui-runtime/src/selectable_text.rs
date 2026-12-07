@@ -183,6 +183,12 @@ impl SelectableText {
         }
         cx.text(text, if self.wrap { width } else { None }, self.style)
     }
+    fn has_shown_text(&self) -> bool {
+        self.shown
+            .borrow()
+            .as_ref()
+            .is_some_and(|shown| !shown.text.is_empty())
+    }
     fn layout(&self) -> Option<TextLayout> {
         self.shown
             .borrow()
@@ -236,11 +242,11 @@ impl SelectableText {
             return self.open_menu(cx, None);
         }
         let command = command_modifier(m);
-        if command && e.code == KeyCode::KeyA {
+        if command && !m.shift && e.code == KeyCode::KeyA {
             self.text_command(cx, TextCommand::SelectAll)?;
             return Ok(InputOutcome::Handled);
         }
-        if command && e.code == KeyCode::KeyC {
+        if command && !m.shift && e.code == KeyCode::KeyC {
             self.text_command(cx, TextCommand::Copy)?;
             return Ok(InputOutcome::Handled);
         }
@@ -268,7 +274,7 @@ impl SelectableText {
             return Ok(InputOutcome::Ignored);
         };
         let selected = !self.selection.get().byte_range().is_empty();
-        let text = !self.caption.text().is_empty();
+        let text = self.has_shown_text();
         for (command, available) in &menu.available {
             available.set(match command {
                 TextCommand::Copy => selected,
@@ -418,7 +424,7 @@ impl Component for SelectableText {
         Ok(())
     }
     fn focusable(&self) -> bool {
-        !self.caption.text().is_empty()
+        self.has_shown_text()
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
         Some(CursorIcon::Text)
@@ -552,7 +558,7 @@ impl Component for SelectableText {
                 Ok(TextCommandOutcome::Handled)
             }
             TextCommand::SelectAll => {
-                let Some(layout) = self.layout().filter(|_| !self.caption.text().is_empty()) else {
+                let Some(layout) = self.layout().filter(|_| self.has_shown_text()) else {
                     return Ok(TextCommandOutcome::Unavailable);
                 };
                 self.select(cx, TextSelection::snapped(&layout, 0, usize::MAX));

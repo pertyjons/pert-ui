@@ -297,11 +297,10 @@ impl ApplicationHandler<Notice> for Harness {
                         .with_inner_size(winit::dpi::PhysicalSize::new(WIDTH, HEIGHT)),
                 )?,
             );
-            let size = window.inner_size();
             let proxy = self.proxy.clone();
             self.renderer = Some(Renderer::new(
                 window.clone(),
-                PhysicalExtent::new(size.width, size.height),
+                PhysicalExtent::new(WIDTH, HEIGHT),
                 move |notice| {
                     let _ = proxy.send_event(notice);
                 },

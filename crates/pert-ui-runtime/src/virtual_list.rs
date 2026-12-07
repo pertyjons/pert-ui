@@ -2607,7 +2607,10 @@ impl Component for VirtualList {
                             .map_or_else(DragPreview::none, DragPreview::element),
                         (count, _) => DragPreview::element(Element::new(
                             "items",
-                            Label::new(format!("{count} items")),
+                            Label::new(
+                                cx.strings()
+                                    .format(crate::UiMessage::DragItemCount { count }),
+                            ),
                         )),
                     };
                     if !keys.is_empty() {
@@ -2712,21 +2715,29 @@ impl Component for VirtualList {
             } else {
                 (KeyCode::ArrowDown, KeyCode::ArrowUp)
             };
+            let modifiers = keys.chord_modifiers(event);
             // The keyboard equivalent of dragging the active item one place.
             if self.reorder.is_some()
                 && self.reorder_allowed
-                && crate::activation::alt_only(keys.chord_modifiers(event))
+                && crate::activation::alt_only(modifiers)
                 && (control == forward || control == backward)
             {
                 self.move_by_key(cx, control == forward)?;
                 return Ok(InputOutcome::Handled);
             }
             match (control, self.active_index) {
-                (KeyCode::Space, Some(index)) if pressed => {
+                // Allow unmodified Space and Ctrl+Space (non-contiguous toggle
+                // while holding Control during keyboard navigation), leaving
+                // Shift/Alt/Super chords to command bindings.
+                (KeyCode::Space, Some(index))
+                    if pressed && !(modifiers.shift || modifiers.alt || modifiers.super_key) =>
+                {
                     self.choose(cx, index, Gesture::Toggle)?;
                     return Ok(InputOutcome::Handled);
                 }
-                (KeyCode::Enter, Some(_)) if pressed => {
+                (KeyCode::Enter, Some(_))
+                    if pressed && modifiers == crate::Modifiers::default() =>
+                {
                     if let (Some(activate), Some(key)) = (&mut self.activate, &self.active) {
                         activate(cx, key)?;
                         return Ok(InputOutcome::Handled);
@@ -2735,7 +2746,6 @@ impl Component for VirtualList {
                 }
                 _ => {}
             }
-            let modifiers = keys.chord_modifiers(event);
             // Shift extends and Control keeps; Alt along the list belongs to
             // reordering, which falls through here only when denied. Other
             // chords are left to command bindings.

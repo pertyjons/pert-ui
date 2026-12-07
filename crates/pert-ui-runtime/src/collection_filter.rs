@@ -964,7 +964,7 @@ impl Component for CollectionFilter {
                 && effective(&self.wanted.0).is_some()
                 && let Some(field) = field
             {
-                cx.request_focus_for(&field)?;
+                cx.request_focus_within(&field)?;
             }
         } else if let Some(selection) = self.target.selection() {
             self.unfocused_hidden(&selection, hidden)?;
@@ -1111,6 +1111,12 @@ impl Component for FilterField {
         cx.request_layout();
         self.described = Some(texts);
         Ok(())
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if cx.is_empty() {
+            return Ok(SizeLimits::default());
+        }
+        cx.limits(0)
     }
     fn measure(
         &self,

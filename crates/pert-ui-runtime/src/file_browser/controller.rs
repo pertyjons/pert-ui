@@ -580,7 +580,13 @@ impl FileBrowserController {
         let roots: Vec<PathBuf> = roots.into_iter().map(Into::into).collect();
         let first = roots.first().cloned().ok_or(FileBrowserError::NoRoots)?;
         for (index, root) in roots.iter().enumerate() {
-            if roots[..index].contains(root) {
+            if !super::path_is_valid_folder(root) {
+                return Err(FileBrowserError::InvalidRoot(root.clone()));
+            }
+            if roots[..index]
+                .iter()
+                .any(|existing| super::paths_equivalent(existing, root))
+            {
                 return Err(FileBrowserError::DuplicateRoot(root.clone()));
             }
         }
@@ -1036,7 +1042,7 @@ impl FileBrowserController {
             .0
             .roots
             .iter()
-            .filter(|root| directory.starts_with(root))
+            .filter(|root| super::path_starts_with(directory, root))
             .max_by_key(|root| root.components().count())
         else {
             return Ok(());
@@ -1044,7 +1050,7 @@ impl FileBrowserController {
         let above: Vec<&Path> = directory
             .ancestors()
             .skip(1)
-            .take_while(|ancestor| ancestor.starts_with(root))
+            .take_while(|ancestor| super::path_starts_with(ancestor, root))
             .collect();
         for ancestor in above.into_iter().rev() {
             let key = self.key_of(ancestor);
@@ -1112,18 +1118,18 @@ impl FileBrowserController {
         // to its root, are expanded. A folder left expanded under a collapsed
         // ancestor is hidden and not wanted.
         let wanted_here = |path: &Path, paths: &Paths| {
-            if current == path {
+            if super::paths_equivalent(&current, path) {
                 return true;
             }
             let Some(root) = roots
                 .iter()
-                .filter(|root| path.starts_with(root))
+                .filter(|root| super::path_starts_with(path, root))
                 .max_by_key(|root| root.components().count())
             else {
                 return false;
             };
             path.ancestors()
-                .take_while(|ancestor| ancestor.starts_with(root))
+                .take_while(|ancestor| super::path_starts_with(ancestor, root))
                 .all(|ancestor| {
                     paths
                         .known_key(ancestor)

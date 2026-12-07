@@ -1162,6 +1162,18 @@ impl PreparedShape {
         let inner = match inner {
             None => Inner::NoBorder,
             Some(None) => Inner::Filled,
+            // An inner rectangle lying at least one pixel outside `span` has
+            // zero inner coverage everywhere in `span`; collapsing it to
+            // `Inner::Filled` avoids relocating far edges that would invert or
+            // exceed the evaluation domain.
+            Some(Some((edges, _)))
+                if edges[0] >= span.x1 + 1.0
+                    || edges[2] <= span.x0 - 1.0
+                    || edges[1] >= span.y1 + 1.0
+                    || edges[3] <= span.y0 - 1.0 =>
+            {
+                Inner::Filled
+            }
             Some(Some((edges, sizes))) => Inner::Area(boundary(edges, sizes)?),
         };
         Ok(Some(Self {

@@ -731,23 +731,75 @@ impl Component for ZoomView {
             return Ok(());
         };
         // The view draws in its own space, so it maps the content grid itself.
-        let step = spacing.get() * self.view.scale().get();
-        if step < MIN_GRID_STEP {
+        let step = f64::from(spacing.get()) * f64::from(self.view.scale().get());
+        if !step.is_finite() || step < f64::from(MIN_GRID_STEP) {
+            return Ok(());
+        }
+        let width = (1.0 / painter.pixel_scale()) as f32;
+        if !width.is_finite() || width <= 0.0 {
+            return Ok(());
+        }
+        let bounds = Rect::from_size(size);
+        let visible = painter
+            .clip
+            .map_or(bounds, |clip| bounds.intersection(clip));
+        if visible.is_empty() {
             return Ok(());
         }
         let line = painter.color(ColorRole::Outline);
-        let width = 1.0 / painter.pixel_scale() as f32;
-        let first = |offset: f32| offset.rem_euclid(step);
-        let mut x = first(self.view.offset().x());
-        while x < size.width() {
-            painter.fill_rect(Rect::new(x, 0.0, width, size.height())?, line);
-            x += step;
+        let [vx, vy, vw, vh] = visible.values().map(f64::from);
+        let thickness = f64::from(width);
+        fn draw_axis(
+            origin: f64,
+            start: f64,
+            span: f64,
+            step: f64,
+            thickness: f64,
+            mut emit: impl FnMut(f32) -> Result<(), DrawError>,
+        ) -> Result<(), DrawError> {
+            let end = start + span;
+            let k_start = ((start - thickness - origin) / step).ceil();
+            let k_end = ((end - origin) / step).ceil();
+            if !k_start.is_finite() || !k_end.is_finite() {
+                return Ok(());
+            }
+            let mut k = k_start;
+            while k < k_end {
+                let pos = origin + k * step;
+                let pos_f32 = pos as f32;
+                if pos_f32.is_finite() && pos + thickness > start && pos < end {
+                    emit(pos_f32)?;
+                }
+                let next = k + 1.0;
+                if next == k {
+                    break;
+                }
+                k = next;
+            }
+            Ok(())
         }
-        let mut y = first(self.view.offset().y());
-        while y < size.height() {
-            painter.fill_rect(Rect::new(0.0, y, size.width(), width)?, line);
-            y += step;
-        }
+        draw_axis(
+            f64::from(self.view.offset().x()),
+            vx,
+            vw,
+            step,
+            thickness,
+            |x| {
+                painter.fill_rect(Rect::new(x, visible.y(), width, visible.height())?, line);
+                Ok(())
+            },
+        )?;
+        draw_axis(
+            f64::from(self.view.offset().y()),
+            vy,
+            vh,
+            step,
+            thickness,
+            |y| {
+                painter.fill_rect(Rect::new(visible.x(), y, visible.width(), width)?, line);
+                Ok(())
+            },
+        )?;
         Ok(())
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {

@@ -399,80 +399,83 @@ impl VectorRasterizer {
                         )
                         .ok();
                     }
-                    let (key, coverage) = if let VectorStyle::Stroke(_) = vector.style() {
-                        let Some(mapping) = &mapping else {
-                            continue;
-                        };
-                        let key = Key::Stroke {
-                            vector: vector.clone(),
-                            origin,
-                            scale,
-                            factors: mapping.factors(),
-                            cut: mapping.cut(command_clip),
-                        };
-                        let coverage = match find(&self.cache, &next, &key) {
-                            Some(coverage) => coverage,
-                            None => stroke_coverage(vector, origin, scale, command_clip, mapping)?,
-                        };
-                        placed = coverage
-                            .as_ref()
-                            .map(|(_, rect, _)| on_pixels(*rect, mapping));
-                        (key, coverage)
-                    } else {
-                        let VectorStyle::Fill(rule) = vector.style() else {
-                            unreachable!("strokes take the branch above");
-                        };
-                        // The clip in the geometry's own units, which a view
-                        // transform magnifies by `scale` on the way to the window.
-                        let local = Rect::new(
-                            (clip.x() - origin.x()) / scale,
-                            (clip.y() - origin.y()) / scale,
-                            clip.width() / scale,
-                            clip.height() / scale,
-                        )?;
-                        // Prepared at the displayed size up to the ceiling every
-                        // magnifying view shares; the destination below still uses
-                        // the full factor, so coverage beyond it is stretched.
-                        let window = scene.viewport.scale();
-                        let raster_scale = crate::runtime::raster_scale(window, scale);
-                        // At the displayed size the coverage is rasterized on
-                        // the frame's own pixels: the grid takes the origin's
-                        // position within a pixel. Coverage held below that
-                        // size is stretched wherever it lies, so it keeps one
-                        // phase and its reuse while the view moves.
-                        let mut phase = [0.0; 2];
-                        if let Some(mapping) = &mapping
-                            && raster_scale == window * f64::from(scale)
-                        {
-                            let [sx, sy, _] = mapping.factors();
-                            phase = [
-                                (f64::from(origin.x()) * sx).rem_euclid(1.0),
-                                (f64::from(origin.y()) * sy).rem_euclid(1.0),
-                            ];
-                            frame = Some([sx, sy, window]);
+                    let (key, coverage) = match vector.style() {
+                        VectorStyle::Stroke(_) => {
+                            let Some(mapping) = &mapping else {
+                                continue;
+                            };
+                            let key = Key::Stroke {
+                                vector: vector.clone(),
+                                origin,
+                                scale,
+                                factors: mapping.factors(),
+                                cut: mapping.cut(command_clip),
+                            };
+                            let coverage = match find(&self.cache, &next, &key) {
+                                Some(coverage) => coverage,
+                                None => {
+                                    stroke_coverage(vector, origin, scale, command_clip, mapping)?
+                                }
+                            };
+                            placed = coverage
+                                .as_ref()
+                                .map(|(_, rect, _)| on_pixels(*rect, mapping));
+                            (key, coverage)
                         }
-                        // Only the visible part of the coverage matters, so a clip
-                        // change that leaves it whole (a window resize) still hits.
-                        let clip = crate::geometry::coverage_bounds(vector.path(), raster_scale)
-                            .map_or(local, |bounds| local.intersection(bounds));
-                        let key = Key::Fill {
-                            vector: vector.clone(),
-                            scale: raster_scale,
-                            clip,
-                            phase,
-                        };
-                        let coverage = match find(&self.cache, &next, &key) {
-                            Some(coverage) => coverage,
-                            None => crate::geometry::rasterize_fill(
-                                vector.path(),
-                                rule,
-                                raster_scale,
-                                Some(clip),
-                                (phase[0], phase[1]),
-                            )?
-                            .map(|(mask, rect, corner)| (mask, rect, Some(corner))),
-                        };
-                        (key, coverage)
+                        VectorStyle::Fill(rule) => {
+                            // The clip in the geometry's own units, which a view
+                            // transform magnifies by `scale` on the way to the window.
+                            let local = Rect::new(
+                                (clip.x() - origin.x()) / scale,
+                                (clip.y() - origin.y()) / scale,
+                                clip.width() / scale,
+                                clip.height() / scale,
+                            )?;
+                            // Prepared at the displayed size up to the ceiling every
+                            // magnifying view shares; the destination below still uses
+                            // the full factor, so coverage beyond it is stretched.
+                            let window = scene.viewport.scale();
+                            let raster_scale = crate::runtime::raster_scale(window, scale);
+                            // At the displayed size the coverage is rasterized on
+                            // the frame's own pixels: the grid takes the origin's
+                            // position within a pixel. Coverage held below that
+                            // size is stretched wherever it lies, so it keeps one
+                            // phase and its reuse while the view moves.
+                            let mut phase = [0.0; 2];
+                            if let Some(mapping) = &mapping
+                                && raster_scale == window * f64::from(scale)
+                            {
+                                let [sx, sy, _] = mapping.factors();
+                                phase = [
+                                    (f64::from(origin.x()) * sx).rem_euclid(1.0),
+                                    (f64::from(origin.y()) * sy).rem_euclid(1.0),
+                                ];
+                                frame = Some([sx, sy, window]);
+                            }
+                            // Only the visible part of the coverage matters, so a clip
+                            // change that leaves it whole (a window resize) still hits.
+                            let clip =
+                                crate::geometry::coverage_bounds(vector.path(), raster_scale)
+                                    .map_or(local, |bounds| local.intersection(bounds));
+                            let key = Key::Fill {
+                                vector: vector.clone(),
+                                scale: raster_scale,
+                                clip,
+                                phase,
+                            };
+                            let coverage = match find(&self.cache, &next, &key) {
+                                Some(coverage) => coverage,
+                                None => crate::geometry::rasterize_fill(
+                                    vector.path(),
+                                    rule,
+                                    raster_scale,
+                                    Some(clip),
+                                    (phase[0], phase[1]),
+                                )?
+                                .map(|(mask, rect, corner)| (mask, rect, Some(corner))),
+                            };
+                            (key, coverage)
+                        }
                     };
                     let key_is_fill = matches!(key, Key::Fill { .. });
                     let entries = next.entry(vector.content_key()).or_default();

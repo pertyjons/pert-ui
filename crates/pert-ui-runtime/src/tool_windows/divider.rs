@@ -219,6 +219,7 @@ impl Component for EdgeDivider {
                 else {
                     return Ok(InputOutcome::Ignored);
                 };
+                cx.capture_pointer()?;
                 self.cancel();
                 self.drag = Some(Drag {
                     position,
@@ -226,7 +227,6 @@ impl Component for EdgeDivider {
                     original: self.original(),
                 });
                 self.set_resizing();
-                cx.capture_pointer()?;
                 cx.invalidate(Invalidation::Paint);
             }
             PointerKind::Move if self.drag.is_some() => {

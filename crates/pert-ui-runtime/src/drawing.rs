@@ -1021,13 +1021,21 @@ impl Viewport {
     /// ```
     ///
     /// # Errors
-    /// Rejects a non-finite or nonpositive scale, as [`Self::new`] does.
+    /// Rejects a non-finite or nonpositive scale, as [`Self::new`] does, and
+    /// [`GeometryError::Empty`](crate::GeometryError::Empty) when a nonzero
+    /// physical dimension underflows to zero logical pixels at an extreme
+    /// scale.
     pub fn from_physical(extent: PhysicalExtent, scale: f64) -> Result<Self, crate::GeometryError> {
         let logical = Self::new(
             (f64::from(extent.width()) / scale) as f32,
             (f64::from(extent.height()) / scale) as f32,
             scale,
         )?;
+        if (extent.width() > 0 && logical.width == 0.0)
+            || (extent.height() > 0 && logical.height == 0.0)
+        {
+            return Err(crate::GeometryError::Empty);
+        }
         Ok(logical.with_physical(Some(extent)))
     }
     // Zoom derives an effective viewport with a new logical size and scale for the
@@ -1545,7 +1553,7 @@ impl Painter {
     /// reads bindings. Read binding content in `Component::update` with `read_paint`.
     ///
     /// Width is optional logical wrapping space. Preparation uses the same UI-local
-    /// cache, bundled fonts, effective scale, 128-entry/16 MiB budget and typed
+    /// cache, bundled fonts, effective scale, 4096-entry/16 MiB budget and typed
     /// text errors as `MeasureContext::text`. Repainting identical text reuses its
     /// coverage. Returned owned layouts can outlive cache eviction.
     ///

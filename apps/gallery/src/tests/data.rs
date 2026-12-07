@@ -991,3 +991,30 @@ fn the_file_page_creates_folders_as_a_filesystem_would() {
     );
     assert_eq!(created.len(), 2, "a refusal creates nothing");
 }
+
+#[test]
+fn synthetic_library_lists_nested_folders_built_with_platform_join() {
+    use crate::pages::data::files::{ROOT, listing};
+    use std::path::Path;
+
+    let root = Path::new(ROOT);
+    assert_eq!(
+        listing(&root.join("Drums").join("Kicks")).unwrap().len(),
+        40
+    );
+    assert_eq!(
+        listing(&root.join("Drums").join("Snares")).unwrap().len(),
+        12
+    );
+    assert_eq!(listing(&root.join("Synths").join("Pads")).unwrap().len(), 6);
+    assert!(
+        listing(&root.join("Projects").join("Mixes"))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        listing(&root.join("Latest project").join("Mixes"))
+            .unwrap()
+            .is_empty()
+    );
+}

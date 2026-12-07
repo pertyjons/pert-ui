@@ -1165,7 +1165,7 @@ fn native_window_resize_and_idle() -> Result<(), AppError> {
 /// The same scripted run with software presentation: resize, minimize and
 /// restore, input, recovery, floating windows and settled idle, presenting
 /// CPU frames without a GPU device.
-#[cfg(feature = "cpu")]
+#[cfg(feature = "desktop-cpu")]
 #[test]
 #[ignore = "requires a native desktop session"]
 fn software_window_resize_and_idle() -> Result<(), AppError> {
@@ -1204,7 +1204,7 @@ fn window_resize_and_idle(software: bool) -> Result<(), AppError> {
     let event_loop = native_test_event_loop()?;
     let progress = Arc::new(AtomicU8::new(0));
     let report = StageReport::start(progress.clone());
-    let mut runner = Runner::new(app.start()?.into(), event_loop.create_proxy());
+    let mut runner = Runner::new(app.start()?.into(), &event_loop);
     runner.smoke = Some(Smoke {
         original_root,
         controls: None,

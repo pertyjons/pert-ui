@@ -717,7 +717,7 @@ fn injected_pointer_drives_a_drag_session_through_the_native_adapter() -> Result
         .next()
         .ok_or(RuntimeError::Unmounted)?;
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), event_loop.create_proxy());
+    let runner = Runner::new(app.start()?.into(), &event_loop);
     let mut driver = Driver {
         runner,
         outcomes,

@@ -39,17 +39,17 @@ jobs:
       - run: cargo test --locked --workspace
       - name: Run the examples' headless sessions
         # The features are those the workspace build above unifies (the
-        # gallery adds png, svg and cpu), so the examples it built are reused,
-        # and diagram_editor's CPU export runs. Each session bounds its own
-        # waits; the timeout contains a hang that slips through.
+        # gallery adds png, svg and desktop-cpu), so the examples it built are
+        # reused, and diagram_editor's CPU export runs. Each session bounds its
+        # own waits; the timeout contains a hang that slips through.
         timeout-minutes: 10
         shell: bash
         run: |
-          cargo run --locked -p pert-ui --features png,svg,cpu --example live_mixer
-          cargo run --locked -p pert-ui --features png,svg,cpu --example dynamic_documents
-          cargo run --locked -p pert-ui --features png,svg,cpu --example diagram_editor
-          cargo run --locked -p pert-ui --features png,svg,cpu --example log_explorer -- --lines 10000
-          cargo run --locked -p pert-ui --features png,svg,cpu --example inventory -- --items 2000
+          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example live_mixer
+          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_documents
+          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_editor
+          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
+          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
       - run: cargo test --locked --workspace --doc
       - run: cargo test --locked --release --workspace
       - name: Model-check the live-data protocols with loom
@@ -87,6 +87,12 @@ jobs:
       - run: cargo clippy --locked -p pert-ui --features cpu --all-targets -- -D warnings
       - run: cargo test --locked -p pert-ui --features cpu
       - run: cargo doc --locked -p pert-ui --features cpu --no-deps
+      - run: cargo clippy --locked -p pert-ui --no-default-features --features cpu --all-targets -- -D warnings
+      - run: cargo test --locked -p pert-ui --no-default-features --features cpu
+      - run: cargo doc --locked -p pert-ui --no-default-features --features cpu --no-deps
+      - run: cargo clippy --locked -p pert-ui --features desktop-cpu --all-targets -- -D warnings
+      - run: cargo test --locked -p pert-ui --features desktop-cpu
+      - run: cargo doc --locked -p pert-ui --features desktop-cpu --no-deps
       - run: cargo clippy --locked -p pert-ui --no-default-features --features desktop-cpu --all-targets -- -D warnings
       - run: cargo test --locked -p pert-ui --no-default-features --features desktop-cpu
       - run: cargo doc --locked -p pert-ui --no-default-features --features desktop-cpu --no-deps

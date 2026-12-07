@@ -178,7 +178,7 @@ impl KeyChord {
         match self.key {
             CommandKey::Character(' ') => f.write_str("Space"),
             CommandKey::Character(c) => write!(f, "{}", c.to_uppercase()),
-            CommandKey::Named(code) => f.write_str(&key_name(code)),
+            CommandKey::Named(code) => f.write_str(&key_name(code, apple)),
         }
     }
 }
@@ -202,7 +202,7 @@ impl std::fmt::Display for KeyChord {
     }
 }
 /// A readable English name for a physical key in a presented chord.
-fn key_name(code: KeyCode) -> String {
+fn key_name(code: KeyCode, apple: bool) -> String {
     let name = match code {
         KeyCode::KeyA => "A",
         KeyCode::KeyB => "B",
@@ -269,8 +269,20 @@ fn key_name(code: KeyCode) -> String {
         KeyCode::ArrowDown => "Down",
         KeyCode::ShiftLeft | KeyCode::ShiftRight => "Shift",
         KeyCode::ControlLeft | KeyCode::ControlRight => "Ctrl",
-        KeyCode::AltLeft | KeyCode::AltRight => "Alt",
-        KeyCode::SuperLeft | KeyCode::SuperRight => "Super",
+        KeyCode::AltLeft | KeyCode::AltRight => {
+            if apple {
+                "Option"
+            } else {
+                "Alt"
+            }
+        }
+        KeyCode::SuperLeft | KeyCode::SuperRight => {
+            if apple {
+                "Cmd"
+            } else {
+                "Super"
+            }
+        }
         KeyCode::CapsLock => "Caps Lock",
         KeyCode::Minus => "-",
         KeyCode::Equal => "=",

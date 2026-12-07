@@ -10,8 +10,9 @@ publish = false
 
 [dependencies]
 # `png` decodes the gallery's own raster image and `svg` draws its SVG icons;
-# other image formats stay disabled. `cpu` renders headless screenshots.
-pert-ui = { workspace = true, features = ["png", "svg", "cpu"] }
+# other image formats stay disabled. `desktop-cpu` provides headless CPU
+# screenshots (`cpu`) and native `--cpu` software presentation.
+pert-ui = { workspace = true, features = ["png", "svg", "desktop-cpu"] }
 
 [lints]
 workspace = true

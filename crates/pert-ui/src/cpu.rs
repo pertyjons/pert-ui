@@ -9,8 +9,8 @@
 //! [`InspectionClient`](crate::InspectionClient) sends from another thread, so a
 //! headless tool or test can see what the application shows.
 //!
-//! With the default `desktop` feature, `App::software_rendering` also presents
-//! these frames in native windows instead of using the GPU.
+//! With the `desktop-cpu` feature, `App::software_rendering` also presents
+//! these frames in native windows through softbuffer instead of using the GPU.
 //!
 //! ```
 //! use pert_ui::cpu::CpuRenderer;

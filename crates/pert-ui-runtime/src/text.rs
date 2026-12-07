@@ -10,6 +10,7 @@ mod tabs;
 use crate::{Color, DrawError, MaskImage, Painter, Rect, RuntimeError, Size};
 pub(crate) use fit::HARD_BREAKS;
 pub use fit::{FittedText, HighlightError, TextOverflow};
+pub(crate) use fonts::FONT_ROLES;
 pub use fonts::{FontData, FontError, FontId, FontRole, IconGlyph};
 pub use icons::{Icon, IconSource};
 pub use rich::{RichText, TextColor, TextSpan};
@@ -38,6 +39,9 @@ pub(crate) const MAX_FONT_PIXELS: f64 = TextError::MAX_FONT_PIXELS as f64;
 /// no more than [`MAX_FONT_PIXELS`]. The same sizes give the same scale, so
 /// cache keys stay stable.
 fn effective_scale(scale: f64, sizes: impl IntoIterator<Item = f32>) -> f64 {
+    if !scale.is_finite() {
+        return scale;
+    }
     let largest = f64::from(sizes.into_iter().fold(0.0, f32::max));
     if largest > 0.0 && scale * largest > MAX_FONT_PIXELS {
         MAX_FONT_PIXELS / largest
@@ -1472,7 +1476,9 @@ impl TextService {
                             &mut self.outline,
                             &mut self.bounds_scratch,
                             id,
-                            swash::zeno::Vector::new(x - x.floor(), y - y.floor()),
+                            // Swash's outline offset points upward in Y;
+                            // destination coordinates point downward.
+                            swash::zeno::Vector::new(x - x.floor(), -(y - y.floor())),
                         )
                     } else {
                         let image = swash::scale::Render::new(&[swash::scale::Source::Outline])
@@ -1481,11 +1487,7 @@ impl TextService {
                                 x - x.floor(),
                                 // Swash's outline offset points upward in Y;
                                 // destination coordinates point downward.
-                                if cache {
-                                    -(y - y.floor())
-                                } else {
-                                    y - y.floor()
-                                },
+                                -(y - y.floor()),
                             ))
                             .render(&mut scaler, id);
                         image.map(|image| CachedGlyph {
@@ -1517,10 +1519,11 @@ impl TextService {
                         }
                     }
                     // An alpha raster has one byte per pixel, rendered or not.
+                    let glyph_bytes = (image.placement.width as usize)
+                        .checked_mul(image.placement.height as usize)
+                        .ok_or(TextError::TooLarge(TextLimit::Coverage))?;
                     raster_bytes = raster_bytes
-                        .checked_add(
-                            image.placement.width as usize * image.placement.height as usize,
-                        )
+                        .checked_add(glyph_bytes)
                         .ok_or(TextError::TooLarge(TextLimit::Coverage))?;
                     if raster_bytes > RASTER_BYTES {
                         return Err(TextError::TooLarge(TextLimit::Coverage));
@@ -1545,7 +1548,7 @@ impl TextService {
                                     .format(swash::zeno::Format::Alpha)
                                     .offset(swash::zeno::Vector::new(
                                         glyph.x - glyph.x.floor(),
-                                        glyph.y - glyph.y.floor(),
+                                        -(glyph.y - glyph.y.floor()),
                                     ))
                                     .render(&mut scaler, id)
                             })
@@ -3262,5 +3265,47 @@ mod rich_tests {
                 .plain_text(),
             ""
         );
+    }
+
+    #[test]
+    fn fractional_baseline_bounds_coverage_and_zero_phase_agree()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut service = TextService::new()?;
+        // Fractional scales put glyph baselines at non-integer physical Y.
+        for scale in [1.15, 1.25, 1.33, 1.5, 1.75] {
+            let layout = service.prepare("Agpy\nAgpy", None, scale, TextStyle::Body)?;
+            let (bounds_glyphs, bounds_box) =
+                service.rasterize_glyphs(&layout.shaped, &layout.signature, RasterPass::Bounds)?;
+            let (cov_glyphs, cov_box) = service.rasterize_glyphs(
+                &layout.shaped,
+                &layout.signature,
+                RasterPass::Coverage,
+            )?;
+            let (phase_glyphs, _) = service.rasterize_glyphs(
+                &layout.shaped,
+                &layout.signature,
+                RasterPass::Phase([0, 0]),
+            )?;
+            assert_eq!(bounds_box, cov_box, "scale {scale}: bounds vs coverage box");
+            assert_eq!(bounds_glyphs.len(), cov_glyphs.len());
+            for (b, c) in bounds_glyphs.iter().zip(&cov_glyphs) {
+                let (bp, cp) = (b.image.placement, c.image.placement);
+                assert_eq!(
+                    (b.x, b.y, bp.left, bp.top, bp.width, bp.height),
+                    (c.x, c.y, cp.left, cp.top, cp.width, cp.height),
+                    "scale {scale}: Bounds and Coverage glyph placements must match"
+                );
+            }
+            for (c, p) in cov_glyphs.iter().zip(&phase_glyphs) {
+                // Phase quantizes to quarter pixels, so vertical offset differs by at most 1 px.
+                assert!(
+                    (c.y - p.y).abs() <= 1,
+                    "scale {scale}: Coverage y={} vs Phase([0,0]) y={}",
+                    c.y,
+                    p.y
+                );
+            }
+        }
+        Ok(())
     }
 }

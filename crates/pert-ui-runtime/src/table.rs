@@ -2605,6 +2605,24 @@ impl Component for Table {
         (self.reorder_allowed && self.state.0.shared.columns.borrow()[column].movable)
             .then_some(CursorIcon::Move)
     }
+    fn can_reveal(&self) -> bool {
+        self.state.0.shared.maximum_offset() > 0.0
+    }
+    fn reveal(&mut self, cx: &mut EventContext, rect: Rect) -> Result<bool, RuntimeError> {
+        let (Some(size), Some(rect)) = (cx.size(), cx.to_local_rect(rect)) else {
+            return Ok(false);
+        };
+        let dx = scrollbar::reveal_delta(0.0, size.width(), rect.x(), rect.width());
+        if dx == 0.0 {
+            return Ok(false);
+        }
+        let shared = &self.state.0.shared;
+        let moved = shared.scroll_to(shared.offset.get() + dx)?;
+        if moved {
+            cx.invalidate(Invalidation::Paint);
+        }
+        Ok(moved)
+    }
     fn measure(
         &self,
         cx: &MeasureContext<'_>,

@@ -332,6 +332,9 @@ pub enum FileBrowserError {
     /// No root folder was given.
     #[error("a file browser needs at least one root folder")]
     NoRoots,
+    /// A root folder path was empty or drive-relative.
+    #[error("the root folder {} is not a valid folder path", .0.display())]
+    InvalidRoot(PathBuf),
     /// The same root folder was given twice.
     #[error("the root folder {} was given twice", .0.display())]
     DuplicateRoot(PathBuf),
@@ -372,12 +375,16 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
         let entry = entry.map_err(failed)?;
         let path = entry.path();
         let kind = match entry.file_type() {
-            Ok(kind) if kind.is_symlink() => EntryKind::Symlink(match std::fs::metadata(&path) {
-                Ok(target) if target.is_dir() => LinkTarget::Directory,
-                Ok(target) if target.is_file() => LinkTarget::File,
-                Ok(_) => LinkTarget::Other,
-                Err(_) => LinkTarget::Broken,
-            }),
+            Ok(kind)
+                if kind.is_symlink() || (kind.is_dir() && is_directory_junction(&entry, &path)) =>
+            {
+                EntryKind::Symlink(match std::fs::metadata(&path) {
+                    Ok(target) if target.is_dir() => LinkTarget::Directory,
+                    Ok(target) if target.is_file() => LinkTarget::File,
+                    Ok(_) => LinkTarget::Other,
+                    Err(_) => LinkTarget::Broken,
+                })
+            }
             Ok(kind) if kind.is_dir() => EntryKind::Directory,
             Ok(kind) if kind.is_file() => EntryKind::File,
             Ok(_) => EntryKind::Other,
@@ -390,6 +397,120 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
         entries.push(DirectoryEntry::new(path, kind));
     }
     Ok(entries)
+}
+
+/// Whether `entry` is a Windows NTFS directory junction or mount point, which
+/// reports `is_dir() == true` and `is_symlink() == false` via `ReadDir`.
+///
+/// Inspects the cached `entry.metadata()` attributes first so ordinary
+/// directories incur no extra filesystem call, then confirms via `read_link`
+/// that the reparse point is a junction/mount point rather than a non-link
+/// reparse directory such as a cloud placeholder or container layer.
+fn is_directory_junction(entry: &std::fs::DirEntry, path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        entry
+            .metadata()
+            .is_ok_and(|meta| meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+            && std::fs::read_link(path).is_ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (entry, path);
+        false
+    }
+}
+
+/// Whether `path` is a non-empty folder path (and on Windows not a bare
+/// drive-relative path such as `C:` without a root separator).
+pub(crate) fn path_is_valid_folder(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::path::{Component, Prefix};
+        if path.as_os_str().is_empty() {
+            return false;
+        }
+        let mut components = path.components();
+        if let Some(Component::Prefix(prefix)) = components.next()
+            && matches!(prefix.kind(), Prefix::Disk(_))
+            && !matches!(components.next(), Some(Component::RootDir))
+        {
+            return false;
+        }
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        !path.as_os_str().is_empty()
+    }
+}
+
+#[cfg(windows)]
+fn components_match(a: std::path::Component<'_>, b: std::path::Component<'_>) -> bool {
+    use std::path::{Component, Prefix};
+    match (a, b) {
+        (Component::Prefix(pa), Component::Prefix(pb)) => match (pa.kind(), pb.kind()) {
+            (
+                Prefix::Disk(da) | Prefix::VerbatimDisk(da),
+                Prefix::Disk(db) | Prefix::VerbatimDisk(db),
+            ) => da.eq_ignore_ascii_case(&db),
+            (
+                Prefix::UNC(sa, ha) | Prefix::VerbatimUNC(sa, ha),
+                Prefix::UNC(sb, hb) | Prefix::VerbatimUNC(sb, hb),
+            ) => {
+                sa.to_string_lossy().to_lowercase() == sb.to_string_lossy().to_lowercase()
+                    && ha.to_string_lossy().to_lowercase() == hb.to_string_lossy().to_lowercase()
+            }
+            _ => pa == pb,
+        },
+        (Component::Normal(na), Component::Normal(nb)) => {
+            na.to_string_lossy().to_lowercase() == nb.to_string_lossy().to_lowercase()
+        }
+        (a, b) => a == b,
+    }
+}
+
+/// Whether `a` and `b` name the same path, matching Windows drive letters,
+/// `\\?\` verbatim prefixes and path components case-insensitively on Windows.
+pub(crate) fn paths_equivalent(a: &Path, b: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let mut ca = a.components();
+        let mut cb = b.components();
+        loop {
+            match (ca.next(), cb.next()) {
+                (Some(x), Some(y)) if components_match(x, y) => continue,
+                (None, None) => return true,
+                _ => return false,
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        a == b
+    }
+}
+
+/// Whether `path` starts with `base`, matching Windows drive letters and
+/// `\\?\` verbatim prefixes case-insensitively on Windows.
+pub(crate) fn path_starts_with(path: &Path, base: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let mut cp = path.components();
+        for cb in base.components() {
+            match cp.next() {
+                Some(c) if components_match(c, cb) => continue,
+                _ => return false,
+            }
+        }
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        path.starts_with(base)
+    }
 }
 
 /// Shows a path's last component, or the whole path when it has none.

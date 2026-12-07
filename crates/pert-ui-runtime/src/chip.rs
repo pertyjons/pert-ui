@@ -372,7 +372,9 @@ impl Component for Chip {
             return Ok(InputOutcome::Ignored);
         }
         match control {
-            KeyCode::Delete | KeyCode::Backspace => {
+            KeyCode::Delete | KeyCode::Backspace
+                if keys.chord_modifiers(event) == Modifiers::default() =>
+            {
                 if event.transition == KeyTransition::Pressed && !self.pressed {
                     self.request_removal(cx)?;
                 }

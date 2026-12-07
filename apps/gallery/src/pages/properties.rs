@@ -24,7 +24,8 @@ pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Elem
     let color = ui.signal(Color::from_srgb8(0x40, 0x80, 0xd0, 0xff));
     let visible = ui.signal(true);
     let width = ui.signal(Length::new(140.0)?);
-    let (knob, _host) = ui.parameter(level, ParameterSpec::new("Level", 0.0, 1.0, 0.8)?)?;
+    let (knob, host) = ui.parameter(level, ParameterSpec::new("Level", 0.0, 1.0, 0.8)?)?;
+    ui.keep_alive(host);
     let outcome = ui.signal("Press Check to apply the gallery's rule for the name.".to_owned());
 
     let general = PropertyGrid::new([

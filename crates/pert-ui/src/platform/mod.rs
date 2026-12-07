@@ -81,21 +81,18 @@ pub(crate) fn run<S: 'static>(mut app: App<S>) -> Result<(), AppError> {
 /// Runs a started application's event loop to its end, then shuts its
 /// runtime down before the state is dropped.
 fn drive(event_loop: EventLoop<UserEvent>, app: Running) -> Result<(), AppError> {
-    // A waker taken during initialization shares the runtime's flag, so it works
-    // once delivery exists; a notification before this point only marks the
-    // runtime due, which the first `about_to_wait` observes.
-    let wake_proxy = event_loop.create_proxy();
-    app.host
-        .runtime
-        .set_wake_delivery(move || wake_proxy.send_event(UserEvent::Wake).is_ok());
-    let mut runner = Runner::new(app, event_loop.create_proxy());
+    let mut runner = Runner::new(app, &event_loop);
     let event_loop_error = event_loop
         .run_app(&mut runner)
         .err()
         .map(|e| AppError::EventLoop(e.to_string()));
     let error = terminal_error(
         event_loop_error,
-        runner.error.take(),
+        runner
+            .error
+            .take()
+            .or_else(|| runner.command_recovery.error.take())
+            .or_else(|| runner.service_recovery.error.take()),
         runner.current.component_recovery.error.take(),
         runner
             .parked
@@ -150,9 +147,12 @@ struct Runner {
     current: NativeState,
     parked: std::collections::HashMap<WindowId, NativeState>,
     device_recovery: DeviceRecovery,
+    command_recovery: ComponentRecovery,
+    service_recovery: ComponentRecovery,
     closing: Vec<PendingClose>,
     app: Running,
     proxy: EventLoopProxy<UserEvent>,
+    display: winit::event_loop::OwnedDisplayHandle,
     start: Instant,
     generation: u64,
     error: Option<AppError>,
@@ -164,7 +164,16 @@ struct Runner {
     smoke: Option<Smoke>,
 }
 impl Runner {
-    fn new(app: Running, proxy: EventLoopProxy<UserEvent>) -> Self {
+    fn new(app: Running, event_loop: &EventLoop<UserEvent>) -> Self {
+        let proxy = event_loop.create_proxy();
+        let display = event_loop.owned_display_handle();
+        // A waker taken during initialization shares the runtime's flag, so it
+        // works once delivery exists; installing it here gives both `App::run`
+        // and native smoke checks identical wake delivery.
+        let wake_proxy = proxy.clone();
+        app.host
+            .runtime
+            .set_wake_delivery(move || wake_proxy.send_event(UserEvent::Wake).is_ok());
         // This host renders capture jobs offscreen with each window's renderer.
         app.host.runtime.set_capture_support(true);
         let current = NativeState::new(app.host.runtime.primary_window());
@@ -172,9 +181,12 @@ impl Runner {
             current,
             parked: std::collections::HashMap::new(),
             device_recovery: DeviceRecovery::default(),
+            command_recovery: ComponentRecovery::default(),
+            service_recovery: ComponentRecovery::default(),
             closing: Vec::new(),
             app,
             proxy,
+            display,
             start: Instant::now(),
             generation: 0,
             error: None,
@@ -315,7 +327,9 @@ impl Runner {
                 ((-position.x / scale) as f32, (-position.y / scale) as f32)
             }
         };
-        let delta = crate::Point::new(x, y)?;
+        let Ok(delta) = crate::Point::new(x, y) else {
+            return Ok(());
+        };
         self.pointer(crate::PointerKind::Scroll(delta))
     }
     /// winit reports the change of magnification, positive to grow. An
@@ -330,7 +344,7 @@ impl Runner {
         self.current.motion.send(&mut self.app.host.runtime, kind)?;
         Ok(())
     }
-    fn fail(&mut self, event_loop: &ActiveEventLoop, mut error: AppError) {
+    fn fail(&mut self, event_loop: &ActiveEventLoop, mut error: AppError) -> Option<Duration> {
         if error.is_component_failure() {
             self.current.motion.discard();
             let result =
@@ -346,7 +360,7 @@ impl Runner {
                             .checked_add(deadline)
                             .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
                     );
-                    return;
+                    return Some(deadline);
                 }
                 Err(failure) => error = failure,
             }
@@ -355,6 +369,68 @@ impl Runner {
             self.error = Some(error);
         }
         event_loop.exit();
+        None
+    }
+    /// Handles a failure from the leading command/window-lifecycle chain in
+    /// `schedule_windows`, using its own backoff so a retryable failure waits
+    /// out its delay rather than immediately re-running on the second pass of
+    /// `about_to_wait`.
+    fn fail_commands(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        mut error: AppError,
+    ) -> Option<Duration> {
+        if error.is_component_failure() {
+            match self
+                .command_recovery
+                .handle_service(&mut self.app, error, self.start.elapsed())
+            {
+                Ok(deadline) => {
+                    event_loop.set_control_flow(
+                        self.start
+                            .checked_add(deadline)
+                            .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
+                    );
+                    return Some(deadline);
+                }
+                Err(failure) => error = failure,
+            }
+        }
+        if self.error.is_none() {
+            self.error = Some(error);
+        }
+        event_loop.exit();
+        None
+    }
+    /// Handles a failure from application-wide service work (mailboxes,
+    /// intervals, background tasks) using its own backoff independent of any
+    /// window's `ComponentRecovery`.
+    fn fail_service(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        mut error: AppError,
+    ) -> Option<Duration> {
+        if error.is_component_failure() {
+            match self
+                .service_recovery
+                .handle_service(&mut self.app, error, self.start.elapsed())
+            {
+                Ok(deadline) => {
+                    event_loop.set_control_flow(
+                        self.start
+                            .checked_add(deadline)
+                            .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
+                    );
+                    return Some(deadline);
+                }
+                Err(failure) => error = failure,
+            }
+        }
+        if self.error.is_none() {
+            self.error = Some(error);
+        }
+        event_loop.exit();
+        None
     }
     fn active(&self) -> bool {
         self.current.presentable()
@@ -374,7 +450,10 @@ impl Runner {
         position: winit::dpi::PhysicalPosition<f64>,
     ) -> Result<(), AppError> {
         let scale = self.app.host.runtime.viewport().scale();
-        let point = crate::Point::new((position.x / scale) as f32, (position.y / scale) as f32)?;
+        let Ok(point) = crate::Point::new((position.x / scale) as f32, (position.y / scale) as f32)
+        else {
+            return Ok(());
+        };
         self.current.motion.queue_at_scale(point, scale);
         Ok(())
     }
@@ -404,9 +483,10 @@ impl Runner {
         self.current.renderer = Some(
             Presenter::new(
                 self.app.host.software,
+                self.display.clone(),
                 window,
-                self.current.size.width,
-                self.current.size.height,
+                0,
+                0,
                 move |notice| {
                     // An exited event loop has no consumer. GPU callbacks may outlive it;
                     // teardown intentionally discards such notifications, never panics.
@@ -596,11 +676,7 @@ impl ApplicationHandler<UserEvent> for Runner {
                                     .ok_or_else(|| {
                                         AppError::Graphics("missing resumed GPU".into())
                                     })?
-                                    .new_surface(
-                                        window.clone(),
-                                        state.size.width,
-                                        state.size.height,
-                                    )
+                                    .new_surface(window.clone(), 0, 0)
                                     .map_err(AppError::from_renderer)?,
                             );
                         }
@@ -771,10 +847,12 @@ impl ApplicationHandler<UserEvent> for Runner {
             return;
         }
         match event.notice {
-            Notice::Error(error) => self.fail(event_loop, AppError::Graphics(error)),
+            Notice::Error(error) => {
+                let _ = self.fail(event_loop, AppError::Graphics(error));
+            }
             Notice::Lost(error) => {
                 if let Err(error) = self.recover_device(error) {
-                    self.fail(event_loop, error);
+                    let _ = self.fail(event_loop, error);
                 }
             }
         }
@@ -784,21 +862,37 @@ impl ApplicationHandler<UserEvent> for Runner {
         self.app.host.runtime.shutdown();
     }
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.schedule_windows(event_loop).is_none() {
+        if event_loop.exiting() || self.error.is_some() {
+            return;
+        }
+        if self.schedule_windows(event_loop).is_none() || event_loop.exiting() {
             return;
         }
         // The application's own work runs even when no window flushed: every
         // window hidden, occluded or waiting for a redraw the compositor
         // withholds. A window that flushed above took its share already, so
         // its mailbox handlers ran after its live sources drained.
-        if let Err(error) = self
-            .app
-            .host
-            .runtime
-            .service_application(self.runtime_now())
-        {
-            self.fail(event_loop, error.into());
-            return;
+        let now = self.start.elapsed();
+        let mut service_backoff: Option<Duration> = None;
+        if self.service_recovery.waiting(now) {
+            service_backoff = self.service_recovery.retry_at;
+        } else {
+            match self
+                .app
+                .host
+                .runtime
+                .service_application(self.runtime_now())
+            {
+                Ok(()) => {
+                    self.service_recovery = ComponentRecovery::default();
+                }
+                Err(error) => {
+                    let Some(deadline) = self.fail_service(event_loop, error.into()) else {
+                        return;
+                    };
+                    service_backoff = Some(deadline);
+                }
+            }
         }
         // Callbacks in either pass may have closed or retired windows, or
         // given one new presentation work; scheduling again settles both on
@@ -808,21 +902,32 @@ impl ApplicationHandler<UserEvent> for Runner {
         let Some(mut next) = self.schedule_windows(event_loop) else {
             return;
         };
-        if let Some(deadline) = self.app.host.runtime.service_deadline() {
+        if event_loop.exiting() || self.error.is_some() {
+            return;
+        }
+        if let Some(deadline) = service_backoff {
+            next = Some(next.map_or(deadline, |n| n.min(deadline)));
+        } else if let Some(deadline) = self.app.host.runtime.service_deadline() {
             next = Some(next.map_or(deadline, |n| n.min(deadline)));
         }
         // Work the second pass flushed may itself have retired a root after
         // that pass retired windows; the next turn closes its native window.
-        let retired = std::iter::once(&self.current)
-            .chain(self.parked.values())
-            .any(|window| {
-                window.window.is_some() && !self.app.host.runtime.contains_window(&window.root)
-            });
-        if retired
-            || self.app.host.runtime.has_presentation_requests()
-            || self.app.host.runtime.has_command_requests()
-        {
-            next = Some(self.start.elapsed());
+        // While command recovery is waiting out its backoff, `schedule_windows`
+        // skips that leading chain anyway and already placed its retry deadline
+        // in `next`, so waking immediately would spin until the deadline.
+        let now = self.start.elapsed();
+        if !self.command_recovery.waiting(now) {
+            let retired = std::iter::once(&self.current)
+                .chain(self.parked.values())
+                .any(|window| {
+                    window.window.is_some() && !self.app.host.runtime.contains_window(&window.root)
+                });
+            if retired
+                || self.app.host.runtime.has_presentation_requests()
+                || self.app.host.runtime.has_command_requests()
+            {
+                next = Some(now);
+            }
         }
         event_loop.set_control_flow(
             next.and_then(|time| self.start.checked_add(time))

@@ -149,7 +149,6 @@ pub fn pert_ui::App<S>::on_window_error(self, impl core::ops::function::FnMut(&m
 pub fn pert_ui::App<S>::resizable(self, bool) -> Self
 pub fn pert_ui::App<S>::run(self) -> core::result::Result<(), pert_ui::AppError>
 pub fn pert_ui::App<S>::size(self, pert_ui_runtime::layout::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui::App<S>::software_rendering(self) -> Self
 impl<S> core::fmt::Debug for pert_ui::App<S>
 pub fn pert_ui::App<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<S> !core::marker::Freeze for pert_ui::App<S>
@@ -328,7 +327,6 @@ pub fn pert_ui::App<S>::on_window_error(self, impl core::ops::function::FnMut(&m
 pub fn pert_ui::App<S>::resizable(self, bool) -> Self
 pub fn pert_ui::App<S>::run(self) -> core::result::Result<(), pert_ui::AppError>
 pub fn pert_ui::App<S>::size(self, pert_ui_runtime::layout::Size) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
-pub fn pert_ui::App<S>::software_rendering(self) -> Self
 impl<S> core::fmt::Debug for pert_ui::App<S>
 pub fn pert_ui::App<S>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl<S> !core::marker::Freeze for pert_ui::App<S>

@@ -225,6 +225,18 @@ pub(crate) struct SettingsSignals {
     pub(crate) text_rendering: Observed<TextRenderingMode>,
     pub(crate) debug_overlay: Observed<crate::DebugOverlay>,
     pub(crate) strings: Observed<crate::UiStrings>,
+    pub(crate) body_font: Observed<crate::FontId>,
+    pub(crate) heading_font: Observed<crate::FontId>,
+    pub(crate) monospace_font: Observed<crate::FontId>,
+}
+impl SettingsSignals {
+    pub(crate) fn default_font(&self, role: crate::FontRole) -> &Observed<crate::FontId> {
+        match role {
+            crate::FontRole::Body => &self.body_font,
+            crate::FontRole::Heading => &self.heading_font,
+            crate::FontRole::Monospace => &self.monospace_font,
+        }
+    }
 }
 
 /// Shared UI-thread presentation settings for one runtime, obtained from

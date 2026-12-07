@@ -17,8 +17,9 @@ default = ["desktop"]
 # A native application (`App`) presented with the GPU renderer.
 desktop = ["gpu"]
 # A native application presented with the CPU renderer through softbuffer,
-# without compiling wgpu: for tools and machines without a usable GPU.
-desktop-cpu = ["native", "cpu"]
+# without compiling wgpu: for tools and machines without a usable GPU. With
+# `desktop` it also enables `App::software_rendering`.
+desktop-cpu = ["native", "cpu", "dep:softbuffer"]
 # Building blocks of the two above. `native` is the window, event loop and
 # clipboard integration and needs a renderer, `gpu` or `cpu`, to present.
 native = ["dep:winit", "dep:arboard"]
@@ -44,11 +45,11 @@ svg = ["dep:resvg"]
 # embeds a workspace in its own structured file.
 serde = ["pert-ui-runtime/serde"]
 # The `cpu` module: rendering scenes and serving capture requests on the CPU,
-# without a window or GPU, for tests, tools and headless screenshots. With
-# `desktop` it also enables `App::software_rendering`, which presents those
-# frames in native windows through softbuffer instead of creating a GPU device;
-# with `native` and without `gpu` (`desktop-cpu`) every window presents so.
-cpu = ["dep:pert-ui-cpu", "dep:softbuffer"]
+# without a window or GPU, for tests, tools and headless screenshots. Native
+# window presentation through softbuffer (`App::software_rendering`) belongs
+# to `desktop-cpu` so headless `cpu` builds stay free of window-system
+# dependencies.
+cpu = ["dep:pert-ui-cpu"]
 
 [dependencies]
 pert-ui-runtime.workspace = true
@@ -81,7 +82,7 @@ workspace = true
 # docs.rs documents every supported optional module and the serde impls, on top
 # of the default `desktop` feature.
 [package.metadata.docs.rs]
-features = ["image-formats", "svg", "serde", "cpu"]
+features = ["image-formats", "svg", "serde", "desktop-cpu"]
 
 [[example]]
 name = "getting_started"

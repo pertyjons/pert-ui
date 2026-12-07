@@ -1483,10 +1483,10 @@ impl ApplicationHandler<Notice> for Parity {
                 if largest > allowed {
                     // Both images go beside each other in the temporary
                     // directory, so the difference can be inspected.
-                    let stem = std::env::temp_dir()
-                        .join(format!("pert-ui-parity-{}", case.name.replace(' ', "-")));
-                    let gpu_path = stem.with_extension("gpu.png");
-                    let cpu_path = stem.with_extension("cpu.png");
+                    let slug = diagnostic_slug(case.name);
+                    let dir = std::env::temp_dir();
+                    let gpu_path = dir.join(format!("pert-ui-parity-{slug}.gpu.png"));
+                    let cpu_path = dir.join(format!("pert-ui-parity-{slug}.cpu.png"));
                     std::fs::write(&gpu_path, gpu.encode_png())?;
                     std::fs::write(&cpu_path, software.encode_png())?;
                     failures.push(format!(
@@ -1532,12 +1532,10 @@ impl ApplicationHandler<Notice> for Parity {
                     }
                 }
                 if let Some((index, channel, a, b)) = beyond {
-                    let stem = std::env::temp_dir().join(format!(
-                        "pert-ui-parity-fallback-{}",
-                        case.name.replace(' ', "-")
-                    ));
-                    let gpu_path = stem.with_extension("gpu.png");
-                    let cpu_path = stem.with_extension("cpu.png");
+                    let slug = diagnostic_slug(case.name);
+                    let dir = std::env::temp_dir();
+                    let gpu_path = dir.join(format!("pert-ui-parity-fallback-{slug}.gpu.png"));
+                    let cpu_path = dir.join(format!("pert-ui-parity-fallback-{slug}.cpu.png"));
                     std::fs::write(&gpu_path, gpu.encode_png())?;
                     std::fs::write(&cpu_path, software.encode_png())?;
                     failures.push(format!(
@@ -1754,6 +1752,30 @@ impl ApplicationHandler<Notice> for TextModeProbe {
     }
 
     fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+}
+
+/// Converts a parity case name into a portable filename slug safe on Windows,
+/// macOS and Linux (no `:`, spaces or dots that `with_extension` would strip).
+fn diagnostic_slug(name: &str) -> String {
+    let mut slug = String::with_capacity(name.len());
+    let mut previous_dash = false;
+    for ch in name.chars() {
+        if ch.is_ascii_alphanumeric() {
+            slug.push(ch.to_ascii_lowercase());
+            previous_dash = false;
+        } else if !previous_dash && !slug.is_empty() {
+            slug.push('-');
+            previous_dash = true;
+        }
+    }
+    while slug.ends_with('-') {
+        slug.pop();
+    }
+    if slug.is_empty() {
+        "case".to_owned()
+    } else {
+        slug
+    }
 }
 
 /// Native diagnostic for moving text. GPU timings include offscreen readback.

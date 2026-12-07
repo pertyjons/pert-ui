@@ -26,6 +26,9 @@ pub(super) struct Change {
     pub(super) current: bool,
     /// Creating folders was forbidden while the user was creating one.
     pub(super) revoked: bool,
+    /// Another observed picker field changed (selection, entry filter, or
+    /// new-folder name), which still clears any stale refusal message.
+    pub(super) other: bool,
 }
 
 /// The modal scope of a mounted file dialog.
@@ -683,6 +686,9 @@ impl Component for Picker {
             self.pending.active |= previous.active != seen.active;
             self.pending.name |= previous.name != seen.name;
             self.pending.current |= previous.current != seen.current;
+            self.pending.other |= previous.selected != seen.selected
+                || previous.text_filter != seen.text_filter
+                || previous.folder_name != seen.folder_name;
             self.notifier.get_or_insert_with(|| cx.notifier()).request();
         }
         self.seen = Some(seen);
