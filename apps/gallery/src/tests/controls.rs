@@ -268,14 +268,19 @@ fn the_progress_page_animates_only_while_its_task_runs_and_is_visible() {
         "indeterminate activity animates"
     );
 
-    // Settings › Motion › Reduced stills the bar; Full resumes the sweep.
+    // Settings › Motion › Reduced stills the bar and explains why; Full resumes.
     choose_setting(&mut ui, 2, 1);
     assert!(
         ui.next_deadline().is_none(),
         "reduced motion schedules nothing"
     );
+    assert!(text(&ui, "progress-caption").contains(
+        &"Running, extent unknown. Still under reduced motion (Settings › Motion › Full to animate)."
+            .into()
+    ));
     choose_setting(&mut ui, 2, 0);
     assert!(ui.next_deadline().is_some());
+    assert!(text(&ui, "progress-caption").contains(&"Running, extent unknown. Animating.".into()));
 
     // Leaving the page hides the bar, which withdraws its deadline; returning
     // resumes it, because the task is still running.

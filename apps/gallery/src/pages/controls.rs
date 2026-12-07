@@ -1,10 +1,10 @@
 //! Controls, parameter bindings, toolbar and form examples.
 use crate::gallery::{action, counter, frame, intro, label, page, section, stage};
 use crate::samples::{Canvas, KeyPad};
-use pert_ui::IntervalTimer;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
+use pert_ui::{IntervalTimer, MotionPreference};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError> {
@@ -1188,25 +1188,51 @@ pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
     const STEPS: u64 = 4;
     let status = ui.signal(ProgressStatus::Idle);
     let done = ui.signal(0_u64);
-    let caption = ui.signal("Idle. Nothing is scheduled.".to_owned());
+    let motion = ui.ui_settings().motion_binding()?;
+    let caption = ReadSignal::combine((&status, &done, &motion), |(status, done, motion)| {
+        let reduced = *motion == MotionPreference::Reduced;
+        match status {
+            ProgressStatus::Idle => "Idle. Nothing is scheduled.".to_owned(),
+            ProgressStatus::Indeterminate if reduced => {
+                "Running, extent unknown. Still under reduced motion (Settings › Motion › Full to animate).".to_owned()
+            }
+            ProgressStatus::Indeterminate => "Running, extent unknown. Animating.".to_owned(),
+            ProgressStatus::Determinate(_) if reduced => format!(
+                "Step {done} of {STEPS}. Still under reduced motion (Settings › Motion › Full to animate)."
+            ),
+            ProgressStatus::Determinate(_) => {
+                format!("Step {done} of {STEPS}. The bar is still; only the spinner ticks.")
+            }
+            ProgressStatus::Succeeded => "Succeeded.".to_owned(),
+            ProgressStatus::Failed(_) => "Failed where it was.".to_owned(),
+            ProgressStatus::Cancelled(_) => "Cancelled where it was.".to_owned(),
+            _ => String::new(),
+        }
+    })?;
     // The spinner follows a plain flag, which the gallery keeps in step with the
     // task: it spins exactly while the status says the task is running.
-    let busy = ui.signal(false);
+    let busy = status.map(|status| status.is_running())?;
     let always = ui.signal(false);
+    let spinner_caption = ReadSignal::combine((&always, &motion), |(always, motion)| {
+        if !*always {
+            "Idle. Nothing is scheduled.".to_owned()
+        } else if *motion == MotionPreference::Reduced {
+            "Still under reduced motion (Settings › Motion › Full to animate).".to_owned()
+        } else {
+            "Ticking every 100 ms.".to_owned()
+        }
+    })?;
     // Each action reads the steps done and the current status, so ending the
     // task keeps the fraction it reached.
     let action =
-        |key: &str, title: &str, next: fn(u64, ProgressStatus) -> (ProgressStatus, u64, String)| {
-            let (status, done, caption) = (status.clone(), done.clone(), caption.clone());
-            let busy = busy.clone();
+        |key: &str, title: &str, next: fn(u64, ProgressStatus) -> (ProgressStatus, u64)| {
+            let (status, done) = (status.clone(), done.clone());
             Element::new(
                 key,
                 Button::new(title, move |_| {
-                    let (next_status, next_done, text) = next(done.get()?, status.get()?);
+                    let (next_status, next_done) = next(done.get()?, status.get()?);
                     done.set(next_done)?;
-                    busy.set(next_status.is_running())?;
-                    status.set(next_status)?;
-                    caption.set(text)
+                    status.set(next_status)
                 }),
             )
         };
@@ -1245,54 +1271,30 @@ pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
                 Element::new(
                     "progress-caption-row",
                     Row::new([
-                        Element::new("progress-spinner", Spinner::bound(busy.read_only())),
-                        Element::new("progress-caption", Label::new(caption.read_only())),
+                        Element::new("progress-spinner", Spinner::bound(busy)),
+                        Element::new("progress-caption", Label::new(caption)),
                     ]),
                 ),
                 Element::new(
                     "progress-actions",
                     Wrap::new([
                         action("progress-start", "Start", |_, _| {
-                            (
-                                ProgressStatus::Indeterminate,
-                                0,
-                                "Running, extent unknown. Animating.".to_owned(),
-                            )
+                            (ProgressStatus::Indeterminate, 0)
                         }),
                         action("progress-step", "Step", |done, _| {
                             let done = (done + 1).min(STEPS);
-                            (
-                                ProgressStatus::of(done, STEPS),
-                                done,
-                                format!(
-                                    "Step {done} of {STEPS}. The bar is still; only the spinner ticks."
-                                ),
-                            )
+                            (ProgressStatus::of(done, STEPS), done)
                         }),
                         action("progress-succeed", "Succeed", |done, _| {
-                            (ProgressStatus::Succeeded, done, "Succeeded.".to_owned())
+                            (ProgressStatus::Succeeded, done)
                         }),
                         action("progress-fail", "Fail", |done, current| {
-                            (
-                                ProgressStatus::Failed(current.fraction()),
-                                done,
-                                "Failed where it was.".to_owned(),
-                            )
+                            (ProgressStatus::Failed(current.fraction()), done)
                         }),
                         action("progress-cancel", "Cancel", |done, current| {
-                            (
-                                ProgressStatus::Cancelled(current.fraction()),
-                                done,
-                                "Cancelled where it was.".to_owned(),
-                            )
+                            (ProgressStatus::Cancelled(current.fraction()), done)
                         }),
-                        action("progress-reset", "Reset", |_, _| {
-                            (
-                                ProgressStatus::Idle,
-                                0,
-                                "Idle. Nothing is scheduled.".to_owned(),
-                            )
-                        }),
+                        action("progress-reset", "Reset", |_, _| (ProgressStatus::Idle, 0)),
                     ]),
                 ),
             ],
@@ -1311,6 +1313,10 @@ pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
                         Element::new("spinner-demo", Spinner::bound(always.read_only())),
                         Element::new("spinner-toggle", Toggle::new(always.clone(), "Busy")),
                     ]),
+                ),
+                Element::new(
+                    "spinner-caption",
+                    Label::new(spinner_caption).style(TextStyle::Caption),
                 ),
             ],
         ),
