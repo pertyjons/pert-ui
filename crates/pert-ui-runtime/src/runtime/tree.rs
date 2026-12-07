@@ -10,6 +10,7 @@ struct Staged {
     /// The same allocation in the component's own local pixels.
     size: Size,
     clip: Rect,
+    inherited_clip: Rect,
     children_clip: Rect,
     /// The accumulated view scale `bounds` was computed at.
     scale: f32,
@@ -1363,6 +1364,7 @@ impl Runtime {
             placement: Cell::new(None),
             arranged_children: RefCell::new(Vec::new()),
             clip: Cell::new(None),
+            inherited_clip: Cell::new(None),
             children_clip: Cell::new(None),
             committed_scale: Cell::new(None),
             committed_window: Cell::new(None),
@@ -2014,6 +2016,7 @@ impl Runtime {
             && entry.node.committed_scale.get() == Some(scale)
             && !entry.node.layout_dirty.get()
             && entry.node.clip.get() == Some(clip)
+            && entry.node.inherited_clip.get() == Some(inherited_clip)
             && entry.node.children_clip.get() == Some(children_clip)
         {
             return Ok(());
@@ -2030,6 +2033,7 @@ impl Runtime {
                 bounds,
                 size,
                 clip,
+                inherited_clip,
                 children_clip,
                 scale,
                 view_offset: entry.node.view_offset.get(),
@@ -2222,6 +2226,7 @@ impl Runtime {
             bounds,
             size,
             clip,
+            inherited_clip,
             children_clip,
             scale,
             view_offset: entry.component.child_transform().offset(),
@@ -2332,6 +2337,7 @@ impl Runtime {
             bounds,
             size,
             clip,
+            inherited_clip,
             children_clip,
             scale,
             view_offset,
@@ -2373,6 +2379,7 @@ impl Runtime {
                 self.shared.source_visibility_dirty.set(true);
             }
             entry.node.clip.set(Some(clip));
+            entry.node.inherited_clip.set(Some(inherited_clip));
             entry.node.children_clip.set(Some(children_clip));
             entry.node.committed_scale.set(Some(scale));
             entry

@@ -1167,7 +1167,7 @@ impl Component for QuickPick {
                     children: vec![
                         Element::new(
                             "frame",
-                            crate::popover::transient_panel(
+                            crate::popover::transient_panel_plain(
                                 Element::new(
                                     "content",
                                     PickContent {
@@ -1368,8 +1368,18 @@ impl Component for PickPanel {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        if self.shared.modal.get() {
+        let modal = self.shared.modal.get();
+        if modal {
             p.fill_rect(Rect::from_size(size), p.color(ColorRole::Scrim));
+        }
+        if let Some(frame) = self.frame.get() {
+            let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
+            let shadow = if modal {
+                crate::popover::DIALOG_SHADOW
+            } else {
+                crate::popover::POPUP_SHADOW
+            };
+            p.shadow_shape(frame, shape, shadow, p.color(ColorRole::Shadow));
         }
         Ok(())
     }

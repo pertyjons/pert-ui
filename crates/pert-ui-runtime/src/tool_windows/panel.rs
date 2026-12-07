@@ -642,6 +642,14 @@ impl Component for Panel {
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let header = self.header.get();
         let [w, h] = [header.size.width(), header.size.height()];
+        if self.mode() == ToolWindowMode::Floating {
+            p.shadow_shape(
+                Rect::new(0.0, 0.0, w, h)?,
+                Shape::RECTANGLE,
+                crate::popover::DIALOG_SHADOW,
+                p.color(ColorRole::Shadow),
+            );
+        }
         p.fill_rect(Rect::new(0.0, 0.0, w, h)?, p.color(ColorRole::Surface));
         if self.focus_within {
             p.fill_rect(

@@ -1265,8 +1265,13 @@ impl Component for ToastStack {
         self.hovered_control = None;
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        for (item, t) in self.items.iter().zip(self.prepared.borrow().iter()) {
-            let shape = rounded(p.metric(MetricRole::CornerRadius))?;
+        let prepared = self.prepared.borrow();
+        let shape = rounded(p.metric(MetricRole::CornerRadius))?;
+        let shadow_color = p.color(ColorRole::Shadow);
+        for t in prepared.iter().take(self.items.len()) {
+            p.shadow_shape(t.rect, shape, crate::popover::POPUP_SHADOW, shadow_color);
+        }
+        for (item, t) in self.items.iter().zip(prepared.iter()) {
             p.draw_shape(
                 t.rect,
                 shape,

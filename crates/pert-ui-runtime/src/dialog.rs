@@ -402,7 +402,8 @@ impl Component for Dialog {
                                     .axes(ScrollAxes::Both),
                                 )
                                 .structural(),
-                            ),
+                            )
+                            .shadow_role(crate::popover::DIALOG_SHADOW, ColorRole::Shadow),
                         )
                         .structural(),
                     ],

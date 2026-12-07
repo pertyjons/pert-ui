@@ -662,6 +662,7 @@ fn every_seeded_palette_keeps_the_built_in_readability() -> Result {
                             ColorRole::OnPrimary,
                             ColorRole::Highlight,
                             ColorRole::Scrim,
+                            ColorRole::Shadow,
                         ] {
                             assert_eq!(
                                 palette.color(role),

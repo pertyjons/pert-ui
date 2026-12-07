@@ -2,7 +2,7 @@
 mod drag_and_drop;
 pub(crate) mod files;
 use crate::gallery::{intro, label, page, section, stage};
-use crate::samples::{ReceiptReadout, VectorShapes};
+use crate::samples::{BoxShadows, ReceiptReadout, VectorShapes};
 pub(crate) use drag_and_drop::drag_and_drop;
 pub(crate) use files::file_browser;
 use pert_ui::Density;
@@ -810,15 +810,28 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
 }
 
 pub(crate) fn vector_shapes() -> Element {
-    page([section(
-        "shapes-section",
-        "Paths, strokes and ellipses",
-        [
-            intro(
-                "shapes-help",
-                "Stars filled with the nonzero and even-odd rules; butt, square and round caps over their endpoints; miter, bevel and round joins; a filled and a stroked ellipse, a rounded rectangle and a sampled trace. Every shape is recorded as its path; the renderer covers the strokes from their segments and the fills from a coverage mask.",
-            ),
-            Element::new("vector-shapes", VectorShapes),
-        ],
-    )])
+    page([
+        section(
+            "shapes-section",
+            "Paths, strokes and ellipses",
+            [
+                intro(
+                    "shapes-help",
+                    "Stars filled with the nonzero and even-odd rules; butt, square and round caps over their endpoints; miter, bevel and round joins; a filled and a stroked ellipse, a rounded rectangle and a sampled trace. Every shape is recorded as its path; the renderer covers the strokes from their segments and the fills from a coverage mask.",
+                ),
+                Element::new("vector-shapes", VectorShapes),
+            ],
+        ),
+        section(
+            "shadows-section",
+            "Analytic box shadows",
+            [
+                intro(
+                    "shadows-help",
+                    "Outer drop shadows evaluated analytically in both renderers through Painter::shadow_shape and Container::shadow_role: rounded elevation, cut-corner negative spread, crisp zero-blur offset and an accent glow. Built-in popovers, dialogs, toasts and floating windows follow ColorRole::Shadow.",
+                ),
+                Element::new("box-shadows", BoxShadows),
+            ],
+        ),
+    ])
 }

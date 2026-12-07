@@ -671,6 +671,13 @@ pub enum ColorRole {
     /// kept, so a transparent color removes the dimming without changing what
     /// the surface blocks.
     Scrim,
+    /// Outer drop-shadow color used by built-in elevated surfaces (popovers,
+    /// menus, selects, dialogs, toasts, decorated floating windows and floating
+    /// tool-window frames). Translucent black in both built-in modes (stronger
+    /// in dark mode, softer in light mode) and unchanged by seed colors; an
+    /// override's alpha is kept, so a transparent color disables built-in
+    /// surface shadows cleanly.
+    Shadow,
 }
 
 crate::tables::variant_list! {
@@ -733,6 +740,7 @@ crate::tables::variant_list! {
         Link,
         Highlight,
         Scrim,
+        Shadow,
     ];
 }
 const COLOR_ROLE_COUNT: usize = COLOR_ROLES.len();
@@ -851,6 +859,7 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::Link,                 own(c(0.30, 0.55, 1.0),     c(0.02, 0.12, 0.55))),
     (ColorRole::Highlight,            own(c(0.95, 0.55, 0.08),    c(0.25, 0.08, 0.0))),
     (ColorRole::Scrim,                own(ca(0.0, 0.0, 0.0, 0.35), ca(0.0, 0.0, 0.0, 0.35))),
+    (ColorRole::Shadow,               own(ca(0.0, 0.0, 0.0, 0.55), ca(0.0, 0.0, 0.0, 0.25))),
 ];
 
 /// [`COLOR_DEFAULTS`] indexed by role.

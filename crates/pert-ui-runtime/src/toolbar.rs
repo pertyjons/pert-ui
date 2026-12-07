@@ -1179,9 +1179,15 @@ impl Component for OverflowColumn {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let bounds = Rect::from_size(p.size());
+        let shape = crate::choice_controls::rounded(p.metric(MetricRole::CornerRadius))?;
+        p.shadow_shape(
+            bounds,
+            shape,
+            crate::popover::POPUP_SHADOW,
+            p.color(ColorRole::Shadow),
+        );
         let fill = p.resolve_paint(PaintRole::PopupBackground, bounds);
         if let Some(fill) = &fill {
-            let shape = crate::choice_controls::rounded(p.metric(MetricRole::CornerRadius))?;
             p.fill_shape(bounds, shape, fill.clone())?;
         }
         self.pending_background.set(fill);

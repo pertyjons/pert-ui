@@ -13,6 +13,7 @@ mod native_smoke;
 #[cfg(test)]
 mod realtime_probe;
 mod retained;
+mod shadows;
 mod shapes;
 mod strokes;
 mod textures;
@@ -33,6 +34,7 @@ enum Source {
     Fill,
     Shape,
     GradientShape,
+    Shadow,
     Stroke(u32),
     Mask(usize),
     Image { index: usize, filter: usize },
@@ -41,6 +43,10 @@ impl Source {
     // Whether a batch of this source counts shape records, not vertices.
     const fn counts_records(self) -> bool {
         matches!(self, Self::Shape | Self::GradientShape)
+    }
+    // Whether a batch of this source counts shadow records, not vertices.
+    const fn counts_shadows(self) -> bool {
+        matches!(self, Self::Shadow)
     }
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -128,6 +134,7 @@ pub enum Frame {
 struct Pipelines {
     fill: wgpu::RenderPipeline,
     shapes: shapes::Pipeline,
+    shadows: shadows::Pipeline,
     strokes: strokes::Pipelines,
     masks: textures::Textures<MaskImage>,
     images: textures::Textures<RasterImage>,
@@ -285,6 +292,8 @@ pub struct Renderer {
     vertices: Option<wgpu::Buffer>,
     // The storage buffer of shape records and its binding.
     records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    // The storage buffer of shadow records and its binding.
+    shadow_records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
     // The coverage pages and record buffers of the frame's strokes.
     gradients: gradients::Table,
     atlas: strokes::Atlas,
@@ -516,6 +525,7 @@ impl Renderer {
             pipelines,
             vertices: None,
             records: None,
+            shadow_records: None,
             gradients: Default::default(),
             atlas: Default::default(),
             mapping: None,
@@ -650,6 +660,15 @@ impl Renderer {
                             }
                             pass.set_bind_group(0, records, &[]);
                             // One quad per record, in the batch's record range.
+                            pass.draw(0..6, batch.range.clone());
+                            continue;
+                        }
+                        Source::Shadow => {
+                            let (_, records) = self.shadow_records.as_ref().ok_or_else(|| {
+                                RenderError::Graphics("shadow records are missing".into())
+                            })?;
+                            pass.set_pipeline(&pipelines.shadows.pipeline);
+                            pass.set_bind_group(0, records, &[]);
                             pass.draw(0..6, batch.range.clone());
                             continue;
                         }
@@ -949,6 +968,7 @@ impl Renderer {
             // with, change together.
             self.batches = encoded.batches.clone();
             self.upload_records(&encoded.records, record_budget);
+            self.upload_shadow_records(&encoded.shadow_records, record_budget);
             self.atlas.upload(
                 &self.device,
                 &self.queue,
@@ -999,6 +1019,39 @@ impl Renderer {
                 .write_buffer(buffer, upload.start as u64, &records[upload]);
         }
     }
+    fn upload_shadow_records(&mut self, records: &[u8], record_budget: u64) {
+        if records.is_empty() {
+            return;
+        }
+        let mut upload = changed_bytes(&self.encoded.shadow_records, records);
+        let required = records.len() as u64;
+        if self
+            .shadow_records
+            .as_ref()
+            .is_none_or(|(buffer, _)| buffer.size() < required)
+        {
+            let capacity = required
+                .checked_next_power_of_two()
+                .unwrap_or(required)
+                .min(record_budget)
+                .max(required);
+            upload = 0..records.len();
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("pert-ui shadow records"),
+                size: capacity,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let binding = self.pipelines.shadows.bind(&self.device, &buffer);
+            self.shadow_records = Some((buffer, binding));
+        }
+        if let Some((buffer, _)) = &self.shadow_records
+            && !upload.is_empty()
+        {
+            self.queue
+                .write_buffer(buffer, upload.start as u64, &records[upload]);
+        }
+    }
 }
 
 // Whether the scene prepared last, for the frame mapping it was prepared
@@ -1030,6 +1083,7 @@ fn geometry(scene: &DisplayList) -> Result<(Vec<u8>, Vec<Batch>), RenderError> {
         scene.commands(),
         frame_mapping(scene, scene.viewport().frame_extent()).as_ref(),
         &mut bytes,
+        &mut Vec::new(),
         &mut Vec::new(),
         &mut batches,
         &mut None,
@@ -1071,12 +1125,14 @@ fn validate_command_gradients(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn geometry_commands(
     scene: &DisplayList,
     commands: &[DrawCommand],
     mapping: Option<&pert_ui_runtime::FrameMapping>,
     bytes: &mut Vec<u8>,
     records: &mut Vec<u8>,
+    shadow_records: &mut Vec<u8>,
     batches: &mut Vec<Batch>,
     stroke: &mut Option<strokes::Encoded>,
 ) -> Result<(), RenderError> {
@@ -1126,6 +1182,60 @@ fn geometry_commands(
             }
             // A rectangle's solid box, one color, through the fill pipeline:
             // after its strips, which it does not overlap.
+            if let Some(solid_box) = solid_box {
+                let [l, t, r, b] = solid_box.ndc;
+                let straight = solid_box.straight();
+                let start = u32::try_from(bytes.len() / 32).map_err(|_| LimitError::VertexCount)?;
+                let end = start.checked_add(6).ok_or(LimitError::VertexCount)?;
+                let [red, green, blue, alpha] = straight;
+                push_quad(
+                    bytes,
+                    [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
+                        .map(|[x, y]| [x, y, red, green, blue, alpha, 0.0, 0.0]),
+                );
+                if let Some(last) = batches.last_mut()
+                    && last.source == Source::Fill
+                {
+                    last.range.end = end;
+                } else {
+                    batches.push(Batch {
+                        range: start..end,
+                        source: Source::Fill,
+                    });
+                }
+            }
+            continue;
+        }
+        if let DrawCommand::DrawShadow {
+            rect,
+            shape,
+            shadow,
+            color,
+            clip,
+            ..
+        } = *command
+        {
+            let start = u32::try_from(shadow_records.len() / shadows::RECORD_BYTES)
+                .map_err(|_| LimitError::VertexCount)?;
+            let (count, solid_box) = match mapping {
+                Some(mapping) => {
+                    shadows::append(rect, shape, shadow, color, clip, mapping, shadow_records)?
+                }
+                None => (0, None),
+            };
+            if count > 0 {
+                let end = start.checked_add(count).ok_or(LimitError::VertexCount)?;
+                if let Some(last) = batches.last_mut()
+                    && last.source == Source::Shadow
+                {
+                    last.range.end = end;
+                } else {
+                    batches.push(Batch {
+                        range: start..end,
+                        source: Source::Shadow,
+                    });
+                }
+            }
             if let Some(solid_box) = solid_box {
                 let [l, t, r, b] = solid_box.ndc;
                 let straight = solid_box.straight();
@@ -1578,6 +1688,7 @@ fn create_pipelines(
     let masks = textures::Textures::new(device, format, &shared.masks);
     let images = textures::Textures::new(device, format, &shared.images);
     let shapes = shapes::Pipeline::new(device, format);
+    let shadows = shadows::Pipeline::new(device, format);
     let strokes = strokes::Pipelines::new(device, format);
     if let Some(error) = pollster::block_on(error_scope.pop()) {
         return Err(RenderError::Graphics(error.to_string()));
@@ -1585,6 +1696,7 @@ fn create_pipelines(
     Ok(Pipelines {
         fill,
         shapes,
+        shadows,
         strokes,
         masks,
         images,
@@ -1646,6 +1758,7 @@ impl Renderer {
             pipelines,
             vertices: None,
             records: None,
+            shadow_records: None,
             gradients: Default::default(),
             atlas: Default::default(),
             mapping: None,

@@ -7,6 +7,15 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added analytic outer box shadows: `BoxShadow`, `Painter::shadow_shape`,
+  `Container::shadow`, `Container::shadow_role`, `DrawCommand::DrawShadow`,
+  `PreparedShadow`, `ShadowParameters`, `LimitError::ShadowRecords` and
+  `ColorRole::Shadow`. Shadows are evaluated analytically per pixel by both
+  `pert-ui-wgpu` (dedicated `shadows.wgsl` pipeline) and `pert-ui-cpu` without
+  blur passes or cached masks, extend up to the recording component's ancestor
+  clip, and default onto built-in elevated surfaces (popovers, menus, selects,
+  dialogs, toasts, decorated floating windows and floating tool-window frames);
+  set `ColorRole::Shadow` to a transparent color to disable built-in shadows.
 - **Breaking:** removed deprecated `DecimalInput::precision` and
   `InlineDecimal::precision`; replace with `decimal_places`.
 - **Breaking:** `FileDialogRequest::start_folder` now returns

@@ -118,11 +118,31 @@ fn children(anchor: Element, content: Element) -> Vec<Element> {
         .structural(),
     ]
 }
+/// Standard elevation shadow for popovers, menus, selects, toasts and toolbar
+/// overflow panels.
+pub(crate) const POPUP_SHADOW: crate::BoxShadow =
+    crate::BoxShadow::new(crate::Length::trusted(12.0))
+        .with_offset(crate::Point::trusted(0.0, 4.0));
+
+/// Larger elevation shadow for modal dialogs, decorated floating windows and
+/// floating tool-window frames.
+pub(crate) const DIALOG_SHADOW: crate::BoxShadow =
+    crate::BoxShadow::new(crate::Length::trusted(24.0))
+        .with_offset(crate::Point::trusted(0.0, 8.0));
+
 /// The shared frame of every built-in transient surface: a Surface fill with a
-/// PanelBorder outline at border width, rounded by the theme corner radius. The
-/// frame stays fixed while content inside it scrolls, and it is reproducible by
-/// consumers through `Container::border_role`.
+/// PanelBorder outline at border width, rounded by the theme corner radius, and
+/// a popup elevation shadow in `ColorRole::Shadow`. The frame stays fixed while
+/// content inside it scrolls, and it is reproducible by consumers through
+/// `Container::border_role` and `Container::shadow_role`.
 pub(crate) fn transient_panel(content: Element) -> Container {
+    transient_panel_plain(content).shadow_role(POPUP_SHADOW, ColorRole::Shadow)
+}
+
+/// As [`transient_panel`] without a shadow, for surfaces whose outer wrapper
+/// draws the shadow itself (such as `QuickPick`, whose shadow adapts to modal
+/// versus non-modal presentation).
+pub(crate) fn transient_panel_plain(content: Element) -> Container {
     Container::new(content)
         .background_paint_role(crate::PaintRole::PopupBackground)
         .border_role(ColorRole::PanelBorder)

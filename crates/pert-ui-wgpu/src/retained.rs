@@ -11,6 +11,7 @@ use super::*;
 struct Chunk {
     bytes: std::ops::Range<usize>,
     records: std::ops::Range<usize>,
+    shadow_records: std::ops::Range<usize>,
     batches: [Option<Batch>; 2],
     stroke: Option<std::sync::Arc<strokes::Encoded>>,
 }
@@ -34,6 +35,8 @@ pub(super) struct RetainedGeometry {
     pub(super) bytes: Vec<u8>,
     // The frame's shape records, `shapes::RECORD_BYTES` each.
     pub(super) records: Vec<u8>,
+    // The frame's shadow records, `shadows::RECORD_BYTES` each.
+    pub(super) shadow_records: Vec<u8>,
     // The frame's strokes, placed in coverage pages.
     pub(super) strokes: strokes::Frame,
     pub(super) batches: Vec<Batch>,
@@ -70,6 +73,7 @@ impl RetainedGeometry {
             mapping,
             bytes: Vec::with_capacity(self.bytes.len()),
             records: Vec::with_capacity(self.records.len()),
+            shadow_records: Vec::with_capacity(self.shadow_records.len()),
             strokes: strokes::Frame::new(mapping.as_ref()),
             chunks: Vec::with_capacity(scene.commands().len()),
             commands: Vec::with_capacity(scene.commands().len()),
@@ -78,6 +82,7 @@ impl RetainedGeometry {
         };
         // A command's records are held here until they are within the budget.
         let mut fresh = Vec::new();
+        let mut fresh_shadows = Vec::new();
         let mut batches = Vec::with_capacity(2);
         for (index, command) in scene.commands().iter().enumerate() {
             crate::validate_command_gradients(scene, command)?;
@@ -85,7 +90,11 @@ impl RetainedGeometry {
                 DrawCommand::DrawVector { vector, .. } => scene.vector(*vector),
                 _ => None,
             };
-            let (bytes, records) = (next.bytes.len(), next.records.len());
+            let (bytes, records, shadow_records) = (
+                next.bytes.len(),
+                next.records.len(),
+                next.shadow_records.len(),
+            );
             let chunk = if self.viewport == next.viewport
                 && self.mapping == next.mapping
                 && self.commands.get(index) == Some(command)
@@ -97,9 +106,13 @@ impl RetainedGeometry {
                 let kept = &self.records[chunk.records.clone()];
                 shapes::check_records(records + kept.len(), record_budget)?;
                 next.records.extend_from_slice(kept);
+                let kept_shadows = &self.shadow_records[chunk.shadow_records.clone()];
+                shadows::check_records(shadow_records + kept_shadows.len(), record_budget)?;
+                next.shadow_records.extend_from_slice(kept_shadows);
                 Chunk {
                     bytes: bytes..next.bytes.len(),
                     records: records..next.records.len(),
+                    shadow_records: shadow_records..next.shadow_records.len(),
                     ..chunk.clone()
                 }
             } else {
@@ -109,6 +122,7 @@ impl RetainedGeometry {
                 }
                 batches.clear();
                 fresh.clear();
+                fresh_shadows.clear();
                 let mut stroke = None;
                 geometry_commands(
                     scene,
@@ -116,18 +130,25 @@ impl RetainedGeometry {
                     mapping.as_ref(),
                     &mut next.bytes,
                     &mut fresh,
+                    &mut fresh_shadows,
                     &mut batches,
                     &mut stroke,
                 )?;
-                // A shape with a solid box has two batches, any other command
-                // at most one.
+                // A shape or shadow with a solid box has two batches, any
+                // other command at most one.
                 debug_assert!(batches.len() <= 2);
                 shapes::check_records(records + fresh.len(), record_budget)?;
                 next.records.extend_from_slice(&fresh);
+                shadows::check_records(shadow_records + fresh_shadows.len(), record_budget)?;
+                next.shadow_records.extend_from_slice(&fresh_shadows);
                 let vertices = count(bytes, 32)?;
                 let mut relative = batches.drain(..).map(|Batch { range, source }| {
-                    // `fresh` holds this command's records alone.
-                    let start = if source.counts_records() { 0 } else { vertices };
+                    // `fresh` and `fresh_shadows` hold this command's records alone.
+                    let start = if source.counts_records() || source.counts_shadows() {
+                        0
+                    } else {
+                        vertices
+                    };
                     Batch {
                         range: range.start - start..range.end - start,
                         source,
@@ -136,6 +157,7 @@ impl RetainedGeometry {
                 Chunk {
                     bytes: bytes..next.bytes.len(),
                     records: records..next.records.len(),
+                    shadow_records: shadow_records..next.shadow_records.len(),
                     batches: [relative.next(), relative.next()],
                     stroke: stroke.map(std::sync::Arc::new),
                 }
@@ -167,12 +189,16 @@ impl RetainedGeometry {
                     next.batches.push(batch);
                 }
             }
-            // A shape's batch counts records, any other one vertices.
+            // A shape's batch counts shape records, a shadow's shadow records,
+            // and any other batch vertices.
             let first = count(chunk.records.start, shapes::RECORD_BYTES)?;
+            let first_shadow = count(chunk.shadow_records.start, shadows::RECORD_BYTES)?;
             let vertices = count(chunk.bytes.start, 32)?;
             for batch in chunk.batches.iter().flatten() {
                 let offset = if batch.source.counts_records() {
                     first
+                } else if batch.source.counts_shadows() {
+                    first_shadow
                 } else {
                     vertices
                 };

@@ -83,6 +83,28 @@ fill, is skipped.
 A frame whose records exceed the device's storage buffer binding size fails
 with `LimitError::ShapeRecords`.
 
+`Painter::shadow_shape` records an analytic outer box shadow as one
+`DrawCommand::DrawShadow`, prepared per frame with `PreparedShadow::new` and
+evaluated per pixel by both renderers without blur passes or cached shadow
+masks. A zero blur radius snaps edges and matches `DrawShape` coverage; a
+positive blur radius keeps unsnapped edges, mixes an antialiasing floor of
+`0.35` physical pixels in quadrature with `blur_radius * scale * 0.5`, extends
+the span by `ceil(4σ)` physical pixels so linear-to-sRGB tails fade below
+`0.5/255` even for an opaque glow on black, and integrates the exact per-corner
+`Shape` (square, round or cut) with closed-form `erf` on flat and x-gated
+regions and 8-point Gauss-Legendre quadrature on corner bands. Large uniform
+interiors use `PreparedShadow::solid_box` (fill quad on wgpu, uniform run on
+CPU). Unlike ordinary commands, `DrawShadow` clips against the recording
+component's inherited ancestor clip rather than its own allocated bounds so
+outer shadows extend into surrounding space while staying clipped by enclosing
+containers, scroll areas, explicit `Painter::with_clip` and the viewport. The
+wgpu renderer uses a dedicated storage buffer and pipeline (`shadows.wgsl`),
+leaving `shapes.wgsl` unchanged and reporting `LimitError::ShadowRecords` if
+records exceed the binding limit. Built-in elevated surfaces (popovers, menus,
+selects, dialogs, toasts, decorated floating windows and floating tool-window
+frames) draw shadows in `ColorRole::Shadow`; setting that role to a
+transparent color disables them.
+
 Disabled framed Buttons use Surface fill, Muted content and an inward Outline
 at BorderWidth, sharing the inactive field frame. Framed Menu triggers with no
 available items inherit it, and so do disabled Select and MultiSelect anchors,
@@ -236,7 +258,10 @@ The edge tier and the margin are measurements, not proofs: they were set on
 Intel UHD Graphics 770 with Mesa on Vulkan, the only adapter available.
 Other GPUs, Windows and macOS are missing evidence; a larger difference
 there is corrected in the shader or the preparation, up to a bound of four
-steps, not by widening the tier silently. [Verification](verification.md#cpu-rendering-cost) records where the
+steps, not by widening the tier silently. Analytic box shadows (`DrawShadow`)
+follow the shape exact/edge tiers when `blur_radius == 0`, and place every span
+pixel in the one-step tolerance tier when `blur_radius > 0`, with zero change
+outside the span. [Verification](verification.md#cpu-rendering-cost) records where the
 comparison ran and what rendering costs.
 
 ## Three transform tools

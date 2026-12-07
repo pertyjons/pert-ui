@@ -51,6 +51,7 @@ const COLOR_SECTIONS: &[(&str, &[ColorRole])] = {
                 Selection,
                 OnSelection,
                 Scrim,
+                Shadow,
             ],
         ),
         ("Tooltips", &[Tooltip, OnTooltip, TooltipBorder]),

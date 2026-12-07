@@ -573,7 +573,14 @@ track grid lays every child out in one cell.
 
 Containers provide flow, wrapping, grids, scroll areas, adaptive forms,
 resizable splits, tab groups and regions. Nested regions share one runtime.
-Inactive tabs keep local state and suspend presentation deadlines. Focus moves
+Inactive tabs keep local state and suspend presentation deadlines. Ordinary draw
+commands clip to the recording component's own bounds; an analytic outer shadow
+(`DrawCommand::DrawShadow`, recorded by `Painter::shadow_shape` or
+`Container::shadow` / `Container::shadow_role`) instead clips to the component's
+inherited ancestor clip intersected with any local `Painter::with_clip`, so it
+extends past the box that casts it while respecting enclosing scroll areas,
+containers and surfaces. A hidden or suspended component emits no shadow
+([rendering-platform.md](rendering-platform.md)). Focus moves
 to a visible target when content hides and returns to a valid target on reveal.
 When a parent's new description removes the focused component, focus normally
 goes to its nearest focusable ancestor; a component such as `Chip` can opt into

@@ -52,6 +52,12 @@ impl From<Length> for f32 {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ShadowColor {
+    Literal(Color),
+    Role(crate::ColorRole),
+}
+
 /// A transparent single-child box with optional fill, border, padding and size limits.
 ///
 /// Default has no child, decoration, padding or size override. Children are
@@ -65,8 +71,8 @@ impl From<Length> for f32 {
 /// wide as the border keeps content clear of it.
 ///
 /// Re-describing the container under the same key applies its background, color
-/// roles, background binding, padding, preferred size, limits and cursor; its
-/// child reconciles by key.
+/// roles, background binding, shadow, padding, preferred size, limits and
+/// cursor; its child reconciles by key.
 #[must_use]
 #[derive(Default)]
 pub struct Container {
@@ -78,6 +84,7 @@ pub struct Container {
     /// The role the binding held at the last update.
     bound_role: Option<crate::ColorRole>,
     border_role: Option<crate::ColorRole>,
+    shadow: Option<(crate::BoxShadow, ShadowColor)>,
     pending_background: std::cell::Cell<Option<crate::Paint>>,
     painted_background: std::cell::RefCell<Option<crate::Paint>>,
     painted_border: std::cell::Cell<Option<(f32, Color)>>,
@@ -95,6 +102,18 @@ impl Container {
         rounded: bool,
     ) -> Result<(), DrawError> {
         let bounds = Rect::from_size(painter.size());
+        if let Some((shadow, color)) = self.shadow {
+            let color = match color {
+                ShadowColor::Literal(color) => color,
+                ShadowColor::Role(role) => painter.color(role),
+            };
+            let shape = if rounded {
+                panel_shape(painter)?
+            } else {
+                Shape::RECTANGLE
+            };
+            painter.shadow_shape(bounds, shape, shadow, color);
+        }
         let fill = if let Some(role) = self.paint_role {
             painter.resolve_paint(role, bounds)
         } else {
@@ -242,6 +261,48 @@ impl Container {
         self.border_role = Some(role);
         self
     }
+    /// Draws an outer drop shadow behind this container in a literal linear
+    /// `color`, replacing any earlier shadow or shadow role.
+    ///
+    /// Matches the container's silhouette: rounded by `MetricRole::CornerRadius`
+    /// when [`Self::border_role`] is set, square otherwise. The shadow extends
+    /// outside this container's bounds up to its ancestor clip, so an enclosing
+    /// [`Container`] or clipping parent cuts it at its own bounds; leave room
+    /// around the card or float it as a surface root when the shadow should not
+    /// be clipped. There is no interior cutout: the shadow is drawn behind the
+    /// box and shows through a transparent or translucent background. See
+    /// [`Painter::shadow_shape`](crate::Painter::shadow_shape).
+    ///
+    /// ```
+    /// use pert_ui_runtime::{BoxShadow, Color, ColorRole, Container, Element, Label, Length, Point};
+    ///
+    /// let shadow = BoxShadow::new(Length::new(12.0)?).with_offset(Point::new(0.0, 4.0)?);
+    /// let card = Container::new(Element::new("body", Label::new("Elevated")))
+    ///     .background_role(ColorRole::Surface)
+    ///     .border_role(ColorRole::PanelBorder)
+    ///     .shadow(shadow, Color::from_linear(0.0, 0.0, 0.0, 0.4)?);
+    /// # let _ = card;
+    /// # Ok::<(), pert_ui_runtime::DrawError>(())
+    /// ```
+    pub fn shadow(mut self, shadow: crate::BoxShadow, color: Color) -> Self {
+        self.shadow = Some((shadow, ShadowColor::Literal(color)));
+        self
+    }
+    /// Draws an outer drop shadow behind this container using a theme
+    /// [`ColorRole`](crate::ColorRole) (typically [`ColorRole::Shadow`](crate::ColorRole::Shadow)),
+    /// replacing any earlier shadow or shadow role.
+    ///
+    /// Changes to the role or theme mode repaint the container automatically
+    /// without layout or redescription. Matches the container's silhouette:
+    /// rounded by `MetricRole::CornerRadius` when [`Self::border_role`] is set,
+    /// square otherwise. As with [`Self::shadow`], the shadow extends up to the
+    /// container's ancestor clip (so an enclosing `Container` clips it) and has
+    /// no interior cutout, showing through a transparent or translucent
+    /// background.
+    pub fn shadow_role(mut self, shadow: crate::BoxShadow, role: crate::ColorRole) -> Self {
+        self.shadow = Some((shadow, ShadowColor::Role(role)));
+        self
+    }
     /// Uses equal padding on all four sides: a fixed [`Length`] in logical
     /// pixels, written as a `u16` such as `.padding(24)` or a validated
     /// [`Length`], or a [`MetricRole`] resolved from the theme at each layout,
@@ -300,6 +361,7 @@ impl Component for Container {
             || self.background_role != next.background_role
             || rebound
             || self.border_role != next.border_role
+            || self.shadow != next.shadow
             || self.cursor != next.cursor;
         self.paint_role = next.paint_role;
         self.background = next.background;
@@ -309,6 +371,7 @@ impl Component for Container {
             self.bound_role = None;
         }
         self.border_role = next.border_role;
+        self.shadow = next.shadow;
         self.padding = next.padding;
         self.preferred = next.preferred;
         self.limits = next.limits;

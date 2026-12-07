@@ -733,6 +733,16 @@ impl Renderer {
                                 pass.draw(0..6, batch.range.clone());
                                 continue;
                             }
+                            Source::Shadow => {
+                                let (_, records) =
+                                    self.shadow_records.as_ref().ok_or_else(|| {
+                                        RenderError::Graphics("shadow records are missing".into())
+                                    })?;
+                                pass.set_pipeline(&self.pipelines.shadows.pipeline);
+                                pass.set_bind_group(0, records, &[]);
+                                pass.draw(0..6, batch.range.clone());
+                                continue;
+                            }
                             Source::Stroke(page) => {
                                 pass.set_pipeline(&self.pipelines.strokes.composite);
                                 pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);

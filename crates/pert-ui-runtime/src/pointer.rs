@@ -8,6 +8,10 @@ pub struct Point {
 impl Point {
     /// The origin.
     pub const ZERO: Self = Self { x: 0.0, y: 0.0 };
+    /// A constant the crate knows to be finite.
+    pub(crate) const fn trusted(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
     /// Creates a point from logical coordinates or a displacement.
     ///
     /// # Errors

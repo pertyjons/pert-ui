@@ -540,7 +540,8 @@ changelog.
   regularized.
 - Collection rows: implemented as `RowHeight`; a metric follows density, a
   number stays fixed. Only the file dialog changed its default.
-- Elevation role: deferred; no demonstrated need beyond popups.
+- Elevation role: initially deferred; reopened on 2026-12-07 and implemented as
+  `ColorRole::Shadow` with analytic box shadows ([shadow-spec.md](rendering/shadow-spec.md)).
 - Vocabulary: `Orientation` for meters and dividers, `style` on Slider and
   Knob. `SplitAxis`, `InlineToggle::name`/`icon` and `ToolWindow::icon`
   kept; removing `Container::limits` was tried and rejected because every

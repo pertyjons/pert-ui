@@ -39,14 +39,15 @@
 use super::native_smoke::native_test_event_loop;
 use super::*;
 use pert_ui_runtime::{
+    BoxShadow, Constraints, Corner, CornerKind, CornerPosition, FrameMapping, MeasureContext,
+    PreparedShadow, PreparedShape, PreparedStroke, ShapeGeometry, ShapeStyle, Size, ViewScale,
+    ViewTransform, ZoomController, ZoomView,
+};
+use pert_ui_runtime::{
     Column, Component, DrawError, Element, FillRule, Icon, ImageSampling, Label, Length, MaskImage,
     Painter, Path, Point, PointerEvent, PointerKind, QuarterTurn, RasterImage, ReadSignal, Rect,
     RichText, Runtime, RuntimeError, ScrollArea, Shape, TextColor, TextRenderingMode, TextStyle,
     UpdateContext, Viewport,
-};
-use pert_ui_runtime::{
-    Constraints, Corner, CornerPosition, FrameMapping, MeasureContext, PreparedShape,
-    PreparedStroke, ShapeStyle, Size, ViewScale, ViewTransform, ZoomController, ZoomView,
 };
 use winit::{
     application::ApplicationHandler,
@@ -181,6 +182,93 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
                             let edge = &mut edges[(y * SIZE + x) as usize];
                             *edge =
                                 edge.saturating_add(u8::from(!stroke.coverage(x, y).is_decided()));
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        if let DrawCommand::DrawShadow {
+            rect,
+            shape,
+            shadow,
+            color,
+            clip,
+            ..
+        } = *command
+        {
+            if color.alpha() == 0.0 {
+                continue;
+            }
+            if edges.is_empty() {
+                edges = vec![0u8; (SIZE * SIZE) as usize];
+            }
+            if let Some(prepared) = PreparedShadow::new(rect, shape, shadow, clip, &mapping)? {
+                let sigma = prepared.parameters().sigma();
+                // Blurred shadows sit in the 1-step tolerance tier; zero-blur
+                // shadows share DrawShape's edge tier (`0.5 + PARITY_MARGIN`).
+                if sigma == 0.0 {
+                    let spread = shadow.spread();
+                    let w = rect.width() + 2.0 * spread;
+                    let h = rect.height() + 2.0 * spread;
+                    if w > 0.0 && h > 0.0 {
+                        let expanded = Rect::new(
+                            rect.x() + shadow.offset().x() - spread,
+                            rect.y() + shadow.offset().y() - spread,
+                            w,
+                            h,
+                        )?;
+                        let mut adjusted = Shape::RECTANGLE;
+                        for pos in [
+                            CornerPosition::TopLeft,
+                            CornerPosition::TopRight,
+                            CornerPosition::BottomRight,
+                            CornerPosition::BottomLeft,
+                        ] {
+                            let c = shape.corner(pos);
+                            let raw = c.size().get();
+                            let next = if raw == 0.0 {
+                                Corner::SQUARE
+                            } else {
+                                match c.kind() {
+                                    CornerKind::Square => Corner::SQUARE,
+                                    CornerKind::Round => {
+                                        let r = (raw + spread).max(0.0);
+                                        if r > 0.0 {
+                                            Corner::round(Length::new(r)?)
+                                        } else {
+                                            Corner::SQUARE
+                                        }
+                                    }
+                                    CornerKind::Cut => {
+                                        let r = (raw + (2.0 - std::f32::consts::SQRT_2) * spread)
+                                            .max(0.0);
+                                        if r > 0.0 {
+                                            Corner::cut(Length::new(r)?)
+                                        } else {
+                                            Corner::SQUARE
+                                        }
+                                    }
+                                    _ => Corner::SQUARE,
+                                }
+                            };
+                            adjusted = adjusted.with_corner(pos, next);
+                        }
+                        let geometry = ShapeGeometry::Rect {
+                            rect: expanded,
+                            shape: adjusted,
+                        };
+                        if let Some(equiv) = PreparedShape::new(&geometry, None, clip, &mapping)? {
+                            let [x0, y0, x1, y1] = equiv.span();
+                            for y in y0..y1 {
+                                for x in x0..x1 {
+                                    let coverage = equiv.coverage(x, y);
+                                    let decided = coverage.exact_arithmetic()
+                                        || coverage.outer_distance().abs() >= clear;
+                                    let edge = &mut edges[(y * SIZE + x) as usize];
+                                    *edge = edge.saturating_add(u8::from(!decided));
+                                }
+                            }
                         }
                     }
                 }
@@ -1052,6 +1140,120 @@ fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
     Ok(cases)
 }
 
+/// Analytic box-shadow fixtures: square, round, cut, asymmetric, overlapping
+/// diagonal corners, zero-blur, offset, positive/negative spread, solid_box
+/// fast path, white glow on dark, and clipped spans across 100%, 125% and 200%.
+/// Each case draws a single shadow so translucent shadows do not overlap each
+/// other and compound independent ±1 sRGB rounding differences.
+fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
+    let mut cases = Vec::new();
+    let scales = [
+        (
+            1.0,
+            "shadows: blurred rounded 100%",
+            "shadows: cut and negative spread 100%",
+            "shadows: diagonal clipped 100%",
+            "shadows: zero blur spread 100%",
+            "shadows: glow and solid box 100%",
+        ),
+        (
+            1.25,
+            "shadows: blurred rounded 125%",
+            "shadows: cut and negative spread 125%",
+            "shadows: diagonal clipped 125%",
+            "shadows: zero blur spread 125%",
+            "shadows: glow and solid box 125%",
+        ),
+        (
+            2.0,
+            "shadows: blurred rounded 200%",
+            "shadows: cut and negative spread 200%",
+            "shadows: diagonal clipped 200%",
+            "shadows: zero blur spread 200%",
+            "shadows: glow and solid box 200%",
+        ),
+    ];
+    let light_bg = Color::from_srgb8(235, 238, 244, 255);
+    for (scale, n_round, n_cut, n_diag, n_sharp, n_glow) in scales {
+        cases.push(shapes(n_round, false, scale, move |p| {
+            p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
+            let shadow = BoxShadow::new(Length::new(8.0)?).with_offset(Point::new(0.0, 3.0)?);
+            let rect = Rect::new(18.0, 18.0, 28.0, 24.0)?;
+            let shape = Shape::rounded(Length::new(6.0)?);
+            p.shadow_shape(
+                rect,
+                shape,
+                shadow,
+                Color::from_linear(0.0, 0.0, 0.0, 0.45)?,
+            );
+            p.fill_shape(rect, shape, Color::WHITE)?;
+            Ok(())
+        })?);
+
+        cases.push(shapes(n_cut, false, scale, move |p| {
+            p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
+            let shadow = BoxShadow::new(Length::new(6.0)?)
+                .with_offset(Point::new(2.5, 2.0)?)
+                .with_spread(-1.0)?;
+            let rect = Rect::new(16.0, 18.0, 28.0, 24.0)?;
+            let shape = Shape::RECTANGLE
+                .with_corner(CornerPosition::TopLeft, Corner::cut(Length::new(8.0)?))
+                .with_corner(
+                    CornerPosition::BottomRight,
+                    Corner::round(Length::new(7.0)?),
+                );
+            p.shadow_shape(rect, shape, shadow, Color::from_linear(0.0, 0.0, 0.0, 0.5)?);
+            p.fill_shape(rect, shape, Color::WHITE)?;
+            Ok(())
+        })?);
+
+        cases.push(shapes(n_diag, false, scale, move |p| {
+            p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
+            // Overlapping diagonal corners (no flat middle band) + clip.
+            let shadow = BoxShadow::new(Length::new(5.0)?);
+            let rect = Rect::new(22.0, 22.0, 20.0, 20.0)?;
+            let shape = Shape::RECTANGLE
+                .with_corner(CornerPosition::TopLeft, Corner::round(Length::new(14.0)?))
+                .with_corner(
+                    CornerPosition::BottomRight,
+                    Corner::round(Length::new(14.0)?),
+                );
+            let color = Color::from_linear(0.0, 0.0, 0.0, 0.55)?;
+            p.with_clip(Rect::new(14.0, 16.0, 34.0, 30.0)?, |p| {
+                p.shadow_shape(rect, shape, shadow, color);
+            });
+            Ok(())
+        })?);
+
+        cases.push(shapes(n_sharp, false, scale, move |p| {
+            p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
+            // Unblurred offset shadow with positive spread.
+            let shadow = BoxShadow::new(Length::new(0.0)?)
+                .with_offset(Point::new(3.0, 3.0)?)
+                .with_spread(2.0)?;
+            let rect = Rect::new(18.0, 18.0, 24.0, 20.0)?;
+            let shape = Shape::rounded(Length::new(4.0)?);
+            p.shadow_shape(rect, shape, shadow, Color::from_linear(0.0, 0.0, 0.0, 0.6)?);
+            Ok(())
+        })?);
+
+        cases.push(shapes(n_glow, false, scale, move |p| {
+            // Large box so `solid_box` (>= 256 px in cfg(test)) exercises the
+            // perimeter-strip + fill-quad split path on wgpu.
+            let shadow = BoxShadow::new(Length::new(4.0)?);
+            let rect = Rect::new(12.0, 12.0, 40.0, 40.0)?;
+            p.shadow_shape(
+                rect,
+                Shape::rounded(Length::new(4.0)?),
+                shadow,
+                Color::WHITE,
+            );
+            Ok(())
+        })?);
+    }
+    Ok(cases)
+}
+
 fn corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
     // Exact sRGB bytes, so encoding them back is exact on every backend.
     let red = Color::from_srgb8(230, 40, 20, 255);
@@ -1431,6 +1633,7 @@ impl ApplicationHandler<Notice> for Parity {
                 .chain(gradient_corpus()?)
                 .chain(shape_corpus()?)
                 .chain(stroke_corpus()?)
+                .chain(shadow_corpus()?)
             {
                 let gpu = renderer.render_offscreen(case.scene.clone())?;
                 let software = cpu.render(&case.scene)?;

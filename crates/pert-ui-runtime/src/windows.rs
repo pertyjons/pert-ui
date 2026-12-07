@@ -1213,9 +1213,16 @@ impl Component for WindowFrame {
             return Ok(());
         };
         if self.decorated {
+            let frame_shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
+            p.shadow_shape(
+                Rect::from_size(g.size),
+                frame_shape,
+                crate::popover::DIALOG_SHADOW,
+                p.color(ColorRole::Shadow),
+            );
             p.fill_shape(
                 Rect::from_size(g.size),
-                Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
+                frame_shape,
                 p.color(ColorRole::Surface),
             )?;
             let header = Rect::new(0., 0., g.size.width(), g.title.y() + g.title.height())?;

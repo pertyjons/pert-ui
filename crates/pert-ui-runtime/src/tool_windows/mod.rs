@@ -1445,7 +1445,7 @@ impl Component for ToolWindowLayout {
         for (key, frame) in floating {
             if let Some(index) = index_of(cx, &key)? {
                 let rect = floating_frame(frame, size)?;
-                cx.place_clipped(index, rect, rect)?;
+                cx.place(index, rect)?;
             }
         }
         Ok(())

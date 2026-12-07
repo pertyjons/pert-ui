@@ -3,12 +3,14 @@
 use crate::{Color, DrawCommand, DrawError, Length, Painter, Point, Rect};
 
 mod prepare;
+mod shadow;
 mod stroke;
 pub use prepare::{
     ArcGeometry, Border, Boundary, Corner, CornerKind, CornerPosition, FrameMapping, Inner, Paint,
     PreparedCorner, PreparedShape, RecordedPaint, Shape, ShapeCoverage, ShapeGeometry,
     ShapeParameters, ShapePrepareError, ShapeStyle, TriangleGeometry,
 };
+pub use shadow::{BoxShadow, PreparedShadow, ShadowParameters};
 pub use stroke::{PreparedStroke, StrokeCoverage, StrokePrepareError, StrokeSegment};
 
 impl Painter {
@@ -216,6 +218,75 @@ impl Painter {
             clip: self.clip,
         });
         Ok(())
+    }
+    /// Draws an outer drop shadow behind the silhouette `(rect, shape)` with
+    /// `shadow` geometry and straight-alpha linear `color`.
+    ///
+    /// Recorded as one [`DrawCommand::DrawShadow`]: a backend evaluates its
+    /// analytic coverage per pixel without blur passes or cached shadow masks.
+    /// Zero alpha, zero area, or a negative spread that collapses the shadow
+    /// box records nothing. Call this before filling the casting shape so the
+    /// shadow lies behind it; the shadow covers the interior as well (no
+    /// interior cutout), so painting an opaque fill directly over it avoids
+    /// edge halos at antialiased corners.
+    ///
+    /// Unlike ordinary drawing commands, an outer shadow extends outside this
+    /// component's own allocated bounds up to its ancestor clip intersected
+    /// with any explicit [`Self::with_clip`]. A clipping parent such as
+    /// [`Container`](crate::Container) or [`ScrollArea`](crate::ScrollArea)
+    /// still clips its children's shadows at its edge. Shadows draw in normal
+    /// paint order, so a later sibling's shadow paints over an earlier sibling.
+    /// Presentation culling follows the existing contract: a hidden or fully
+    /// clipped component casts no shadow back across its clip boundary, and
+    /// single-component captures crop to the component's own `border_box`.
+    /// Physical shadow spans or parameters beyond [`PreparedShadow`]'s
+    /// 65 536-pixel evaluation domain are refused by the renderer with
+    /// [`ShapePrepareError::OutOfRange`].
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{BoxShadow, Color, ColorRole, Component, DrawCommand, DrawError,
+    ///     Element, Length, Painter, Point, Rect, Runtime, RuntimeError, Shape,
+    ///     UpdateContext, Viewport};
+    /// struct ElevatedCard;
+    /// impl Component for ElevatedCard {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         let bounds = Rect::new(20.0, 20.0, 120.0, 60.0)?;
+    ///         let shape = Shape::rounded(Length::new(8.0)?);
+    ///         let shadow = BoxShadow::new(Length::new(12.0)?)
+    ///             .with_offset(Point::new(0.0, 4.0)?);
+    ///         p.shadow_shape(bounds, shape, shadow, Color::from_linear(0.0, 0.0, 0.0, 0.4)?);
+    ///         p.fill_shape(bounds, shape, p.color(ColorRole::Surface))
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(200.0, 140.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("card", ElevatedCard))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// let scene = ui.paint()?;
+    /// assert!(matches!(
+    ///     scene.commands(),
+    ///     [DrawCommand::DrawShadow { .. }, DrawCommand::DrawShape { .. }]
+    /// ));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn shadow_shape(&mut self, rect: Rect, shape: Shape, shadow: BoxShadow, color: Color) {
+        if color.alpha() == 0.0 {
+            return;
+        }
+        let [_, _, w, h] = rect.values().map(f64::from);
+        let spread = f64::from(shadow.spread());
+        if w == 0.0 || h == 0.0 || !(w + 2.0 * spread > 0.0 && h + 2.0 * spread > 0.0) {
+            return;
+        }
+        self.list.fills.push(DrawCommand::DrawShadow {
+            rect,
+            shape,
+            shadow,
+            color,
+            clip: self.clip,
+        });
     }
     /// Draws the keyboard focus ring inward from `rect` along `shape`, using
     /// `FocusRing` at `FocusWidth`. A positive stroke stays at least one

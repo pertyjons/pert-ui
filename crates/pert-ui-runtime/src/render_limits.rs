@@ -105,6 +105,17 @@ pub enum LimitError {
         /// The device's maximum storage buffer binding size in bytes.
         max: u64,
     },
+    /// A scene's box-shadow records exceed what the device binds as one storage
+    /// buffer, as for [`Self::ShapeRecords`].
+    #[error(
+        "{bytes} bytes of shadow records exceed the device's storage buffer binding limit {max}"
+    )]
+    ShadowRecords {
+        /// Record bytes the scene's shadows need.
+        bytes: u64,
+        /// The device's maximum storage buffer binding size in bytes.
+        max: u64,
+    },
     /// Gradient records exceed the storage buffer binding limit of the device.
     #[error("{bytes} bytes of gradient records exceed the device limit {max}")]
     GradientRecords {

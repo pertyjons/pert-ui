@@ -194,12 +194,17 @@ impl Shape {
 
 impl Shape {
     /// The shape with every corner size multiplied by `factor`.
-    fn scaled(self, factor: f32) -> Result<Self, GeometryError> {
+    pub(crate) fn scaled(self, factor: f32) -> Result<Self, GeometryError> {
         let mut corners = self.0;
         for corner in &mut corners {
             corner.size = Length::new(corner.size.get() * factor)?;
         }
         Ok(Self(corners))
+    }
+
+    /// All four corners, clockwise from the top left.
+    pub(super) const fn corners(self) -> [Corner; 4] {
+        self.0
     }
 }
 
@@ -585,11 +590,11 @@ impl FrameMapping {
 
     /// The physical edge of a logical position: the first pixel whose center
     /// lies at or beyond it, which is the span rule solid rectangles use.
-    fn snap_x(&self, x: f64) -> f64 {
+    pub(super) fn snap_x(&self, x: f64) -> f64 {
         (x * self.sx - 0.5).ceil()
     }
 
-    fn snap_y(&self, y: f64) -> f64 {
+    pub(super) fn snap_y(&self, y: f64) -> f64 {
         (y * self.sy - 0.5).ceil()
     }
 
@@ -627,6 +632,10 @@ pub struct PreparedCorner {
 }
 
 impl PreparedCorner {
+    pub(super) const fn new(kind: CornerKind, size: f32) -> Self {
+        Self { kind, size }
+    }
+
     /// The corner's kind.
     #[must_use]
     pub const fn kind(self) -> CornerKind {
@@ -650,6 +659,10 @@ pub struct Boundary {
 }
 
 impl Boundary {
+    pub(super) const fn new(edges: [f32; 4], corners: [PreparedCorner; 4]) -> Self {
+        Self { edges, corners }
+    }
+
     /// The edges `x0, y0, x1, y1`, relative to the span's origin. Snapping
     /// puts every edge on a whole pixel. An edge far outside the span is
     /// then moved to within the largest corner size plus two pixels of it,
@@ -980,7 +993,7 @@ impl Span {
     /// How far the point `(x, y)`, relative to the span's origin, lies from
     /// the farthest pixel of the span, per axis. An evaluation subtracts a
     /// parameter from a pixel center, so this bounds what it forms.
-    fn reach(self, x: f64, y: f64) -> [f64; 2] {
+    pub(super) fn reach(self, x: f64, y: f64) -> [f64; 2] {
         [
             x.abs().max((x - (self.x1 - self.x0)).abs()),
             y.abs().max((y - (self.y1 - self.y0)).abs()),
@@ -989,7 +1002,7 @@ impl Span {
 }
 
 /// Narrows values that must lie within the domain.
-fn narrow<const N: usize>(values: [f64; N]) -> Result<[f32; N], ShapePrepareError> {
+pub(super) fn narrow<const N: usize>(values: [f64; N]) -> Result<[f32; N], ShapePrepareError> {
     if values
         .iter()
         .any(|value| value.is_nan() || value.abs() > DOMAIN)
@@ -1492,7 +1505,7 @@ fn sizes_at(sizes: &[f32; 4], index: usize) -> f64 {
 }
 
 /// The coverage of a distance: one pixel wide, centered on the boundary.
-fn ramp(distance: f32) -> f32 {
+pub(super) fn ramp(distance: f32) -> f32 {
     (0.5 - distance).clamp(0.0, 1.0)
 }
 
@@ -1511,7 +1524,7 @@ fn length(x: f32, y: f32) -> f32 {
 impl Boundary {
     /// The signed distance bound at `p`, and whether exact subtractions and
     /// comparisons alone decide its saturated coverage.
-    fn distance(&self, p: [f32; 2]) -> (f32, bool) {
+    pub(super) fn distance(&self, p: [f32; 2]) -> (f32, bool) {
         let [x0, y0, x1, y1] = self.edges;
         let qx = (x0 - p[0]).max(p[0] - x1);
         let qy = (y0 - p[1]).max(p[1] - y1);

@@ -382,6 +382,83 @@ impl Component for VectorShapes {
     }
 }
 
+/// Analytic box shadows drawn through `Painter::shadow_shape`: rounded soft
+/// elevation, chamfered negative spread, zero-blur offset and a colored glow.
+pub(super) struct BoxShadows;
+impl Component for BoxShadows {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(520.0, 120.0)?)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let surface = p.color(ColorRole::Surface);
+        let border = p.color(ColorRole::PanelBorder);
+        let shadow_color = p.color(ColorRole::Shadow);
+        let primary = p.color(ColorRole::Primary);
+        let bw = Length::new(p.metric(MetricRole::BorderWidth))?;
+        let r = Length::new(8.0)?;
+
+        // 1. Soft rounded elevation.
+        let r1 = Rect::new(20.0, 24.0, 96.0, 64.0)?;
+        let s1 = Shape::rounded(r);
+        p.shadow_shape(
+            r1,
+            s1,
+            BoxShadow::new(Length::new(16.0)?).with_offset(Point::new(0.0, 6.0)?),
+            shadow_color,
+        );
+        p.draw_shape(r1, s1, ShapeStyle::fill(surface).with_border(bw, border))?;
+
+        // 2. Cut corner with negative spread.
+        let r2 = Rect::new(148.0, 24.0, 96.0, 64.0)?;
+        let s2 = Shape::rounded(r)
+            .with_corner(CornerPosition::TopRight, Corner::cut(Length::new(16.0)?));
+        p.shadow_shape(
+            r2,
+            s2,
+            BoxShadow::new(Length::new(14.0)?)
+                .with_offset(Point::new(0.0, 8.0)?)
+                .with_spread(-2.0)?,
+            shadow_color,
+        );
+        p.draw_shape(r2, s2, ShapeStyle::fill(surface).with_border(bw, border))?;
+
+        // 3. Crisp zero-blur offset shadow.
+        let r3 = Rect::new(276.0, 24.0, 96.0, 64.0)?;
+        let s3 = Shape::rounded(Length::new(4.0)?);
+        p.shadow_shape(
+            r3,
+            s3,
+            BoxShadow::new(Length::new(0.0)?).with_offset(Point::new(5.0, 5.0)?),
+            shadow_color,
+        );
+        p.draw_shape(r3, s3, ShapeStyle::fill(surface).with_border(bw, border))?;
+
+        // 4. Soft accent glow.
+        let r4 = Rect::new(404.0, 24.0, 96.0, 64.0)?;
+        let s4 = Shape::rounded(r);
+        let [pr, pg, pb, _] = primary.channels();
+        p.shadow_shape(
+            r4,
+            s4,
+            BoxShadow::new(Length::new(18.0)?),
+            Color::from_linear(pr, pg, pb, 0.55)?,
+        );
+        p.draw_shape(r4, s4, ShapeStyle::fill(surface).with_border(bw, primary))
+    }
+    fn inspect(&self) -> ComponentDetails {
+        ComponentDetails {
+            semantics: Some(
+                Semantics::new(SemanticRole::Image)
+                    .name("Rounded elevation, cut-corner spread, zero-blur offset and accent glow"),
+            ),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
 /// A row of three children that a binding can arrange wrongly on purpose, so the
 /// development overlay has something to mark: the second child then overlaps the
 /// first and the third hangs out below its parent.

@@ -204,6 +204,7 @@ impl Runtime {
             if clip.is_some_and(crate::Rect::is_empty) {
                 continue;
             }
+            let inherited_clip = entry.node.inherited_clip.get();
             // A resource enters the scene's deduplicating tables only when a
             // command that references it survives clipping, so the scene holds
             // what a backend has to upload and nothing a clip removed.
@@ -394,6 +395,38 @@ impl Runtime {
                             geometry,
                             fill,
                             border,
+                            clip,
+                        }
+                    }
+                    crate::DrawCommand::DrawShadow {
+                        rect,
+                        shape,
+                        shadow,
+                        color,
+                        clip: local_clip,
+                    } => {
+                        let local_clip = local_clip.map(place).transpose()?;
+                        let clip = match (inherited_clip, local_clip) {
+                            (Some(a), Some(b)) => Some(a.intersection(b)),
+                            (a, b) => a.or(b),
+                        };
+                        if clip.is_some_and(crate::Rect::is_empty) {
+                            continue;
+                        }
+                        let rect = place(rect)?;
+                        if rect.is_empty() {
+                            continue;
+                        }
+                        let shape = shape.scaled(view)?;
+                        let shadow = shadow.scaled(view)?;
+                        if clip.is_some_and(|clip| shadow.misses(rect, clip, viewport)) {
+                            continue;
+                        }
+                        crate::DrawCommand::DrawShadow {
+                            rect,
+                            shape,
+                            shadow,
+                            color,
                             clip,
                         }
                     }

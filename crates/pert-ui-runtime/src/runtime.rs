@@ -909,6 +909,7 @@ pub(crate) struct Node {
     /// their placements are reused while it is only moved.
     arranged_children: RefCell<Vec<u64>>,
     clip: Cell<Option<crate::Rect>>,
+    inherited_clip: Cell<Option<crate::Rect>>,
     children_clip: Cell<Option<crate::Rect>>,
     /// The accumulated view scale `bounds` and `clip` were computed at, from
     /// the same successful layout; `None` before the first. Inspection

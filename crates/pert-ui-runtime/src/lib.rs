@@ -208,10 +208,10 @@ pub use geometry::{
     FillRule, LineCap, LineJoin, Path, PathBuilder, PathElement, PathError, StrokeStyle,
 };
 pub use shapes::{
-    ArcGeometry, Border, Boundary, Corner, CornerKind, CornerPosition, FrameMapping, Inner, Paint,
-    PreparedCorner, PreparedShape, PreparedStroke, RecordedPaint, Shape, ShapeCoverage,
-    ShapeGeometry, ShapeParameters, ShapePrepareError, ShapeStyle, StrokeCoverage,
-    StrokePrepareError, StrokeSegment, TriangleGeometry,
+    ArcGeometry, Border, Boundary, BoxShadow, Corner, CornerKind, CornerPosition, FrameMapping,
+    Inner, Paint, PreparedCorner, PreparedShadow, PreparedShape, PreparedStroke, RecordedPaint,
+    ShadowParameters, Shape, ShapeCoverage, ShapeGeometry, ShapeParameters, ShapePrepareError,
+    ShapeStyle, StrokeCoverage, StrokePrepareError, StrokeSegment, TriangleGeometry,
 };
 pub use vector_scene::{VectorGeometry, VectorId, VectorRasterizer, VectorStyle};
 mod color_picker;
@@ -473,8 +473,8 @@ pub mod prelude {
     // Vocabulary: layout containers.
     #[doc(no_inline)]
     pub use crate::{
-        Align, ChangeOrigin, Color, ColorRole, ColumnMinimum, Constraints, CursorIcon, Justify,
-        Length, MetricRole, ScrollAxes, Size, SizeLimits, Spacing, Track,
+        Align, BoxShadow, ChangeOrigin, Color, ColorRole, ColumnMinimum, Constraints, CursorIcon,
+        Justify, Length, MetricRole, ScrollAxes, Size, SizeLimits, Spacing, Track,
     };
     // Vocabulary: text, labels and editors.
     #[doc(no_inline)]
@@ -664,15 +664,15 @@ pub mod component {
         SemanticRole, SemanticValue, Semantics, ShortcutBinding, ShortcutScope, ValidationHints,
     };
     #[doc(no_inline)]
-    pub use crate::{ClickCounter, DraftAlign, DraftEditor, DraftEditorController, DraftSelection};
-    #[doc(no_inline)]
     pub use crate::{
-        Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand, FillRule,
-        Icon, IconSource, ImageId, ImageSampling, Length, LineCap, LineJoin, MaskId, MaskImage,
-        MetricRole, PaintRole, Painter, Path, PathBuilder, PathElement, QuarterTurn, RasterImage,
-        RichText, Shape, ShapeStyle, StrokeStyle, TextLayout, TextOverflow, TextStyle,
+        BoxShadow, Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand,
+        FillRule, Icon, IconSource, ImageId, ImageSampling, Length, LineCap, LineJoin, MaskId,
+        MaskImage, MetricRole, PaintRole, Painter, Path, PathBuilder, PathElement, QuarterTurn,
+        RasterImage, RichText, Shape, ShapeStyle, StrokeStyle, TextLayout, TextOverflow, TextStyle,
         VectorGeometry, VectorId,
     };
+    #[doc(no_inline)]
+    pub use crate::{ClickCounter, DraftAlign, DraftEditor, DraftEditorController, DraftSelection};
     #[doc(no_inline)]
     pub use crate::{
         CommandContext, CommandId, CommandOutcome, CommandReceipt, CommandSource, CommandStatus,

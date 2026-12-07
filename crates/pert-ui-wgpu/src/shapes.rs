@@ -846,13 +846,15 @@ mod tests {
             assert_eq!(ranges(&cache), ranges(&fresh));
             // Both match encoding the whole scene at once, which places
             // every batch without rebasing a retained slot.
-            let (mut bytes, mut records, mut batches) = (Vec::new(), Vec::new(), Vec::new());
+            let (mut bytes, mut records, mut shadow_records, mut batches) =
+                (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             geometry_commands(
                 scene,
                 scene.commands(),
                 mapping.as_ref(),
                 &mut bytes,
                 &mut records,
+                &mut shadow_records,
                 &mut batches,
                 &mut None,
             )?;

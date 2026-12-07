@@ -451,9 +451,9 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 page: Page::Shapes,
                 key: "shapes",
                 title: "Vector shapes",
-                purpose: "Draw paths, strokes and curves.",
-                components: "Shape Painter VectorPath",
-                help: "Compare the joins and caps, then zoom to inspect their edges.",
+                purpose: "Draw paths, strokes, curves and analytic box shadows.",
+                components: "Shape BoxShadow Painter VectorPath",
+                help: "Compare the joins, caps and box shadows, then zoom to inspect their edges.",
             },
             Entry {
                 page: Page::Gradients,

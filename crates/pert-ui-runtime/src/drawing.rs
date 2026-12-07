@@ -1218,6 +1218,28 @@ pub enum DrawCommand {
         /// Additional window-coordinate clipping rectangle.
         clip: Option<Rect>,
     },
+    /// Draw an analytic outer box shadow for a rectangular silhouette.
+    ///
+    /// A backend prepares the command with
+    /// [`PreparedShadow::new`](crate::PreparedShadow::new) and evaluates per
+    /// pixel center as [`PreparedShadow::coverage`](crate::PreparedShadow::coverage)
+    /// defines, multiplying the straight-alpha linear `color` by coverage and
+    /// blending premultiplied source-over in linear light. A backend that does
+    /// not support shadows reports the command as unsupported; it never drops
+    /// it.
+    #[non_exhaustive]
+    DrawShadow {
+        /// Casting rectangle in window logical coordinates (before offset/spread).
+        rect: Rect,
+        /// Corner silhouette of the casting rectangle.
+        shape: crate::Shape,
+        /// Shadow offset, blur radius and spread in window logical coordinates.
+        shadow: crate::BoxShadow,
+        /// Straight-alpha linear RGBA shadow color.
+        color: Color,
+        /// Additional window-coordinate clipping rectangle.
+        clip: Option<Rect>,
+    },
 }
 
 /// Opaque index into one owned display list's coverage resources.
