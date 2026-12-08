@@ -544,6 +544,12 @@ fn save_keeps_names_that_have_an_extension_and_respects_the_switch() {
                 .append_extension(append),
         );
         stage.type_name(typed);
+        // Windows strips a trailing dot, so the dialog refuses the name there.
+        if cfg!(windows) && typed.ends_with('.') {
+            assert!(!stage.confirm(), "{typed}");
+            assert_eq!(stage.status(), FileDialogStatus::Open, "{typed}");
+            continue;
+        }
         assert!(stage.confirm(), "{typed}");
         assert_eq!(stage.accepted(), [PathBuf::from(expected)], "{typed}");
     }

@@ -627,7 +627,7 @@ impl ListItems for Fields {
 }
 
 #[test]
-fn alt_with_an_arrow_in_a_row_field_moves_the_row_outside_macos() {
+fn alt_with_an_arrow_in_a_row_field_moves_the_row() {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(100.0, 300.0, 1.0).unwrap())
         .unwrap();
@@ -659,13 +659,13 @@ fn alt_with_an_arrow_in_a_row_field_moves_the_row_outside_macos() {
         .unwrap();
     ui.key_input(KeyCode::AltLeft, KeyAction::Release).unwrap();
     ui.flush(ui.now()).unwrap();
-    // On macOS, Option with Down moves the field's caret instead.
-    let expected: &[&str] = if cfg!(target_os = "macos") {
-        &[]
-    } else {
-        &[r#"["a"] After("b")"#]
-    };
-    assert_eq!(*drops.borrow(), expected, "the list moves the active row");
+    // A single-line field leaves Alt (Option on macOS) with Up or Down to the
+    // list on every platform.
+    assert_eq!(
+        *drops.borrow(),
+        [r#"["a"] After("b")"#],
+        "the list moves the active row"
+    );
     assert_eq!(ui.focused(), Some(field));
     assert_eq!(rows[0].1.get().unwrap(), "a", "the field edited nothing");
 }
