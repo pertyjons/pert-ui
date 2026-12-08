@@ -20,9 +20,16 @@
 //!
 //! A window the platform reports hidden interrupts the native run with that
 //! cause. Not every platform reports it: a window minimized on Wayland can
-//! stay visible as far as the probe can tell, and the run then fails on the
-//! step that waited for a frame or stops advancing until the caller's
-//! timeout. Keep the window on screen for the whole run.
+//! stay visible as far as the probe can tell. The run is then interrupted by
+//! the frames that stop arriving: a step whose action is followed by no
+//! painted frame within [`FRAME_DEADLINE`] reports an interruption, and so
+//! does the [`watchdog`](crate::watchdog) when the probe itself is no longer
+//! served. A minimize also takes the window's focus, which can fail the step
+//! in progress before any deadline passes, so a failed step is held until
+//! [`CONFIRMING_FRAMES`] more frames are painted: a window that paints them
+//! failed the step, and one that paints none within [`FRAME_DEADLINE`] was
+//! interrupted. Keep the window on screen and focused for the whole run; a
+//! window that loses focus and keeps painting reports a failed step.
 #[cfg(test)]
 use pert_ui::PresentationAction;
 use pert_ui::component::*;
@@ -42,11 +49,31 @@ use std::{
 const STEP: Duration = Duration::from_millis(400);
 /// How long a check may wait for a frame painted after its action.
 const FRAME_DEADLINE: Duration = Duration::from_secs(5);
+/// How long the watchdog lets the probe go without painting a frame once it
+/// has painted one. Longer than [`FRAME_DEADLINE`], so a step that can still
+/// report the missing frame itself does so first.
+const STALL_BOUND: Duration = Duration::from_secs(10);
+/// What the probe prints before the cause of an interruption;
+/// `pert-ui-native-checks` matches it.
+const INTERRUPTED: &str = "Interaction interrupted:";
 /// Key of the probe root the native run mounts beside the gallery.
 const PROBE: &str = "interaction-check";
 
 /// A step failed; the message names what was expected and what was found.
+/// Frames a window must paint after a failed step for the failure to count
+/// as the step's own. More than one, since a frame already on its way can
+/// still arrive after the window is hidden.
+const CONFIRMING_FRAMES: u64 = 2;
+
 type Outcome = Result<(), String>;
+
+/// Why a step did not pass.
+enum Fault {
+    /// The step's action or check failed.
+    Step(String),
+    /// No frame followed the step's action in time; already reported.
+    Interrupted(String),
+}
 
 /// The gallery's root and the values one step's action leaves for its check.
 pub(crate) struct Scene {
@@ -1334,6 +1361,22 @@ struct Progress {
     scene: Option<Scene>,
     passed: Vec<&'static str>,
     failure: Option<String>,
+    /// A failed step waiting for frames to confirm it: its message, the
+    /// paint count then and when.
+    suspect: Option<(String, u64, Instant)>,
+}
+
+/// Decides a held step failure: `Some` with the run's failure once frames
+/// confirmed it or their absence interrupted the run, `None` while waiting.
+fn settle_suspect(message: &str, frames: u64, waited: Duration) -> Option<String> {
+    if frames >= CONFIRMING_FRAMES {
+        return Some(message.to_owned());
+    }
+    (waited >= FRAME_DEADLINE).then(|| {
+        let cause = crate::watchdog::cause(FRAME_DEADLINE);
+        eprintln!("{INTERRUPTED} {cause}; the step in progress had failed: {message}");
+        format!("{cause}; the step in progress had failed: {message}")
+    })
 }
 
 /// The native run's probe: a root beside the gallery whose update deadline paces the
@@ -1341,6 +1384,8 @@ struct Progress {
 struct Probe {
     progress: Rc<RefCell<Progress>>,
     painted: Rc<Cell<u64>>,
+    /// Tells the stall watchdog of each painted frame; absent without one.
+    beat: Option<crate::watchdog::Beat>,
     id: Rc<RefCell<Option<WidgetId>>>,
     /// The notifier requests event-phase delivery when an update deadline arrives.
     notifier: Rc<RefCell<Option<Notifier>>>,
@@ -1384,6 +1429,9 @@ impl Component for Probe {
     }
     fn paint(&self, _: &mut Painter) -> Result<(), DrawError> {
         self.painted.set(self.painted.get() + 1);
+        if let Some(beat) = &self.beat {
+            beat.frame();
+        }
         Ok(())
     }
     // Laid over the gallery as a second root: pointer input passes through to
@@ -1399,13 +1447,24 @@ impl Component for Probe {
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let (progress, painted, id) =
             (self.progress.clone(), self.painted.clone(), self.id.clone());
-        let _task = cx.defer_while_shown(move |ui| advance(ui, &progress, &painted, &id))?;
+        let beat = self.beat.clone();
+        let _task = cx.defer_while_shown(move |ui| {
+            advance(ui, &progress, &painted, &id)?;
+            let state = progress.borrow();
+            if state.failure.is_some() || state.next >= state.steps.len() {
+                // The window closes next and paints no more frames.
+                if let Some(beat) = &beat {
+                    beat.finish();
+                }
+            }
+            Ok(())
+        })?;
         Ok(())
     }
     fn visibility_changed(&mut self, visible: bool) {
         if !visible {
             let reason = "the interaction window was hidden during the check";
-            eprintln!("Interaction interrupted: {reason}");
+            eprintln!("{INTERRUPTED} {reason}");
             self.progress.borrow_mut().failure = Some(reason.into());
         }
     }
@@ -1423,10 +1482,18 @@ fn advance(
     let finished = {
         let mut state = progress.borrow_mut();
         let state = &mut *state;
-        if state.failure.is_none() && state.next < state.steps.len() {
-            let result = step_once(ui, state, painted, &probe);
-            if let Err(message) = result {
-                state.failure = Some(message);
+        if state.failure.is_some() {
+            // Already decided, for example by a window reported hidden.
+        } else if let Some((message, mark, at)) = &state.suspect {
+            let frames = painted.get().saturating_sub(*mark);
+            state.failure = settle_suspect(message, frames, at.elapsed());
+        } else if state.next < state.steps.len() {
+            match step_once(ui, state, painted, &probe) {
+                Ok(()) => {}
+                Err(Fault::Interrupted(message)) => state.failure = Some(message),
+                Err(Fault::Step(message)) => {
+                    state.suspect = Some((message, painted.get(), Instant::now()));
+                }
             }
         }
         state.failure.is_some() || state.next >= state.steps.len()
@@ -1444,25 +1511,33 @@ fn step_once(
     state: &mut Progress,
     painted: &Cell<u64>,
     probe: &WidgetId,
-) -> Outcome {
+) -> Result<(), Fault> {
     let Some(scene) = state.scene.as_mut() else {
-        return Err("the gallery root is missing".into());
+        return Err(Fault::Step("the gallery root is missing".into()));
     };
     let step = &state.steps[state.next];
     match state.acted {
         None => {
-            (step.act)(ui, scene).map_err(|error| format!("{}: {error}", step.name))?;
-            ui.invalidate(probe, Invalidation::Paint).map_err(failed)?;
+            (step.act)(ui, scene)
+                .map_err(|error| Fault::Step(format!("{}: {error}", step.name)))?;
+            ui.invalidate(probe, Invalidation::Paint)
+                .map_err(|error| Fault::Step(failed(error)))?;
             state.acted = Some((painted.get(), Instant::now()));
         }
         Some((mark, at)) => {
             if painted.get() <= mark {
+                // The window stopped presenting without the platform
+                // reporting it hidden: an interruption, not a failed step.
                 return ensure(at.elapsed() < FRAME_DEADLINE, || {
-                    format!("{}: no frame was painted after the action", step.name)
-                });
+                    let cause = crate::watchdog::cause(FRAME_DEADLINE);
+                    eprintln!("{INTERRUPTED} {cause}");
+                    format!("{}: {cause}", step.name)
+                })
+                .map_err(Fault::Interrupted);
             }
-            (step.check)(ui, scene).map_err(|error| format!("{}: {error}", step.name))?;
-            validated(ui, step.name)?;
+            (step.check)(ui, scene)
+                .map_err(|error| Fault::Step(format!("{}: {error}", step.name)))?;
+            validated(ui, step.name).map_err(Fault::Step)?;
             state.passed.push(step.name);
             state.acted = None;
             state.next += 1;
@@ -1482,12 +1557,15 @@ pub(super) fn run(software: bool) -> Result<(), Box<dyn std::error::Error>> {
         scene: None,
         passed: Vec::new(),
         failure: None,
+        suspect: None,
     }));
     let painted = Rc::new(Cell::new(0));
     let id = Rc::new(RefCell::new(None));
+    let (watchdog, beat) = crate::watchdog::for_probe(INTERRUPTED, STALL_BOUND)?;
     let probe = Probe {
         progress: progress.clone(),
         painted: painted.clone(),
+        beat: Some(beat),
         id: id.clone(),
         notifier: Rc::new(RefCell::new(None)),
         started: false,
@@ -1510,6 +1588,7 @@ pub(super) fn run(software: bool) -> Result<(), Box<dyn std::error::Error>> {
         app
     };
     let result = app.run();
+    watchdog.stop();
     let joined = producer.join();
     result?;
     joined?;
@@ -1550,11 +1629,13 @@ mod probe_tests {
             scene: None,
             passed: Vec::new(),
             failure: None,
+            suspect: None,
         }));
         let id = Rc::new(RefCell::new(None));
         let probe = Probe {
             progress: progress.clone(),
             painted: Rc::new(Cell::new(0)),
+            beat: None,
             id: id.clone(),
             notifier: Rc::new(RefCell::new(None)),
             started: false,
@@ -1574,5 +1655,25 @@ mod probe_tests {
             progress.borrow().failure.as_deref(),
             Some("the interaction window was hidden during the check")
         );
+    }
+
+    #[test]
+    fn a_failed_step_counts_only_once_the_window_painted_on() {
+        let none = Duration::ZERO;
+        // Still waiting: too few frames, and the deadline has not passed.
+        assert_eq!(settle_suspect("step: wrong", 0, none), None);
+        assert_eq!(
+            settle_suspect("step: wrong", CONFIRMING_FRAMES - 1, none),
+            None
+        );
+        // The window painted on: the step itself failed.
+        assert_eq!(
+            settle_suspect("step: wrong", CONFIRMING_FRAMES, FRAME_DEADLINE).as_deref(),
+            Some("step: wrong")
+        );
+        // No frames within the deadline: an interruption that names the step.
+        let interrupted = settle_suspect("step: wrong", 1, FRAME_DEADLINE).unwrap();
+        assert!(interrupted.starts_with(&crate::watchdog::cause(FRAME_DEADLINE)));
+        assert!(interrupted.ends_with("step: wrong"));
     }
 }

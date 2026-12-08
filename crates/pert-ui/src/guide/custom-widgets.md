@@ -285,10 +285,10 @@ contract:
   outside that range, NaN included, with an error, which fails the flush, and
   keeps its previous presentation, so pointer and key input never compute
   with an invalid limit. The next valid reading is shown again.
-- **The focus ring** is the built-in one, drawn as
-  [`ColorRole::FocusRing`] describes: [`Painter::stroke_shape`] on the
-  control's bounds at [`MetricRole::FocusWidth`] while
-  [`Painter::focus_within`] holds.
+- **The focus ring** is the built-in one: [`Painter::focus_ring`] on the
+  control's bounds while [`Painter::focus_within`] holds, which draws the
+  [`ColorRole::FocusRing`] band at [`MetricRole::FocusWidth`] and the
+  [`ColorRole::FocusRingContrast`] band inside it.
 - **The size** of a control with a caption comes from [`ControlBox`], which
   the built-in controls use: it adds the themed padding to the content and
   keeps the control at [`MetricRole::ControlHeight`] while one line fits, at
@@ -404,8 +404,7 @@ impl Component for Level {
         let filled = Rect::new(0.0, 0.0, bounds.width() * self.shown.0, bounds.height())?;
         painter.fill_rect(filled, painter.color(ColorRole::Primary));
         if painter.focus_within() {
-            let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
-            painter.stroke_shape(bounds, Shape::RECTANGLE, width, painter.color(ColorRole::FocusRing))?;
+            painter.focus_ring(bounds, Shape::RECTANGLE)?;
         }
         Ok(())
     }

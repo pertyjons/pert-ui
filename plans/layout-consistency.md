@@ -535,6 +535,22 @@ changelog.
   changed permission and a review of their own.
 - Arrow wrap: implemented; one-dimensional strips of commands wrap, lists
   and trees clamp.
+- Focus ring, 2026-12-08: implemented as two bands (0.3.152). The ring stays
+  inward, `FocusWidth` wide in `FocusRing`, and a band one logical pixel
+  wide in `FocusRingContrast` follows directly inside it, so one of the two
+  differs from any fill. It needed no renderer design: the inner band is an
+  ordinary border shape with `ShapeStyle::inset`, which both renderers
+  prepare through `PreparedShape`. Thin focus marks (dividers, the property
+  grid's row mark) keep one color.
+- Keyboard-only focus, 2026-12-08: not done, and no longer tied to the ring.
+  It needs an input-modality state in the focus contract, which is a design
+  of its own; the two-band ring removes the contrast reason for it.
+- `editable`/`read_only` for signal-bound choice controls, 2026-12-08:
+  implemented for the boolean and single-choice controls (0.3.152); a
+  same-key description replaces the permission, a fixed denial applies at
+  reconciliation and a bound one at update. MultiSelect has it too and
+  still opens for reading; Slider and Knob bind parameters only, whose
+  specification already carries read-only.
 - Divider steps: implemented; 8 px, Shift 1 px, PageUp/PageDown 32 px.
 - Height slack and density table: implemented in `ControlBox`; `TabGap`
   regularized.

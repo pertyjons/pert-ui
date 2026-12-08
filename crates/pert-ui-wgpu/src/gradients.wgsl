@@ -28,17 +28,30 @@ fn linear_from_lab(v:vec3f)->vec3f {
                        dot(cube,vec3f(-1.2684380046,2.6097574011,-.3413193965)),
                        dot(cube,vec3f(-.0041960863,-.7034186147,1.707614701))),vec3f(0),vec3f(1));
 }
+// A side within SIDE_TIE rounding steps of its terms' magnitude is a tie and
+// reads as zero, as `Gradient::sample` in pert-ui-runtime does with the same
+// factor: where the terms cancel, a fused multiply-add leaves a residue of
+// either sign and an unfused evaluation leaves zero.
+const SIDE_TIE=4.*1.1920929e-7;
+fn tied(value:f32, magnitude:f32)->f32 {
+    return select(value,0.,abs(value)<=SIDE_TIE*magnitude);
+}
 fn boundary_side(phase:f32, displacement:vec2f, axis:vec4f, coeff:vec2f)->f32 {
-    if axis.z<0. {return dot(displacement-phase*axis.xy,coeff);}
+    if axis.z<0. {
+        let terms=abs(displacement*coeff);
+        return tied(dot(displacement-phase*axis.xy,coeff),terms.x+terms.y+abs(phase));
+    }
     let minor=min(axis.x,axis.y);
     let radius=(axis.z+phase*(1.-axis.z))*minor;
     if radius<0. {return 1.;}
-    let uv=select(displacement*(vec2f(minor)/axis.xy),displacement,axis.xy==vec2f(minor));
+    var uv=select(displacement*(vec2f(minor)/axis.xy),displacement,axis.xy==vec2f(minor));
+    var r=radius;
     let norm=max(abs(radius),max(abs(uv.x),abs(uv.y)));
     if norm>1e15 || (norm>0. && norm<1e-15) {
-        return dot(uv/norm,uv/norm)-(radius/norm)*(radius/norm);
+        uv=uv/norm;
+        r=radius/norm;
     }
-    return dot(uv,uv)-radius*radius;
+    return tied(dot(uv,uv)-r*r,dot(uv,uv)+r*r);
 }
 fn gradient_color(index:u32,pixel:vec2f)->vec4f {
     let coeff=gradients[index].coefficients;
@@ -76,7 +89,9 @@ fn gradient_color(index:u32,pixel:vec2f)->vec4f {
     }
     let a=stops[settings.w+lower];
     var c=a.exact;
-    if lower+1u<settings.x && t>a.offset.x {
+    // A next stop at the same offset is a hard stop this pixel lies before:
+    // the search above decided its side, so the lower stop's color stands.
+    if lower+1u<settings.x && t>a.offset.x && stops[settings.w+lower+1u].offset.x>a.offset.x {
         let b=stops[settings.w+lower+1u];
         let f=clamp((t-a.offset.x)/(b.offset.x-a.offset.x),0.,1.);
         let mixed=mix(a.components,b.components,f);

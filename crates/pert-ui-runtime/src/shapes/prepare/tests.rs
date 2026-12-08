@@ -1430,3 +1430,98 @@ fn a_triangle_is_not_dropped_where_the_frame_extent_saturates() -> Outcome {
     assert!(far.misses(clip, viewport));
     Ok(())
 }
+
+#[test]
+fn an_inset_rectangle_is_the_inner_boundary_of_a_border_that_wide() -> Outcome {
+    let corners =
+        Shape::rounded(length(6.0)).with_corner(CornerPosition::TopRight, Corner::cut(length(5.0)));
+    // Positions and scales that put edges on half pixels, where an inset
+    // added to the logical rectangle would snap on its own.
+    for scale in [0.5, 0.69, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5] {
+        let mapping = mapping(200.0, 120.0, scale)?;
+        for (x, y) in [(3.0, 7.0), (10.5, 3.5), (0.3333, 9.6667)] {
+            for width in [1.0, 2.0, 3.0] {
+                let rect = Rect::new(x, y, 90.0, 40.0)?;
+                let bordered = prepared(
+                    ShapeGeometry::Rect {
+                        rect,
+                        shape: corners,
+                    },
+                    Some(width),
+                    &mapping,
+                )?;
+                let ShapeParameters::Rect {
+                    inner: Inner::Area(expected),
+                    ..
+                } = bordered.parameters()
+                else {
+                    panic!("the border leaves an inner area");
+                };
+                let inset = prepared(
+                    ShapeGeometry::InsetRect {
+                        rect,
+                        shape: corners,
+                        inset: length(width),
+                    },
+                    None,
+                    &mapping,
+                )?;
+                let ShapeParameters::Rect {
+                    outer,
+                    inner: Inner::NoBorder,
+                } = inset.parameters()
+                else {
+                    panic!("an inset rectangle without a border has none");
+                };
+                let absolute = |shape: &PreparedShape, edges: [f32; 4]| {
+                    let [x0, y0, ..] = shape.span();
+                    [
+                        edges[0] + x0 as f32,
+                        edges[1] + y0 as f32,
+                        edges[2] + x0 as f32,
+                        edges[3] + y0 as f32,
+                    ]
+                };
+                assert_eq!(
+                    absolute(&inset, outer.edges()),
+                    absolute(&bordered, expected.edges()),
+                    "scale {scale}, at ({x}, {y}), width {width}"
+                );
+                assert_eq!(outer.corners(), expected.corners());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn an_inset_that_leaves_no_area_draws_nothing_and_zero_is_no_inset() -> Outcome {
+    let mapping = mapping(100.0, 100.0, 1.0)?;
+    let rect = Rect::new(10.0, 10.0, 40.0, 6.0)?;
+    let inset = |inset: f32| {
+        PreparedShape::new(
+            &ShapeGeometry::InsetRect {
+                rect,
+                shape: Shape::RECTANGLE,
+                inset: length(inset),
+            },
+            None,
+            None,
+            &mapping,
+        )
+    };
+    assert!(inset(3.0)?.is_none());
+    assert!(inset(4.0)?.is_none());
+    let plain = PreparedShape::new(
+        &ShapeGeometry::Rect {
+            rect,
+            shape: Shape::RECTANGLE,
+        },
+        None,
+        None,
+        &mapping,
+    )?;
+    assert_eq!(inset(0.0)?, plain);
+    assert!(inset(2.0)?.is_some());
+    Ok(())
+}

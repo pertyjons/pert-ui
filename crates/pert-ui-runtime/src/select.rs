@@ -141,7 +141,13 @@ pub(crate) struct OptionList<T> {
     /// then refuses choices like a read-only binding does.
     enabled: bool,
     availability: Permission,
+    /// The owning dropdown's own restriction on editing.
+    editability: Permission,
     editable: bool,
+    /// The owning dropdown is enabled and read-only: by its binding or by
+    /// `editability`. An open list then keeps its focus, so it stays open,
+    /// and refuses every choice.
+    read_only: bool,
     active: Option<T>,
     /// Whether the pointer owns the highlight: it moved over this list, armed
     /// a press on it or scrolled it since the list was last shown, a key took
@@ -196,7 +202,9 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             selected,
             enabled: true,
             availability: Permission::allowed(),
+            editability: Permission::allowed(),
             editable: true,
+            read_only: false,
             active: None,
             pointer_owns: false,
             last_pointer: None,
@@ -576,23 +584,44 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             selected,
             enabled: _,
             availability,
+            editability,
             ..
         } = next;
         let mut changed = false;
-        let availability_changed = !self.availability.same_as(&availability);
+        let mut availability_changed = !self.availability.same_as(&availability);
         if availability_changed {
             if let Some(enabled) = availability.fixed() {
                 self.enabled = enabled;
                 if !enabled {
                     self.editable = false;
+                    self.read_only = false;
                     self.pointer_owns = false;
+                    // The update this schedules releases the pointer of a
+                    // held row press or thumb.
+                    self.retargeted |= self.input.pressed() || self.pressed.is_some();
                     self.pressed = None;
                     self.input.reset();
-                    // The update this schedules releases a held thumb.
                     self.retargeted |= self.end_bar_drag();
                 }
             }
             self.availability = availability;
+        }
+        if !self.editability.same_as(&editability) {
+            if editability.fixed() == Some(false) {
+                // The binding's reading follows at update; a fixed denial
+                // ends armed input now and keeps the list's focus.
+                self.read_only |= self.editable;
+                self.editable = false;
+                self.pointer_owns = false;
+                // The update this schedules releases the pointer of a held
+                // row press or thumb.
+                self.retargeted |= self.input.pressed() || self.pressed.is_some();
+                self.pressed = None;
+                self.input.reset();
+                self.retargeted |= self.end_bar_drag();
+            }
+            self.editability = editability;
+            availability_changed = true;
         }
         let same_selected = match (&self.selected, &selected) {
             (Some(a), Some(b)) => same_binding(a, b),
@@ -621,7 +650,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         }
         // Pending activation belongs to the old description, and the update
         // this schedules chooses the highlight again from the selection and
-        // releases a held scrollbar thumb.
+        // releases the pointer of a held row press or scrollbar thumb.
+        self.retargeted |= self.input.pressed() || self.pressed.is_some();
         self.pressed = None;
         self.input.reset();
         self.retargeted |= self.end_bar_drag();
@@ -630,11 +660,16 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         Some(Invalidation::Layout)
     }
     fn focusable(&self) -> bool {
-        self.editable && self.options.iter().any(Choice::is_enabled)
+        self.enabled
+            && (self.editable || self.read_only)
+            && self.options.iter().any(Choice::is_enabled)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if std::mem::take(&mut self.retargeted) {
+            // Whatever is armed now loses the pointer with the ended press.
             cx.cancel_input();
+            self.input.reset();
+            self.pressed = None;
         }
         let mut reveal = false;
         // Reading here subscribes this list, so a changed decision reevaluates and
@@ -687,7 +722,10 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             .map(|binding| binding.read(cx))
             .transpose()?;
         let enabled = self.availability.read_paint(cx)?;
+        let allowed = self.editability.read_paint(cx)?;
+        let reading = reading.map(|reading| reading.restricted(allowed));
         let editable = enabled && reading.as_ref().is_none_or(|reading| reading.editable);
+        self.read_only = enabled && reading.as_ref().is_some_and(|reading| reading.read_only);
         let (selected, mut options) = match reading {
             Some(reading) => (Some(reading.value), reading.options),
             None => (None, None),
@@ -1268,14 +1306,18 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             })
             .items(items)
             .disabled(!self.focusable())
-            .enabled_actions([
-                if self.menu.is_some() {
-                    SemanticAction::Activate
-                } else {
-                    SemanticAction::Select
-                },
-                SemanticAction::Dismiss,
-            ]),
+            // A read-only dropdown's open list can only be dismissed.
+            .read_only(self.focusable() && self.read_only && !self.editable)
+            .enabled_actions(
+                self.editable
+                    .then_some(if self.menu.is_some() {
+                        SemanticAction::Activate
+                    } else {
+                        SemanticAction::Select
+                    })
+                    .into_iter()
+                    .chain([SemanticAction::Dismiss]),
+            ),
         );
         d
     }
@@ -1300,8 +1342,11 @@ struct SelectTarget<T> {
 }
 struct SelectAnchor<T> {
     value: Rc<dyn ValueBinding<T>>,
+    /// The description's own restriction on editing.
+    editability: Permission,
     editable: bool,
-    /// The bound parameter is read-only: shown and focusable, never opened.
+    /// Shown and focusable, never opened: the bound parameter is read-only
+    /// or `editability` denies.
     read_only: bool,
     revision: Revision,
     target: Rc<SelectTarget<T>>,
@@ -1311,6 +1356,9 @@ struct SelectAnchor<T> {
     enabled: bool,
     availability: Permission,
     input: ActivationState,
+    /// A press that reconciliation ended, whose pointer the next update
+    /// releases.
+    cancel_pending: bool,
     prepared: RefCell<Option<TextLayout>>,
     text: RichText,
     inline: bool,
@@ -1420,6 +1468,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             label,
             hint,
             placeholder,
+            editability,
             editable: _,
             read_only: _,
             revision: _,
@@ -1427,6 +1476,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             target,
             open: _,
             input: _,
+            cancel_pending: _,
             prepared: _,
             text: _,
             caption: _,
@@ -1442,6 +1492,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         if !same_binding(&self.value, &value) {
             // Cancel pending activation, and refuse a choice from a list opened
             // on the old target instead of committing it to the new one.
+            self.cancel_pending |= self.input.pressed();
             self.input.reset();
             self.value = value.clone();
             *self.target.binding.borrow_mut() = value;
@@ -1471,10 +1522,24 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             if let Some(enabled) = availability.fixed() {
                 self.enabled = enabled;
                 if !enabled {
+                    // The update this schedules releases a held pointer.
+                    self.cancel_pending |= self.input.pressed();
                     self.input.reset();
                 }
             }
             self.availability = availability;
+            invalidation = invalidation.max(Some(Invalidation::Paint));
+        }
+        if !self.editability.same_as(&editability) {
+            if editability.fixed() == Some(false) {
+                // The binding's reading follows at update; a fixed denial
+                // ends armed input now, and that update releases its pointer.
+                self.read_only |= self.editable;
+                self.editable = false;
+                self.cancel_pending |= self.input.pressed();
+                self.input.reset();
+            }
+            self.editability = editability;
             invalidation = invalidation.max(Some(Invalidation::Paint));
         }
         invalidation
@@ -1490,7 +1555,8 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.availability.read_paint(cx)?;
-        let reading = self.value.read(cx)?;
+        let editable = self.editability.read_paint(cx)?;
+        let reading = self.value.read(cx)?.restricted(editable);
         let mut options = reading.options;
         if let Some(source) = &self.source {
             // Only signal-bound descriptions have an independent option source.
@@ -1506,6 +1572,11 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         self.enabled = enabled;
         self.editable = reading.editable;
         self.read_only = reading.read_only;
+        if std::mem::take(&mut self.cancel_pending) {
+            // Whatever is armed now loses the pointer with the ended press.
+            cx.cancel_input();
+            self.input.reset();
+        }
         if !self.enabled || !self.editable {
             if self.input.pressed() {
                 cx.cancel_input();
@@ -1972,6 +2043,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
         );
         let anchor = SelectAnchor {
             value,
+            editability: Permission::allowed(),
             editable: true,
             read_only: false,
             revision: Revision::INITIAL,
@@ -1982,6 +2054,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
             enabled: true,
             availability: Permission::allowed(),
             input: ActivationState::default(),
+            cancel_pending: false,
             prepared: RefCell::new(None),
             text: RichText::new(),
             inline: false,
@@ -2120,6 +2193,48 @@ impl<T: Clone + Eq + 'static> Select<T> {
             if let Some(enabled) = list.availability.fixed() {
                 list.enabled = enabled;
                 list.editable &= enabled;
+                list.read_only &= enabled;
+            }
+        }
+        self
+    }
+    /// Shows the value without letting the user open the list. Equivalent
+    /// to `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts editing with a fixed or reactive permission; editable by
+    /// default. Repeated calls combine restrictions; every condition must
+    /// allow, and same-key redescription replaces the permission with the
+    /// new description's.
+    ///
+    /// While editing is denied the dropdown is read-only, exactly as a
+    /// read-only parameter makes it: the anchor stays a Tab stop, shows its
+    /// value at the text's contrast, takes no hover or pressed state, does
+    /// not open, leaves its keys to the enclosing commands and reports
+    /// `read_only` rather than `disabled`. Revoking it, observed at the next
+    /// update, cancels armed input; a fixed denial in a redescription
+    /// cancels at once. A list that is open then stays open and keeps the
+    /// focus, shows its rows disabled and refuses choices until editing is
+    /// allowed again or it is dismissed. The binding's own editability
+    /// remains an additional restriction, and an unavailable binding or
+    /// revoked [`Self::enabled`] still makes the dropdown unavailable. A
+    /// binding from another runtime fails the update with
+    /// [`RuntimeError::ForeignRuntime`].
+    pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+        let permission = permission.into();
+        if let Some(anchor) = &mut self.anchor {
+            anchor.editability = anchor.editability.clone().and(permission.clone());
+            if anchor.editability.fixed() == Some(false) {
+                anchor.editable = false;
+                anchor.read_only = true;
+            }
+        }
+        if let Some(list) = &mut self.list {
+            list.editability = list.editability.clone().and(permission);
+            if list.editability.fixed() == Some(false) {
+                list.editable = false;
+                list.read_only = list.enabled;
             }
         }
         self
@@ -2370,6 +2485,18 @@ impl<T: Clone + Eq + 'static> InlineSelect<T> {
     /// cancellation and open-list rules of [`Select::enabled`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
         self.0 = self.0.enabled(permission);
+        self
+    }
+    /// Shows the value without letting the user open the list. Equivalent
+    /// to `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts editing with a fixed or reactive permission, with the
+    /// read-only presentation, composition, cancellation and open-list rules
+    /// of [`Select::editable`].
+    pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+        self.0 = self.0.editable(permission);
         self
     }
 }

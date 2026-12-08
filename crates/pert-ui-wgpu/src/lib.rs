@@ -11,6 +11,8 @@ mod gradients;
 #[cfg(test)]
 mod native_smoke;
 #[cfg(test)]
+mod pass_timing_probe;
+#[cfg(test)]
 mod realtime_probe;
 mod retained;
 mod shadows;
@@ -49,6 +51,17 @@ impl Source {
     const fn counts_shadows(self) -> bool {
         matches!(self, Self::Shadow)
     }
+}
+/// The optional device features the renderer asks for: none. Its tests also
+/// take timestamp queries where the adapter has them, for the pass timing
+/// probe; no drawing depends on them.
+#[cfg(not(test))]
+fn device_features(_: &wgpu::Adapter) -> wgpu::Features {
+    wgpu::Features::empty()
+}
+#[cfg(test)]
+fn device_features(adapter: &wgpu::Adapter) -> wgpu::Features {
+    adapter.features() & wgpu::Features::TIMESTAMP_QUERY
 }
 #[derive(Clone, Debug, PartialEq)]
 struct Batch {
@@ -497,7 +510,7 @@ impl Renderer {
         // texture dimension, not the portable 8192 default.
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("pert-ui device"),
-            required_features: wgpu::Features::empty(),
+            required_features: device_features(&adapter),
             required_limits: wgpu::Limits::default().using_resolution(adapter.limits()),
             ..Default::default()
         }))
@@ -645,61 +658,71 @@ impl Renderer {
             if let Some(vertices) = &self.vertices {
                 pass.set_vertex_buffer(0, vertices.slice(..));
             }
-            {
-                let pipelines = &self.pipelines;
-                for batch in &self.batches {
-                    match batch.source {
-                        Source::Shape | Source::GradientShape => {
-                            let (_, records) = self.records.as_ref().ok_or_else(|| {
-                                RenderError::Graphics("shape records are missing".into())
-                            })?;
-                            if batch.source == Source::GradientShape {
-                                pass.set_pipeline(&pipelines.shapes.gradient_pipeline);
-                                pass.set_bind_group(1, self.gradients.binding()?, &[]);
-                            } else {
-                                pass.set_pipeline(&pipelines.shapes.pipeline);
-                            }
-                            pass.set_bind_group(0, records, &[]);
-                            // One quad per record, in the batch's record range.
-                            pass.draw(0..6, batch.range.clone());
-                            continue;
-                        }
-                        Source::Shadow => {
-                            let (_, records) = self.shadow_records.as_ref().ok_or_else(|| {
-                                RenderError::Graphics("shadow records are missing".into())
-                            })?;
-                            pass.set_pipeline(&pipelines.shadows.pipeline);
-                            pass.set_bind_group(0, records, &[]);
-                            pass.draw(0..6, batch.range.clone());
-                            continue;
-                        }
-                        Source::Stroke(page) => {
-                            pass.set_pipeline(&pipelines.strokes.composite);
-                            pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
-                        }
-                        Source::Fill => pass.set_pipeline(&pipelines.fill),
-                        Source::Mask(index) => {
-                            pass.set_pipeline(&pipelines.masks.pipeline);
-                            pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                        }
-                        Source::TextMask(index) => {
-                            let pipeline =
-                                pipelines.masks.text_pipeline.as_ref().ok_or_else(|| {
-                                    RenderError::Graphics("missing text mask pipeline".into())
-                                })?;
-                            pass.set_pipeline(pipeline);
-                            pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                        }
-                        Source::Image { index, filter } => {
-                            pass.set_pipeline(&pipelines.images.pipeline);
-                            pass.set_bind_group(0, pipelines.images.bind(index, filter)?, &[]);
-                        }
-                    }
-                    pass.draw(batch.range.clone(), 0..1);
-                }
+            for batch in &self.batches {
+                self.draw_batch(&mut pass, batch)?;
             }
         }
         Ok(encoder)
+    }
+
+    /// Draws one batch of the prepared scene into the scene's pass.
+    fn draw_batch(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        batch: &Batch,
+    ) -> Result<(), RenderError> {
+        let pipelines = &self.pipelines;
+        match batch.source {
+            Source::Shape | Source::GradientShape => {
+                let (_, records) = self
+                    .records
+                    .as_ref()
+                    .ok_or_else(|| RenderError::Graphics("shape records are missing".into()))?;
+                if batch.source == Source::GradientShape {
+                    pass.set_pipeline(&pipelines.shapes.gradient_pipeline);
+                    pass.set_bind_group(1, self.gradients.binding()?, &[]);
+                } else {
+                    pass.set_pipeline(&pipelines.shapes.pipeline);
+                }
+                pass.set_bind_group(0, records, &[]);
+                // One quad per record, in the batch's record range.
+                pass.draw(0..6, batch.range.clone());
+                return Ok(());
+            }
+            Source::Shadow => {
+                let (_, records) = self
+                    .shadow_records
+                    .as_ref()
+                    .ok_or_else(|| RenderError::Graphics("shadow records are missing".into()))?;
+                pass.set_pipeline(&pipelines.shadows.pipeline);
+                pass.set_bind_group(0, records, &[]);
+                pass.draw(0..6, batch.range.clone());
+                return Ok(());
+            }
+            Source::Stroke(page) => {
+                pass.set_pipeline(&pipelines.strokes.composite);
+                pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
+            }
+            Source::Fill => pass.set_pipeline(&pipelines.fill),
+            Source::Mask(index) => {
+                pass.set_pipeline(&pipelines.masks.pipeline);
+                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+            }
+            Source::TextMask(index) => {
+                let pipeline =
+                    pipelines.masks.text_pipeline.as_ref().ok_or_else(|| {
+                        RenderError::Graphics("missing text mask pipeline".into())
+                    })?;
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+            }
+            Source::Image { index, filter } => {
+                pass.set_pipeline(&pipelines.images.pipeline);
+                pass.set_bind_group(0, pipelines.images.bind(index, filter)?, &[]);
+            }
+        }
+        pass.draw(batch.range.clone(), 0..1);
+        Ok(())
     }
 
     /// Renders ordered primitives and queues presentation of one nonzero surface.
@@ -1480,6 +1503,12 @@ mod tests {
     #[ignore = "requires a native desktop session and hardware GPU adapter"]
     fn native_damage_area_probe() -> Result<(), Box<dyn std::error::Error>> {
         native_smoke::damage_area_probe()
+    }
+
+    #[test]
+    #[ignore = "requires a native desktop session and hardware GPU adapter"]
+    fn native_pass_timing_probe() -> Result<(), Box<dyn std::error::Error>> {
+        pass_timing_probe::pass_timing_probe()
     }
 
     #[test]

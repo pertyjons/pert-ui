@@ -15,9 +15,14 @@ composition rather than silently rounding application coordinates.
 Positive `Painter::stroke_shape` outlines have a minimum rendered width of one
 physical pixel. This keeps straight sides of thin control borders visible when
 zoom falls below 100%, without moving layout or snapping the whole interface.
-Built-in focus rings use one accent-colored band at every zoom level. Their
-former dark inner contrast band could appear on only some sides at fractional
-zoom.
+Built-in focus rings are two bands, drawn by the public `Painter::focus_ring`:
+`FocusRing` at `FocusWidth` and, inside it, `FocusRingContrast` one logical
+pixel wide. The inner band is an inset shape (`ShapeStyle::inset`,
+`ShapeGeometry::InsetRect`): shape preparation snaps the inset by the border
+width's rule after snapping the edges, so the bands meet exactly and each is
+at least one physical pixel wide on every side at any zoom, in both
+renderers. An earlier inner band was inset in logical units, snapped on its
+own and could appear on only some sides at fractional zoom.
 `Painter::fill_line` gives a thin straight line the same guarantee: the
 thinner side is rounded to whole physical pixels, at least one, about the
 line's center, so a separator shows and has one thickness wherever it lies.
@@ -461,7 +466,15 @@ dithering. Use `Gradient::prepare_paint` to replay recorded gradients. Direct gr
 report unrepresentable geometry. Theme gradients use an undithered solid of
 their final resolved stop when a frame exceeds the numeric domain. Placement
 and range policy participate in positioned identity. Stop uploads can be shared
-across placements and policies. See the
+across placements and policies. A pixel center on a hard stop or a repeat
+seam takes the color after it. Both renderers decide the side from one
+formula and read a result within four rounding steps of its terms as that
+tie, so a renderer that fuses a multiplication into the sum decides such a
+pixel as one that does not. The tie reaches no further than the phase
+uncertainty a prepared gradient is admitted with, a quarter pixel at the
+limit of the range; the native parity corpus holds hard stops through
+pixel centers for both kinds, every extend mode and a first stop away from
+zero. See the
 [gradient specification](../plans/rendering/gradient-spec.md) for the design
 and the [prototype measurements](../plans/rendering/gradient-probe/README.md)
 for the original isolated workload. Conic paint remains experimental.

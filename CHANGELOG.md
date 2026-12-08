@@ -7,6 +7,24 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The focus ring has two bands: `FocusRing` at the edge and one logical pixel
+  of `FocusRingContrast` inside it, so it shows on a fill of either color.
+  `Painter::focus_ring` is public for custom widgets; added
+  `Painter::FOCUS_CONTRAST_WIDTH`, `ShapeStyle::inset` and
+  `ShapeGeometry::InsetRect` (a new variant for exhaustive matches in a
+  custom renderer).
+- `Checkbox`, `Toggle`, `RadioGroup`, `SegmentedControl`, `Select`,
+  `InlineChoice`, `InlineSelect`, `InlineToggle` and `MultiSelect` gained
+  `read_only()` and `editable(Permission)`: a read-only control stays
+  focusable at full contrast and refuses edits, as with a read-only
+  parameter. A read-only `MultiSelect` still opens for reading.
+- A dropdown whose value becomes read-only while its list is open keeps the
+  list open; it used to close. The list reports `read_only` and offers only
+  dismissal.
+- The light palette's `SurfaceHover` is darker, so a hover fill shows on a
+  `SurfaceContainer` surface such as a floating window's title.
+- A gradient's hard stop lands on the same side of a pixel center in both
+  renderers; a GPU could differ by a whole color at an exact tie.
 - **Breaking:** `DrawCommand::DrawMask` gained a `blend: MaskBlend` field; add
   `blend: MaskBlend::Linear` (or `..` when ignoring it) in custom display-list
   match arms.

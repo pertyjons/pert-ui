@@ -166,3 +166,84 @@ out, since none moved the GPU median by more than 1 %, about the A/A spread:
 | lazy | The fragment stage reads each record group through the buffer instead of copying the record | 1.00 to 1.01 |
 | edge | A rectangle's quad covers its edges instead of its span, a pixel less on each side | 1.00 to 1.01 |
 | skip | The corner loop is skipped for a pixel no corner reaches | 0.99 to 1.00 |
+
+## 2026-12-08: the scene pass timed on the GPU
+
+`pert-ui-wgpu::tests::native_pass_timing_probe`
+(`crates/pert-ui-wgpu/src/pass_timing_probe.rs`) rebuilds the cards workload
+from the same built-in controls and times the scene pass alone with the
+pass's begin and end timestamp queries: no encoding, submission or read-back
+is in the time. Each kind of batch is left out, and drawn alone, in passes of
+their own; every selection runs once per round, and the figure is the median
+of 200 rounds. Two runs on Fedora 45 (kernel 7.3.8), GNOME/Wayland, Intel UHD
+Graphics 770, Mesa 26.2.8, Vulkan, 960×640 at scale 1, not pinned to a core,
+agreed within 0.011 ms in every figure and within 0.001 ms outside view
+scale 0.25; the first is below. The content differs from the harness's in
+one thing: the view's offset stays at the origin, where the harness pans.
+
+| View scale | Batches | Whole pass, ms | Fill: without / alone | Shape: without / alone | Text: without / alone |
+|---|---|---|---|---|---|
+| 1 | 132 | 0.503 | 0.270 / 0.257 | 0.158 / 0.157 | 0.064 / 0.076 |
+| 2 | 36 | 0.365 | 0.215 / 0.225 | 0.060 / 0.080 | 0.053 / 0.064 |
+| 0.5 | 476 | 0.757 | 0.441 / 0.277 | 0.385 / 0.205 | 0.180 / 0.197 |
+| 0.25 | 640 | 0.468 | 0.117 / 0.104 | 0.168 / 0.132 | 0.169 / 0.279 |
+
+`without` is the whole pass less the pass with that kind left out, `alone`
+the pass with only that kind less the empty pass (0.018 ms, the clear).
+
+What the figures say:
+
+- The scene pass is 0.37 to 0.76 ms of the 2.1 to 2.2 ms the harness
+  reports as `gpu_*`: about three quarters of that time is submission, the
+  wait and the read-back, which no shader change moves. The 0.08 ms the
+  cards lost is 4 % of the harness's figure and 11 to 22 % of the pass.
+- The shape pipeline alone is 23 to 32 % of the pass above the clear (0.08 to 0.21 ms for
+  27 to 384 records), less than the plain fills (`FillRect` quads, mostly
+  the cards' surfaces: 0.10 to 0.28 ms). At scale 1 its two figures agree
+  (0.158 and 0.157 ms), so there the shader's own work is all of its share.
+- Zoomed out to 0.5, where the pass is slowest, the shares no longer add up:
+  fills, shapes and text cost 0.68 ms alone and 1.01 ms by what leaving each
+  out saves, against 0.74 ms for the pass above the clear. Leaving the
+  shapes out saves 0.385 ms where drawing them alone costs 0.205 ms. That
+  view has 476 batches, three and a half times the 132 at scale 1 for the
+  same cards, since kinds alternate in drawing order.
+
+That pointed at the number of batches, so the probe was given a fourth
+selection, `grouped`: every batch of the frame, drawn kind by kind instead
+of in drawing order. The picture is wrong where kinds overlap, so it is a
+measurement only: the same draw calls with far fewer changes of kind. It
+measures what the alternation of kinds costs, not what merging draws would
+save: each batch remains a draw call with its own state calls, and text
+batches keep their order, so their mask bindings still change. Two further
+runs the same day:
+
+| View scale | Batches | Changes of kind | Whole pass, ms | Grouped, ms | Grouped / whole |
+|---|---|---|---|---|---|
+| 1 | 132 | 119 | 0.509, 0.505 | 0.503, 0.500 | 0.99 |
+| 2 | 36 | 31 | 0.369, 0.370 | 0.377, 0.378 | 1.02 |
+| 0.5 | 476 | 433 | 0.760, 0.362 | 0.682, 0.321 | 0.90, 0.89 |
+| 0.25 | 640 | 575 | 0.229, 0.234 | 0.238, 0.238 | 1.04, 1.02 |
+
+(The GPU ran some series at about twice the speed of others, the empty pass
+at 0.009 instead of 0.019 ms, so absolute times compare within a row's run
+only; the ratios hold in both.)
+
+The alternation of kinds is not the lever. With every change of kind but
+the last few removed, the pass is 1 % faster at scale 1, where the regression was
+measured, slower at scales 2 and 0.25, and 10 % faster only at scale 0.5.
+The changes of pipeline are therefore not what the `without` figures showed
+at scale 0.5; leaving a kind out there also removes the pixels it covers
+from what is drawn over them.
+
+Where this leaves RENDER-05: the 0.08 ms is the shape pipeline's own
+fragment work, as the first section found (0.16 ms for 81 records at scale
+1), five variants of that shader moved it by no more than 1 %, and neither
+the read-back nor the order of batches hides a further share. Not measured:
+merging the draws of one kind into fewer draw calls, which needs the
+vertices and records encoded in another order. No change to the renderer
+is indicated by these measurements; the remaining choice is to
+accept the cost of phase 1's analytic shapes in this workload or to draw
+small shapes some other way, which is a design decision and not a repair.
+
+**Closed 2026-12-08.** The maintainer accepted the cost of analytic shapes
+in this workload; the `TODO.md` entry is removed. This file is the record.

@@ -1,9 +1,11 @@
 //! Two-process native restart check through the same public API as applications.
 //!
 //! A window the platform reports hidden interrupts the check with that cause.
-//! A window minimized on Wayland can go unreported, and this check, which needs
-//! one painted frame and three seconds, can then pass without the window
-//! having stayed on screen: keep it there for the whole run.
+//! A window minimized on Wayland can go unreported, so the probe also asks
+//! for a frame at the presentation rate for as long as it waits, and the
+//! [`watchdog`](crate::watchdog) interrupts the check when frames stop
+//! arriving for [`STALL_BOUND`]. A window that leaves the screen in the last
+//! moments of the wait can still pass: keep it there for the whole run.
 use pert_ui::component::*;
 use pert_ui::prelude::*;
 use pert_ui::{Density, ThemeMode, UiZoom, Workspace, WorkspaceReport, WorkspaceSettings};
@@ -18,10 +20,22 @@ use std::{
 
 type Capture = Rc<RefCell<Option<Result<Workspace, WorkspaceError>>>>;
 
+/// How long the probe waits before it captures the workspace.
+const WAIT: Duration = Duration::from_secs(3);
+/// How long the watchdog lets the probe go without painting a frame once it
+/// has painted one, while the probe asks for frames at the presentation rate.
+/// Long enough for a first presentation that compiles its pipelines.
+const STALL_BOUND: Duration = Duration::from_secs(2);
+/// What the probe prints before the cause of an interruption;
+/// `pert-ui-native-checks` matches it.
+const INTERRUPTED: &str = "Native restart interrupted:";
+
 struct Finish {
     capture: Capture,
     report: Rc<RefCell<Option<WorkspaceReport>>>,
     painted: Rc<Cell<bool>>,
+    /// Tells the stall watchdog of each painted frame; absent without one.
+    beat: Option<crate::watchdog::Beat>,
     interrupted: Rc<Cell<bool>>,
     until: Option<Duration>,
     notifier: Option<Notifier>,
@@ -38,6 +52,10 @@ impl Component for Finish {
                 .request();
         } else if let Some(until) = self.until {
             if cx.now() < until {
+                // A due deadline repaints, so this paints a frame at every
+                // presentation interval: the frames that stop arriving are
+                // how an unreported minimize shows.
+                cx.animate()?;
                 cx.wake_after(until - cx.now())?;
             } else {
                 self.notifier
@@ -46,14 +64,17 @@ impl Component for Finish {
                     .request();
             }
         } else {
-            let delay = Duration::from_secs(3);
-            self.until = Some(cx.now().checked_add(delay).ok_or(RuntimeError::Exhausted)?);
-            cx.wake_after(delay)?;
+            self.until = Some(cx.now().checked_add(WAIT).ok_or(RuntimeError::Exhausted)?);
+            cx.animate()?;
+            cx.wake_after(WAIT)?;
         }
         Ok(())
     }
     fn paint(&self, _: &mut Painter) -> Result<(), DrawError> {
         self.painted.set(true);
+        if let Some(beat) = &self.beat {
+            beat.frame();
+        }
         Ok(())
     }
     // Laid over the gallery as a second root: pointer input passes through to
@@ -72,7 +93,12 @@ impl Component for Finish {
             self.report.clone(),
             self.interrupted.clone(),
         );
+        let beat = self.beat.clone();
         let _task = cx.defer_while_shown(move |ui| {
+            // The window closes next and paints no more frames.
+            if let Some(beat) = &beat {
+                beat.finish();
+            }
             if !interrupted.get() {
                 *capture.borrow_mut() = Some(ui.capture_workspace());
                 *report.borrow_mut() = Some(ui.workspace_report().clone());
@@ -84,7 +110,7 @@ impl Component for Finish {
     }
     fn visibility_changed(&mut self, visible: bool) {
         if !visible {
-            eprintln!("Native restart interrupted: the window was hidden during the check");
+            eprintln!("{INTERRUPTED} the window was hidden during the check");
             self.interrupted.set(true);
         }
     }
@@ -192,10 +218,12 @@ pub(super) fn run(save: bool, path: &Path) -> Result<(), Box<dyn std::error::Err
     let report = Rc::new(RefCell::new(None));
     let painted = Rc::new(Cell::new(false));
     let interrupted = Rc::new(Cell::new(false));
+    let (watchdog, beat) = crate::watchdog::for_probe(INTERRUPTED, STALL_BOUND)?;
     let probe = Finish {
         capture: capture.clone(),
         report: report.clone(),
         painted: painted.clone(),
+        beat: Some(beat),
         interrupted: interrupted.clone(),
         until: None,
         notifier: None,
@@ -215,6 +243,7 @@ pub(super) fn run(save: bool, path: &Path) -> Result<(), Box<dyn std::error::Err
     })
     .on_error(|_, _, _| ErrorAction::Exit)
     .run();
+    watchdog.stop();
     let joined = producer.join();
     result?;
     joined?;
@@ -291,6 +320,7 @@ mod tests {
                 capture: capture.clone(),
                 report: Rc::new(RefCell::new(None)),
                 painted: Rc::new(Cell::new(false)),
+                beat: None,
                 interrupted: interrupted.clone(),
                 until: None,
                 notifier: None,

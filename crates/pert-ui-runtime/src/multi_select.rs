@@ -49,9 +49,20 @@ struct Description<T> {
     /// [`StringRole::SearchPlaceholder`](crate::StringRole::SearchPlaceholder).
     search_placeholder: TextSource,
     enablement: Permission,
+    /// The chooser's own restriction on changing the value; see
+    /// [`MultiSelect::editable`].
+    editability: Permission,
     commit: MultiSelectCommit,
     /// `None` is the default case-insensitive label match.
     filter: Option<Filter<T>>,
+}
+
+impl<T> Description<T> {
+    /// Whether the value may be changed: the chooser is enabled and editable.
+    /// Opening the popup needs `enablement` alone.
+    fn writing(&self) -> Permission {
+        self.enablement.clone().and(self.editability.clone())
+    }
 }
 
 /// One option shown in the popup, under its stable key.
@@ -260,8 +271,11 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
             self.filter_generation.set(self.filter_generation.get() + 1);
             changed = true;
         }
-        if !desc.enablement.same_as(&next.enablement) {
+        if !desc.enablement.same_as(&next.enablement)
+            || !desc.editability.same_as(&next.editability)
+        {
             desc.enablement = next.enablement.clone();
+            desc.editability = next.editability.clone();
             self.permission_changed.set(true);
             changed = true;
         }
@@ -314,8 +328,8 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
             let desc = self.desc.borrow();
             (desc.commit, desc.value.clone())
         };
-        // A dropdown disabled while open discards its draft.
-        let commit = commit && self.desc.borrow().enablement.get()?;
+        // A dropdown disabled or made read-only while open discards its draft.
+        let commit = commit && self.desc.borrow().writing().get()?;
         if commit
             && mode == MultiSelectCommit::OnClose
             && let Some((observed, revision)) = observed
@@ -346,8 +360,8 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
     fn write_toggle(&self, value: &T) -> Result<Toggled<T>, RuntimeError> {
         let (target, commits) = {
             let desc = self.desc.borrow();
-            // A popup left open when the dropdown was disabled refuses input.
-            if !desc.enablement.get()? {
+            // A popup of a disabled or read-only dropdown refuses input.
+            if !desc.writing().get()? {
                 return Ok(Toggled::Refused);
             }
             match desc.commit {
@@ -404,7 +418,7 @@ impl<T: Clone + Eq + Hash + 'static> Shared<T> {
     }
     /// Removes `value` from the bound value, for a chip's remove request.
     fn remove(&self, cx: &mut EventContext, value: &T) -> Result<(), RuntimeError> {
-        if !self.desc.borrow().enablement.get()? {
+        if !self.desc.borrow().writing().get()? {
             return Ok(());
         }
         let binding = self.desc.borrow().value.clone();
@@ -568,7 +582,7 @@ impl<T: Clone + Eq + Hash + 'static> ListItems for Items<T> {
                     label: row.choice.label().to_owned(),
                     content: row.choice.content().clone(),
                     enabled: row.choice.is_enabled(),
-                    allowed: shared.desc.borrow().enablement.fixed().unwrap_or(true),
+                    allowed: shared.desc.borrow().writing().fixed().unwrap_or(true),
                     permission_version: 0,
                     shared: shared.clone(),
                     checked: false,
@@ -631,7 +645,7 @@ struct ChoiceRow<T> {
 impl<T> ChoiceRow<T> {
     /// Whether the dropdown accepts input, whatever this option says.
     fn dropdown_allowed(&self) -> bool {
-        self.allowed && self.shared.desc.borrow().enablement.fixed() != Some(false)
+        self.allowed && self.shared.desc.borrow().writing().fixed() != Some(false)
     }
     /// Whether the option is enabled and the dropdown is too.
     fn active(&self) -> bool {
@@ -659,7 +673,8 @@ impl<T: Clone + Eq + Hash + 'static> Component for ChoiceRow<T> {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let version = cx.read_paint(&self.shared.permission_version)?;
-        self.allowed = self.shared.desc.borrow().enablement.read_paint(cx)?;
+        let writing = self.shared.desc.borrow().writing();
+        self.allowed = writing.read_paint(cx)?;
         if (!self.active() || version != self.permission_version) && self.pressed {
             self.pressed = false;
             cx.cancel_input();
@@ -858,7 +873,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
             (
                 desc.options.clone(),
                 desc.search_placeholder.clone(),
-                desc.enablement.clone(),
+                desc.writing(),
             )
         };
         let id = cx.id();
@@ -1052,7 +1067,17 @@ struct ChipSpec<T> {
     value: T,
     key: String,
     label: String,
-    removable: bool,
+    state: ChipState,
+}
+/// How a chosen value's chip behaves in the trigger.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ChipState {
+    /// The person can remove the value with it.
+    Removable,
+    /// The chooser is read-only: the chip shows the value and nothing more.
+    Shown,
+    /// The option or the chooser is disabled: muted and inert.
+    Disabled,
 }
 
 /// The always-visible part: a field holding the chosen values as chips, a
@@ -1063,6 +1088,8 @@ struct Trigger<T> {
     seen: u64,
     input: ActivationState,
     focusable: bool,
+    /// The chooser is enabled and its value may not be changed.
+    read_only: bool,
     open: bool,
     chips: Option<Vec<ChipSpec<T>>>,
     options: Vec<Choice<T>>,
@@ -1090,11 +1117,13 @@ impl<T: Clone + Eq + Hash + 'static> Trigger<T> {
     }
     fn describe(&self, specs: &[ChipSpec<T>]) -> Element {
         let chips = specs.iter().map(|spec| {
-            let chip = if spec.removable {
-                let (shared, value) = (self.shared.clone(), spec.value.clone());
-                Chip::removable(spec.label.clone(), move |cx| shared.remove(cx, &value))
-            } else {
-                Chip::removable(spec.label.clone(), |_| Ok(())).disabled()
+            let chip = match spec.state {
+                ChipState::Removable => {
+                    let (shared, value) = (self.shared.clone(), spec.value.clone());
+                    Chip::removable(spec.label.clone(), move |cx| shared.remove(cx, &value))
+                }
+                ChipState::Shown => Chip::new(spec.label.clone()),
+                ChipState::Disabled => Chip::removable(spec.label.clone(), |_| Ok(())).disabled(),
             };
             Element::new(spec.key.clone(), chip).structural()
         });
@@ -1120,12 +1149,13 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         self.focusable
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        let (value, options, enabled, placeholder) = {
+        let (value, options, enabled, editable, placeholder) = {
             let desc = self.shared.desc.borrow();
             (
                 desc.value.read_only(),
                 desc.options.clone(),
                 desc.enablement.clone(),
+                desc.editability.clone(),
                 desc.placeholder.clone(),
             )
         };
@@ -1134,6 +1164,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         let options = cx.read(&options)?;
         validate(&options)?;
         let enabled = enabled.read_paint(cx)?;
+        let editable = editable.read_paint(cx)?;
         self.open = cx.read_paint(&self.shared.open)?;
         let keys = self.shared.keys.borrow_mut().keys(&options);
         let positions: HashMap<&T, usize> = options
@@ -1150,10 +1181,17 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
                 value: options[index].value().clone(),
                 key: keys[index].clone(),
                 label: options[index].label().to_owned(),
-                removable: enabled && options[index].is_enabled(),
+                state: if !enabled || !options[index].is_enabled() {
+                    ChipState::Disabled
+                } else if editable {
+                    ChipState::Removable
+                } else {
+                    ChipState::Shown
+                },
             })
             .collect();
         self.focusable = enabled && options.iter().any(Choice::is_enabled);
+        self.read_only = self.focusable && !editable;
         if !self.focusable {
             self.input.reset();
         }
@@ -1338,6 +1376,9 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         details
             .properties
             .insert("enabled".into(), InspectValue::Bool(self.focusable));
+        details
+            .properties
+            .insert("read_only".into(), InspectValue::Bool(self.read_only));
         details.validation.interactive = self.focusable;
         details.semantics = Some(
             Semantics::new(SemanticRole::ComboBox)
@@ -1345,11 +1386,12 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
                 .items(self.options.iter().map(|option| {
                     SemanticItem::new(option.label())
                         .selected(self.chosen.contains(option.value()))
-                        .disabled(!self.focusable || !option.is_enabled())
+                        .disabled(!self.focusable || self.read_only || !option.is_enabled())
                         .action(SemanticAction::Toggle)
                 }))
                 .expanded(self.open)
                 .disabled(!self.focusable)
+                .read_only(self.read_only)
                 .enabled_actions([if self.open {
                     SemanticAction::Collapse
                 } else {
@@ -1576,6 +1618,7 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
             placeholder: TextSource::from(crate::StringRole::SelectPlaceholder),
             search_placeholder: TextSource::from(crate::StringRole::SearchPlaceholder),
             enablement: Permission::allowed(),
+            editability: Permission::allowed(),
             commit: MultiSelectCommit::default(),
             filter: None,
         };
@@ -1659,7 +1702,8 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
     /// [`Self::commit`] lists. Toggles that only edit a draft, closes that
     /// discard it or write nothing (Escape, a hidden or removed chooser, a
     /// popup that could not open, an unchanged draft, a draft that lost to
-    /// another write) and refusals while [`Self::enabled`] denies never call
+    /// another write) and refusals while [`Self::enabled`] or
+    /// [`Self::editable`] denies never call
     /// it. Application writes, option changes and redescription do not call
     /// it either; observe the bound signal for those.
     ///
@@ -1768,6 +1812,43 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
     pub fn enabled(self, permission: impl Into<Permission>) -> Self {
         self.describe(|desc| desc.enablement = desc.enablement.clone().and(permission))
     }
+    /// Shows the chosen values without letting the user change them.
+    /// Equivalent to `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts changing the value with a fixed or reactive permission;
+    /// editable by default. Repeated calls combine restrictions, and
+    /// redescription replaces the permission.
+    ///
+    /// While editing is denied the chooser is read-only: the trigger stays a
+    /// Tab stop at full contrast and still opens the popup, so the options
+    /// and the search remain available for reading, but rows show disabled
+    /// and refuse toggles, chips show their values without a remove button,
+    /// and the trigger reports `read_only` rather than `disabled`. A popup
+    /// that is open when editing is revoked stays open; closing it while
+    /// denied discards a [`MultiSelectCommit::OnClose`] draft, and allowing
+    /// editing again before it closes lets the draft commit, as for
+    /// [`Self::enabled`]. A revoked [`Self::enabled`] still disables the
+    /// chooser whatever this permission says. Bindings must belong to this
+    /// chooser's runtime. As for [`Self::enabled`], mounted rows and chips
+    /// observe a changed permission at update and cancel armed input then;
+    /// descriptions replaced before that update are not applied one by one.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Choice, Element, MultiSelect, Runtime};
+    /// let mut ui = Runtime::new();
+    /// let tags = ui.signal(vec!["a"]);
+    /// let chooser = MultiSelect::new(&ui, tags, [Choice::new("a", "A"), Choice::new("b", "B")])?
+    ///     .read_only();
+    /// ui.mount_tree(Element::new("tags", chooser))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn editable(self, permission: impl Into<Permission>) -> Self {
+        self.describe(|desc| desc.editability = desc.editability.clone().and(permission))
+    }
 }
 impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
@@ -1793,6 +1874,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
             seen: 0,
             input: ActivationState::default(),
             focusable: false,
+            read_only: false,
             open: false,
             chips: None,
             options: Vec::new(),

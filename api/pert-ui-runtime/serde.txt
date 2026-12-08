@@ -3903,6 +3903,15 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Notifier
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Notifier
 pub struct pert_ui_runtime::component::Painter
 impl pert_ui_runtime::Painter
+pub const pert_ui_runtime::Painter::FOCUS_CONTRAST_WIDTH: f32
+pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color)
+pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_runtime::Color
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color)
@@ -3924,13 +3933,6 @@ pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, pe
 pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
 pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_runtime::Viewport
 pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_runtime::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-impl pert_ui_runtime::Painter
-pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color)
-pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::FillRule, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -4326,6 +4328,7 @@ pub struct pert_ui_runtime::component::ShapeStyle
 impl pert_ui_runtime::ShapeStyle
 pub fn pert_ui_runtime::ShapeStyle::border(pert_ui_runtime::Length, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
 pub fn pert_ui_runtime::ShapeStyle::fill(impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
+pub const fn pert_ui_runtime::ShapeStyle::inset(self, pert_ui_runtime::Length) -> Self
 pub fn pert_ui_runtime::ShapeStyle::with_border(self, pert_ui_runtime::Length, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
 pub fn pert_ui_runtime::ShapeStyle::with_fill(self, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
 impl core::clone::Clone for pert_ui_runtime::ShapeStyle
@@ -16977,12 +16980,14 @@ pub struct pert_ui_runtime::prelude::Checkbox(_)
 impl pert_ui_runtime::Checkbox
 pub fn pert_ui_runtime::Checkbox::controlled(bool, impl core::convert::Into<pert_ui_runtime::TextSource>, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Checkbox::disabled(self) -> Self
+pub fn pert_ui_runtime::Checkbox::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Checkbox::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Checkbox::for_parameter(pert_ui_runtime::Parameter<bool>) -> Self
 pub fn pert_ui_runtime::Checkbox::label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Checkbox::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::Checkbox::new(impl core::convert::Into<pert_ui_runtime::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Checkbox::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::Checkbox::read_only(self) -> Self
 pub fn pert_ui_runtime::Checkbox::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Checkbox
 pub fn pert_ui_runtime::Checkbox::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -19718,9 +19723,11 @@ pub fn pert_ui_runtime::InlineChoice<pert_ui_core::choice::ChoiceId>::for_parame
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::InlineChoice<T>
 pub fn pert_ui_runtime::InlineChoice<T>::bound(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::InlineChoice<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::InlineChoice<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineChoice<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineChoice<T>::new(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::InlineChoice<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::InlineChoice<T>::read_only(self) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::InlineChoice<T>
 pub fn pert_ui_runtime::InlineChoice<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::InlineChoice<T>::can_reveal(&self) -> bool
@@ -20071,11 +20078,13 @@ pub fn pert_ui_runtime::InlineSelect<pert_ui_core::choice::ChoiceId>::for_parame
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::InlineSelect<T>
 pub fn pert_ui_runtime::InlineSelect<T>::bound(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::InlineSelect<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::new(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::InlineSelect<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
+pub fn pert_ui_runtime::InlineSelect<T>::read_only(self) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::width_hint(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::InlineSelect<T>
 pub fn pert_ui_runtime::InlineSelect<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -20239,6 +20248,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InlineText
 pub struct pert_ui_runtime::prelude::InlineToggle
 impl pert_ui_runtime::InlineToggle
 pub fn pert_ui_runtime::InlineToggle::disabled(self) -> Self
+pub fn pert_ui_runtime::InlineToggle::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineToggle::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineToggle::for_parameter(pert_ui_runtime::Parameter<bool>) -> Self
 pub fn pert_ui_runtime::InlineToggle::glyph(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -20246,6 +20256,7 @@ pub fn pert_ui_runtime::InlineToggle::icon(self, impl core::convert::Into<pert_u
 pub fn pert_ui_runtime::InlineToggle::name(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineToggle::new(impl core::convert::Into<pert_ui_runtime::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineToggle::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::InlineToggle::read_only(self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InlineToggle
 pub fn pert_ui_runtime::InlineToggle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::InlineToggle
@@ -21080,11 +21091,13 @@ impl<T: core::clone::Clone + core::cmp::Eq + core::hash::Hash + 'static> pert_ui
 pub fn pert_ui_runtime::MultiSelect<T>::bound(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<alloc::vec::Vec<T>>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::commit(self, pert_ui_runtime::MultiSelectCommit) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::MultiSelect<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::filter(self, impl core::ops::function::Fn(&str, &pert_ui_runtime::Choice<T>) -> bool + 'static) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::new(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<alloc::vec::Vec<T>>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::MultiSelect<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &[T]) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
+pub fn pert_ui_runtime::MultiSelect<T>::read_only(self) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::search_placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + core::hash::Hash + 'static> pert_ui_runtime::Component for pert_ui_runtime::MultiSelect<T>
 pub fn pert_ui_runtime::MultiSelect<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -21691,9 +21704,11 @@ pub fn pert_ui_runtime::RadioGroup<pert_ui_core::choice::ChoiceId>::for_paramete
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::RadioGroup<T>
 pub fn pert_ui_runtime::RadioGroup<T>::bound(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::RadioGroup<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::RadioGroup<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::RadioGroup<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::RadioGroup<T>::new(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::RadioGroup<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::RadioGroup<T>::read_only(self) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::RadioGroup<T>
 pub fn pert_ui_runtime::RadioGroup<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::RadioGroup<T>::can_reveal(&self) -> bool
@@ -22366,9 +22381,11 @@ pub fn pert_ui_runtime::SegmentedControl<pert_ui_core::choice::ChoiceId>::for_pa
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::SegmentedControl<T>
 pub fn pert_ui_runtime::SegmentedControl<T>::bound(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::SegmentedControl<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::SegmentedControl<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::SegmentedControl<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::SegmentedControl<T>::new(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::SegmentedControl<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::SegmentedControl<T>::read_only(self) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::SegmentedControl<T>
 pub fn pert_ui_runtime::SegmentedControl<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::SegmentedControl<T>::can_reveal(&self) -> bool
@@ -22448,10 +22465,12 @@ pub fn pert_ui_runtime::Select<pert_ui_core::choice::ChoiceId>::for_parameter(&i
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Select<T>
 pub fn pert_ui_runtime::Select<T>::bound(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::Select<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::Select<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Select<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Select<T>::new(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::Select<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Select<T>::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
+pub fn pert_ui_runtime::Select<T>::read_only(self) -> Self
 pub fn pert_ui_runtime::Select<T>::session(self, &pert_ui_runtime::EditorSession) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::Select<T>
 pub fn pert_ui_runtime::Select<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -23496,12 +23515,14 @@ pub struct pert_ui_runtime::prelude::Toggle(_)
 impl pert_ui_runtime::Toggle
 pub fn pert_ui_runtime::Toggle::controlled(bool, impl core::convert::Into<pert_ui_runtime::TextSource>, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Toggle::disabled(self) -> Self
+pub fn pert_ui_runtime::Toggle::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Toggle::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Toggle::for_parameter(pert_ui_runtime::Parameter<bool>) -> Self
 pub fn pert_ui_runtime::Toggle::label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Toggle::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::Toggle::new(impl core::convert::Into<pert_ui_runtime::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Toggle::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::Toggle::read_only(self) -> Self
 pub fn pert_ui_runtime::Toggle::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Toggle
 pub fn pert_ui_runtime::Toggle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -31328,6 +31349,10 @@ impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::SendError<T
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::SendError<T> where T: core::panic::unwind_safe::UnwindSafe
 #[non_exhaustive] pub enum pert_ui_runtime::ShapeGeometry
 pub pert_ui_runtime::ShapeGeometry::Arc(pert_ui_runtime::ArcGeometry)
+pub pert_ui_runtime::ShapeGeometry::InsetRect
+pub pert_ui_runtime::ShapeGeometry::InsetRect::inset: pert_ui_runtime::Length
+pub pert_ui_runtime::ShapeGeometry::InsetRect::rect: pert_ui_runtime::Rect
+pub pert_ui_runtime::ShapeGeometry::InsetRect::shape: pert_ui_runtime::Shape
 pub pert_ui_runtime::ShapeGeometry::Rect
 pub pert_ui_runtime::ShapeGeometry::Rect::rect: pert_ui_runtime::Rect
 pub pert_ui_runtime::ShapeGeometry::Rect::shape: pert_ui_runtime::Shape
@@ -33520,12 +33545,14 @@ pub struct pert_ui_runtime::Checkbox(_)
 impl pert_ui_runtime::Checkbox
 pub fn pert_ui_runtime::Checkbox::controlled(bool, impl core::convert::Into<pert_ui_runtime::TextSource>, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Checkbox::disabled(self) -> Self
+pub fn pert_ui_runtime::Checkbox::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Checkbox::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Checkbox::for_parameter(pert_ui_runtime::Parameter<bool>) -> Self
 pub fn pert_ui_runtime::Checkbox::label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Checkbox::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::Checkbox::new(impl core::convert::Into<pert_ui_runtime::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Checkbox::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::Checkbox::read_only(self) -> Self
 pub fn pert_ui_runtime::Checkbox::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Checkbox
 pub fn pert_ui_runtime::Checkbox::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -37491,9 +37518,11 @@ pub fn pert_ui_runtime::InlineChoice<pert_ui_core::choice::ChoiceId>::for_parame
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::InlineChoice<T>
 pub fn pert_ui_runtime::InlineChoice<T>::bound(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::InlineChoice<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::InlineChoice<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineChoice<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineChoice<T>::new(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::InlineChoice<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::InlineChoice<T>::read_only(self) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::InlineChoice<T>
 pub fn pert_ui_runtime::InlineChoice<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::InlineChoice<T>::can_reveal(&self) -> bool
@@ -37844,11 +37873,13 @@ pub fn pert_ui_runtime::InlineSelect<pert_ui_core::choice::ChoiceId>::for_parame
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::InlineSelect<T>
 pub fn pert_ui_runtime::InlineSelect<T>::bound(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::InlineSelect<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::new(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::InlineSelect<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
+pub fn pert_ui_runtime::InlineSelect<T>::read_only(self) -> Self
 pub fn pert_ui_runtime::InlineSelect<T>::width_hint(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::InlineSelect<T>
 pub fn pert_ui_runtime::InlineSelect<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -38097,6 +38128,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::InlineText
 pub struct pert_ui_runtime::InlineToggle
 impl pert_ui_runtime::InlineToggle
 pub fn pert_ui_runtime::InlineToggle::disabled(self) -> Self
+pub fn pert_ui_runtime::InlineToggle::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineToggle::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::InlineToggle::for_parameter(pert_ui_runtime::Parameter<bool>) -> Self
 pub fn pert_ui_runtime::InlineToggle::glyph(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -38104,6 +38136,7 @@ pub fn pert_ui_runtime::InlineToggle::icon(self, impl core::convert::Into<pert_u
 pub fn pert_ui_runtime::InlineToggle::name(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineToggle::new(impl core::convert::Into<pert_ui_runtime::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::InlineToggle::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::InlineToggle::read_only(self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::InlineToggle
 pub fn pert_ui_runtime::InlineToggle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::Component for pert_ui_runtime::InlineToggle
@@ -39506,11 +39539,13 @@ impl<T: core::clone::Clone + core::cmp::Eq + core::hash::Hash + 'static> pert_ui
 pub fn pert_ui_runtime::MultiSelect<T>::bound(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<alloc::vec::Vec<T>>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::commit(self, pert_ui_runtime::MultiSelectCommit) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::MultiSelect<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::filter(self, impl core::ops::function::Fn(&str, &pert_ui_runtime::Choice<T>) -> bool + 'static) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::new(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<alloc::vec::Vec<T>>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::MultiSelect<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &[T]) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
+pub fn pert_ui_runtime::MultiSelect<T>::read_only(self) -> Self
 pub fn pert_ui_runtime::MultiSelect<T>::search_placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + core::hash::Hash + 'static> pert_ui_runtime::Component for pert_ui_runtime::MultiSelect<T>
 pub fn pert_ui_runtime::MultiSelect<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -39740,6 +39775,15 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::OpaqueColor
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::OpaqueColor
 pub struct pert_ui_runtime::Painter
 impl pert_ui_runtime::Painter
+pub const pert_ui_runtime::Painter::FOCUS_CONTRAST_WIDTH: f32
+pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color)
+pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_runtime::Color
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color)
@@ -39761,13 +39805,6 @@ pub fn pert_ui_runtime::Painter::text(&self, &str, core::option::Option<f32>, pe
 pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
 pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_runtime::Viewport
 pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_runtime::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
-impl pert_ui_runtime::Painter
-pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color)
-pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::FillRule, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -40797,9 +40834,11 @@ pub fn pert_ui_runtime::RadioGroup<pert_ui_core::choice::ChoiceId>::for_paramete
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::RadioGroup<T>
 pub fn pert_ui_runtime::RadioGroup<T>::bound(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::RadioGroup<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::RadioGroup<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::RadioGroup<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::RadioGroup<T>::new(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::RadioGroup<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::RadioGroup<T>::read_only(self) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::RadioGroup<T>
 pub fn pert_ui_runtime::RadioGroup<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::RadioGroup<T>::can_reveal(&self) -> bool
@@ -41707,9 +41746,11 @@ pub fn pert_ui_runtime::SegmentedControl<pert_ui_core::choice::ChoiceId>::for_pa
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::SegmentedControl<T>
 pub fn pert_ui_runtime::SegmentedControl<T>::bound(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::SegmentedControl<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::SegmentedControl<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::SegmentedControl<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::SegmentedControl<T>::new(impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::SegmentedControl<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::SegmentedControl<T>::read_only(self) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::SegmentedControl<T>
 pub fn pert_ui_runtime::SegmentedControl<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::SegmentedControl<T>::can_reveal(&self) -> bool
@@ -41789,10 +41830,12 @@ pub fn pert_ui_runtime::Select<pert_ui_core::choice::ChoiceId>::for_parameter(&i
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Select<T>
 pub fn pert_ui_runtime::Select<T>::bound(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::convert::Into<pert_ui_runtime::ReadSignal<alloc::vec::Vec<pert_ui_runtime::Choice<T>>>>) -> Self
 pub fn pert_ui_runtime::Select<T>::disabled(self) -> Self
+pub fn pert_ui_runtime::Select<T>::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Select<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Select<T>::new(&impl pert_ui_runtime::StateOwner, impl core::convert::Into<pert_ui_runtime::Signal<T>>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::Choice<T>>) -> core::result::Result<Self, pert_ui_runtime::ChoiceError>
 pub fn pert_ui_runtime::Select<T>::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, &T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Select<T>::placeholder(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
+pub fn pert_ui_runtime::Select<T>::read_only(self) -> Self
 pub fn pert_ui_runtime::Select<T>::session(self, &pert_ui_runtime::EditorSession) -> Self
 impl<T: core::clone::Clone + core::cmp::Eq + 'static> pert_ui_runtime::Component for pert_ui_runtime::Select<T>
 pub fn pert_ui_runtime::Select<T>::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -42141,6 +42184,7 @@ pub struct pert_ui_runtime::ShapeStyle
 impl pert_ui_runtime::ShapeStyle
 pub fn pert_ui_runtime::ShapeStyle::border(pert_ui_runtime::Length, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
 pub fn pert_ui_runtime::ShapeStyle::fill(impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
+pub const fn pert_ui_runtime::ShapeStyle::inset(self, pert_ui_runtime::Length) -> Self
 pub fn pert_ui_runtime::ShapeStyle::with_border(self, pert_ui_runtime::Length, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
 pub fn pert_ui_runtime::ShapeStyle::with_fill(self, impl core::convert::Into<pert_ui_runtime::Paint>) -> Self
 impl core::clone::Clone for pert_ui_runtime::ShapeStyle
@@ -43735,12 +43779,14 @@ pub struct pert_ui_runtime::Toggle(_)
 impl pert_ui_runtime::Toggle
 pub fn pert_ui_runtime::Toggle::controlled(bool, impl core::convert::Into<pert_ui_runtime::TextSource>, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_runtime::Toggle::disabled(self) -> Self
+pub fn pert_ui_runtime::Toggle::editable(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Toggle::enabled(self, impl core::convert::Into<pert_ui_runtime::Permission>) -> Self
 pub fn pert_ui_runtime::Toggle::for_parameter(pert_ui_runtime::Parameter<bool>) -> Self
 pub fn pert_ui_runtime::Toggle::label(self, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Toggle::leading_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::Toggle::new(impl core::convert::Into<pert_ui_runtime::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::TextSource>) -> Self
 pub fn pert_ui_runtime::Toggle::on_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::EventContext, bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_runtime::Toggle::read_only(self) -> Self
 pub fn pert_ui_runtime::Toggle::trailing_icon(self, impl core::convert::Into<pert_ui_runtime::IconSource>) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Toggle
 pub fn pert_ui_runtime::Toggle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

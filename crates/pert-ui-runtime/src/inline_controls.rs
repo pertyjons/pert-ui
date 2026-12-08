@@ -68,11 +68,17 @@ pub struct InlineToggle {
     checked: bool,
     enabled: bool,
     enablement: Permission,
+    /// The description's own restriction on editing.
+    editability: Permission,
     editable: bool,
-    /// The bound parameter is read-only: shown and focusable, never edited.
+    /// Shown and focusable, never edited: the bound parameter is read-only
+    /// or `editability` denies.
     read_only: bool,
     revision: Revision,
     input: ActivationState,
+    /// A press that reconciliation ended, whose pointer the next update
+    /// releases.
+    cancel_pending: bool,
     help: HelpTimer,
     prepared: RefCell<Option<TextLayout>>,
 }
@@ -130,10 +136,12 @@ impl InlineToggle {
             checked: false,
             enabled: true,
             enablement: Permission::allowed(),
+            editability: Permission::allowed(),
             editable: true,
             read_only: false,
             revision: Revision::INITIAL,
             input: ActivationState::default(),
+            cancel_pending: false,
             help: HelpTimer::default(),
             prepared: RefCell::new(None),
         }
@@ -187,6 +195,34 @@ impl InlineToggle {
         }
         self
     }
+    /// Shows the value without letting the user change it. Equivalent to
+    /// `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts editing with a fixed or reactive permission; editable by
+    /// default. Repeated calls combine restrictions; every condition must
+    /// allow, and same-key redescription replaces the permission with the
+    /// new description's.
+    ///
+    /// While editing is denied the toggle is read-only, exactly as a
+    /// read-only parameter makes it: it stays a Tab stop, shows its value
+    /// without the accent, takes no hover or pressed state, refuses the
+    /// toggle, leaves its keys to the enclosing commands and reports
+    /// `read_only` rather than `disabled`. Revoking it, observed at the next
+    /// update, cancels armed input without toggling; a fixed denial in a
+    /// redescription cancels at once. The binding's own editability remains
+    /// an additional restriction, and an unavailable binding or revoked
+    /// [`Self::enabled`] still makes the toggle unavailable. A binding from
+    /// another runtime fails the update with [`RuntimeError::ForeignRuntime`].
+    pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+        self.editability = self.editability.and(permission);
+        if self.editability.fixed() == Some(false) {
+            self.editable = false;
+            self.read_only = true;
+        }
+        self
+    }
     /// Reports successful user writes or remote submissions as [`Toggle::on_change`].
     /// Application writes and authority responses do not call it. Failures do not
     /// roll back or replay the write; redescription replaces the handler.
@@ -229,11 +265,13 @@ impl Component for InlineToggle {
             icon_only,
             enabled: _,
             enablement,
+            editability,
             checked: _,
             editable: _,
             read_only: _,
             revision: _,
             input: _,
+            cancel_pending: _,
             help: _,
             prepared: _,
         } = next;
@@ -242,6 +280,7 @@ impl Component for InlineToggle {
         if !same_binding(&self.value, &value) {
             // A pending activation belongs to the old target: cancel it rather
             // than let its release toggle the new one.
+            self.cancel_pending |= self.input.pressed();
             self.input.reset();
             self.value = value;
             self.revision = Revision::INITIAL;
@@ -251,10 +290,24 @@ impl Component for InlineToggle {
             if let Some(enabled) = enablement.fixed() {
                 self.enabled = enabled;
                 if !enabled {
+                    // The update this schedules releases a held pointer.
+                    self.cancel_pending |= self.input.pressed();
                     self.input.reset();
                 }
             }
             self.enablement = enablement;
+            invalidation = invalidation.max(Some(Invalidation::Paint));
+        }
+        if !self.editability.same_as(&editability) {
+            if editability.fixed() == Some(false) {
+                // The binding's reading follows at update; a fixed denial
+                // ends armed input now, and that update releases its pointer.
+                self.read_only |= self.editable;
+                self.editable = false;
+                self.cancel_pending |= self.input.pressed();
+                self.input.reset();
+            }
+            self.editability = editability;
             invalidation = invalidation.max(Some(Invalidation::Paint));
         }
         // The help child reads the retained name cell, so write into it. A name
@@ -338,12 +391,14 @@ impl Component for InlineToggle {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
-        let reading = self.value.read(cx)?;
+        let editable = self.editability.read_paint(cx)?;
+        let reading = self.value.read(cx)?.restricted(editable);
         self.enabled = enabled;
         self.checked = reading.value;
         self.editable = reading.editable;
         self.read_only = reading.read_only;
-        if !self.interactive() && self.input.pressed() {
+        if std::mem::take(&mut self.cancel_pending) || (!self.interactive() && self.input.pressed())
+        {
             self.input.reset();
             cx.cancel_input();
         }

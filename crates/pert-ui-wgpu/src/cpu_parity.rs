@@ -1137,6 +1137,38 @@ fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
             },
         )?);
     }
+    // A hard stop that is the gradient's first stop, away from zero. The
+    // shader's stop search starts after the first stop, so the side of this
+    // boundary is the one case it decides apart from the reference's search
+    // over every stop. Boundaries pass through and beside pixel centers.
+    for scale in [1., 1.25, 1.5, 2.] {
+        for radial in [false, true] {
+            for extend in [
+                GradientExtend::Pad,
+                GradientExtend::Repeat,
+                GradientExtend::Reflect,
+            ] {
+                cases.push(shapes(
+                    "gradient first stop is a hard stop",
+                    false,
+                    scale,
+                    move |p| {
+                        let black = Color::from_srgb8(0, 0, 0, 255);
+                        let stops = [(0.375, black), (0.375, Color::WHITE), (1., black)];
+                        let origin = Point::new(0.5, 0.5)?;
+                        let gradient = if radial {
+                            Gradient::radial(origin, Size::from([32, 32]), 0., stops)?
+                        } else {
+                            Gradient::linear(origin, Point::new(16.5, 8.5)?, stops)?
+                        }
+                        .with_extend(extend);
+                        p.fill_rect(Rect::new(0., 0., 50., 45.)?, gradient);
+                        Ok(())
+                    },
+                )?);
+            }
+        }
+    }
     Ok(cases)
 }
 

@@ -434,8 +434,14 @@ impl Gradient {
         };
         // Rebase comparisons at the boundary. A rounded reciprocal can put
         // an exact midpoint or seam just below its mathematical phase.
+        //
+        // A result within `SIDE_TIE` rounding steps of its terms is a tie
+        // and reads as zero, the boundary itself. The terms cancel there, so
+        // an evaluation that fuses a multiplication into the addition, as a
+        // GPU may, leaves a residue of either sign where this one leaves
+        // zero; the tie makes both decide such a pixel alike.
         let side = |phase: f32| {
-            if let Some(inner) = self.inner {
+            let (value, magnitude) = if let Some(inner) = self.inner {
                 let radius = (inner + phase * (1. - inner)) * mapping.axis[0].min(mapping.axis[1]);
                 if radius < 0. {
                     return 1.;
@@ -444,12 +450,27 @@ impl Gradient {
                 let u = dx * (minor / mapping.axis[0]);
                 let v = dy * (minor / mapping.axis[1]);
                 let norm = radius.abs().max(u.abs()).max(v.abs());
-                if norm > 1e15 || (norm > 0. && norm < 1e-15) {
-                    return (u / norm).powi(2) + (v / norm).powi(2) - (radius / norm).powi(2);
-                }
-                u * u + v * v - radius * radius
+                let (u, v, radius) = if norm > 1e15 || (norm > 0. && norm < 1e-15) {
+                    (u / norm, v / norm, radius / norm)
+                } else {
+                    (u, v, radius)
+                };
+                (
+                    u * u + v * v - radius * radius,
+                    u * u + v * v + radius * radius,
+                )
             } else {
-                (dx - phase * mapping.axis[0]) * a + (dy - phase * mapping.axis[1]) * b
+                // The axis projects onto itself as one, so the phase's own
+                // term has the phase's magnitude.
+                (
+                    (dx - phase * mapping.axis[0]) * a + (dy - phase * mapping.axis[1]) * b,
+                    (dx * a).abs() + (dy * b).abs() + phase.abs(),
+                )
+            };
+            if value.abs() <= SIDE_TIE * f32::EPSILON * magnitude {
+                0.
+            } else {
+                value
             }
         };
         let periodic = self.extend != GradientExtend::Pad;
@@ -516,6 +537,14 @@ impl Gradient {
         [r, g, b, alpha]
     }
 }
+/// How many rounding steps of its terms' magnitude a boundary side may lie
+/// from zero and still be a tie; `gradients.wgsl` in `pert-ui-wgpu` holds the
+/// same factor. The terms' magnitude is at most twice the magnitude
+/// [`Gradient::prepare`] bounds with eight steps, so the tie reaches no
+/// further than the phase uncertainty admitted there: at most a quarter
+/// pixel for a gradient at the limit of the range, where a hard stop may
+/// move by that much towards its start, and far less otherwise.
+const SIDE_TIE: f32 = 4.;
 impl crate::resources::SceneResource for Gradient {
     fn content_key(&self) -> u64 {
         let mut h = DefaultHasher::new();
@@ -563,6 +592,41 @@ mod tests {
         assert!(diagonal.sample(diagonal.prepare(&frame).unwrap(), 1, 6)[0] > 0.99);
         let radial = Gradient::radial(start, Size::from([74, 74]), 0., stops).unwrap();
         assert!(radial.sample(radial.prepare(&frame).unwrap(), 12, 35)[0] > 0.99);
+        // A hard stop that is the first stop, away from zero, through pixel
+        // centers in every cycle: the terms of the side cancel there.
+        let white = Color::WHITE;
+        let first = [(0.375, black), (0.375, white), (1., black)];
+        for extend in [
+            GradientExtend::Pad,
+            GradientExtend::Repeat,
+            GradientExtend::Reflect,
+        ] {
+            let gradient = Gradient::linear(start, Point::new(16.5, 8.5).unwrap(), first)
+                .unwrap()
+                .with_extend(extend);
+            let prepared = gradient.prepare(&frame).unwrap();
+            // 2x + y = 15 is the stop in the first cycle, and the cycle is
+            // 40 along that sum.
+            // An odd cycle of Reflect runs backwards and is left out.
+            let cycles: &[u32] = match extend {
+                GradientExtend::Pad => &[0],
+                GradientExtend::Repeat => &[0, 1, 2],
+                _ => &[0, 2],
+            };
+            for &cycle in cycles {
+                for y in (1..24u32).step_by(2) {
+                    let sum = 15 + 40 * cycle;
+                    if y + 2 > sum {
+                        continue;
+                    }
+                    let x = (sum - y) / 2;
+                    let on = gradient.sample(prepared, x, y)[0];
+                    let before = gradient.sample(prepared, x - 1, y)[0];
+                    assert!(on > 0.99, "{extend:?} cycle {cycle} at ({x}, {y}): {on}");
+                    assert!(before < 0.01, "{extend:?} before ({x}, {y}): {before}");
+                }
+            }
+        }
         let tiny = Gradient::linear(
             Point::default(),
             Point::new(3. / 65536., 0.).unwrap(),

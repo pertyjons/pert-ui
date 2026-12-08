@@ -39,12 +39,13 @@ fn pressed_focused_button(
 /// Whether any fill or mask in the scene is drawn in `color`.
 use support::uses;
 
-/// The rendered pixels across the left edge of a focused, pressed button: the
-/// ring band and the pressed fill, each sampled at the
-/// middle of its logical extent on the button's vertical center.
+/// The rendered pixels across each edge of a focused, pressed button: the
+/// ring's two bands and the pressed fill, each sampled at the middle of its
+/// logical extent on the button's center line, at whole and fractional
+/// scales.
 #[cfg(feature = "cpu")]
 #[test]
-fn the_rendered_ring_has_no_inner_band_over_a_pressed_fill() -> Result {
+fn the_rendered_ring_has_both_bands_on_every_side_of_a_pressed_fill() -> Result {
     use pert_ui::cpu::CpuRenderer;
     // Distinct opaque values for the identity check, then both built-in
     // palettes for the visibility check.
@@ -59,12 +60,14 @@ fn the_rendered_ring_has_no_inner_band_over_a_pressed_fill() -> Result {
             Color::from_srgb8(20, 20, 230, 255),
         );
     let cases = [
-        (ThemeMode::Dark, Some(tagged)),
-        (ThemeMode::Dark, None),
-        (ThemeMode::Light, None),
+        (ThemeMode::Dark, Some(tagged), 2.0),
+        (ThemeMode::Dark, None, 2.0),
+        (ThemeMode::Light, None, 2.0),
+        (ThemeMode::Dark, Some(tagged), 1.0),
+        (ThemeMode::Dark, Some(tagged), 1.5),
+        (ThemeMode::Dark, Some(tagged), 3.0),
     ];
-    for (mode, palette) in cases {
-        let scale = 2.0;
+    for (mode, palette, scale) in cases {
         let mut ui = runtime(scale)?;
         ui.theme().set_mode(mode)?;
         let tagged_case = palette.is_some();
@@ -77,28 +80,37 @@ fn the_rendered_ring_has_no_inner_band_over_a_pressed_fill() -> Result {
         let ring = metrics.metric(MetricRole::FocusWidth);
         let scene = ui.paint()?;
         if tagged_case {
-            assert!(!uses(&scene, Color::from_srgb8(20, 230, 20, 255)));
+            assert!(uses(&scene, Color::from_srgb8(20, 230, 20, 255)));
         }
         let image = CpuRenderer::new().render(&scene)?;
-        let y = (f64::from(bounds.y() + bounds.height() / 2.0) * scale) as u32;
-        let pixel = |logical_x: f32| {
+        let pixel = |logical_x: f32, logical_y: f32| {
             let x = (f64::from(logical_x) * scale) as u32;
+            let y = (f64::from(logical_y) * scale) as u32;
             let start = ((y * image.width() + x) * 4) as usize;
             let mut rgba = [0; 4];
             rgba.copy_from_slice(&image.pixels()[start..start + 4]);
             rgba
         };
+        let [x, y, w, h] = bounds.values();
+        let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+        let inner = Painter::FOCUS_CONTRAST_WIDTH;
         for (offset, role) in [
             (ring / 2.0, ColorRole::FocusRing),
-            (ring + 0.5, ColorRole::ButtonPressed),
-            (ring + 2.0, ColorRole::ButtonPressed),
+            (ring + inner / 2.0, ColorRole::FocusRingContrast),
+            (ring + inner + 2.0, ColorRole::ButtonPressed),
         ] {
             let expected = palette.color(role).to_srgb8();
-            let found = pixel(bounds.x() + offset);
-            assert!(
-                found.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
-                "{mode:?} {role:?} at +{offset}: {found:?} vs {expected:?}"
-            );
+            for (side, found) in [
+                ("left", pixel(x + offset, cy)),
+                ("right", pixel(x + w - offset, cy)),
+                ("top", pixel(cx, y + offset)),
+                ("bottom", pixel(cx, y + h - offset)),
+            ] {
+                assert!(
+                    found.iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 1),
+                    "{mode:?} scale {scale} {role:?} {side} at {offset}: {found:?} vs {expected:?}"
+                );
+            }
         }
     }
     Ok(())

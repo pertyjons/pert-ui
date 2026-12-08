@@ -27,6 +27,19 @@ pub(crate) struct Reading<T> {
     pub(crate) options: Option<Vec<Choice<T>>>,
 }
 
+impl<T> Reading<T> {
+    /// The reading under a control's own `editable` permission: while it is
+    /// denied, a binding that edits could begin on is shown read-only, as a
+    /// read-only parameter is. An unavailable binding stays unavailable.
+    pub(crate) fn restricted(mut self, editable: bool) -> Self {
+        if !editable && self.editable {
+            self.editable = false;
+            self.read_only = true;
+        }
+        self
+    }
+}
+
 pub(crate) trait ValueBinding<T>: std::any::Any {
     /// Reads the current state, subscribing the component for repaint.
     fn read(&self, cx: &mut UpdateContext) -> Result<Reading<T>, RuntimeError>;

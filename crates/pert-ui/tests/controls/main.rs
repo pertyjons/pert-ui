@@ -12,6 +12,7 @@ mod activation;
 mod breadcrumb;
 mod chip;
 mod choice_controls;
+mod choice_editable;
 mod choice_permissions;
 mod collapsible;
 mod color_picker;

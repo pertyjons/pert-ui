@@ -527,9 +527,9 @@ impl Painted {
 /// cannot drift apart.
 ///
 /// With `focus_ring`, the focus ring is drawn on the frame as well, for a
-/// control that draws nothing between the two: as the border of the same
-/// command when the frame has no outline, over the outline otherwise. The
-/// ring is not part of the reported border.
+/// control that draws nothing between the two: its outer band as the border
+/// of the same command when the frame has no outline, the whole ring over the
+/// outline otherwise. The ring is not part of the reported border.
 pub(crate) fn control_frame(
     p: &mut Painter,
     rect: Rect,
@@ -563,6 +563,9 @@ pub(crate) fn control_frame(
     p.draw_shape(rect, shape, style)?;
     if focus_ring && border.is_some() {
         p.focus_ring(rect, shape)?;
+    } else if focus_ring {
+        // The frame's border is the ring's outer band.
+        p.focus_contrast(rect, shape)?;
     }
     Ok(Painted {
         background: Some(background),

@@ -716,65 +716,8 @@ impl Renderer {
                 if let Some(vertices) = &self.vertices {
                     pass.set_vertex_buffer(0, vertices.slice(..));
                 }
-                {
-                    for batch in &self.batches {
-                        match batch.source {
-                            Source::Shape | Source::GradientShape => {
-                                let (_, records) = self.records.as_ref().ok_or_else(|| {
-                                    RenderError::Graphics("shape records are missing".into())
-                                })?;
-                                if batch.source == Source::GradientShape {
-                                    pass.set_pipeline(&self.pipelines.shapes.gradient_pipeline);
-                                    pass.set_bind_group(1, self.gradients.binding()?, &[]);
-                                } else {
-                                    pass.set_pipeline(&self.pipelines.shapes.pipeline);
-                                }
-                                pass.set_bind_group(0, records, &[]);
-                                pass.draw(0..6, batch.range.clone());
-                                continue;
-                            }
-                            Source::Shadow => {
-                                let (_, records) =
-                                    self.shadow_records.as_ref().ok_or_else(|| {
-                                        RenderError::Graphics("shadow records are missing".into())
-                                    })?;
-                                pass.set_pipeline(&self.pipelines.shadows.pipeline);
-                                pass.set_bind_group(0, records, &[]);
-                                pass.draw(0..6, batch.range.clone());
-                                continue;
-                            }
-                            Source::Stroke(page) => {
-                                pass.set_pipeline(&self.pipelines.strokes.composite);
-                                pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
-                            }
-                            Source::Fill => pass.set_pipeline(&self.pipelines.fill),
-                            Source::Mask(index) => {
-                                pass.set_pipeline(&self.pipelines.masks.pipeline);
-                                pass.set_bind_group(0, self.pipelines.masks.bind(index, 0)?, &[]);
-                            }
-                            Source::TextMask(index) => {
-                                let pipeline = self
-                                    .pipelines
-                                    .masks
-                                    .text_pipeline
-                                    .as_ref()
-                                    .ok_or_else(|| {
-                                        RenderError::Graphics("missing text mask pipeline".into())
-                                    })?;
-                                pass.set_pipeline(pipeline);
-                                pass.set_bind_group(0, self.pipelines.masks.bind(index, 0)?, &[]);
-                            }
-                            Source::Image { index, filter } => {
-                                pass.set_pipeline(&self.pipelines.images.pipeline);
-                                pass.set_bind_group(
-                                    0,
-                                    self.pipelines.images.bind(index, filter)?,
-                                    &[],
-                                );
-                            }
-                        }
-                        pass.draw(batch.range.clone(), 0..1);
-                    }
+                for batch in &self.batches {
+                    self.draw_batch(&mut pass, batch)?;
                 }
             }
             encoder

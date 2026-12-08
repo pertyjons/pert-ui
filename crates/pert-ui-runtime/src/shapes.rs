@@ -212,7 +212,15 @@ impl Painter {
         let fill = style.fill.map(|p| p.record(&mut self.list));
         let border = border.map(|(w, p)| Border::new(w, p.record(&mut self.list)));
         self.list.fills.push(DrawCommand::DrawShape {
-            geometry: ShapeGeometry::Rect { rect, shape },
+            geometry: if style.inset.get() > 0.0 {
+                ShapeGeometry::InsetRect {
+                    rect,
+                    shape,
+                    inset: style.inset,
+                }
+            } else {
+                ShapeGeometry::Rect { rect, shape }
+            },
             fill,
             border,
             clip: self.clip,
@@ -288,17 +296,84 @@ impl Painter {
             clip: self.clip,
         });
     }
-    /// Draws the keyboard focus ring inward from `rect` along `shape`, using
-    /// `FocusRing` at `FocusWidth`. A positive stroke stays at least one
-    /// physical pixel wide at fractional scale.
-    pub(crate) fn focus_ring(&mut self, rect: Rect, shape: Shape) -> Result<(), DrawError> {
+    /// Draws the keyboard focus ring the built-in controls draw, inward from
+    /// `rect` along `shape`: a band of [`ColorRole::FocusRing`](crate::ColorRole::FocusRing)
+    /// [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth) wide and,
+    /// directly inside it, a band of
+    /// [`ColorRole::FocusRingContrast`](crate::ColorRole::FocusRingContrast)
+    /// one logical pixel wide. The outer band shows against the surroundings
+    /// and neutral fills; the inner one keeps the ring visible on a fill close
+    /// to `FocusRing`, such as a pressed or `Primary` fill.
+    ///
+    /// Each band is a whole number of physical pixels wide, at least one, and
+    /// the inner band is recorded with [`ShapeStyle::inset`], so the two meet
+    /// exactly and each shows on every side at any scale. The ring is two
+    /// [`DrawCommand::DrawShape`] commands and paints nothing inside the
+    /// inner band. Call it after the control's own fill and content. A
+    /// rectangle too small to hold both bands shows only the outer one, which
+    /// fills a rectangle it does not fit in.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Component, DrawCommand, DrawError, Element, Length, Painter, Rect,
+    ///     Runtime, RuntimeError, Shape, UpdateContext, Viewport};
+    /// struct Focused;
+    /// impl Component for Focused {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         p.focus_ring(Rect::new(4.0, 4.0, 80.0, 24.0)?, Shape::rounded(Length::new(4.0)?))
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(100.0, 40.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("focused", Focused))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// let scene = ui.paint()?;
+    /// assert!(matches!(
+    ///     scene.commands(),
+    ///     [DrawCommand::DrawShape { .. }, DrawCommand::DrawShape { .. }]
+    /// ));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// A theme whose `FocusWidth` is zero draws nothing: neither band.
+    ///
+    /// # Errors
+    /// As [`Self::draw_shape`].
+    pub fn focus_ring(&mut self, rect: Rect, shape: Shape) -> Result<(), DrawError> {
         self.stroke_shape(
             rect,
             shape,
             Length::new(self.metric(crate::MetricRole::FocusWidth))?,
             self.color(crate::ColorRole::FocusRing),
+        )?;
+        self.focus_contrast(rect, shape)
+    }
+    /// The focus ring's inner band alone, for a control that draws the outer
+    /// band as the border of its own frame: a border of `FocusRing` at
+    /// `FocusWidth` on the same `rect` and `shape`.
+    ///
+    /// A theme whose `FocusWidth` is zero draws no ring, so no band either.
+    pub(crate) fn focus_contrast(&mut self, rect: Rect, shape: Shape) -> Result<(), DrawError> {
+        let width = self.metric(crate::MetricRole::FocusWidth);
+        if width <= 0.0 {
+            return Ok(());
+        }
+        self.draw_shape(
+            rect,
+            shape,
+            ShapeStyle::border(
+                Length::new(Self::FOCUS_CONTRAST_WIDTH)?,
+                self.color(crate::ColorRole::FocusRingContrast),
+            )
+            .inset(Length::new(width)?),
         )
     }
+    /// Logical width of the focus ring's inner contrast band. The whole ring
+    /// of [`Self::focus_ring`] reaches
+    /// [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth) plus this far
+    /// inward, which is what content that must stay clear of it leaves free.
+    pub const FOCUS_CONTRAST_WIDTH: f32 = 1.0;
     /// Strokes a silhouette inward, without changing layout or painting its center.
     /// Width is a validated logical length.
     ///
@@ -397,45 +472,110 @@ mod tests {
 
         fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
             painter.focus_ring(
-                Rect::new(10.0, 10.0, 100.0, 30.0)?,
+                Rect::new(10.5, 3.0, 100.0, 30.0)?,
                 Shape::rounded(Length::new(4.0)?),
             )
         }
     }
 
+    /// The absolute frame edges of a prepared rectangle's outer boundary and
+    /// of the area inside its border.
+    fn bands(
+        geometry: &ShapeGeometry,
+        border: &Border,
+        mapping: &FrameMapping,
+    ) -> Result<([f32; 4], [f32; 4]), Box<dyn std::error::Error>> {
+        let prepared =
+            PreparedShape::new(geometry, Some(border), None, mapping)?.ok_or("nothing drawn")?;
+        let ShapeParameters::Rect {
+            outer,
+            inner: Inner::Area(inner),
+        } = prepared.parameters()
+        else {
+            return Err("the band has no inner area".into());
+        };
+        let [x, y, ..] = prepared.span();
+        let absolute = |edges: [f32; 4]| {
+            [
+                edges[0] + x as f32,
+                edges[1] + y as f32,
+                edges[2] + x as f32,
+                edges[3] + y as f32,
+            ]
+        };
+        Ok((absolute(outer.edges()), absolute(inner.edges())))
+    }
+
     #[test]
-    fn focus_ring_has_one_color_at_any_zoom() -> Result<(), Box<dyn std::error::Error>> {
+    fn focus_ring_bands_meet_and_show_on_every_side_at_any_zoom()
+    -> Result<(), Box<dyn std::error::Error>> {
         let palette = Palette::dark();
-        let ring = palette.color(ColorRole::FocusRing);
-        let contrast = palette.color(ColorRole::FocusRingContrast);
-        for scale in [0.23, 0.69, 0.75, 0.99, 1.0, 1.25] {
+        let ring = Paint::Solid(palette.color(ColorRole::FocusRing));
+        let contrast = Paint::Solid(palette.color(ColorRole::FocusRingContrast));
+        // Scales where a logical inset of the outer band's width would snap
+        // on its own: the ring's edges land on half pixels at several.
+        for scale in [0.23, 0.69, 0.75, 0.99, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
             let mut ui = Runtime::new();
-            ui.set_viewport(Viewport::new(120.0, 50.0, scale)?)?;
+            let viewport = Viewport::new(120.0, 50.0, scale)?;
+            ui.set_viewport(viewport)?;
             ui.mount_tree(crate::Element::new("ring", FocusRingScene))?;
             ui.flush(Duration::ZERO)?;
             let scene = ui.paint()?;
-            let colors: Vec<_> = scene
-                .commands()
-                .iter()
-                .filter_map(|command| match command {
-                    DrawCommand::DrawShape {
-                        border: Some(border),
-                        ..
-                    } => {
-                        let Paint::Solid(color) = border.paint() else {
-                            return None;
-                        };
-                        Some(color)
-                    }
-                    _ => None,
-                })
-                .collect();
-            assert!(colors.contains(&ring), "focus ring at scale {scale}");
-            assert!(
-                !colors.contains(&contrast),
-                "contrast band at scale {scale}"
+            let extent = viewport.frame_extent();
+            let mapping = FrameMapping::new(extent.width(), extent.height(), viewport)?;
+            let [
+                DrawCommand::DrawShape {
+                    geometry: outer,
+                    fill: None,
+                    border: Some(outer_border),
+                    ..
+                },
+                DrawCommand::DrawShape {
+                    geometry: inner,
+                    fill: None,
+                    border: Some(inner_border),
+                    ..
+                },
+            ] = scene.commands()
+            else {
+                return Err(format!("unexpected commands at scale {scale}").into());
+            };
+            assert_eq!(outer_border.paint(), ring, "scale {scale}");
+            assert_eq!(inner_border.paint(), contrast, "scale {scale}");
+            assert!(matches!(inner, ShapeGeometry::InsetRect { .. }));
+            let (ring_outer, ring_inner) = bands(outer, outer_border, &mapping)?;
+            let (contrast_outer, contrast_inner) = bands(inner, inner_border, &mapping)?;
+            assert_eq!(
+                ring_inner, contrast_outer,
+                "the bands meet at scale {scale}"
             );
+            for (outer, inner) in [(ring_outer, ring_inner), (contrast_outer, contrast_inner)] {
+                for side in 0..4 {
+                    let width = (inner[side] - outer[side]).abs();
+                    assert!(
+                        width >= 1.0 && width.fract() == 0.0,
+                        "side {side} is {width} pixels at scale {scale}"
+                    );
+                }
+                assert_eq!(inner[0] - outer[0], outer[2] - inner[2], "scale {scale}");
+                assert_eq!(inner[1] - outer[1], outer[3] - inner[3], "scale {scale}");
+            }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_zero_focus_width_draws_no_ring_at_all() -> Result<(), Box<dyn std::error::Error>> {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(120.0, 50.0, 1.0)?)?;
+        let metrics = ui
+            .theme()
+            .metrics(crate::Density::Standard)?
+            .with_metric(crate::MetricRole::FocusWidth, Length::ZERO)?;
+        ui.theme().set_metrics(crate::Density::Standard, metrics)?;
+        ui.mount_tree(crate::Element::new("ring", FocusRingScene))?;
+        ui.flush(Duration::ZERO)?;
+        assert!(ui.paint()?.commands().is_empty());
         Ok(())
     }
 
@@ -521,7 +661,7 @@ mod tests {
     }
 
     #[test]
-    fn every_shape_method_records_one_shape_command() -> Result<(), Box<dyn std::error::Error>> {
+    fn every_shape_method_records_shape_commands_only() -> Result<(), Box<dyn std::error::Error>> {
         let scene = drawn(|p: &mut Painter| -> Result<(), DrawError> {
             let color = p.color(ColorRole::Primary);
             let rect = Rect::new(10.0, 10.0, 100.0, 40.0)?;
@@ -551,8 +691,9 @@ mod tests {
                 color,
             )
         })?;
-        assert_eq!(scene.commands().len(), 6);
-        assert_eq!(shape_commands(&scene), 6);
+        // One command per call, and two for the focus ring's two bands.
+        assert_eq!(scene.commands().len(), 7);
+        assert_eq!(shape_commands(&scene), 7);
         assert!(scene.masks().is_empty() && scene.images().is_empty());
         // A fill without corners stays a solid rectangle, and zero strokes,
         // empty arcs and collinear triangles draw nothing.

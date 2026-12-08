@@ -398,14 +398,18 @@ impl Component for Chip {
         let rect = Rect::from_size(size);
         let shape = Shape::rounded(Length::new(size.height() / 2.0)?);
         let mut style = ShapeStyle::fill(painter.color(ColorRole::SecondaryContainer));
-        if self.focused && self.can_remove() {
-            // The focus ring, as one silhouette with the fill.
+        let ring = self.focused && self.can_remove();
+        if ring {
+            // The focus ring's outer band, as one silhouette with the fill.
             style = style.with_border(
                 Length::new(painter.metric(MetricRole::FocusWidth))?,
                 painter.color(ColorRole::FocusRing),
             );
         }
         painter.draw_shape(rect, shape, style)?;
+        if ring {
+            painter.focus_contrast(rect, shape)?;
+        }
         let foreground = if self.remove.is_some() && !self.enabled {
             painter.color(ColorRole::Muted)
         } else {

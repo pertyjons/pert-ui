@@ -424,8 +424,28 @@ faulted delivery, a remote authority that is not ready and revoked enablement
 make the control unavailable instead: muted, not focusable and `disabled`.
 Checkbox, Toggle, InlineToggle, RadioGroup, SegmentedControl, InlineChoice,
 Select, InlineSelect, Slider, Knob and InlineSlider follow this, and report
-`enabled` and `read_only` properties as editors do. Signal-bound
-choice controls have no read-only state of their own. Parameter-bound number
+`enabled` and `read_only` properties as editors do.
+
+The choice controls (Checkbox, Toggle, InlineToggle, RadioGroup,
+SegmentedControl, InlineChoice, Select and InlineSelect) also take an
+`editable` Permission, with `read_only()` as its fixed shorthand, whatever
+they are bound to. While it denies, a control whose binding would accept an
+edit is read-only in exactly the sense above; a binding that is itself
+read-only stays so, and an unavailable binding or revoked enablement still
+makes the control unavailable, so the three restrictions compose and none
+lifts another. The permission follows the Permission rules: repeated calls
+combine, same-key redescription replaces it, a bound change is observed at
+update and cancels armed input without choosing, and a fixed denial in a
+redescription cancels at once. An open dropdown list stays open under the
+denial, as described for a value that becomes read-only below. MultiSelect
+takes the same permission with one difference that follows from its popup
+being where the options are read: a read-only MultiSelect still opens, its
+search still filters, its rows are disabled and its chips show values
+without removal, and closing it while denied discards an `OnClose` draft.
+Its rows and chips are a composite's parts: they observe a changed
+permission at update, not in the redescription itself.
+Slider and Knob bind parameters, whose specification carries read-only.
+Parameter-bound number
 inputs are the exception: they are text editors, stay focusable for selection
 and copying, and present an unreachable parameter as read-only too.
 
@@ -486,7 +506,9 @@ over as raw elements keep their update-time label check.
 A dropdown whose value becomes read-only, or whose description becomes
 disabled, while its list is open keeps that list until it is dismissed. The
 list cancels active presses, shows its rows disabled and refuses choices.
-Escape and an outside press still close it. Select, InlineSelect and
+The list of a read-only Select or InlineSelect keeps the focus, reports
+`read_only` and offers only dismissal; a disabled one's releases the focus
+and reports `disabled`. Escape and an outside press still close it. Select, InlineSelect and
 MultiSelect follow this. A MultiSelect closed in that state writes no
 `OnClose` draft. Reenabling before close permits the draft to commit under the
 usual external-write conflict checks; temporary denial does not itself erase it.

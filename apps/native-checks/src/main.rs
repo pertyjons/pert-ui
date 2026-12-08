@@ -32,15 +32,20 @@
 //! GNOME, winit 0.30.13) no occlusion event arrived and the surface reported
 //! none, and the minimized probes ended with a failure in the step that
 //! needed the next frame, with this runner's timeout and, for the short
-//! restart check, with a pass that never noticed. A run on Wayland is
-//! evidence only when its windows stayed on screen for the whole run.
+//! restart check, with a pass that never noticed. The probes therefore also
+//! report a window that stops painting frames as an interruption, from a
+//! step's frame deadline or from a watchdog thread
+//! (`apps/gallery/src/watchdog.rs`), and this runner treats that line like a
+//! hidden window. No minimized run has confirmed it yet, so a run on Wayland
+//! is evidence only when its windows stayed on screen for the whole run.
 //!
 //! The clipboard check takes over the session clipboard; `--skip-clipboard`
 //! leaves it out. Checks left out by name filters or `--skip-clipboard` appear
 //! in the summary as `SKIPPED` with the reason, so a partial run cannot pass for
 //! a complete one. On macOS, AppKit accepts an event loop only on the process
 //! main thread, which libtest does not provide: the window checks report that
-//! and are listed as `UNSUPPORTED` rather than failed. The clipboard check and
+//! and are listed as `UNSUPPORTED` rather than failed, as is the pass timing
+//! probe on an adapter without timestamp queries. The clipboard check and
 //! the gallery's restart and interaction checks, which run the gallery program
 //! on its own main thread, run there as everywhere else.
 //!
@@ -85,6 +90,11 @@ const SOFTWARE_INTERACTIONS: &str = "pert-ui-gallery::interaction_check_cpu";
 /// `pert-ui/src/platform/smoke.rs` and `pert-ui-wgpu/src/native_smoke.rs`;
 /// `markers_match_the_texts_the_checks_print` pins it to both.
 const MAIN_THREAD_REQUIRED: &str = "macOS native tests need the process main thread";
+/// The error text of the pass timing probe on an adapter without timestamp
+/// queries, an optional GPU feature. The probe prints it from
+/// `pert-ui-wgpu/src/pass_timing_probe.rs`;
+/// `markers_match_the_texts_the_checks_print` pins it.
+const TIMESTAMPS_REQUIRED: &str = "this adapter has no timestamp queries";
 /// Prefix of the line on which a check reports the GPU adapter it used, as
 /// `Hardware: ADAPTER` optionally followed by `; details`. The pixel readback
 /// check in `pert-ui-wgpu/src/native_smoke.rs` and the text-mode probe in
@@ -469,6 +479,16 @@ fn test_outcome(execution: &Execution, macos: bool) -> Outcome {
                 .into(),
         );
     }
+    if !status.success()
+        && execution
+            .output
+            .iter()
+            .any(|line| line.contains(TIMESTAMPS_REQUIRED))
+    {
+        return Outcome::Unsupported(
+            "the GPU adapter has no timestamp queries, which this measurement needs".into(),
+        );
+    }
     if !status.success() {
         return Outcome::Failed(status.to_string());
     }
@@ -850,6 +870,11 @@ mod tests {
                 "{file} no longer prints {MAIN_THREAD_REQUIRED:?}"
             );
         }
+        let timing = include_str!("../../../crates/pert-ui-wgpu/src/pass_timing_probe.rs");
+        assert!(
+            timing.contains(TIMESTAMPS_REQUIRED),
+            "pass_timing_probe.rs no longer prints {TIMESTAMPS_REQUIRED:?}"
+        );
         let text_modes = include_str!("../../../crates/pert-ui-wgpu/src/cpu_parity.rs");
         for (file, source) in [("native_smoke.rs", renderer), ("cpu_parity.rs", text_modes)] {
             assert!(
@@ -1148,6 +1173,28 @@ mod tests {
             Outcome::Unsupported(_)
         ));
         assert!(matches!(test_outcome(&denied, false), Outcome::Failed(_)));
+    }
+
+    #[test]
+    fn a_probe_without_timestamp_queries_is_unsupported_not_failed() {
+        let failed =
+            "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out";
+        let missing = exited(
+            "exit 101",
+            &[&format!("Error: \"{TIMESTAMPS_REQUIRED}\""), failed],
+        );
+        assert!(matches!(
+            test_outcome(&missing, false),
+            Outcome::Unsupported(_)
+        ));
+        let other = exited(
+            "exit 101",
+            &[
+                "Error: \"the pass's end timestamp precedes its beginning\"",
+                failed,
+            ],
+        );
+        assert!(matches!(test_outcome(&other, false), Outcome::Failed(_)));
     }
 
     #[test]

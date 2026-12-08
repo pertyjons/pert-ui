@@ -336,8 +336,11 @@ Silence is not acceptable, and neither is quietly widening the task to fix it.
 - Mention the TODO.md entries touching the files you change. Resolving one is
   in scope only when the user includes it or the task needs it.
 
-TODO.md is a flat list under a `# TODO` heading, one finding per item in the
-form below, newest last. It is not a changelog, a feature backlog, a place for
+TODO.md lists findings under a `# TODO` heading, one per item in the form
+below, newest last within its section. Work that can be done on the Linux
+development machine is one section; native evidence that needs another
+platform is a second one, grouped by the platforms it needs, so that what
+cannot be run here is visible at a glance. It is not a changelog, a feature backlog, a place for
 design proposals (those belong in `docs/`) or a substitute for fixing in-scope
 work. Do not leave a `TODO`/`FIXME` comment in shipped code as the only record
 of a known deviation.

@@ -307,7 +307,8 @@ pub(crate) fn field_frame(
     } else {
         ColorRole::Surface
     });
-    // The focused border is the focus ring: `FocusRing` at `FocusWidth`.
+    // The focused border is the focus ring's outer band: `FocusRing` at
+    // `FocusWidth`.
     let (role, width) = if invalid {
         (ColorRole::Error, MetricRole::FocusWidth)
     } else if focused {
@@ -319,7 +320,11 @@ pub(crate) fn field_frame(
         rect,
         shape,
         ShapeStyle::fill(fill).with_border(Length::new(p.metric(width))?, p.color(role)),
-    )
+    )?;
+    if focused && !invalid {
+        p.focus_contrast(rect, shape)?;
+    }
+    Ok(())
 }
 /// The focus ring on the standard rounded control silhouette.
 pub(crate) fn focus_ring(p: &mut Painter, rect: Rect) -> Result<(), DrawError> {
@@ -339,8 +344,11 @@ struct BooleanControl {
     checked: bool,
     enabled: bool,
     enablement: Permission,
+    /// The description's own restriction on editing.
+    editability: Permission,
     editable: bool,
-    /// The bound parameter is read-only: shown and focusable, never edited.
+    /// Shown and focusable, never edited: the bound parameter is read-only
+    /// or `editability` denies.
     read_only: bool,
     revision: Revision,
     switch: bool,
@@ -358,6 +366,7 @@ impl BooleanControl {
             checked: false,
             enabled: true,
             enablement: Permission::allowed(),
+            editability: Permission::allowed(),
             editable: true,
             read_only: false,
             revision: Revision::INITIAL,
@@ -393,6 +402,7 @@ impl Component for BooleanControl {
             value,
             enabled: _,
             enablement,
+            editability,
             switch: _,
             checked: _,
             editable: _,
@@ -431,6 +441,20 @@ impl Component for BooleanControl {
             self.enablement = enablement;
             invalidation = invalidation.max(Some(Invalidation::Paint));
         }
+        if !self.editability.same_as(&editability) {
+            if editability.fixed() == Some(false) {
+                // The binding's reading follows at update; a fixed denial
+                // ends armed input now.
+                self.read_only |= self.editable;
+                self.editable = false;
+                if self.input.pressed() {
+                    self.cancel_pending = true;
+                }
+                self.input.reset();
+            }
+            self.editability = editability;
+            invalidation = invalidation.max(Some(Invalidation::Paint));
+        }
         let caption_changed = if follows_name && self.follows_name {
             // A label following the parameter's name is refreshed by update;
             // only the icon slots come from the description.
@@ -462,7 +486,8 @@ impl Component for BooleanControl {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
-        let reading = self.value.read(cx)?;
+        let editable = self.editability.read_paint(cx)?;
+        let reading = self.value.read(cx)?.restricted(editable);
         self.enabled = enabled;
         self.checked = reading.value;
         self.editable = reading.editable;
@@ -875,6 +900,35 @@ macro_rules! boolean_widget {
                 }
                 self
             }
+            /// Shows the value without letting the user change it. Equivalent to
+            /// `editable(false)`; a later permission cannot lift it.
+            pub fn read_only(self) -> Self {
+                self.editable(false)
+            }
+            /// Restricts editing with a fixed or reactive permission; editable by
+            /// default. Repeated calls combine restrictions; every condition must
+            /// allow, and same-key redescription replaces the permission with the
+            /// new description's.
+            ///
+            /// While editing is denied the control is read-only, exactly as a
+            /// read-only parameter makes it: it stays a Tab stop, shows its value at
+            /// the text's contrast without the accent, takes no hover or pressed
+            /// state, refuses every choice, leaves its keys to the enclosing commands
+            /// and reports `read_only` rather than `disabled`. Revoking it, observed
+            /// at the next update, cancels armed input without choosing; a fixed
+            /// denial in a redescription cancels at once. The binding's own
+            /// editability remains an additional restriction, and an unavailable
+            /// binding or revoked [`Self::enabled`] still makes the control
+            /// unavailable. A binding from another runtime fails the update with
+            /// [`RuntimeError::ForeignRuntime`].
+            pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+                self.0.editability = self.0.editability.and(permission);
+                if self.0.editability.fixed() == Some(false) {
+                    self.0.editable = false;
+                    self.0.read_only = true;
+                }
+                self
+            }
         }
         impl Component for $name {
             fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
@@ -998,8 +1052,11 @@ pub struct RadioGroup<T> {
     choices: Vec<Choice<T>>,
     source: Option<ReadSignal<Vec<Choice<T>>>>,
     value: Rc<dyn ValueBinding<T>>,
+    /// The description's own restriction on editing.
+    editability: Permission,
     editable: bool,
-    /// The bound parameter is read-only: shown and focusable, never edited.
+    /// Shown and focusable, never edited: the bound parameter is read-only
+    /// or `editability` denies.
     read_only: bool,
     revision: Revision,
     /// The name and selection last read from a binding whose options
@@ -1015,6 +1072,9 @@ pub struct RadioGroup<T> {
     enabled: bool,
     enablement: Permission,
     input: ActivationState,
+    /// A press that reconciliation ended, whose pointer the next update
+    /// releases.
+    cancel_pending: bool,
     row_height: Cell<f32>,
     texts: RefCell<Vec<TextLayout>>,
 }
@@ -1050,6 +1110,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             choices,
             source: None,
             value,
+            editability: Permission::allowed(),
             editable: true,
             read_only: false,
             revision: Revision::INITIAL,
@@ -1061,6 +1122,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             enabled: true,
             enablement: Permission::allowed(),
             input: ActivationState::default(),
+            cancel_pending: false,
             row_height: Cell::new(0.0),
             texts: RefCell::new(Vec::new()),
         }
@@ -1107,6 +1169,35 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
         self.enablement = self.enablement.and(permission);
         if let Some(enabled) = self.enablement.fixed() {
             self.enabled = enabled;
+        }
+        self
+    }
+    /// Shows the value without letting the user change it. Equivalent to
+    /// `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts editing with a fixed or reactive permission; editable by
+    /// default. Repeated calls combine restrictions; every condition must
+    /// allow, and same-key redescription replaces the permission with the
+    /// new description's.
+    ///
+    /// While editing is denied the control is read-only, exactly as a
+    /// read-only parameter makes it: it stays a Tab stop, shows its value at
+    /// the text's contrast without the accent, takes no hover or pressed
+    /// state, refuses every choice, leaves its keys to the enclosing commands
+    /// and reports `read_only` rather than `disabled`. Revoking it, observed
+    /// at the next update, cancels armed input without choosing; a fixed
+    /// denial in a redescription cancels at once. The binding's own
+    /// editability remains an additional restriction, and an unavailable
+    /// binding or revoked [`Self::enabled`] still makes the control
+    /// unavailable. A binding from another runtime fails the update with
+    /// [`RuntimeError::ForeignRuntime`].
+    pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+        self.editability = self.editability.and(permission);
+        if self.editability.fixed() == Some(false) {
+            self.editable = false;
+            self.read_only = true;
         }
         self
     }
@@ -1257,6 +1348,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             help_moved: _,
             help_anchor: _,
             hovered: _,
+            editability,
             editable: _,
             read_only: _,
             revision: _,
@@ -1266,6 +1358,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             active: _,
             pressed: _,
             input: _,
+            cancel_pending: _,
             row_height: _,
             texts: _,
         } = next;
@@ -1303,7 +1396,20 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             self.enablement = enablement;
             invalidation = invalidation.max(Some(Invalidation::Paint));
         }
+        if !self.editability.same_as(&editability) {
+            if editability.fixed() == Some(false) {
+                // The binding's reading follows at update; a fixed denial
+                // ends armed input now, and that update releases its pointer.
+                self.read_only |= self.editable;
+                self.editable = false;
+                cancel = true;
+            }
+            self.editability = editability;
+            invalidation = invalidation.max(Some(Invalidation::Paint));
+        }
         if cancel {
+            // The update this schedules releases a held pointer.
+            self.cancel_pending |= self.input.pressed() || self.pressed.is_some();
             self.input.reset();
             self.pressed = None;
             self.hovered = None;
@@ -1358,7 +1464,8 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
-        let reading = self.value.read(cx)?;
+        let editable = self.editability.read_paint(cx)?;
+        let reading = self.value.read(cx)?.restricted(editable);
         let mut choices = reading.options;
         if let Some(source) = &self.source {
             // Only signal-bound descriptions have an independent choice source.
@@ -1386,6 +1493,12 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         self.enabled = enabled;
         self.editable = reading.editable;
         self.read_only = reading.read_only;
+        if std::mem::take(&mut self.cancel_pending) {
+            // Whatever is armed now loses the pointer with the ended press.
+            cx.cancel_input();
+            self.input.reset();
+            self.pressed = None;
+        }
         if !self.enabled || !self.editable {
             if self.input.pressed() || self.pressed.is_some() {
                 cx.cancel_input();
@@ -1716,7 +1829,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                     None => item,
                 }
             }))
-            .read_only(self.enabled && self.read_only)
+            .read_only(self.focusable() && self.read_only)
             .disabled(!self.focusable())
             .actions((self.focusable() && self.editable).then_some(SemanticAction::Select)),
         );
@@ -1869,6 +1982,18 @@ impl<T: Clone + Eq + 'static> SegmentedControl<T> {
     /// cancellation and redescription rules of [`RadioGroup::enabled`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
         self.0 = self.0.enabled(permission);
+        self
+    }
+    /// Shows the selection without letting the user change it. Equivalent
+    /// to `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts editing with a fixed or reactive permission, with the
+    /// read-only presentation, composition, cancellation and redescription
+    /// rules of [`RadioGroup::editable`].
+    pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+        self.0 = self.0.editable(permission);
         self
     }
     /// Calls a UI-thread handler after a local write or remote submission.
@@ -2029,6 +2154,18 @@ impl<T: Clone + Eq + 'static> InlineChoice<T> {
     /// cancellation and redescription rules of [`RadioGroup::enabled`].
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
         self.0 = self.0.enabled(permission);
+        self
+    }
+    /// Shows the selection without letting the user change it. Equivalent
+    /// to `editable(false)`; a later permission cannot lift it.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Restricts editing with a fixed or reactive permission, with the
+    /// read-only presentation, composition, cancellation and redescription
+    /// rules of [`RadioGroup::editable`].
+    pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+        self.0 = self.0.editable(permission);
         self
     }
     /// Calls a UI-thread handler after a local write or remote submission,

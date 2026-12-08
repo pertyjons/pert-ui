@@ -533,7 +533,9 @@ pub enum ColorRole {
     /// fills follow it by default, so changing it changes ordinary text
     /// everywhere.
     OnSurface,
-    /// Hovered neutral surface or divider.
+    /// Hovered neutral surface or divider. Built-in palettes keep it visibly
+    /// apart from `Surface`, `Background` and `SurfaceContainer`, since a
+    /// hover is painted over each of them.
     SurfaceHover,
     /// Supporting and disabled text. Built-in palettes provide normal-text
     /// contrast against Background, Surface and SurfaceHover. Custom palettes
@@ -544,16 +546,18 @@ pub enum ColorRole {
     /// Keyboard focus indicator, independent of the `Primary` accent.
     ///
     /// The built-in focus ring is drawn inward from the focused element's
-    /// bounds at [`MetricRole::FocusWidth`]. A custom component reproduces it
-    /// with [`Painter::stroke_shape`](crate::Painter::stroke_shape) on the
-    /// same bounds and shape. Thin focusable marks such as split dividers
-    /// take this color alone, also while they are dragged. Built-in palettes match
-    /// their `Primary`, but overriding `Primary` does not change it.
+    /// bounds: a band of this color at [`MetricRole::FocusWidth`] and a
+    /// thinner `FocusRingContrast` band directly inside it. A custom
+    /// component draws the same ring with
+    /// [`Painter::focus_ring`](crate::Painter::focus_ring) on its bounds and
+    /// shape. Thin focusable marks such as split dividers take this color
+    /// alone, also while they are dragged. Built-in palettes match their
+    /// `Primary`, but overriding `Primary` does not change it.
     FocusRing,
-    /// Optional contrast color for custom focus indicators over fills that
-    /// resemble `FocusRing`. Built-in controls use a single-color focus ring
-    /// and do not draw this role. Built-in palettes match their `OnPrimary`,
-    /// but overriding `OnPrimary` does not change it.
+    /// Inner band of the built-in focus ring, which keeps the ring visible
+    /// on a fill that resembles `FocusRing`, such as a pressed or `Primary`
+    /// fill. Built-in palettes keep it at 4.5:1 against `FocusRing` and match
+    /// their `OnPrimary`, but overriding `OnPrimary` does not change it.
     FocusRingContrast,
     /// Resting enabled action-control fill. Disabled framed [`crate::Button`]s
     /// and dropdowns use `Surface` with an `Outline` border instead.
@@ -816,7 +820,7 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::Background,           own(Color::BACKGROUND,      c(0.92, 0.94, 0.97))),
     (ColorRole::Surface,              own(Color::SURFACE,         c(1.0, 1.0, 1.0))),
     (ColorRole::OnSurface,            own(Color::TEXT,            c(0.015, 0.02, 0.03))),
-    (ColorRole::SurfaceHover,         own(Color::SURFACE_HOVER,   c(0.78, 0.83, 0.90))),
+    (ColorRole::SurfaceHover,         own(Color::SURFACE_HOVER,   c(0.71, 0.76, 0.84))),
     (ColorRole::Muted,                own(c(0.57, 0.61, 0.68),    c(0.10, 0.13, 0.17))),
     (ColorRole::Outline,              own(Color::MUTED,           c(0.24, 0.28, 0.34))),
     (ColorRole::FocusRing,            own(Color::ACCENT,          c(0.025, 0.16, 0.55))),

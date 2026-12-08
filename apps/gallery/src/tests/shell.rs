@@ -503,8 +503,9 @@ fn the_brand_mark_leads_the_menu_bar_follows_the_theme_and_opens_about() {
         .set_color(ThemeMode::Light, ColorRole::FocusRingContrast, contrast)
         .unwrap();
     settle(&mut ui);
+    // The focused mark draws the library's ring, inner band included.
     assert!(
-        !ui.paint()
+        ui.paint()
             .unwrap()
             .commands()
             .iter()

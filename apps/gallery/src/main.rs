@@ -22,6 +22,7 @@ mod search;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod watchdog;
 mod workspace;
 mod workspace_check;
 use pert_ui::host::HostIntegration;

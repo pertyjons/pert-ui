@@ -61,7 +61,8 @@ until then if one is being written.
   `EditorStart` (table-editing plan, 0.3.39). Still open is whether a
   standalone policy without a session is wanted.
 - **Find in an editor buffer** and **a longer editor undo history.** From
-  the app-author plan. Large-buffer editing itself is TODO.md TEXT-01.
+  the app-author plan. Large-buffer editing itself (TEXT-01) is planned in
+  [document-editor.md](document-editor.md).
 - **Sessions for more editors.** From the
   table-editing plan (`plans/archive/table-editing-improvements.md`) slice 5: `InlineText`,
   the inline number rows, `TextArea` and `SearchField` ignore editor

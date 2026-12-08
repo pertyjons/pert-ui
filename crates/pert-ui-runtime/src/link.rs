@@ -349,7 +349,7 @@ pub(crate) fn paint_link(
         pressed, focused, ..
     } = state
     {
-        // The pressed fill and the focus ring are one silhouette.
+        // The pressed fill and the focus ring's outer band are one silhouette.
         let ring = Length::new(painter.metric(MetricRole::FocusWidth))?;
         let ring_color = painter.color(ColorRole::FocusRing);
         let fill = painter.color(ColorRole::SurfaceHover);
@@ -361,6 +361,9 @@ pub(crate) fn paint_link(
         };
         if let Some(style) = style {
             painter.draw_shape(rect, shape, style)?;
+        }
+        if focused {
+            painter.focus_contrast(rect, shape)?;
         }
     }
     let color = painter.color(match state {

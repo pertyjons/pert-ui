@@ -239,7 +239,7 @@ impl ShapeGeometry {
         let stretch_x = stretch(extent.width(), viewport.width());
         let stretch_y = stretch(extent.height(), viewport.height());
         let (x0, y0, x1, y1) = match self {
-            Self::Rect { rect, .. } => {
+            Self::Rect { rect, .. } | Self::InsetRect { rect, .. } => {
                 let [x, y, w, h] = rect.values().map(f64::from);
                 (x, y, x + w, y + h)
             }
@@ -287,6 +287,15 @@ impl ShapeGeometry {
                 (!rect.is_empty()).then_some(Self::Rect {
                     rect,
                     shape: shape.scaled(view)?,
+                })
+            }
+            Self::InsetRect { rect, shape, inset } => {
+                let rect = crate::transform::map_rect(rect, origin, view)
+                    .ok_or(GeometryError::NonFinite)?;
+                (!rect.is_empty()).then_some(Self::InsetRect {
+                    rect,
+                    shape: shape.scaled(view)?,
+                    inset: Length::new(inset.get() * view)?,
                 })
             }
             Self::Arc(arc) => Some(Self::Arc(ArcGeometry {
@@ -410,6 +419,19 @@ pub enum ShapeGeometry {
         /// Its four corners.
         shape: Shape,
     },
+    /// A rectangle moved inward by the width a border occupies: it meets the
+    /// inner edge of a border of `inset` logical pixels drawn on `rect` with
+    /// `shape` exactly, at any scale, because the inset is snapped to whole
+    /// physical pixels by the border's rule after the edges are snapped.
+    /// [`ShapeStyle::inset`] records it.
+    InsetRect {
+        /// The rectangle before snapping and before the inset.
+        rect: Rect,
+        /// Its four corners before the inset.
+        shape: Shape,
+        /// The inset in logical pixels. Zero is no inset.
+        inset: Length,
+    },
     /// A circular arc stroked with round caps.
     Arc(ArcGeometry),
     /// A filled triangle.
@@ -502,6 +524,7 @@ impl Border {
 pub struct ShapeStyle {
     pub(crate) fill: Option<Paint>,
     pub(crate) border: Option<(Length, Paint)>,
+    pub(crate) inset: Length,
 }
 
 impl ShapeStyle {
@@ -511,6 +534,7 @@ impl ShapeStyle {
         Self {
             fill: Some(paint.into()),
             border: None,
+            inset: Length::ZERO,
         }
     }
 
@@ -520,6 +544,7 @@ impl ShapeStyle {
         Self {
             fill: None,
             border: Some((width, paint.into())),
+            inset: Length::ZERO,
         }
     }
 
@@ -534,6 +559,32 @@ impl ShapeStyle {
     #[must_use]
     pub fn with_border(mut self, width: Length, paint: impl Into<Paint>) -> Self {
         self.border = Some((width, paint.into()));
+        self
+    }
+
+    /// Moves the whole silhouette inward by the width a border of `inset`
+    /// logical pixels occupies, replacing an earlier inset; zero, the
+    /// default, is no inset. The inset is snapped to whole physical pixels
+    /// by the border's rule and the corners shrink by the exact inward
+    /// offsets, so the silhouette meets the inner edge of a border of that
+    /// width drawn on the same rectangle and shape exactly at every scale.
+    /// Insetting the rectangle by hand does not: its edges would snap on
+    /// their own. Use it to draw a band inside another band, as the built-in
+    /// focus ring does. A rectangle too small to keep an inner area draws
+    /// nothing.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Color, Length, ShapeStyle};
+    /// let outer = ShapeStyle::border(Length::new(2.0)?, Color::ACCENT);
+    /// let inner = ShapeStyle::border(Length::new(1.0)?, Color::WHITE)
+    ///     .inset(Length::new(2.0)?);
+    /// assert_ne!(outer, inner);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub const fn inset(mut self, inset: Length) -> Self {
+        self.inset = inset;
         self
     }
 }
@@ -857,6 +908,11 @@ impl ShapeCoverage {
 ///    the inner rectangle is the snapped one inset by `W`, with each corner
 ///    keeping its kind: a round corner of size `r` becomes `max(r − W, 0)`
 ///    and a cut corner `max(r − (2 − √2)·W, 0)`, the exact inward offsets.
+///    A [`ShapeGeometry::InsetRect`] is first replaced by the inner
+///    rectangle of a border as wide as its inset, by steps 4 and 5, and
+///    draws nothing where that border would leave no inner area; its own
+///    border is then taken from the result. It therefore meets the inner
+///    edge of that border on the same rectangle pixel for pixel.
 /// 6. **Span.** The pixels to evaluate are the bounding box grown by one
 ///    pixel (the snapped rectangle, the arc's square of radius plus half
 ///    width, or the triangle's box, rounded outward), intersected with the
@@ -1042,6 +1098,15 @@ impl PreparedShape {
             ShapeGeometry::Rect { rect, shape } => Self::rect(
                 rect,
                 shape,
+                None,
+                border.map(|border| border.width),
+                clip,
+                mapping,
+            ),
+            ShapeGeometry::InsetRect { rect, shape, inset } => Self::rect(
+                rect,
+                shape,
+                Some(inset),
                 border.map(|border| border.width),
                 clip,
                 mapping,
@@ -1057,19 +1122,20 @@ impl PreparedShape {
     fn rect(
         rect: Rect,
         corners: Shape,
+        inset: Option<Length>,
         border: Option<Length>,
         clip: Option<Rect>,
         mapping: &FrameMapping,
     ) -> Result<Option<Self>, ShapePrepareError> {
         // Steps 1 and 2: map and snap the edges.
         let [x, y, w, h] = rect.values().map(f64::from);
-        let edges = [
+        let mut edges = [
             mapping.snap_x(x),
             mapping.snap_y(y),
             mapping.snap_x(x + w),
             mapping.snap_y(y + h),
         ];
-        let (width, height) = (edges[2] - edges[0], edges[3] - edges[1]);
+        let (mut width, mut height) = (edges[2] - edges[0], edges[3] - edges[1]);
         if !(width > 0.0 && height > 0.0) {
             return Ok(None);
         }
@@ -1091,33 +1157,40 @@ impl PreparedShape {
             sizes = sizes.map(|size| size * factor);
         }
         let kinds = corners.0.map(|corner| corner.kind);
-        // Step 4: a border is whole physical pixels, at least one.
-        let border = border
-            .map(|width| f64::from(width.get()) * mapping.scale)
-            .filter(|width| *width > 0.0)
-            .map(|width| (width + 0.5).floor().max(1.0));
-        // Step 5: the inner geometry, from the unrelocated outer one.
-        let inner = match border {
+        // Step 4: a border or an inset is whole physical pixels, at least one.
+        let whole = |width: Option<Length>| {
+            width
+                .map(|width| f64::from(width.get()) * mapping.scale)
+                .filter(|width| *width > 0.0)
+                .map(|width| (width + 0.5).floor().max(1.0))
+        };
+        // Step 5: a boundary moved inward by `by`, with the exact inward
+        // offset of each corner kind.
+        let inward = |edges: [f64; 4], sizes: [f64; 4], by: f64| {
+            let sizes = std::array::from_fn(|index| match kinds[index] {
+                CornerKind::Square => 0.0,
+                CornerKind::Round => (sizes[index] - by).max(0.0),
+                CornerKind::Cut => (sizes[index] - (2.0 - std::f64::consts::SQRT_2) * by).max(0.0),
+            });
+            (
+                [edges[0] + by, edges[1] + by, edges[2] - by, edges[3] - by],
+                sizes,
+            )
+        };
+        // An inset rectangle is the inner boundary of a border that wide,
+        // and nothing where that border would leave no inner area.
+        if let Some(inset) = whole(inset) {
+            if 2.0 * inset >= width.min(height) {
+                return Ok(None);
+            }
+            (edges, sizes) = inward(edges, sizes, inset);
+            (width, height) = (edges[2] - edges[0], edges[3] - edges[1]);
+        }
+        // The inner geometry, from the unrelocated outer one.
+        let inner = match whole(border) {
             None => None,
             Some(border) if 2.0 * border >= width.min(height) => Some(None),
-            Some(border) => {
-                let sizes = std::array::from_fn(|index| match kinds[index] {
-                    CornerKind::Square => 0.0,
-                    CornerKind::Round => (sizes[index] - border).max(0.0),
-                    CornerKind::Cut => {
-                        (sizes[index] - (2.0 - std::f64::consts::SQRT_2) * border).max(0.0)
-                    }
-                });
-                Some(Some((
-                    [
-                        edges[0] + border,
-                        edges[1] + border,
-                        edges[2] - border,
-                        edges[3] - border,
-                    ],
-                    sizes,
-                )))
-            }
+            Some(border) => Some(Some(inward(edges, sizes, border))),
         };
         // Step 6: the span, one pixel beyond the snapped rectangle.
         let Some(span) = Span::new(

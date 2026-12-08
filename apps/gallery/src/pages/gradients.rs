@@ -277,7 +277,7 @@ impl Component for GradientControl {
         let size = p.size();
         // Leave the button's keyboard focus ring visible outside the gradient.
         let inset = if p.focus_within() {
-            p.metric(MetricRole::FocusWidth)
+            p.metric(MetricRole::FocusWidth) + Painter::FOCUS_CONTRAST_WIDTH
         } else {
             0.
         };

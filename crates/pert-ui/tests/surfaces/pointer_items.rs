@@ -858,7 +858,17 @@ struct Chooser {
     changes: Rc<RefCell<Vec<Vec<usize>>>>,
 }
 fn chooser(count: usize, disabled: &[usize], commit: MultiSelectCommit) -> TestResult<Chooser> {
+    chooser_with(count, disabled, commit, |_| Permission::allowed())
+}
+/// [`chooser`] restricted by the `editable` permission `editable` builds.
+fn chooser_with(
+    count: usize,
+    disabled: &[usize],
+    commit: MultiSelectCommit,
+    editable: impl FnOnce(&Runtime) -> Permission,
+) -> TestResult<Chooser> {
     let mut ui = runtime(400.0)?;
+    let editable = editable(&ui);
     let value = ui.signal(Vec::new());
     let changes = Rc::new(RefCell::new(Vec::new()));
     let record = changes.clone();
@@ -872,6 +882,7 @@ fn chooser(count: usize, disabled: &[usize], commit: MultiSelectCommit) -> TestR
     });
     let control = MultiSelect::new(&ui, value.clone(), options)?
         .commit(commit)
+        .editable(editable)
         .on_change(move |_, values| {
             record.borrow_mut().push(values.to_vec());
             Ok(())
@@ -1019,6 +1030,126 @@ fn multi_select_on_close_clicks_edit_the_draft() -> TestResult {
     assert!(!c.is_open()?);
     assert_eq!(c.value.get()?, [2]);
     assert!(items(&c.ui, &control)[2].selected);
+    Ok(())
+}
+
+/// The trigger's semantics.
+fn trigger(c: &Chooser) -> TestResult<Semantics> {
+    let control = c.part("control")?;
+    let id = c.ui.inspection_id(&control)?;
+    Ok(c.ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|component| component.id == id)
+        .and_then(|component| component.details.semantics)
+        .ok_or("the trigger reports semantics")?)
+}
+
+#[test]
+fn a_read_only_multi_select_opens_for_reading_and_refuses_every_change() -> TestResult {
+    let mut c = chooser_with(4, &[], MultiSelectCommit::EachToggle, |_| false.into())?;
+    c.value.set(vec![1])?;
+    Driver::new(&mut c.ui).settle()?;
+    let semantics = trigger(&c)?;
+    assert!(semantics.read_only && !semantics.disabled);
+    assert!(semantics.items.iter().all(|item| item.disabled));
+    // The trigger is a Tab stop and opens the popup.
+    c.open()?;
+    assert!(c.is_open()?);
+    let options = c.part("options")?;
+    let rows = items(&c.ui, &options);
+    assert!(
+        rows.iter()
+            .all(|row| row.disabled && row.actions.is_empty())
+    );
+    assert_eq!(rows[1].checked, Some(true), "the chosen value still shows");
+    // Neither a click nor the keyboard changes the value.
+    Driver::new(&mut c.ui).click_item(&options, 2)?;
+    Driver::new(&mut c.ui).key(KeyCode::Enter)?;
+    assert_eq!(c.value.get()?, [1]);
+    assert!(c.changes.borrow().is_empty());
+    // The search still filters, for reading.
+    Driver::new(&mut c.ui).type_text("Option 3")?;
+    assert_eq!(items(&c.ui, &options).len(), 1);
+    // Focus leaving the popup closes it.
+    Driver::new(&mut c.ui).key(KeyCode::Tab)?;
+    assert!(!c.is_open()?);
+    assert_eq!(c.value.get()?, [1]);
+    // The chip shows the value and offers no removal.
+    let chips = c.ui.inspect().components.into_iter().filter(|component| {
+        component.details.properties.get("removable") == Some(&InspectValue::Bool(true))
+    });
+    assert_eq!(chips.count(), 0, "no chip can be removed");
+    Ok(())
+}
+
+#[test]
+fn revoking_editing_under_an_open_multi_select_discards_the_draft_unless_restored() -> TestResult {
+    for restored in [false, true] {
+        let allowed = Rc::new(RefCell::new(None));
+        let handle = allowed.clone();
+        let mut c = chooser_with(4, &[], MultiSelectCommit::OnClose, move |ui| {
+            let signal = ui.signal(true);
+            *handle.borrow_mut() = Some(signal.clone());
+            signal.read_only().into()
+        })?;
+        let allowed = allowed.borrow().clone().ok_or("the permission was built")?;
+        c.open()?;
+        let options = c.part("options")?;
+        Driver::new(&mut c.ui).click_item(&options, 2)?;
+        allowed.set(false)?;
+        Driver::new(&mut c.ui).settle()?;
+        assert!(c.is_open()?, "the popup stays open");
+        assert!(trigger(&c)?.read_only);
+        assert!(items(&c.ui, &options).iter().all(|row| row.disabled));
+        Driver::new(&mut c.ui).click_item(&options, 3)?;
+        if restored {
+            allowed.set(true)?;
+            Driver::new(&mut c.ui).settle()?;
+            assert!(!trigger(&c)?.read_only);
+        }
+        // Focus leaving the popup closes it and would commit the draft.
+        Driver::new(&mut c.ui).key(KeyCode::Tab)?;
+        Driver::new(&mut c.ui).settle()?;
+        assert!(!c.is_open()?);
+        if restored {
+            assert_eq!(
+                c.value.get()?,
+                [2],
+                "restored {restored}: the draft commits"
+            );
+        } else {
+            assert!(
+                c.value.get()?.is_empty(),
+                "restored {restored}: no draft is written"
+            );
+            assert!(c.changes.borrow().is_empty());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_disabled_multi_select_is_disabled_whatever_its_editable_permission() -> TestResult {
+    let mut ui = runtime(400.0)?;
+    let value = ui.signal(vec![0_usize]);
+    let control = MultiSelect::new(&ui, value, [Choice::new(0, "Zero")])?
+        .read_only()
+        .disabled();
+    let root = ui.mount_tree(Column::new([control.key("tags")]).key("root"))?;
+    Driver::new(&mut ui).settle()?;
+    let tags = ui.find(&root, &["tags"])?.ok_or("tags")?;
+    let control = ui.find_exposed_part(&tags, "control")?.ok_or("control")?;
+    let id = ui.inspection_id(&control)?;
+    let semantics = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|component| component.id == id)
+        .and_then(|component| component.details.semantics)
+        .ok_or("semantics")?;
+    assert!(semantics.disabled && !semantics.read_only);
     Ok(())
 }
 

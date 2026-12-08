@@ -2,7 +2,8 @@
 
 Status: design plan, accepted by the maintainer as direction (2026-11-04;
 refreshed 2026-12-08 to match commit `260b202` / 0.3.141+ and confirmed scope);
-not scheduled; TEXT-01 stays open. The raster admission and memory guarantees
+not scheduled. On 2026-12-08 the maintainer removed the TEXT-01 entry from
+`TODO.md`; this plan is its record. The raster admission and memory guarantees
 are still unresolved open items (see "Open design items (from the fourth
 review)"), so the plan makes no guarantee there yet.
 
@@ -33,7 +34,7 @@ them.
 
 ## Background
 
-[TODO.md](../TODO.md) TEXT-01 says a `TextArea` cannot hold a real document:
+TEXT-01, the finding this plan answers, says a `TextArea` cannot hold a real document:
 its text is limited to `TextEditError::MAX_TEXT_BYTES` and prepared as one
 `TextLayout`, which `TextLimit::MAX_RASTER_SIDE` also bounds. It asks for:
 - a decision between extending `TextArea` and a separate document editor;

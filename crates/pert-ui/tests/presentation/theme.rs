@@ -429,7 +429,7 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (SurfaceContainer, Warning),
     ];
     // Only non-text component boundaries and focus indicators use the 3:1
-    // minimum. The single-color focus ring borders the surroundings.
+    // minimum. The focus ring's outer band borders the surroundings.
     let supporting = [
         (Surface, Outline),
         (Surface, Primary),
@@ -454,6 +454,19 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         contrast(palette.color(SurfaceContainer), palette.color(Surface))? > 1.2,
         "{mode} static containers must stand out from their panel"
     );
+    // Whatever fill lies under the focus ring, one of its two bands differs
+    // from it, since the bands differ this much from each other.
+    let bands = contrast(palette.color(FocusRing), palette.color(FocusRingContrast))?;
+    assert!(bands >= 4.5, "{mode} focus ring bands: {bands:.2}");
+    // A hover is painted over panels, the window background and static
+    // containers, such as a floating title, and must show on each.
+    for under in [Surface, Background, SurfaceContainer] {
+        let ratio = contrast(palette.color(SurfaceHover), palette.color(under))?;
+        assert!(
+            ratio > 1.07,
+            "{mode} SurfaceHover must show on {under:?}: {ratio:.3}"
+        );
+    }
     // A selection sits inside ordinary body text, so its foreground must stay
     // close to the unselected text rather than merely clearing the text minimum.
     assert!(

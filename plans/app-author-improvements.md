@@ -4,8 +4,8 @@ Status: open for slices 8 and 9; not started. Slices 0 to 5 and 7, and the
 refusal notification of slice 6, were implemented in 0.3.2 to 0.3.8 and
 squash-merged into `main` as 116ab0c; their text was removed from this plan
 on 2026-11-05 and is in Git history (`git show f5fde76:plans/app-author-improvements.md`).
-The large-buffer editing of slice 6 is deferred to TODO.md TEXT-01 and its
-design plan [document-editor.md](document-editor.md). Every type and method
+The large-buffer editing of slice 6 (TEXT-01) is deferred to its design
+plan [document-editor.md](document-editor.md). Every type and method
 slices 8 and 9 name is a proposal until a slice implements and documents it.
 
 ## Background
@@ -19,7 +19,7 @@ against the public facade only and ran it headlessly and natively on Fedora
   window position or the system dark/light preference.
 - No cohesive document-application tutorial.
 - An editor's text is bounded by `TextEditError::MAX_TEXT_BYTES` and one
-  prepared `TextLayout` (TODO.md TEXT-01).
+  prepared `TextLayout` (TEXT-01, [document-editor.md](document-editor.md)).
 
 Accessibility integration and X11 remain outside the initial scope by
 decision ([AGENTS.md](../AGENTS.md)); this plan does not change that.
