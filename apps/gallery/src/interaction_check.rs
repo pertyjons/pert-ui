@@ -741,35 +741,51 @@ pub(crate) fn steps() -> Vec<Step> {
             act: |ui, scene| {
                 show(ui, scene, "tool-windows")?;
                 let demo = page(ui, &scene.root, "tool-windows")?;
-                let stage = find(ui, &demo, "open-stage")?;
+                let stage = find(ui, &demo, "tool-stage")?;
                 let stripe = find(ui, &stage, "stripe-left")?;
                 ui.focus(&stripe).map_err(failed)?;
                 key(ui, KeyCode::ArrowDown)?;
                 key(ui, KeyCode::Enter)
             },
             check: |ui, _| {
-                ensure(visible(ui, "open-search-body"), || {
+                ensure(visible(ui, "search-body"), || {
                     "Search did not expand".into()
                 })?;
-                expect_focus(ui, "open-search-body")
+                expect_focus(ui, "result-0")
             },
         },
         Step {
             name: "tool windows: Escape returns focus to the main content",
             act: |ui, _| key(ui, KeyCode::Escape),
-            check: |ui, _| expect_focus(ui, "open-main-button"),
+            check: |ui, _| expect_focus(ui, "toggle-properties"),
         },
         Step {
             name: "tool windows: the options menu floats Search over the layout",
             act: |ui, scene| {
                 open_options(ui, scene)?;
-                // The last items are Dock, Float and Open in window; Dock is
-                // the current mode and so disabled.
-                key(ui, KeyCode::End)?;
-                key(ui, KeyCode::ArrowUp)?;
-                key(ui, KeyCode::Enter)
+                // By pointer, as a user reaches it: every row of the menu's
+                // top level must be shown without scrolling.
+                let panel = search_panel(ui, scene)?;
+                let options = find(ui, &panel, "options")?;
+                let menu = ui
+                    .children(&options)
+                    .map_err(failed)?
+                    .into_iter()
+                    .next()
+                    .ok_or("the options part holds no menu")?;
+                let items = Driver::new(ui)
+                    .exposed_part(&menu, "items")
+                    .map_err(failed)?;
+                let float = Driver::new(ui)
+                    .semantics(&items)
+                    .map_err(failed)?
+                    .items
+                    .iter()
+                    .position(|item| item.name.as_deref() == Some("Float"))
+                    .ok_or("the options menu has no Float row")?;
+                click_item(ui, &items, float)
             },
-            check: |ui, _| last_change(ui, "open-search floated"),
+            check: |ui, _| last_change(ui, "Search was floated"),
         },
         Step {
             name: "tool windows: dragging the floating frame's header moves it",
@@ -840,7 +856,7 @@ pub(crate) fn steps() -> Vec<Step> {
                 key(ui, KeyCode::Enter)
             },
             check: |ui, _| {
-                last_change(ui, "open-search set to open in its own window")?;
+                last_change(ui, "Search was set to open in its own window")?;
                 let windows = ui.native_windows().len();
                 ensure(windows == 2, || {
                     format!("{windows} native windows are open")
@@ -864,7 +880,7 @@ pub(crate) fn steps() -> Vec<Step> {
                     format!("{windows} native windows are open")
                 })?;
                 // The window returns to its stripe, collapsed.
-                last_change(ui, "open-search collapsed")
+                last_change(ui, "Search was collapsed")
             },
         },
         Step {
@@ -1229,14 +1245,14 @@ fn validated(ui: &Runtime, step: &str) -> Outcome {
     })
 }
 
-/// The Search panel of the open layout.
+/// The Search panel of the workspace.
 fn search_panel(ui: &Runtime, scene: &Scene) -> Result<WidgetId, String> {
     let demo = page(ui, &scene.root, "tool-windows")?;
-    let stage = find(ui, &demo, "open-stage")?;
-    find(ui, &stage, "open-search")
+    let stage = find(ui, &demo, "tool-stage")?;
+    find(ui, &stage, "search")
 }
 
-/// Focuses the Search panel's options button in the open layout and opens
+/// Focuses the Search panel's options button in the workspace and opens
 /// its menu.
 fn open_options(ui: &mut Runtime, scene: &Scene) -> Outcome {
     let panel = search_panel(ui, scene)?;
@@ -1253,12 +1269,9 @@ fn open_options(ui: &mut Runtime, scene: &Scene) -> Outcome {
 /// Requires the page's last-change readout to start with `prefix`.
 fn last_change(ui: &Runtime, prefix: &str) -> Outcome {
     let shown = texts(ui, "last-change");
-    ensure(
-        shown
-            .iter()
-            .any(|text| text.starts_with(&format!("open: {prefix}"))),
-        || format!("the last change reads {shown:?}"),
-    )
+    ensure(shown.iter().any(|text| text.starts_with(prefix)), || {
+        format!("the last change reads {shown:?}")
+    })
 }
 
 /// Serves the presentation requests a headless run has no native host for,

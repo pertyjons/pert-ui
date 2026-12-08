@@ -75,3 +75,42 @@ fn bound_name_does_not_prevent_icon_or_presentation_replacement() -> TestResult 
     }
     Ok(())
 }
+
+#[test]
+fn an_icon_only_button_is_a_control_height_square() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 80.0, 1.0)?)?;
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Row::new([
+            Element::new("plain", Button::icon(Icon::Add, "Add", |_| Ok(()))),
+            Element::new(
+                "frameless",
+                Button::icon(Icon::Add, "Add", |_| Ok(())).frameless(),
+            ),
+            Element::new(
+                "adorned",
+                Button::icon(Icon::Add, "Add", |_| Ok(())).trailing_icon(Icon::ChevronDown),
+            ),
+        ]),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    let metrics = ThemeMetrics::for_density(Density::Standard);
+    let side = metrics.metric(MetricRole::ControlHeight);
+    let size = |key: &str| {
+        let id = ui.find_descendant(&root, key).unwrap().unwrap();
+        let bounds = ui.bounds(&id).unwrap().unwrap();
+        (bounds.width(), bounds.height())
+    };
+    for key in ["plain", "frameless"] {
+        assert_eq!(size(key), (side, side), "{key}");
+    }
+    // An icon button with another icon beside it keeps the framed padding.
+    let (width, height) = size("adorned");
+    assert_eq!(height, side);
+    assert!(
+        width >= 2.0 * metrics.metric(MetricRole::ControlPaddingX) + side,
+        "{width}"
+    );
+    Ok(())
+}

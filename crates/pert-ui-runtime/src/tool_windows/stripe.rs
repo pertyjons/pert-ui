@@ -39,9 +39,11 @@ struct Rights {
 }
 
 /// The drag payload of a stripe button: which layout, by its shared state,
-/// and which tool window. Stripes of other layouts reject it.
+/// and which tool window. Stripes of other layouts reject it. The state is
+/// held weakly: it is only compared, and a weak handle cannot be taken for a
+/// later layout allocated at the same address.
 pub(super) struct ButtonDrag {
-    layout: *const RefCell<model::Model>,
+    layout: std::rc::Weak<RefCell<model::Model>>,
     key: String,
 }
 
@@ -52,6 +54,9 @@ struct Placed {
     rect: Rect,
     icon: Option<(IconSource, Rect)>,
     name: Option<(TextLayout, Point)>,
+    /// Whether the button shows its tool window's whole title, which then
+    /// needs no help.
+    named: bool,
 }
 
 /// One button's content: the tool window's key, icon and title.
@@ -91,6 +96,20 @@ pub(super) struct Stripe {
     geometry: Option<(Vec<ButtonSpec>, bool)>,
     /// The stripe's name from the installed string table.
     name: String,
+    /// Delayed help naming one button: the one under the pointer, or the
+    /// current one while the stripe has keyboard focus.
+    help: crate::popover::HelpTimer,
+    /// The title the help shows; empty while the button names itself.
+    help_text: Rc<RefCell<String>>,
+    /// The button the help was last taken for.
+    help_part: Option<String>,
+    /// Whether the pointer moved to the button it is over, which is then its
+    /// own anchor for help after a dismissal.
+    help_moved: bool,
+    /// The context menu's request, shared with the menu child.
+    menu: Rc<super::options::MenuRequest>,
+    /// Whether the context menu is open, as the last update read it.
+    menu_shown: bool,
 }
 impl Stripe {
     pub(super) fn new(link: Rc<Link>, edge: ToolEdge) -> Self {
@@ -113,7 +132,69 @@ impl Stripe {
             reveal_active: Cell::new(true),
             geometry: None,
             name: UiStrings::english().text(edge.stripe_role()).to_owned(),
+            help: crate::popover::HelpTimer::default(),
+            help_text: Rc::new(RefCell::new(String::new())),
+            help_part: None,
+            help_moved: false,
+            menu: Rc::default(),
+            menu_shown: false,
         }
+    }
+    /// Opens the context menu of `key`'s button at `at`, in local
+    /// coordinates: the options its panel header's menu has. A tool window
+    /// the user may never move, reorder or switch has none.
+    fn open_menu(
+        &mut self,
+        cx: &mut EventContext,
+        key: &str,
+        at: Point,
+    ) -> Result<InputOutcome, RuntimeError> {
+        if !self.link.model().borrow().has_options(key) {
+            return Ok(InputOutcome::Ignored);
+        }
+        let (Some(open), Some(generation)) = (
+            self.menu.open.borrow().clone(),
+            self.menu.generation.borrow().clone(),
+        ) else {
+            return Ok(InputOutcome::Ignored);
+        };
+        *self.menu.target.borrow_mut() = Some(key.to_owned());
+        generation.set(generation.get()?.wrapping_add(1))?;
+        open.set(true)?;
+        self.menu.at.set(at);
+        self.help.dismiss();
+        self.armed = None;
+        cx.release_pointer();
+        cx.invalidate(Invalidation::Layout);
+        Ok(InputOutcome::Handled)
+    }
+    /// The button help describes: the one under the pointer, or the current
+    /// one while the stripe has keyboard focus.
+    fn help_button(&self) -> Option<&String> {
+        self.hovered
+            .as_ref()
+            .or(self.active.as_ref().filter(|_| self.focused))
+    }
+    /// The title help shows for the help button: empty when the button
+    /// already shows its whole title, as a label that fits shows no help.
+    fn help_subject(&self) -> String {
+        let Some(key) = self.help_button() else {
+            return String::new();
+        };
+        if self
+            .placed
+            .borrow()
+            .iter()
+            .any(|placed| &placed.key == key && placed.named)
+        {
+            return String::new();
+        }
+        self.link
+            .model()
+            .borrow()
+            .window(key)
+            .map(|window| window.title.clone())
+            .unwrap_or_default()
     }
     /// The edge's buttons, start group first, each in description order.
     fn buttons(&self) -> (Vec<ButtonSpec>, bool) {
@@ -332,11 +413,28 @@ impl Stripe {
         }
         true
     }
+    /// Ends a pending press and drop indication. The button under the
+    /// pointer stays: cancelled input is not the pointer leaving, which
+    /// `hover_changed` and a leave event report, and help dismissed by a
+    /// press must not take it for that.
     fn reset_input(&mut self) {
         self.armed = None;
-        self.hovered = None;
         self.indicator = None;
     }
+}
+
+/// `rect` drawn in by `by` on every side, or `rect` where it is too small.
+fn inset(rect: Rect, by: f32) -> Result<Rect, DrawError> {
+    let [x, y, width, height] = rect.values();
+    if width <= 2.0 * by || height <= 2.0 * by {
+        return Ok(rect);
+    }
+    Ok(Rect::new(
+        x + by,
+        y + by,
+        width - 2.0 * by,
+        height - 2.0 * by,
+    )?)
 }
 
 /// Theme measurements a button uses.
@@ -367,6 +465,8 @@ struct Laid {
     size: Size,
     icon: Option<Rect>,
     name: Option<(TextLayout, Point)>,
+    /// Whether the whole title is shown.
+    named: bool,
 }
 
 fn lay_out(
@@ -379,19 +479,22 @@ fn lay_out(
     let show_name = names || button.icon.is_none();
     let name_width = metrics.control * 3.0;
     // A vertical stripe gives a name a fixed width and cuts it with an
-    // ellipsis; a horizontal stripe gives it the room it needs.
+    // ellipsis; a horizontal stripe gives it the room it needs. Both set it
+    // in the same style.
+    let mut named = show_name;
     let name = show_name
         .then(|| {
             if vertical {
-                cx.fitted_text(
+                let fitted = cx.fitted_text(
                     &button.title,
                     name_width,
                     TextStyle::Caption,
                     TextOverflow::Ellipsis,
-                )
-                .map(FittedText::into_layout)
+                )?;
+                named = !fitted.is_truncated();
+                Ok::<_, RuntimeError>(fitted.into_layout())
             } else {
-                cx.text(&button.title, None, TextStyle::Body)
+                cx.text(&button.title, None, TextStyle::Caption)
             }
         })
         .transpose()?;
@@ -436,6 +539,7 @@ fn lay_out(
             size: Size::new(width, height)?,
             icon,
             name,
+            named,
         })
     } else {
         let name_size = name.as_ref().map_or(Size::ZERO, |text| text.size());
@@ -469,6 +573,7 @@ fn lay_out(
             size: Size::new(width, height)?,
             icon,
             name,
+            named,
         })
     }
 }
@@ -491,8 +596,42 @@ impl Stripe {
 impl Component for Stripe {
     fn reconcile(&mut self, _: Self) -> Option<Invalidation> {
         // The buttons come from the shared model, which the layout updates.
+        // The pointer has not left: the button under it stays, so a
+        // dismissed help is not taken for left, and the refresh after this
+        // layout corrects it if the buttons moved.
         self.reset_input();
         Some(Invalidation::Layout)
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        vec![
+            crate::inline_controls::shared_help_child(self.help_text.clone()),
+            Element::new(
+                "menu",
+                super::options::ContextOptions::new(
+                    self.link.clone(),
+                    self.edge,
+                    self.menu.clone(),
+                ),
+            )
+            .structural(),
+        ]
+    }
+    fn child_visible(&self, key: &str) -> bool {
+        // The menu child is always there; it shows its own surface.
+        key != "help" || self.help.shown() && !self.help_text.borrow().is_empty()
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "help").then_some(SurfaceKind::Tooltip)
+    }
+    fn dismiss_surface(
+        &mut self,
+        _: &mut EventContext,
+        _: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        // The stripe's only surface is its help; the menu child owns the
+        // context menu and hears of its own dismissals.
+        self.help.dismiss();
+        Ok(())
     }
     fn focusable(&self) -> bool {
         self.rights.values().any(|rights| rights.toggle)
@@ -550,6 +689,13 @@ impl Component for Stripe {
         let geometry_changed = self.geometry.as_ref() != Some(&geometry);
         self.geometry = Some(geometry);
         let keys = self.keys();
+        if self
+            .hovered
+            .as_ref()
+            .is_some_and(|hovered| !keys.contains(hovered))
+        {
+            self.hovered = None;
+        }
         let old_active = self.active.clone();
         if !self
             .active
@@ -573,7 +719,65 @@ impl Component for Stripe {
             cx.request_layout();
         }
         self.focused = focused;
-        Ok(())
+        // The context menu's bindings exist from the first update, so an
+        // event can open it; reading `open` hides it again once a row,
+        // Escape or an outside press closed it.
+        if self.menu.open.borrow().is_none() {
+            *self.menu.open.borrow_mut() = Some(cx.signal(false));
+            *self.menu.generation.borrow_mut() = Some(cx.signal(0));
+        }
+        let (open, generation) = (
+            self.menu.open.borrow().clone(),
+            self.menu.generation.borrow().clone(),
+        );
+        self.menu_shown = match (open, generation) {
+            (Some(open), Some(generation)) => {
+                // An opening whose tool window is gone, moved to another
+                // stripe or lost its last option is over.
+                let generation = cx.read(&generation)?;
+                if cx.read(&open)? {
+                    let revision = model::revision(&model, cx);
+                    cx.read(&revision)?;
+                    self.menu.live(&model.borrow(), self.edge, generation)
+                } else {
+                    false
+                }
+            }
+            _ => false,
+        };
+        // Help names the button under the pointer, or the current one under
+        // keyboard focus; each button is its own anchor. A drag shows none.
+        let idle = self.dragging.is_none() && self.armed.is_none() && !self.menu_shown;
+        let part = self.help_button().cloned();
+        let subject = self.help_subject();
+        let other_part = part != self.help_part;
+        if *self.help_text.borrow() != subject || other_part {
+            *self.help_text.borrow_mut() = subject;
+            // A press or drag in progress shows no help, whichever button
+            // it passes.
+            if idle && other_part && self.hovered.is_some() && self.help_moved {
+                self.help.retarget();
+            } else {
+                self.help.restart();
+            }
+            // The help anchors to the button it names.
+            cx.request_layout();
+        }
+        self.help_moved = false;
+        self.help_part = part;
+        let hovered = self.hovered.is_some();
+        if !idle {
+            // As a press on any help anchor: no help until the pointer and
+            // focus have left.
+            self.help.dismiss();
+        }
+        if !idle || self.help_text.borrow().is_empty() {
+            // Nothing to show: no deadline is scheduled.
+            self.help.update_silent(hovered, focused);
+            Ok(())
+        } else {
+            self.help.update(cx, hovered, focused)
+        }
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let metrics = Metrics::read(cx);
@@ -669,15 +873,27 @@ impl Component for Stripe {
                 offset
             };
             let offset = offset - self.offset.get();
-            let (x, y) = if vertical {
-                (((across - laid.size.width()) / 2.0).max(0.0), offset)
+            // Every button spans the stripe, so the buttons of one stripe
+            // are equally wide whatever their names, with the content
+            // centered in it.
+            let (rect, dx, dy) = if vertical {
+                let width = across.max(laid.size.width());
+                (
+                    Rect::new(0.0, offset, width, laid.size.height())?,
+                    (width - laid.size.width()) / 2.0,
+                    offset,
+                )
             } else {
-                (offset, ((across - laid.size.height()) / 2.0).max(0.0))
+                let height = across.max(laid.size.height());
+                (
+                    Rect::new(offset, 0.0, laid.size.width(), height)?,
+                    offset,
+                    (height - laid.size.height()) / 2.0,
+                )
             };
-            let rect = Rect::new(x, y, laid.size.width(), laid.size.height())?;
             let shift = |r: Rect| -> Result<Rect, RuntimeError> {
                 let [rx, ry, rw, rh] = r.values();
-                Ok(Rect::new(rx + rect.x(), ry + rect.y(), rw, rh)?)
+                Ok(Rect::new(rx + dx, ry + dy, rw, rh)?)
             };
             placed.push(Placed {
                 icon: match (button.icon, laid.icon) {
@@ -687,19 +903,54 @@ impl Component for Stripe {
                 name: laid
                     .name
                     .map(|(text, point)| -> Result<_, RuntimeError> {
-                        Ok((
-                            text,
-                            Point::new(point.x() + rect.x(), point.y() + rect.y())?,
-                        ))
+                        Ok((text, Point::new(point.x() + dx, point.y() + dy)?))
                     })
                     .transpose()?,
+                named: laid.named,
                 group: button.group,
                 key: button.key,
                 rect,
             });
         }
+        // Help anchors to the button it names, as far as the stripe shows it.
+        let anchor = self.help_part.as_ref().and_then(|key| {
+            placed
+                .iter()
+                .find(|placed| &placed.key == key)
+                .map(|placed| placed.rect.intersection(Rect::from_size(size)))
+        });
+        if let Some(anchor) = anchor.filter(|anchor| !anchor.is_empty()) {
+            cx.set_help_anchor(anchor);
+        }
+        // Whether the help button shows its whole name decides whether it
+        // has help, which the update decided from the previous arrangement.
+        let named = |placed: &[Placed]| {
+            self.help_part.as_ref().and_then(|key| {
+                placed
+                    .iter()
+                    .find(|placed| &placed.key == key)
+                    .map(|placed| placed.named)
+            })
+        };
+        if named(&placed) != named(&self.placed.borrow()) {
+            cx.request_update();
+        }
         *self.placed.borrow_mut() = placed;
         self.size.set(size);
+        // Help: only its size counts, the runtime moves it to its side.
+        // The menu child covers the stripe, so its surface opens at a point
+        // in the stripe's coordinates.
+        for index in 0..cx.len() {
+            if cx.measurement().key(index)? == "help" {
+                let help = crate::popover::measure_help(cx, index)?;
+                cx.place(
+                    index,
+                    Rect::new(0.0, size.height(), help.width(), help.height())?,
+                )?;
+            } else {
+                cx.place(index, Rect::new(0.0, 0.0, size.width(), size.height())?)?;
+            }
+        }
         Ok(())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
@@ -729,15 +980,19 @@ impl Component for Stripe {
                 .is_some_and(|armed| armed.key() == placed.key)
                 || self.dragging.as_ref() == Some(&placed.key);
             let radius = Length::new(p.metric(MetricRole::CornerRadius))?;
+            // The fills keep inside the button's cell, so the stripe's rule
+            // stays visible and neighbouring buttons, also those of the
+            // stripe this one meets at a corner, stay apart.
+            let face = inset(placed.rect, p.metric(MetricRole::FocusWidth))?;
             if expanded {
                 p.fill_shape(
-                    placed.rect,
+                    face,
                     Shape::rounded(radius),
                     p.color(ColorRole::TabSelected),
                 )?;
             } else if allowed && (armed || self.hovered.as_ref() == Some(&placed.key)) {
                 p.fill_shape(
-                    placed.rect,
+                    face,
                     Shape::rounded(radius),
                     p.color(ColorRole::SurfaceHover),
                 )?;
@@ -757,7 +1012,7 @@ impl Component for Stripe {
                 text.paint(p, *point, color)?;
             }
             if self.focused && self.active.as_ref() == Some(&placed.key) {
-                p.focus_ring(placed.rect, Shape::rounded(radius))?;
+                p.focus_ring(face, Shape::rounded(radius))?;
             }
         }
         // Where a drop would insert the dragged button.
@@ -809,9 +1064,19 @@ impl Component for Stripe {
             .and_then(|point| self.button_at(point));
         if over != self.hovered {
             self.hovered = over.clone();
+            // A refresh after layout is not the pointer moving.
+            self.help_moved |= event.kind() == PointerKind::Move && !event.is_refresh();
             cx.invalidate(Invalidation::Paint);
         }
         match event.kind() {
+            // A secondary press on a button opens its options; on the
+            // stripe's empty space it opens nothing.
+            PointerKind::Press(PointerButton::Secondary) => {
+                let (Some(key), Some(at)) = (over, cx.to_local(event.position())) else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                self.open_menu(cx, &key, at)
+            }
             PointerKind::Press(PointerButton::Primary) => {
                 let Some(key) = over.filter(|key| self.is_allowed(key) || self.may_drag(key))
                 else {
@@ -859,7 +1124,7 @@ impl Component for Stripe {
                             .window(&key)
                             .map(|window| window.title.clone())
                             .unwrap_or_default();
-                        (Rc::as_ptr(&model), title)
+                        (Rc::downgrade(&model), title)
                     };
                     cx.start_drag(
                         DragPayload::new(ButtonDrag {
@@ -888,7 +1153,7 @@ impl Component for Stripe {
         let Some(drag) = event
             .payload()
             .downcast_ref::<ButtonDrag>()
-            .filter(|drag| std::ptr::eq(drag.layout, Rc::as_ptr(&model)))
+            .filter(|drag| std::rc::Weak::ptr_eq(&drag.layout, &Rc::downgrade(&model)))
         else {
             return Ok(DropResponse::Rejected);
         };
@@ -1000,6 +1265,25 @@ impl Component for Stripe {
         {
             return Ok(InputOutcome::Ignored);
         }
+        // The context-menu key opens the current button's options, at the
+        // button.
+        if event.transition == KeyTransition::Pressed && event.requests_context_menu(cx.modifiers())
+        {
+            let target = self.active.clone().and_then(|key| {
+                let placed = self.placed.borrow();
+                let rect = placed.iter().find(|placed| placed.key == key)?.rect;
+                let at = Point::new(
+                    rect.x() + rect.width() / 2.0,
+                    rect.y() + rect.height() / 2.0,
+                )
+                .ok()?;
+                Some((key, at))
+            });
+            return match target {
+                Some((key, at)) => self.open_menu(cx, &key, at),
+                None => Ok(InputOutcome::Ignored),
+            };
+        }
         match control {
             KeyCode::Escape => {
                 if self.armed.take().is_some() {
@@ -1051,8 +1335,30 @@ impl Component for Stripe {
         self.link.model().borrow_mut().stripe_focus = true;
     }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.help.focus_left();
         self.cancel_input(cx);
-        self.give_up_focus();
+        // Focus that moved into the stripe's own context menu has not left
+        // the stripe; `focus_within_changed` tells when it has.
+        let menu = match self.menu.open.borrow().as_ref() {
+            Some(open) => open.get()?,
+            None => false,
+        };
+        if !menu {
+            self.give_up_focus();
+        }
+        Ok(())
+    }
+    fn focus_within_changed(
+        &mut self,
+        _: &mut EventContext,
+        within: bool,
+    ) -> Result<(), RuntimeError> {
+        if within {
+            self.owns_focus = true;
+            self.link.model().borrow_mut().stripe_focus = true;
+        } else {
+            self.give_up_focus();
+        }
         Ok(())
     }
     fn visibility_changed(&mut self, visible: bool) {
@@ -1110,6 +1416,14 @@ impl Component for Stripe {
         details.properties.insert(
             "scroll_offset".into(),
             InspectValue::Number(f64::from(self.offset.get())),
+        );
+        details.properties.insert(
+            "help_open".into(),
+            InspectValue::Bool(self.child_visible("help")),
+        );
+        details.properties.insert(
+            "help_text".into(),
+            InspectValue::Text(self.help_text.borrow().clone()),
         );
         details
     }

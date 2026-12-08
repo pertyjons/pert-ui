@@ -38,6 +38,138 @@ impl<T> PerEdge<T> {
     }
 }
 
+/// Which of an edge's dividers: the one between its docked panels and the
+/// center, the one along its overlay panels, or the one between the panels
+/// of its two groups.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum DividerKind {
+    Docked,
+    Overlay,
+    Split,
+}
+
+/// A value per divider of one edge, addressed by [`DividerKind`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct PerDivider<T> {
+    docked: T,
+    overlay: T,
+    split: T,
+}
+impl<T> PerDivider<T> {
+    pub(super) fn get(&self, kind: DividerKind) -> &T {
+        match kind {
+            DividerKind::Docked => &self.docked,
+            DividerKind::Overlay => &self.overlay,
+            DividerKind::Split => &self.split,
+        }
+    }
+    pub(super) fn get_mut(&mut self, kind: DividerKind) -> &mut T {
+        match kind {
+            DividerKind::Docked => &mut self.docked,
+            DividerKind::Overlay => &mut self.overlay,
+            DividerKind::Split => &mut self.split,
+        }
+    }
+}
+
+/// The share of an edge its start group's panel takes while both groups are
+/// expanded there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct GroupSplit {
+    pub(super) share: NormalizedValue,
+    /// The document number a restore applied, captured again unchanged while
+    /// the share is the one it produced.
+    pub(super) restored: Option<f64>,
+}
+
+/// The arranged split of an edge with both groups expanded: the start
+/// panel's length along the edge, the range the split divider may move it
+/// in, and the room the two panels share.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct SplitGeometry {
+    pub(super) length: f32,
+    pub(super) minimum: f32,
+    pub(super) maximum: f32,
+    pub(super) room: f32,
+}
+
+/// Something the user may be allowed to do with a tool window. The layout
+/// and each tool window hold a permission per capability, and the stricter
+/// of the two wins.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Capability {
+    /// Resize its panel by the edge's dividers.
+    Resize,
+    /// Expand and collapse it.
+    Toggle,
+    /// Move it to another edge or stripe group.
+    Move,
+    /// Move it within its stripe group.
+    Reorder,
+    /// Drag its stripe button.
+    Drag,
+    /// Switch it between docked and overlay.
+    Overlay,
+    /// Switch it between docked and floating, and move or resize its frame.
+    Float,
+    /// Open it in its own native window and return it from there.
+    Detach,
+}
+
+/// A permission per [`Capability`], addressed by the capability rather than
+/// by a field name, so every capability has exactly one.
+pub(super) struct Permissions {
+    resize: Permission,
+    toggle: Permission,
+    moves: Permission,
+    reorder: Permission,
+    drag: Permission,
+    overlay: Permission,
+    float: Permission,
+    detach: Permission,
+}
+impl Permissions {
+    /// Every capability allowed.
+    pub(super) fn allowed() -> Self {
+        Self {
+            resize: Permission::allowed(),
+            toggle: Permission::allowed(),
+            moves: Permission::allowed(),
+            reorder: Permission::allowed(),
+            drag: Permission::allowed(),
+            overlay: Permission::allowed(),
+            float: Permission::allowed(),
+            detach: Permission::allowed(),
+        }
+    }
+    pub(super) fn get(&self, capability: Capability) -> &Permission {
+        match capability {
+            Capability::Resize => &self.resize,
+            Capability::Toggle => &self.toggle,
+            Capability::Move => &self.moves,
+            Capability::Reorder => &self.reorder,
+            Capability::Drag => &self.drag,
+            Capability::Overlay => &self.overlay,
+            Capability::Float => &self.float,
+            Capability::Detach => &self.detach,
+        }
+    }
+    /// Combines `permission` into the capability's, the stricter winning.
+    pub(super) fn restrict(&mut self, capability: Capability, permission: impl Into<Permission>) {
+        let slot = match capability {
+            Capability::Resize => &mut self.resize,
+            Capability::Toggle => &mut self.toggle,
+            Capability::Move => &mut self.moves,
+            Capability::Reorder => &mut self.reorder,
+            Capability::Drag => &mut self.drag,
+            Capability::Overlay => &mut self.overlay,
+            Capability::Float => &mut self.float,
+            Capability::Detach => &mut self.detach,
+        };
+        *slot = slot.clone().and(permission);
+    }
+}
+
 /// One registered tool window as the layout keeps it.
 pub(super) struct Window {
     pub(super) key: String,
@@ -58,14 +190,8 @@ pub(super) struct Window {
     pub(super) restored: Option<(f32, f64)>,
     /// The extent the description asked for, if any.
     pub(super) described_extent: Option<f32>,
-    pub(super) resizable: Permission,
-    pub(super) toggles: Permission,
-    pub(super) movable: Permission,
-    pub(super) reorderable: Permission,
-    pub(super) draggable: Permission,
-    pub(super) overlayable: Permission,
-    pub(super) floatable: Permission,
-    pub(super) detachable: Permission,
+    /// What the user may do, by capability.
+    pub(super) permissions: Permissions,
     /// Whether the expanded panel slides over the center instead of taking
     /// space from it, and hides when focus leaves it. Applies while docked.
     pub(super) overlay: bool,
@@ -79,6 +205,11 @@ pub(super) struct Window {
     /// The document numbers a restore applied, captured again unchanged
     /// while `floating` still holds the frame they produced.
     pub(super) restored_floating: Option<(Rect, [f64; 4])>,
+    /// Which step of the cascade this tool window's default floating frame
+    /// takes while it is shown floating without a frame of its own: the
+    /// lowest step no other such frame held when it appeared. Kept while it
+    /// floats, so the frame does not jump when another one goes away.
+    pub(super) cascade: Option<u32>,
     /// Whether the user, the application or a restore moved the tool window
     /// to its edge and group; until then it follows its description.
     pub(super) placed: bool,
@@ -111,17 +242,15 @@ pub(super) struct EdgeGeometry {
 pub(super) struct Model {
     pub(super) windows: Vec<Window>,
     pub(super) edges: PerEdge<EdgeMode>,
-    pub(super) resizable: Permission,
-    pub(super) toggles: Permission,
-    pub(super) movable: Permission,
-    pub(super) reorderable: Permission,
-    pub(super) draggable: Permission,
-    pub(super) overlayable: Permission,
-    pub(super) floatable: Permission,
-    pub(super) detachable: Permission,
+    /// What the user may do, by capability.
+    pub(super) permissions: Permissions,
     /// The native windows presenting detached panels, by tool window key, as
     /// the layout last saw its children.
     pub(super) detached: BTreeMap<String, NativeWindowId>,
+    /// The window the layout last asked for a detach from: its own. A panel
+    /// whose detach is not yet seen by the layout tells by it whether it has
+    /// already left.
+    pub(super) home: Option<NativeWindowId>,
     /// What each detached panel's window shows, so a changed tool window
     /// title retitles it.
     pub(super) window_titles: crate::window_titles::WindowTitles,
@@ -145,8 +274,20 @@ pub(super) struct Model {
     pub(super) names: bool,
     /// The application's binding for `names`, when it owns the setting.
     pub(super) names_binding: Option<Signal<bool>>,
+    /// The edge whose overlay resize handle, or split divider between two
+    /// overlays, holds focus: that edge's overlays stay open then, as all do
+    /// for a stripe.
+    pub(super) handle_focus: Option<ToolEdge>,
     /// The arranged geometry per edge, `None` while no panel is expanded there.
     pub(super) geometry: PerEdge<Option<EdgeGeometry>>,
+    /// As `geometry`, for the edge's overlay panels.
+    pub(super) overlay_geometry: PerEdge<Option<EdgeGeometry>>,
+    /// The arranged split per edge, `None` unless both groups show a panel
+    /// of the same kind there.
+    pub(super) split_geometry: PerEdge<Option<SplitGeometry>>,
+    /// The start group's share per edge that the user, the application or a
+    /// restore chose; the equal split applies while it is `None`.
+    pub(super) split: PerEdge<Option<GroupSplit>>,
     /// Changes not yet delivered to `on_change`.
     pub(super) deliveries: RefCell<VecDeque<Option<ToolWindowChange>>>,
     pub(super) presentation_dirty: Cell<bool>,
@@ -155,8 +296,8 @@ pub(super) struct Model {
     /// Whether focus must return to the center at the next delivery, because
     /// the tool window that held it collapsed.
     pub(super) return_focus: bool,
-    /// Whether a divider is being dragged or resized with held keys.
-    pub(super) resizing: PerEdge<bool>,
+    /// Whether each divider is being dragged or resized with held keys.
+    pub(super) resizing: PerEdge<PerDivider<bool>>,
     pub(super) floating_interactions: BTreeSet<String>,
     /// Whether the layout has run its first update; changes before it, such
     /// as a restore during mounting, are applied but not reported.
@@ -172,15 +313,9 @@ impl Model {
         Self {
             windows: Vec::new(),
             edges: PerEdge::default(),
-            resizable: Permission::allowed(),
-            toggles: Permission::allowed(),
-            movable: Permission::allowed(),
-            reorderable: Permission::allowed(),
-            draggable: Permission::allowed(),
-            overlayable: Permission::allowed(),
-            floatable: Permission::allowed(),
-            detachable: Permission::allowed(),
+            permissions: Permissions::allowed(),
             detached: BTreeMap::new(),
+            home: None,
             window_titles: crate::window_titles::WindowTitles::default(),
             detaching: BTreeMap::new(),
             redocking: BTreeMap::new(),
@@ -190,7 +325,11 @@ impl Model {
             stripe_focus: false,
             names: false,
             names_binding: None,
+            handle_focus: None,
             geometry: PerEdge::default(),
+            overlay_geometry: PerEdge::default(),
+            split_geometry: PerEdge::default(),
+            split: PerEdge::default(),
             deliveries: RefCell::new(VecDeque::new()),
             presentation_dirty: Cell::new(false),
             focused_panel: None,
@@ -254,42 +393,40 @@ impl Model {
     }
     /// The layout's and the tool window's permission for one capability,
     /// combined so that the stricter wins.
-    fn combined(
-        &self,
-        key: &str,
-        layout: &Permission,
-        pick: fn(&Window) -> &Permission,
-    ) -> Permission {
+    fn combined(&self, key: &str, capability: Capability) -> Permission {
         self.window(key).map_or_else(Permission::denied, |window| {
-            layout.clone().and(pick(window).clone())
+            self.permissions
+                .get(capability)
+                .clone()
+                .and(window.permissions.get(capability).clone())
         })
     }
     /// Whether the user may move this tool window to another edge or group.
     pub(super) fn move_permission(&self, key: &str) -> Permission {
-        self.combined(key, &self.movable, |window| &window.movable)
+        self.combined(key, Capability::Move)
     }
     /// Whether the user may reorder this tool window within its group.
     pub(super) fn reorder_permission(&self, key: &str) -> Permission {
-        self.combined(key, &self.reorderable, |window| &window.reorderable)
+        self.combined(key, Capability::Reorder)
     }
     /// Whether the user may drag this tool window's stripe button.
     pub(super) fn drag_permission(&self, key: &str) -> Permission {
-        self.combined(key, &self.draggable, |window| &window.draggable)
+        self.combined(key, Capability::Drag)
     }
     /// Whether the user may switch this tool window between docked and
     /// overlay.
     pub(super) fn overlay_permission(&self, key: &str) -> Permission {
-        self.combined(key, &self.overlayable, |window| &window.overlayable)
+        self.combined(key, Capability::Overlay)
     }
     /// Whether the user may switch this tool window between docked and
     /// floating.
     pub(super) fn float_permission(&self, key: &str) -> Permission {
-        self.combined(key, &self.floatable, |window| &window.floatable)
+        self.combined(key, Capability::Float)
     }
     /// Whether the user may switch this tool window into and out of its own
     /// native window.
     pub(super) fn detach_permission(&self, key: &str) -> Permission {
-        self.combined(key, &self.detachable, |window| &window.detachable)
+        self.combined(key, Capability::Detach)
     }
     /// Whether the user may switch this tool window to `mode` from its
     /// current mode: leaving or entering floating needs the float
@@ -305,21 +442,104 @@ impl Model {
         };
         need(window.mode).and(need(mode))
     }
+    /// Whether this tool window has an options menu at all: not when the
+    /// user may never move, reorder or switch it.
+    pub(super) fn has_options(&self, key: &str) -> bool {
+        [
+            self.move_permission(key),
+            self.reorder_permission(key),
+            self.overlay_permission(key),
+            self.float_permission(key),
+            self.detach_permission(key),
+        ]
+        .iter()
+        .any(|permission| permission.fixed() != Some(false))
+    }
     /// Whether the user may expand and collapse this tool window: the
     /// layout's and the tool window's permission both allow.
     pub(super) fn toggle_permission(&self, key: &str) -> Permission {
-        self.window(key).map_or_else(Permission::denied, |window| {
-            self.toggles.clone().and(window.toggles.clone())
+        self.combined(key, Capability::Toggle)
+    }
+    /// The two panels a split divider lies between: the edge's docked pair,
+    /// or its overlay pair. A docked panel beside an overlay is no pair.
+    pub(super) fn pair_on(&self, edge: ToolEdge) -> Option<Vec<&Window>> {
+        [self.open_on(edge), self.overlays_on(edge)]
+            .into_iter()
+            .find(|open| open.len() == 2)
+    }
+    /// The tool windows one of an edge's dividers resizes.
+    pub(super) fn resized_by(&self, edge: ToolEdge, kind: DividerKind) -> Vec<&Window> {
+        match kind {
+            DividerKind::Docked => self.open_on(edge),
+            DividerKind::Overlay => self.overlays_on(edge),
+            DividerKind::Split => self.pair_on(edge).unwrap_or_default(),
+        }
+    }
+    /// Whether the user may move one of an edge's dividers: the layout and
+    /// every tool window it resizes allow.
+    pub(super) fn resize_permission(&self, edge: ToolEdge, kind: DividerKind) -> Permission {
+        self.resized_by(edge, kind).into_iter().fold(
+            self.permissions.get(Capability::Resize).clone(),
+            |permission, window| permission.and(window.permissions.get(Capability::Resize).clone()),
+        )
+    }
+    /// Whether any divider is being dragged or resized with held keys.
+    pub(super) fn any_resizing(&self) -> bool {
+        ToolEdge::ALL.into_iter().any(|edge| {
+            let resizing = self.resizing.get(edge);
+            [
+                DividerKind::Docked,
+                DividerKind::Overlay,
+                DividerKind::Split,
+            ]
+            .into_iter()
+            .any(|kind| *resizing.get(kind))
         })
     }
-    /// Whether the user may resize an edge: the layout and every tool window
-    /// expanded there allow.
-    pub(super) fn resize_permission(&self, edge: ToolEdge) -> Permission {
-        self.open_on(edge)
-            .into_iter()
-            .fold(self.resizable.clone(), |permission, window| {
-                permission.and(window.resizable.clone())
+    /// The share an edge's split reports: the chosen one, `None` for the
+    /// equal default.
+    pub(super) fn split_share(&self, edge: ToolEdge) -> Option<NormalizedValue> {
+        self.split.get(edge).map(|split| split.share)
+    }
+    /// Records the changed split of `edge` on the tool windows expanded and
+    /// docked or overlaid there; with none, nothing is reported.
+    pub(super) fn record_split(&mut self, edge: ToolEdge, origin: ChangeOrigin) {
+        let keys: Vec<String> = self
+            .windows
+            .iter()
+            .filter(|window| {
+                window.edge == edge && window.expanded && window.mode == ToolWindowMode::Docked
             })
+            .map(|window| window.key.clone())
+            .collect();
+        for key in keys {
+            self.record(&key, ToolWindowChangeKind::Geometry, origin);
+        }
+    }
+    /// Collapses the other docked tool windows expanded in `group` of
+    /// `edge`, which `key` is about to share: a group shows one.
+    fn collapse_group_peers(
+        &mut self,
+        key: &str,
+        edge: ToolEdge,
+        group: StripeGroup,
+        origin: ChangeOrigin,
+    ) {
+        let others: Vec<String> = self
+            .windows
+            .iter()
+            .filter(|other| {
+                other.key != key
+                    && other.edge == edge
+                    && other.group == group
+                    && other.expanded
+                    && other.mode == ToolWindowMode::Docked
+            })
+            .map(|other| other.key.clone())
+            .collect();
+        for other in others {
+            self.apply(&other, false, origin);
+        }
     }
     /// Expands or collapses a tool window. Expanding collapses the other tool
     /// window expanded in the same edge group. Records every change for
@@ -337,21 +557,7 @@ impl Model {
             window.mode == ToolWindowMode::Docked,
         );
         if expanded && docked {
-            let others: Vec<String> = self
-                .windows
-                .iter()
-                .filter(|other| {
-                    other.key != key
-                        && other.edge == edge
-                        && other.group == group
-                        && other.expanded
-                        && other.mode == ToolWindowMode::Docked
-                })
-                .map(|other| other.key.clone())
-                .collect();
-            for other in others {
-                self.apply(&other, false, origin);
-            }
+            self.collapse_group_peers(key, edge, group, origin);
         }
         self.apply(key, expanded, origin);
         self.request();
@@ -385,7 +591,8 @@ impl Model {
             .with_placement(window.edge, window.group)
             .with_overlay(window.overlay)
             .with_mode(window.mode)
-            .with_geometry(window.extent, window.floating);
+            .with_geometry(window.extent, window.floating)
+            .with_group_split(self.split_share(window.edge));
         if let Some(notifier) = &self.notifier {
             if kind == ToolWindowChangeKind::Geometry
                 && let Some(queued) = self.deliveries.borrow_mut().iter_mut().find(|queued| {
@@ -455,21 +662,7 @@ impl Model {
         }
         self.reordered = true;
         if moved && expanded {
-            let others: Vec<String> = self
-                .windows
-                .iter()
-                .filter(|other| {
-                    other.key != key
-                        && other.edge == edge
-                        && other.group == group
-                        && other.expanded
-                        && other.mode == ToolWindowMode::Docked
-                })
-                .map(|other| other.key.clone())
-                .collect();
-            for other in others {
-                self.apply(&other, false, origin);
-            }
+            self.collapse_group_peers(key, edge, group, origin);
         }
         self.record(key, ToolWindowChangeKind::Placement, origin);
         self.request();
@@ -482,6 +675,15 @@ impl Model {
         if self.stripe_focus {
             return;
         }
+        // Focus on an edge's own overlay handle or overlay split, or a
+        // resize of either in progress, is not focus leaving that edge's
+        // overlays; the overlays of other edges hide as usual.
+        let held = |edge: ToolEdge| {
+            let resizing = self.resizing.get(edge);
+            self.handle_focus == Some(edge)
+                || *resizing.get(DividerKind::Overlay)
+                || *resizing.get(DividerKind::Split)
+        };
         let left: Vec<String> = self
             .windows
             .iter()
@@ -491,6 +693,7 @@ impl Model {
                     && window.expanded
                     && window.focus_entered
                     && self.focused_panel.as_deref() != Some(window.key.as_str())
+                    && !held(window.edge)
             })
             .map(|window| window.key.clone())
             .collect();
@@ -532,39 +735,139 @@ impl Model {
         window.mode_chosen = true;
         let (edge, group, expanded) = (window.edge, window.group, window.expanded);
         if mode == ToolWindowMode::Docked && expanded {
-            let others: Vec<String> = self
-                .windows
-                .iter()
-                .filter(|other| {
-                    other.key != key
-                        && other.edge == edge
-                        && other.group == group
-                        && other.expanded
-                        && other.mode == ToolWindowMode::Docked
-                })
-                .map(|other| other.key.clone())
-                .collect();
-            for other in others {
-                self.apply(&other, false, origin);
-            }
+            self.collapse_group_peers(key, edge, group, origin);
         }
         self.record(key, ToolWindowChangeKind::Mode, origin);
         self.request();
         true
     }
-    /// Sets the extent of every tool window expanded on an edge.
-    pub(super) fn set_extent(&mut self, edge: ToolEdge, extent: f32) {
+    /// Sets the extent of every docked tool window expanded on an edge, or
+    /// of every overlay expanded there: either kind shares one extent.
+    pub(super) fn set_extent(&mut self, edge: ToolEdge, overlay: bool, extent: f32) {
         for window in self.windows.iter_mut().filter(|window| {
             window.edge == edge
                 && window.expanded
                 && window.mode == ToolWindowMode::Docked
-                && !window.overlay
+                && window.overlay == overlay
         }) {
             if window.extent != Some(extent) {
                 window.extent = Some(extent);
                 window.restored = None;
             }
         }
+    }
+    /// The tool windows an application's extent call for `key` writes: the
+    /// expanded ones of its edge and layer while it is expanded and docked
+    /// or overlaid, which share one extent, and only itself otherwise.
+    pub(super) fn extent_peers(&self, key: &str) -> Vec<String> {
+        let Some(window) = self.window(key) else {
+            return Vec::new();
+        };
+        if !(window.expanded && window.mode == ToolWindowMode::Docked) {
+            return vec![key.to_owned()];
+        }
+        self.windows
+            .iter()
+            .filter(|other| {
+                other.edge == window.edge
+                    && other.expanded
+                    && other.mode == ToolWindowMode::Docked
+                    && other.overlay == window.overlay
+            })
+            .map(|other| other.key.clone())
+            .collect()
+    }
+    /// Ends a held resize of the divider that resizes `key`'s expanded
+    /// panel, keeping what it set: the divider sees its flag cleared and
+    /// gives the gesture up. Returns whether one was held.
+    pub(super) fn end_resize_of(&mut self, key: &str) -> bool {
+        let Some(window) = self.window(key) else {
+            return false;
+        };
+        if !(window.expanded && window.mode == ToolWindowMode::Docked) {
+            return false;
+        }
+        let kind = if window.overlay {
+            DividerKind::Overlay
+        } else {
+            DividerKind::Docked
+        };
+        let edge = window.edge;
+        std::mem::take(self.resizing.get_mut(edge).get_mut(kind))
+    }
+    /// Sets or clears the chosen extent of each of `keys` for the
+    /// application, recording those that changed, or all of them when
+    /// `force`. Returns whether any changed.
+    pub(super) fn write_extents(
+        &mut self,
+        keys: &[String],
+        extent: Option<f32>,
+        force: bool,
+    ) -> bool {
+        let mut any = false;
+        for key in keys {
+            let Some(window) = self.window_mut(key) else {
+                continue;
+            };
+            let changed = window.extent != extent;
+            if changed {
+                window.extent = extent;
+                window.restored = None;
+            }
+            if changed || force {
+                self.record(
+                    key,
+                    ToolWindowChangeKind::Geometry,
+                    ChangeOrigin::Application,
+                );
+            }
+            any |= changed;
+        }
+        if any || force {
+            self.request();
+        }
+        any
+    }
+    /// Sets or clears the chosen floating frame of `key` for the
+    /// application, ending a held move or resize of it without returning
+    /// its frame. Returns whether the frame changed or a gesture ended.
+    pub(super) fn write_floating(&mut self, key: &str, frame: Option<Rect>) -> bool {
+        let held = self.floating_interactions.remove(key);
+        let Some(window) = self.window_mut(key) else {
+            return false;
+        };
+        let changed = window.floating != frame;
+        if changed {
+            window.floating = frame;
+            window.restored_floating = None;
+        }
+        if changed || held {
+            self.record(
+                key,
+                ToolWindowChangeKind::Geometry,
+                ChangeOrigin::Application,
+            );
+            self.request();
+        }
+        changed || held
+    }
+    /// Sets or clears the chosen split of `edge` for the application,
+    /// ending a held move of its split divider without returning the split.
+    /// Returns whether the share changed or a gesture ended.
+    pub(super) fn write_split(&mut self, edge: ToolEdge, share: Option<NormalizedValue>) -> bool {
+        let held = std::mem::take(self.resizing.get_mut(edge).get_mut(DividerKind::Split));
+        let changed = self.split_share(edge) != share;
+        if changed {
+            *self.split.get_mut(edge) = share.map(|share| GroupSplit {
+                share,
+                restored: None,
+            });
+        }
+        if changed || held {
+            self.record_split(edge, ChangeOrigin::Application);
+            self.request();
+        }
+        changed || held
     }
     /// Asks the layout for a delivery, which also re-evaluates which parts
     /// are shown.

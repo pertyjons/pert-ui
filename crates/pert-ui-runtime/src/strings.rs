@@ -132,6 +132,9 @@ pub enum StringRole {
     FilterName,
     /// The name of the file browser's folder filter field.
     FileBrowserFolderFilter,
+    /// The tool window options submenu that holds the items moving a tool
+    /// window to another edge, to a stripe group and within its group.
+    ToolWindowMove,
     /// The tool window options item that moves a tool window to the left edge.
     ToolWindowMoveLeft,
     /// The tool window options item that moves a tool window to the right edge.
@@ -142,17 +145,29 @@ pub enum StringRole {
     /// edge.
     ToolWindowMoveBottom,
     /// The tool window options item that moves a tool window to the start
-    /// group of its stripe.
-    ToolWindowMoveStartGroup,
-    /// The tool window options item that moves a tool window to the end group
-    /// of its stripe.
-    ToolWindowMoveEndGroup,
-    /// The tool window options item that moves a tool window earlier in its
-    /// group.
-    ToolWindowMoveEarlier,
-    /// The tool window options item that moves a tool window later in its
-    /// group.
-    ToolWindowMoveLater,
+    /// group of a vertical stripe, at its top.
+    ToolWindowGroupTop,
+    /// The tool window options item that moves a tool window to the end
+    /// group of a vertical stripe, at its bottom.
+    ToolWindowGroupBottom,
+    /// The tool window options item that moves a tool window to the start
+    /// group of a horizontal stripe, at its left end.
+    ToolWindowGroupLeft,
+    /// The tool window options item that moves a tool window to the end
+    /// group of a horizontal stripe, at its right end.
+    ToolWindowGroupRight,
+    /// The tool window options item that moves a tool window one place
+    /// earlier in its group of a vertical stripe.
+    ToolWindowReorderUp,
+    /// The tool window options item that moves a tool window one place
+    /// later in its group of a vertical stripe.
+    ToolWindowReorderDown,
+    /// The tool window options item that moves a tool window one place
+    /// earlier in its group of a horizontal stripe.
+    ToolWindowReorderLeft,
+    /// The tool window options item that moves a tool window one place
+    /// later in its group of a horizontal stripe.
+    ToolWindowReorderRight,
     /// The tool window options item that switches overlay mode.
     ToolWindowOverlay,
     /// The accessibility name of the left edge's tool window stripe.
@@ -175,6 +190,18 @@ pub enum StringRole {
     /// The accessibility name of the divider resizing the bottom edge's tool
     /// windows.
     ToolWindowResizeBottom,
+    /// The accessibility name of the divider between the two tool windows
+    /// expanded on the left edge.
+    ToolWindowSplitLeft,
+    /// The accessibility name of the divider between the two tool windows
+    /// expanded on the right edge.
+    ToolWindowSplitRight,
+    /// The accessibility name of the divider between the two tool windows
+    /// expanded on the top edge.
+    ToolWindowSplitTop,
+    /// The accessibility name of the divider between the two tool windows
+    /// expanded on the bottom edge.
+    ToolWindowSplitBottom,
     /// The default name of a chip's remove button: `{item}` is the chip's text.
     RemoveItem,
     /// The back button's tooltip: `{place}` is the previous entry's label.
@@ -290,13 +317,15 @@ crate::tables::variant_list! {
         BreadcrumbOverflow, ColorPickerName, ColorName, ColorHex, ColorArea,
         ColorHue, ColorAlpha, ColorRed, ColorGreen, ColorBlue, ColorAlphaChannel,
         ColorNoAlpha, DialogCancel, ToastDismiss, ToolbarMore, WindowMinimize,
-        WindowClose, FilterName, FileBrowserFolderFilter, ToolWindowMoveLeft,
+        WindowClose, FilterName, FileBrowserFolderFilter, ToolWindowMove, ToolWindowMoveLeft,
         ToolWindowMoveRight, ToolWindowMoveTop, ToolWindowMoveBottom,
-        ToolWindowMoveStartGroup, ToolWindowMoveEndGroup, ToolWindowMoveEarlier,
-        ToolWindowMoveLater, ToolWindowOverlay, ToolWindowStripeLeft,
+        ToolWindowGroupTop, ToolWindowGroupBottom, ToolWindowGroupLeft,
+        ToolWindowGroupRight, ToolWindowReorderUp, ToolWindowReorderDown,
+        ToolWindowReorderLeft, ToolWindowReorderRight, ToolWindowOverlay, ToolWindowStripeLeft,
         ToolWindowStripeRight, ToolWindowStripeTop, ToolWindowStripeBottom,
         ToolWindowResizeLeft, ToolWindowResizeRight, ToolWindowResizeTop,
-        ToolWindowResizeBottom, RemoveItem, BackTo, ForwardTo, AtLeastCharacters,
+        ToolWindowResizeBottom, ToolWindowSplitLeft, ToolWindowSplitRight,
+        ToolWindowSplitTop, ToolWindowSplitBottom, RemoveItem, BackTo, ForwardTo, AtLeastCharacters,
         AtMostCharacters, NotHexColor, ColorAreaValue, CommandRan,
         CommandNotAvailable, CommandBlocked, CommandNoRepeat, CommandFailed,
         EntryFailed, ToolWindowOptions, ToolWindowHide,
@@ -407,14 +436,19 @@ const ENGLISH: [(StringRole, &str); STRING_ROLE_COUNT] = [
     (StringRole::WindowClose, "Close window"),
     (StringRole::FilterName, "Filter"),
     (StringRole::FileBrowserFolderFilter, "Filter folders"),
-    (StringRole::ToolWindowMoveLeft, "Move to Left"),
-    (StringRole::ToolWindowMoveRight, "Move to Right"),
-    (StringRole::ToolWindowMoveTop, "Move to Top"),
-    (StringRole::ToolWindowMoveBottom, "Move to Bottom"),
-    (StringRole::ToolWindowMoveStartGroup, "Move to start group"),
-    (StringRole::ToolWindowMoveEndGroup, "Move to end group"),
-    (StringRole::ToolWindowMoveEarlier, "Move earlier"),
-    (StringRole::ToolWindowMoveLater, "Move later"),
+    (StringRole::ToolWindowMove, "Move"),
+    (StringRole::ToolWindowMoveLeft, "Left edge"),
+    (StringRole::ToolWindowMoveRight, "Right edge"),
+    (StringRole::ToolWindowMoveTop, "Top edge"),
+    (StringRole::ToolWindowMoveBottom, "Bottom edge"),
+    (StringRole::ToolWindowGroupTop, "Top of stripe"),
+    (StringRole::ToolWindowGroupBottom, "Bottom of stripe"),
+    (StringRole::ToolWindowGroupLeft, "Left end of stripe"),
+    (StringRole::ToolWindowGroupRight, "Right end of stripe"),
+    (StringRole::ToolWindowReorderUp, "Up"),
+    (StringRole::ToolWindowReorderDown, "Down"),
+    (StringRole::ToolWindowReorderLeft, "Left"),
+    (StringRole::ToolWindowReorderRight, "Right"),
     (StringRole::ToolWindowOverlay, "Overlay"),
     (StringRole::ToolWindowStripeLeft, "Left tool windows"),
     (StringRole::ToolWindowStripeRight, "Right tool windows"),
@@ -429,6 +463,16 @@ const ENGLISH: [(StringRole, &str); STRING_ROLE_COUNT] = [
     (
         StringRole::ToolWindowResizeBottom,
         "Resize bottom tool windows",
+    ),
+    (StringRole::ToolWindowSplitLeft, "Divide left tool windows"),
+    (
+        StringRole::ToolWindowSplitRight,
+        "Divide right tool windows",
+    ),
+    (StringRole::ToolWindowSplitTop, "Divide top tool windows"),
+    (
+        StringRole::ToolWindowSplitBottom,
+        "Divide bottom tool windows",
     ),
     (StringRole::RemoveItem, "Remove {item}"),
     (StringRole::BackTo, "Back to {place}"),

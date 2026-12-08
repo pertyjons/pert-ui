@@ -942,3 +942,148 @@ fn a_sibling_moved_over_the_pointer_as_help_shows_leaves_it_north() {
     let [_, y, _, h] = bounds(&ui, &root, "popup");
     assert_eq!(y + h, 120.0 - GAP, "north, as for keyboard focus");
 }
+
+/// A custom help owner that paints two parts side by side and anchors its
+/// always-shown help to the one `part` names.
+struct Parted {
+    children: Vec<Element>,
+    part: ReadSignal<usize>,
+    shown: usize,
+}
+impl Component for Parted {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let part = cx.read(&self.part)?;
+        if part != self.shown {
+            self.shown = part;
+            // The anchor is declared during arrangement.
+            cx.request_layout();
+        }
+        Ok(())
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "help").then_some(SurfaceKind::Tooltip)
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(120.0, 30.0)?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        if self.shown < 2 {
+            cx.set_help_anchor(Rect::new(
+                60.0 * self.shown as f32,
+                0.0,
+                60.0,
+                size.height(),
+            )?);
+        }
+        let help = cx.measure(0, Constraints::new(None, None)?)?;
+        cx.place(
+            0,
+            Rect::new(0.0, size.height(), help.width(), help.height())?,
+        )
+    }
+}
+
+#[test]
+fn a_custom_owner_anchors_its_help_to_a_part_of_itself() {
+    let mut ui = self::ui();
+    let part = ui.signal(1usize);
+    let owner = Parted {
+        children: vec![Element::new("help", Label::new("Part"))],
+        part: part.read_only(),
+        shown: usize::MAX,
+    };
+    let rects = ui.signal(vec![Rect::new(100.0, 120.0, 120.0, 30.0).unwrap()]);
+    let root = ui
+        .mount_tree(Element::new(
+            "canvas",
+            Place {
+                children: vec![Element::new("owner", owner)],
+                source: rects.read_only(),
+                rects: Vec::new(),
+            },
+        ))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    // North of the second part and centered on it, not on the owner.
+    let [x, y, w, h] = bounds(&ui, &root, "help");
+    assert_eq!(y + h, 120.0 - GAP);
+    assert!(
+        (x + w / 2.0 - 190.0).abs() < 0.5,
+        "centered at {}",
+        x + w / 2.0
+    );
+    // The part changes: the next arrangement declares the other anchor.
+    part.set(0).unwrap();
+    later(&mut ui, 0);
+    let [x, _, w, _] = bounds(&ui, &root, "help");
+    assert!(
+        (x + w / 2.0 - 130.0).abs() < 0.5,
+        "centered at {}",
+        x + w / 2.0
+    );
+    // The owner moves without arranging again: the part goes with it.
+    rects
+        .set(vec![Rect::new(40.0, 200.0, 120.0, 30.0).unwrap()])
+        .unwrap();
+    later(&mut ui, 0);
+    let [x, y, w, h] = bounds(&ui, &root, "help");
+    assert_eq!(y + h, 200.0 - GAP);
+    assert!(
+        (x + w / 2.0 - 70.0).abs() < 0.5,
+        "centered at {}",
+        x + w / 2.0
+    );
+    rects
+        .set(vec![Rect::new(100.0, 120.0, 120.0, 30.0).unwrap()])
+        .unwrap();
+    later(&mut ui, 0);
+    // An arrangement that declares none anchors to the whole owner again.
+    part.set(2).unwrap();
+    later(&mut ui, 0);
+    let [x, _, w, _] = bounds(&ui, &root, "help");
+    assert!(
+        (x + w / 2.0 - 160.0).abs() < 0.5,
+        "centered at {}",
+        x + w / 2.0
+    );
+}
+
+#[test]
+fn an_inline_choice_shows_help_beside_the_segment_it_names() {
+    let ui = self::ui();
+    let tool = ui.signal("select");
+    let group = InlineChoice::new(
+        tool,
+        [
+            Choice::icon("select", Icon::Edit, "Select"),
+            Choice::icon("erase", Icon::Delete, "Erase"),
+            Choice::icon("fill", Icon::Folder, "Fill"),
+        ],
+    )
+    .unwrap();
+    let (mut ui, root) =
+        placed_element(ui, [150.0, 120.0, 90.0, 30.0], Element::new("tools", group));
+    // The pointer in the middle of the last segment: help is north of that
+    // segment, centered on it.
+    hover(&mut ui, 225.0, 135.0);
+    let [x, y, w, h] = bounds(&ui, &root, "help");
+    assert_eq!(y + h, 120.0 - GAP);
+    assert!(
+        (x + w / 2.0 - 225.0).abs() < 0.5,
+        "centered at {}",
+        x + w / 2.0
+    );
+    // Keyboard focus names the active segment, the first one.
+    point(&mut ui, 5.0, 5.0, PointerKind::Move);
+    ui.focus(&find(&ui, &root, "tools").unwrap()).unwrap();
+    delay(&mut ui);
+    let [x, _, w, _] = bounds(&ui, &root, "help");
+    assert!(
+        (x + w / 2.0 - 165.0).abs() < 0.5,
+        "centered at {}",
+        x + w / 2.0
+    );
+}

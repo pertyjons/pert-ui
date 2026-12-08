@@ -37,7 +37,9 @@ pub enum LayoutError {
     /// been removed.
     #[error("no item has the key `{0}`")]
     UnknownKey(String),
-    /// An operation addressed a tool-window edge the layout does not offer.
+    /// An operation addressed a tool-window edge the layout does not offer:
+    /// one set to hold nothing, or one nothing is described on and the
+    /// layout did not set.
     #[error("edge is not available in this layout")]
     UnavailableEdge,
     /// A table was described without columns.
@@ -1453,6 +1455,74 @@ impl ArrangeContext<'_> {
     /// once the state settles; this is not a timer.
     pub fn request_update(&self) {
         self.measure.node.invalidate(crate::Invalidation::Paint);
+    }
+    /// Anchors this component's tooltip help to a part of itself: `anchor`,
+    /// in the component's local pixels, takes the place of the component's
+    /// whole bounds when the runtime chooses the side of a child surface of
+    /// [`SurfaceKind::Tooltip`](crate::SurfaceKind::Tooltip) and keeps the
+    /// gap from it.
+    ///
+    /// It is for a component that paints several parts itself and shows help
+    /// for one of them at a time, such as a row of icon buttons: without the
+    /// call, help centers on the whole row. The anchor holds for this
+    /// arrangement only, so a component that declares one calls this in every
+    /// [`Component::arrange`], and invalidates layout when the part its help
+    /// describes changes. It applies to every tooltip surface the component
+    /// owns and to nothing else; the placement of the help child itself is
+    /// still required and still ignored for position, as for any tooltip
+    /// surface. The anchor is not clamped to the component: a part scrolled
+    /// out of it anchors help where the part would be.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::component::*;
+    /// use pert_ui::prelude::*;
+    /// use std::time::Duration;
+    ///
+    /// /// Two painted halves; its help, always shown here, names the right one.
+    /// struct Halves(Option<Element>);
+    /// impl Component for Halves {
+    ///     fn take_children(&mut self) -> Vec<Element> {
+    ///         self.0.take().into_iter().collect()
+    ///     }
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn child_surface(&self, _: &str) -> Option<SurfaceKind> {
+    ///         Some(SurfaceKind::Tooltip)
+    ///     }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(200.0, 20.0)?)
+    ///     }
+    ///     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+    ///         let half = size.width() / 2.0;
+    ///         cx.set_help_anchor(Rect::new(half, 0.0, half, size.height())?);
+    ///         // Only the help's size counts; the runtime moves it to its side.
+    ///         let help = cx.measure(0, Constraints::new(None, None)?)?;
+    ///         cx.place(0, Rect::new(0.0, 0.0, help.width(), help.height())?)
+    ///     }
+    /// }
+    ///
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+    /// let help = Element::new("help", Label::new("Right"));
+    /// let owner = Element::new("halves", Halves(Some(help)));
+    /// let page = ui.mount_tree(Element::new(
+    ///     "page",
+    ///     Column::new([Element::new("above", Button::new("Above", |_| Ok(()))), owner]),
+    /// ))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let owner = ui.children(&page)?[1].clone();
+    /// let help = ui.bounds(&ui.children(&owner)?[0])?.unwrap();
+    /// let owner = ui.bounds(&owner)?.unwrap();
+    /// // Centered above the right half, not above the whole component.
+    /// let center = help.x() + help.width() / 2.0;
+    /// assert_eq!(center, owner.x() + 150.0);
+    /// assert!(help.y() + help.height() <= owner.y());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn set_help_anchor(&mut self, anchor: Rect) {
+        self.measure.node.help_anchor.set(Some(anchor));
     }
     /// Places a child once.
     ///

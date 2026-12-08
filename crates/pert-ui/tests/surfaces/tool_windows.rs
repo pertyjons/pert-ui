@@ -14,7 +14,8 @@ fn ui() -> Runtime {
 }
 
 fn flush(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    let now = ui.now();
+    ui.flush(now).unwrap();
 }
 
 fn button(key: &str) -> Element {
@@ -161,8 +162,10 @@ fn edges_hold_nothing_by_default_and_the_center_fills() -> TestResult {
 fn invalid_descriptions_are_rejected_before_mounting() {
     for (layout, expected) in [
         (
-            // A tool window on an edge that holds nothing.
-            ToolWindowLayout::new(button("main")).window(window("files", ToolEdge::Left)),
+            // A tool window on an edge set to hold nothing.
+            ToolWindowLayout::new(button("main"))
+                .edge(ToolEdge::Left, EdgeMode::None)
+                .window(window("files", ToolEdge::Left)),
             LayoutError::UnavailableEdge,
         ),
         (
@@ -288,10 +291,12 @@ fn each_group_shows_one_tool_window_and_two_groups_share_the_edge() -> TestResul
     flush(&mut ui);
     let (b, c) = (rect(&ui, &root, "b"), rect(&ui, &root, "c"));
     assert_eq!(b.height(), c.height());
+    let split = rect(&ui, &root, "split-left");
+    assert_eq!(b.y() + b.height(), split.y());
     assert_eq!(
-        b.y() + b.height(),
+        split.y() + split.height(),
         c.y(),
-        "the end group's panel sits below"
+        "the end group's panel sits below the divider between them"
     );
     // The end group's button sits at the end of the stripe.
     let stripe = rect(&ui, &root, "stripe-left");
@@ -791,14 +796,34 @@ fn workspace_round_trips_and_rejects_invalid_documents() -> TestResult {
 }
 
 #[test]
+fn the_controller_reads_bound_names_right_after_setting_them() -> TestResult {
+    let mut ui = ui();
+    let names = ui.signal(false);
+    let controller = ToolWindowController::new();
+    ui.mount_tree(Element::new(
+        "frame",
+        layout()
+            .bind_show_names(names.clone())
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    assert!(controller.set_show_names(true)?);
+    assert!(controller.shows_names()?, "before the next flush");
+    assert!(names.get()?);
+    flush(&mut ui);
+    assert!(controller.shows_names()?);
+    Ok(())
+}
+
+#[test]
 fn names_follow_the_controller_or_the_application_binding() -> TestResult {
     let mut ui = ui();
     let controller = ToolWindowController::new();
     let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
     flush(&mut ui);
     let narrow = rect(&ui, &root, "stripe-left").width();
-    assert!(!controller.names()?);
-    assert!(controller.set_names(true)?);
+    assert!(!controller.shows_names()?);
+    assert!(controller.set_show_names(true)?);
     flush(&mut ui);
     assert!(rect(&ui, &root, "stripe-left").width() > narrow);
     assert_eq!(
@@ -817,14 +842,14 @@ fn names_follow_the_controller_or_the_application_binding() -> TestResult {
     ))?;
     flush(&mut ui);
     let narrow = rect(&ui, &root, "stripe-left").width();
-    controller.set_names(true)?;
+    controller.set_show_names(true)?;
     assert!(names.get()?, "the controller writes the binding");
     flush(&mut ui);
     assert!(rect(&ui, &root, "stripe-left").width() > narrow);
     let saved = ui.capture_workspace()?;
     assert!(saved.entries().next().unwrap().1.get("names").is_none());
     assert!(matches!(
-        ToolWindowController::new().names(),
+        ToolWindowController::new().shows_names(),
         Err(RuntimeError::Unmounted)
     ));
     Ok(())
@@ -912,6 +937,7 @@ fn an_invalid_redescription_keeps_the_mounted_layout() -> TestResult {
     // The left edge now holds nothing, although its tool windows stay there.
     let invalid = || {
         ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::None)
             .edge(ToolEdge::Bottom, EdgeMode::Stripe)
             .window(window("files", ToolEdge::Left))
             .window(window("search", ToolEdge::Left))
@@ -927,6 +953,7 @@ fn an_invalid_redescription_keeps_the_mounted_layout() -> TestResult {
     // An invalid description that also leaves out a tool window removes it
     // neither: `search` keeps its identity.
     let leaving_out = ToolWindowLayout::new(button("main"))
+        .edge(ToolEdge::Left, EdgeMode::None)
         .window(window("files", ToolEdge::Left))
         .controller(&controller);
     assert!(matches!(
@@ -1112,6 +1139,466 @@ fn cancelling_an_edge_resize_drag_with_escape_preserves_the_overlay() -> TestRes
         ui.capture_workspace()?,
         saved,
         "Escape restores both extents"
+    );
+    Ok(())
+}
+
+/// The parts a panel's header shows, as its inspection lists them.
+fn header_parts(ui: &Runtime, panel: &str) -> String {
+    match details(ui, panel).properties.get("header") {
+        Some(InspectValue::Text(parts)) => parts.clone(),
+        other => panic!("header is {other:?}"),
+    }
+}
+
+#[test]
+fn a_narrow_header_gives_up_parts_in_order_and_never_overlaps_them() -> TestResult {
+    let mut widest = String::new();
+    let mut seen = Vec::new();
+    // What the header shows of the title at the previous, narrower width.
+    let mut title = 0usize;
+    for width in 64..=240 {
+        let mut ui = ui();
+        let controller = ToolWindowController::new();
+        let root = ui.mount_tree(Element::new(
+            "frame",
+            ToolWindowLayout::new(button("main"))
+                .edge(ToolEdge::Left, EdgeMode::Stripe)
+                .window(
+                    ToolWindow::new("files", "Files and folders", button("files-body"))
+                        .icon(Icon::Folder)
+                        .actions(Element::new(
+                            "refresh",
+                            Button::icon(Icon::Search, "Refresh", |_| Ok(())).frameless(),
+                        ))
+                        .extent(Length::new(width as f32)?),
+                )
+                .controller(&controller),
+        ))?;
+        flush(&mut ui);
+        controller.expand("files")?;
+        flush(&mut ui);
+        let panel = rect(&ui, &root, "files");
+        assert_eq!(panel.width(), width as f32);
+        let parts = header_parts(&ui, "files");
+        if seen.last() != Some(&parts) {
+            seen.push(parts.clone());
+        }
+        widest = parts.clone();
+        // The title is the first part given up: it shows nothing while any
+        // other part is gone, and never less at a wider panel.
+        let properties = details(&ui, "files").properties;
+        let cut = properties.get("truncated") == Some(&InspectValue::Bool(true));
+        let shows = match properties.get("shown") {
+            Some(InspectValue::Text(shown)) => shown.chars().count(),
+            _ if cut => panic!("{width}: a cut title reports what it shows"),
+            _ => "Files and folders".chars().count(),
+        };
+        if parts != "icon actions options" {
+            assert_eq!(
+                shows, 0,
+                "{width}: a title beside missing parts ({parts:?})"
+            );
+        }
+        assert!(
+            shows >= title,
+            "{width}: the title shrank from {title} to {shows}"
+        );
+        title = shows;
+        // The parts that show lie inside the panel, in order, without
+        // touching: icon, then the title's room, then the controls.
+        let files = find(&ui, &root, "files");
+        let mut boxes: Vec<(&str, Rect)> = Vec::new();
+        for part in ["actions", "options", "hide"] {
+            let child = ui
+                .children(&files)?
+                .into_iter()
+                .find(|child| ui.key(child).unwrap() == part)
+                .unwrap_or_else(|| panic!("the panel has no {part}"));
+            if part == "hide" || parts.split(' ').any(|shown| shown == part) {
+                boxes.push((part, ui.bounds(&child)?.unwrap()));
+            } else {
+                // A part given up has nothing visible: its clip is empty,
+                // so it takes no pointer and is no Tab stop.
+                let clip = details(&ui, part).validation.clip;
+                assert!(
+                    clip.is_some_and(|[_, _, width, height]| width == 0.0 || height == 0.0),
+                    "{width}: {part} is given up with the clip {clip:?}"
+                );
+            }
+        }
+        let metrics = ThemeMetrics::for_density(Density::Standard);
+        let padding = metrics.metric(MetricRole::ControlPaddingX);
+        let mut end = panel.x();
+        if parts.starts_with("icon") {
+            end = panel.x() + padding + metrics.metric(MetricRole::IconSize);
+        }
+        for (part, bounds) in &boxes {
+            assert!(
+                bounds.x() >= end - 0.01,
+                "{width}: {part} at {} starts before {end} ({parts:?})",
+                bounds.x()
+            );
+            end = bounds.x() + bounds.width();
+        }
+        assert!(
+            end <= panel.x() + panel.width() + 0.01,
+            "{width}: the controls end at {end}, past the panel"
+        );
+        assert!(
+            ui.validation_report().issues.is_empty(),
+            "{width}: {:?}",
+            ui.validation_report().issues
+        );
+    }
+    assert_eq!(widest, "icon actions options", "a wide header shows all");
+    assert_eq!(
+        seen,
+        ["", "options", "actions options", "icon actions options"],
+        "from narrow to wide: the options menu returns first, then the actions, then the icon"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_header_control_given_up_keeps_focus_and_tab_leaves_it() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Stripe)
+            .window(
+                ToolWindow::new("files", "Files", button("files-body"))
+                    .icon(Icon::Folder)
+                    .extent(Length::new(240.0)?),
+            )
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    let files = find(&ui, &root, "files");
+    let trigger = find(&ui, &find(&ui, &files, "options"), "button");
+    ui.focus(&trigger)?;
+    flush(&mut ui);
+    assert_eq!(ui.focused(), Some(trigger.clone()));
+    // The window narrows until the options menu has no room, while its
+    // trigger holds focus.
+    ui.set_viewport(Viewport::new(120.0, 600.0, 1.0)?)?;
+    flush(&mut ui);
+    assert_eq!(header_parts(&ui, "files"), "");
+    assert_eq!(ui.focused(), Some(trigger.clone()), "it keeps focus");
+    press(&mut ui, KeyCode::Tab);
+    let focused = ui.focused().expect("focus moved on");
+    assert_ne!(focused, trigger);
+    // Tab does not return to it while it is given up.
+    for _ in 0..12 {
+        press(&mut ui, KeyCode::Tab);
+        assert_ne!(ui.focused(), Some(trigger.clone()));
+    }
+    Ok(())
+}
+
+fn item_rect([x, y, width, height]: [f32; 4]) -> Rect {
+    Rect::new(x, y, width, height).unwrap()
+}
+
+/// Lets the help delay pass.
+fn wait_for_help(ui: &mut Runtime) {
+    let now = ui.now();
+    ui.flush(now).unwrap();
+    ui.flush(now + Duration::from_millis(500)).unwrap();
+}
+
+fn text_property(ui: &Runtime, key: &str, name: &str) -> String {
+    match details(ui, key).properties.get(name) {
+        Some(InspectValue::Text(text)) => text.clone(),
+        other => panic!("{key}.{name} is {other:?}"),
+    }
+}
+
+fn help_open(ui: &Runtime, key: &str) -> bool {
+    matches!(
+        details(ui, key).properties.get("help_open"),
+        Some(InspectValue::Bool(true))
+    )
+}
+
+#[test]
+fn an_icon_only_stripe_button_is_named_by_help_beside_it() -> TestResult {
+    let mut ui = ui();
+    let root = ui.mount_tree(Element::new("frame", layout()))?;
+    flush(&mut ui);
+    let stripe = rect(&ui, &root, "stripe-left");
+    let items = stripe_items(&ui, "stripe-left");
+    let second = items[1].bounds.map(item_rect).unwrap();
+    assert!(!help_open(&ui, "stripe-left"));
+
+    // Hover: the title shows beside the button under the pointer, not beside
+    // the stripe as a whole. From the button's middle it goes north of it.
+    let (x, y) = center(second);
+    pointer(&mut ui, x, y, PointerKind::Move);
+    wait_for_help(&mut ui);
+    assert!(help_open(&ui, "stripe-left"));
+    assert_eq!(
+        text_property(&ui, "stripe-left", "help_text"),
+        "search title"
+    );
+    let gap = ThemeMetrics::for_density(Density::Standard).metric(MetricRole::TooltipGap);
+    let help = rect(&ui, &find(&ui, &root, "stripe-left"), "help");
+    assert_eq!(help.y() + help.height(), second.y() - gap, "{help:?}");
+    // From the button's right third it goes east, level with the button.
+    pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
+    pointer(
+        &mut ui,
+        second.x() + second.width() - 2.0,
+        y,
+        PointerKind::Move,
+    );
+    wait_for_help(&mut ui);
+    let help = rect(&ui, &find(&ui, &root, "stripe-left"), "help");
+    assert_eq!(help.x(), stripe.x() + stripe.width() + gap, "{help:?}");
+    assert!((help.y() + help.height() / 2.0 - y).abs() < 0.5, "{help:?}");
+
+    // Another button: the help restarts and names it.
+    let first = items[0].bounds.map(item_rect).unwrap();
+    let (x, y) = center(first);
+    pointer(&mut ui, x, y, PointerKind::Move);
+    assert!(!help_open(&ui, "stripe-left"));
+    wait_for_help(&mut ui);
+    assert_eq!(
+        text_property(&ui, "stripe-left", "help_text"),
+        "files title"
+    );
+
+    // Leaving hides it; keyboard focus shows the current button's.
+    pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
+    assert!(!help_open(&ui, "stripe-left"));
+    ui.focus(&find(&ui, &root, "stripe-left"))?;
+    flush(&mut ui);
+    wait_for_help(&mut ui);
+    assert!(help_open(&ui, "stripe-left"));
+    assert_eq!(
+        text_property(&ui, "stripe-left", "help_text"),
+        "files title"
+    );
+    press(&mut ui, KeyCode::ArrowDown);
+    assert!(!help_open(&ui, "stripe-left"), "another button restarts it");
+    wait_for_help(&mut ui);
+    assert_eq!(
+        text_property(&ui, "stripe-left", "help_text"),
+        "search title"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_stripe_button_that_shows_its_whole_name_has_no_help() -> TestResult {
+    let mut ui = ui();
+    let layout = ToolWindowLayout::new(button("main"))
+        .edge(ToolEdge::Left, EdgeMode::Stripe)
+        .edge(ToolEdge::Bottom, EdgeMode::Stripe)
+        .show_names(true)
+        .window(ToolWindow::new("files", "Files", button("files-body")).edge(ToolEdge::Left))
+        .window(
+            ToolWindow::new(
+                "search",
+                "A search title far too long for a stripe button",
+                button("search-body"),
+            )
+            .icon(Icon::Folder)
+            .edge(ToolEdge::Left),
+        )
+        .window(ToolWindow::new("log", "Log", button("log-body")).edge(ToolEdge::Bottom));
+    ui.mount_tree(Element::new("frame", layout))?;
+    flush(&mut ui);
+    let items = stripe_items(&ui, "stripe-left");
+    let (x, y) = center(items[0].bounds.map(item_rect).unwrap());
+    pointer(&mut ui, x, y, PointerKind::Move);
+    wait_for_help(&mut ui);
+    assert!(!help_open(&ui, "stripe-left"), "Files names itself");
+    // The cut name gets help with the whole title.
+    let (x, y) = center(items[1].bounds.map(item_rect).unwrap());
+    pointer(&mut ui, x, y, PointerKind::Move);
+    wait_for_help(&mut ui);
+    assert!(help_open(&ui, "stripe-left"));
+    assert_eq!(
+        text_property(&ui, "stripe-left", "help_text"),
+        "A search title far too long for a stripe button"
+    );
+    // A horizontal stripe shows whole names.
+    let items = stripe_items(&ui, "stripe-bottom");
+    let (x, y) = center(items[0].bounds.map(item_rect).unwrap());
+    pointer(&mut ui, x, y, PointerKind::Move);
+    wait_for_help(&mut ui);
+    assert!(!help_open(&ui, "stripe-bottom"));
+    Ok(())
+}
+
+#[test]
+fn the_buttons_of_a_stripe_are_equally_wide_and_stay_inside_it() -> TestResult {
+    let mut ui = ui();
+    let layout = ToolWindowLayout::new(button("main"))
+        .edge(ToolEdge::Left, EdgeMode::Stripe)
+        .edge(ToolEdge::Bottom, EdgeMode::Stripe)
+        .show_names(true)
+        .window(window("a", ToolEdge::Left))
+        .window(
+            ToolWindow::new("b", "A much longer name", button("b-body"))
+                .icon(Icon::Folder)
+                .edge(ToolEdge::Left),
+        )
+        .window(ToolWindow::new("c", "C", button("c-body")).edge(ToolEdge::Left))
+        .window(window("log", ToolEdge::Bottom))
+        .window(ToolWindow::new("out", "Output", button("out-body")).edge(ToolEdge::Bottom));
+    let root = ui.mount_tree(Element::new("frame", layout))?;
+    flush(&mut ui);
+    let stripe = rect(&ui, &root, "stripe-left");
+    let items = stripe_items(&ui, "stripe-left");
+    assert_eq!(items.len(), 3);
+    for item in &items {
+        let bounds = item.bounds.map(item_rect).unwrap();
+        assert_eq!(bounds.x(), stripe.x());
+        assert_eq!(bounds.width(), stripe.width(), "{:?}", item.name);
+        assert!(bounds.y() >= stripe.y());
+        assert!(bounds.y() + bounds.height() <= stripe.y() + stripe.height());
+    }
+    // A horizontal stripe's buttons are equally tall and as wide as needed.
+    let stripe = rect(&ui, &root, "stripe-bottom");
+    for item in stripe_items(&ui, "stripe-bottom") {
+        let bounds = item.bounds.map(item_rect).unwrap();
+        assert_eq!(bounds.y(), stripe.y());
+        assert_eq!(bounds.height(), stripe.height(), "{:?}", item.name);
+        assert!(bounds.x() >= stripe.x());
+        assert!(bounds.x() + bounds.width() <= stripe.x() + stripe.width());
+    }
+    Ok(())
+}
+
+#[test]
+fn stripe_fills_leave_the_rule_and_the_neighbouring_stripe_alone() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    let stripe = rect(&ui, &root, "stripe-left");
+    let cell = stripe_items(&ui, "stripe-left")[0]
+        .bounds
+        .map(item_rect)
+        .unwrap();
+    let selected = Palette::dark().color(ColorRole::TabSelected);
+    let scene = ui.paint()?;
+    let fills: Vec<Rect> = scene
+        .commands()
+        .iter()
+        .filter(|command| {
+            matches!(command, DrawCommand::DrawShape { fill: Some(fill), .. }
+                if *fill == Paint::Solid(selected))
+        })
+        .map(|command| crate::support::extent(command).unwrap())
+        .collect();
+    assert_eq!(fills.len(), 1, "one expanded button");
+    let inset = ThemeMetrics::for_density(Density::Standard).metric(MetricRole::FocusWidth);
+    assert!(inset > ThemeMetrics::for_density(Density::Standard).metric(MetricRole::BorderWidth));
+    assert_eq!(fills[0].x(), cell.x() + inset);
+    assert_eq!(fills[0].y(), cell.y() + inset);
+    assert_eq!(cell.x() + cell.width(), stripe.x() + stripe.width());
+    Ok(())
+}
+
+#[test]
+fn the_hide_button_is_named_by_help() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    let panel = find(&ui, &root, "files");
+    let hide = rect(&ui, &panel, "hide-button");
+    assert!(!shown(&ui, "popup"));
+    let (x, y) = center(hide);
+    pointer(&mut ui, x, y, PointerKind::Move);
+    wait_for_help(&mut ui);
+    let popup = find(&ui, &find(&ui, &panel, "hide-help"), "popup");
+    assert!(ui.bounds(&popup)?.is_some(), "the help is laid out");
+    assert_eq!(
+        ui.inspect()
+            .components
+            .iter()
+            .find(|component| component.key == "help" && component.visible)
+            .and_then(|component| component.details.semantics.clone())
+            .and_then(|semantics| semantics.name),
+        Some("Hide files title".to_owned())
+    );
+    Ok(())
+}
+
+#[test]
+fn a_click_on_a_stripe_button_does_not_bring_its_help_back() -> TestResult {
+    let mut ui = ui();
+    let root = ui.mount_tree(Element::new("frame", layout()))?;
+    flush(&mut ui);
+    let first = stripe_items(&ui, "stripe-left")[0]
+        .bounds
+        .map(item_rect)
+        .unwrap();
+    let (x, y) = center(first);
+    pointer(&mut ui, x, y, PointerKind::Move);
+    wait_for_help(&mut ui);
+    assert!(help_open(&ui, "stripe-left"));
+    // Expanding by a click hides the help, and the still pointer does not
+    // bring it back; neither does the click that collapses it again, after
+    // which the stripe holds focus.
+    click(&mut ui, x, y);
+    assert!(!help_open(&ui, "stripe-left"));
+    wait_for_help(&mut ui);
+    assert!(!help_open(&ui, "stripe-left"), "after the expanding click");
+    click(&mut ui, x, y);
+    wait_for_help(&mut ui);
+    assert!(!help_open(&ui, "stripe-left"), "after the collapsing click");
+    // Leaving and coming back shows it again.
+    pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
+    ui.focus(&find(&ui, &root, "main"))?;
+    flush(&mut ui);
+    pointer(&mut ui, x, y, PointerKind::Move);
+    wait_for_help(&mut ui);
+    assert!(help_open(&ui, "stripe-left"));
+    // Escape hides it, and Space on the focused stripe keeps it away.
+    press(&mut ui, KeyCode::Escape);
+    assert!(!help_open(&ui, "stripe-left"));
+    wait_for_help(&mut ui);
+    assert!(!help_open(&ui, "stripe-left"));
+    Ok(())
+}
+
+#[test]
+fn stripe_help_follows_whether_the_button_shows_its_name() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    ui.focus(&find(&ui, &root, "stripe-left"))?;
+    flush(&mut ui);
+    wait_for_help(&mut ui);
+    assert!(help_open(&ui, "stripe-left"));
+    // Names turn on: the button names itself and the help goes.
+    controller.set_show_names(true)?;
+    flush(&mut ui);
+    assert!(!help_open(&ui, "stripe-left"));
+    wait_for_help(&mut ui);
+    assert!(!help_open(&ui, "stripe-left"));
+    // Names turn off again: the icon-only button gets its help back.
+    controller.set_show_names(false)?;
+    flush(&mut ui);
+    wait_for_help(&mut ui);
+    assert!(help_open(&ui, "stripe-left"));
+    assert_eq!(
+        text_property(&ui, "stripe-left", "help_text"),
+        "files title"
     );
     Ok(())
 }

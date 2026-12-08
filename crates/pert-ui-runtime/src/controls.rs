@@ -607,7 +607,8 @@ impl Button {
         }
     }
     /// Creates an icon-only button with a human-readable action name for inspection.
-    /// The minimum width equals ControlHeight. Wrap in `Tooltip` to also show the
+    /// It measures a ControlHeight square; a leading or trailing icon added
+    /// to it widens it by the icons and the control's padding. Wrap in `Tooltip` to also show the
     /// action name on hover/focus; the name is independent of the icon's appearance.
     ///
     /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
@@ -854,9 +855,18 @@ impl Component for Button {
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
+        // An icon alone needs no text padding: its box is the square the
+        // minimum width states. An adorned icon button keeps the padding.
+        let padding = if self.icon.is_some()
+            && self.caption.leading.is_none()
+            && self.caption.trailing.is_none()
+        {
+            0.0
+        } else {
+            2.0 * cx.metric(MetricRole::ControlPaddingX)
+        };
         Ok(Size::new(
-            (text.size().width() + 2.0 * cx.metric(MetricRole::ControlPaddingX))
-                .max(self.minimum_width(cx)),
+            (text.size().width() + padding).max(self.minimum_width(cx)),
             crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(text.size().height()),
         )?)
     }

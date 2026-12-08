@@ -144,13 +144,14 @@ fn placement(ui: &Runtime) -> String {
     }
 }
 
-/// The names of the visible menu's items and whether each is enabled.
-fn menu_items(ui: &Runtime) -> Vec<(String, bool)> {
+/// The names of each visible menu list's items and whether each is enabled,
+/// the top level first and an open submenu after it.
+fn menu_lists(ui: &Runtime) -> Vec<Vec<(String, bool)>> {
     ui.inspect()
         .components
         .into_iter()
-        .find(|c| c.key == "items" && c.visible)
-        .and_then(|c| c.details.semantics)
+        .filter(|c| c.key == "items" && c.visible)
+        .filter_map(|c| c.details.semantics)
         .map(|semantics| {
             semantics
                 .items
@@ -159,7 +160,22 @@ fn menu_items(ui: &Runtime) -> Vec<(String, bool)> {
                 .filter(|(name, _)| !name.is_empty())
                 .collect()
         })
-        .unwrap_or_default()
+        .collect()
+}
+
+/// The top level of the visible menu.
+fn menu_items(ui: &Runtime) -> Vec<(String, bool)> {
+    menu_lists(ui).into_iter().next().unwrap_or_default()
+}
+
+/// Opens the visible options menu's Move submenu from the keyboard and
+/// returns its items.
+fn open_moves(ui: &mut Runtime) -> Vec<(String, bool)> {
+    assert_eq!(menu_items(ui)[0], ("Move".to_owned(), true));
+    press(ui, KeyCode::ArrowRight);
+    let lists = menu_lists(ui);
+    assert_eq!(lists.len(), 2, "the submenu is open: {lists:?}");
+    lists.into_iter().nth(1).unwrap()
 }
 
 /// Opens a panel's options menu from the keyboard.
@@ -171,17 +187,24 @@ fn open_options(ui: &mut Runtime, root: &WidgetId, panel: &str) {
     press(ui, KeyCode::Enter);
 }
 
-/// Chooses an item of the open menu by name with arrow keys and Enter.
+/// Chooses an item of the open menu by name with arrow keys and Enter,
+/// opening the Move submenu for an item that lives there.
 fn choose(ui: &mut Runtime, name: &str) {
-    let enabled: Vec<String> = menu_items(ui)
-        .into_iter()
-        .filter(|(_, enabled)| *enabled)
-        .map(|(name, _)| name)
-        .collect();
-    let steps = enabled
+    let enabled = |items: Vec<(String, bool)>| -> Vec<String> {
+        items
+            .into_iter()
+            .filter(|(_, enabled)| *enabled)
+            .map(|(name, _)| name)
+            .collect()
+    };
+    let mut rows = enabled(menu_items(ui));
+    if !rows.iter().any(|item| item == name) {
+        rows = enabled(open_moves(ui));
+    }
+    let steps = rows
         .iter()
         .position(|item| item == name)
-        .unwrap_or_else(|| panic!("{name} is not an enabled item of {enabled:?}"));
+        .unwrap_or_else(|| panic!("{name} is not an enabled item of {rows:?}"));
     for _ in 0..steps {
         press(ui, KeyCode::ArrowDown);
     }
@@ -204,33 +227,42 @@ fn the_options_menu_moves_reorders_and_switches_modes() -> TestResult {
 
     open_options(&mut ui, &root, "files");
     let items = menu_items(&ui);
-    let names: Vec<&str> = items.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        items,
+        [
+            ("Move".to_owned(), true),
+            ("Overlay".to_owned(), true),
+            ("Dock".to_owned(), false),
+            ("Float".to_owned(), true),
+            ("Open in window".to_owned(), true),
+        ],
+        "the submenu and the modes; the current mode is disabled"
+    );
+    let moves = open_moves(&mut ui);
+    let names: Vec<&str> = moves.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(
         names,
         [
-            "Move to Left",
-            "Move to Right",
-            "Move to Bottom",
-            "Move to start group",
-            "Move to end group",
-            "Move earlier",
-            "Move later",
-            "Overlay",
-            "Dock",
-            "Float",
-            "Open in window"
+            "Left edge",
+            "Right edge",
+            "Bottom edge",
+            "Top of stripe",
+            "Bottom of stripe",
+            "Up",
+            "Down",
         ],
-        "every edge that holds panels, both groups, reordering and the modes"
+        "every edge that holds panels, both groups and reordering"
     );
-    let enabled: Vec<bool> = items.iter().map(|(_, enabled)| *enabled).collect();
+    let enabled: Vec<bool> = moves.iter().map(|(_, enabled)| *enabled).collect();
     assert_eq!(
         enabled,
-        [
-            false, true, true, false, true, false, true, true, false, true, true
-        ],
+        [false, true, true, false, true, false, true],
         "the current edge and group, and moving the first one earlier, are disabled"
     );
-    choose(&mut ui, "Move later");
+    press(&mut ui, KeyCode::Escape);
+    press(&mut ui, KeyCode::Escape);
+    open_options(&mut ui, &root, "files");
+    choose(&mut ui, "Down");
     assert_eq!(
         controller.placement("files")?,
         (ToolEdge::Left, StripeGroup::Start, 1)
@@ -238,7 +270,7 @@ fn the_options_menu_moves_reorders_and_switches_modes() -> TestResult {
     assert!(placement(&ui).starts_with("search:left:start,files:left:start"));
 
     open_options(&mut ui, &root, "files");
-    choose(&mut ui, "Move to Right");
+    choose(&mut ui, "Right edge");
     assert_eq!(
         controller.placement("files")?,
         (ToolEdge::Right, StripeGroup::Start, 1)
@@ -255,7 +287,7 @@ fn the_options_menu_moves_reorders_and_switches_modes() -> TestResult {
     );
 
     open_options(&mut ui, &root, "files");
-    choose(&mut ui, "Move to end group");
+    choose(&mut ui, "Bottom of stripe");
     assert_eq!(controller.placement("files")?.1, StripeGroup::End);
 
     open_options(&mut ui, &root, "files");
@@ -637,12 +669,20 @@ fn locked_and_denied_permissions_restrict_moving_reordering_dragging_and_modes()
     controller.expand("files")?;
     flush(&mut ui);
     open_options(&mut ui, &root, "files");
-    let enabled: Vec<String> = menu_items(&ui)
-        .into_iter()
-        .filter(|(_, enabled)| *enabled)
-        .map(|(name, _)| name)
-        .collect();
-    assert_eq!(enabled, ["Move later"], "only reordering is allowed");
+    let enabled = |items: Vec<(String, bool)>| -> Vec<String> {
+        items
+            .into_iter()
+            .filter(|(_, enabled)| *enabled)
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(enabled(menu_items(&ui)), ["Move"], "only the submenu opens");
+    assert_eq!(
+        enabled(open_moves(&mut ui)),
+        ["Down"],
+        "only reordering is allowed"
+    );
+    press(&mut ui, KeyCode::Escape);
     press(&mut ui, KeyCode::Escape);
 
     // A drag to another stripe is forbidden while moving is denied, but a
@@ -1087,5 +1127,446 @@ fn a_restored_order_keeps_omitted_tool_windows_in_their_described_slots() -> Tes
         restore(&mut ui, &[("files", 99)]),
         [RestoreRejection::OutOfRange("order".into())]
     );
+    Ok(())
+}
+
+#[test]
+fn every_top_level_options_row_is_reachable_by_pointer() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Stripe)
+            .edge(ToolEdge::Right, EdgeMode::Stripe)
+            .edge(ToolEdge::Bottom, EdgeMode::Stripe)
+            .window(window("files", ToolEdge::Left))
+            .window(window("search", ToolEdge::Left))
+            .window(window("outline", ToolEdge::Right))
+            .window(window("log", ToolEdge::Bottom))
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    let options = find(&ui, &find(&ui, &root, "files"), "options");
+    let trigger = ui.bounds(&find(&ui, &options, "button"))?.unwrap();
+    let click = |ui: &mut Runtime, x: f32, y: f32| {
+        pointer(ui, x, y, PointerKind::Move);
+        pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
+        pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+    };
+    click(
+        &mut ui,
+        trigger.x() + trigger.width() / 2.0,
+        trigger.y() + trigger.height() / 2.0,
+    );
+    let list = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "items" && c.visible)
+        .expect("the options menu is open");
+    assert_eq!(
+        list.details.properties.get("scroll_maximum"),
+        Some(&InspectValue::Number(0.0)),
+        "the top level shows whole"
+    );
+    let [_, top, _, height] = list.details.box_model.border_box.unwrap();
+    let rows: Vec<(String, [f32; 4])> = list
+        .details
+        .semantics
+        .unwrap()
+        .items
+        .into_iter()
+        .filter_map(|item| Some((item.name?, item.bounds?)))
+        .collect();
+    let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        ["Move", "Overlay", "Dock", "Float", "Open in window"]
+    );
+    for (name, [_, y, _, h]) in &rows {
+        assert!(
+            *h > 0.0 && *y >= top && y + h <= top + height + 0.5,
+            "{name} lies inside the list: {y}+{h} in {top}+{height}"
+        );
+    }
+    let [x, y, w, h] = rows[3].1;
+    click(&mut ui, x + w / 2.0, y + h / 2.0);
+    assert_eq!(controller.mode("files")?, ToolWindowMode::Floating);
+    Ok(())
+}
+
+#[test]
+fn the_move_submenu_follows_whether_any_of_its_rows_is_enabled() -> TestResult {
+    let top = |ui: &Runtime| -> Vec<(String, bool)> { menu_items(ui) };
+    let move_row = |ui: &Runtime| top(ui)[0].clone();
+
+    // Moving and reordering fixed-denied: the row can never open.
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        layout()
+            .movable(false)
+            .reorderable(false)
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    open_options(&mut ui, &root, "files");
+    assert_eq!(move_row(&ui), ("Move".to_owned(), false));
+    press(&mut ui, KeyCode::Escape);
+
+    // Bound permissions: the row follows them while the menu stays built.
+    let mut ui = self::ui();
+    let (movable, reorderable) = (ui.signal(true), ui.signal(true));
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        layout()
+            .movable(movable.read_only())
+            .reorderable(reorderable.read_only())
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    open_options(&mut ui, &root, "files");
+    assert_eq!(move_row(&ui), ("Move".to_owned(), true));
+    movable.set(false)?;
+    flush(&mut ui);
+    assert_eq!(
+        move_row(&ui),
+        ("Move".to_owned(), true),
+        "reordering is still allowed"
+    );
+    reorderable.set(false)?;
+    flush(&mut ui);
+    assert_eq!(move_row(&ui), ("Move".to_owned(), false));
+    reorderable.set(true)?;
+    flush(&mut ui);
+    assert_eq!(move_row(&ui), ("Move".to_owned(), true));
+    Ok(())
+}
+
+#[test]
+fn the_move_rows_are_worded_for_the_stripe_the_tool_window_is_on() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    open_options(&mut ui, &root, "files");
+    let names = |rows: Vec<(String, bool)>| -> Vec<String> {
+        rows.into_iter().map(|(name, _)| name).collect()
+    };
+    assert_eq!(
+        names(open_moves(&mut ui)),
+        [
+            "Left edge",
+            "Right edge",
+            "Bottom edge",
+            "Top of stripe",
+            "Bottom of stripe",
+            "Up",
+            "Down"
+        ]
+    );
+    // Moved to the bottom edge, the same menu names its rows for a stripe
+    // that runs left to right, without being built again.
+    press(&mut ui, KeyCode::Escape);
+    press(&mut ui, KeyCode::Escape);
+    let trigger = ui.focused();
+    controller.move_to("files", ToolEdge::Bottom, StripeGroup::Start)?;
+    flush(&mut ui);
+    assert_eq!(ui.focused(), trigger, "the trigger is the same component");
+    open_options(&mut ui, &root, "files");
+    assert_eq!(
+        names(open_moves(&mut ui)),
+        [
+            "Left edge",
+            "Right edge",
+            "Bottom edge",
+            "Left end of stripe",
+            "Right end of stripe",
+            "Left",
+            "Right"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_stripe_button_s_context_menu_has_the_options_of_its_tool_window() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    assert!(menu_lists(&ui).is_empty());
+    // A secondary press on the button of a collapsed tool window.
+    let search = button_at(&ui, &root, "stripe-left", 1);
+    pointer(
+        &mut ui,
+        search.0,
+        search.1,
+        PointerKind::Press(PointerButton::Secondary),
+    );
+    pointer(
+        &mut ui,
+        search.0,
+        search.1,
+        PointerKind::Release(PointerButton::Secondary),
+    );
+    let top: Vec<String> = menu_items(&ui).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(top, ["Move", "Overlay", "Dock", "Float", "Open in window"]);
+    assert!(!controller.is_expanded("search")?, "it stays collapsed");
+    // Its rows act on that tool window: move it up within its group.
+    choose(&mut ui, "Up");
+    assert!(menu_lists(&ui).is_empty(), "choosing closes the menu");
+    assert_eq!(
+        controller.placement("search")?,
+        (ToolEdge::Left, StripeGroup::Start, 0)
+    );
+    // The header's menu of the same tool window lists the same rows.
+    controller.expand("search")?;
+    flush(&mut ui);
+    open_options(&mut ui, &root, "search");
+    let header: Vec<String> = menu_items(&ui).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(header, top);
+    press(&mut ui, KeyCode::Escape);
+
+    // The next opening is for the button it is opened on.
+    let second = button_at(&ui, &root, "stripe-left", 1);
+    pointer(
+        &mut ui,
+        second.0,
+        second.1,
+        PointerKind::Press(PointerButton::Secondary),
+    );
+    choose(&mut ui, "Right edge");
+    assert_eq!(controller.placement("files")?.0, ToolEdge::Right);
+    assert_eq!(controller.placement("search")?.0, ToolEdge::Left);
+
+    // Escape closes it without a change.
+    let first = button_at(&ui, &root, "stripe-left", 0);
+    pointer(
+        &mut ui,
+        first.0,
+        first.1,
+        PointerKind::Press(PointerButton::Secondary),
+    );
+    assert!(!menu_lists(&ui).is_empty());
+    press(&mut ui, KeyCode::Escape);
+    assert!(menu_lists(&ui).is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_context_menu_key_opens_the_current_button_s_options() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    ui.focus(&find(&ui, &root, "stripe-left"))?;
+    flush(&mut ui);
+    press(&mut ui, KeyCode::ArrowDown);
+    press(&mut ui, KeyCode::ContextMenu);
+    assert!(!menu_lists(&ui).is_empty());
+    choose(&mut ui, "Float");
+    assert_eq!(controller.mode("search")?, ToolWindowMode::Floating);
+    assert_eq!(controller.mode("files")?, ToolWindowMode::Docked);
+    Ok(())
+}
+
+#[test]
+fn no_context_menu_opens_on_empty_stripe_space_or_a_locked_tool_window() -> TestResult {
+    let secondary = |ui: &mut Runtime, x: f32, y: f32| {
+        pointer(ui, x, y, PointerKind::Press(PointerButton::Secondary));
+        pointer(ui, x, y, PointerKind::Release(PointerButton::Secondary));
+    };
+    let mut ui = ui();
+    let root = ui.mount_tree(Element::new("frame", layout()))?;
+    flush(&mut ui);
+    let stripe = rect(&ui, &root, "stripe-left");
+    secondary(
+        &mut ui,
+        stripe.x() + stripe.width() / 2.0,
+        stripe.y() + stripe.height() / 2.0,
+    );
+    assert!(menu_lists(&ui).is_empty(), "empty stripe space");
+
+    // Every capability fixed-denied.
+    let mut ui = self::ui();
+    let root = ui.mount_tree(Element::new("frame", layout().locked()))?;
+    flush(&mut ui);
+    let first = button_at(&ui, &root, "stripe-left", 0);
+    secondary(&mut ui, first.0, first.1);
+    assert!(menu_lists(&ui).is_empty(), "a locked layout");
+    Ok(())
+}
+
+/// The center of the visible menu row named `name`, in any open list.
+fn row_center(ui: &Runtime, name: &str) -> (f32, f32) {
+    ui.inspect()
+        .components
+        .into_iter()
+        .filter(|c| c.key == "items" && c.visible)
+        .filter_map(|c| c.details.semantics)
+        .flat_map(|semantics| semantics.items)
+        .find(|item| item.name.as_deref() == Some(name))
+        .and_then(|item| item.bounds)
+        .map(|[x, y, w, h]| (x + w / 2.0, y + h / 2.0))
+        .unwrap_or_else(|| panic!("no row {name}"))
+}
+
+fn secondary(ui: &mut Runtime, at: (f32, f32)) {
+    pointer(ui, at.0, at.1, PointerKind::Press(PointerButton::Secondary));
+    pointer(
+        ui,
+        at.0,
+        at.1,
+        PointerKind::Release(PointerButton::Secondary),
+    );
+}
+
+#[test]
+fn the_pointer_chooses_rows_of_a_stripe_button_s_context_menu() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    // A top-level row.
+    let search = button_at(&ui, &root, "stripe-left", 1);
+    secondary(&mut ui, search);
+    let float = row_center(&ui, "Float");
+    click(&mut ui, float.0, float.1);
+    assert!(menu_lists(&ui).is_empty(), "the click closed the menu");
+    assert_eq!(controller.mode("search")?, ToolWindowMode::Floating);
+
+    // A row of the Move submenu, opened by a click on its row.
+    let files = button_at(&ui, &root, "stripe-left", 0);
+    secondary(&mut ui, files);
+    let moves = row_center(&ui, "Move");
+    pointer(&mut ui, moves.0, moves.1, PointerKind::Move);
+    click(&mut ui, moves.0, moves.1);
+    assert_eq!(menu_lists(&ui).len(), 2, "the submenu opened");
+    let right = row_center(&ui, "Right edge");
+    pointer(&mut ui, right.0, right.1, PointerKind::Move);
+    click(&mut ui, right.0, right.1);
+    assert!(menu_lists(&ui).is_empty());
+    assert_eq!(controller.placement("files")?.0, ToolEdge::Right);
+
+    // A press outside closes the menu without a change.
+    let outline = button_at(&ui, &root, "stripe-right", 0);
+    secondary(&mut ui, outline);
+    assert!(!menu_lists(&ui).is_empty());
+    let main = rect(&ui, &root, "main");
+    click(
+        &mut ui,
+        main.x() + main.width() / 2.0,
+        main.y() + main.height() / 2.0,
+    );
+    assert!(menu_lists(&ui).is_empty());
+    assert_eq!(controller.placement("outline")?.0, ToolEdge::Right);
+    Ok(())
+}
+
+#[test]
+fn shift_f10_opens_the_menu_and_a_button_without_options_has_none() -> TestResult {
+    let mut ui = ui();
+    let root = ui.mount_tree(Element::new("frame", layout()))?;
+    flush(&mut ui);
+    ui.focus(&find(&ui, &root, "stripe-left"))?;
+    flush(&mut ui);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+    ui.key_input(KeyCode::F10, KeyAction::Press)?;
+    ui.key_input(KeyCode::F10, KeyAction::Release)?;
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+    flush(&mut ui);
+    assert!(!menu_lists(&ui).is_empty());
+    press(&mut ui, KeyCode::Escape);
+    assert!(menu_lists(&ui).is_empty());
+
+    // The stripe still toggles, so it takes focus, but no option is left.
+    let mut ui = self::ui();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        layout()
+            .movable(false)
+            .reorderable(false)
+            .overlayable(false)
+            .floatable(false)
+            .detachable(false),
+    ))?;
+    flush(&mut ui);
+    ui.focus(&find(&ui, &root, "stripe-left"))?;
+    flush(&mut ui);
+    press(&mut ui, KeyCode::ContextMenu);
+    assert!(menu_lists(&ui).is_empty(), "the key");
+    let first = button_at(&ui, &root, "stripe-left", 0);
+    secondary(&mut ui, first);
+    assert!(menu_lists(&ui).is_empty(), "the pointer");
+    Ok(())
+}
+
+#[test]
+fn an_open_context_menu_keeps_its_overlay_and_ends_with_its_subject() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let described = || {
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Stripe)
+            .edge(ToolEdge::Right, EdgeMode::Stripe)
+            .window(window("files", ToolEdge::Left).overlay(true))
+            .window(window("search", ToolEdge::Left).group(StripeGroup::End))
+    };
+    let root = ui.mount_tree(Element::new(
+        "host",
+        Container::new(Element::new("frame", described().controller(&controller))),
+    ))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    ui.focus(&find(&ui, &root, "files-body"))?;
+    flush(&mut ui);
+    // The menu takes focus; the overlay it was opened beside stays.
+    let stripe = rect(&ui, &root, "stripe-left");
+    let files = (
+        stripe.x() + stripe.width() / 2.0,
+        stripe.y() + stripe.width() / 2.0,
+    );
+    secondary(&mut ui, files);
+    assert!(!menu_lists(&ui).is_empty());
+    assert!(controller.is_expanded("files")?, "the overlay stays open");
+    press(&mut ui, KeyCode::Escape);
+    assert!(menu_lists(&ui).is_empty());
+
+    // The application moves the subject to another stripe: the menu ends,
+    // and does not come back with it.
+    secondary(&mut ui, files);
+    assert!(!menu_lists(&ui).is_empty());
+    controller.move_to("files", ToolEdge::Right, StripeGroup::Start)?;
+    flush(&mut ui);
+    assert!(menu_lists(&ui).is_empty(), "the subject left the stripe");
+    controller.move_to("files", ToolEdge::Left, StripeGroup::Start)?;
+    flush(&mut ui);
+    assert!(menu_lists(&ui).is_empty(), "and its menu stays closed");
+
+    // A re-description that denies every option ends it too.
+    secondary(&mut ui, files);
+    assert!(!menu_lists(&ui).is_empty());
+    ui.reconcile_children(
+        &root,
+        vec![Element::new(
+            "frame",
+            described().locked().controller(&controller),
+        )],
+    )?;
+    flush(&mut ui);
+    assert!(menu_lists(&ui).is_empty(), "nothing is left to choose");
     Ok(())
 }

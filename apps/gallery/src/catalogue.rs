@@ -353,7 +353,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Tool windows",
                 purpose: "Dock tools around the work and fold them to the edges.",
                 components: "ToolWindowLayout",
-                help: "Select a file, then open Properties. The panels share the same selection.",
+                help: "Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again.",
             },
             Entry {
                 page: Page::Progress,

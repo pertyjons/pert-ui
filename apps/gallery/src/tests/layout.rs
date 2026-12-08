@@ -939,88 +939,177 @@ fn the_navigation_page_opens_a_nonmodal_palette_with_its_own_matcher() {
 }
 
 #[test]
-fn the_tool_windows_page_expands_resizes_and_keeps_the_locked_layout_fixed() {
+fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "tool-windows");
     let demo = page(&ui, &root, "tool-windows");
-    let open_stage = find(&ui, &demo, "open-stage");
-    let locked_stage = find(&ui, &demo, "locked-stage");
-    let initial_width = ui.bounds(&open_stage).unwrap().unwrap().width();
-    assert_eq!(
-        initial_width,
-        ui.bounds(&locked_stage).unwrap().unwrap().width()
-    );
-    assert!(ui.bounds(&open_stage).unwrap().unwrap().height() >= 440.0);
-    assert!(shown_in(&ui, &open_stage, "open-files-body"));
-    click_in(&mut ui, &open_stage, "open-files-open");
-    assert_eq!(text(&ui, "open-main-selection"), ["src/main.rs".to_owned()]);
-    assert_eq!(
-        text(&ui, "locked-main-selection"),
-        ["src/main.rs".to_owned()]
-    );
-    click_in(&mut ui, &open_stage, "open-main-button");
-    assert_eq!(
-        text(&ui, "locked-main-activity"),
-        ["Reviewed src/main.rs in the main view".to_owned()]
-    );
-    // The open layout: the stripe's second button expands Search and moves
-    // focus into it; Escape returns to the main content.
-    let stripe = find(&ui, &open_stage, "stripe-left");
+    let stage = find(&ui, &demo, "tool-stage");
+    // The stage is whole above the fold of a 1280 × 800 window, and no
+    // instruction is folded away.
+    ui.set_viewport(Viewport::new(1280.0, 800.0, 1.0).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    let bounds = ui.bounds(&stage).unwrap().unwrap();
+    assert!(bounds.height() >= 400.0, "{bounds:?}");
+    assert!(bounds.y() + bounds.height() <= 800.0, "{bounds:?}");
+    assert!(ui.find_descendant(&demo, "more").unwrap().is_none());
+    assert!(shown_in(&ui, &stage, "files-body"));
+    assert_eq!(text(&ui, "editor-file"), ["README.md".to_owned()]);
+
+    // The stripe's second button expands Search and moves focus into it; a
+    // result opens its file in the editor and the tools that follow it.
+    let stripe = find(&ui, &stage, "stripe-left");
     ui.focus(&stripe).unwrap();
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::Enter);
-    assert!(shown_in(&ui, &open_stage, "open-search-body"));
-    assert!(!shown_in(&ui, &open_stage, "open-files-body"));
-    assert_eq!(
-        ui.focused(),
-        Some(find(&ui, &open_stage, "open-search-body"))
-    );
+    assert!(shown_in(&ui, &stage, "search-body"));
+    assert!(!shown_in(&ui, &stage, "files-body"));
+    assert_eq!(ui.focused(), Some(find(&ui, &stage, "result-0")));
+    press(&mut ui, KeyCode::Enter);
+    assert_eq!(text(&ui, "editor-file"), ["src/layout.rs".to_owned()]);
     press(&mut ui, KeyCode::Escape);
-    assert_eq!(
-        ui.focused(),
-        Some(find(&ui, &open_stage, "open-main-button"))
-    );
+    assert_eq!(ui.focused(), Some(find(&ui, &stage, "toggle-properties")));
     assert_eq!(
         text(&ui, "last-change"),
-        ["open: open-search expanded (User)".to_owned()]
+        ["Search was expanded by the user.".to_owned()]
     );
 
-    // The locked layout's stripe cannot toggle, but its controller can.
-    let locked_stripe = find(&ui, &locked_stage, "stripe-left");
-    ui.focus(&locked_stripe).unwrap();
+    // Problems, on the top edge, counts in its title what it lists for the
+    // file, and its header action writes to the log.
+    let top = find(&ui, &stage, "stripe-top");
+    ui.focus(&top).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    assert!(shown_in(&ui, &stage, "problems-body"));
+    assert_eq!(text(&ui, "problem-1"), ["3: todo!() panics".to_owned()]);
+    let named = |ui: &Runtime, name: &str| {
+        ui.inspect().components.iter().any(|component| {
+            component.key == "problems"
+                && component
+                    .details
+                    .semantics
+                    .as_ref()
+                    .is_some_and(|semantics| semantics.name.as_deref() == Some(name))
+        })
+    };
+    assert!(named(&ui, "Problems (2)"));
+    click_in(&mut ui, &stage, "check-again");
+
+    // A file chosen in the tree is opened as well, and logged once.
+    ui.focus(&stripe).unwrap();
+    press(&mut ui, KeyCode::Home);
+    press(&mut ui, KeyCode::Enter);
+    // A row and its content share the node's key; the row is the outer one.
+    let mut pending = std::collections::VecDeque::from([find(&ui, &stage, "files-body")]);
+    let row = loop {
+        let id = pending.pop_front().expect("the tree shows src/main.rs");
+        if ui.key(&id).unwrap() == "src/main.rs" {
+            break id;
+        }
+        pending.extend(ui.children(&id).unwrap());
+    };
+    let at = ui.bounds(&row).unwrap().unwrap();
+    let at = Point::new(at.x() + at.width() / 2.0, at.y() + at.height() / 2.0).unwrap();
+    for kind in [
+        PointerKind::Move,
+        PointerKind::Press(PointerButton::Primary),
+        PointerKind::Release(PointerButton::Primary),
+    ] {
+        ui.pointer_input(PointerEvent::new(at, kind)).unwrap();
+        settle(&mut ui);
+    }
+    assert_eq!(text(&ui, "editor-file"), ["src/main.rs".to_owned()]);
+    assert!(named(&ui, "Problems (0)"));
+    ui.focus(&find(&ui, &stage, "stripe-bottom")).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    let lines: Vec<String> = (0..4)
+        .flat_map(|index| text(&ui, &format!("log-entry-{index}")))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "Workspace opened",
+            "Opened src/layout.rs",
+            "Checked src/layout.rs",
+            "Opened src/main.rs"
+        ]
+    );
+
+    // A divider's resize is reported with the geometry it left.
+    ui.focus(&find(&ui, &stage, "divider-left")).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(
+        text(&ui, "last-change"),
+        ["Files was resized (extent 208, split equal) by the user.".to_owned()]
+    );
+    ui.focus(&stripe).unwrap();
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::Enter);
-    assert!(!shown_in(&ui, &locked_stage, "locked-search-body"));
-    click_in(&mut ui, &demo, "toggle-locked-properties");
-    assert!(shown_in(&ui, &locked_stage, "locked-properties-body"));
-    assert_eq!(
-        text(&ui, "locked-properties-selection"),
-        ["src/main.rs".to_owned()]
-    );
+    press(&mut ui, KeyCode::Escape);
 
-    // Names on both stripes follow the page's switch.
+    // The right edge has no stripe: the editor's button opens Properties
+    // through the controller.
+    assert!(
+        ui.find_descendant(&stage, "stripe-right")
+            .unwrap()
+            .is_none()
+    );
+    click_in(&mut ui, &stage, "toggle-properties");
+    assert!(shown_in(&ui, &stage, "properties-body"));
+    assert_eq!(
+        text(&ui, "last-change"),
+        ["Properties was expanded by the application.".to_owned()]
+    );
+    assert_eq!(text(&ui, "property-name"), ["main.rs".to_owned()]);
+    assert_eq!(text(&ui, "property-kind"), ["Rust source".to_owned()]);
+    assert_eq!(text(&ui, "property-lines"), ["3".to_owned()]);
+
+    // One permission: without Toggle the stripe cannot collapse Search, and
+    // the panel keeps its options menu.
+    let search = find(&ui, &stage, "search");
+    click_in(&mut ui, &demo, "bench-toggle");
+    ui.focus(&stripe).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    assert!(shown_in(&ui, &stage, "search-body"));
+    assert!(ui.find_descendant(&search, "options").unwrap().is_some());
+    click_in(&mut ui, &demo, "bench-toggle");
+
+    // Locked: nothing the user may rearrange, while the controller still can.
+    click_in(&mut ui, &demo, "bench-locked");
+    ui.focus(&stripe).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    assert!(shown_in(&ui, &stage, "search-body"));
+    click_in(&mut ui, &stage, "toggle-properties");
+    assert!(!shown_in(&ui, &stage, "properties-body"));
+    click_in(&mut ui, &demo, "bench-locked");
+
+    // Names on the stripes follow the page's switch.
     let narrow = ui.bounds(&stripe).unwrap().unwrap().width();
-    let switch = find(&ui, &demo, "show-names");
-    let toggle = find(&ui, &switch, "toggle");
-    click(&mut ui, &toggle);
+    click_in(&mut ui, &demo, "bench-show-names");
     assert!(ui.bounds(&stripe).unwrap().unwrap().width() > narrow);
 
     // The nested layout: revealing the inner tool window opens both.
-    let item = find(&ui, &demo, "nested-outline-body");
+    let item = find(&ui, &demo, "outline-item");
     ui.reveal_and_focus(&item).unwrap();
     settle(&mut ui);
     assert!(shown_in(&ui, &demo, "nested-outline-body"));
+    // The nested stage is as wide as its card, not a fixed size.
+    let nested = ui
+        .bounds(&find(&ui, &demo, "nested-stage"))
+        .unwrap()
+        .unwrap();
+    assert!(nested.width() > 640.0, "{nested:?}");
     press(&mut ui, KeyCode::Escape);
     assert_eq!(ui.focused(), Some(find(&ui, &demo, "inner-editor")));
-    ui.set_viewport(Viewport::new(1400.0, 640.0, 1.0).unwrap())
+    let width = bounds.width();
+    ui.set_viewport(Viewport::new(1500.0, 800.0, 1.0).unwrap())
         .unwrap();
     settle(&mut ui);
-    assert!(ui.bounds(&open_stage).unwrap().unwrap().width() > initial_width);
-    assert_eq!(
-        ui.bounds(&open_stage).unwrap().unwrap().width(),
-        ui.bounds(&locked_stage).unwrap().unwrap().width()
-    );
-    assert!(ui.validation_report().issues.is_empty());
+    assert!(ui.bounds(&stage).unwrap().unwrap().width() > width);
+    // The inner editor's caret blinks while it has focus.
+    ui.clear_focus();
+    settle(&mut ui);
+    let issues = ui.validation_report().issues;
+    assert!(issues.is_empty(), "{issues:?}");
     assert!(ui.next_deadline().is_none());
 }
 
@@ -1029,39 +1118,37 @@ fn the_tool_windows_page_moves_tool_windows_and_hides_its_overlay() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "tool-windows");
     let demo = page(&ui, &root, "tool-windows");
-    let open_stage = find(&ui, &demo, "open-stage");
-    // The open Files panel's options menu moves it to the right edge; its
-    // first enabled item is the first edge it is not on.
-    let files = find(&ui, &open_stage, "open-files");
+    let stage = find(&ui, &demo, "tool-stage");
+    // The Files panel's options menu moves it: the Move submenu is its first
+    // row, whose first enabled item is the first edge the tool window is not
+    // on.
+    let files = find(&ui, &stage, "files");
     let options = find(&ui, &files, "options");
     let trigger = find(&ui, &options, "button");
     ui.focus(&trigger).unwrap();
     press(&mut ui, KeyCode::Enter);
+    press(&mut ui, KeyCode::ArrowRight);
     press(&mut ui, KeyCode::Enter);
     assert_eq!(
         text(&ui, "last-change"),
-        ["open: open-files moved to Right Start (User)".to_owned()]
+        ["Files was moved to the right edge, start group by the user.".to_owned()]
     );
-    assert!(shown_in(&ui, &open_stage, "open-files-body"));
-    // The locked layout's panels have no options menu.
-    let locked_stage = find(&ui, &demo, "locked-stage");
-    click_in(&mut ui, &demo, "toggle-locked-properties");
-    let properties = find(&ui, &locked_stage, "locked-properties");
-    assert!(
-        ui.find_descendant(&properties, "options")
-            .unwrap()
-            .is_none()
-    );
+    assert!(shown_in(&ui, &stage, "files-body"));
+    // Log's header holds its action, which empties what the panel lists.
+    let stripe = find(&ui, &stage, "stripe-bottom");
+    ui.focus(&stripe).unwrap();
+    press(&mut ui, KeyCode::Enter);
+    assert!(shown_in(&ui, &stage, "log-entry-0"));
+    click_in(&mut ui, &stage, "clear-log");
+    assert!(ui.find_descendant(&stage, "log-entry-0").unwrap().is_none());
     // Notes is an overlay: focus leaving it hides it.
-    let stripe = find(&ui, &open_stage, "stripe-bottom");
     ui.focus(&stripe).unwrap();
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::Enter);
-    assert!(shown_in(&ui, &open_stage, "open-notes-body"));
-    ui.focus(&find(&ui, &open_stage, "open-main-button"))
-        .unwrap();
+    assert!(shown_in(&ui, &stage, "notes-body"));
+    ui.focus(&find(&ui, &stage, "toggle-properties")).unwrap();
     settle(&mut ui);
-    assert!(!shown_in(&ui, &open_stage, "open-notes-body"));
+    assert!(!shown_in(&ui, &stage, "notes-body"));
     assert!(ui.validation_report().issues.is_empty());
     assert!(ui.next_deadline().is_none());
 }
@@ -1071,8 +1158,8 @@ fn the_tool_windows_page_floats_a_tool_window_and_asks_for_its_own_window() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "tool-windows");
     let demo = page(&ui, &root, "tool-windows");
-    let open_stage = find(&ui, &demo, "open-stage");
-    let files = find(&ui, &open_stage, "open-files");
+    let stage = find(&ui, &demo, "tool-stage");
+    let files = find(&ui, &stage, "files");
     let docked = ui.bounds(&files).unwrap().unwrap();
     // The options menu ends with Dock, Float and Open in window.
     let menu = |ui: &mut Runtime| {
@@ -1087,16 +1174,16 @@ fn the_tool_windows_page_floats_a_tool_window_and_asks_for_its_own_window() {
     press(&mut ui, KeyCode::Enter);
     assert_eq!(
         text(&ui, "last-change"),
-        ["open: open-files floated (User)".to_owned()]
+        ["Files was floated by the user.".to_owned()]
     );
     let floating = ui.bounds(&files).unwrap().unwrap();
     assert_ne!(floating, docked, "the panel floats over the layout");
-    assert!(shown_in(&ui, &open_stage, "open-files-body"));
+    assert!(shown_in(&ui, &stage, "files-body"));
     menu(&mut ui);
     press(&mut ui, KeyCode::Enter);
     assert_eq!(
         text(&ui, "last-change"),
-        ["open: open-files set to open in its own window (User)".to_owned()]
+        ["Files was set to open in its own window by the user.".to_owned()]
     );
     let requests = ui.take_presentation_requests().unwrap();
     assert!(

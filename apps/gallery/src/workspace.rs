@@ -88,7 +88,8 @@ fn selection(state: &ViewState) -> Option<&str> {
         .flatten()
 }
 
-/// Returns the validated document and whether it used the original catalogue.
+/// Returns the validated document and whether it was migrated from an
+/// earlier gallery's arrangement.
 pub(crate) fn decode(text: &str) -> Result<(Workspace, bool), WorkspaceError> {
     let document = Workspace::decode(text)?;
     let active = document.entries().find_map(|(path, state)| {
@@ -133,6 +134,24 @@ pub(crate) fn decode(text: &str) -> Result<(Workspace, bool), WorkspaceError> {
                         selected_tabs.insert(destination, (priority, state.clone()));
                     }
                 }
+                continue;
+            }
+            // The Tool windows page had an open and a locked layout, which
+            // its one workspace replaced: their arrangements have no home.
+            Some(
+                [
+                    "layout-category" | "menus-windows",
+                    "category-pages",
+                    "tool-windows",
+                    "page",
+                    "sections",
+                    "tool-window-demo",
+                    "content",
+                    "open-stage-width" | "locked-stage-width",
+                    ..,
+                ],
+            ) => {
+                migrated = true;
                 continue;
             }
             Some([category, "category-pages", page, rest @ ..]) if old_home(category).is_some() => {

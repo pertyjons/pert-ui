@@ -17,7 +17,10 @@ pub enum SurfaceKind {
     /// entire subtree. It must not contain interactive children. The runtime
     /// places it on the compass side of its owner's bounds that the pointer
     /// chose when it was shown, `MetricRole::TooltipGap` away and never over
-    /// the owner, and dismisses it on any pointer press in the window and on
+    /// the owner; an owner that names one of several parts it paints gives
+    /// that part's rectangle instead with
+    /// [`ArrangeContext::set_help_anchor`](crate::ArrangeContext::set_help_anchor).
+    /// The runtime and dismisses it on any pointer press in the window and on
     /// an unmodified Escape. The owner supplies the look, the show delay and
     /// the child's visibility, and should keep it hidden after
     /// `dismiss_surface` until the pointer and focus have left; wrapping a
@@ -165,7 +168,7 @@ pub(crate) fn help_panel(content: Element) -> Container {
 pub(crate) const HELP_TEXT: crate::TextStyle = crate::TextStyle::Micro;
 /// Measures a help child for its owner: wrapped at `TooltipMaxWidth` or the
 /// window width, whichever is narrower.
-fn measure_help(cx: &ArrangeContext<'_>, child: usize) -> Result<Size, RuntimeError> {
+pub(crate) fn measure_help(cx: &ArrangeContext<'_>, child: usize) -> Result<Size, RuntimeError> {
     let viewport = cx.measurement().viewport();
     let width = cx
         .measurement()
@@ -664,18 +667,7 @@ impl HelpTimer {
         hovered: bool,
         focused: bool,
     ) -> Result<(), RuntimeError> {
-        self.hover_suppressed &= hovered;
-        // A press dismisses help before it moves focus into the anchor; once
-        // focus has entered, its leaving ends the suppression.
-        self.focus_entered |= focused;
-        // The first update after a dismissal sees where the press or key left
-        // focus; focus outside the anchor then keeps no focus suppression.
-        let dismissed = std::mem::take(&mut self.dismissed);
-        if !focused && (self.focus_entered || dismissed || !self.hover_suppressed) {
-            self.end_focus_suppression();
-        }
-        let active = (hovered && !self.hover_suppressed) || (focused && !self.focus_suppressed);
-        if !active {
+        if !self.track(hovered, focused) {
             self.shown = false;
             self.started = None;
         } else {
@@ -689,6 +681,29 @@ impl HelpTimer {
             }
         }
         Ok(())
+    }
+    /// As [`Self::update`] while the anchor has nothing to say: follows the
+    /// pointer and focus leaving, so a dismissal ends as it otherwise would,
+    /// and neither shows help nor schedules a deadline.
+    pub(crate) fn update_silent(&mut self, hovered: bool, focused: bool) {
+        self.track(hovered, focused);
+        self.shown = false;
+        self.started = None;
+    }
+    /// Follows the pointer and focus entering and leaving; returns whether
+    /// either justifies help now.
+    fn track(&mut self, hovered: bool, focused: bool) -> bool {
+        self.hover_suppressed &= hovered;
+        // A press dismisses help before it moves focus into the anchor; once
+        // focus has entered, its leaving ends the suppression.
+        self.focus_entered |= focused;
+        // The first update after a dismissal sees where the press or key left
+        // focus; focus outside the anchor then keeps no focus suppression.
+        let dismissed = std::mem::take(&mut self.dismissed);
+        if !focused && (self.focus_entered || dismissed || !self.hover_suppressed) {
+            self.end_focus_suppression();
+        }
+        (hovered && !self.hover_suppressed) || (focused && !self.focus_suppressed)
     }
     /// Whether the help surface is currently presented.
     pub(crate) fn shown(&self) -> bool {

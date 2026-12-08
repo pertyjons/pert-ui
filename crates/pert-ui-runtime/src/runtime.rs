@@ -926,6 +926,11 @@ pub(crate) struct Node {
     /// arrangement, which already replaced the component's retained geometry,
     /// is never paired with older committed bounds.
     arranged_uncommitted: Cell<bool>,
+    /// The part of the component its tooltip help anchors to, in its local
+    /// pixels, as its last arrangement declared with
+    /// [`ArrangeContext::set_help_anchor`]; `None` anchors help to the whole
+    /// component.
+    pub(crate) help_anchor: Cell<Option<crate::Rect>>,
     dirty: Cell<Option<Invalidation>>,
     deadline: Cell<Option<Duration>>,
     presentation_suspended: Cell<bool>,
@@ -1432,7 +1437,10 @@ pub trait Component: std::any::Any {
     }
 
     /// Promotes an immediate child to an anchored window presentation layer.
-    /// Default is ordinary layout. The parent allocation is the anchor; runtime
+    /// Default is ordinary layout. The parent allocation is the anchor (for
+    /// tooltip help, the part given with
+    /// [`ArrangeContext::set_help_anchor`](crate::ArrangeContext::set_help_anchor)
+    /// when the arrangement gave one); runtime
     /// flips/constrains the child's preferred placement to the window and escapes
     /// ancestor clips while retaining logical ownership. Child visibility controls
     /// admission. Modal kinds allocate the full window/owner scope; context menus

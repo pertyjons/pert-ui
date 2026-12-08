@@ -10,7 +10,8 @@
 //! - [Authoritative values](authoritative_values): parameters, local edit
 //!   gestures, host notifications, effective overlays and external authority.
 //! - [Layout and views](layout): which way to choose for children from data,
-//!   region layouts, splits, tabs, floating and native windows, workspaces,
+//!   region layouts, splits, tabs, floating and native windows, tool
+//!   windows, workspaces,
 //!   large collections, an editable list of records, table cell editing,
 //!   folder browsing, revealing, content search and navigation history,
 //!   zoomable content and drag and drop.

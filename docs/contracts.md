@@ -216,6 +216,9 @@ with `TabHeight` as the minimum. Inline controls (the `Inline*` family and
 breadcrumb segments) take half the horizontal padding and the same height.
 A chip takes half the vertical padding and has no control-height minimum, so
 one row of chips fits a framed control. Link stays the size of its text.
+An icon-only `Button` is the exception inside the framed variant: with no
+caption to pad it measures a `ControlHeight` square, and takes the horizontal
+padding again when a leading or trailing icon is added to it.
 
 Every variant grows with content taller than one line of body text. Text is
 measured in whole physical pixels, so at fractional scales one line can be a
@@ -596,6 +599,14 @@ flush, at the later flush that retries the update. A focus restoration in the
 meantime cancels it, but a focused component containing the target, such as
 the label whose editor it is, keeps focus for the transfer even though it
 stopped being focusable to make it.
+
+A tool window layout's Tab order is the center, the panels in description
+order, the dividers, then the stripes, although a left or top stripe comes
+first visually. Content comes before chrome, as a panel orders its own content before
+its header controls: Tab from the main content reaches the tools' content
+next, the order does not change when the user moves a tool window to another
+edge, and each stripe is a single Tab stop, so the chrome at the end costs few
+stops.
 
 Tab and Shift+Tab stop at focusable components whose `Component::tab_stop`
 allows it; a component whose focus moves by other keys, such as menu-bar
@@ -1204,6 +1215,13 @@ surfaces guide shows a custom owner.
   fills the window leaves no room, and then no help is visible.
   Placement uses the help owner's window: a detached window places help
   inside its own viewport, and zoom changes only the anchor's bounds.
+- **Anchor.** The anchor is the help owner's bounds. An owner that paints
+  several parts itself and shows help for one at a time gives that part's
+  rectangle with `ArrangeContext::set_help_anchor` in every arrangement, and
+  requests layout when the part changes; side, gap and window-edge rules then
+  apply to that rectangle. `InlineChoice` anchors help to the segment it
+  names and a tool window stripe to the button it names. The method is the
+  whole mechanism: a custom component uses it the same way.
 - **Showing and hiding.** Help shows after 500 ms of hover or of focus inside
   the anchor, with one runtime deadline. Any pointer press in the window hides
   shown help and cancels pending help on the pressed anchor. Like an unmodified

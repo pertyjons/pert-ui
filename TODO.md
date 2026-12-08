@@ -91,3 +91,10 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 - [ ] 2026-12-07 `crates/pert-ui-wgpu`, `crates/pert-ui-cpu` gradients —
   Verification: no test compares a gradient's GPU output with the CPU
   renderer's; add a native check on a hardware GPU.
+- [ ] **THEME-01** 2026-12-07 `crates/pert-ui-runtime/src/runtime/theme.rs`
+  built-in light palette — Improvement (read, not rendered): `SurfaceHover`
+  (0.78, 0.83, 0.90) and `SurfaceContainer` (0.78, 0.82, 0.88) are nearly the
+  same color, so a hover fill over a container surface, such as
+  `PaintRole::FloatingTitleHover` over `FloatingTitle`, is close to invisible
+  in the light palette. Render the pair, then separate the two roles with a
+  contrast test between them.

@@ -35,6 +35,75 @@ history (this file at commit f5fde76).
   clip, and default onto built-in elevated surfaces (popovers, menus, selects,
   dialogs, toasts, decorated floating windows and floating tool-window frames);
   set `ColorRole::Shadow` to a transparent color to disable built-in shadows.
+- Escape in a tool window shown in its own native window is no longer taken
+  by its panel; it used to move focus unseen in the layout's window.
+- The layout guide has a Tool windows chapter with a complete example.
+- `ToolWindowController` sets and reads geometry: `set_extent`,
+  `reset_extent`, `extent`, `set_floating_frame`, `reset_floating_frame`,
+  `floating_frame`, `set_group_split`, `reset_group_split` and `group_split`.
+  A call ends a resize or move the user holds on what it writes and wins. An
+  edge now holds a stripe while a tool window is described on it, so
+  `ToolWindowLayout::edge` is needed only for `EdgeMode::Panels`, an edge
+  that starts empty, or to keep one. **Breaking:** an undeclared edge with a
+  described tool window is no longer `LayoutError::UnavailableEdge`; set
+  `EdgeMode::None` to refuse it. `ToolWindowController::set_names` is
+  `set_show_names` and `names` is `shows_names`.
+- Floating tool windows no longer open on top of each other: default frames
+  cascade. A floating frame is rounded and painted as a `FloatingWindow`,
+  its header in `PaintRole::FloatingTitle` with `FloatingTitleHover` under
+  the pointer, and its resize grip shows a hover fill.
+- A tool window's stripe button has a context menu with the options of its
+  panel header's menu (secondary press, the context-menu key or Shift+F10),
+  so a collapsed tool window can be moved, floated or detached. The Move
+  rows are reworded and follow the stripe's direction: "Left edge" and so
+  on for edges, "Top of stripe"/"Bottom of stripe" or "Left end of
+  stripe"/"Right end of stripe" for groups, "Up"/"Down" or "Left"/"Right"
+  for order. **Breaking:** `StringRole::ToolWindowMoveStartGroup` and
+  `ToolWindowMoveEndGroup` are replaced by `ToolWindowGroupTop`,
+  `ToolWindowGroupBottom`, `ToolWindowGroupLeft` and `ToolWindowGroupRight`;
+  `ToolWindowMoveEarlier` and `ToolWindowMoveLater` by `ToolWindowReorderUp`,
+  `ToolWindowReorderDown`, `ToolWindowReorderLeft` and
+  `ToolWindowReorderRight`. A translation supplies both directions.
+- Tool window edges gained two boundaries. An overlay panel has a border on
+  its inner side that is also its resize handle (`overlay-divider-<edge>`),
+  and the overlays of one edge share one extent. Two groups expanded on one
+  edge are separated by a divider that moves their split (`split-<edge>`);
+  the split persists as the optional workspace field `splits` and is
+  reported as the new `ToolWindowChange::group_split`
+  (`ToolWindowChange::with_group_split`). Added
+  `StringRole::ToolWindowSplitLeft`, `…Right`, `…Top` and `…Bottom`.
+  **Breaking:** a tool window may no longer be keyed `overlay-divider-<edge>`
+  or `split-<edge>`; rename it.
+- Added `ArrangeContext::set_help_anchor`: a component that paints several
+  parts and shows tooltip help for one of them anchors the help to that
+  part instead of its whole bounds. `InlineChoice` help now appears beside
+  the segment it names.
+- Tool window stripe buttons that show no name, or a cut one, and a panel's
+  hide button are named by tooltip help. The buttons of one stripe are
+  equally wide (or tall), names use one text style in both orientations, and
+  the expanded and hover fills are inset so the stripe's rule stays visible.
+- An icon-only `Button` measures a `ControlHeight` square instead of adding
+  the framed horizontal padding to its icon, so toolbars, window frames and
+  panel headers give their icon buttons less width; one with a leading or
+  trailing icon keeps the padding.
+- A tool window panel's header no longer draws its icon under its controls
+  when the panel is narrow: it gives up the title, the icon, the actions and
+  the options menu in that order and keeps the hide button. Its inspection
+  lists the parts shown as `header`.
+- A `Select` or `Menu` list longer than it shows now paints the overlay
+  scrollbar and its thumb drags; inspection reports `scroll_maximum` beside
+  `scroll_offset`. A tool window's options menu puts the edge, group and
+  order items in a Move submenu, so its top level shows whole, and marks the
+  current one of Dock, Float and Open in window with the exclusive mark.
+  Added `StringRole::ToolWindowMove`.
+- Fixed `ToolWindowController` changes made outside a flush: a change that
+  altered which parts a `ToolWindowLayout` shows, followed by another layout
+  pass before the next flush (such as a new window size), made that flush and
+  every later one fail with `LayoutError::InvalidChild`. Redescribing a
+  mounted layout with a revoked resize or float permission now disables the
+  divider and cancels a held resize or frame move.
+  `ToolWindowController::shows_names` reads a bound names signal, so it
+  returns what `set_show_names` just wrote.
 - **Breaking:** removed deprecated `DecimalInput::precision` and
   `InlineDecimal::precision`; replace with `decimal_places`.
 - **Breaking:** `FileDialogRequest::start_folder` now returns

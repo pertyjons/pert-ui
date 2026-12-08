@@ -668,8 +668,10 @@ type Opener = Rc<dyn Fn(&EventContext) -> Result<(), RuntimeError>>;
 
 /// A button-anchored action menu with arrow navigation and shared popup dismissal.
 ///
-/// Menus retain keyed actions, skip disabled entries, scroll long lists and
-/// close on activation, Escape, outside press or owner context loss. Every level,
+/// Menus retain keyed actions, skip disabled entries and close on
+/// activation, Escape, outside press or owner context loss. A list longer
+/// than it shows scrolls by wheel, keys and an overlay scrollbar whose thumb
+/// drags; the bar lies in the rows' trailing padding and runs no row. Every level,
 /// including each submenu, is a rounded Surface panel with a PanelBorder outline. Empty/all-disabled
 /// menus have a disabled trigger. A framed trigger takes [`Button`]'s neutral
 /// inactive frame; an icon trigger remains frameless with muted content.
@@ -726,8 +728,8 @@ type Opener = Rc<dyn Fn(&EventContext) -> Result<(), RuntimeError>>;
 /// level's Menu list. Click the trigger to open it, then
 /// [`Driver::click_item`](crate::testing::Driver::click_item) on a visible row.
 /// Item order excludes separators; disabled rows run no command. Rows report
-/// visible pointer rectangles, with offscreen rows absent. Wheel or keyboard
-/// navigation scrolls them. Querying or revealing a closed list does not open it.
+/// visible pointer rectangles, with offscreen rows absent. The wheel, keyboard
+/// navigation or the list's overlay scrollbar scrolls them. Querying or revealing a closed list does not open it.
 /// A submenu row expands its panel: query `submenu/<row-key>` in this scope,
 /// then `items` in that panel's scope for the nested list. The slash is literal;
 /// stable keys, rather than captions, select these parts. Application/workspace

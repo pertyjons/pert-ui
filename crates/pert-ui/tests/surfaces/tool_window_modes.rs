@@ -407,6 +407,30 @@ fn window_mode_detaches_the_panel_and_closing_returns_it_to_the_stripe() -> Test
 }
 
 #[test]
+fn closing_a_detached_window_before_another_layout_pass_keeps_the_layout_consistent() -> TestResult
+{
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.set_mode("files", ToolWindowMode::Window)?;
+    controller.expand("files")?;
+    flush(&mut ui);
+    let panel = child(&ui, &root, "files");
+    let window = host_detach(&mut ui, &panel);
+    ui.redock(&window)?;
+    let primary = ui.primary_window();
+    ui.select_window(&primary)?;
+    ui.set_viewport(Viewport::new(990.0, 560.0, 1.0)?)?;
+    for pass in ["first", "second"] {
+        assert!(ui.flush(Duration::ZERO).is_ok(), "{pass} flush");
+    }
+    assert!(!controller.is_expanded("files")?);
+    assert!(!shown(&ui, "files-body"));
+    Ok(())
+}
+
+#[test]
 fn collapsing_or_docking_a_detached_tool_window_asks_its_window_to_return() -> TestResult {
     let mut ui = ui();
     let log = Log::default();
@@ -867,7 +891,10 @@ struct MutateToolsInUpdate(ToolWindowController);
 impl Component for MutateToolsInUpdate {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         assert_eq!(self.0.expand("files"), Err(RuntimeError::WriteDuringUpdate));
-        assert_eq!(self.0.set_names(true), Err(RuntimeError::WriteDuringUpdate));
+        assert_eq!(
+            self.0.set_show_names(true),
+            Err(RuntimeError::WriteDuringUpdate)
+        );
         assert_eq!(
             self.0.set_mode("files", ToolWindowMode::Floating),
             Err(RuntimeError::WriteDuringUpdate)
@@ -884,6 +911,18 @@ impl Component for MutateToolsInUpdate {
             self.0.set_overlay("files", true),
             Err(RuntimeError::WriteDuringUpdate)
         );
+        let share = NormalizedValue::try_from(0.25).unwrap();
+        for result in [
+            self.0.set_extent("files", Length::new(300.0)?),
+            self.0.reset_extent("files"),
+            self.0
+                .set_floating_frame("files", Rect::new(10.0, 10.0, 200.0, 200.0)?),
+            self.0.reset_floating_frame("files"),
+            self.0.set_group_split(ToolEdge::Left, share),
+            self.0.reset_group_split(ToolEdge::Left),
+        ] {
+            assert_eq!(result, Err(RuntimeError::WriteDuringUpdate));
+        }
         Ok(())
     }
 }
@@ -1454,4 +1493,349 @@ fn a_mount_time_detach_refused_by_a_full_queue_docks_the_tool_window() {
         "{:?}",
         log.borrow()
     );
+}
+
+#[test]
+fn default_floating_frames_cascade_and_keep_their_place() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        layout().window(window("notes")).controller(&controller),
+    ))?;
+    flush(&mut ui);
+    for key in ["files", "search", "notes"] {
+        controller.set_mode(key, ToolWindowMode::Floating)?;
+        controller.expand(key)?;
+        flush(&mut ui);
+    }
+    let (files, search, notes) = (
+        child_rect(&ui, &root, "files"),
+        child_rect(&ui, &root, "search"),
+        child_rect(&ui, &root, "notes"),
+    );
+    // Each further default frame lies one step right and down, with the
+    // header of the one below showing.
+    let step = search.x() - files.x();
+    assert!(step >= 24.0, "{step}");
+    assert_eq!(search.y() - files.y(), step);
+    assert_eq!(notes.x() - search.x(), step);
+    assert_eq!(notes.y() - search.y(), step);
+    assert_eq!(
+        (files.width(), files.height()),
+        (search.width(), search.height())
+    );
+
+    // A frame keeps its place when one below it goes away, and the next
+    // default frame takes the free place.
+    controller.collapse("files")?;
+    flush(&mut ui);
+    assert_eq!(child_rect(&ui, &root, "search"), search);
+    assert_eq!(child_rect(&ui, &root, "notes"), notes);
+    controller.expand("files")?;
+    flush(&mut ui);
+    assert_eq!(child_rect(&ui, &root, "files"), files);
+
+    // No default frame is saved as a chosen one.
+    let saved = ui.capture_workspace()?;
+    let (_, state) = saved.entries().next().unwrap();
+    for field in ["float-x", "float-y", "float-width", "float-height"] {
+        assert!(state.map(field)?.is_empty(), "{field}: {state:?}");
+    }
+
+    // A cancelled move returns the frame to its step, also when a lower
+    // one is free by then; a committed one leaves the cascade.
+    controller.collapse("files")?;
+    flush(&mut ui);
+    let (x, y) = (search.x() + 60.0, search.y() + 8.0);
+    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, x + 90.0, y + 40.0, PointerKind::Move);
+    assert_ne!(child_rect(&ui, &root, "search"), search);
+    press(&mut ui, KeyCode::Escape);
+    pointer(
+        &mut ui,
+        x + 90.0,
+        y + 40.0,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(child_rect(&ui, &root, "search"), search);
+    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, x + 90.0, y + 40.0, PointerKind::Move);
+    pointer(
+        &mut ui,
+        x + 90.0,
+        y + 40.0,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    let placed = child_rect(&ui, &root, "search");
+    assert_eq!(placed.x(), search.x() + 90.0);
+    controller.expand("files")?;
+    flush(&mut ui);
+    assert_eq!(child_rect(&ui, &root, "files"), files);
+    assert_eq!(child_rect(&ui, &root, "search"), placed);
+    Ok(())
+}
+
+#[test]
+fn a_cascade_stays_reachable_in_a_small_layout() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(240.0, 200.0, 1.0)?)?;
+    let controller = ToolWindowController::new();
+    let mut described =
+        ToolWindowLayout::new(button("main")).edge(ToolEdge::Left, EdgeMode::Stripe);
+    let keys: Vec<String> = (0..8).map(|index| format!("w{index}")).collect();
+    for key in &keys {
+        described = described.window(window(key));
+    }
+    let root = ui.mount_tree(Element::new("frame", described.controller(&controller)))?;
+    flush(&mut ui);
+    for key in &keys {
+        controller.set_mode(key, ToolWindowMode::Floating)?;
+        controller.expand(key)?;
+    }
+    flush(&mut ui);
+    for key in &keys {
+        let frame = child_rect(&ui, &root, key);
+        assert!(
+            frame.x() + 48.0 <= 240.0 && frame.y() + 48.0 <= 200.0,
+            "{key}: {frame:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_floating_frame_is_painted_as_a_floating_window() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.set_mode("files", ToolWindowMode::Floating)?;
+    controller.expand("files")?;
+    flush(&mut ui);
+    let frame = child_rect(&ui, &root, "files");
+    let palette = Palette::dark();
+    let within = |scene: &DisplayList, color: Color| -> Vec<Rect> {
+        crate::support::colored(scene, color)
+            .into_iter()
+            .filter(|rect| {
+                rect.x() >= frame.x()
+                    && rect.y() >= frame.y()
+                    && rect.y() < frame.y() + frame.height()
+            })
+            .collect()
+    };
+    let shapes = |scene: &DisplayList| -> Vec<Rect> {
+        scene
+            .commands()
+            .iter()
+            .filter(|command| matches!(command, DrawCommand::DrawShape { .. }))
+            .filter_map(crate::support::extent)
+            .collect()
+    };
+    let scene = ui.paint()?;
+    assert!(
+        shapes(&scene).iter().filter(|rect| **rect == frame).count() >= 2,
+        "the frame's fill and border are shapes: {:?}",
+        shapes(&scene)
+    );
+    let title = palette.color(ColorRole::SurfaceContainer);
+    let bars: Vec<Rect> = within(&scene, title)
+        .into_iter()
+        .filter(|rect| rect.x() == frame.x() && rect.y() == frame.y())
+        .collect();
+    assert_eq!(bars.len(), 1, "the header takes the floating title paint");
+    let bar = bars[0];
+    assert_eq!(bar.width(), frame.width());
+    let hover = palette.color(ColorRole::SurfaceHover);
+    assert!(within(&scene, hover).is_empty());
+
+    // The header shows where a press moves the frame; the grip where one
+    // resizes it.
+    pointer(
+        &mut ui,
+        bar.x() + 60.0,
+        bar.y() + bar.height() / 2.0,
+        PointerKind::Move,
+    );
+    let scene = ui.paint()?;
+    assert_eq!(within(&scene, hover), [bar]);
+    let grip = palette.color(ColorRole::ResizeHandleHover);
+    assert!(within(&scene, grip).is_empty());
+    pointer(
+        &mut ui,
+        frame.x() + frame.width() - 4.0,
+        frame.y() + frame.height() - 4.0,
+        PointerKind::Move,
+    );
+    let scene = ui.paint()?;
+    assert!(within(&scene, hover).is_empty());
+    assert_eq!(within(&scene, grip).len(), 1);
+    // Leaving the frame clears both.
+    pointer(&mut ui, 5.0, 590.0, PointerKind::Move);
+    let scene = ui.paint()?;
+    assert!(within(&scene, hover).is_empty() && within(&scene, grip).is_empty());
+
+    // A resize that leaves the frame behind the pointer shows no header
+    // hover from points outside it.
+    let (gx, gy) = (
+        frame.x() + frame.width() - 4.0,
+        frame.y() + frame.height() - 4.0,
+    );
+    pointer(&mut ui, gx, gy, PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
+    pointer(&mut ui, 10.0, 11.0, PointerKind::Move);
+    pointer(
+        &mut ui,
+        10.0,
+        11.0,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert!(crate::support::colored(&ui.paint()?, hover).is_empty());
+
+    // A docked panel is a plain rectangle.
+    controller.set_mode("files", ToolWindowMode::Docked)?;
+    flush(&mut ui);
+    let docked = child_rect(&ui, &root, "files");
+    assert!(!shapes(&ui.paint()?).contains(&docked));
+    Ok(())
+}
+
+#[test]
+fn a_frame_that_may_no_longer_float_shows_no_hover() -> TestResult {
+    let mut ui = ui();
+    let floatable = ui.signal(true);
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        layout()
+            .floatable(floatable.read_only())
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    controller.set_mode("files", ToolWindowMode::Floating)?;
+    controller.expand("files")?;
+    flush(&mut ui);
+    let frame = child_rect(&ui, &root, "files");
+    let grip = Palette::dark().color(ColorRole::ResizeHandleHover);
+    pointer(
+        &mut ui,
+        frame.x() + frame.width() - 4.0,
+        frame.y() + frame.height() - 4.0,
+        PointerKind::Move,
+    );
+    assert_eq!(crate::support::colored(&ui.paint()?, grip).len(), 1);
+    floatable.set(false)?;
+    flush(&mut ui);
+    assert!(crate::support::colored(&ui.paint()?, grip).is_empty());
+    Ok(())
+}
+
+#[test]
+fn escape_in_a_panel_in_its_own_window_is_left_to_that_window() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.set_mode("files", ToolWindowMode::Window)?;
+    controller.expand("files")?;
+    flush(&mut ui);
+    let panel = find(&ui, &root, "files");
+    let window = host_detach(&mut ui, &panel);
+    let primary = ui.primary_window();
+    assert_eq!(ui.focused(), None);
+    ui.select_window(&window)?;
+    let body = find(&ui, &panel, "files-body");
+    ui.focus(&body)?;
+    flush(&mut ui);
+    // The center is in another window: the key is left unhandled, and no
+    // focus moves there behind the user's back.
+    let escape =
+        |action| CommandKeyInput::new(KeyCode::Escape, action, CommandKey::Named(KeyCode::Escape));
+    assert!(!ui.command_key_input(escape(KeyAction::Press))?.handled);
+    ui.command_key_input(escape(KeyAction::Release))?;
+    flush(&mut ui);
+    assert_eq!(ui.focused(), Some(body));
+    ui.select_window(&primary)?;
+    flush(&mut ui);
+    assert_eq!(ui.focused(), None);
+    assert!(controller.is_expanded("files")?);
+
+    // The same before the layout has seen the detach: the host commits it
+    // and delivers the key in the new window without flushing the main one.
+    controller.set_mode("search", ToolWindowMode::Window)?;
+    controller.expand("search")?;
+    flush(&mut ui);
+    let panel = find(&ui, &root, "search");
+    for request in ui.take_presentation_requests()? {
+        if let PresentationAction::Detach { view, options } = request.action() {
+            let prepared = ui.prepare_detach(view, options.clone())?;
+            let committed = ui.commit_detach(prepared)?;
+            request.complete(PresentationStatus::Presented(committed))?;
+        }
+    }
+    assert_ne!(ui.window_of(&panel)?, primary);
+    flush(&mut ui);
+    let body = find(&ui, &panel, "search-body");
+    ui.focus(&body)?;
+    flush(&mut ui);
+    press(&mut ui, KeyCode::Escape);
+    assert_eq!(ui.focused(), Some(body));
+    ui.select_window(&primary)?;
+    flush(&mut ui);
+    assert_eq!(ui.focused(), None);
+    Ok(())
+}
+
+#[test]
+fn the_options_help_follows_its_button_when_the_tool_window_floats() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    let wait = |ui: &mut Runtime| {
+        let now = ui.now();
+        ui.flush(now).unwrap();
+        ui.flush(now + Duration::from_millis(800)).unwrap();
+    };
+    let options = find(&ui, &find(&ui, &root, "files"), "options");
+    let rect = ui.bounds(&options)?.ok_or("no options button")?;
+    let (x, y) = (
+        rect.x() + rect.width() / 2.0,
+        rect.y() + rect.height() / 2.0,
+    );
+    pointer(&mut ui, x, y, PointerKind::Move);
+    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    assert!(!menu_items(&ui).is_empty());
+    // Escape returns focus to the options button, which shows its help as
+    // any control focused from the keyboard does.
+    press(&mut ui, KeyCode::Escape);
+    wait(&mut ui);
+    let help = find(&ui, &options, "help");
+    let offset = |ui: &Runtime| -> Result<(f32, f32), RuntimeError> {
+        let (help, button) = (ui.bounds(&help)?, ui.bounds(&options)?);
+        let (help, button) = (help.expect("help is shown"), button.expect("a button"));
+        Ok((help.x() - button.x(), help.y() - button.y()))
+    };
+    let before = offset(&ui)?;
+    // The application floats the tool window: the button keeps focus, so the
+    // help stays, at the button's new place.
+    controller.set_mode("files", ToolWindowMode::Floating)?;
+    wait(&mut ui);
+    assert_ne!(ui.bounds(&options)?, Some(rect), "the button moved");
+    assert_eq!(offset(&ui)?, before);
+    // It goes when focus does.
+    ui.focus(&find(&ui, &root, "main"))?;
+    wait(&mut ui);
+    let id = ui.inspection_id(&help)?;
+    let visible = ui
+        .inspect()
+        .components
+        .iter()
+        .any(|component| component.id == id && component.visible);
+    assert!(!visible, "the help is gone");
+    Ok(())
 }

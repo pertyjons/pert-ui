@@ -990,6 +990,9 @@ pub struct RadioGroup<T> {
     /// Whether the pointer moved onto another segment since the last update,
     /// rather than a press or other event changing which one it is over.
     help_moved: bool,
+    /// The choice the help anchors to: the one under the pointer, else the
+    /// active one.
+    help_anchor: Option<T>,
     hovered: Option<T>,
     on_change: Option<SelectionHandler<T>>,
     choices: Vec<Choice<T>>,
@@ -1041,6 +1044,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
             help_text: Rc::new(RefCell::new(String::new())),
             help_part: None,
             help_moved: false,
+            help_anchor: None,
             hovered: None,
             on_change: None,
             choices,
@@ -1251,6 +1255,7 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             help_text: _,
             help_part: _,
             help_moved: _,
+            help_anchor: _,
             hovered: _,
             editable: _,
             read_only: _,
@@ -1418,6 +1423,12 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
             }
             self.help_moved = false;
             self.help_part.clone_from(&self.hovered);
+            // Help anchors to the segment it names, which arrangement gives.
+            let anchor = self.hovered.clone().or_else(|| self.active.clone());
+            if anchor != self.help_anchor {
+                self.help_anchor = anchor;
+                cx.request_layout();
+            }
             let (hovered, focused) = (cx.hovered(), cx.focus_within());
             self.help.update(cx, hovered, focused)?;
         }
@@ -1479,6 +1490,14 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
         *self.texts.borrow_mut() = text;
         if cx.is_empty() {
             return Ok(());
+        }
+        let anchor = self
+            .help_anchor
+            .as_ref()
+            .and_then(|value| self.choices.iter().position(|c| &c.value == value))
+            .and_then(|index| self.choice_rect(index));
+        if let Some(anchor) = anchor {
+            cx.set_help_anchor(anchor);
         }
         arrange_help(cx, size)
     }
@@ -1947,8 +1966,8 @@ impl<T: Clone + Eq + 'static> Component for SegmentedControl<T> {
 /// stop, arrows wrap over enabled choices, Home/End select endpoints and pointer
 /// selection requires release over the pressed value. Every choice carries a
 /// name: the hovered choice's name, or the active one's under keyboard focus, is
-/// presented as delayed help with the shared tooltip timing, so icon-only
-/// segments remain nameable. Values, uniqueness, dynamic choices, `on_change`
+/// presented as delayed help with the shared tooltip timing, anchored to that
+/// segment, so icon-only segments remain nameable. Values, uniqueness, dynamic choices, `on_change`
 /// and external-write rules follow [`SegmentedControl`].
 ///
 /// ```

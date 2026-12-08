@@ -1369,6 +1369,7 @@ impl Runtime {
             committed_scale: Cell::new(None),
             committed_window: Cell::new(None),
             arranged_uncommitted: Cell::new(false),
+            help_anchor: Cell::new(None),
             dirty: Cell::new(None),
             deadline: Cell::new(None),
             presentation_suspended: Cell::new(false),
@@ -2084,6 +2085,8 @@ impl Runtime {
                 // The component's own retained geometry follows this call
                 // whether or not the pass commits.
                 entry.node.arranged_uncommitted.set(true);
+                // Each arrangement declares its help anchor anew.
+                entry.node.help_anchor.set(None);
                 entry
                     .component
                     .arrange(&mut context, size)
@@ -2168,17 +2171,29 @@ impl Runtime {
                     continue;
                 }
                 if kind == crate::SurfaceKind::Tooltip {
+                    // Help anchors to the whole owner unless its arrangement
+                    // named a part of itself, such as the one button of a
+                    // painted row the help describes.
+                    let anchor = match entry.node.help_anchor.get() {
+                        // In the owner's own pixels, not its content's: a
+                        // view offset moves its children, not its parts.
+                        Some(part) => {
+                            crate::transform::map_rect(part, (f64::from(bx), f64::from(by)), scale)
+                                .ok_or(crate::GeometryError::NonFinite)?
+                        }
+                        None => bounds,
+                    };
                     // The side is chosen when help is first laid out after
                     // being shown, from a pointer whose hit is the anchor or
                     // inside it, and the side it took is kept while it fits.
                     let kept = self.window.help_sides.borrow().get(child).copied();
                     let side = kept.unwrap_or_else(|| {
-                        let side = self.help_preferred(serial, bounds);
+                        let side = self.help_preferred(serial, anchor);
                         if !self.window.help_rechosen.borrow_mut().remove(child) {
                             self.window
                                 .help_chosen
                                 .borrow_mut()
-                                .push((*child, serial, bounds, side));
+                                .push((*child, serial, anchor, side));
                         }
                         side
                     });
@@ -2189,7 +2204,7 @@ impl Runtime {
                     );
                     let gap = self.metric(&entry.node, crate::MetricRole::TooltipGap);
                     let (surface, taken) = crate::popover::place_help(
-                        bounds,
+                        anchor,
                         Size::new(w, h)?,
                         Size::new(viewport.width(), viewport.height())?,
                         gap,

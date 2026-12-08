@@ -20,7 +20,7 @@ web download is helpful.
 | [Welcome](welcome.png) | Start here › Welcome | What to build and the pages that show it, beside the searchable page list. |
 | [Build your own](build-your-own.png) | Start here › 3. Build your own | A lesson that builds a rating component one method at a time, with its source. |
 | [Toolbar](toolbar.png) | Controls & forms › Toolbar | The dark Violet palette, grouped actions and readouts, an editable name, compact numeric controls and a status bar. |
-| [Tool windows](tool-windows.png) | Menus, windows & feedback › Tool windows | Docked panel stripes, a file tree, the main file view and a shared selection. |
+| [Tool windows](tool-windows.png) | Menus, windows & feedback › Tool windows | A workspace with tool stripes on three edges, a docked file tree beside the editor, and the switches for what its user may rearrange. |
 | [Floating windows](floating-windows.png) | Menus, windows & feedback › Floating windows | Overlapping in-view windows with controls, tabs and a resizable frame. |
 | [Input & parameters](input-parameters.png) | Controls & forms › Knobs & sliders | A workbench for knobs and sliders: the options, the live control and the code that builds it. |
 | [Controls](controls.png) | Controls & forms › Choices & toggles | Workbenches for on/off controls and choices: the same value in different controls, with their code. |

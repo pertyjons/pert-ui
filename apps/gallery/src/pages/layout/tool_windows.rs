@@ -1,293 +1,433 @@
-//! The Tool windows page: stripes along the edges that expand docked panels,
-//! a locked and an open configuration with shared sample content, and a nested layout.
-use crate::gallery::{intro, label, section, toggle, wide_page};
+//! The Tool windows page: a small workspace with tools on every edge and the
+//! switches that decide what its user may rearrange, and a nested layout.
+use crate::card::{Beside, switch};
+use crate::gallery::{intro, label, section, wide_page};
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 
-const HELP: &str = "Both layouts show the same sample workspace and share its selected file. Change the selection in either layout and watch the main view and Properties in both layouts update. The layouts differ in what the user can rearrange.";
-const OPEN_HELP: &str = "Open: the user may rearrange every panel. Files starts expanded. Open Search from the left stripe, resize a docked panel by dragging its divider, and use a panel's three-dot menu to move, overlay, float or open it in its own window. Notes on the bottom stripe is an overlay: it covers the main view and hides when focus leaves. Escape from a panel returns focus to the main view.";
-const LOCKED_HELP: &str = "Locked: the same panels and selection, but the stripes cannot toggle them and there are no resize handles or three-dot menus. The button below opens Properties through the application controller; locking restricts user rearrangement, not application commands.";
+const HELP: &str = "Open tools from the stripes, drag a divider, and use a panel's three-dot menu or a stripe button's context menu to move, overlay or float it.";
+const NESTED_HELP: &str = "Structure holds a second layout. Escape in its Outline returns to the inner editor, and a reveal opens both.";
 
-const NESTED_HELP: &str = "The Structure tool window holds a second layout with only a left stripe. Escape inside the inner Outline returns focus to the inner editor, and a reveal opens the outer and the inner tool window together.";
-
-/// The tool windows of one demonstration layout; keys are prefixed so both
-/// layouts on the page stay distinct.
-fn layout(
-    prefix: &str,
-    names: &Signal<bool>,
-    controller: &ToolWindowController,
-    changes: &Signal<String>,
-    selected: &Signal<String>,
-    activity: &Signal<String>,
-) -> ToolWindowLayout {
-    let key = |name: &str| format!("{prefix}-{name}");
-    let writer = changes.clone();
-    let prefix_owned = prefix.to_owned();
-    let review_activity = activity.clone();
-    let reviewed_file = selected.clone();
-    let select_file = selected.clone();
-    let find_file = selected.clone();
-    ToolWindowLayout::new(Element::new(
-        key("main"),
-        Column::new([
-            label(&key("main-text"), "Workspace preview"),
-            label(
-                &key("main-help"),
-                "Choose a file in Files or Search. The selection is shared by both layouts.",
-            ),
-            label(&key("main-selection-label"), "Selected file:"),
-            Element::new(key("main-selection"), Label::new(selected.read_only())),
-            Element::new(
-                key("main-button"),
-                Button::new("Review selected file", move |_| {
-                    review_activity.set(format!(
-                        "Reviewed {} in the main view",
-                        reviewed_file.get()?
-                    ))
-                }),
-            ),
-            Element::new(key("main-activity"), Label::new(activity.read_only())),
-        ]),
-    ))
-    .edge(ToolEdge::Left, EdgeMode::Stripe)
-    .edge(ToolEdge::Bottom, EdgeMode::Stripe)
-    .edge(ToolEdge::Right, EdgeMode::Stripe)
-    .window(
-        ToolWindow::new(
-            key("files"),
-            "Files",
-            Element::new(
-                key("files-body"),
-                Column::new([
-                    label(
-                        &key("files-help"),
-                        "Pick a file to update both workspace previews:",
-                    ),
-                    Element::new(
-                        key("files-open"),
-                        Button::new("Select src/main.rs", move |_| {
-                            select_file.set("src/main.rs".to_owned())
-                        }),
-                    ),
-                    label(&key("files-text"), "Also in this sample: docs/layout.md"),
-                ]),
-            ),
-        )
-        .icon(Icon::Folder)
-        .expanded(true),
-    )
-    .window(
-        ToolWindow::new(
-            key("search"),
-            "Search",
-            Element::new(
-                key("search-body"),
-                Button::new("Find docs/layout.md", move |_| {
-                    find_file.set("docs/layout.md".to_owned())
-                }),
-            ),
-        )
-        .icon(Icon::Search),
-    )
-    .window(
-        ToolWindow::new(
-            key("settings"),
-            "Settings",
-            Element::new(
-                key("settings-body"),
-                Column::new([
-                    label(&key("settings-title"), "Workspace settings"),
-                    label(
-                        &key("settings-text"),
-                        "Move this panel to another edge from its menu in the open layout.",
-                    ),
-                ]),
-            ),
-        )
-        .icon(Icon::Settings)
-        .group(StripeGroup::End),
-    )
-    .window(
-        ToolWindow::new(
-            key("log"),
-            "Log",
-            Element::new(
-                key("log-body"),
-                Column::new([
-                    label(&key("log-first"), "09:41  Workspace opened"),
-                    label(&key("log-second"), "09:42  Files indexed"),
-                    label(&key("log-third"), "09:43  Build finished"),
-                ]),
-            ),
-        )
-        .icon(Icon::Info)
-        .edge(ToolEdge::Bottom),
-    )
-    .window(
-        ToolWindow::new(
-            key("properties"),
-            "Properties",
-            Element::new(
-                key("properties-body"),
-                Column::new([
-                    label(&key("properties-title"), "Selected file:"),
-                    Element::new(
-                        key("properties-selection"),
-                        Label::new(selected.read_only()),
-                    ),
-                    label(
-                        &key("properties-help"),
-                        "This panel follows the selection even when collapsed.",
-                    ),
-                ]),
-            ),
-        )
-        .icon(Icon::Tune)
-        .edge(ToolEdge::Right),
-    )
-    .window(
-        ToolWindow::new(
-            key("notes"),
-            "Notes",
-            Element::new(
-                key("notes-body"),
-                Column::new([
-                    label(
-                        &key("notes-text"),
-                        "This overlay covers the workspace without resizing it.",
-                    ),
-                    label(
-                        &key("notes-help"),
-                        "Move focus back to the main view to hide it.",
-                    ),
-                ]),
-            ),
-        )
-        .icon(Icon::Edit)
-        .edge(ToolEdge::Bottom)
-        .group(StripeGroup::End)
-        .overlay(true),
-    )
-    .bind_show_names(names.clone())
-    .controller(controller)
-    .on_change(move |_, change| {
-        let what = match change.kind {
-            ToolWindowChangeKind::Placement => {
-                format!("moved to {:?} {:?}", change.edge, change.group)
-            }
-            ToolWindowChangeKind::Mode => match change.mode {
-                ToolWindowMode::Floating => "floated".to_owned(),
-                ToolWindowMode::Window => "set to open in its own window".to_owned(),
-                _ if change.overlay => "made an overlay".to_owned(),
-                _ => "docked".to_owned(),
-            },
-            ToolWindowChangeKind::Geometry => "resized".to_owned(),
-            _ if change.expanded => "expanded".to_owned(),
-            _ => "collapsed".to_owned(),
-        };
-        writer.set(format!(
-            "{prefix_owned}: {} {what} ({:?})",
-            change.key, change.origin
-        ))
-    })
+/// The sample workspace's files: path, kind, lines and what the editor shows.
+const FILES: [(&str, &str, &str, &str); 4] = [
+    (
+        "src/main.rs",
+        "Rust source",
+        "3",
+        "fn main() {\n    layout::run();\n}",
+    ),
+    (
+        "src/layout.rs",
+        "Rust source",
+        "4",
+        "pub fn run() {\n    // TODO: restore the workspace\n    todo!()\n}",
+    ),
+    (
+        "docs/layout.md",
+        "Markdown",
+        "2",
+        "# Layout\nTools dock at the edges.",
+    ),
+    (
+        "README.md",
+        "Markdown",
+        "2",
+        "# Sample\nA workspace to try.",
+    ),
+];
+fn file(path: &str) -> (&'static str, &'static str, &'static str, &'static str) {
+    FILES
+        .into_iter()
+        .find(|file| file.0 == path)
+        .unwrap_or(("", "Folder", "", ""))
+}
+fn name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+/// What the Problems tool lists for a file.
+fn problems(path: &str) -> Vec<&'static str> {
+    match path {
+        "src/layout.rs" => vec!["2: a TODO is left", "3: todo!() panics"],
+        "docs/layout.md" => vec!["1: the title repeats the file name"],
+        _ => Vec::new(),
+    }
 }
 
-fn stage(key: &str, height: u16, layout: ToolWindowLayout) -> Result<Element, RuntimeError> {
-    Ok(Element::new(
-        format!("{key}-width"),
-        Grid::new(
-            [Track::weighted(1.0)?],
-            [Element::new(
-                key,
-                Container::new(Element::new("frame", layout))
-                    .preferred_size(Size::from([0, height])),
-            )],
-        )?,
-    ))
+struct Files;
+impl TreeItems for Files {
+    fn roots(&self) -> Vec<String> {
+        vec!["src".into(), "docs".into(), "README.md".into()]
+    }
+    fn children(&self, key: &str) -> Vec<String> {
+        FILES
+            .iter()
+            .filter(|file| {
+                file.0
+                    .strip_prefix(key)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            })
+            .map(|file| file.0.to_owned())
+            .collect()
+    }
+    fn can_expand(&self, key: &str) -> bool {
+        !key.contains('.')
+    }
+    fn build(&self, key: &str) -> Option<RowItem> {
+        Some(Label::new(name(key)).into())
+    }
+    fn text(&self, key: &str) -> Option<String> {
+        Some(name(key).to_owned())
+    }
+}
+
+/// Tool content is edge to edge in its panel, so the page pads its own.
+fn padded(key: &str, content: impl IntoIterator<Item = Element>) -> Element {
+    Container::new(Column::new(content).key("content"))
+        .padding(MetricRole::GroupPadding)
+        .key(key)
+}
+
+fn edge_name(edge: ToolEdge) -> &'static str {
+    match edge {
+        ToolEdge::Left => "left",
+        ToolEdge::Right => "right",
+        ToolEdge::Top => "top",
+        ToolEdge::Bottom => "bottom",
+    }
+}
+
+/// A change as a sentence, from the fields its kind fills in.
+fn sentence(change: &ToolWindowChange) -> String {
+    // The page's keys are its titles in lower case.
+    let mut tool = change.key.clone();
+    if let Some(first) = tool.get_mut(..1) {
+        first.make_ascii_uppercase();
+    }
+    let what = match change.kind {
+        ToolWindowChangeKind::Placement => {
+            let group = match change.group {
+                StripeGroup::Start => "start",
+                StripeGroup::End => "end",
+            };
+            format!(
+                "moved to the {} edge, {group} group",
+                edge_name(change.edge)
+            )
+        }
+        ToolWindowChangeKind::Mode => match change.mode {
+            ToolWindowMode::Floating => "floated".to_owned(),
+            ToolWindowMode::Window => "set to open in its own window".to_owned(),
+            _ if change.overlay => "made an overlay".to_owned(),
+            _ => "docked".to_owned(),
+        },
+        // A change carries the tool window's whole geometry, not which part
+        // of it moved, so the sentence says what it is now.
+        ToolWindowChangeKind::Geometry if change.mode == ToolWindowMode::Floating => {
+            match change.floating {
+                Some(frame) => format!("given a {} × {} frame", frame.width(), frame.height()),
+                None => "returned to its default frame".to_owned(),
+            }
+        }
+        ToolWindowChangeKind::Geometry => {
+            let extent = change
+                .extent
+                .map_or("default".to_owned(), |extent| extent.to_string());
+            let split = change.group_split.map_or("equal".to_owned(), |share| {
+                format!("{:.0} %", share.get() * 100.0)
+            });
+            format!("resized (extent {extent}, split {split})")
+        }
+        _ if change.expanded => "expanded".to_owned(),
+        _ => "collapsed".to_owned(),
+    };
+    let who = match change.origin {
+        ChangeOrigin::User => "the user",
+        ChangeOrigin::Restore => "a restore",
+        _ => "the application",
+    };
+    format!("{tool} was {what} by {who}.")
+}
+
+/// What the page's switches allow: each permission, unless Locked denies all.
+struct Allowed {
+    lock: Element,
+    switches: Vec<Element>,
+    locked: ReadSignal<bool>,
+}
+impl Allowed {
+    fn new(ui: &Runtime) -> Result<Self, RuntimeError> {
+        let locked = ui.signal(false);
+        Ok(Self {
+            lock: switch("Locked", &locked),
+            switches: Vec::new(),
+            locked: locked.read_only().map(|locked| !locked)?,
+        })
+    }
+    /// A switch titled `title` and the permission it grants.
+    fn permission(&mut self, ui: &Runtime, title: &str) -> Permission {
+        let allowed = ui.signal(true);
+        self.switches.push(switch(title, &allowed));
+        Permission::from(&allowed).and(&self.locked)
+    }
 }
 
 pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
     let names = ui.signal(false);
-    let changes = ui.signal("No change yet".to_owned());
+    let changes = ui.signal("No change yet.".to_owned());
     let selected = ui.signal("README.md".to_owned());
-    let activity = ui.signal("Select a file, then review it here.".to_owned());
-    let open = ToolWindowController::new();
-    let locked = ToolWindowController::new();
-    let toggle_properties = |controller: &ToolWindowController, prefix: &'static str| {
-        let controller = controller.clone();
-        move |_: &mut EventContext| {
-            controller
-                .toggle(&format!("{prefix}-properties"))
-                .map(|_| ())
+    let log = ui.signal(vec!["Workspace opened".to_owned()]);
+    let controller = ToolWindowController::new();
+    let mut allowed = Allowed::new(ui)?;
+
+    // Files: a tree whose selected file the editor and the other tools follow.
+    let selection = ListSelection::new(ui, SelectionMode::Single);
+    let tree = TreeController::new(ui, selection.clone(), TreeSource::new(Files))?;
+    tree.set_expanded("src", true)?;
+    selection.select(["README.md".to_owned()])?;
+    let (chosen, opened) = (selected.clone(), log.clone());
+    let open = move |path: &str| {
+        if chosen.get()? != path {
+            opened.update(|lines| lines.push(format!("Opened {path}")))?;
+            chosen.set(path.to_owned())?;
         }
+        Ok(())
     };
-    let inner = ToolWindowLayout::new(Element::new(
-        "inner-editor",
-        Button::new("Inner editor", |_| Ok(())),
-    ))
-    .edge(ToolEdge::Left, EdgeMode::Stripe)
-    .window(
+    let open_chosen = open.clone();
+    let files = Tree::new(&tree, 26.0)?.on_selection_change(move |_, change| {
+        match change.active.as_deref().filter(|key| key.contains('.')) {
+            Some(path) => open_chosen(path),
+            None => Ok(()),
+        }
+    });
+
+    // Search: results that select their file in the tree.
+    let results = FILES.iter().filter(|file| file.0.contains("layout"));
+    let results = results.enumerate().map(|(index, file)| {
+        let (tree, selection, open) = (tree.clone(), selection.clone(), open.clone());
+        Button::new(file.0, move |_| {
+            tree.set_expanded(file.0.split('/').next().unwrap_or_default(), true)?;
+            selection.select([file.0.to_owned()])?;
+            open(file.0)
+        })
+        .frameless()
+        .key(format!("result-{index}"))
+    });
+    let search = Column::new(
+        std::iter::once(label("search-summary", "2 files match “layout”")).chain(results),
+    );
+
+    // Problems: its title counts what it lists for the selected file.
+    let problems_title = selected
+        .read_only()
+        .map(|path| format!("Problems ({})", problems(path).len()))?;
+    let problem_list = Dynamic::new(selected.read_only(), |_, path| {
+        let found = problems(path);
+        let lines: Vec<_> = match found.is_empty() {
+            true => vec![label("none", format!("Nothing found in {}.", name(path)))],
+            false => found
+                .iter()
+                .enumerate()
+                .map(|(index, problem)| label(&format!("problem-{index}"), *problem))
+                .collect(),
+        };
+        Column::new(lines).key("problems")
+    });
+    let (checked, checked_file) = (log.clone(), selected.clone());
+    let check_again = Button::icon(Icon::Refresh, "Check again", move |_| {
+        let line = format!("Checked {}", checked_file.get()?);
+        checked.update(|lines| lines.push(line))
+    });
+
+    // Log: what happened in the workspace, cleared from its header.
+    let log_lines = Dynamic::new(log.read_only(), |_, lines| {
+        let lines = lines.iter().enumerate();
+        Column::new(lines.map(|(index, line)| label(&format!("log-entry-{index}"), line.as_str())))
+            .key("lines")
+    });
+    let cleared = log.clone();
+    let clear_log = Button::icon(Icon::Delete, "Clear the log", move |_| {
+        cleared.set(Vec::new())
+    });
+
+    // Properties: a form over the selected file.
+    let field = |pick: fn(&str) -> String| selected.read_only().map(move |path| pick(path));
+    let properties = PropertyGrid::new([
+        Property::new(
+            "name",
+            "Name",
+            label("property-name", field(|path| name(path).to_owned())?),
+        ),
+        Property::new(
+            "kind",
+            "Kind",
+            label("property-kind", field(|path| file(path).1.to_owned())?),
+        ),
+        Property::new(
+            "lines",
+            "Lines",
+            label("property-lines", field(|path| file(path).2.to_owned())?),
+        ),
+        Property::new(
+            "read-only",
+            "Read only",
+            Checkbox::new(ui.signal(false), "Protect the file").key("property-read-only"),
+        ),
+    ]);
+
+    // The editor: the selected file, and the application's own command.
+    let show_properties = controller.clone();
+    let editor = padded(
+        "editor",
+        [
+            Label::new(selected.read_only())
+                .style(TextStyle::Caption)
+                .key("editor-file"),
+            label(
+                "editor-text",
+                selected.read_only().map(|path| file(path).3.to_owned())?,
+            ),
+            Button::new("Toggle Properties", move |_| {
+                show_properties.toggle("properties").map(|_| ())
+            })
+            .key("toggle-properties"),
+        ],
+    );
+
+    let writer = changes.clone();
+    let layout = ToolWindowLayout::new(editor)
+        // The right edge has panels and no stripe: only the editor's button,
+        // through the controller, opens Properties.
+        .edge(ToolEdge::Right, EdgeMode::Panels)
+        .window(
+            ToolWindow::new(
+                "files",
+                "Files",
+                files.key("files-body").with_label("Files"),
+            )
+            .icon(Icon::Folder)
+            .extent(Length::from(200))
+            .expanded(true),
+        )
+        .window(
+            ToolWindow::new(
+                "search",
+                "Search",
+                padded("search-body", [search.key("results")]),
+            )
+            .icon(Icon::Search),
+        )
+        .window(
+            ToolWindow::new(
+                "problems",
+                problems_title,
+                padded("problems-body", [problem_list.key("list")]),
+            )
+            .icon(Icon::Warning)
+            .edge(ToolEdge::Top)
+            .actions(check_again.key("check-again")),
+        )
+        .window(
+            ToolWindow::new(
+                "log",
+                "Log",
+                ScrollArea::new(padded("log-lines", [log_lines.key("list")])).key("log-body"),
+            )
+            .icon(Icon::Info)
+            .edge(ToolEdge::Bottom)
+            .actions(clear_log.key("clear-log")),
+        )
+        .window(
+            ToolWindow::new(
+                "notes",
+                "Notes",
+                padded(
+                    "notes-body",
+                    [label(
+                        "notes-text",
+                        "An overlay covers the editor and hides when focus leaves it.",
+                    )],
+                ),
+            )
+            .icon(Icon::Edit)
+            .edge(ToolEdge::Bottom)
+            .group(StripeGroup::End)
+            .overlay(true),
+        )
+        .window(
+            ToolWindow::new(
+                "properties",
+                "Properties",
+                Container::new(properties.key("grid"))
+                    .padding(MetricRole::GroupPadding)
+                    .key("properties-body"),
+            )
+            .icon(Icon::Tune)
+            .edge(ToolEdge::Right)
+            .extent(Length::from(260)),
+        )
+        // Permissions restrict the user, never the controller. A layout that
+        // is always fixed calls `locked()` instead.
+        .toggles(allowed.permission(ui, "Toggle"))
+        .resizable(allowed.permission(ui, "Resize"))
+        .movable(allowed.permission(ui, "Move"))
+        .reorderable(allowed.permission(ui, "Reorder"))
+        .draggable(allowed.permission(ui, "Drag buttons"))
+        .overlayable(allowed.permission(ui, "Overlay"))
+        .floatable(allowed.permission(ui, "Float"))
+        .detachable(allowed.permission(ui, "Own window"))
+        .bind_show_names(names.clone())
+        .controller(&controller)
+        .on_change(move |_, change| writer.set(sentence(change)));
+
+    let options = Column::new(
+        [
+            switch("Show names", &names),
+            allowed.lock,
+            Label::new("The user may")
+                .style(TextStyle::Caption)
+                .key("options-title"),
+        ]
+        .into_iter()
+        .chain(allowed.switches),
+    )
+    .key("options");
+    let stage = Container::new(layout.key("frame"))
+        .preferred_size(Size::from([0, 400]))
+        .border_role(ColorRole::PanelBorder)
+        .key("tool-stage");
+
+    let inner_text = ui.signal("fn inner() {\n    outline();\n}".to_owned());
+    let inner = ToolWindowLayout::new(TextArea::new(inner_text).key("inner-editor")).window(
         ToolWindow::new(
             "nested-outline",
             "Outline",
-            Element::new(
+            padded(
                 "nested-outline-body",
-                Button::new("Outline item", |_| Ok(())),
+                [Button::new("fn inner", |_| Ok(()))
+                    .frameless()
+                    .key("outline-item")],
             ),
         )
-        .icon(Icon::MoreVertical),
+        .icon(Icon::Link),
     );
-    let nested = ToolWindowLayout::new(Element::new(
+    let nested = ToolWindowLayout::new(padded(
         "outer-editor",
-        Button::new("Outer editor", |_| Ok(())),
+        [label("outer-text", "mod structure;\n\nfn outer() {}")],
     ))
-    .edge(ToolEdge::Right, EdgeMode::Stripe)
     .window(
-        ToolWindow::new("structure", "Structure", Element::new("inner-frame", inner))
-            .icon(Icon::Tune)
-            .edge(ToolEdge::Right),
+        ToolWindow::new("structure", "Structure", inner.key("inner-frame"))
+            .icon(Icon::Settings)
+            .edge(ToolEdge::Right)
+            .extent(Length::from(360)),
     );
     Ok(wide_page([
         section(
             "tool-window-demo",
-            "Open and locked",
+            "A workspace",
             [
                 intro("help", HELP),
-                toggle("show-names", "Show tool window names", &names),
-                label("open-heading", "Open layout"),
-                intro("open-help", OPEN_HELP),
-                stage(
-                    "open-stage",
-                    440,
-                    layout("open", &names, &open, &changes, &selected, &activity),
-                )?,
-                label("locked-heading", "Locked layout"),
-                intro("locked-help", LOCKED_HELP),
-                stage(
-                    "locked-stage",
-                    340,
-                    layout("locked", &names, &locked, &changes, &selected, &activity).locked(),
-                )?,
-                Element::new(
-                    "actions",
-                    Wrap::new([
-                        Element::new(
-                            "toggle-open-properties",
-                            Button::new(
-                                "Toggle properties (open)",
-                                toggle_properties(&open, "open"),
-                            ),
-                        ),
-                        Element::new(
-                            "toggle-locked-properties",
-                            Button::new(
-                                "Toggle properties (locked)",
-                                toggle_properties(&locked, "locked"),
-                            ),
-                        ),
-                    ]),
-                ),
-                Element::new("last-change", Label::new(changes.read_only())),
+                Beside::new(options, 180.0, stage, 480.0).key("workspace"),
+                label("last-change", changes.read_only()),
             ],
         ),
         section(
@@ -295,11 +435,16 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             "Nested layouts",
             [
                 intro("nested-help", NESTED_HELP),
-                Element::new(
-                    "nested-stage",
-                    Container::new(Element::new("nested", nested))
-                        .preferred_size(Size::from([640, 280])),
-                ),
+                // A weighted track gives the stage its card's width.
+                Grid::new(
+                    [Track::weighted(1.0)?],
+                    [Container::new(nested.key("nested"))
+                        .preferred_size(Size::from([0, 240]))
+                        .border_role(ColorRole::PanelBorder)
+                        .key("nested-stage")],
+                )?
+                .key("nested-width")
+                .structural(),
             ],
         ),
     ]))

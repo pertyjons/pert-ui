@@ -550,6 +550,111 @@ document order, either return that order from
 [`ComponentDetails::validation`] from [`Component::inspect`]. Floating windows
 introduce no native window, event loop, worker endpoint, or GPU dependency.
 
+# Tool windows
+
+A [`ToolWindowLayout`] puts tools around the main content, as an IDE does. Each
+[`ToolWindow`] has a button on a stripe along its edge; the button expands it as
+a panel at that edge and collapses it again. An edge holds a stripe as soon as a
+tool window is described on it, and each stripe has a start and an end group
+with at most one expanded tool window each. A collapsed tool window keeps its
+state, as an unselected tab does.
+
+The user resizes a panel by its divider and rearranges it from the options menu
+in its header or the context menu of its stripe button. The application does
+the same through a [`ToolWindowController`], which is how a command such as
+Alt+1 opens a tool: the layout binds no shortcuts of its own.
+[`ToolWindowLayout::on_change`] reports every change with its origin.
+
+```rust
+use pert_ui::{ChangeOrigin, Element, Icon, KeyAction, KeyCode, Label, Length, Runtime,
+              ToolEdge, ToolWindow, ToolWindowController, ToolWindowLayout, Viewport};
+use std::{cell::RefCell, rc::Rc, time::Duration};
+let mut ui = Runtime::new();
+ui.set_viewport(Viewport::new(900.0, 600.0, 1.0)?)?;
+let workspace = || {
+    ToolWindowLayout::new(Element::new("editor", Label::new("Document")))
+        .window(ToolWindow::new("files", "Files", Element::new("tree", Label::new("Files")))
+            .icon(Icon::Folder)
+            .extent(Length::from(220))
+            .expanded(true))
+        .window(ToolWindow::new("log", "Log", Element::new("lines", Label::new("Log")))
+            .icon(Icon::Info)
+            .edge(ToolEdge::Bottom))
+};
+
+// Stripes on two edges, and a command that opens a tool.
+let tools = ToolWindowController::new();
+let changes = Rc::new(RefCell::new(Vec::new()));
+let seen = changes.clone();
+let layout = workspace().controller(&tools).on_change(move |_, change| {
+    seen.borrow_mut().push((change.key.clone(), change.expanded, change.origin));
+    Ok(())
+});
+let root = ui.mount_tree(Element::new("frame", layout))?;
+ui.flush(Duration::ZERO)?;
+tools.expand("log")?;
+assert!(tools.is_expanded("log")?, "a change shows in the next query");
+ui.flush(Duration::ZERO)?;
+assert_eq!(*changes.borrow(), [("log".to_owned(), true, ChangeOrigin::Application)]);
+ui.unmount(&root)?;
+
+// A locked layout is fixed for the user and still open to the application.
+let fixed = ToolWindowController::new();
+let root = ui.mount_tree(Element::new("frame", workspace().locked().controller(&fixed)))?;
+ui.flush(Duration::ZERO)?;
+let stripe = ui.find_descendant(&root, "stripe-bottom")?.ok_or("no bottom stripe")?;
+ui.focus(&stripe)?;
+ui.key_input(KeyCode::Enter, KeyAction::Press)?;
+ui.key_input(KeyCode::Enter, KeyAction::Release)?;
+ui.flush(Duration::ZERO)?;
+assert!(!fixed.is_expanded("log")?, "the stripe does not toggle");
+fixed.expand("log")?;
+ui.flush(Duration::ZERO)?;
+assert!(fixed.is_expanded("log")?);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+**Edges.** [`ToolWindowLayout::edge`] sets what an edge holds when the default
+is not wanted: [`EdgeMode::Panels`] gives it panels without a stripe, for tools
+only the application opens, and [`EdgeMode::None`] keeps it empty.
+[`ToolWindow::group`] puts a tool window in its stripe's end group, and when
+both groups of an edge are expanded a divider between the two panels moves the
+split.
+
+**Overlay, floating and own window.** [`ToolWindow::overlay`] makes a tool
+window slide over the main content instead of taking room from it; it hides
+when focus leaves it. [`ToolWindowMode::Floating`] shows the panel as a frame
+over the layout that the user moves and resizes, and [`ToolWindowMode::Window`]
+opens it in a native window of its own when it is expanded. The panel is the
+same component in every mode, so its content keeps its state. The user switches
+between them in the options menu; the application describes a start with
+[`ToolWindow::mode`] and changes it with [`ToolWindowController::set_mode`].
+
+**Permissions.** Each thing the user may do has a builder that takes a
+[`Permission`]: toggling, resizing, moving, reordering, dragging stripe
+buttons, overlaying, floating and detaching, on the layout for every tool
+window and on a [`ToolWindow`] for one; the stricter of the two applies.
+[`ToolWindowLayout::locked`] denies them all. A permission bound to a signal
+follows it, and revoking one during a held resize or move cancels the gesture.
+Permissions never restrict the controller, a reveal or a workspace restore.
+
+**Geometry.** [`ToolWindow::extent`] describes a panel's starting size; without
+it a panel takes a quarter of the layout. The controller reads and sets a
+panel's extent, a floating frame and an edge's split, and each has a reset that
+returns to the described or default value.
+
+**Workspace.** A layout takes part in [workspace](#workspaces) capture and
+restore with everything the user arranged: which tool windows are expanded,
+their edges, groups, order and modes, and the sizes, frames and splits that
+were chosen. Tool window keys are the identity, so keep them stable.
+`persist(false)` leaves a layout out.
+
+**Names and help.** Stripe buttons show icons, or icons and names with
+[`ToolWindowLayout::show_names`] or a signal given to
+[`ToolWindowLayout::bind_show_names`]. A button that shows no name is named by
+its help on hover and keyboard focus. The type's reference documentation holds
+the full contract, including keyboard handling and the workspace fields.
+
 # Workspaces
 
 [`Runtime::capture_workspace`] records the arrangement the user made, keyed by

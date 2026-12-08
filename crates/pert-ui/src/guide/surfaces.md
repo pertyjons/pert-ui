@@ -81,7 +81,11 @@ errors from infallible teardown/focus-loss operations surface on the next flush.
 
 A custom help owner marks its help child as a `SurfaceKind::Tooltip` surface
 and gives it only a size: the runtime moves it to its compass side, keeps it
-off the anchor and dismisses it on a press. The owner chooses the look, the
+off the anchor and dismisses it on a press. The anchor is the owner's whole
+bounds; an owner that paints several parts and names one of them at a time,
+as a row of icon buttons does, calls [`ArrangeContext::set_help_anchor`] with
+that part's rectangle in every `arrange` and requests layout when the part
+changes. The owner chooses the look, the
 delay and when the help is shown, and keeps it away after a dismissal until
 the pointer has left:
 

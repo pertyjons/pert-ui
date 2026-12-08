@@ -81,7 +81,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Menus, windows & feedback › Popups & help | `popups` | Open the popover, then press Escape. Focus returns to its opener. |
 | Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the nested confirmation and cancel it. The parent form remains open. |
 | Menus, windows & feedback › Floating windows | `windows` | Drag the Out-1 title and resize its frame. Its controls keep their values. |
-| Menus, windows & feedback › Tool windows | `tool-windows` | Select a file, then open Properties. The panels share the same selection. |
+| Menus, windows & feedback › Tool windows | `tool-windows` | Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again. |
 | Menus, windows & feedback › Progress | `progress` | Choose a status and change the steps done. Then start the task below and cancel it halfway. |
 | Lists, tables & files › Collections | `collections` | Choose a row, then filter the data. Compare selection in a grid, a tree and an editable table. |
 | Lists, tables & files › File browser | `files` | Open a folder in the sample library. Slow listing lets you see late results being discarded. |
@@ -437,7 +437,7 @@ script can use it to look at a page or a single component:
 ```sh
 cargo run --locked -p pert-ui-gallery -- --screenshot tool-windows window window.png
 cargo run --locked -p pert-ui-gallery -- --screenshot --palette violet toolbar window toolbar-violet.png
-cargo run --locked -p pert-ui-gallery -- --screenshot --scale 2 tool-windows key:open-stage stage.png
+cargo run --locked -p pert-ui-gallery -- --screenshot --scale 2 tool-windows key:tool-stage stage.png
 cargo run --locked -p pert-ui-gallery -- --screenshot - region:0,0,640,200 top.png
 ```
 
