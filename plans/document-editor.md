@@ -1,34 +1,35 @@
-# Plan: large-document text editing (TEXT-01)
+# Plan: large-document text viewing and editing (TEXT-01)
 
-Status: design plan, accepted by the maintainer as direction (2026-11-04);
-not scheduled; TEXT-01 stays open. The raster admission and memory
-guarantees are unresolved open items (see "Open design items (from the
-fourth review)"), so the plan makes no guarantee there yet.
+Status: design plan, accepted by the maintainer as direction (2026-11-04;
+refreshed 2026-12-08 to match commit `260b202` / 0.3.141+ and confirmed scope);
+not scheduled; TEXT-01 stays open. The raster admission and memory guarantees
+are still unresolved open items (see "Open design items (from the fourth
+review)"), so the plan makes no guarantee there yet.
 
 Completed plans, design checkpoints, review reports and run records under
 `plans/` were removed on 2026-11-05. A `plans/` path cited in backticks that
 no longer exists is in Git history up to commit f5fde76 (`git show
 f5fde76:<path>`).
 
-Revision 4, 2026-11-04. Written for slice 7 of the
-TODO repair plan (`plans/todo-repairs.md`) under its decision D6: TEXT-01 gets this
-design plan now and nothing is implemented. It continues the deferred
-large-buffer branch of
-[app-author plan slice 6](app-author-improvements.md#6-large-documents-deferred).
-Codex reviewed revision 1 (`plans/todo-repairs-review/design-s7.md`)
-and rechecked revisions 2 (`plans/todo-repairs-review/design-s7-r2.md`),
-3 (`plans/todo-repairs-review/design-s7-r3.md`) and 4
-(`plans/todo-repairs-review/design-s7-r4.md`), judging each "needs
-rework". This revision addresses every point of the third recheck. The
-maintainer then stopped the iteration: the fourth recheck's findings are
-open design items settled by prototypes in slices 1 and 2. The "Review
-record" gives the dispositions. The design checkpoint (slice 5) is still
-outstanding.
+Revision 5, 2026-12-08. Refreshes revision 4 (2026-11-04, written for slice 7
+of the TODO repair plan `plans/todo-repairs.md` under its decision D6) against
+the current text pipeline (`skrifa` + `zeno` hinting, lazy `TextLayout`
+coverage, 4-phase horizontal `PhaseLine` default, `MaskBlend::Text`, expanded
+4096-entry `PreparedCache`, and `Editor::fitting`) and adds the confirmed
+product direction: both large read-only viewing and editing of file-sized
+buffers, no requirement for > 16 KiB unbroken lines in v1, and the buffer
+data-structure rationale. Revision 4's Codex review record
+(`plans/todo-repairs-review/design-s7.md` through `design-s7-r4.md`) and open
+design items OD1-OD6 stay intact to be settled by prototypes in slices 1 and 2.
+The design checkpoint (slice 5) is still outstanding.
 
 Every type, method, constant and variant below that the code does not have
-is a **proposal**, and is marked so. Line references are to commit 9aaacca
-(0.3.95); Parley references are to the pinned parley 0.12.0 and
-parley_engine 0.12.0 sources.
+is a **proposal**, and is marked so. Current-path line references are to
+commit `260b202` (0.3.141+); dependency versions are `parley` 0.14.0
+(`parley_engine` 0.14.0), `skrifa` 0.44.0, `swash` 0.2.10 and `zeno` 0.3.3.
+Baseline measurements below were taken earlier on commit `9aaacca` (0.3.95)
+and must be refreshed in slice 0 before comparing prototype numbers against
+them.
 
 ## Background
 
@@ -45,66 +46,102 @@ its text is limited to `TextEditError::MAX_TEXT_BYTES` and prepared as one
 
 All bound editors (`TextField`, `TextArea`, the numeric inputs, `SearchField`,
 `InlineText`, `DraftEditor`) share one crate-internal `Editor<M>`
-(`crates/pert-ui-runtime/src/text_fields.rs:1330`). `TextArea` is
-`pub struct TextArea(Editor)` (`text_fields.rs:327`). For the large-text
-question:
+(`crates/pert-ui-runtime/src/text_fields.rs:1358`). `TextArea` is
+`pub struct TextArea(Editor)` (`text_fields.rs:351`). Read-only display controls
+(`Label`, `SelectableText`) also prepare their entire text as one `TextLayout`.
+For the large-text question:
 
 - **One string, one layout.** The editor holds the whole text as one
-  `String`. Every edit:
-  1. clones it into a candidate (`text_fields.rs:3187`);
-  2. refuses it above `MAX_TEXT_BYTES` (`:3189`);
-  3. prepares the whole candidate as one `TextLayout` (`:3195`);
-  4. passes it to `publish_text` (`:1732`), which writes the whole string to
+  `String`. Every edit (`replace_with_payload`, `text_fields.rs:3268`):
+  1. clones it into a candidate (`text_fields.rs:3276`);
+  2. refuses it silently above `MAX_TEXT_BYTES` (`:3278-3290`);
+  3. prepares the whole candidate as one `TextLayout` (`:3292`); for typed,
+     Enter and pasted edits, `Editor::fitting` (`:1630`, called at `:2511` and
+     `:3339`) also refuses `TextError::TooLarge(_)` silently rather than
+     returning an input error;
+  4. passes it to `publish_text` (`:1790`), which writes the whole string to
      the `Signal<String>` binding unless the editor is in draft mode (a
-     normalizer or length limit) or deferred (`:1733-1738`; those write on
+     normalizer or length limit) or deferred (`:1791-1797`; those write on
      save instead);
   5. pushes a snapshot of the whole previous text onto a 32-deep undo queue
-     (`:3198-3225`).
+     (`:3297-3324`).
 
-  Arrangement (`:2643`) and paint (`:3012`) prepare the displayed text again;
+  Arrangement (`:2716`) and paint (`:3073`) prepare the displayed text again;
   for an unchanged text those are cache hits.
-- **Preparation is shaping plus full rasterization.** `TextService` shapes
-  the whole text as one Parley layout (`text.rs:1246`), aligned with
-  `Alignment::Start` (`:1307`). It checks the whole canvas against
-  `MAX_RASTER_SIDE` (8192 physical pixels, `text.rs:116`, checked at `:1144`
-  and during glyph placement at `:1500`) and the coverage budgets
-  (`:1147`, `:1437-1441`, `:1503`). It then rasterizes every glyph and
-  composites the coverage (`text.rs:1127-1180`). The resulting `TextLayout`
-  (`text.rs:212`) owns both the shaped Parley layout and the coverage
-  masks.
+- **Shaping and bounds are now lazy-rasterized, but still whole-text.**
+  Since 0.3.103 (`CHANGELOG.md:574-581`), `TextService::shape`
+  (`text.rs:1304`) separates shaping and placement from pixel rasterization,
+  and 0.3.141+ (Unreleased) moved outline extraction and hinting onto
+  `skrifa` + `zeno` with `PhaseLine` as the default mode:
+  - It shapes the whole text as one Parley layout (`build_parley`,
+    `text.rs:1413`), with line heights rounded to whole physical pixels
+    (`:1432`) and Parley's default start alignment (`:1488`).
+  - It checks the whole canvas against `MAX_RASTER_SIDE` (8192 physical
+    pixels, `text.rs:123`, checked at `:1319` and during glyph placement at
+    `:1669`) and the coverage budgets (`:1322`, `:1609`, `:1672`).
+  - During `shape`, `rasterize_glyphs` runs `RasterPass::Bounds` (`:1333`),
+    which extracts hinted glyph outlines via `skrifa` into `ZenoPen` and
+    computes exact bounds via `zeno::Scratch::bounds` (`text/raster.rs:344`)
+    without rendering coverage pixels.
+  - At paint time (`paint_turned`, `text.rs:412-511`):
+    - In the default `PhaseLine` mode, paint goes through `phase_parts`
+      (`text.rs:427-448`, `:1701-1736`), snapping vertical baselines to
+      whole physical pixels while rasterizing a whole-layout mask per 4-way
+      horizontal quarter-pixel phase into `phase_lines` (so one visible
+      layout can hold up to four masks outside `PreparedCache`'s byte
+      estimate).
+    - In `LineMask` mode (or as fallback if `phase_parts` hits
+      `TextError::TooLarge`), coverage is rendered lazily into
+      `Coverage(OnceLock<Arc<[MaskPart]>>)` (`text.rs:248`, `coverage` at
+      `:1688`, called at `:452-471`).
+    - Both paths draw masks through `Painter::draw_mask_blended` with
+      `MaskBlend::Text` contrast compensation (`text.rs:508`).
+
+  Lazy coverage avoids rasterizing measured-only layouts, but one `TextLayout`
+  still shapes the whole text, still enforces `MAX_RASTER_SIDE` and
+  `MaskImage::MAX_PIXELS` across the whole canvas, and still rasterizes and
+  paints the whole layout once it becomes visible.
 - **One base direction per text.** Parley stores one layout-wide base level
-  (parley `builder.rs:368`) and aligns every line by it
-  (`layout/alignment.rs:76-121`). Its analyzer resolves the whole supplied
-  text in one call (parley_engine `analysis.rs:811-822`). pert-ui does not
-  set a base direction, so Parley's default `BaseDirection::Auto` applies.
-- **One shared cache.** Prepared texts go into one runtime-wide cache of at
-  most 128 entries and a 16 MiB *admission estimate* (`text.rs:28`,
-  `:1100-1123`), shared with labels and every other text.
+  and aligns every line by it. Its analyzer resolves the whole supplied text
+  in one call. pert-ui does not set a base direction, so Parley's default
+  `BaseDirection::Auto` applies.
+- **Shared caches.** Prepared texts go into one runtime-wide `PreparedCache`
+  of up to 4096 entries (`TEXT_ENTRIES`, `text/prepared.rs:15`) and a 16 MiB
+  *admission estimate* (`CACHE_BYTES`, `text.rs:32`, accounted at
+  `text.rs:1289-1299`), hashed by key and by `RasterSignature` with LRU
+  eviction, shared with labels and every other text. `phase_glyphs` (4096
+  entries, 16 MiB) and `phase_lines` (2048 entries, 16 MiB) are separate LRU
+  caches (`text.rs:850-851`).
 - **Paint draws the whole layout** clipped to the text area. It paints the
   layout once, then once more clipped to each selection rectangle in the
-  selected-text color (`text_fields.rs:3040-3063`).
+  selected-text color (`text_fields.rs:3122-3143`).
 - **Selection is tied to one layout.** The public `TextSelection`
   (`text_selection.rs:61`) wraps `parley::editing::Selection`; `new`,
   `moved`, `at_point`, `word_at_point`, `caret` and `rectangles`
-  (`:93-215`) all take one `&TextLayout`. `TextMovement` has no page
+  (`:93-221`) all take one `&TextLayout`. `TextMovement` has no page
   movement. Without Shift, Left or Right on a non-collapsed selection
   collapses to the end that comes visually first or last, compared by line
-  top and then x (parley `editing/selection.rs:171-200`). Vertical movement
-  keeps a preferred x, which the other movements reset.
-- **IME.** `compose` (`text_fields.rs:3241`) splices the preedit into a copy
-  of the whole text and prepares it (`:3266`). A composition that would pass
-  `MAX_TEXT_BYTES` is not shown (`:3256`). `TextPreedit::new` refuses
-  preedit over the same limit (`text_input.rs:104`). `TextInputState`
-  (`text_input.rs:395`) gives a caret rectangle in component coordinates and
-  a session number. The session must increase after every cancellation and
-  disables IME on exhaustion (`text_input.rs:396-399`). `cancel_composition`
-  does this with `checked_add` (`text_fields.rs:2254`).
+  top and then x. Vertical movement keeps a preferred x, which the other
+  movements reset.
+- **IME.** `compose` (`text_fields.rs:3346`) splices the preedit into a copy
+  of the whole text and prepares it through `Editor::fitting` (`:3364-3368`).
+  A composition that would pass `MAX_TEXT_BYTES` or a `TextLimit` is not
+  shown. `TextPreedit::new` refuses preedit over the same limit
+  (`text_input.rs:104`). `TextInputState` (`text_input.rs:395`) gives a caret
+  rectangle in component coordinates and a session number. The session must
+  increase after every cancellation and disables IME on exhaustion
+  (`text_input.rs:396-399`). `cancel_composition` does this with
+  `checked_add` (`text_fields.rs:2310-2313`).
 - **Binding check and external writes.** `check_text`
-  (`text_fields.rs:3814`) refuses a bound value over `MAX_TEXT_BYTES` or with
+  (`text_fields.rs:3939`) refuses a bound value over `MAX_TEXT_BYTES` or with
   unsupported control characters; `TextArea::check` and the binding refusal
-  use it. An accepted external write replaces the text, resets the
-  selection, cancels composition and clears undo and redo (`sync_text`,
-  `text_fields.rs:2497-2505`).
+  use it. A bound value that passes `check_text` but crosses `MAX_RASTER_SIDE`
+  at a narrow width or scale 2 still fails `Editor::arrange`
+  (`text_fields.rs:2734`), whereas `Label` (`controls.rs:51-59`) and
+  `SelectableText` (`selectable_text.rs:70-76`) refuse preparation limits
+  without failing the flush. An accepted external write replaces the text,
+  resets the selection, cancels composition and clears undo and redo
+  (`sync_text`, `text_fields.rs:2559-2571`).
 
 ### What shares which limit
 
@@ -113,10 +150,11 @@ for unrelated paths:
 
 | Path | Where |
 |---|---|
-| Bound editor value (`check_text`, `TextField::check`, `TextArea::check`) | `text_fields.rs:3814` |
-| Typed, pasted and composed edits | `text_fields.rs:3189`, `:3256` |
+| Bound editor value (`check_text`, `TextField::check`, `TextArea::check`) | `text_fields.rs:3939` |
+| Typed, pasted and composed edits | `text_fields.rs:3278`, `:3364` |
+| `SelectableText` preparation | `selectable_text.rs:181` |
 | IME preedit | `text_input.rs:104` |
-| One prepared plain or rich text | `text.rs:831` |
+| One prepared plain or rich text | `text.rs:999`, `:1014` |
 | Ellipsis fitting cuts a longer first line first | `text/fit.rs:149-152` |
 | `Label` help tooltip eligibility | `controls.rs:292` |
 | Toast text | `notifications.rs:332`, `:613` |
@@ -125,11 +163,17 @@ for unrelated paths:
 Because of the last row, the shared constant cannot be raised past 32,253
 bytes without changing how tab hiding uses Parley style runs.
 
-`UiStrings::MAX_TEXT_BYTES` (1024, `strings.rs:603`) is a different constant:
+`UiStrings::MAX_TEXT_BYTES` (1024, `strings.rs:691`) is a different constant:
 the longest replacement text one string-table role accepts. It shares nothing
 with editors, labels or toasts, and this plan does not affect it.
 
-## Baseline
+## Baseline (0.3.95 historical reference)
+
+The figures in this section were measured on commit `9aaacca` (0.3.95), before
+lazy `TextLayout` coverage, `skrifa` autohinting, the 4-phase `PhaseLine`
+default, the 4096-entry `PreparedCache` and `Editor::fitting`. Slice 0
+re-runs the same benchmark against current HEAD so prototype comparisons use
+matching conditions.
 
 ### Method
 
@@ -226,8 +270,8 @@ What was measured:
 **Hypothesis, not measured:** whole-text preparation (shaping and
 rasterization) dominates the input call. The call also includes the
 candidate clone, validation, binding publication with `PartialEq`
-comparison, and the undo snapshot (`text_fields.rs:3187-3225`). The harness
-does not separate these costs.
+comparison, and the undo snapshot (`text_fields.rs:3187-3225` in 0.3.95;
+`:3268-3324` on current HEAD). The harness does not separate these costs.
 
 ### Memory (round 2)
 
@@ -250,28 +294,33 @@ and shows empty text took 106.1 KiB after mount.
 - The increment after a series is mostly the shared text cache holding
   layouts of superseded intermediate texts, plus the 32 whole-text undo
   snapshots. The cache's 16 MiB figure bounds only its admission estimate
-  (`text.rs:1100-1123`), not the actual heap, undo, scratch allocations or
-  other retained resources.
+  (`text.rs:1100-1123` in 0.3.95; `:1289-1299` on current HEAD), not the
+  actual heap, undo, scratch allocations or other retained resources.
 - The transient peak is cache admission and eviction churn plus
   preparation scratch memory.
 
 ### The raster limit is reached below the byte limit
 
-The same outcomes in every run:
+In 0.3.95, the same outcomes occurred in every run:
 
-| Case | Outcome |
+| Case | Outcome (0.3.95) |
 |---|---|
 | 16,384 B in a 320 x 600 editor, scale 1 | The first `flush` fails: `text preparation exceeds its limit of 8192 physical pixels per side` |
 | 8192 B in the same editor | Mounts and paints |
 | 16,384 B in an 800 x 600 editor, scale 2 | The first `flush` fails with the same error |
 | 8192 B in the same editor | Mounts and paints |
-| Enter repeatedly in the middle of 8192 B, 320 x 600, scale 1 | Presses 1-135 succeed. Press 136 makes `key_input` return the same error; the binding stays at 8327 B and the next frame succeeds |
+| Enter repeatedly in the middle of 8192 B, 320 x 600, scale 1 | Presses 1-135 succeed. Press 136 made `key_input` return the same error (on current HEAD, `Editor::fitting` at `text_fields.rs:1630` refuses the limit-crossing Enter silently instead of returning an error; the exact press count on current HEAD has not been re-measured and shifts earlier because line heights now round to whole physical pixels) |
 
-At 14 logical pixels and line spacing 1.4, 8192 physical pixels hold about
-418 lines at scale 1 and 209 at scale 2, consistent with TEXT-01's "about
-400 lines". The line count at the failure was not measured. These
-thresholds are reported experimental evidence for this corpus, width and
-font, not statically verified facts.
+At 14 logical pixels and line spacing 1.4 in 0.3.95 (19.6 physical pixels per
+line at scale 1), 8192 physical pixels held about 418 lines at scale 1 and
+209 at scale 2, consistent with TEXT-01's "about 400 lines". On current HEAD,
+whole-pixel line-height rounding (`text.rs:1432`: 20 physical pixels at
+scale 1, 39 at scale 2) shifts that rough estimate to about 409 lines at
+scale 1 and 210 at scale 2. The line count at the failure was not measured.
+These thresholds are reported experimental evidence for this corpus, width
+and font, not statically verified facts. On current HEAD, bound values that
+pass `TextArea::check` (`<= 16 KiB`) can still fail `Editor::arrange` at
+narrow widths or scale 2 (`text_fields.rs:2734`).
 
 ### Rejection above 16 KiB
 
@@ -295,14 +344,23 @@ current-path figures:
 The paint figures cover recording the display list only, not rasterizing
 it on a GPU or CPU backend.
 
-## Decision: a separate document editor
+## Decision: a separate document editor (and read-only document view)
 
-**Recommendation:** a separate component, proposed as `DocumentEditor`, over
-a library-defined, application-owned paragraph buffer, proposed as
-`TextDocument`. `TextArea` stays the multiline form field. Both editors
-build on one new paragraph-layout engine:
+**Recommendation:** a dedicated large-text stack over a library-defined,
+application-owned paragraph buffer, proposed as `TextDocument`:
+- **`DocumentEditor`** (proposal) for editable documents (and editors whose
+  editability toggles dynamically through `Permission`);
+- **`DocumentView`** (proposal, open question 11) for read-only large-text
+  display with cross-paragraph selection, copy and scrolling, taking a
+  `ReadSignal<TextDocument>` (or owned `TextDocument`) without requiring a
+  writable `Signal<TextDocument>`, undo stacks or IME. It is the large-text
+  counterpart to `SelectableText`, and can also serve as an earlier,
+  lower-risk proving ground on the shared engine before IME and undo land;
+- **`TextArea`** stays the multiline form field.
+
+All three build on one new paragraph-layout engine:
 - it starts crate-internal;
-- it becomes public extension points before any public editor uses it
+- it becomes public extension points before any public component uses it
   (see "Extension points");
 - `TextArea` adopts it in slice 6.
 
@@ -318,8 +376,8 @@ Reasons:
    - `check`.
 
    For a document, writing the whole `String` costs O(n) per edit:
-   `Signal::set` compares old and new values with `T`'s `PartialEq`
-   (`signal.rs:554-569`), and every reader rereads the string.
+   `Signal::set` (`Signal::publish`, `signal.rs:581-590`) compares old and
+   new values with `T`'s `PartialEq`, and every reader rereads the string.
    Paragraph-partitioned layout does not remove that cost.
 2. **The shared core serves small editors.** `Editor<M>` also drives the
    single-line, numeric, search and in-place editors. A paragraph store
@@ -332,11 +390,20 @@ Reasons:
    deltas: 32 snapshots of 1 MiB would be 32 MiB. Inspection must not copy
    the whole text by default, as `TextArea::inspect` does with its `text`
    property and semantic value.
+5. **Large read-only display shares the same layout and selection problems.**
+   `SelectableText` is bounded by `MAX_TEXT_BYTES` and `MAX_RASTER_SIDE` and
+   has no scrolling of its own (`selectable_text.rs:21-24`, `:181`). Sharing
+   `TextDocument` and the paragraph engine covers large read-only files,
+   help documents and logs with cross-paragraph copy, without forcing
+   read-only callers to allocate a writable signal or carry editor state.
 
 **What it makes advanced or retires** (the AGENTS.md rule for a new way to do
-something already possible): `DocumentEditor` takes over long multiline
-text. `TextArea`'s rustdoc will say that its capacity is for form-sized text
-and point to `DocumentEditor`. Nothing is retired.
+something already possible): `DocumentEditor` takes over long editable
+multiline text (`TextArea`'s rustdoc will say that its capacity is for
+form-sized text and point to `DocumentEditor`), and `DocumentView` (if
+adopted) takes over long read-only selectable text (`SelectableText`'s
+rustdoc will point to it, and to `VirtualList` for row-oriented logs without
+cross-row text selection). Nothing is retired.
 
 ### Alternatives considered
 
@@ -344,8 +411,8 @@ and point to `DocumentEditor`. Nothing is retired.
 |---|---|
 | **A. Extend `TextArea` in place**, keeping `Signal<String>` and switching to paragraph layout internally | Addresses preparation cost and, with tiling, the raster failure. It keeps O(n) binding writes and comparisons per keystroke, whole-text undo snapshots and whole-text inspection. Still worth doing for `TextArea`'s own capacity, in slice 6. |
 | **B. `TextArea` with a second constructor taking a `TextDocument`** | One public name, but every form builder is meaningless on one path, and `Editor<M>` must still be split. |
-| **C. Generalize `TextSelection` and `TextLayout` so one editor works over either** | A large breaking change to a public type used by labels, `SelectableText` and custom editors, for a capability only the document editor needs. |
-| **D. `VirtualList` (as in `log_explorer`) for large read-only text, and no editor** | Right for read-only logs, and the editor's rustdoc will say so. It does not edit, select across rows as text, or compose with an IME. |
+| **C. Generalize `TextSelection` and `TextLayout` so one editor works over either** | A large breaking change to a public type used by labels, `SelectableText` and custom editors, for a capability only the document components need. |
+| **D. `VirtualList` (as in `log_explorer`) for large read-only text, and no document view or editor** | Right for row-oriented read-only logs (and rustdoc will say so). It does not edit, compose with an IME, or select and copy continuously across paragraphs. |
 
 ## Design
 
@@ -367,7 +434,8 @@ claim parity:
   Otherwise the own direction of the nearest preceding paragraph that has
   one, or left-to-right when there is none; UAX #9 HL1 permits such a
   higher-level rule. Each paragraph is built with its resolved direction
-  through Parley's `set_base_direction` (parley `builder.rs:82`).
+  through Parley's `set_base_direction` (parley 0.14.0 `builder.rs:114`,
+  `:346`, `:518`).
 - **Alignment.** Each paragraph aligns to the start edge of its resolved
   direction.
 - **Line breaking, graphemes and words.** Analyzed per paragraph. LF is a
@@ -428,8 +496,8 @@ Rules:
   clusters, upstream and downstream. Affinity selects which one the caret
   attaches to wherever they are visually separated. That happens at a soft
   wrap and also at a bidi level change within one line. Parley uses
-  affinity this way to choose the bounding clusters (parley
-  `editing/cursor.rs:80-85`, `:331` and following). The editor keeps the
+  affinity this way to choose the bounding clusters (parley 0.14.0
+  `editing/cursor.rs:327-344`, `visual_clusters`). The editor keeps the
   affinity at every such position and uses it for drawing, movement and
   hit testing, as Parley does.
 - **Affinity at paragraph endpoints.** At `e_i` there is no downstream
@@ -470,7 +538,7 @@ Rules:
 
 - **Contents.** A value type holding the paragraphs. LF and tab are the only
   control characters accepted. Paste converts CR, CRLF, NEL and the Unicode
-  separators to LF, as `TextArea` does (`text_fields.rs:2119-2147`). An
+  separators to LF, as `TextArea` does (`text_fields.rs:2191-2203`). An
   explicit value is validated and refused, not cleaned.
 - **Storage.** Paragraph contents are shared (`Arc<str>`) in a persistent
   balanced tree. Each subtree summary holds:
@@ -481,6 +549,25 @@ Rules:
   Clone is O(1). An edit replaces only the touched paragraphs and the tree
   path to them. An offset maps to (paragraph, local) in O(log n), and a
   paragraph's resolved direction is found in O(log n).
+- **Why a persistent balanced tree (vs. a linked list, flat vector or piece
+  table):**
+  - *Linked list of buffers:* avoids copying the whole document on an edit,
+    but makes scrollbar jumps, byte-offset lookup and paragraph lookup O(n),
+    has poor cache locality, and is awkward to share cheaply through
+    `Signal<T>` in Rust.
+  - *Flat vector or ring buffer (`Vec<Arc<str>>` / `VecDeque<Arc<str>>`):*
+    O(1) indexing and minimal overhead, ideal for purely read-only or
+    bounded append-only log viewers, but O(n) on paragraph inserts or merges
+    in the middle of a large editable file.
+  - *Piece table / piece tree:* keeps a large unmodified original buffer
+    intact, but Parley still requires contiguous `&str` slices per paragraph
+    and a line/paragraph index on top, so a paragraph-keyed balanced tree
+    avoids maintaining two parallel structures while covering both read-only
+    file buffers and editing.
+  - *Persistent balanced tree of `Arc<str>` paragraphs:* keeps the local
+    update cost of a linked buffer chain while adding O(log n) random access
+    by byte offset, paragraph index and bidi direction, plus O(1) structural
+    clones for `Signal<TextDocument>` and exact-state undo/redo.
 - **Equality.** `PartialEq` is content equality, with a pointer-equality
   fast path for shared subtrees. It ignores state identity.
 - **State identity (proposal).** `TextDocument::revision()` returns a
@@ -541,7 +628,7 @@ Rules:
       at the next update, as the draft policy has external writes win.
     - Otherwise the editor calls `Signal::set` with the result. The result's
       content differs from `r`'s, so `Signal::set`'s equal-value suppression
-      (`signal.rs:554-569`) never drops an editor write.
+      (`Signal::publish`, `signal.rs:581-590`) never drops an editor write.
     - The editor then observes the result's revision.
   - **Equal-content application writes.** An application write with content
     equal to the binding's is suppressed by `Signal::set`, whatever its
@@ -572,7 +659,7 @@ Rules:
   undo accepted state). Application writes do not call `on_change`. The
   first version has no draft or deferred mode.
 - **External replacement.** The first version handles it like `TextArea`'s
-  `sync_text` (`text_fields.rs:2497-2505`):
+  `sync_text` (`text_fields.rs:2559-2571`):
   - it cancels composition and any drag;
   - it clears undo and redo;
   - it resets the selection to the document start.
@@ -645,10 +732,14 @@ Rules:
 ### Long paragraphs: refused in the first version
 
 The first version **refuses** a paragraph longer than the per-paragraph
-limit:
-- `TextDocument::new` and `replace` return `ParagraphTooLong`;
-- the editor refuses such a binding through binding refusal, and refuses
-  such an edit or paste silently, like the byte limit.
+limit (confirmed with the maintainer on 2026-12-08: unbroken single lines
+beyond 16 KiB are not a v1 target):
+- `TextDocument::new` and `replace` return `ParagraphTooLong` (and `TooLarge`
+  above the document capacity), so a `Signal<TextDocument>` or
+  `ReadSignal<TextDocument>` can never hold an invalid document and needs no
+  binding-refusal channel for content limits;
+- `DocumentEditor` refuses a typed edit or paste that would exceed the
+  per-paragraph or document limit silently, like `TextArea` at its byte limit.
 
 The per-paragraph limit is the prepared-text limit, today 16 KiB, which
 keeps every paragraph within the Parley style-run assertion
@@ -704,46 +795,54 @@ enormous graphemes and edits that move chunk boundaries.
 
 ### Preparation and tiled rasterization
 
-**Shaping is separate from coverage.** A shaped paragraph holds the Parley
-layout, its size, line metrics and horizontal overflow, the per-glyph raster
-outlines and bounds below, and the paragraph's admission decisions. It holds
-no coverage and has no raster-side check. `TextLayout` and every existing
-path keep today's checks.
+**Shaping is separate from coverage.** Today's `TextLayout` already defers
+coverage rasterization until first paint (`text.rs:248`, `:1333`), but still
+checks the whole layout canvas against `MAX_RASTER_SIDE` and
+`MaskImage::MAX_PIXELS` and composites one layout-wide mask. A shaped
+paragraph in the document engine holds the Parley layout, its size, line
+metrics and horizontal overflow, the per-glyph raster outlines and bounds
+below, and the paragraph's admission decisions. It holds no coverage and has
+no layout-wide raster-side check. `TextLayout` and every existing path keep
+today's checks.
 
 #### Raster descriptor
 
-Bounds are computed from exactly the outline that is later rendered. Each
-glyph has one **raster descriptor**:
-- the font face, after fallback, because Parley assigns fonts per run;
+Bounds are computed from exactly the outline that is later rendered. Since
+0.3.141+, pert-ui extracts hinted outlines directly through `skrifa` into
+`zeno::Command` sequences (`crates/pert-ui-runtime/src/text/raster.rs:221-340`),
+rather than through `swash::scale::ScaleContext`. Each glyph has one **raster
+descriptor**:
+- the font face `(font_data_id, face_index)`, after fallback, because Parley
+  assigns fonts per run;
 - the glyph id;
 - the size in physical pixels at the effective scale;
 - the normalized variation coordinates;
-- hinting, which is on as today (`.hint(true)`, `text.rs:1361`).
+- the hinting policy of `text/raster.rs` (`Engine::Auto` for unhinted
+  TrueType fonts lacking `fpgm` and `cvt `, `Engine::AutoFallback` otherwise,
+  with `SMOOTH_GRAYSCALE` and per-glyph unhinted fallback when hinting fails).
 
-The glyph's outline is produced once per descriptor with swash's
-`Scaler::scale_outline` (swash `scale/mod.rs:508`). That is the same
-hinted, variation-instantiated outline step that swash's `Render` uses
-before rasterizing (`scale/mod.rs:850-860`). The outline is cached under
-the descriptor.
+The glyph's hinted outline is produced once per descriptor through
+`text/raster.rs`'s `skrifa` extractor (`RunRasterizer::extract_outline`,
+`text/raster.rs:319`) and cached as an `Arc<[zeno::Command]>` (or
+pert-ui-owned outline command buffer) under the descriptor.
 
-**Synthesis is excluded.** Swash's `Render` can embolden or transform an
-outline after scaling (`scale/mod.rs:858-863`). pert-ui configures neither,
-and does not apply Parley's synthesis today. The tile path does not support
-synthetic emboldening or skew. A future synthesis must join the descriptor
-and the cache identity before it is used.
+**Synthesis is excluded.** pert-ui configures no synthetic emboldening or
+skew today (`text/raster.rs:325-339`). The tile path does not support
+synthetic emboldening or skew; any future synthesis must join the descriptor
+and cache identity before it is used.
 
 **Bounds and rendering agree by construction.**
-- The glyph's raster bounds are the cached outline's `Outline::bounds`
-  (`scale/outline.rs:86`) at the glyph's position, widened by one physical
+- The glyph's raster bounds are computed from the cached command buffer's
+  bounds (`zeno::Scratch::bounds`, matching `RunRasterizer::placement`,
+  `text/raster.rs:344-352`) at the glyph's position, widened by one physical
   pixel on every side.
 - The widening covers only the subpixel render offset, which is below one
   pixel, and antialiasing. The bounds therefore do not depend on phase.
-- Rendering uses the same cached outline object (`Outline::path`,
-  `scale/outline.rs:81`); it is never scaled again.
+- Rendering uses the same cached outline command buffer; `skrifa` is never
+  invoked again for a cached descriptor.
 
-Glyphs without an outline draw nothing, as on today's path, which renders
-`Source::Outline` only (`text.rs:1396`). Color and bitmap glyphs are out of
-scope.
+Glyphs without an outline draw nothing, as on today's path
+(`text/raster.rs:321-323`). Color and bitmap glyphs are out of scope.
 
 #### Overhang limit
 
@@ -793,7 +892,7 @@ paragraph.
 3. **Excessive glyphs.** Besides the bounds rules above, a glyph whose
    charge in any one cell exceeds the cell budget `W` (proposal: 16 Mi
    units, the same order as today's per-text temporary budget, `RASTER_BYTES`,
-   `text.rs:26`) is excessive.
+   `text.rs:30`) is excessive.
 4. **Aggregate admission.** In each cell, glyphs are admitted in logical
    order while the cell's running charge stays within `W`. A glyph is
    **replaced as a whole**, in every cell it touches, if it fails in any
@@ -847,8 +946,11 @@ position and phase. It changes only when the paragraph is shaped again.
   ([rendering contract](../docs/rendering-platform.md#text-icons-and-images))
   can resample at seams, and slice 1 tests that.
 - **Wrapped overflow.** An unbreakable word wider than the text area, which
-  the current contract permits (`docs/contracts.md:1283`), gets horizontal
+  the current contract permits (`docs/contracts.md:1504`), gets horizontal
   tiles over the visible x-range.
+- **Blending.** Tile masks are painted through `Painter::draw_mask_blended`
+  with `MaskBlend::Text` (`text.rs:508`), preserving foreground-luminance
+  contrast compensation so tiled paragraphs match regular `TextLayout` ink.
 
 #### What the guarantee covers
 
@@ -858,12 +960,13 @@ position and phase. It changes only when the paragraph is shaped again.
   storage bounds depend on open items OD1 and OD2.
 - **Outside the guarantee:** allocations that derive from the font and
   happen before admission can be decided. They are bounded only by the font
-  data and by Parley's, swash's and skrifa's own limits:
+  data and by Parley's and skrifa's own limits:
   - font parsing;
   - Parley shaping;
-  - hinting-program execution;
-  - `scale_outline`'s outline buffers, whose size follows the glyph's point
-    and contour counts (TrueType glyph data addresses points with 16-bit
+  - hinting-program execution and autohinter `GlyphStyles` (`text/raster.rs:88-120`);
+  - `skrifa`'s outline extraction into `ZenoPen` (`Vec<zeno::Command>`,
+    `text/raster.rs:223-248`), whose size follows the glyph's point and
+    contour counts (TrueType glyph data addresses points with 16-bit
     indices);
   - composite-glyph expansion.
 
@@ -954,18 +1057,22 @@ listed under "Markers".
   (see "Direction context"). It is keyed by content, not position, so after
   a split or merge unchanged paragraphs keep their entries. It is
   editor-owned with a byte budget (proposal: 16 MiB), independent of the
-  shared text cache (`text.rs:1110`).
+  shared `PreparedCache` (`text/prepared.rs:15`, `text.rs:1289-1299`).
 - **Tile cache.** Keyed by:
   - the shaped key;
   - the tile cell;
   - the crop;
   - the text rendering mode;
-  - in `PhaseLine` mode, the quarter-pixel physical phase of the
-    paragraph's origin, as `TextLayout::paint_turned` selects phase
-    coverage today (`text.rs:330-352`).
+  - in `PhaseLine` mode (now the default), the 4-way horizontal quarter-pixel
+    phase `[phase_x, 0]` of the paragraph's origin (`text.rs:427-448`).
 
-  Fractional scrolling in `PhaseLine` mode therefore rasterizes new tiles.
-  Colors are resolved at paint time and are not part of the key.
+  Because `PhaseLine` snaps vertical baselines to whole physical pixels,
+  fractional *vertical* scrolling produces no new phase keys, so interior
+  tiles whose crop stays unchanged inside the visible region plus halo keep
+  their keys and are reused. Tiles whose crop changes at the viewport/halo
+  edges still get new crop keys and are rasterized again, and horizontal
+  fractional shifts or horizontal scrolling select among the 4 horizontal
+  phases. Colors are resolved at paint time and are not part of the key.
 - **Height index.**
   - Each entry is *measured at G with direction d*, or *estimated*.
   - A `G` change turns every measured entry into an estimate that keeps its
@@ -973,6 +1080,15 @@ listed under "Markers".
   - A direction-stale tag does the same for its range.
   - An edit re-measures the touched paragraphs synchronously.
   - Enter inserts an entry, and a merge removes one, in O(log n).
+
+  *Relation to `VirtualAxis` (`crates/pert-ui-runtime/src/virtual_axis.rs`):*
+  `VirtualAxis` already provides an `f64` Fenwick-tree prefix-sum index with
+  estimated/measured extents and scroll anchoring, which works well for a
+  fixed-count or replaced read-only collection. An editable document needs
+  O(log n) mid-document paragraph insert/remove and lazy direction-stale
+  range tags, which a Fenwick tree cannot do without O(n) rebuilds, so the
+  document engine uses a balanced-tree height index while keeping `f64`
+  coordinates and the same anchoring principle.
 - **Budgets beyond residency.** Accounting includes the transient
   allocations of each edit (shaping the touched paragraphs and the visible
   fill, rasterizing tiles) and the display-list resources that hold tile
@@ -1028,7 +1144,7 @@ continuation to schedule.
 - **Layout** runs the fill in the editor's `arrange`, during the flush.
 - **Input** that needs geometry runs the same bounded fill first if `G` or
   the document changed since the last one. Event contexts can prepare text
-  synchronously, as `TextArea`'s edits already do (`text_fields.rs:3195`).
+  synchronously, as `TextArea`'s edits already do (`text_fields.rs:3292`).
   Hit testing and caret geometry therefore use only paragraphs measured at
   the current `G` and direction.
 - **A hidden editor** does not fill.
@@ -1077,8 +1193,8 @@ still rejected, never snapped.
 
 **Coordinates.** Document positions are f64, as `VirtualAxis` offsets are.
 Paint subtracts the scroll offset in f64 and converts to f32 relative to the
-viewport. A document of 50,000 lines at 19.6 pixels is about 980,000 pixels
-tall, where f32 resolves only about 0.06 pixels.
+viewport. A document of 50,000 lines at 20 pixels is 1,000,000 pixels tall,
+where f32 resolves only about 0.0625 pixels.
 
 ### Selection, caret and movement
 
@@ -1138,7 +1254,7 @@ the same engine. There is no separate large prepared unit.
 - **State.**
   - `R = r0..r1`, half-open, in committed offsets: the selection range when
     composition starts, as `compose` takes it today
-    (`text_fields.rs:3249-3253`).
+    (`text_fields.rs:3355-3358`).
   - The preedit text `P`, of length `p`, which may contain LF.
   - The preedit cursor, as given by `TextPreedit`.
 
@@ -1184,7 +1300,7 @@ the same engine. There is no separate large prepared unit.
   mapping is used only for hover and cursor shape over the projection.
 - **Refused display.** If a projected paragraph would exceed the
   per-paragraph limit, or the projected document the capacity, the preedit
-  is not shown, matching today's rule (`text_fields.rs:3256`). The
+  is not shown, matching today's rule (`text_fields.rs:3364-3374`). The
   composition continues, with `R` and the session kept. The commit goes
   through ordinary edit validation and is refused silently if it does not
   fit.
@@ -1195,7 +1311,7 @@ the same engine. There is no separate large prepared unit.
     with Downstream affinity. The committed layout exists, because the
     committed document is shown unchanged.
   - Either way the rectangle is clamped into the text area, as
-    `input_state` does today (`text_fields.rs:3147`).
+    `input_state` does today (`text_fields.rs:3247-3253`).
 - **Anchors when the projection appears or disappears.** The anchor stays
   in committed offsets and is shown through the forward mapping:
   - an anchor at or before `r0` shows at its own offset, or at `r0`;
@@ -1219,7 +1335,7 @@ the same engine. There is no separate large prepared unit.
   - At commit, the inserted text joins the same way in committed text, and
     the caret after the commit snaps to the start of the containing
     grapheme, as in "Offsets after a change" and as `TextArea`'s edits
-    place it today (`text_fields.rs:3213-3217`).
+    place it today (`text_fields.rs:3310-3315`).
 
   The caret reveal follows the composition caret when the projection is
   displayed, and the committed caret at `r0` when it is refused.
@@ -1231,7 +1347,7 @@ the same engine. There is no separate large prepared unit.
   `TextInputState` contract requires. On counter exhaustion the editor
   returns no input state, which disables IME (`text_input.rs:396-399`).
   Today's editors already do this with `checked_add`
-  (`text_fields.rs:2254`).
+  (`text_fields.rs:2310-2313`).
 - **Tests:**
   - preedit that inserts an LF, and one that removes LFs by replacing a
     selection containing them;
@@ -1262,7 +1378,8 @@ documented public extension points, with no exemption for experimental ones.
   - a pert-ui-owned shaped-paragraph type;
   - tile painting through `Painter`;
   - `DocumentSelection` with `CaretAffinity` and its geometry operations;
-  - the height index, or the equivalent part of `VirtualAxis`.
+  - the balanced-tree height index (distinct from `VirtualAxis`'s fixed-size
+    Fenwick tree; see open question 2).
 - **The prototype is never exported.** The internal prototype (slice 4) is
   not public, and it is not hidden behind `#[doc(hidden)]` either.
 - **Acceptance requirement for the public editor (slice 8).** A custom
@@ -1399,14 +1516,22 @@ component.
   - tile painting through `Painter`;
   - `DocumentSelection` and `CaretAffinity`, whose movement, hit-test and
     geometry operations take that layout view.
-- **Slice 8, `DocumentEditor`**, a component:
+- **Slice 8, `DocumentView` (proposal, open question 11) and `DocumentEditor`**,
+  built only on slice 7:
+  - `DocumentView::new(document)` (proposal, accepting a `TextDocument` or
+    `ReadSignal<TextDocument>`): read-only scrollable large-text display with
+    cross-paragraph selection, copy, `style`, `wrap(bool)`, scrollbar,
+    clipboard menu and summary inspection (no writable signal, undo stacks or
+    IME);
   - `DocumentEditor::new(document: Signal<TextDocument>)`, with the required
     state owner leading;
   - builders: `style`, `editable(Permission)`, `read_only`,
     `enabled(Permission)` and `disabled`, composing as the editors' do;
-    `wrap(bool)`; `on_binding_refusal`; `on_change` (a user-write callback
-    taking `&TextChange` and `&TextDocument`); later `local_undo(bool)`;
-  - it owns a clipboard menu, local undo and a scrollbar;
+    `wrap(bool)`; `on_change` (a user-write callback taking `&TextChange`
+    and `&TextDocument`); later `local_undo(bool)`. Unlike `TextArea`, it
+    needs no `on_binding_refusal` for content limits because `TextDocument`
+    enforces its invariants at construction and `replace`;
+  - `DocumentEditor` owns a clipboard menu, local undo and a scrollbar;
   - inspection reports the length, paragraph count, selection, scroll, the
     visible paragraph range and `raster_markers`. It does not include the
     text by default (open question 7).
@@ -1444,8 +1569,10 @@ the CHANGELOG and documents every item.
 - **`TextArea` behavior changes**, only in slice 6 and only as the
   checkpoint decides (open questions 3 and 10). The CHANGELOG records each
   one adopted as a behavior change, with migration notes:
-  - raster limits produce markers instead of flush and input errors, once
-    slice 1's admission algorithm exists;
+  - raster limits on bound values produce markers instead of
+    `Editor::arrange` flush errors (typed, pasted and composed edits already
+    refuse silently via `Editor::fitting` since 0.3.122), once slice 1's
+    admission algorithm exists;
   - mixed-direction layout follows the intended text contract, if accepted;
   - its paragraph limit.
 
@@ -1458,9 +1585,9 @@ The measurement conditions are frozen with the targets:
 
 | Condition | Value |
 |---|---|
-| Machine | The reference machine of "Baseline", pinned to a performance core, release profile, with the counting allocator active |
+| Machine | The reference machine of "Baseline", pinned to a performance core, release profile, with the counting allocator active. Slice 0 records the current OS and toolchain (`rustc` 1.100.0 in `Cargo.toml:8`, vs. 1.99.1 in the 0.3.95 baseline) with the refreshed baseline |
 | Viewport | The editor filling 800 x 600 logical pixels, at scale 1 and at scale 2. Both are measured, and the targets apply to each |
-| Rendering mode | `LineMask`, the default. `PhaseLine` is recorded for information and has no target |
+| Rendering mode | `PhaseLine`, now the default (4 horizontal quarter-pixel phases with whole-physical-pixel vertical snapping). `LineMask` is recorded for information and comparison |
 | Typography | The editor's default, bundled Noto Sans Mono at 14 logical pixels |
 | Warm state | After mount, the first frame, placing the caret in the target paragraph by direct selection and 5 warm-up operations of the measured kind |
 | History | Empty before the warm-up, so a series runs with the warm-up entries and its own. One extra memory run starts with a full history (100 one-byte entries) |
@@ -1517,9 +1644,15 @@ Gates follow the AGENTS.md table:
   tests and semantic review**, not only package-local checks;
 - public slices (6-8) add the API listing gate and a Codex review.
 
-0. **Targets and conditions.** The maintainer confirms the provisional
-   targets and the frozen conditions. The current-path baseline in this
-   plan is done.
+0. **Targets, conditions and refreshed baseline.** The maintainer confirms
+   the provisional targets and the frozen conditions (including `PhaseLine`
+   as the default mode). Update [document-editor-bench](document-editor-bench/)
+   so its repeated-Enter probe (`src/main.rs:396-407`) detects silent refusal
+   (an unchanged binding length) rather than waiting for an `Err`, then
+   re-run the benchmark on current HEAD so the before/after comparison
+   reflects lazy coverage, `skrifa` autohinting, 4-phase `PhaseLine`,
+   whole-pixel line heights, `rustc` 1.100.0 and the 4096-entry
+   `PreparedCache` rather than 0.3.95 alone.
 1. **Tiled rasterization of shaped text** (internal):
    - raster descriptors and cached outlines;
    - the overhang limit;
@@ -1545,7 +1678,8 @@ Gates follow the AGENTS.md table:
    - the old and new frame terms after a viewport shrink and a scale
      change;
    - seams under live zoom;
-   - both rendering modes with phases.
+   - both rendering modes (`LineMask`, and `PhaseLine` across its 4
+     horizontal phases).
 2. **Document store, revisions, edit and undo contract, direction context,
    height index, caches, visible fill and anchors** (internal). It settles
    open item OD4 first. Tests:
@@ -1570,7 +1704,9 @@ Gates follow the AGENTS.md table:
      across paragraphs and within one line;
    - first, characterization tests that record today's `TextArea` behavior
      on the same cases.
-4. **Internal end-to-end prototype** (not exported): editing, local undo,
+4. **Internal end-to-end prototype** (not exported): first the read-only
+   viewer path (scrolling, visible fill, cross-paragraph selection, copy and
+   inspection) as a lower-risk proving ground, then editing, local undo,
    clipboard, IME projection with its tests, scrollbar and inspection. The
    primitive and prototype measurements run under the frozen conditions.
 5. **Design checkpoint** (maintainer and Codex), using slices 1-4 and their
@@ -1578,6 +1714,8 @@ Gates follow the AGENTS.md table:
    - the capacities;
    - the direction contract and whether `TextArea` adopts it;
    - the marker policy for `TextArea` (open question 10);
+   - whether read-only large text ships as a dedicated `DocumentView`
+     beside `DocumentEditor` (open question 11);
    - the extension-point shapes;
    - the names;
    - change-aware adoption;
@@ -1588,8 +1726,7 @@ Gates follow the AGENTS.md table:
    - `TextField::MAX_BYTES` and `TextArea::MAX_BYTES`, and the relocated
      prepared-text limit if chosen;
    - `TextArea` prepared per paragraph with admitted tiles, so that raster
-     limits no longer surface as flush or input errors (the TODO.md entry
-     of 2026-11-04);
+     limits no longer fail `Editor::arrange` on valid bound values;
    - the behavior changes the checkpoint adopted;
    - consumer migration.
 
@@ -1600,11 +1737,12 @@ Gates follow the AGENTS.md table:
    then the layout view, tile painting, `DocumentSelection` and
    `CaretAffinity`. Each comes with examples, run as doctests, that use
    only what this slice publishes.
-8. **Public `DocumentEditor`**, built only on slice 7:
+8. **Public `DocumentEditor` (and `DocumentView` if adopted in slice 5)**,
+   built only on slice 7:
    - the facade-only custom-editor acceptance test and the isolated
      consumer check;
-   - headless contract tests for refusal, external replacement during
-     composition, hiding, unmount and focus loss;
+   - headless contract tests for edit/paste refusal, external replacement
+     during composition, hiding, unmount and focus loss;
    - the acceptance measurements;
    - a gallery page and a guide section.
 9. **Native evidence** on Fedora GNOME/Wayland:
@@ -1621,7 +1759,7 @@ the checkpoint decides open question 6.
 ## Risks
 
 - **Divergence between two editors.** Mitigated by shared crate-internal
-  key mapping (`key_movement`, `text_fields.rs:1280`), clipboard command
+  key mapping (`key_movement`, `text_fields.rs:1308`), clipboard command
   handling and menu code. The mixed-direction differences from `TextArea`
   are deliberate and recorded.
 - **Outline and charge cost.** Scaling outlines and counting the flattening
@@ -1655,12 +1793,13 @@ the checkpoint decides open question 6.
 
 ## Open questions for the maintainer
 
-1. **Names:** `DocumentEditor`, `TextDocument`, `TextChange`,
-   `DocumentRevision`, `ChangeKind`, `DocumentSelection` and
-   `CaretAffinity`, or others?
+1. **Names:** `DocumentEditor`, `DocumentView`, `TextDocument`,
+   `TextDocumentError`, `TextChange`, `DocumentRevision`, `ChangeKind`,
+   `DocumentSelection` and `CaretAffinity`, or others?
 2. **Extension points:** what shape should the public layout view and tile
-   API take? Is the height index public on its own, or through a
-   `VirtualAxis` extension?
+   API take? Should the balanced-tree height index be published as its own
+   public type (separate from `VirtualAxis`'s Fenwick tree), or stay
+   encapsulated inside the public document layout view?
 3. **Direction contract:** are the per-paragraph resolved direction, the
    inheritance rule for neutral paragraphs and per-paragraph alignment
    corrections that `TextArea` also adopts in slice 6? Or must `TextArea`
@@ -1683,30 +1822,36 @@ the checkpoint decides open question 6.
    disappear? And is twice the line height the right overhang limit?
 10. **`TextArea` and markers:** when `TextArea` moves to the engine in slice
     6, should raster limits draw markers as in the document editor? Today
-    they make the flush fail or the input call return an error. Or should
-    `TextArea` refuse such a binding through binding refusal instead,
-    keeping its form-field strictness?
+    typed/pasted/composed edits refuse silently (`Editor::fitting`), while
+    bound values that exceed `MAX_RASTER_SIDE` at narrow widths or scale 2
+    fail `Editor::arrange`. Should `TextArea` draw markers, or refuse such
+    a binding through binding refusal instead, keeping its form-field
+    strictness?
+11. **Dedicated read-only `DocumentView`:** should read-only large-text
+    display ship as a dedicated `DocumentView` (taking `TextDocument` or
+    `ReadSignal<TextDocument>`, analogous to `SelectableText` without undo
+    or IME), or rely solely on `DocumentEditor::read_only()`?
 
 ## Findings outside this plan's scope
 
 Revision 1 reported four findings, verified against 9aaacca. Their
-disposition in the current working tree:
+disposition on commit `260b202`:
 
-1. **A value that passes `TextArea::check` can fail the flush**, and
-2. **an edit that crosses the raster limit returns an error from the input
-   call.** Both are recorded by the author in TODO.md (the 2026-11-04 entry
-   on `TextField`/`TextArea` binding refusal and raster limits). The entry
-   points to slice 6 of this plan, which keeps that number and scope. Its
-   reproduction figures (16,380 bytes, step 165) are the author's own probe
-   and differ from this plan's (16,384 bytes, press 136). Both are reported
-   experimental evidence.
+1. **A value that passes `TextArea::check` can fail the flush:** still true
+   in `Editor::arrange` (`text_fields.rs:2734`) when a valid `<= 16 KiB`
+   bound text exceeds `MAX_RASTER_SIDE` at a narrow width or scale 2.
+   Moving `TextArea` onto the paragraph/tile engine in slice 6 removes this
+   failure mode (or turns it into binding refusal, per open question 10).
+2. **An edit that crosses the raster limit returns an error from the input
+   call:** resolved in 0.3.122 (`CHANGELOG.md:345-350`) by `Editor::fitting`
+   (`text_fields.rs:1630`, called at `:2511`, `:3339` and `:3367`), which
+   now refuses typed, Enter, pasted and composed edits past `TextLimit`
+   silently like the byte limit. The separate 2026-11-04 TODO.md entry is
+   no longer open.
 3. **TEXT-01's list of what shares `MAX_TEXT_BYTES`:** expanded with the
    full list and the 32 KiB style-run ceiling. Done.
 4. **The repair plan's `text_input.rs:104` reference:** corrected in
    `plans/todo-repairs.md` slice 7. Done.
-
-What remains is the current-contract fix the TODO.md entry describes. It
-belongs to that entry, not to this plan.
 
 ## Review record
 
@@ -1721,7 +1866,7 @@ belongs to that entry, not to this plan.
   - Resolved: revision-1 findings 1, 3, 4, 9, 10, 11 and 12.
   - Partly resolved: 2, 5, 6, 7 and 8.
   - New: two blockers and ten further findings.
-- **2026-11-04, revision 3 (this one).** Each point was checked against the
+- **2026-11-04, revision 3.** Each point was checked against the
   code and Parley 0.12 before adoption:
   1. *State identity (blocker).* Verified: revision 2's counter collides
      across sibling branches, and `Signal::set` suppresses equal values
@@ -1800,7 +1945,7 @@ belongs to that entry, not to this plan.
   The recheck also confirmed that pointer-identity revisions are sound,
   provided `Eq` and `Hash` are identity-based and revisions stay
   nonportable. Revision 4 states both.
-- **2026-11-04, revision 4 (this one).** Each point was verified against
+- **2026-11-04, revision 4.** Each point was verified against
   zeno 0.3.3, swash 0.2.10, Parley 0.12 and 9aaacca before adoption:
   1. *Rasterizer storage and work (blocker).* Verified: zeno's cell and row
      index storage spills to the heap (`raster.rs:627-740`), and curve
@@ -1870,6 +2015,46 @@ belongs to that entry, not to this plan.
   line says the plan gives no raster admission or memory guarantee yet.
   The design checkpoint (slice 5) still comes after those slices. TEXT-01
   stays open.
+- **2026-12-08, revision 5 (this one).** Refreshed against commit `260b202`
+  (0.3.141+, `parley` 0.14.0, `skrifa` 0.44.0, `zeno` 0.3.3) and confirmed
+  product scope with the maintainer:
+  - *Current text pipeline:* updated line references and current-path notes
+    for lazy `TextLayout` coverage (`Coverage(OnceLock)` in `LineMask` /
+    fallback + `phase_parts` in the default `PhaseLine` mode), direct
+    `skrifa` + `ZenoPen` outline extraction (`text/raster.rs`),
+    `MaskBlend::Text` contrast blending (`text.rs:508`), the 4-phase
+    horizontal `PhaseLine` default (vertical scrolling avoids new phase keys
+    while edge crops still re-rasterize), whole-pixel line heights, the
+    4096-entry `PreparedCache`, and `Editor::fitting` silent refusal
+    (0.3.122).
+  - *Buffer rationale:* added an explicit comparison of persistent balanced
+    paragraph tree vs. linked list of buffers, flat `Vec`/`VecDeque`, and
+    piece table/tree, plus how the balanced-tree height index relates to the
+    existing `f64` Fenwick-tree `VirtualAxis`.
+  - *Scope and staging:* confirmed both large read-only viewing and editing
+    of file-sized buffers, with single lines > 16 KiB out of scope for v1;
+    proposed `DocumentView` (open question 11) as a read-only counterpart to
+    `SelectableText` sharing the same engine and as the first proving ground
+    in slice 4.
+  - *Baseline and measurement conditions:* flagged the 0.3.95 baseline as
+    historical, updated slice 0 to adapt the bench's repeated-Enter probe
+    and re-run on current HEAD (`rustc` 1.100.0), and switched the default
+    frozen rendering mode to `PhaseLine`.
+  - *Independent review (2026-12-08):* Claude Code (`claude -p --tools
+    Read,Grep,Glob`) reviewed revision 5 against the working tree,
+    `Cargo.lock`, and pinned `parley` 0.14.0 / `zeno` 0.3.3 sources,
+    reporting 0 blockers, 9 should-fix items and 5 nits (version attribution
+    for 0.3.103/0.3.122, unmeasured press-136 / bench detection for silent
+    refusal, `PhaseLine` paint path via `phase_parts`, Parley 0.14.0 line
+    references, two baseline line references, `VirtualAxis` consistency,
+    vertical-scroll edge-crop qualification, `TextArea` flush-only error
+    wording, `skrifa` raster-descriptor review status, open-question names,
+    vacuous `on_binding_refusal`, `text.rs:508` citation, `LineMask` phase
+    wording, and `rustc` 1.100.0 in slice 0). All 14 items were addressed
+    above.
+  - *Open design items OD1-OD6* remain open and untouched in substance until
+    slices 1 and 2 prototype them; the rewritten `skrifa` + `ZenoPen` raster
+    descriptor also awaits slice 1 prototype verification.
 
 ## Appendix: repeating the measurement
 
