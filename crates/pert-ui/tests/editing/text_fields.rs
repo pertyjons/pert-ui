@@ -979,12 +979,25 @@ fn right_click(ui: &mut Runtime, x: f32, y: f32) {
 fn right_clicking_a_field_opens_its_clipboard_menu_and_grays_inapplicable_actions() {
     let (mut ui, id, value) = setup("det snabba räven", false);
     ui.set_clipboard(MemoryClipboard::default()).unwrap();
-    // Nothing selected and an empty clipboard: every action is inapplicable, so
-    // the list has nothing to focus and Enter cannot edit the text.
+    // Nothing selected and an empty clipboard: every action is disabled, while
+    // the open menu still holds focus so pointer motion keeps it open, Enter
+    // cannot edit the text, and Escape returns focus to the field.
     right_click(&mut ui, 30.0, 12.0);
     let items = find(&ui, &id, "items").expect("the menu mounts its action list");
-    assert_ne!(ui.focused(), Some(items));
+    assert_eq!(ui.focused(), Some(items));
+    let listed = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|component| component.key == "items" && component.visible)
+        .and_then(|component| component.details.semantics)
+        .expect("the open menu reports its semantics");
+    assert!(!listed.items.is_empty());
+    assert!(listed.items.iter().all(|item| item.disabled));
+    key(&mut ui, KeyCode::Enter);
     assert_eq!(value.get().unwrap(), "det snabba räven");
+    key(&mut ui, KeyCode::Escape);
+    assert_eq!(ui.focused(), Some(id));
 }
 
 #[test]

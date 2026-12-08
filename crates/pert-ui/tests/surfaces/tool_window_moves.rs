@@ -1570,3 +1570,68 @@ fn an_open_context_menu_keeps_its_overlay_and_ends_with_its_subject() -> TestRes
     assert!(menu_lists(&ui).is_empty(), "nothing is left to choose");
     Ok(())
 }
+
+#[test]
+fn a_bound_locked_stripe_context_menu_stays_open_across_pointer_motion() -> TestResult {
+    let mut ui = ui();
+    let allowed = ui.signal(false);
+    let controller = ToolWindowController::new();
+    let permission = || Permission::from(allowed.read_only());
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new([
+            button("outside"),
+            Element::new(
+                "frame",
+                layout()
+                    .toggles(permission())
+                    .resizable(permission())
+                    .movable(permission())
+                    .reorderable(permission())
+                    .draggable(permission())
+                    .overlayable(permission())
+                    .floatable(permission())
+                    .detachable(permission())
+                    .controller(&controller),
+            ),
+        ]),
+    ))?;
+    flush(&mut ui);
+    let outside = find(&ui, &root, "outside");
+    let frame = find(&ui, &root, "frame");
+    ui.focus(&outside)?;
+    flush(&mut ui);
+
+    let search = button_at(&ui, &frame, "stripe-left", 1);
+    secondary(&mut ui, search);
+    assert_eq!(menu_lists(&ui).len(), 1, "bound-locked menu opens");
+    let float = row_center(&ui, "Float");
+    // Moving the pointer over the menu and outside it must not dismiss it.
+    pointer(&mut ui, float.0, float.1, PointerKind::Move);
+    pointer(&mut ui, float.0 + 12.0, float.1 + 4.0, PointerKind::Move);
+    assert_eq!(
+        menu_lists(&ui).len(),
+        1,
+        "pointer motion keeps an all-disabled stripe context menu open"
+    );
+    // Clicking a disabled row neither activates it nor closes the menu.
+    click(&mut ui, float.0, float.1);
+    assert_eq!(menu_lists(&ui).len(), 1, "disabled row press keeps it open");
+    assert_eq!(controller.mode("search")?, ToolWindowMode::Docked);
+
+    // Escape closes it and restores focus to the opener.
+    press(&mut ui, KeyCode::Escape);
+    assert!(menu_lists(&ui).is_empty());
+    assert_eq!(ui.focused(), Some(outside));
+
+    // Re-enabling while open lets the user choose immediately.
+    secondary(&mut ui, search);
+    assert_eq!(menu_lists(&ui).len(), 1);
+    allowed.set(true)?;
+    flush(&mut ui);
+    let float = row_center(&ui, "Float");
+    click(&mut ui, float.0, float.1);
+    assert!(menu_lists(&ui).is_empty());
+    assert_eq!(controller.mode("search")?, ToolWindowMode::Floating);
+    Ok(())
+}

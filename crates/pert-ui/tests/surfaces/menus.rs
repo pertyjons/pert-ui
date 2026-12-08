@@ -2103,3 +2103,74 @@ fn an_opener_refuses_a_hidden_or_removed_owner() {
     ui.flush(Duration::ZERO).unwrap();
     assert!(!opener.open(None, &context).unwrap());
 }
+
+#[test]
+fn a_context_menu_with_dynamically_disabled_items_stays_open_across_pointer_motion() {
+    let mut ui = ui();
+    let allowed = ui.signal(false);
+    let ran = ui.signal(0_u32);
+    let runs = ran.clone();
+    let menu = ContextMenu::new(
+        &ui,
+        Element::new("target", Label::new("Target")),
+        vec![
+            MenuItem::new("run", "Run", move |_| runs.update(|n| *n += 1))
+                .enabled(allowed.read_only()),
+        ],
+    )
+    .unwrap();
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new("outside", Button::new("Outside", |_| Ok(()))),
+                Element::new("context", menu),
+            ]),
+        ))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let outside = find(&ui, &root, "outside").unwrap();
+    ui.focus(&outside).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+
+    let target = find(&ui, &root, "target").unwrap();
+    let (tx, ty) = center(&ui, &target);
+    point(
+        &mut ui,
+        tx,
+        ty,
+        PointerKind::Press(PointerButton::Secondary),
+    );
+    point(
+        &mut ui,
+        tx,
+        ty,
+        PointerKind::Release(PointerButton::Secondary),
+    );
+    let open = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .iter()
+            .any(|component| component.key == "items" && component.visible)
+    };
+    assert!(open(&ui), "menu opens while its row is bound to false");
+    let listed = semantics(&ui, "items");
+    assert!(!listed.disabled);
+    assert_eq!(listed.actions, [SemanticAction::Dismiss]);
+    assert!(listed.items[0].disabled);
+
+    // Moving the pointer and clicking the disabled row keeps the menu open.
+    let [rx, ry, rw, rh] = listed.items[0].bounds.unwrap();
+    let (mx, my) = (rx + rw / 2.0, ry + rh / 2.0);
+    point(&mut ui, mx, my, PointerKind::Move);
+    point(&mut ui, mx + 6.0, my + 2.0, PointerKind::Move);
+    assert!(open(&ui), "pointer motion does not dismiss the menu");
+    click(&mut ui, mx, my);
+    assert!(open(&ui), "clicking a disabled row does not dismiss it");
+    assert_eq!(ran.get().unwrap(), 0);
+
+    // Escape closes it and restores focus to the opener.
+    press(&mut ui, KeyCode::Escape);
+    assert!(!open(&ui));
+    assert_eq!(ui.focused(), Some(outside));
+}

@@ -349,7 +349,11 @@ description_debug!(DecimalInput);
 /// [`TextCommandOutcome::Unavailable`] while the row is disabled, has had no
 /// valid value since it mounted, or is in a step gesture (a step drag, a
 /// pressed stepper or a held step key, which then ends on its release as
-/// before), and in text mode. Inspection reports text mode as the
+/// before), and in text mode. A step button pressed in text mode saves the
+/// draft as Enter does, returns focus to the row and steps from the saved
+/// value; a draft that cannot be saved keeps text mode and takes no step. A
+/// parameter row commits the typed value and the steps as one edit on release.
+/// Inspection reports text mode as the
 /// `text_editing` property. Hiding and removal cancel. One Tab stop covers the caption,
 /// value and unit, and resting focus schedules no caret work. The preferred width
 /// reserves the formatted bounds, capped at eight characters for very large
@@ -2088,6 +2092,37 @@ impl<T: Number> NumberEditor<T> {
             return Ok(InputOutcome::Ignored);
         }
         if self.field.drafting() {
+            // A step button pressed in text mode saves the draft as Enter
+            // does and then steps from the saved value; a draft that cannot
+            // be saved keeps text mode and takes no step. A parameter row
+            // makes the draft and the steps one edit instead.
+            if event.kind() == PointerKind::Press(PointerButton::Primary)
+                && self.field.editor.enabled
+                && !self.field.editor.read_only
+                && self.field.can_step_text()
+                && let Some(up) = self.field.hit_button(cx, event.position())
+            {
+                if self.source.is_parameter()
+                    && let Ok(value) = self.draft()
+                    && self.source.begin(cx, self.revision)?
+                {
+                    // One edit: the typed value is the gesture's start, which
+                    // the press previews a step from and the release commits.
+                    self.field.stop_text();
+                    self.field
+                        .replace_value(cx, value, value.format(self.precision))?;
+                    self.field
+                        .display_value(value, value.format(self.precision))?;
+                } else {
+                    // A refused admission or draft ends as it does on Enter.
+                    self.commit(cx)?;
+                }
+                if !self.field.editing {
+                    cx.request_focus();
+                    self.begin_hold(cx, up)?;
+                }
+                return Ok(InputOutcome::Handled);
+            }
             return self.field.text_pointer(cx, event);
         }
         self.field.editor.pointer(cx, event)

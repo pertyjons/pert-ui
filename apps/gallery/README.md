@@ -5,7 +5,8 @@ on the public `pert-ui` facade and supplies content, actions and bindings. Visua
 spacing, fonts, focus navigation, scrolling and scheduling use library defaults.
 Example stages have explicit sizes so several independent layouts can share a page.
 The page list at the left holds every page by category; the status bar stays below
-the page. A window narrower than 720 logical pixels shows the list over the page
+the page. The window opens at 1280 × 800 logical pixels, which shows a page at its
+full width beside the list; the window system may clamp that to a smaller screen. A window narrower than 720 logical pixels shows the list over the page
 when asked. Each page retains its own scroll position. Fixed views intentionally
 clip content below hard size minima; they do not move the frame to reveal controls
 outside it.

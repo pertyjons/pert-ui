@@ -567,7 +567,8 @@ Plausible defects, tested: one-pixel lines vanished at scale 0.75 (fixed);
 controls outgrew `ControlHeight` at fractional scales (fixed); the editor
 caret clamp could not be made to fail, the guard stays; a ScrollArea
 scrolling both axes measures as documented and tested, not a defect; GPU
-and CPU gradient parity is untested and needs a GPU.
+and CPU gradient parity passed on Fedora 45 GNOME/Wayland (Vulkan) in
+0.3.152 (`docs/verification.md`).
 
 Independent review, 2026-12-07: two fresh-context runs of the second agent
 over the uncommitted change, read-only. The confirmed findings are fixed in

@@ -575,6 +575,75 @@ fn step_buttons_save_one_step_per_press_and_every_held_repeat() {
 }
 
 #[test]
+fn a_step_button_pressed_in_text_mode_saves_the_draft_and_steps_from_it() {
+    let mut ui = Runtime::new();
+    let count = ui.signal(10_i64);
+    let id = mount(
+        &mut ui,
+        InlineInteger::new(count.clone())
+            .range(0, 12)
+            .unwrap()
+            .label("Voices")
+            .stepper(true),
+    );
+    let [x, y, w, h] = ui.bounds(&id).unwrap().unwrap().values();
+    let pad = metric(&ui, MetricRole::ControlPaddingX) * 0.5;
+    let side = metric(&ui, MetricRole::IconSize);
+    let plus = Point::new(x + w - pad - side / 2.0, y + h / 2.0).unwrap();
+    let editing = |ui: &Runtime| property(ui, "field", "text_editing");
+    ui.focus(&id).unwrap();
+    key(&mut ui, KeyCode::Enter);
+    ui.text_input("5").unwrap();
+    frame(&mut ui);
+    assert_eq!(editing(&ui), InspectValue::Bool(true));
+    assert_eq!(count.get().unwrap(), 10, "still a draft");
+    click(&mut ui, plus);
+    assert_eq!(count.get().unwrap(), 6, "the draft was saved, then stepped");
+    assert_eq!(editing(&ui), InspectValue::Bool(false));
+    assert_eq!(ui.focused(), Some(id.clone()), "focus returns to the row");
+    assert!(ui.next_deadline().is_none(), "release ended the repeat");
+    // A draft that cannot be saved keeps text mode and takes no step.
+    key(&mut ui, KeyCode::Enter);
+    ui.text_input("99").unwrap();
+    frame(&mut ui);
+    click(&mut ui, plus);
+    assert_eq!(count.get().unwrap(), 6);
+    assert_eq!(editing(&ui), InspectValue::Bool(true));
+    assert!(
+        ui.validation_report().issues.is_empty(),
+        "{:?}",
+        ui.validation_report().issues
+    );
+
+    // A parameter row commits the draft and the step as one edit on release.
+    let mut ui = Runtime::new();
+    let (voices, _host) = ui
+        .parameter(
+            ParameterId::new(1, 1, "voices").unwrap(),
+            ParameterSpec::stepped("Voices", 0, 16, 4).unwrap(),
+        )
+        .unwrap();
+    let id = mount(
+        &mut ui,
+        InlineInteger::for_parameter(voices.clone()).stepper(true),
+    );
+    let [x, y, w, h] = ui.bounds(&id).unwrap().unwrap().values();
+    let plus = Point::new(x + w - pad - side / 2.0, y + h / 2.0).unwrap();
+    ui.focus(&id).unwrap();
+    key(&mut ui, KeyCode::Enter);
+    ui.text_input("8").unwrap();
+    frame(&mut ui);
+    pointer(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
+    let held = voices.snapshot().get().unwrap();
+    assert_eq!((held.base, held.preview), (4, Some(9)));
+    pointer(&mut ui, plus, PointerKind::Release(PointerButton::Primary));
+    frame(&mut ui);
+    assert_eq!(voices.snapshot().get().unwrap().base, 9);
+    assert_eq!(ui.focused(), Some(id.clone()));
+    assert_eq!(editing(&ui), InspectValue::Bool(false));
+}
+
+#[test]
 fn inline_readout_reserves_width_and_allows_read_only_text_mode() {
     let mut ui = Runtime::new();
     let position = ui.signal(String::from("001:01:000"));

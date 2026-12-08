@@ -1,6 +1,6 @@
 # Tool windows: review findings and repair plan
 
-Status: **decisions taken 2026-12-07; slices marked done are implemented.** Draft 1
+Status: **closed (2026-12-08): all 12 slices implemented in 0.3.141–0.3.151 (`f868d3f`) and Linux native hand check recorded in [docs/verification.md](../docs/verification.md#native-evidence).** Windows and macOS native evidence stays tracked under NATIVE-03 in [TODO.md](../TODO.md). Draft 1
 came from a read-only review of the gallery's Tool windows page and of
 `ToolWindowLayout`. Draft 2 applies an independent static review by another
 agent (`agy` 1.5.25, read-only, ran nothing); its corrections were

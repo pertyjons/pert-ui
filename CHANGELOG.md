@@ -25,6 +25,13 @@ history (this file at commit f5fde76).
   `SurfaceContainer` surface such as a floating window's title.
 - A gradient's hard stop lands on the same side of a pixel center in both
   renderers; a GPU could differ by a whole color at an exact tie.
+- A step button of an inline number row pressed in text mode saves the draft
+  and steps from it; the press used to do nothing.
+- The gallery's window opens at 1280 × 800 logical pixels, so a page shows at
+  its full width beside the page list.
+- An open menu or context menu whose rows are all disabled by live permissions
+  now takes focus and stays open until dismissed, instead of closing on the
+  first pointer move.
 - **Breaking:** `DrawCommand::DrawMask` gained a `blend: MaskBlend` field; add
   `blend: MaskBlend::Linear` (or `..` when ignoring it) in custom display-list
   match arms.

@@ -660,9 +660,13 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         Some(Invalidation::Layout)
     }
     fn focusable(&self) -> bool {
+        // An open menu whose rows are all disabled by live permissions still
+        // takes focus while presented, so pointer motion or a press on a
+        // disabled row does not leave focus outside its owner and dismiss it.
         self.enabled
             && (self.editable || self.read_only)
-            && self.options.iter().any(Choice::is_enabled)
+            && (self.options.iter().any(Choice::is_enabled)
+                || (self.menu.is_some() && !self.options.is_empty()))
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if std::mem::take(&mut self.retargeted) {
@@ -1290,6 +1294,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 _ => item.action(SemanticAction::Activate),
             }
         });
+        let any_enabled = self.options.iter().any(Choice::is_enabled);
         d.semantics = Some(
             Semantics::new(if self.menu.is_some() {
                 SemanticRole::Menu
@@ -1309,7 +1314,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             // A read-only dropdown's open list can only be dismissed.
             .read_only(self.focusable() && self.read_only && !self.editable)
             .enabled_actions(
-                self.editable
+                (self.editable && any_enabled)
                     .then_some(if self.menu.is_some() {
                         SemanticAction::Activate
                     } else {

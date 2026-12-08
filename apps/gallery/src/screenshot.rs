@@ -18,8 +18,9 @@ use pert_ui::{
 };
 use std::{error::Error, path::Path, time::Duration};
 
-/// The logical window size of a screenshot run.
-const WINDOW: (f32, f32) = (1280.0, 800.0);
+/// The logical size the gallery's window opens with, and that of a screenshot
+/// run: a full-width page beside the page list, within a common laptop screen.
+pub(crate) const WINDOW: (f32, f32) = (1280.0, 800.0);
 
 /// Palette chosen for a screenshot run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

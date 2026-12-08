@@ -376,7 +376,11 @@ fn native_gallery(software: bool, page: Option<String>) -> Result<(), Box<dyn Er
             }
         }
         Ok(())
-    });
+    })
+    .size(pert_ui::Size::new(
+        screenshot::WINDOW.0,
+        screenshot::WINDOW.1,
+    )?)?;
     let app = if software {
         app.software_rendering()
     } else {
