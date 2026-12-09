@@ -10,7 +10,23 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
-(None currently open.)
+- [ ] 2026-12-09 `crates/pert-ui/src/svg_images.rs` `parse` — Dependency
+  improvement (`resvg 0.51`): `usvg` now supports a custom `FontResolver`
+  trait with `fontdb` kept opt-in. If SVG `<text>` support is added later,
+  implement `usvg::FontResolver` over `pert-ui`'s existing font registry
+  rather than pulling `fontdb` into the dependency graph.
+- [ ] 2026-12-09 `crates/pert-ui-wgpu/src/lib.rs` `Renderer::render_offscreen` —
+  Dependency improvement (`wgpu 31`): `render_offscreen` currently pads every
+  readback row to `COPY_BYTES_PER_ROW_ALIGNMENT` (256 bytes) and strips the
+  padding after mapping. Request `wgpu::Features::UNRESTRICTED_BYTES_PER_ROW`
+  when the adapter supports it and fall back to 256-byte padding otherwise,
+  reducing readback buffer size and row-padding overhead on supporting GPUs.
+- [ ] 2026-12-09 `crates/pert-ui-runtime/src/text/raster.rs` `uses_autohinter`
+  and `HintingCache` — Dependency improvement (`skrifa 0.50`): `skrifa`
+  introduced `Font`/`ScalerFont`/`AutohintContext` and `read-fonts`'
+  hint-reliant font check. Evaluate whether adopting them simplifies
+  `uses_autohinter` and `HintingCache` while remaining compatible with the
+  shared font data passed from Parley/swash.
 
 ## Needs another platform
 
