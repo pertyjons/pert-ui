@@ -1,12 +1,11 @@
 # Phase 2 completion proposal: sweep gradients, masks/vectors, and picker alpha strip
 
-Status: **implemented on branch `rendering-gradient-completion` (2026-12-09).**
+Status: **done on Linux (2026-12-09, merged to `main` in `298eb3d`).**
 All three slices are implemented and verified on Linux (`Intel(R) UHD Graphics
 770 (ADL-S GT1)` Vulkan, CPU/GPU parity largest channel difference ≤ 1 across
 all linear, radial, and sweep shape/border/mask/vector/arc/triangle fixtures).
 `ThemePaint` remains linear and radial until a theme need arises; native
-evidence on Windows and macOS remains platform verification outside this Linux
-machine. Specifies the remaining code items of phase 2 (candidate A) listed as
+evidence on Windows and macOS is tracked in [TODO.md](../../TODO.md). Specifies the remaining code items of phase 2 (candidate A) listed as
 open in [rendering-capabilities.md](../rendering-capabilities.md) and
 [gradient-spec.md](gradient-spec.md), reconciled against `main` at `0c8fc92`
 (0.3.155).
