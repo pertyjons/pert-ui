@@ -1,9 +1,13 @@
 # Consistency by construction: audit and hardening plan
 
-Status: two audits complete; the verified defects are fixed in 0.3.139; the
-primitives are not started and no design decision is taken. Line
-numbers are as of main `46498e9`; paths without a prefix are under
-`crates/pert-ui-runtime/src/`.
+Status: two audits complete; the verified defects are fixed (0.3.139);
+`ControlBox`, `RowHeight`, `Painter::fill_line`, `Painter::focus_ring`,
+`ColorRole::Selection`/`Shadow`, contrast/narrow-width/wrapper guards and the
+gallery's Control matrix page are implemented (0.3.140–0.3.154); remaining
+primitives (`Row`, `Interaction state`, `Panel`, shared indicators,
+composition defaults and advisory `ValidationCode` checks) stay open. Line
+numbers in the audit section are as of main `46498e9`; paths without a prefix
+are under `crates/pert-ui-runtime/src/`.
 
 ## Goal
 
@@ -578,6 +582,65 @@ presentation and inspection, Shift with the page keys on dividers, and
 documentation errors. A Codex review is still owed; the tool was
 unavailable until 2026-12-10.
 
+### Guards, contrast, narrow widths and gallery matrix (2026-12-08, 0.3.154)
+
+Implemented to lock the existing primitives and close part of the concrete
+theme 10, 11, 12, 16 and 17 gaps before later primitive slices:
+
+- **Contrast and paired roles:** `FloatingWindow` titles now paint in
+  `ColorRole::OnSurfaceContainer` (matching floating tool windows) instead of
+  `OnButton`; hovered clear, password-reveal, search-clear and inline stepper
+  icons paint in `OnButton` over `ButtonHover`; empty `MultiSelect` triggers
+  paint their placeholder in the frame's paired foreground (`OnButton` on
+  `Button` when focusable, `Muted` on `SurfaceContainer` when disabled, each
+  ≥ 4.5:1 in both modes); and light-mode `ScrollbarThumb` /
+  `ScrollbarThumbHover` are darkened so the resting thumb is legible on white
+  surfaces and the hovered thumb clears 3:1 contrast. `tests/presentation/theme.rs`
+  now guards `(SurfaceContainer, Muted)`, `(Tab, Muted)`, `(SecondaryContainer,
+  Muted)`, composited scrollbar thumb contrast, and actual rendered component
+  color pairings in both modes.
+- **Hard minimums and narrow-width clipping:** `Popover`, `Dialog`,
+  `AlertDialog`, `Menu`, `ContextMenu`, `ToastHost`, `Banner`, `QuickPick`,
+  `CommandPalette`, `Select`, `InlineSelect`, `MultiSelect`, `Checkbox` and
+  `Toggle` now report or forward `measure_limits`; `Button`, `Select`,
+  `MultiSelect`, `Checkbox`, `Toggle` and `RadioGroup` clip captions
+  horizontally within their padding without slicing glyphs vertically at
+  under-height allocations, and both `Select` and `MultiSelect` keep their
+  trailing chevron visible and clip narrow captions before it;
+  `Container::arrange` clamps child placement when narrower than twice its
+  padding; and IME composition underlines draw through `Painter::fill_line` so
+  they stay at least one physical pixel tall at fractional scales including
+  0.75.
+- **Automated guard tests (`tests/presentation/consistency.rs`):** wrapper
+  and leaf `measure_limits` squeeze tests, equal row height across all
+  densities and scales (`0.75`–`2.0`), narrow-width padding/chevron clipping
+  and under-height matrix, default/read-only/disabled state matrix across
+  modes and densities, and fractional-scale IME underline visibility.
+- **Gallery Control matrix page (`apps/gallery/src/pages/matrix.rs`, `--page
+  matrix`):** compares controls on one row, across default/read-only/disabled
+  states and in 108-pixel narrow slots, with live Dark/Light and density
+  switchers.
+
+Independent review, 2026-12-08: fresh-context read-only review by Claude Code
+over the uncommitted change. Every confirmed finding was repaired in the same
+version: forwarding `measure_limits` in `boolean_widget!` (`Checkbox`/`Toggle`),
+keeping parameter hosts alive on the gallery matrix page, strengthening narrow
+padding/chevron/wrapper/hover/contrast test assertions, preserving full
+vertical clip height at under-height allocations, preparing `Select`'s narrow
+chevron in `arrange`, and tightening the plan's scope wording below.
+
+Still open for later slices: `Row` primitive + shared list navigation (and
+`MultiSelect`/`QuickPick` measured popup height), public `Interaction state`
+and `control_frame`/`field_frame`, public `Panel` and placement helper,
+unified icon rasterization and shared check/radio/close/chevron/grip marks,
+public `ActivationState` and shared stepping/drag/scroll helpers, composition
+defaults (including baseline alignment in `Row`), remaining theme 11/12/16
+items (progress/meter fill contrast against `Outline`, `Surface` as switch
+thumb foreground, menu shortcut and inline stepper overlap at narrow widths,
+`FloatingWindow` limit inversion on density change, nested scroller wheel
+behavior, CPU/GPU parity in CI), an `ast-grep` CI guard rule, and advisory
+severity in `ValidationCode`.
+
 ## Suggested order
 
 1. Write tests for the plausible defects and fix those that fail. (The
@@ -587,7 +650,10 @@ unavailable until 2026-12-10.
 4. Row and list navigation, then migrate collections and popups.
 5. Panel and placement; hairline and indicators.
 6. Composition defaults and vocabulary.
-7. Guards, the gallery matrix page and development validation.
+7. Guards, the gallery matrix page and development validation. (Contrast,
+   narrow-width, state-matrix and wrapper guards plus the gallery matrix page
+   are done in 0.3.154; the CI `ast-grep` rule and advisory `ValidationCode`
+   checks remain.)
 
 Steps 3 to 6 change pixels and public API for consumers and are each a
 breaking change to record with its migration.

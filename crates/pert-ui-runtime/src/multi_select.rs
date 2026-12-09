@@ -1208,6 +1208,12 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         self.input.focused = cx.focused();
         Ok(())
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        Ok(SizeLimits::at_least(Size::new(
+            cx.metric(MetricRole::ControlWidth),
+            cx.metric(MetricRole::ControlHeight),
+        )?))
+    }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         let (mut lead, trail, vertical) = Self::padding(|role| cx.metric(role));
         let chips = self.shows_chips() && !cx.is_empty();
@@ -1324,26 +1330,42 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
         });
         painted.foreground = Some(text);
         if let Some((placeholder, chevron)) = self.prepared.borrow().as_ref() {
+            let inner = crate::ControlBox::new(p, crate::ControlBoxKind::Framed).content_rect(s)?;
+            let clip = Rect::new(inner.x(), 0.0, inner.width(), s.height())?;
+            let chevron_w = chevron.size().width();
+            let chevron_x = (clip.x() + clip.width() - chevron_w).max(clip.x());
             if !self.shows_chips() {
-                // The placeholder starts where a Select's caption does; only
-                // chips, which carry their own padding, use the tighter lead.
-                placeholder.paint(
-                    p,
-                    crate::Point::new(
-                        p.metric(MetricRole::ControlPaddingX),
-                        centered(s.height(), placeholder.size().height()),
-                    )?,
-                    p.color(ColorRole::Muted),
-                )?;
+                // The placeholder starts where a Select's caption does and
+                // clips before the chevron so narrow allocations never overlap;
+                // it uses the frame's paired foreground for full contrast on
+                // the button fill.
+                let text_w = (chevron_x - p.metric(MetricRole::IconGap) - clip.x()).max(0.0);
+                if text_w > 0.0 {
+                    let area = Rect::new(clip.x(), 0.0, text_w, s.height())?;
+                    p.with_clip(area, |p| {
+                        placeholder.paint(
+                            p,
+                            crate::Point::new(
+                                clip.x(),
+                                centered(s.height(), placeholder.size().height()),
+                            )?,
+                            text,
+                        )
+                    })?;
+                }
             }
-            chevron.paint(
-                p,
-                crate::Point::new(
-                    s.width() - p.metric(MetricRole::ControlPaddingX) - chevron.size().width(),
-                    centered(s.height(), chevron.size().height()),
-                )?,
-                text,
-            )?;
+            if clip.width() > 0.0 {
+                p.with_clip(clip, |p| {
+                    chevron.paint(
+                        p,
+                        crate::Point::new(
+                            chevron_x,
+                            centered(s.height(), chevron.size().height()),
+                        )?,
+                        text,
+                    )
+                })?;
+            }
         }
         if self.input.focused {
             focus_ring(p, frame)?;
@@ -1959,6 +1981,13 @@ impl<T: Clone + Eq + Hash + 'static> Component for MultiSelect<T> {
             Ok(Size::ZERO)
         } else {
             cx.measure(0, a)
+        }
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if cx.is_empty() {
+            Ok(SizeLimits::default())
+        } else {
+            cx.limits(0)
         }
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {

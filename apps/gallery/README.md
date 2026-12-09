@@ -78,6 +78,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Controls & forms › Property grid | `properties` | Resize the label column in either section. Both grids stay aligned. |
 | Controls & forms › Color controls | `colors` | Edit the hex value or drag in the picker. Both views show the saved color. |
 | Controls & forms › Toolbar | `toolbar` | Narrow the toolbar to move groups into More. The actions and their values remain available. |
+| Controls & forms › Control matrix | `matrix` | Switch density or Light mode and compare heights, contrast and read-only states across the matrix. |
 | Menus, windows & feedback › Menu bar | `menus` | Activate New sketch in File and observe Save become available. F10 focuses the menu bar. |
 | Menus, windows & feedback › Popups & help | `popups` | Open the popover, then press Escape. Focus returns to its opener. |
 | Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the nested confirmation and cancel it. The parent form remains open. |

@@ -995,6 +995,9 @@ impl Component for Menu {
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         self.popover.measure(cx, a)
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        self.popover.measure_limits(cx)
+    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         self.popover.arrange(cx, s)
     }
@@ -1665,6 +1668,9 @@ impl Component for ContextMenu {
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         self.popover.measure(cx, a)
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        self.popover.measure_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         cx.place(0, Rect::from_size(s))?;

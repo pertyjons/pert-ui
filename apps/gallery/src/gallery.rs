@@ -296,6 +296,7 @@ impl Gallery {
                     Page::Toolbar => {
                         toolbar_page(ui, self.inline_id.clone(), self.strip_ids.clone())?
                     }
+                    Page::Matrix => crate::pages::matrix::control_matrix(ui)?,
                     Page::Menus => menu_bar(ui)?,
                     Page::Popups => crate::pages::controls::popups(ui)?,
                     Page::Surfaces => transient_surfaces(ui)?,

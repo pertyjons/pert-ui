@@ -157,7 +157,7 @@ impl Field {
                     selected.push(rect.values())
                 }
                 DrawCommand::FillRect { rect, color }
-                    if *color == underline && rect.height() == 1.0 =>
+                    if *color == underline && rect.height() <= 2.0 =>
                 {
                     underlines.push(rect.values())
                 }
@@ -747,11 +747,13 @@ fn composition_pins_the_caret_and_anchor_but_not_the_underline() {
         assert!(origin[0] + x + w > ix + iw + 1.0, "{:?}", [x, w]);
         let left = origin[0] + x;
         assert_eq!(seen.underlines.len(), 1);
+        let [ux, uy, uw, uh] = seen.underlines[0];
+        let expected_h = (scale.round().max(1.0) / scale) as f32;
         assert!(
-            near(
-                seen.underlines[0],
-                [left, origin[1] + y + h - 1.0, ix + iw - left, 1.0]
-            ),
+            (ux - left).abs() <= 0.05
+                && (uw - (ix + iw - left)).abs() <= 0.05
+                && (uh - expected_h).abs() <= 0.05
+                && (uy - (origin[1] + y + h - 1.0)).abs() <= (0.5 / scale) as f32 + 0.05,
             "{:?}",
             seen.underlines
         );

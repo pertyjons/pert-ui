@@ -637,7 +637,15 @@ impl Component for SearchField {
                     p.color(ColorRole::ButtonHover),
                 )?;
             }
-            p.icon(Icon::Close, clear, p.color(ColorRole::OnSurface))?;
+            p.icon(
+                Icon::Close,
+                clear,
+                p.color(if self.clear_hover {
+                    ColorRole::OnButton
+                } else {
+                    ColorRole::OnSurface
+                }),
+            )?;
         }
         Ok(())
     }

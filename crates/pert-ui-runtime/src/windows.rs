@@ -1518,7 +1518,7 @@ impl Component for WindowTitle {
                     p.metric(MetricRole::ControlPaddingX),
                     centered(self.size.get().height(), text.size().height()),
                 )?,
-                p.color(ColorRole::OnButton),
+                p.color(ColorRole::OnSurfaceContainer),
             )?;
         }
         Ok(())

@@ -32,6 +32,24 @@ history (this file at commit f5fde76).
 - An open menu or context menu whose rows are all disabled by live permissions
   now takes focus and stays open until dismissed, instead of closing on the
   first pointer move.
+- Paired foregrounds and contrast across built-in controls: `FloatingWindow`
+  titles follow `ColorRole::OnSurfaceContainer` instead of `OnButton`; hovered
+  clear, password-reveal, search-clear and inline stepper icons use `OnButton`
+  over `ButtonHover`; an empty `MultiSelect` trigger paints its placeholder in
+  the frame's paired foreground (`OnButton` when focusable); and light-mode
+  `ScrollbarThumb` / `ScrollbarThumbHover` are darker for legibility and 3:1
+  hover contrast over white surfaces.
+- `Popover`, `Dialog`, `AlertDialog`, `Menu`, `ContextMenu`, `ToastHost`,
+  `Banner`, `QuickPick`, `CommandPalette`, `Select`, `InlineSelect`,
+  `MultiSelect`, `Checkbox` and `Toggle` report or forward hard size minimums
+  through `measure_limits`; narrow `Button`, `Select`, `MultiSelect`,
+  `Checkbox`, `Toggle` and `RadioGroup` captions clip horizontally within their
+  padding (with both `Select` and `MultiSelect` keeping their trailing chevron
+  visible); `Container` clamps child placement when narrower than twice its
+  padding; and IME composition underlines snap through `Painter::fill_line`.
+- Added the gallery's **Control matrix** page (`--page matrix`) comparing
+  controls side by side on one row, across default/read-only/disabled states,
+  narrow widths, densities and themes.
 - **Breaking:** `DrawCommand::DrawMask` gained a `blend: MaskBlend` field; add
   `blend: MaskBlend::Linear` (or `..` when ignoring it) in custom display-list
   match arms.

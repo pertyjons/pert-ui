@@ -2879,7 +2879,15 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     p.color(ColorRole::ButtonHover),
                 )?;
             }
-            p.icon(Icon::Close, button, p.color(ColorRole::OnSurface))?;
+            p.icon(
+                Icon::Close,
+                button,
+                p.color(if self.clear_hover {
+                    ColorRole::OnButton
+                } else {
+                    ColorRole::OnSurface
+                }),
+            )?;
         }
         if self.modified_indicator && self.dirty() {
             // A dot in the top end corner, inside the frame's padding, sized
@@ -3146,7 +3154,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     TextSelection::snapped(&layout, range.start, range.end).rectangles(&layout)?
                 {
                     let [x, y, w, h] = r.values();
-                    p.fill_rect(
+                    p.fill_line(
                         Rect::new(origin[0] + x, origin[1] + y + h - 1.0, w, 1.0)?,
                         p.color(ColorRole::Primary),
                     );
@@ -3209,10 +3217,12 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     Icon::Visibility
                 },
                 button,
-                p.color(if self.enabled {
-                    ColorRole::OnSurface
-                } else {
+                p.color(if !self.enabled {
                     ColorRole::Muted
+                } else if self.reveal_hover {
+                    ColorRole::OnButton
+                } else {
+                    ColorRole::OnSurface
                 }),
             )?;
         }

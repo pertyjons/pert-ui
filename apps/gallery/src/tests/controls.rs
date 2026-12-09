@@ -796,3 +796,75 @@ fn channel_strip_and_property_grid_parameters_stay_live_and_editable() {
         "property grid level knob should be editable: before={before}, after={after}"
     );
 }
+
+#[test]
+fn control_matrix_page_switches_density_and_mode_and_aligns_one_row() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "matrix");
+    let page = page(&ui, &root, "matrix");
+    let heights_match = |ui: &Runtime| {
+        let expected = ui
+            .theme()
+            .metrics(ui.theme().density().unwrap())
+            .unwrap()
+            .metric(MetricRole::ControlHeight);
+        for key in [
+            "row-button",
+            "row-select",
+            "row-multi",
+            "row-field",
+            "row-search",
+            "row-check",
+            "row-toggle",
+            "row-inline-select",
+            "row-inline-int",
+            "row-segmented",
+        ] {
+            let h = ui.bounds(&find(ui, &page, key)).unwrap().unwrap().height();
+            assert!(
+                (h - expected).abs() < 0.01,
+                "{key}: height {h} != {expected}"
+            );
+        }
+    };
+    heights_match(&ui);
+    let compact = find(&ui, &page, "matrix-compact");
+    click(&mut ui, &compact);
+    assert_eq!(ui.theme().density().unwrap(), pert_ui::Density::Compact);
+    heights_match(&ui);
+    let comfortable = find(&ui, &page, "matrix-comfortable");
+    click(&mut ui, &comfortable);
+    assert_eq!(ui.theme().density().unwrap(), pert_ui::Density::Comfortable);
+    heights_match(&ui);
+    let light = find(&ui, &page, "matrix-light-mode");
+    click(&mut ui, &light);
+    assert_eq!(ui.theme().mode().unwrap(), ThemeMode::Light);
+    let standard = find(&ui, &page, "matrix-standard");
+    click(&mut ui, &standard);
+    assert_eq!(ui.theme().density().unwrap(), pert_ui::Density::Standard);
+    heights_match(&ui);
+    let dark = find(&ui, &page, "matrix-dark-mode");
+    click(&mut ui, &dark);
+    assert_eq!(ui.theme().mode().unwrap(), ThemeMode::Dark);
+    // Parameter-backed rows stay alive with distinct default, read-only and
+    // disabled semantics.
+    let state = |key: &str| {
+        let id = ui.inspection_id(&find(&ui, &page, key)).unwrap();
+        let sem = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.id == id)
+            .and_then(|c| c.details.semantics)
+            .expect(key);
+        (sem.disabled, sem.read_only)
+    };
+    assert_eq!(state("m-sld-def"), (false, false));
+    assert_eq!(state("m-sld-ro"), (false, true));
+    assert_eq!(state("m-sld-dis"), (true, false));
+    assert_eq!(state("m-knb-def"), (false, false));
+    assert_eq!(state("m-knb-ro"), (false, true));
+    assert_eq!(state("m-knb-dis"), (true, false));
+    assert!(ui.validation_report().issues.is_empty());
+    let _ = ui.paint().unwrap();
+}

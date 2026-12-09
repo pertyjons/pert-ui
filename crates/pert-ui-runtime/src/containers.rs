@@ -468,11 +468,13 @@ impl Component for Container {
         }
         if !cx.is_empty() {
             let p = self.inset(cx.measurement());
+            let px = p.min(size.width() / 2.0);
+            let py = p.min(size.height() / 2.0);
             let available = Size::new(
-                (size.width() - 2.0 * p).max(0.0),
-                (size.height() - 2.0 * p).max(0.0),
+                (size.width() - 2.0 * px).max(0.0),
+                (size.height() - 2.0 * py).max(0.0),
             )?;
-            cx.place(0, rect(p, p, available.width(), available.height())?)?;
+            cx.place(0, rect(px, py, available.width(), available.height())?)?;
         }
         Ok(())
     }

@@ -518,6 +518,13 @@ impl Component for BooleanControl {
         self.input.focused = cx.focused();
         Ok(())
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        let icon = cx.metric(MetricRole::IconSize) * if self.switch { 2.0 } else { 1.0 };
+        Ok(SizeLimits::at_least(Size::new(
+            icon + 2.0 * cx.metric(MetricRole::ControlPaddingX),
+            cx.metric(MetricRole::ControlHeight),
+        )?))
+    }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.caption.display(), None, TextStyle::Body)?;
         let icon = cx.metric(MetricRole::IconSize) * if self.switch { 2.0 } else { 1.0 };
@@ -658,18 +665,22 @@ impl Component for BooleanControl {
             }
         }
         if let Some(text) = self.text.borrow().as_ref() {
-            text.paint(
-                p,
-                crate::Point::new(
-                    x + width + p.metric(MetricRole::IconGap),
-                    centered(size.height(), text.size().height()),
-                )?,
-                p.color(if enabled || read_only {
-                    ColorRole::OnSurface
-                } else {
-                    ColorRole::Muted
-                }),
-            )?;
+            let text_x = x + width + p.metric(MetricRole::IconGap);
+            let right = (size.width() - x).max(text_x);
+            let clip = Rect::new(text_x, 0.0, (right - text_x).max(0.0), size.height())?;
+            if clip.width() > 0.0 {
+                p.with_clip(clip, |p| {
+                    text.paint(
+                        p,
+                        crate::Point::new(text_x, centered(size.height(), text.size().height()))?,
+                        p.color(if enabled || read_only {
+                            ColorRole::OnSurface
+                        } else {
+                            ColorRole::Muted
+                        }),
+                    )
+                })?;
+            }
         }
         if self.input.focused {
             focus_ring(p, rect)?;
@@ -942,6 +953,12 @@ macro_rules! boolean_widget {
             }
             fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
                 self.0.update(cx)
+            }
+            fn measure_limits(
+                &self,
+                cx: &MeasureContext<'_>,
+            ) -> Result<SizeLimits, RuntimeError> {
+                self.0.measure_limits(cx)
             }
             fn measure(
                 &self,
@@ -1772,18 +1789,22 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
                     color,
                 )?;
             }
-            text.paint(
-                p,
-                crate::Point::new(
-                    x + side + p.metric(MetricRole::IconGap),
-                    top + centered(h, text.size().height()),
-                )?,
-                p.color(if enabled || read_only {
-                    ColorRole::OnSurface
-                } else {
-                    ColorRole::Muted
-                }),
-            )?;
+            let text_x = x + side + p.metric(MetricRole::IconGap);
+            let right = (size.width() - x).max(text_x);
+            let clip = Rect::new(text_x, top, (right - text_x).max(0.0), h)?;
+            if clip.width() > 0.0 {
+                p.with_clip(clip, |p| {
+                    text.paint(
+                        p,
+                        crate::Point::new(text_x, top + centered(h, text.size().height()))?,
+                        p.color(if enabled || read_only {
+                            ColorRole::OnSurface
+                        } else {
+                            ColorRole::Muted
+                        }),
+                    )
+                })?;
+            }
             if self.input.focused && self.active.as_ref() == Some(&c.value) {
                 focus_ring(p, Rect::new(0.0, top, size.width(), h)?)?;
             }

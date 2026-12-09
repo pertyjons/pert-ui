@@ -105,6 +105,13 @@ impl Component for Banner {
             Ok(Size::ZERO)
         }
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if self.shown {
+            self.content.measure_limits(cx)
+        } else {
+            Ok(SizeLimits::default())
+        }
+    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         self.content.arrange(cx, s)
     }
@@ -584,6 +591,13 @@ impl Component for ToastHost {
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         cx.measure(0, a)
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if cx.is_empty() {
+            Ok(SizeLimits::default())
+        } else {
+            cx.limits(0)
+        }
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         cx.place(0, Rect::from_size(s))?;

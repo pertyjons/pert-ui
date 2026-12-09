@@ -1376,6 +1376,9 @@ struct SelectAnchor<T> {
     /// installed string table's [`StringRole::SelectPlaceholder`](crate::StringRole::SelectPlaceholder).
     placeholder: TextSource,
     caption: RefCell<Option<TextLayout>>,
+    /// Prepared trailing chevron used when a framed anchor is narrower than
+    /// its full caption.
+    chevron: RefCell<Option<TextLayout>>,
     /// The colors the last paint used, which inspection reports.
     painted: RefCell<Option<crate::controls::Painted>>,
 }
@@ -1485,6 +1488,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             prepared: _,
             text: _,
             caption: _,
+            chevron: _,
             // Paint metadata stays with the mounted anchor.
             painted: _,
             parameter_name: _,
@@ -1609,6 +1613,17 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         Ok(())
     }
 
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        let min_width = if self.inline {
+            0.0
+        } else {
+            cx.metric(MetricRole::ControlWidth)
+        };
+        Ok(SizeLimits::at_least(Size::new(
+            min_width,
+            cx.metric(MetricRole::ControlHeight),
+        )?))
+    }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         let _ = a;
         if self.inline {
@@ -1627,15 +1642,23 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        let _ = s;
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        *self.prepared.borrow_mut() = Some(cx.measurement().rich_text(
-            &self.text,
-            None,
-            TextStyle::Body,
-        )?);
+        let prepared = cx
+            .measurement()
+            .rich_text(&self.text, None, TextStyle::Body)?;
+        let inner = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).content_rect(s)?;
+        *self.chevron.borrow_mut() = if !self.inline && prepared.size().width() > inner.width() {
+            Some(cx.measurement().rich_text(
+                &RichText::new().icon(Icon::ChevronDown),
+                None,
+                TextStyle::Body,
+            )?)
+        } else {
+            None
+        };
+        *self.prepared.borrow_mut() = Some(prepared);
         *self.caption.borrow_mut() = if self.inline && !self.label.text().is_empty() {
             Some(
                 cx.measurement()
@@ -1805,14 +1828,48 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             } else {
                 ColorRole::Muted
             });
-            text.paint(
-                p,
-                crate::Point::new(
-                    p.metric(MetricRole::ControlPaddingX),
-                    centered(s.height(), text.size().height()),
-                )?,
-                foreground,
-            )?;
+            let inner = crate::ControlBox::new(p, crate::ControlBoxKind::Framed).content_rect(s)?;
+            let clip = Rect::new(inner.x(), 0.0, inner.width(), s.height())?;
+            if let Some(chevron) = self.chevron.borrow().as_ref() {
+                if clip.width() > 0.0 {
+                    // Keep the trailing chevron visible at narrow widths and
+                    // clip the caption before it, matching MultiSelect.
+                    let chevron_x =
+                        (clip.x() + clip.width() - chevron.size().width()).max(clip.x());
+                    let text_w = (chevron_x - p.metric(MetricRole::IconGap) - clip.x()).max(0.0);
+                    if text_w > 0.0 {
+                        let area = Rect::new(clip.x(), 0.0, text_w, s.height())?;
+                        p.with_clip(area, |p| {
+                            text.paint(
+                                p,
+                                crate::Point::new(
+                                    clip.x(),
+                                    centered(s.height(), text.size().height()),
+                                )?,
+                                foreground,
+                            )
+                        })?;
+                    }
+                    p.with_clip(clip, |p| {
+                        chevron.paint(
+                            p,
+                            crate::Point::new(
+                                chevron_x,
+                                centered(s.height(), chevron.size().height()),
+                            )?,
+                            foreground,
+                        )
+                    })?;
+                }
+            } else {
+                p.with_clip(clip, |p| {
+                    text.paint(
+                        p,
+                        crate::Point::new(clip.x(), centered(s.height(), text.size().height()))?,
+                        foreground,
+                    )
+                })?;
+            }
             painted.foreground = Some(foreground);
         }
         if self.input.focused {
@@ -2067,6 +2124,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
             hint: None,
             placeholder: TextSource::from(crate::StringRole::SelectPlaceholder),
             caption: RefCell::new(None),
+            chevron: RefCell::new(None),
             painted: RefCell::new(None),
             parameter_name: None,
         };
@@ -2351,6 +2409,9 @@ impl<T: Clone + Eq + 'static> Component for Select<T> {
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         self.popover.measure(cx, a)
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        self.popover.measure_limits(cx)
+    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         crate::popover::arrange_select(cx, s)
     }
@@ -2548,6 +2609,9 @@ impl<T: Clone + Eq + 'static> Component for InlineSelect<T> {
     }
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         self.0.measure(cx, a)
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        self.0.measure_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         self.0.arrange(cx, s)

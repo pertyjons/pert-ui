@@ -420,6 +420,9 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (Surface, Muted),
         (Background, Muted),
         (SurfaceHover, Muted),
+        (SurfaceContainer, Muted),
+        (Tab, Muted),
+        (SecondaryContainer, Muted),
         (Background, Error),
         (Surface, Error),
         (SurfaceContainer, Error),
@@ -490,6 +493,195 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (hr - tr).abs().max((hg - tg).abs()).max((hb - tb).abs()) > 0.2,
         "{mode} highlighted text must differ from body text"
     );
+    // Scrollbar thumbs are translucent over Surface and Background; resting
+    // thumbs must remain visible and hovered thumbs clear 3:1 UI contrast.
+    let composite = |fg: Color, bg: Color| -> std::result::Result<Color, DrawError> {
+        let [fr, fg_, fb, fa] = fg.channels();
+        let [br, bg_, bb, _] = bg.channels();
+        Color::from_linear(
+            fr * fa + br * (1.0 - fa),
+            fg_ * fa + bg_ * (1.0 - fa),
+            fb * fa + bb * (1.0 - fa),
+            1.0,
+        )
+    };
+    for under in [Surface, Background] {
+        let bg = palette.color(under);
+        let rest = composite(palette.color(ScrollbarThumb), bg)?;
+        let hover = composite(palette.color(ScrollbarThumbHover), bg)?;
+        let rest_ratio = contrast(bg, rest)?;
+        let hover_ratio = contrast(bg, hover)?;
+        assert!(
+            rest_ratio >= 1.5,
+            "{mode} ScrollbarThumb over {under:?}: {rest_ratio:.2} < 1.5"
+        );
+        assert!(
+            hover_ratio >= 3.0,
+            "{mode} ScrollbarThumbHover over {under:?}: {hover_ratio:.2} < 3.0"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn components_paint_paired_readable_foregrounds_in_both_modes() -> Result {
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
+        ui.theme().set_mode(mode)?;
+        let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
+        let root = ui.mount_tree(
+            Row::new([
+                Column::new([
+                    Button::new("Save", |_| Ok(())).key("btn"),
+                    Select::new(&ui, ui.signal(0_u8), choices())?.key("select"),
+                    MultiSelect::new(&ui, ui.signal(Vec::new()), choices())?
+                        .placeholder("Pick tags")
+                        .key("multi"),
+                    TextField::new(ui.signal(String::from("clear me")))
+                        .clearable(true)
+                        .key("clear-field"),
+                    TextField::new(ui.signal(String::from("secret")))
+                        .concealed(true)
+                        .revealable(true)
+                        .key("reveal-field"),
+                    SearchField::new(ui.signal(String::from("query"))).key("search-field"),
+                    InlineInteger::new(ui.signal(5_i64))
+                        .label("Count")
+                        .stepper(true)
+                        .key("step-field"),
+                ])
+                .key("body"),
+                Container::new(
+                    WindowLayer::new([FloatingWindow::new(
+                        &ui,
+                        "win",
+                        "Inspector",
+                        Label::new("Inside").key("win-body"),
+                    )
+                    .position(Point::new(10.0, 10.0)?)?
+                    .initial_size(Size::new(240.0, 140.0)?)?])
+                    .key("layer"),
+                )
+                .preferred_size(Size::new(300.0, 200.0)?)
+                .key("layer-box"),
+            ])
+            .key("root"),
+        )?;
+        ui.flush(Duration::ZERO)?;
+        let scene = ui.paint()?;
+
+        // MultiSelect placeholder contrast against its actually painted frame.
+        let multi = ui.find(&root, &["body", "multi"])?.ok_or("multi")?;
+        let anchor = ui.find_exposed_part(&multi, "control")?.ok_or("anchor")?;
+        let anchor_bounds = ui.bounds(&anchor)?.ok_or("anchor bounds")?;
+        let anchor_id = ui.inspection_id(&anchor)?;
+        let anchor_box = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.id == anchor_id)
+            .ok_or("anchor inspect")?
+            .details
+            .box_model;
+        let multi_bg = match anchor_box.background {
+            Some(PaintInspection::Solid { color: channels }) => {
+                Color::from_linear(channels[0], channels[1], channels[2], channels[3])?
+            }
+            other => return Err(format!("expected solid MultiSelect frame, got {other:?}").into()),
+        };
+        let placeholder_color = scene
+            .commands()
+            .iter()
+            .find_map(|cmd| match cmd {
+                DrawCommand::DrawMask { rect, color, .. }
+                    if rect.x() >= anchor_bounds.x()
+                        && rect.x() < anchor_bounds.x() + anchor_bounds.width() / 2.0
+                        && rect.y() >= anchor_bounds.y()
+                        && rect.y() < anchor_bounds.y() + anchor_bounds.height() =>
+                {
+                    Some(*color)
+                }
+                _ => None,
+            })
+            .ok_or("placeholder mask")?;
+        let ratio = contrast(multi_bg, placeholder_color)?;
+        assert!(
+            ratio >= 4.5,
+            "{mode:?} MultiSelect placeholder on painted frame: {ratio:.2}"
+        );
+
+        // Overriding OnButton changes Button, Select, MultiSelect and every
+        // hovered ButtonHover action icon, while FloatingWindow's title keeps
+        // following OnSurfaceContainer.
+        let distinct_button_fg = Color::from_linear(0.9, 0.2, 0.8, 1.0)?;
+        let distinct_container_fg = Color::from_linear(0.2, 0.85, 0.3, 1.0)?;
+        ui.theme()
+            .set_color(mode, ColorRole::OnButton, distinct_button_fg)?;
+        ui.theme()
+            .set_color(mode, ColorRole::OnSurfaceContainer, distinct_container_fg)?;
+        ui.flush(Duration::ZERO)?;
+        let scene = ui.paint()?;
+        let has_color = |scene: &DisplayList, bounds: Rect, target: Color| {
+            scene.commands().iter().any(|cmd| match cmd {
+                DrawCommand::DrawMask { rect, color, .. } => {
+                    *color == target
+                        && rect.x() + rect.width() > bounds.x()
+                        && rect.x() < bounds.x() + bounds.width()
+                        && rect.y() + rect.height() > bounds.y()
+                        && rect.y() < bounds.y() + bounds.height()
+                }
+                _ => false,
+            })
+        };
+        for key in ["btn", "select", "multi"] {
+            let id = ui.find(&root, &["body", key])?.ok_or(key)?;
+            let b = ui.bounds(&id)?.ok_or(key)?;
+            assert!(
+                has_color(&scene, b, distinct_button_fg),
+                "{mode:?}: {key} foreground must follow OnButton"
+            );
+        }
+        let layer = ui.find(&root, &["layer-box", "layer"])?.ok_or("layer")?;
+        let lb = ui.bounds(&layer)?.ok_or("layer bounds")?;
+        // Left half of the floating title bar holds the title text (away from
+        // the trailing close button, which legitimately uses OnButton).
+        let title_bounds = Rect::new(lb.x(), lb.y(), 120.0, 50.0)?;
+        assert!(
+            has_color(&scene, title_bounds, distinct_container_fg),
+            "{mode:?}: floating title must follow OnSurfaceContainer"
+        );
+        assert!(
+            !has_color(&scene, title_bounds, distinct_button_fg),
+            "{mode:?}: floating title must not follow OnButton"
+        );
+
+        // Hovering each trailing ButtonHover icon (clear, password reveal,
+        // search clear, and inline stepper) paints that icon in OnButton.
+        let metrics = ui.theme().metrics(ui.theme().density()?)?;
+        let pad = metrics.metric(MetricRole::ControlPaddingX);
+        let icon = metrics.metric(MetricRole::IconSize);
+        for (key, trailing_pad) in [
+            ("clear-field", pad),
+            ("reveal-field", pad),
+            ("search-field", pad),
+            ("step-field", pad * 0.5),
+        ] {
+            let field = ui.find(&root, &["body", key])?.ok_or(key)?;
+            let fb = ui.bounds(&field)?.ok_or(key)?;
+            let button_center = Point::new(
+                fb.x() + fb.width() - trailing_pad - icon / 2.0,
+                fb.y() + fb.height() / 2.0,
+            )?;
+            ui.pointer_input(PointerEvent::new(button_center, PointerKind::Move))?;
+            ui.flush(Duration::ZERO)?;
+            let hovered_scene = ui.paint()?;
+            assert!(
+                has_color(&hovered_scene, fb, distinct_button_fg),
+                "{mode:?}: hovered action icon in {key} must follow OnButton"
+            );
+        }
+    }
     Ok(())
 }
 

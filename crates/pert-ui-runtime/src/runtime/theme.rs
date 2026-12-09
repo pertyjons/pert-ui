@@ -538,8 +538,9 @@ pub enum ColorRole {
     /// hover is painted over each of them.
     SurfaceHover,
     /// Supporting and disabled text. Built-in palettes provide normal-text
-    /// contrast against Background, Surface and SurfaceHover. Custom palettes
-    /// choose their own contrast; this role is also used by active placeholders.
+    /// contrast against Background, Surface, SurfaceHover and SurfaceContainer.
+    /// Custom palettes choose their own contrast; this role is also used by
+    /// text-field placeholders.
     Muted,
     /// Neutral separator or border.
     Outline,
@@ -858,8 +859,8 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::OnSuccessContainer,   follows(ColorRole::OnSurface)),
     (ColorRole::TextSelection,        own(c(0.03, 0.10, 0.34),    c(0.55, 0.72, 0.98))),
     (ColorRole::OnTextSelection,      follows(ColorRole::OnSurface)),
-    (ColorRole::ScrollbarThumb,       own(ca(0.60, 0.68, 0.78, 0.35), ca(0.16, 0.21, 0.28, 0.35))),
-    (ColorRole::ScrollbarThumbHover,  own(ca(0.60, 0.68, 0.78, 0.8),  ca(0.16, 0.21, 0.28, 0.8))),
+    (ColorRole::ScrollbarThumb,       own(ca(0.60, 0.68, 0.78, 0.35), ca(0.05, 0.08, 0.13, 0.45))),
+    (ColorRole::ScrollbarThumbHover,  own(ca(0.60, 0.68, 0.78, 0.8),  ca(0.05, 0.08, 0.13, 0.80))),
     (ColorRole::Link,                 own(c(0.30, 0.55, 1.0),     c(0.02, 0.12, 0.55))),
     (ColorRole::Highlight,            own(c(0.95, 0.55, 0.08),    c(0.25, 0.08, 0.0))),
     (ColorRole::Scrim,                own(ca(0.0, 0.0, 0.0, 0.35), ca(0.0, 0.0, 0.0, 0.35))),

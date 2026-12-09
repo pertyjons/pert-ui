@@ -954,14 +954,31 @@ impl Component for Button {
             } else {
                 painter.color(ColorRole::Muted)
             };
-            text.paint(
-                painter,
-                crate::Point::new(
-                    centered(size.width(), text.size().width()),
-                    centered(size.height(), text.size().height()),
-                )?,
-                foreground,
-            )?;
+            let pure_icon = self.icon.is_some()
+                && self.caption.leading.is_none()
+                && self.caption.trailing.is_none();
+            let clip = if pure_icon {
+                rect
+            } else {
+                let inner = crate::ControlBox::new(painter, crate::ControlBoxKind::Framed)
+                    .content_rect(size)?;
+                // Clip horizontally at the control's padding while keeping full
+                // vertical room so an under-height allocation does not slice
+                // glyphs at the top and bottom.
+                Rect::new(inner.x(), 0.0, inner.width(), size.height())?
+            };
+            let x = if text.size().width() <= clip.width() {
+                centered(size.width(), text.size().width())
+            } else {
+                clip.x()
+            };
+            painter.with_clip(clip, |painter| {
+                text.paint(
+                    painter,
+                    crate::Point::new(x, centered(size.height(), text.size().height()))?,
+                    foreground,
+                )
+            })?;
             painted.foreground = Some(foreground);
         }
         self.painted.replace(Some(painted));

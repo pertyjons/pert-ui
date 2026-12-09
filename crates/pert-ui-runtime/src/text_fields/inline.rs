@@ -751,6 +751,8 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                         ColorRole::Muted
                     } else if pressed {
                         ColorRole::OnButtonPressed
+                    } else if hovered {
+                        ColorRole::OnButton
                     } else {
                         ColorRole::OnSurface
                     }),

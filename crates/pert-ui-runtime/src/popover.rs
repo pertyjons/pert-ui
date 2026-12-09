@@ -449,6 +449,13 @@ impl Component for Popover {
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         measure_anchor(cx, a)
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if cx.is_empty() {
+            Ok(SizeLimits::default())
+        } else {
+            cx.limits(0)
+        }
+    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
         arrange_surface(cx, s)
     }

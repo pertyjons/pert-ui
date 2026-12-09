@@ -1243,6 +1243,13 @@ impl Component for QuickPick {
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         crate::popover::measure_anchor(cx, a)
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        if cx.is_empty() {
+            Ok(SizeLimits::default())
+        } else {
+            cx.limits(0)
+        }
+    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         if cx.len() > 2 {
             return Err(LayoutError::InvalidChild.into());

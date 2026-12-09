@@ -668,6 +668,9 @@ impl Component for CommandPalette {
     fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
         self.inner.measure(cx, a)
     }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        self.inner.measure_limits(cx)
+    }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.inner.arrange(cx, size)
     }

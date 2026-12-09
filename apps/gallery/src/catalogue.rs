@@ -28,6 +28,7 @@ pub(crate) enum Page {
     Properties,
     Colors,
     Toolbar,
+    Matrix,
     Menus,
     Popups,
     Surfaces,
@@ -308,6 +309,14 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 purpose: "Gather actions and small controls in one compact row.",
                 components: "Toolbar ToolGroup InlineSlider InlineSelect",
                 help: "Narrow the toolbar to move groups into More. The actions and their values remain available.",
+            },
+            Entry {
+                page: Page::Matrix,
+                key: "matrix",
+                title: "Control matrix",
+                purpose: "Compare built-in controls side by side across states, densities and narrow widths.",
+                components: "Button Select MultiSelect InlineSelect InlineInteger TextField SearchField Checkbox Toggle SegmentedControl Slider Knob Chip Link",
+                help: "Switch density or Light mode and compare heights, contrast and read-only states across the matrix.",
             },
         ],
     },
@@ -614,8 +623,13 @@ pub(crate) fn related(page: Page) -> &'static [(&'static str, Page, Option<&'sta
         Meters | Profiling => &[("Static & live workload", Live, None)],
         TextRendering => &[("Typography & drawing", Text, None)],
         Controls => &[
+            ("Control matrix", Matrix, None),
             ("Chips & multiple choice", Chips, None),
             ("Popups & help", Popups, None),
+        ],
+        Matrix => &[
+            ("Choices & toggles", Controls, None),
+            ("Themes", Theme, None),
         ],
         Keyboard => &[("Knobs & sliders", Input, None)],
         Input => &[
