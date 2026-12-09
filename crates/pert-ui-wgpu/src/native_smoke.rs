@@ -423,6 +423,7 @@ impl Renderer {
                         | wgpu::TextureUsages::COPY_SRC
                         | wgpu::TextureUsages::COPY_DST,
                     view_formats: &[],
+                    texture_binding_view_dimension: None,
                 })
             };
             let full = texture("damage probe full frame");
@@ -682,7 +683,7 @@ impl Renderer {
         self.atlas.mark_drawn(&self.encoded.strokes);
         self.device
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: Some(std::time::Duration::from_secs(5)),
             })
             .map_err(|error| RenderError::Graphics(format!("damage probe GPU wait: {error}")))?;
@@ -781,7 +782,7 @@ impl Renderer {
         self.atlas.mark_drawn(&self.encoded.strokes);
         self.device
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: Some(std::time::Duration::from_secs(5)),
             })
             .map_err(|error| RenderError::Graphics(format!("surface probe GPU wait: {error}")))?;
@@ -853,7 +854,7 @@ impl Renderer {
         let submission = self.queue.submit([encoder.finish()]);
         self.device
             .poll(wgpu::PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: Some(std::time::Duration::from_secs(5)),
             })
             .map_err(|error| RenderError::Graphics(format!("layer probe GPU wait: {error}")))?;
@@ -1334,6 +1335,7 @@ impl Renderer {
             format: self.config.format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("smoke pixel"),

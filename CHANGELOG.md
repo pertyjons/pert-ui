@@ -7,6 +7,11 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Updated workspace dependencies to their latest stable releases (`wgpu` 31.0.1,
+  `skrifa` 0.50.0, `resvg` 0.51.0, `serde` 1.0.230, `serde_json` 1.0.157,
+  `unicode-segmentation` 1.14.0, `pollster` 1.0.3, `loom` 0.7.3, `trybuild`
+  1.0.126, and transitive patches), adapting internal `pert-ui-wgpu` and
+  `svg_images` calls to `wgpu` 31 and `resvg` 0.51.
 - Added isolated group opacity and paint-only shaped clipping in both the CPU
   and wgpu renderers:
   - Added `Opacity`, `OpacityError` (converted into `RuntimeError::Opacity` /

@@ -944,6 +944,7 @@ impl Renderer {
             format: self.config.format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         // Rows are padded to the copy alignment and unpadded after mapping.
         let unpadded = width as usize * 4;
@@ -1927,7 +1928,7 @@ fn surface_configuration(
     let format = capabilities
         .formats
         .into_iter()
-        .find(|format| format.is_srgb())
+        .find(|format| format.has_srgb_suffix())
         .ok_or_else(|| RenderError::UnsupportedGraphics("surface has no SDR sRGB format".into()))?;
     let mut config = surface
         .get_default_config(adapter, width.max(1), height.max(1))

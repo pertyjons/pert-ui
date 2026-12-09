@@ -126,16 +126,18 @@ fn parse(source: &[u8]) -> Result<resvg::usvg::Tree, SvgError> {
     // A drawing is the bytes it was given: `<image>` loads neither files nor
     // embedded data. usvg's default resolver would read any path from disk.
     let options = usvg::Options {
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _| None),
-            resolve_string: Box::new(|_, _| None),
-        },
         // Nesting through references, as a group using a group that uses
         // the next, is counted where usvg expands it.
         max_depth: MAX_NESTING as u32,
         ..usvg::Options::default()
     };
-    usvg::Tree::from_xmltree(&document, &options)
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
+        },
+    };
+    usvg::Tree::from_xmltree(&document, &options, &resolvers)
         .map_err(|error| SvgError::Parse(error.to_string()))
 }
 

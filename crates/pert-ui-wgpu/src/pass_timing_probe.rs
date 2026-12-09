@@ -214,7 +214,7 @@ impl Renderer {
                 let _ = send.send(result);
             });
         self.device.poll(wgpu::PollType::Wait {
-            submission_index: Some(submission),
+            submission_index: submission,
             timeout: Some(Duration::from_secs(5)),
         })?;
         receive.recv_timeout(Duration::from_secs(5))??;
@@ -264,6 +264,7 @@ impl Renderer {
             format: self.config.format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = target.create_view(&Default::default());
 
