@@ -467,5 +467,78 @@ pub(crate) fn gradients(
             ]),
         )],
     ));
+
+    // Isolated group opacity and mixed rounded/cut child clipping.
+    let group_opacity = ui.signal(Opacity::new(0.7)?);
+    let clip_shape = Shape::RECTANGLE
+        .with_corner(CornerPosition::TopLeft, Corner::round(Length::from(16)))
+        .with_corner(CornerPosition::TopRight, Corner::cut(Length::from(14)))
+        .with_corner(CornerPosition::BottomRight, Corner::round(Length::from(16)))
+        .with_corner(CornerPosition::BottomLeft, Corner::cut(Length::from(14)));
+    struct LayerOverlapSample;
+    impl Component for LayerOverlapSample {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(
+            &self,
+            _: &MeasureContext<'_>,
+            space: Constraints,
+        ) -> Result<Size, RuntimeError> {
+            Ok(Size::new(space.width().unwrap_or(280.).min(280.), 84.)?)
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            let size = p.size();
+            let sweep = Gradient::sweep(
+                Point::new(size.width() * 0.5, size.height() * 0.5)?,
+                -45.,
+                360.,
+                stops(),
+            )?;
+            p.fill_rect(Rect::from_size(size), sweep);
+            p.fill_shape(
+                Rect::new(14., 12., 120., 58.)?,
+                Shape::rounded(Length::from(8)),
+                rgb([42, 128, 224]),
+            )?;
+            p.fill_shape(
+                Rect::new(82., 20., 120., 54.)?,
+                Shape::rounded(Length::from(8)),
+                rgb([238, 108, 77]),
+            )
+        }
+    }
+    let clipped_card = Element::new(
+        "clipped-group",
+        Container::new(Element::new("overlap", LayerOverlapSample))
+            .preferred_size(Size::new(280., 84.)?)
+            .background_role(ColorRole::SurfaceContainer)
+            .border_role(ColorRole::PanelBorder)
+            .clip_shape(clip_shape)
+            .opacity_signal(group_opacity.read_only()),
+    );
+    let op_button = |key: &str, label: &str, value: f32| {
+        let sig = group_opacity.clone();
+        Button::new(label, move |_| {
+            let next = Opacity::new(value).unwrap_or(Opacity::OPAQUE);
+            sig.set(next)
+        })
+        .key(key)
+    };
+    sections.push(section(
+        "clips-opacity",
+        "Rounded clips & group opacity",
+        [
+            clipped_card,
+            Element::new(
+                "opacity-controls",
+                Wrap::new([
+                    op_button("opacity-100", "Opacity 100%", 1.0),
+                    op_button("opacity-70", "Opacity 70%", 0.7),
+                    op_button("opacity-35", "Opacity 35%", 0.35),
+                ]),
+            ),
+        ],
+    ));
     Ok(page(sections))
 }

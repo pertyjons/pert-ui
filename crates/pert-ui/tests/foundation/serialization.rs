@@ -745,13 +745,13 @@ fn with_version(text: &str, version: u32) -> String {
 }
 
 fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) {
-    for version in [24, 26] {
+    for version in [25, 27] {
         let error = serde_json::from_str::<T>(&with_version(text, version))
             .expect_err("another revision is rejected")
             .to_string();
         assert!(
             error.starts_with(&format!(
-                "inspection schema version {version} is not supported (this build writes 25)"
+                "inspection schema version {version} is not supported (this build writes 26)"
             )),
             "{error}"
         );
@@ -759,13 +759,13 @@ fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(tex
 }
 
 #[test]
-fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_25() -> TestResult {
-    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 25);
+fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_26() -> TestResult {
+    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 26);
     let mut ui = ui()?;
     let rows = ui.mount_tree(Element::new("rows", TwoRows))?;
     ui.flush(Duration::ZERO)?;
     let snapshot = ui.inspect();
-    assert_eq!(snapshot.schema_version, 25);
+    assert_eq!(snapshot.schema_version, 26);
     let items = |components: &[ComponentInspection]| -> Vec<Option<[f32; 4]>> {
         components
             .iter()
@@ -782,11 +782,11 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_25() -> 
     );
     assert_eq!(items(&round_trip(&query)?.components), expected);
 
-    // Empty envelopes decode at 25, and no other revision does.
+    // Empty envelopes decode at 26, and no other revision does.
     let empty = serde_json::to_string(&Runtime::new().inspect())?;
     assert_eq!(
         serde_json::from_str::<InspectionSnapshot>(&empty)?.schema_version,
-        25
+        26
     );
     rejects_other_revisions::<InspectionSnapshot>(&empty);
     let empty_query = serde_json::to_string(&ui.query(&InspectionQuery::new()))?;
@@ -843,20 +843,95 @@ fn the_schema_version_is_written_first_and_read_wherever_it_is() -> TestResult {
         &ui.query(&InspectionQuery::components(Selector::key("rows")).detail(Detail::Semantics)),
     )?;
     for text in [&snapshot, &query] {
-        assert!(text.starts_with(r#"{"schema_version":25,"#), "{text}");
+        assert!(text.starts_with(r#"{"schema_version":26,"#), "{text}");
     }
     // Moved to the end, the version is still checked.
     let moved = |text: &str, version: u32| {
-        let body = text.replacen(r#""schema_version":25,"#, "", 1);
+        let body = text.replacen(r#""schema_version":26,"#, "", 1);
         format!(
             r#"{},"schema_version":{version}}}"#,
             body.strip_suffix('}').unwrap_or(&body)
         )
     };
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 25)).is_ok());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 25)).is_ok());
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 17)).is_err());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 17)).is_err());
+    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 26)).is_ok());
+    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 26)).is_ok());
+    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 25)).is_err());
+    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 25)).is_err());
+    Ok(())
+}
+
+#[test]
+fn box_model_inspection_reports_and_round_trips_group_opacity() -> TestResult {
+    let mut ui = ui()?;
+    ui.mount_tree(Element::new(
+        "root",
+        Column::new([
+            Element::new(
+                "faded",
+                Container::new(Element::new("a", Label::new("A"))).opacity(Opacity::new(0.65)?),
+            ),
+            Element::new("opaque", Container::new(Element::new("b", Label::new("B")))),
+        ]),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    let snapshot = round_trip(&ui.inspect())?;
+    let faded = snapshot
+        .components
+        .iter()
+        .find(|c| c.key == "faded")
+        .expect("faded container");
+    let opaque = snapshot
+        .components
+        .iter()
+        .find(|c| c.key == "opaque")
+        .expect("opaque container");
+    assert_eq!(faded.details.box_model.opacity, Some(0.65));
+    assert_eq!(opaque.details.box_model.opacity, None);
+    // Detail below Full omits opacity, even if a component sets it in `inspect()`.
+    let geom =
+        ui.query(&InspectionQuery::components(Selector::key("faded")).detail(Detail::Geometry));
+    assert_eq!(geom.components[0].details.box_model.opacity, None);
+    struct SpoofOpacity;
+    impl Component for SpoofOpacity {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn inspect(&self) -> ComponentDetails {
+            let mut details = ComponentDetails::default();
+            details.box_model.opacity = Some(0.25);
+            details
+        }
+    }
+    let mut ui2 = ui()?;
+    ui2.mount_tree(Element::new("spoof", SpoofOpacity))?;
+    ui2.flush(Duration::ZERO)?;
+    assert_eq!(
+        ui2.query(&InspectionQuery::components(Selector::key("spoof")).detail(Detail::Geometry))
+            .components[0]
+            .details
+            .box_model
+            .opacity,
+        None
+    );
+    assert_eq!(
+        ui2.inspect().components[0].details.box_model.opacity,
+        None,
+        "runtime overwrites box_model.opacity from Component::opacity()"
+    );
+
+    // Serde accepts omitted, null, and non-finite opacity fields cleanly.
+    let omitted: BoxModelInspection = serde_json::from_str("{}")?;
+    assert_eq!(omitted.opacity, None);
+    let nulled: BoxModelInspection = serde_json::from_str(r#"{"opacity":null}"#)?;
+    assert_eq!(nulled.opacity, None);
+    let nan_model = BoxModelInspection {
+        opacity: Some(f32::NAN),
+        ..Default::default()
+    };
+    let nan_json = serde_json::to_string(&nan_model)?;
+    assert!(nan_json.contains(r#""opacity":"NaN""#), "{nan_json}");
+    let nan_decoded: BoxModelInspection = serde_json::from_str(&nan_json)?;
+    assert!(nan_decoded.opacity.is_some_and(f32::is_nan));
     Ok(())
 }
 

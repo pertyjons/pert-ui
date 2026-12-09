@@ -237,7 +237,9 @@ mod color_swatch;
 pub use color_swatch::ColorSwatch;
 mod drawing;
 mod inspection_paint;
+mod layers;
 pub use inspection_paint::{InspectedRamp, PaintInspection};
+pub use layers::{LayerClip, Opacity, OpacityError};
 mod gradient;
 mod theme_paint;
 pub use drawing::{
@@ -474,8 +476,9 @@ pub mod prelude {
     // Vocabulary: layout containers.
     #[doc(no_inline)]
     pub use crate::{
-        Align, BoxShadow, ChangeOrigin, Color, ColorRole, ColumnMinimum, Constraints, CursorIcon,
-        Justify, Length, MetricRole, ScrollAxes, Size, SizeLimits, Spacing, Track,
+        Align, BoxShadow, ChangeOrigin, Color, ColorRole, ColumnMinimum, Constraints, Corner,
+        CornerPosition, CursorIcon, Justify, Length, MetricRole, Opacity, ScrollAxes, Shape, Size,
+        SizeLimits, Spacing, Track,
     };
     // Vocabulary: text, labels and editors.
     #[doc(no_inline)]
@@ -667,10 +670,10 @@ pub mod component {
     #[doc(no_inline)]
     pub use crate::{
         BoxShadow, Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand,
-        FillRule, Icon, IconSource, ImageId, ImageSampling, Length, LineCap, LineJoin, MaskBlend,
-        MaskId, MaskImage, MetricRole, PaintRole, Painter, Path, PathBuilder, PathElement,
-        QuarterTurn, RasterImage, RichText, Shape, ShapeStyle, StrokeStyle, TextLayout,
-        TextOverflow, TextStyle, VectorGeometry, VectorId,
+        FillRule, Icon, IconSource, ImageId, ImageSampling, LayerClip, Length, LineCap, LineJoin,
+        MaskBlend, MaskId, MaskImage, MetricRole, Opacity, PaintRole, Painter, Path, PathBuilder,
+        PathElement, QuarterTurn, RasterImage, RichText, Shape, ShapeStyle, StrokeStyle,
+        TextLayout, TextOverflow, TextStyle, VectorGeometry, VectorId,
     };
     #[doc(no_inline)]
     pub use crate::{ClickCounter, DraftAlign, DraftEditor, DraftEditorController, DraftSelection};

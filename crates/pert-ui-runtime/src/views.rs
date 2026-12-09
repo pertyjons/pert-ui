@@ -254,7 +254,7 @@ impl Component for Group {
         self.inner.arrange(cx, size)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        self.inner.paint_background(painter, true)
+        self.inner.paint_background(painter, true, self.framed)
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let role = self.framed.then(|| {

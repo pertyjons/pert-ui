@@ -113,6 +113,7 @@ pub(super) fn append(
     border: Option<Border>,
     clip: Option<Rect>,
     mapping: &FrameMapping,
+    target: layers::TargetPlacement,
     records: &mut Vec<u8>,
 ) -> Result<(u32, Option<SolidBox>), RenderError> {
     let fill = solid(fill)?;
@@ -124,23 +125,15 @@ pub(super) fn append(
         return Ok((0, None));
     }
     let [x0, y0, x1, y1] = shape.span();
-    let (width, height) = (
-        f64::from(mapping.frame_width()),
-        f64::from(mapping.frame_height()),
-    );
-    // Whole pixel edges: every pixel center is half a pixel from them, so
-    // rounding these coordinates never decides a pixel.
-    let ndc = |[x0, y0, x1, y1]: [u32; 4]| {
-        [
-            (2.0 * f64::from(x0) / width - 1.0) as f32,
-            (1.0 - 2.0 * f64::from(y0) / height) as f32,
-            (2.0 * f64::from(x1) / width - 1.0) as f32,
-            (1.0 - 2.0 * f64::from(y1) / height) as f32,
-        ]
-    };
+    let ndc = |part: [u32; 4]| target.ndc_u32(part);
     let mut groups = [[0.0f32; 4]; 8];
     let mut meta = [0u32; 4];
-    groups[1] = [x0 as f32, y0 as f32, 1.0, 0.0];
+    groups[1] = [
+        (x0 as i32 + target.shift[0]) as f32,
+        (y0 as i32 + target.shift[1]) as f32,
+        1.0,
+        0.0,
+    ];
     groups[2] = fill;
     groups[3] = stroke;
     match shape.parameters() {
@@ -327,16 +320,38 @@ impl Pipeline {
         };
         let gradient_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("gradient paints"),
-            entries: &[0, 1].map(|binding| wgpu::BindGroupLayoutEntry {
-                binding,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
                 },
-                count: None,
-            }),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: std::num::NonZeroU64::new(16),
+                    },
+                    count: None,
+                },
+            ],
         });
         let pipeline = make_pipeline(&[Some(&layout)], "fragment");
         let gradient_pipeline = make_pipeline(
@@ -859,6 +874,7 @@ mod tests {
                 scene,
                 scene.commands(),
                 mapping.as_ref(),
+                layers::TargetPlacement::root(mapping.as_ref()),
                 &mut bytes,
                 &mut records,
                 &mut shadow_records,

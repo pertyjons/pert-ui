@@ -3,9 +3,17 @@
 use pert_ui_runtime::host::HostIntegration;
 use pert_ui_runtime::{
     CaptureError, Color, DisplayList, DrawCommand, DrawError, FrameImage, FrameMapping,
-    ImageSampling, LimitError, MaskImage, Paint, PreparedShadow, PreparedShape, PreparedStroke,
-    QuarterTurn, RasterImage, Runtime, ShapeCoverage, ShapePrepareError, VectorRasterizer,
+    ImageSampling, LimitError, MaskImage, Opacity, Paint, PreparedShadow, PreparedShape,
+    PreparedStroke, QuarterTurn, RasterImage, Runtime, ShapeCoverage, ShapePrepareError,
+    VectorRasterizer,
 };
+
+/// Maximum physical rows buffered at once for a CPU isolated layer.
+const CPU_LAYER_BAND_ROWS: usize = 64;
+
+/// Maximum stacked scratch bytes held by CPU isolated layer buffers (64 MiB),
+/// separate from [`FrameImage::MAX_BYTES`].
+const CPU_LAYER_BUDGET: u64 = 64 * 1024 * 1024;
 
 mod gradients;
 mod runs;
@@ -212,45 +220,137 @@ impl CpuRenderer {
             }))?;
         let mapping = FrameMapping::new(width, height, viewport)
             .map_err(|_| CpuRenderError::EmptyViewport)?;
-        // Validate every command before allocating the frame. Shapes and
-        // shadows are validated by preparing them, and the frame draws from
-        // that preparation in command order, which the rasterizer below keeps.
+        // Validate every command before allocating the frame. Shapes, shadows,
+        // and layer clips are validated by preparing them, and layer nesting /
+        // depth / scratch budget are checked up front.
+        let scale_x = f64::from(width) / f64::from(viewport.width());
+        let scale_y = f64::from(height) / f64::from(viewport.height());
         let mut shapes = Vec::new();
         let mut shadows = Vec::new();
+        let mut layers = Vec::new();
+        let mut depth: u32 = 0;
+        let mut active_scratch: u64 = 0;
+        let mut scratch_stack: Vec<u64> = Vec::new();
+        let mut span_stack: Vec<[u32; 4]> = vec![[0, 0, width, height]];
         for command in scene.commands() {
             match check(scene, command, &mapping)? {
                 Checked::Other => {}
                 Checked::Shape(shape) => shapes.push(shape),
                 Checked::Shadow(shadow) => shadows.push(shadow),
+                Checked::PushLayer {
+                    bounds,
+                    clip,
+                    clip_empty,
+                    opacity,
+                } => {
+                    depth = depth.saturating_add(1);
+                    if depth > DisplayList::MAX_LAYER_DEPTH {
+                        return Err(CpuRenderError::Limit(LimitError::LayerDepth {
+                            depth,
+                            max: DisplayList::MAX_LAYER_DEPTH,
+                        }));
+                    }
+                    let parent_span = *span_stack.last().unwrap_or(&[0, 0, width, height]);
+                    let raw_span = if opacity.is_transparent() || clip_empty {
+                        None
+                    } else if let Some(prepared) = &clip {
+                        let s = prepared.span();
+                        intersect_spans(parent_span, s)
+                    } else {
+                        layer_rect_span(bounds, scale_x, scale_y, width, height)
+                            .and_then(|s| intersect_spans(parent_span, s))
+                    };
+                    let layer_bytes = raw_span.map_or(0, |[x0, y0, x1, y1]| {
+                        let w = u64::from(x1 - x0);
+                        let h = u64::from(y1 - y0).min(CPU_LAYER_BAND_ROWS as u64);
+                        w.saturating_mul(h).saturating_mul(4)
+                    });
+                    active_scratch = active_scratch.saturating_add(layer_bytes);
+                    if active_scratch > CPU_LAYER_BUDGET {
+                        return Err(CpuRenderError::Limit(LimitError::LayerBudget {
+                            bytes: active_scratch,
+                            max: CPU_LAYER_BUDGET,
+                        }));
+                    }
+                    scratch_stack.push(layer_bytes);
+                    span_stack.push(raw_span.unwrap_or([0, 0, 0, 0]));
+                    layers.push(PreparedLayer {
+                        span: raw_span,
+                        clip,
+                        opacity,
+                    });
+                }
+                Checked::PopLayer => {
+                    if depth == 0 {
+                        return Err(CpuRenderError::Drawing(DrawError::InvalidLayer));
+                    }
+                    depth -= 1;
+                    span_stack.pop();
+                    if let Some(bytes) = scratch_stack.pop() {
+                        active_scratch = active_scratch.saturating_sub(bytes);
+                    }
+                }
             }
         }
+        if depth != 0 {
+            return Err(CpuRenderError::Drawing(DrawError::InvalidLayer));
+        }
         let scene = self.vectors.prepare_fills(scene)?;
-        // The strokes the rasterizer left, one entry per `DrawVector` in
-        // command order, prepared before any pixel is written so that a
-        // refusal leaves no partial frame.
-        let mut strokes = Vec::new();
+        // Build an indexed operation stream parallel to `scene.commands()` so
+        // band-striped layer execution can revisit a command slice cleanly.
+        let mut shapes_iter = shapes.into_iter();
+        let mut shadows_iter = shadows.into_iter();
+        let mut layers_iter = layers.into_iter();
+        let mut ops = Vec::with_capacity(scene.len());
+        let mut open_layers: Vec<usize> = Vec::new();
         for command in scene.commands() {
-            if let DrawCommand::DrawVector {
-                vector,
-                origin,
-                scale,
-                paint,
-                clip,
-            } = *command
-            {
-                let vector = scene
-                    .vector(vector)
-                    .ok_or(CpuRenderError::InvalidReference)?;
-                let paint = ShapePaint::new(&scene, Some(paint), &mapping)?;
-                // A transparent solid stroke is skipped before its scale is
-                // checked, as the rasterizer skips one.
-                strokes.push(if !paint.visible() {
-                    None
-                } else {
-                    PreparedStroke::new(vector, origin, scale, clip, &mapping)?
-                        .map(|stroke| (stroke, paint))
-                });
-            }
+            let op = match *command {
+                DrawCommand::DrawVector {
+                    vector,
+                    origin,
+                    scale,
+                    paint,
+                    clip,
+                } => {
+                    let vector = scene
+                        .vector(vector)
+                        .ok_or(CpuRenderError::InvalidReference)?;
+                    let paint = ShapePaint::new(&scene, Some(paint), &mapping)?;
+                    PreparedOp::Stroke(if !paint.visible() {
+                        None
+                    } else {
+                        PreparedStroke::new(vector, origin, scale, clip, &mapping)?
+                            .map(|stroke| (stroke, paint))
+                    })
+                }
+                DrawCommand::DrawShape { .. } => PreparedOp::Shape(shapes_iter.next().flatten()),
+                DrawCommand::DrawShadow { .. } => PreparedOp::Shadow(shadows_iter.next().flatten()),
+                DrawCommand::PushLayer { .. } => {
+                    let layer = layers_iter
+                        .next()
+                        .ok_or(CpuRenderError::Drawing(DrawError::InvalidLayer))?;
+                    open_layers.push(ops.len());
+                    PreparedOp::PushLayer {
+                        pop_index: 0,
+                        layer,
+                    }
+                }
+                DrawCommand::PopLayer => {
+                    let push_idx = open_layers
+                        .pop()
+                        .ok_or(CpuRenderError::Drawing(DrawError::InvalidLayer))?;
+                    let pop_idx = ops.len();
+                    if let PreparedOp::PushLayer { pop_index, .. } = &mut ops[push_idx] {
+                        *pop_index = pop_idx;
+                    }
+                    PreparedOp::PopLayer
+                }
+                _ => PreparedOp::Other,
+            };
+            ops.push(op);
+        }
+        if !open_layers.is_empty() {
+            return Err(CpuRenderError::Drawing(DrawError::InvalidLayer));
         }
         let background = scene.background();
         let clear = encoded(if opaque {
@@ -270,42 +370,22 @@ impl CpuRenderer {
         }
         let mut frame = Frame {
             pixels,
+            origin: [0, 0],
             width: width as usize,
             height: height as usize,
+            frame_width: width as usize,
+            frame_height: height as usize,
             scale_x: f64::from(width) / f64::from(viewport.width()),
             scale_y: f64::from(height) / f64::from(viewport.height()),
             logical: (f64::from(viewport.width()), f64::from(viewport.height())),
         };
-        let mut strokes = strokes.into_iter();
-        let mut shapes = shapes.into_iter();
-        let mut shadows = shadows.into_iter();
-        for command in scene.commands() {
-            if matches!(command, DrawCommand::DrawVector { .. }) {
-                if let Some((stroke, paint)) = strokes.next().flatten() {
-                    match paint {
-                        ShapePaint::Solid(color) => frame.draw_stroke(&stroke, color),
-                        ShapePaint::Gradient(id, params) => {
-                            frame.draw_gradient_stroke(&scene, &stroke, id, params)
-                        }
-                    }
-                }
-            } else if matches!(command, DrawCommand::DrawShape { .. }) {
-                if let Some((shape, fill, border)) = shapes.next().flatten() {
-                    match (fill, border) {
-                        (ShapePaint::Solid(f), ShapePaint::Solid(b)) => {
-                            frame.draw_shape(&shape, f, b)
-                        }
-                        _ => frame.draw_gradient_shape(&scene, &shape, fill, border),
-                    }
-                }
-            } else if matches!(command, DrawCommand::DrawShadow { .. }) {
-                if let Some((shadow, color)) = shadows.next().flatten() {
-                    frame.draw_shadow(&shadow, color);
-                }
-            } else {
-                frame.draw(&scene, command, &mapping)?;
-            }
-        }
+        let ctx = RenderCtx {
+            scene: &scene,
+            ops: &ops,
+            mapping: &mapping,
+        };
+        let mut scratch = Vec::new();
+        frame.execute_range(&ctx, 0..ops.len(), 0, &mut scratch)?;
         FrameImage::new(width, height, frame.pixels).map_err(|error| match error {
             CaptureError::Limit(limit) => CpuRenderError::Limit(limit),
             // The buffer has exactly the size its dimensions need.
@@ -366,10 +446,61 @@ type Shape = Option<(PreparedShape, ShapePaint, ShapePaint)>;
 /// one that draws nothing.
 type Shadow = Option<(PreparedShadow, [f32; 4])>;
 
+/// A stroke ready to draw with its paint, or `None` for one that draws nothing.
+type Stroke = Option<(PreparedStroke, ShapePaint)>;
+
+struct PreparedLayer {
+    span: Option<[u32; 4]>,
+    clip: Option<PreparedShape>,
+    opacity: Opacity,
+}
+
+enum PreparedOp {
+    Shape(Shape),
+    Shadow(Shadow),
+    Stroke(Stroke),
+    PushLayer {
+        pop_index: usize,
+        layer: PreparedLayer,
+    },
+    PopLayer,
+    Other,
+}
+
 enum Checked {
     Other,
     Shape(Shape),
     Shadow(Shadow),
+    PushLayer {
+        bounds: pert_ui_runtime::Rect,
+        clip: Option<PreparedShape>,
+        clip_empty: bool,
+        opacity: Opacity,
+    },
+    PopLayer,
+}
+
+fn intersect_spans(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
+    let x0 = a[0].max(b[0]);
+    let y0 = a[1].max(b[1]);
+    let x1 = a[2].min(b[2]);
+    let y1 = a[3].min(b[3]);
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
+}
+
+fn layer_rect_span(
+    bounds: pert_ui_runtime::Rect,
+    sx: f64,
+    sy: f64,
+    width: u32,
+    height: u32,
+) -> Option<[u32; 4]> {
+    let [x, y, w, h] = bounds.values().map(f64::from);
+    let x0 = (x * sx - 0.5).ceil().clamp(0.0, f64::from(width)) as u32;
+    let x1 = ((x + w) * sx - 0.5).ceil().clamp(0.0, f64::from(width)) as u32;
+    let y0 = (y * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
+    let y1 = ((y + h) * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
+    (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
 }
 
 /// Rejects a command this renderer cannot draw or whose resource is missing.
@@ -441,6 +572,33 @@ fn check(
             ShapePaint::new(scene, Some(*paint), mapping)?;
             Ok(())
         }
+        DrawCommand::PushLayer {
+            bounds,
+            clip,
+            opacity,
+            ..
+        } => {
+            let (prepared, clip_empty) = match clip {
+                Some(layer_clip) => {
+                    let prepared = PreparedShape::new(
+                        &layer_clip.as_geometry(),
+                        None,
+                        Some(*bounds),
+                        mapping,
+                    )?;
+                    let empty = prepared.is_none();
+                    (prepared, empty)
+                }
+                None => (None, false),
+            };
+            return Ok(Checked::PushLayer {
+                bounds: *bounds,
+                clip: prepared,
+                clip_empty,
+                opacity: *opacity,
+            });
+        }
+        DrawCommand::PopLayer => return Ok(Checked::PopLayer),
         _ => Err(CpuRenderError::Unsupported),
     }
     .map(|()| Checked::Other)
@@ -470,28 +628,213 @@ struct Blend {
     result: [u8; 4],
 }
 
-/// The frame being drawn and its logical-to-physical mapping.
+/// The frame (or horizontal layer band) being drawn and its logical-to-physical mapping.
 struct Frame {
     pixels: Vec<u8>,
+    origin: [usize; 2],
     width: usize,
     height: usize,
+    frame_width: usize,
+    frame_height: usize,
     scale_x: f64,
     scale_y: f64,
     logical: (f64, f64),
 }
 
+/// Shared read-only context threaded through band-striped layer execution.
+struct RenderCtx<'a> {
+    scene: &'a DisplayList,
+    ops: &'a [PreparedOp],
+    mapping: &'a FrameMapping,
+}
+
 impl Frame {
+    fn band_span(&self) -> [u32; 4] {
+        [
+            self.origin[0] as u32,
+            self.origin[1] as u32,
+            (self.origin[0] + self.width) as u32,
+            (self.origin[1] + self.height) as u32,
+        ]
+    }
+
+    fn execute_range(
+        &mut self,
+        ctx: &RenderCtx<'_>,
+        range: std::ops::Range<usize>,
+        depth: usize,
+        scratch: &mut Vec<Vec<u8>>,
+    ) -> Result<(), CpuRenderError> {
+        let mut idx = range.start;
+        while idx < range.end {
+            match &ctx.ops[idx] {
+                PreparedOp::Stroke(Some((stroke, paint))) => match *paint {
+                    ShapePaint::Solid(color) => self.draw_stroke(stroke, color),
+                    ShapePaint::Gradient(id, params) => {
+                        self.draw_gradient_stroke(ctx.scene, stroke, id, params)
+                    }
+                },
+                PreparedOp::Shape(Some((shape, fill, border))) => match (*fill, *border) {
+                    (ShapePaint::Solid(f), ShapePaint::Solid(b)) => self.draw_shape(shape, f, b),
+                    (f, b) => self.draw_gradient_shape(ctx.scene, shape, f, b),
+                },
+                PreparedOp::Shadow(Some((shadow, color))) => self.draw_shadow(shadow, *color),
+                PreparedOp::PushLayer { pop_index, layer } => {
+                    self.draw_layer(ctx, idx + 1..*pop_index, layer, depth, scratch)?;
+                    idx = *pop_index + 1;
+                    continue;
+                }
+                PreparedOp::Stroke(None)
+                | PreparedOp::Shape(None)
+                | PreparedOp::Shadow(None)
+                | PreparedOp::PopLayer => {}
+                PreparedOp::Other => {
+                    self.draw(ctx.scene, &ctx.scene.commands()[idx], ctx.mapping)?;
+                }
+            }
+            idx += 1;
+        }
+        Ok(())
+    }
+
+    fn draw_layer(
+        &mut self,
+        ctx: &RenderCtx<'_>,
+        inner: std::ops::Range<usize>,
+        layer: &PreparedLayer,
+        depth: usize,
+        scratch: &mut Vec<Vec<u8>>,
+    ) -> Result<(), CpuRenderError> {
+        let Some([lx0, ly0, lx1, ly1]) = layer.span else {
+            return Ok(());
+        };
+        let Some([x0, y0, x1, y1]) = intersect_spans([lx0, ly0, lx1, ly1], self.band_span()) else {
+            return Ok(());
+        };
+        let layer_w = (x1 - x0) as usize;
+        let layer_h = (y1 - y0) as usize;
+        let band_rows = layer_h.min(CPU_LAYER_BAND_ROWS);
+        let band_bytes = layer_w * band_rows * 4;
+        if scratch.len() <= depth {
+            scratch.resize_with(depth + 1, Vec::new);
+        }
+        let mut band_pixels = std::mem::take(&mut scratch[depth]);
+        if band_pixels.capacity() < band_bytes {
+            let additional = band_bytes - band_pixels.len();
+            band_pixels
+                .try_reserve(additional)
+                .map_err(|_| CpuRenderError::AllocationFailed {
+                    bytes: band_bytes as u64,
+                })?;
+        }
+        band_pixels.resize(band_bytes, 0u8);
+        let solid_box = layer.clip.as_ref().and_then(PreparedShape::solid_box);
+        let mut band = Frame {
+            pixels: band_pixels,
+            origin: [x0 as usize, y0 as usize],
+            width: layer_w,
+            height: band_rows,
+            frame_width: self.frame_width,
+            frame_height: self.frame_height,
+            scale_x: self.scale_x,
+            scale_y: self.scale_y,
+            logical: self.logical,
+        };
+        let mut cur_y = y0 as usize;
+        let end_y = y1 as usize;
+        let mut result = Ok(());
+        while cur_y < end_y {
+            let rows_here = (end_y - cur_y).min(band_rows);
+            band.origin = [x0 as usize, cur_y];
+            band.height = rows_here;
+            let active_len = layer_w * rows_here * 4;
+            band.pixels[..active_len].fill(0);
+            if let Err(err) = band.execute_range(ctx, inner.clone(), depth + 1, scratch) {
+                result = Err(err);
+                break;
+            }
+            self.composite_band(&band, layer.clip.as_ref(), solid_box, layer.opacity);
+            cur_y += rows_here;
+        }
+        scratch[depth] = band.pixels;
+        result
+    }
+
+    fn composite_band(
+        &mut self,
+        band: &Frame,
+        clip: Option<&PreparedShape>,
+        solid_box: Option<[u32; 4]>,
+        opacity: Opacity,
+    ) {
+        let opaque = opacity.is_opaque();
+        let alpha_scale = opacity.get();
+        let bx0 = band.origin[0];
+        let by0 = band.origin[1];
+        for local_y in 0..band.height {
+            let y = by0 + local_y;
+            let row_in_solid =
+                solid_box.is_some_and(|[_, sy0, _, sy1]| (y as u32) >= sy0 && (y as u32) < sy1);
+            let src_row_start = local_y * band.width * 4;
+            let dst_row_start = ((y - self.origin[1]) * self.width + (bx0 - self.origin[0])) * 4;
+            let src_row = &band.pixels[src_row_start..src_row_start + band.width * 4];
+            let dst_row = &mut self.pixels[dst_row_start..dst_row_start + band.width * 4];
+            for (local_x, (src_px, dst_px)) in src_row
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(dst_row.as_chunks_mut::<4>().0.iter_mut())
+                .enumerate()
+            {
+                if *src_px == [0, 0, 0, 0] {
+                    continue;
+                }
+                let x = bx0 + local_x;
+                let clip_cov = match clip {
+                    None => 1.0,
+                    Some(_)
+                        if row_in_solid
+                            && solid_box.is_some_and(|[sx0, _, sx1, _]| {
+                                (x as u32) >= sx0 && (x as u32) < sx1
+                            }) =>
+                    {
+                        1.0
+                    }
+                    Some(shape) => shape.coverage(x as u32, y as u32).outer(),
+                };
+                if clip_cov <= 0.0 {
+                    continue;
+                }
+                if opaque && clip_cov >= 1.0 && src_px[3] == 255 {
+                    *dst_px = *src_px;
+                    continue;
+                }
+                let factor = alpha_scale * clip_cov;
+                let source = [
+                    srgb::decode(src_px[0]) * factor,
+                    srgb::decode(src_px[1]) * factor,
+                    srgb::decode(src_px[2]) * factor,
+                    (f32::from(src_px[3]) / 255.0) * factor,
+                ];
+                *dst_px = blended(*dst_px, source);
+            }
+        }
+    }
     /// Draws a shape from its prepared coverage: with the silhouette's
     /// coverage `c_o`, the border's share `c_b` and premultiplied paints `F`
     /// and `B`, the source is `B·c_b + F·(c_o − B.a·c_b)`, blended once.
     fn draw_shape(&mut self, shape: &PreparedShape, fill: [f32; 4], border: [f32; 4]) {
+        let band = self.band_span();
+        if intersect_spans(shape.span(), band).is_none() {
+            return;
+        }
         let source = |coverage: ShapeCoverage| -> [f32; 4] {
             let (outer, band) = (coverage.outer(), coverage.border());
             let inside = outer - border[3] * band;
             std::array::from_fn(|channel| border[channel] * band + fill[channel] * inside)
         };
         let mut memo = None;
-        runs::for_each(shape, |row, columns, coverage| {
+        runs::for_each_in_rows(shape, band[1]..band[3], |row, columns, coverage| {
             self.fill_run(
                 row as usize,
                 columns.start as usize..columns.end as usize,
@@ -505,16 +848,47 @@ impl Frame {
     /// times the coverage, blended once per pixel of the tiles that can
     /// hold any.
     fn draw_stroke(&mut self, stroke: &PreparedStroke, color: [f32; 4]) {
+        let span = stroke.span();
+        let band = self.band_span();
+        if intersect_spans(span, band).is_none() {
+            return;
+        }
         let mut memo = None;
-        stroke.for_each_covered(|column, row, coverage| {
-            let column = column as usize;
-            self.fill_run(
-                row as usize,
-                column..column + 1,
-                color.map(|channel| channel * coverage),
-                &mut memo,
-            );
-        });
+        if span[0] >= band[0] && span[1] >= band[1] && span[2] <= band[2] && span[3] <= band[3] {
+            stroke.for_each_covered(|column, row, coverage| {
+                let column = column as usize;
+                self.fill_run(
+                    row as usize,
+                    column..column + 1,
+                    color.map(|channel| channel * coverage),
+                    &mut memo,
+                );
+            });
+        } else {
+            for [tx0, ty0, tx1, ty1] in stroke.tiles() {
+                let cx0 = tx0.max(band[0]);
+                let cy0 = ty0.max(band[1]);
+                let cx1 = tx1.min(band[2]);
+                let cy1 = ty1.min(band[3]);
+                if cx1 <= cx0 || cy1 <= cy0 {
+                    continue;
+                }
+                for row in cy0..cy1 {
+                    for column in cx0..cx1 {
+                        let coverage = stroke.coverage(column, row).coverage();
+                        if coverage > 0.0 {
+                            let col = column as usize;
+                            self.fill_run(
+                                row as usize,
+                                col..col + 1,
+                                color.map(|channel| channel * coverage),
+                                &mut memo,
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Source-over of one linear premultiplied `source` onto the pixels
@@ -532,8 +906,16 @@ impl Frame {
         if source.iter().all(|channel| *channel <= 0.0) {
             return;
         }
-        let start = (row * self.width + columns.start) * 4;
-        let pixels = &mut self.pixels[start..start + columns.len() * 4];
+        if row < self.origin[1] || row >= self.origin[1] + self.height {
+            return;
+        }
+        let col_start = columns.start.max(self.origin[0]);
+        let col_end = columns.end.min(self.origin[0] + self.width);
+        if col_end <= col_start {
+            return;
+        }
+        let start = ((row - self.origin[1]) * self.width + (col_start - self.origin[0])) * 4;
+        let pixels = &mut self.pixels[start..start + (col_end - col_start) * 4];
         if source[3] >= 1.0 {
             // Nothing of the destination remains: `blended` would return
             // these bytes for any stored pixel.
@@ -639,8 +1021,14 @@ impl Frame {
             let past = (end * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
             first..past
         };
-        let columns = span(left, right, self.scale_x, self.width);
-        let rows = span(top, bottom, self.scale_y, self.height);
+        let columns = span(left, right, self.scale_x, self.frame_width);
+        let rows = span(top, bottom, self.scale_y, self.frame_height);
+        let columns =
+            columns.start.max(self.origin[0])..columns.end.min(self.origin[0] + self.width);
+        let rows = rows.start.max(self.origin[1])..rows.end.min(self.origin[1] + self.height);
+        if columns.is_empty() || rows.is_empty() {
+            return Ok(());
+        }
         let tint = premultiplied(color);
         if matches!(source, Source::Fill) {
             let mut memo = None;
@@ -676,7 +1064,7 @@ impl Frame {
                         ]
                     }
                 };
-                self.blend(row * self.width + column, source_color);
+                self.blend_at(column, row, source_color);
             }
         }
         Ok(())
@@ -686,43 +1074,94 @@ impl Frame {
     /// across its `solid_box` interior and the 1D-separable row evaluator on
     /// its perimeter strips.
     fn draw_shadow(&mut self, shadow: &PreparedShadow, color: [f32; 4]) {
+        let span = shadow.span();
+        let band = self.band_span();
+        let Some([cx0, cy0, cx1, cy1]) = intersect_spans(span, band) else {
+            return;
+        };
         let mut memo = None;
-        if let Some([x0, y0, x1, y1]) = shadow.solid_box() {
-            for row in y0..y1 {
+        let solid = shadow.solid_box();
+        if let Some([x0, y0, x1, y1]) = solid {
+            let ry0 = y0.max(band[1]);
+            let ry1 = y1.min(band[3]);
+            for row in ry0..ry1 {
                 self.fill_run(row as usize, x0 as usize..x1 as usize, color, &mut memo);
             }
         }
-        shadow.for_each_row(|y, x_start, coverages| {
-            let start = (y as usize * self.width + x_start as usize) * 4;
-            let pixels = &mut self.pixels[start..start + coverages.len() * 4];
-            for (pixel, &cov) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(coverages) {
-                if cov <= 0.0 {
-                    continue;
+        if span[1] >= band[1] && span[3] <= band[3] {
+            shadow.for_each_row(|y, x_start, coverages| {
+                let row = y as usize;
+                let x0 = x_start as usize;
+                let x1 = x0 + coverages.len();
+                let c_start = x0.max(self.origin[0]);
+                let c_end = x1.min(self.origin[0] + self.width);
+                if c_end <= c_start {
+                    return;
                 }
-                let source = color.map(|channel| channel * cov);
-                if source[3] <= 0.0 && source[..3].iter().all(|channel| *channel <= 0.0) {
-                    continue;
-                }
-                let stored = *pixel;
-                let result = match memo {
-                    Some(Blend {
-                        stored: before,
-                        source: with,
-                        result,
-                    }) if before == stored && with == source => result,
-                    _ => {
-                        let result = blended(stored, source);
-                        memo = Some(Blend {
-                            stored,
-                            source,
-                            result,
-                        });
-                        result
+                let coverages = &coverages[c_start - x0..c_end - x0];
+                let start = ((row - self.origin[1]) * self.width + (c_start - self.origin[0])) * 4;
+                let pixels = &mut self.pixels[start..start + coverages.len() * 4];
+                for (pixel, &cov) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(coverages) {
+                    if cov <= 0.0 {
+                        continue;
                     }
-                };
-                *pixel = result;
+                    let source = color.map(|channel| channel * cov);
+                    if source[3] <= 0.0 && source[..3].iter().all(|channel| *channel <= 0.0) {
+                        continue;
+                    }
+                    let stored = *pixel;
+                    let result = match memo {
+                        Some(Blend {
+                            stored: before,
+                            source: with,
+                            result,
+                        }) if before == stored && with == source => result,
+                        _ => {
+                            let result = blended(stored, source);
+                            memo = Some(Blend {
+                                stored,
+                                source,
+                                result,
+                            });
+                            result
+                        }
+                    };
+                    *pixel = result;
+                }
+            });
+        } else {
+            for y in cy0..cy1 {
+                let row = y as usize;
+                let in_solid_row = solid.is_some_and(|[_, sy0, _, sy1]| y >= sy0 && y < sy1);
+                for x in cx0..cx1 {
+                    if in_solid_row && solid.is_some_and(|[sx0, _, sx1, _]| x >= sx0 && x < sx1) {
+                        continue;
+                    }
+                    let cov = shadow.coverage(x, y);
+                    if cov <= 0.0 {
+                        continue;
+                    }
+                    let source = color.map(|channel| channel * cov);
+                    self.blend_at(x as usize, row, source);
+                }
             }
-        });
+        }
+    }
+
+    /// Source-over of linear premultiplied `source` onto frame pixel `(x, y)`
+    /// if inside this frame/band.
+    fn blend_at(&mut self, x: usize, y: usize, source: [f32; 4]) {
+        if x < self.origin[0]
+            || x >= self.origin[0] + self.width
+            || y < self.origin[1]
+            || y >= self.origin[1] + self.height
+        {
+            return;
+        }
+        self.blend(
+            (y - self.origin[1]) * self.width + (x - self.origin[0]),
+            source,
+        );
     }
 
     /// Source-over of linear premultiplied `source` onto one stored pixel.
@@ -844,8 +1283,11 @@ mod tests {
         for source in sources {
             let mut frame = Frame {
                 pixels: stored.iter().flatten().copied().collect(),
+                origin: [0, 0],
                 width,
                 height: 1,
+                frame_width: width,
+                frame_height: 1,
                 scale_x: 1.0,
                 scale_y: 1.0,
                 logical: (width as f64, 1.0),

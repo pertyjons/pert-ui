@@ -140,7 +140,7 @@ macro_rules! leaf_conversions {
             $crate::BindingError, $crate::EditError, $crate::DeliveryError,
             $crate::ApplicationError, $crate::TextError, $crate::TextEditError,
             $crate::FontError, $crate::ClipboardError, $crate::NumberInputError,
-            $crate::ParameterError, $crate::ParameterIdError,
+            $crate::OpacityError, $crate::ParameterError, $crate::ParameterIdError,
             $crate::NormalizedValueError, $crate::LiveError);
     };
     (@each $target:ty => $variant:path; $($leaf:ty),+) => {
@@ -160,8 +160,8 @@ mod tests {
     use crate::{
         ApplicationError, BindingError, ChoiceError, ClipboardError, DeliveryError, DrawError,
         EditError, FontError, GeometryError, LayoutError, LiveError, NormalizedValueError,
-        NumberInputError, ParameterError, ParameterIdError, RuntimeError, TextEditError, TextError,
-        WindowError, WorkspaceError,
+        NumberInputError, OpacityError, ParameterError, ParameterIdError, RuntimeError,
+        TextEditError, TextError, WindowError, WorkspaceError,
     };
 
     /// Compiles only if every higher-level error converts from `E`, which
@@ -194,6 +194,7 @@ mod tests {
             }
             RuntimeError::Application(_) => leaf::<ApplicationError>(),
             RuntimeError::NumberInput(_) => leaf::<NumberInputError>(),
+            RuntimeError::Opacity(_) => leaf::<OpacityError>(),
             RuntimeError::TextEdit(_) => leaf::<TextEditError>(),
             RuntimeError::Clipboard(_) => leaf::<ClipboardError>(),
             RuntimeError::Parameter(_) => leaf::<ParameterError>(),

@@ -85,6 +85,29 @@ pub(crate) mod f32 {
     }
 }
 
+/// An `Option<f32>` whose value may be non-finite.
+pub(crate) mod option_f32 {
+    use super::*;
+
+    #[derive(Serialize)]
+    struct Write<'a>(#[serde(with = "super::f32")] &'a f32);
+    #[derive(Deserialize)]
+    struct Read(#[serde(with = "super::f32")] f32);
+
+    pub(crate) fn serialize<S: Serializer>(
+        value: &Option<f32>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.as_ref().map(Write).serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<f32>, D::Error> {
+        Ok(Option::<Read>::deserialize(deserializer)?.map(|read| read.0))
+    }
+}
+
 /// An `Option<f64>` whose value may be non-finite.
 pub(crate) mod option_f64 {
     use super::*;

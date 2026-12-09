@@ -1615,9 +1615,20 @@ fn the_preview_follows_the_pointer_above_everything_and_costs_no_preparation() {
     // Over the target: the preview covers the pointer and is not hit itself.
     stage.moved(60.0, 10.0);
     let scene = stage.ui.paint().unwrap();
-    let DrawCommand::FillRect { rect, .. } = *scene.commands().last().unwrap() else {
-        panic!("the preview is composed last");
+    let [
+        ..,
+        DrawCommand::PushLayer {
+            opacity,
+            clip: None,
+            ..
+        },
+        DrawCommand::FillRect { rect, .. },
+        DrawCommand::PopLayer,
+    ] = scene.commands()
+    else {
+        panic!("the preview is composed last in its default opacity layer");
     };
+    assert_eq!(*opacity, DragPreview::DEFAULT_OPACITY);
     assert_eq!(
         rect.values(),
         [55.0, 5.0, 30.0, 20.0],

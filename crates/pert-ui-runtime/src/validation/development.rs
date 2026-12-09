@@ -532,6 +532,7 @@ fn same_node(a: &NodeData, b: &NodeData) -> bool {
             b.box_model.background.as_ref(),
         )
         && same_border(a.box_model.border.as_ref(), b.box_model.border.as_ref())
+        && a.box_model.opacity.map(f32::to_bits) == b.box_model.opacity.map(f32::to_bits)
         && same_array(a.hints.clip, b.hints.clip)
         && a.hints.overlap == b.hints.overlap
         && a.hints.interactive == b.hints.interactive

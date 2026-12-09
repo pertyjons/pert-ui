@@ -71,6 +71,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::RenderError
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::RenderError
 pub struct pert_ui_wgpu::Renderer
 impl pert_ui_wgpu::Renderer
+pub const pert_ui_wgpu::Renderer::LAYER_BUDGET: u64
 pub const pert_ui_wgpu::Renderer::READBACK_TIMEOUT: core::time::Duration
 pub const pert_ui_wgpu::Renderer::STROKE_COVERAGE_BUDGET: u64
 pub fn pert_ui_wgpu::Renderer::extent(&self) -> core::option::Option<pert_ui_runtime::drawing::PhysicalExtent>

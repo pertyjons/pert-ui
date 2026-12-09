@@ -145,11 +145,15 @@ impl BoxShadow {
         })
     }
 
-    /// Whether a shadow cast by `rect` cannot touch a pixel of `clip` in a
-    /// frame of `viewport`'s own extent. Uses the effective standard deviation
-    /// plus a conservative one-pixel margin so tiny positive blurs are never
-    /// culled while covering visible pixels.
-    pub(crate) fn misses(self, rect: Rect, clip: Rect, viewport: Viewport) -> bool {
+    /// Conservative logical bounding box of a shadow cast by `rect` in
+    /// `viewport`: `Some(Some([x0, y0, x1, y1]))` when finite and non-empty,
+    /// `Some(None)` when the spread collapses the shadow to an empty box, and
+    /// `None` when non-finite or the viewport has zero extent.
+    pub(crate) fn conservative_bounds(
+        self,
+        rect: Rect,
+        viewport: Viewport,
+    ) -> Option<Option<[f64; 4]>> {
         let [rx, ry, rw, rh] = rect.values().map(f64::from);
         let dx = f64::from(self.offset.x());
         let dy = f64::from(self.offset.y());
@@ -159,14 +163,14 @@ impl BoxShadow {
         let lx1 = rx + rw + dx + spread;
         let ly1 = ry + rh + dy + spread;
         if !(lx0.is_finite() && ly0.is_finite() && lx1.is_finite() && ly1.is_finite()) {
-            return false;
+            return None;
         }
         if !(lx1 > lx0 && ly1 > ly0) {
-            return true;
+            return Some(None);
         }
         let extent = viewport.frame_extent();
         if extent.width() == 0 || extent.height() == 0 {
-            return false;
+            return None;
         }
         let blur = f64::from(self.blur_radius.get());
         let margin_px = if blur == 0.0 {
@@ -174,7 +178,7 @@ impl BoxShadow {
         } else {
             let sigma = (blur * viewport.scale() * 0.5).hypot(SIGMA_AA);
             if !sigma.is_finite() {
-                return false;
+                return None;
             }
             (4.0 * sigma).ceil() + 1.0
         };
@@ -182,10 +186,21 @@ impl BoxShadow {
         let stretch_y = f64::from(viewport.height()) / f64::from(extent.height());
         let mx = margin_px * stretch_x;
         let my = margin_px * stretch_y;
-        let (x0, y0, x1, y1) = (lx0 - mx, ly0 - my, lx1 + mx, ly1 + my);
-        if !(x0.is_finite() && y0.is_finite() && x1.is_finite() && y1.is_finite()) {
+        let bounds = [lx0 - mx, ly0 - my, lx1 + mx, ly1 + my];
+        bounds.iter().all(|v| v.is_finite()).then_some(Some(bounds))
+    }
+
+    /// Whether a shadow cast by `rect` cannot touch a pixel of `clip` in a
+    /// frame of `viewport`'s own extent. Uses the effective standard deviation
+    /// plus a conservative one-pixel margin so tiny positive blurs are never
+    /// culled while covering visible pixels.
+    pub(crate) fn misses(self, rect: Rect, clip: Rect, viewport: Viewport) -> bool {
+        let Some(bounds) = self.conservative_bounds(rect, viewport) else {
             return false;
-        }
+        };
+        let Some([x0, y0, x1, y1]) = bounds else {
+            return true;
+        };
         let [cx, cy, cw, ch] = clip.values().map(f64::from);
         x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
     }

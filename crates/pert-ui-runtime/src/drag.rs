@@ -195,29 +195,56 @@ impl From<DropOperation> for DropOperations {
 pub struct DragPreview {
     pub(crate) element: Option<crate::Element>,
     pub(crate) hot_spot: crate::Point,
+    pub(crate) opacity: crate::Opacity,
 }
 description_debug!(DragPreview);
 
 impl DragPreview {
+    /// Default isolated group opacity (`0.85`) applied to a drag preview so
+    /// targets underneath remain visible without double-blending overlapping
+    /// preview elements. Override with [`Self::opacity`].
+    pub const DEFAULT_OPACITY: crate::Opacity = crate::Opacity::const_unit(0.85);
+
     /// No preview.
     pub fn none() -> Self {
         Self {
             element: None,
             hot_spot: crate::Point::ZERO,
+            opacity: Self::DEFAULT_OPACITY,
         }
     }
     /// A preview built from an element, measured at its preferred size. Its
-    /// top-left sits at the pointer until [`Self::hot_spot`] says otherwise.
+    /// top-left sits at the pointer until [`Self::hot_spot`] says otherwise,
+    /// and it composites as an isolated group at [`Self::DEFAULT_OPACITY`]
+    /// until [`Self::opacity`] says otherwise.
     pub fn element(element: crate::Element) -> Self {
         Self {
             element: Some(element),
             hot_spot: crate::Point::ZERO,
+            opacity: Self::DEFAULT_OPACITY,
         }
     }
     /// The point of the preview, from its top-left in logical pixels, that stays
     /// under the pointer. Negative values hold the preview away from the pointer.
     pub fn hot_spot(mut self, hot_spot: crate::Point) -> Self {
         self.hot_spot = hot_spot;
+        self
+    }
+    /// Sets the isolated group opacity for this preview, replacing
+    /// [`Self::DEFAULT_OPACITY`] or an earlier call.
+    ///
+    /// Pass [`Opacity::OPAQUE`](crate::Opacity::OPAQUE) for a fully opaque
+    /// preview with no offscreen layer.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{DragPreview, Element, Label, Opacity};
+    ///
+    /// let preview = DragPreview::element(Element::new("card", Label::new("Item")))
+    ///     .opacity(Opacity::OPAQUE);
+    /// # let _ = preview;
+    /// ```
+    pub fn opacity(mut self, opacity: crate::Opacity) -> Self {
+        self.opacity = opacity;
         self
     }
 }

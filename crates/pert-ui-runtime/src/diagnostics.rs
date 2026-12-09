@@ -139,6 +139,18 @@ pub struct BoxModelInspection {
     pub background: Option<crate::PaintInspection>,
     /// Painted outline stroke, absent until a border is actually painted.
     pub border: Option<BorderInspection>,
+    /// Isolated group opacity in `0.0..=1.0`, populated by the runtime from
+    /// [`Component::opacity`](crate::Component::opacity) at
+    /// [`Detail::Full`](crate::Detail::Full) (overwriting any value returned by
+    /// `Component::inspect`).
+    ///
+    /// Absent at detail levels below [`Detail::Full`](crate::Detail::Full) or
+    /// when the component is fully opaque (`1.0`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, with = "crate::serde_float::option_f32")
+    )]
+    pub opacity: Option<f32>,
 }
 
 /// A painted outline's measured stroke, inside the border box.
@@ -1259,7 +1271,7 @@ impl InspectionSnapshot {
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 25;
+    pub const SCHEMA_VERSION: u32 = 26;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;

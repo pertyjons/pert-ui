@@ -1168,7 +1168,7 @@ impl Component for WindowFrame {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let (border, header, grip, actions) = self.metrics(cx.measurement())?;
-        let gap = if self.has_bar {
+        let gap = if self.has_bar && actions.width() > 0.0 {
             cx.measurement().metric(MetricRole::ItemGap)
         } else {
             0.0
@@ -1213,36 +1213,47 @@ impl Component for WindowFrame {
             return Ok(());
         };
         if self.decorated {
-            let frame_shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
+            let radius = p.metric(MetricRole::CornerRadius);
+            let border = Length::new(p.metric(MetricRole::BorderWidth))?;
+            let frame_rect = Rect::from_size(g.size);
+            let frame_shape = Shape::rounded(Length::new(radius)?);
             p.shadow_shape(
-                Rect::from_size(g.size),
+                frame_rect,
                 frame_shape,
                 crate::popover::DIALOG_SHADOW,
                 p.color(ColorRole::Shadow),
             );
-            p.fill_shape(
-                Rect::from_size(g.size),
-                frame_shape,
-                p.color(ColorRole::Surface),
-            )?;
+            p.fill_shape(frame_rect, frame_shape, p.color(ColorRole::Surface))?;
             let header = Rect::new(0., 0., g.size.width(), g.title.y() + g.title.height())?;
             if let Some(paint) = self
                 .title_paint
                 .clone()
                 .or_else(|| p.resolve_paint(crate::PaintRole::FloatingTitle, header))
             {
-                p.fill_shape(
-                    header,
-                    Shape::rounded_top(Length::new(p.metric(MetricRole::CornerRadius))?),
-                    paint,
-                )?;
+                p.fill_shape(header, Shape::rounded_top(Length::new(radius)?), paint)?;
             }
             if self.title_paint.is_none()
                 && self.hover == Some(false)
                 && let Some(overlay) = p.resolve_paint(crate::PaintRole::FloatingTitleHover, header)
             {
-                p.fill_rect(g.title, overlay);
+                let inner_radius = Length::new((radius - border.get()).max(0.0))?;
+                let mut hover_shape = Shape::RECTANGLE.with_corner(
+                    crate::CornerPosition::TopLeft,
+                    crate::Corner::round(inner_radius),
+                );
+                // Round the top-right corner only when the title bar reaches the
+                // inner right edge (i.e. when no title-bar action buttons occupy it).
+                if g.title.x() + g.title.width() >= g.size.width() - border.get() - 0.5 {
+                    hover_shape = hover_shape.with_corner(
+                        crate::CornerPosition::TopRight,
+                        crate::Corner::round(inner_radius),
+                    );
+                }
+                p.fill_shape(g.title, hover_shape, overlay)?;
             }
+            p.clip_children_shape(
+                crate::LayerClip::new(frame_rect, frame_shape).with_inset(border),
+            );
         }
         if self.hover == Some(true) {
             p.fill_shape(

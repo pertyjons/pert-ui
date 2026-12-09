@@ -74,7 +74,7 @@ impl Kind {
             Source::Stroke(_) | Source::GradientStroke(_) => Self::Stroke,
             Source::Mask(_) | Source::GradientMask(_) => Self::Mask,
             Source::TextMask(_) | Source::GradientTextMask(_) => Self::Text,
-            Source::Image { .. } => Self::Image,
+            Source::Image { .. } | Source::Layer(_) => Self::Image,
         }
     }
 }
@@ -190,14 +190,14 @@ impl Renderer {
                 for kind in Kind::ALL {
                     for batch in &self.batches {
                         if Kind::of(batch.source) == kind {
-                            self.draw_batch(&mut pass, batch)?;
+                            self.draw_batch(&mut pass, batch, 0)?;
                         }
                     }
                 }
             } else {
                 for batch in &self.batches {
                     if selection.draws(Kind::of(batch.source)) {
-                        self.draw_batch(&mut pass, batch)?;
+                        self.draw_batch(&mut pass, batch, 0)?;
                     }
                 }
             }

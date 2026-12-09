@@ -267,13 +267,40 @@ there is corrected in the shader or the preparation, up to a bound of four
 steps, not by widening the tier silently. Analytic box shadows (`DrawShadow`)
 follow the shape exact/edge tiers when `blur_radius == 0`, and place every span
 pixel in the one-step tolerance tier when `blur_radius > 0`, with zero change
-outside the span. [Verification](verification.md#cpu-rendering-cost) records where the
+outside the span.
+
+Isolated layers (`DrawCommand::PushLayer` / `DrawCommand::PopLayer`, recorded
+from `Painter::with_shape_clip`, `Painter::with_opacity`,
+`Painter::clip_children_shape`, `Component::opacity`, and `Container::clip_shape`
+/ `opacity` / `opacity_signal`) render their enclosed commands into a transparent
+offscreen target (`RGBA8UnormSrgb` on wgpu, band-striped `RGBA8` sRGB scratch
+buffers on CPU) and composite back in linear-premultiplied `f32` with optional
+analytic shaped clip coverage (`LayerClip`, evaluated with the same formula as
+`DrawShape`) and group `Opacity`. Built-in bordered `Container`,
+decorated `FloatingWindow`, and floating `ToolWindows` clip their children to
+their rounded corners by default (elided whenever children stay clear of the
+corner exclusion regions), and `DragPreview` composites at
+`DragPreview::DEFAULT_OPACITY` (`0.85`) unless overridden with
+`DragPreview::opacity`. Layer nesting is bounded by
+`DisplayList::MAX_LAYER_DEPTH` (16); total layer memory is bounded by
+`Renderer::LAYER_BUDGET` (256 MiB across depth-stratified non-PoT sRGB atlas
+pages in `pert-ui-wgpu`, and 64 MiB of band-striped scratch memory in
+`pert-ui-cpu`), with layer records bounded by `LimitError::LayerRecords`.
+Scenes without layers allocate no layer surfaces and execute the unchanged
+single-pass root path. In CPU/GPU parity, an exact-tier opaque fill inside an
+opacity-`1.0` shaped clip remains exact (zero difference) in decided interior
+pixels; because each 8-bit layer composite quantizes once, a tolerance-tier or
+edge pixel inside `d` nested layers has a cumulative bound of `prior_tier + d`
+steps per channel. [Verification](verification.md#cpu-rendering-cost) records where the
 comparison ran and what rendering costs.
 
 ## Three transform tools
 
 There is no arbitrary transform stack on `Painter`. Rectangular clipping,
-half-open hit regions and prepared coverage depend on axis-aligned rectangles.
+half-open hit regions and prepared coverage depend on axis-aligned rectangles;
+shaped clipping (`LayerClip`, `Painter::with_shape_clip`,
+`Painter::clip_children_shape`, `Container::clip_shape`) is paint-only and does
+not narrow layout or pointer hit-testing.
 The implemented tools cover distinct needs without changing that invariant:
 
 | Need | Public tool |

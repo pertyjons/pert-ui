@@ -169,6 +169,8 @@ impl Runtime {
             semantics.name = self.element_label_name(entry);
         }
         if detail == crate::Detail::Full {
+            let opacity = entry.component.opacity();
+            details.box_model.opacity = (!opacity.is_opaque()).then_some(opacity.get());
             if let Some(kind) = self.surface_kind(serial) {
                 details.validation.overlap = crate::OverlapPolicy::Allow;
                 details.properties.insert(
@@ -185,6 +187,8 @@ impl Runtime {
             if self.stacked_child(serial) {
                 details.validation.overlap = crate::OverlapPolicy::Allow;
             }
+        } else {
+            details.box_model.opacity = None;
         }
         // Geometry is reported as the last successful layout committed it,
         // and only while that layout was of the window the component is in.

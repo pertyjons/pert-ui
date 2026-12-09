@@ -228,38 +228,42 @@ impl ShapeGeometry {
     /// whole number of pixels, so its reach is taken in the frame's terms.
     /// A triangle's pixel of allowance is a frame pixel of each axis for the
     /// same reason.
-    pub(crate) fn misses(self, clip: Rect, viewport: crate::Viewport) -> bool {
+    pub(crate) fn conservative_bounds(self, viewport: crate::Viewport) -> Option<[f64; 4]> {
         let ramp = 1.0 / viewport.scale();
-        // Logical units of each axis per logical unit of a length. An axis
-        // without frame pixels gives no finite factor, and then that axis
-        // drops nothing.
         let extent = viewport.frame_extent();
         let stretch =
             |pixels: u32, logical: f32| viewport.scale() * f64::from(logical) / f64::from(pixels);
         let stretch_x = stretch(extent.width(), viewport.width());
         let stretch_y = stretch(extent.height(), viewport.height());
-        let (x0, y0, x1, y1) = match self {
+        let bounds = match self {
             Self::Rect { rect, .. } | Self::InsetRect { rect, .. } => {
                 let [x, y, w, h] = rect.values().map(f64::from);
-                (x, y, x + w, y + h)
+                [x, y, x + w, y + h]
             }
             Self::Arc(arc) => {
                 let reach = f64::from(arc.radius.get()) + f64::from(arc.width.get()) * 0.5 + ramp;
                 let (reach_x, reach_y) = (reach * stretch_x, reach * stretch_y);
                 let (x, y) = (f64::from(arc.center.x()), f64::from(arc.center.y()));
-                (x - reach_x, y - reach_y, x + reach_x, y + reach_y)
+                [x - reach_x, y - reach_y, x + reach_x, y + reach_y]
             }
             Self::Triangle(triangle) => {
                 let xs = triangle.0.map(|point| f64::from(point.x()));
                 let ys = triangle.0.map(|point| f64::from(point.y()));
                 let (ramp_x, ramp_y) = (ramp * stretch_x, ramp * stretch_y);
-                (
+                [
                     xs.into_iter().fold(f64::INFINITY, f64::min) - ramp_x,
                     ys.into_iter().fold(f64::INFINITY, f64::min) - ramp_y,
                     xs.into_iter().fold(f64::NEG_INFINITY, f64::max) + ramp_x,
                     ys.into_iter().fold(f64::NEG_INFINITY, f64::max) + ramp_y,
-                )
+                ]
             }
+        };
+        bounds.iter().all(|v| v.is_finite()).then_some(bounds)
+    }
+
+    pub(crate) fn misses(self, clip: Rect, viewport: crate::Viewport) -> bool {
+        let Some([x0, y0, x1, y1]) = self.conservative_bounds(viewport) else {
+            return false;
         };
         let [cx, cy, cw, ch] = clip.values().map(f64::from);
         x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
@@ -1477,6 +1481,25 @@ impl PreparedShape {
                 y0 + below as u32,
             ]
         })
+    }
+
+    /// Frame-space physical outer edges `[e_l, e_t, e_r, e_b]` and corner sizes
+    /// `[s_tl, s_tr, s_br, s_bl]` for a prepared rectangular clip, used by scene
+    /// composition for sound corner-intersection elision.
+    pub(crate) fn outer_elision_geometry(&self) -> Option<([f64; 4], [f64; 4])> {
+        let ShapeParameters::Rect { outer, .. } = self.parameters else {
+            return None;
+        };
+        let [sx, sy, _, _] = self.span.map(f64::from);
+        let [l, t, r, b] = outer.edges.map(f64::from);
+        let edges = [sx + l, sy + t, sx + r, sy + b];
+        let sizes = [
+            f64::from(outer.corners[CornerPosition::TopLeft.index()].size),
+            f64::from(outer.corners[CornerPosition::TopRight.index()].size),
+            f64::from(outer.corners[CornerPosition::BottomRight.index()].size),
+            f64::from(outer.corners[CornerPosition::BottomLeft.index()].size),
+        ];
+        Some((edges, sizes))
     }
 
     /// The reference evaluation of the frame pixel `(x, y)`, at its center

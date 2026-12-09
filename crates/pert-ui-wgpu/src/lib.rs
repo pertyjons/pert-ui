@@ -8,6 +8,7 @@ compile_error!(
 #[cfg(test)]
 mod cpu_parity;
 mod gradients;
+mod layers;
 #[cfg(test)]
 mod native_smoke;
 #[cfg(test)]
@@ -44,6 +45,7 @@ enum Source {
     TextMask(usize),
     GradientTextMask(usize),
     Image { index: usize, filter: usize },
+    Layer(usize),
 }
 impl Source {
     // Whether a batch of this source counts shape records, not vertices.
@@ -152,6 +154,7 @@ struct Pipelines {
     fill: wgpu::RenderPipeline,
     shapes: shapes::Pipeline,
     shadows: shadows::Pipeline,
+    layers: layers::Pipeline,
     strokes: strokes::Pipelines,
     masks: textures::Textures<MaskImage>,
     images: textures::Textures<RasterImage>,
@@ -311,9 +314,12 @@ pub struct Renderer {
     records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
     // The storage buffer of shadow records and its binding.
     shadow_records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    // The storage buffer of layer composite records and its binding.
+    layer_records: Option<(wgpu::Buffer, wgpu::BindGroup)>,
     // The coverage pages and record buffers of the frame's strokes.
     gradients: gradients::Table,
     atlas: strokes::Atlas,
+    layer_atlas: layers::Atlas,
     batches: Vec<Batch>,
     scene: Option<DisplayList>,
     // The frame mapping `scene` was prepared for.
@@ -453,6 +459,14 @@ impl Renderer {
     /// the budget is refused with [`LimitError::StrokeCoverage`].
     pub const STROKE_COVERAGE_BUDGET: u64 = strokes::COVERAGE_BUDGET;
 
+    /// Byte budget for isolated layer atlas textures (256 MiB); scenes
+    /// exceeding it fail with [`LimitError::LayerBudget`].
+    ///
+    /// Layers are packed per nesting depth into 64-pixel-aligned pages capped
+    /// at the frame extent per axis. Sibling layers at the same depth do not
+    /// alias atlas pixels, so their packed areas sum toward this budget.
+    pub const LAYER_BUDGET: u64 = layers::LAYER_BUDGET;
+
     /// Creates a hardware renderer for an owned native surface target.
     ///
     /// Pass an owned target (typically an `Arc` window) so wgpu can retain its
@@ -543,8 +557,10 @@ impl Renderer {
             vertices: None,
             records: None,
             shadow_records: None,
+            layer_records: None,
             gradients: Default::default(),
             atlas: Default::default(),
+            layer_atlas: Default::default(),
             mapping: None,
             batches: Vec::new(),
             scene: None,
@@ -639,6 +655,47 @@ impl Renderer {
         // The strokes' coverage, in passes of its own before the scene's.
         self.atlas
             .encode(&mut encoder, &self.pipelines.strokes, &self.encoded.strokes)?;
+        // Isolated layers in post-order (deepest depth down to 1) so the root
+        // surface pass is never split or reloaded.
+        for depth in (1..=self.encoded.max_layer_depth).rev() {
+            for (page_id, spec) in self.layer_atlas.page_specs().iter().enumerate() {
+                if spec.depth != depth {
+                    continue;
+                }
+                let page_view = self.layer_atlas.page_view(page_id)?;
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("pert-ui isolated layer"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: page_view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    ..Default::default()
+                });
+                if let Some(vertices) = &self.vertices {
+                    pass.set_vertex_buffer(0, vertices.slice(..));
+                }
+                for layer in self
+                    .encoded
+                    .layer_passes
+                    .iter()
+                    .filter(|l| l.depth == depth && l.page_id == page_id)
+                {
+                    let [sx, sy, sw, sh] = layer.scissor;
+                    pass.set_scissor_rect(sx, sy, sw, sh);
+                    let grad_offset = layer
+                        .gradient_slot
+                        .saturating_mul(self.gradients.offset_stride());
+                    for batch in &layer.batches {
+                        self.draw_batch(&mut pass, batch, grad_offset)?;
+                    }
+                }
+            }
+        }
         let clear = destination.clear(
             self.scene
                 .as_ref()
@@ -662,17 +719,18 @@ impl Renderer {
                 pass.set_vertex_buffer(0, vertices.slice(..));
             }
             for batch in &self.batches {
-                self.draw_batch(&mut pass, batch)?;
+                self.draw_batch(&mut pass, batch, 0)?;
             }
         }
         Ok(encoder)
     }
 
-    /// Draws one batch of the prepared scene into the scene's pass.
+    /// Draws one batch of the prepared scene into a render pass.
     fn draw_batch(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         batch: &Batch,
+        gradient_offset: u32,
     ) -> Result<(), RenderError> {
         let pipelines = &self.pipelines;
         match batch.source {
@@ -683,7 +741,7 @@ impl Renderer {
                     .ok_or_else(|| RenderError::Graphics("shape records are missing".into()))?;
                 if batch.source == Source::GradientShape {
                     pass.set_pipeline(&pipelines.shapes.gradient_pipeline);
-                    pass.set_bind_group(1, self.gradients.binding()?, &[]);
+                    pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
                 } else {
                     pass.set_pipeline(&pipelines.shapes.pipeline);
                 }
@@ -702,6 +760,17 @@ impl Renderer {
                 pass.draw(0..6, batch.range.clone());
                 return Ok(());
             }
+            Source::Layer(page_id) => {
+                let (_, records) = self
+                    .layer_records
+                    .as_ref()
+                    .ok_or_else(|| RenderError::Graphics("layer records are missing".into()))?;
+                pass.set_pipeline(&pipelines.layers.pipeline);
+                pass.set_bind_group(0, records, &[]);
+                pass.set_bind_group(1, self.layer_atlas.page_binding(page_id)?, &[]);
+                pass.draw(0..6, batch.range.clone());
+                return Ok(());
+            }
             Source::Stroke(page) => {
                 pass.set_pipeline(&pipelines.strokes.composite);
                 pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
@@ -709,7 +778,7 @@ impl Renderer {
             Source::GradientStroke(page) => {
                 pass.set_pipeline(&pipelines.strokes.gradient_composite);
                 pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
-                pass.set_bind_group(1, self.gradients.binding()?, &[]);
+                pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
             }
             Source::Fill => pass.set_pipeline(&pipelines.fill),
             Source::Mask(index) => {
@@ -722,7 +791,7 @@ impl Renderer {
                 })?;
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                pass.set_bind_group(1, self.gradients.binding()?, &[]);
+                pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
             }
             Source::TextMask(index) => {
                 let pipeline =
@@ -743,7 +812,7 @@ impl Renderer {
                         })?;
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                pass.set_bind_group(1, self.gradients.binding()?, &[]);
+                pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
             }
             Source::Image { index, filter } => {
                 pass.set_pipeline(&pipelines.images.pipeline);
@@ -971,17 +1040,29 @@ impl Renderer {
             let record_budget = limits
                 .max_storage_buffer_binding_size
                 .min(limits.max_buffer_size);
+            let layer_plan =
+                layers::plan(&scene, mapping.as_ref(), limits.max_texture_dimension_2d)?;
             if update_gradients {
                 self.gradients.prepare(
-                    &self.device,
-                    &self.queue,
+                    (&self.device, &self.queue),
                     &self.pipelines.shapes.gradient_layout,
                     scene.gradients(),
                     mapping.as_ref(),
+                    &layer_plan.gradient_shifts,
                     record_budget,
                 )?;
+            } else if !scene.gradients().is_empty()
+                && self.gradients.shifts_changed(&layer_plan.gradient_shifts)
+            {
+                self.gradients.update_shifts(
+                    (&self.device, &self.queue),
+                    &self.pipelines.shapes.gradient_layout,
+                    &layer_plan.gradient_shifts,
+                );
             }
-            let encoded = self.encoded.prepare_for(&scene, mapping, record_budget)?;
+            let encoded =
+                self.encoded
+                    .prepare_with_layers(&scene, mapping, &layer_plan, record_budget)?;
             let bytes = &encoded.bytes;
             let max = self.device.limits().max_buffer_size;
             if bytes.len() as u64 > max {
@@ -1030,6 +1111,13 @@ impl Renderer {
             self.batches = encoded.batches.clone();
             self.upload_records(&encoded.records, record_budget);
             self.upload_shadow_records(&encoded.shadow_records, record_budget);
+            self.upload_layer_records(&encoded.layer_records, record_budget);
+            self.layer_atlas.prepare(
+                &self.device,
+                &self.pipelines.layers,
+                &layer_plan.pages,
+                self.config.format,
+            );
             self.atlas.upload(
                 &self.device,
                 &self.queue,
@@ -1113,6 +1201,39 @@ impl Renderer {
                 .write_buffer(buffer, upload.start as u64, &records[upload]);
         }
     }
+    fn upload_layer_records(&mut self, records: &[u8], record_budget: u64) {
+        if records.is_empty() {
+            return;
+        }
+        let mut upload = changed_bytes(&self.encoded.layer_records, records);
+        let required = records.len() as u64;
+        if self
+            .layer_records
+            .as_ref()
+            .is_none_or(|(buffer, _)| buffer.size() < required)
+        {
+            let capacity = required
+                .checked_next_power_of_two()
+                .unwrap_or(required)
+                .min(record_budget)
+                .max(required);
+            upload = 0..records.len();
+            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("pert-ui layer records"),
+                size: capacity,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let binding = self.pipelines.layers.bind_records(&self.device, &buffer);
+            self.layer_records = Some((buffer, binding));
+        }
+        if let Some((buffer, _)) = &self.layer_records
+            && !upload.is_empty()
+        {
+            self.queue
+                .write_buffer(buffer, upload.start as u64, &records[upload]);
+        }
+    }
 }
 
 // Whether the scene prepared last, for the frame mapping it was prepared
@@ -1139,10 +1260,12 @@ fn frame_mapping(
 #[cfg(test)]
 fn geometry(scene: &DisplayList) -> Result<(Vec<u8>, Vec<Batch>), RenderError> {
     let (mut bytes, mut batches) = (Vec::new(), Vec::new());
+    let mapping = frame_mapping(scene, scene.viewport().frame_extent());
     geometry_commands(
         scene,
         scene.commands(),
-        frame_mapping(scene, scene.viewport().frame_extent()).as_ref(),
+        mapping.as_ref(),
+        layers::TargetPlacement::root(mapping.as_ref()),
         &mut bytes,
         &mut Vec::new(),
         &mut Vec::new(),
@@ -1234,6 +1357,7 @@ fn geometry_commands(
     scene: &DisplayList,
     commands: &[DrawCommand],
     mapping: Option<&pert_ui_runtime::FrameMapping>,
+    target: layers::TargetPlacement,
     bytes: &mut Vec<u8>,
     records: &mut Vec<u8>,
     shadow_records: &mut Vec<u8>,
@@ -1245,6 +1369,7 @@ fn geometry_commands(
     if width == 0.0 || height == 0.0 {
         return Ok(());
     }
+    let frame_size = mapping.map(|m| [m.frame_width(), m.frame_height()]);
     for command in commands {
         validate_command_gradients(scene, command)?;
         if let DrawCommand::DrawShape {
@@ -1259,7 +1384,9 @@ fn geometry_commands(
             let start = u32::try_from(records.len() / shapes::RECORD_BYTES)
                 .map_err(|_| LimitError::VertexCount)?;
             let (count, solid_box) = match mapping {
-                Some(mapping) => shapes::append(geometry, *fill, *border, *clip, mapping, records)?,
+                Some(mapping) => {
+                    shapes::append(geometry, *fill, *border, *clip, mapping, target, records)?
+                }
                 None => (0, None),
             };
             let source = if matches!(fill, Some(pert_ui_runtime::Paint::Gradient(_)))
@@ -1322,9 +1449,14 @@ fn geometry_commands(
             let start = u32::try_from(shadow_records.len() / shadows::RECORD_BYTES)
                 .map_err(|_| LimitError::VertexCount)?;
             let (count, solid_box) = match mapping {
-                Some(mapping) => {
-                    shadows::append(rect, shape, shadow, color, clip, mapping, shadow_records)?
-                }
+                Some(mapping) => shadows::append(
+                    (rect, shape, shadow),
+                    color,
+                    clip,
+                    mapping,
+                    target,
+                    shadow_records,
+                )?,
                 None => (0, None),
             };
             if count > 0 {
@@ -1479,10 +1611,8 @@ fn geometry_commands(
         {
             continue;
         }
-        let l = (2.0 * left / width - 1.0) as f32;
-        let r = (2.0 * right / width - 1.0) as f32;
-        let t = (1.0 - 2.0 * top / height) as f32;
-        let b = (1.0 - 2.0 * bottom / height) as f32;
+        let [l, t, r, b] =
+            target.ndc_logical([left, top, right, bottom], [width, height], frame_size);
         let u0 = ((left - x) / w) as f32;
         let u1 = ((right - x) / w) as f32;
         let v0 = ((top - y) / h) as f32;
@@ -1856,6 +1986,7 @@ fn create_pipelines(
         textures::Textures::new(device, format, &shared.masks, Some(&shapes.gradient_layout));
     let images = textures::Textures::new(device, format, &shared.images, None);
     let shadows = shadows::Pipeline::new(device, format);
+    let layers = layers::Pipeline::new(device, format);
     let strokes = strokes::Pipelines::new(device, format, &shapes.gradient_layout);
     if let Some(error) = pollster::block_on(error_scope.pop()) {
         return Err(RenderError::Graphics(error.to_string()));
@@ -1864,6 +1995,7 @@ fn create_pipelines(
         fill,
         shapes,
         shadows,
+        layers,
         strokes,
         masks,
         images,
@@ -1926,8 +2058,10 @@ impl Renderer {
             vertices: None,
             records: None,
             shadow_records: None,
+            layer_records: None,
             gradients: Default::default(),
             atlas: Default::default(),
+            layer_atlas: Default::default(),
             mapping: None,
             batches: Vec::new(),
             scene: None,

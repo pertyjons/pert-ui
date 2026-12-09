@@ -57,22 +57,25 @@ impl Row {
 
 /// Calls `draw` with each row's runs of columns of one coverage and that
 /// coverage, in row order and left to right, leaving out pixels of zero
-/// coverage. Every pixel of a run has exactly the outer and border coverages
-/// of the [`PreparedShape::coverage`] given. A pixel near a corner that
-/// [`PreparedShape::solid_run`] does not hold, and every pixel of an arc or a
-/// triangle, is a run of its own.
-pub(super) fn for_each(
+/// coverage. Only rows inside `rows` are evaluated.
+pub(super) fn for_each_in_rows(
     shape: &PreparedShape,
+    rows: Range<u32>,
     mut draw: impl FnMut(u32, Range<u32>, ShapeCoverage),
 ) {
     let [x0, y0, x1, y1] = shape.span();
+    let row_start = y0.max(rows.start);
+    let row_end = y1.min(rows.end);
+    if row_end <= row_start {
+        return;
+    }
     let ShapeParameters::Rect { outer, inner } = shape.parameters() else {
-        for row in y0..y1 {
+        for row in row_start..row_end {
             evaluate(shape, row, x0..x1, &mut draw);
         }
         return;
     };
-    for row in y0..y1 {
+    for row in row_start..row_end {
         let center = (row - y0) as f32 + 0.5;
         let Row { inside, mut plain } = Row::new(&outer, center, x1 - x0);
         if inside.is_empty() {
@@ -98,6 +101,12 @@ pub(super) fn for_each(
         }
         near(shape, row, x0 + end..x0 + inside.end, solid, &mut draw);
     }
+}
+
+/// Calls `draw` over all rows of `shape`.
+#[cfg(test)]
+pub(super) fn for_each(shape: &PreparedShape, draw: impl FnMut(u32, Range<u32>, ShapeCoverage)) {
+    for_each_in_rows(shape, 0..u32::MAX, draw);
 }
 
 /// Draws `columns`, which have one coverage, as one run.

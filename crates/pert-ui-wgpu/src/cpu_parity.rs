@@ -188,6 +188,31 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             }
             continue;
         }
+        if let DrawCommand::PushLayer {
+            bounds,
+            clip: Some(layer_clip),
+            ..
+        } = *command
+        {
+            if edges.is_empty() {
+                edges = vec![0u8; (SIZE * SIZE) as usize];
+            }
+            if let Some(prepared) =
+                PreparedShape::new(&layer_clip.as_geometry(), None, Some(bounds), &mapping)?
+            {
+                let [x0, y0, x1, y1] = prepared.span();
+                for y in y0..y1 {
+                    for x in x0..x1 {
+                        let coverage = prepared.coverage(x, y);
+                        let decided =
+                            coverage.exact_arithmetic() || coverage.outer_distance().abs() >= clear;
+                        let edge = &mut edges[(y * SIZE + x) as usize];
+                        *edge = edge.saturating_add(u8::from(!decided));
+                    }
+                }
+            }
+            continue;
+        }
         if let DrawCommand::DrawShadow {
             rect,
             shape,
@@ -1621,6 +1646,295 @@ fn corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
     ])
 }
 
+/// Isolated layer fixtures: group opacity, rounded/cut/mixed/inset clips over
+/// fills, gradients (verifying dynamic layer_offset Bayer dither), masks,
+/// text, images, vector strokes, box shadows, and nested layers (depths 1–4)
+/// across scales 100%, 125% and 200%.
+fn layer_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
+    use pert_ui_runtime::{Container, Gradient, LayerClip, Opacity};
+    let mut cases = Vec::new();
+    let red = Color::from_srgb8(230, 50, 40, 255);
+    let blue = Color::from_srgb8(40, 90, 235, 255);
+    let green = Color::from_srgb8(40, 190, 100, 255);
+
+    for scale in [1.0, 1.25, 2.0] {
+        cases.push(shapes(
+            if scale == 1.0 {
+                "layers: group opacity overlap 100%"
+            } else if scale == 1.25 {
+                "layers: group opacity overlap 125%"
+            } else {
+                "layers: group opacity overlap 200%"
+            },
+            false,
+            scale,
+            move |p| {
+                let g = Gradient::linear(
+                    Point::new(2.0, 2.0)?,
+                    Point::new(48.0, 42.0)?,
+                    [(0.0, red), (0.5, green), (1.0, blue)],
+                )?;
+                p.with_opacity(Opacity::new(0.55)?, |p| {
+                    p.fill_rect(Rect::new(4.0, 4.0, 28.0, 28.0)?, red);
+                    p.fill_rect(Rect::new(14.0, 12.0, 28.0, 28.0)?, g);
+                    p.text("Hi 42", None, TextStyle::Body)?.paint(
+                        p,
+                        Point::new(8.0, 16.0)?,
+                        Color::WHITE,
+                    )?;
+                    Ok::<(), DrawError>(())
+                })
+            },
+        )?);
+        cases.push(shapes(
+            if scale == 1.0 {
+                "layers: rounded clip over primitives 100%"
+            } else if scale == 1.25 {
+                "layers: rounded clip over primitives 125%"
+            } else {
+                "layers: rounded clip over primitives 200%"
+            },
+            false,
+            scale,
+            move |p| {
+                let sweep = Gradient::sweep(
+                    Point::new(24.0, 24.0)?,
+                    45.0,
+                    360.0,
+                    [(0.0, red), (0.5, green), (1.0, blue)],
+                )?;
+                let image = RasterImage::from_srgba8(
+                    2,
+                    2,
+                    vec![
+                        255, 60, 40, 255, 40, 220, 90, 255, //
+                        40, 90, 245, 255, 240, 220, 40, 255,
+                    ],
+                )?;
+                let mask = MaskImage::new(2, 2, vec![64, 192, 255, 128])?;
+                let shape = Shape::RECTANGLE
+                    .with_corner(CornerPosition::TopLeft, Corner::round(Length::new(10.0)?))
+                    .with_corner(CornerPosition::TopRight, Corner::cut(Length::new(8.0)?))
+                    .with_corner(
+                        CornerPosition::BottomRight,
+                        Corner::round(Length::new(12.0)?),
+                    )
+                    .with_corner(CornerPosition::BottomLeft, Corner::cut(Length::new(6.0)?));
+                p.with_shape_clip(Rect::new(4.0, 4.0, 40.0, 38.0)?, shape, |p| {
+                    p.fill_rect(Rect::new(4.0, 4.0, 40.0, 20.0)?, sweep.clone());
+                    p.draw_image(
+                        &image,
+                        Rect::new(4.0, 22.0, 20.0, 20.0)?,
+                        ImageSampling::Linear,
+                    );
+                    p.draw_mask(&mask, Rect::new(24.0, 22.0, 20.0, 20.0)?, sweep.clone());
+                    p.stroke_polyline(
+                        &[Point::new(4.0, 8.0)?, Point::new(44.0, 36.0)?],
+                        pert_ui_runtime::StrokeStyle::new(Length::new(3.0)?),
+                        sweep,
+                    )?;
+                    Ok::<(), DrawError>(())
+                })
+            },
+        )?);
+    }
+
+    // Nested layers (depth 4): opacity -> rounded clip -> cut clip -> opacity.
+    cases.push(shapes("layers: nested depth 4", false, 1.25, move |p| {
+        let g = Gradient::radial(
+            Point::new(24.0, 24.0)?,
+            Size::from([22, 22]),
+            0.1,
+            [(0.0, red), (1.0, blue)],
+        )?;
+        p.with_opacity(Opacity::new(0.8)?, |p| {
+            p.with_shape_clip(
+                Rect::new(2.0, 2.0, 44.0, 44.0)?,
+                Shape::rounded(Length::new(10.0)?),
+                |p| {
+                    p.fill_rect(Rect::new(2.0, 2.0, 44.0, 44.0)?, green);
+                    p.with_shape_clip(
+                        Rect::new(8.0, 8.0, 32.0, 32.0)?,
+                        Shape::cut_top_right(Length::new(7.0)?),
+                        |p| {
+                            p.with_opacity(Opacity::new(0.65)?, |p| {
+                                p.fill_rect(Rect::new(8.0, 8.0, 32.0, 32.0)?, g);
+                                Ok(())
+                            })
+                        },
+                    )
+                },
+            )
+        })
+    })?);
+
+    // Container with explicit clip_shape + border_role + opacity.
+    cases.push(tree(
+        "layers: container clip_shape and opacity",
+        1.25,
+        Element::new(
+            "card",
+            Container::new(Element::new(
+                "fill",
+                Fixture(Box::new(move |p| {
+                    p.fill_rect(Rect::from_size(p.size()), red);
+                    p.shadow_shape(
+                        Rect::new(6.0, 6.0, 20.0, 20.0)?,
+                        Shape::rounded(Length::new(4.0)?),
+                        BoxShadow::new(Length::new(4.0)?),
+                        Color::from_srgb8(0, 0, 0, 140),
+                    );
+                    Ok(())
+                })),
+            ))
+            .preferred_size(Size::new(44.0, 44.0)?)
+            .background(blue)
+            .border_role(pert_ui_runtime::ColorRole::PanelBorder)
+            .clip_shape(Shape::rounded(Length::new(9.0)?))
+            .opacity(Opacity::new(0.85)?),
+        ),
+    )?);
+
+    // Exact-tier check: an opaque sRGB8 fill inside an opacity-1.0 rounded clip
+    // passes through the sRGB8 layer buffer with zero interior error.
+    cases.push(shapes(
+        "layers: exact opaque fill in rounded clip",
+        true,
+        1.0,
+        move |p| {
+            p.with_shape_clip(
+                Rect::new(4.0, 4.0, 48.0, 48.0)?,
+                Shape::rounded(Length::new(10.0)?),
+                |p| {
+                    p.fill_rect(Rect::new(4.0, 4.0, 48.0, 48.0)?, red);
+                    p.fill_rect(Rect::new(14.0, 14.0, 28.0, 28.0)?, blue);
+                    Ok::<(), DrawError>(())
+                },
+            )
+        },
+    )?);
+
+    // Explicit InsetRect clip via `clip_children_shape` matching `stroke_shape` inner edge.
+    struct InsetParent(Option<Element>, Color, Color);
+    impl Component for InsetParent {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn take_children(&mut self) -> Vec<Element> {
+            self.0.take().into_iter().collect()
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            let r = Rect::from_size(p.size());
+            let s = Shape::rounded(Length::new(12.0)?);
+            let bw = Length::new(3.0)?;
+            p.fill_shape(r, s, self.1)?;
+            p.clip_children_shape(LayerClip::new(r, s).with_inset(bw));
+            Ok(())
+        }
+        fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
+            let r = Rect::from_size(p.size());
+            let s = Shape::rounded(Length::new(12.0)?);
+            let bw = Length::new(3.0)?;
+            p.stroke_shape(r, s, bw, self.2)
+        }
+    }
+    cases.push(tree(
+        "layers: inset clip with border",
+        1.25,
+        Element::new(
+            "inset-card",
+            InsetParent(
+                Some(Element::new(
+                    "child",
+                    Fixture(Box::new(move |p| {
+                        p.fill_rect(Rect::from_size(p.size()), red);
+                        Ok(())
+                    })),
+                )),
+                blue,
+                Color::WHITE,
+            ),
+        ),
+    )?);
+
+    // Sibling depth-1 layer immediately followed by a depth-1 layer containing a
+    // depth-2 nested rounded clip (regression for non-contiguous Layer batch merging).
+    cases.push(shapes(
+        "layers: sibling then nested",
+        false,
+        1.25,
+        move |p| {
+            p.with_opacity(Opacity::new(0.55)?, |p| {
+                p.fill_rect(Rect::new(2.0, 2.0, 22.0, 22.0)?, red);
+                Ok::<(), DrawError>(())
+            })?;
+            p.with_opacity(Opacity::new(0.75)?, |p| {
+                p.fill_rect(Rect::new(26.0, 6.0, 24.0, 36.0)?, blue);
+                p.with_shape_clip(
+                    Rect::new(28.0, 10.0, 20.0, 28.0)?,
+                    Shape::rounded(Length::new(6.0)?),
+                    |p| {
+                        p.fill_rect(Rect::new(28.0, 10.0, 20.0, 28.0)?, green);
+                        Ok::<(), DrawError>(())
+                    },
+                )
+            })
+        },
+    )?);
+
+    // Collapsed inset clip (2 * inset >= min(w, h)) draws nothing in both renderers.
+    struct CollapsedInset(Option<Element>);
+    impl Component for CollapsedInset {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn take_children(&mut self) -> Vec<Element> {
+            self.0.take().into_iter().collect()
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            let r = Rect::new(8.0, 8.0, 24.0, 24.0)?;
+            p.clip_children_shape(
+                LayerClip::new(r, Shape::rounded(Length::from(4))).with_inset(Length::from(14)),
+            );
+            Ok(())
+        }
+    }
+    cases.push(tree(
+        "layers: collapsed inset draws nothing",
+        1.0,
+        Element::new(
+            "collapsed",
+            CollapsedInset(Some(Element::new(
+                "child",
+                Fixture(Box::new(move |p| {
+                    p.fill_rect(Rect::from_size(p.size()), red);
+                    Ok(())
+                })),
+            ))),
+        ),
+    )?);
+
+    Ok(cases)
+}
+
+fn max_layer_depth(scene: &DisplayList) -> u8 {
+    let mut cur = 0u8;
+    let mut max = 0u8;
+    for cmd in scene.commands() {
+        match cmd {
+            DrawCommand::PushLayer { .. } => {
+                cur = cur.saturating_add(1);
+                max = max.max(cur);
+            }
+            DrawCommand::PopLayer => {
+                cur = cur.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    max
+}
+
 /// Vector fills whose edges lie anywhere within a pixel, pixel centers and
 /// their nearest neighborhood included, at three scales. Their coverage is
 /// rasterized on the frame's pixels, so both renderers read each texel at
@@ -1736,11 +2050,11 @@ fn check_theme_ramp_identity(renderer: &mut Renderer) -> Result<(), Box<dyn std:
     );
     let mapping = FrameMapping::new(SIZE, SIZE, scene.viewport())?;
     let result = renderer.gradients.prepare(
-        &renderer.device,
-        &renderer.queue,
+        (&renderer.device, &renderer.queue),
         &renderer.pipelines.shapes.gradient_layout,
         scene.gradients(),
         Some(&mapping),
+        &[[0.0, 0.0]],
         64,
     );
     assert!(matches!(
@@ -1901,13 +2215,16 @@ impl ApplicationHandler<Notice> for Parity {
                 .chain(shape_corpus()?)
                 .chain(stroke_corpus()?)
                 .chain(shadow_corpus()?)
+                .chain(layer_corpus()?)
             {
                 let gpu = renderer.render_offscreen(case.scene.clone())?;
                 let software = cpu.render(&case.scene)?;
                 let edges = edge_pixels(&case.scene)?;
+                let layer_depth = max_layer_depth(&case.scene);
                 // An edge pixel of a shape or a stroke is judged by the edge
                 // tier, once for each command it is an edge pixel of, every
-                // other pixel by the fixture's own tier.
+                // other pixel by the fixture's own tier. Each 8-bit offscreen
+                // layer composite can add one quantization step (depth `d`).
                 let (mut largest, mut differing, mut edge_largest, mut edge_count) = (0, 0, 0, 0);
                 let (mut shared_largest, mut beyond) = (0, 0);
                 for (index, (a, b)) in gpu
@@ -1932,7 +2249,11 @@ impl ApplicationHandler<Notice> for Parity {
                         } else {
                             shared_largest = shared_largest.max(difference);
                         }
-                        if difference > EDGE_TIER.saturating_mul(commands).min(EDGE_LIMIT) {
+                        let edge_bound = EDGE_TIER
+                            .saturating_mul(commands)
+                            .min(EDGE_LIMIT)
+                            .saturating_add(layer_depth);
+                        if difference > edge_bound {
                             beyond = beyond.max(difference);
                         }
                     } else {
@@ -1940,8 +2261,14 @@ impl ApplicationHandler<Notice> for Parity {
                         differing += usize::from(difference > 0);
                     }
                 }
-                edge_tier = edge_tier.max(edge_largest);
-                let allowed = if case.exact { 0 } else { 1 };
+                if layer_depth == 0 {
+                    edge_tier = edge_tier.max(edge_largest);
+                }
+                let allowed = if case.exact {
+                    0
+                } else {
+                    1u8.saturating_add(layer_depth)
+                };
                 println!(
                     "Parity {}: {} tier, largest channel difference {largest}, {differing} pixels differ; {edge_count} edge pixels, largest difference {edge_largest}, {shared_largest} where edges overlap",
                     case.name,

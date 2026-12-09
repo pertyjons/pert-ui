@@ -13,6 +13,8 @@ struct GradientRecord {
 
 @group(1) @binding(1) var<storage,read> stops: array<GradientStop>;
 
+@group(1) @binding(2) var<uniform> layer_offset: vec4f;
+
 const FRAC_PI_2: f32 = 1.57079637;
 const PI: f32 = 3.14159274;
 const TAU: f32 = 6.28318548;
@@ -116,7 +118,8 @@ fn boundary_side(kind:u32, phase:f32, displacement:vec2f, rotated:vec2f, params:
     }
     return tied(dot(uv,uv)-r*r,dot(uv,uv)+r*r);
 }
-fn gradient_color(index:u32,pixel:vec2f)->vec4f {
+fn gradient_color(index:u32,raw_pixel:vec2f)->vec4f {
+    let pixel=raw_pixel-layer_offset.xy;
     let coeff=gradients[index].coefficients;
     let settings=gradients[index].settings;
     if settings.x==0u {return vec4f(coeff.rgb*coeff.a,coeff.a);}

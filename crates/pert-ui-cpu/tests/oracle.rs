@@ -1255,3 +1255,244 @@ fn gradient_masks_vectors_arcs_and_triangles_render_and_agree_with_rasterized_fa
     );
     Ok(())
 }
+
+#[test]
+fn isolated_layers_opacity_clips_banding_and_depth_limits() -> TestResult {
+    use pert_ui_runtime::{Gradient, Opacity};
+    // 1. Overlapping opaque fills inside 0.5 group opacity have zero double-blending.
+    let red = Color::from_srgb8(240, 40, 40, 255);
+    let blue = Color::from_srgb8(40, 80, 240, 255);
+    let group = shapes(40.0, 40.0, 1.0, move |p| {
+        p.with_opacity(Opacity::new(0.5)?, |p| {
+            p.fill_rect(Rect::new(4.0, 4.0, 20.0, 20.0)?, red);
+            p.fill_rect(Rect::new(12.0, 12.0, 20.0, 20.0)?, blue);
+            Ok(())
+        })
+    })?;
+    let single = shapes(40.0, 40.0, 1.0, move |p| {
+        p.with_opacity(Opacity::new(0.5)?, |p| {
+            p.fill_rect(Rect::new(12.0, 12.0, 20.0, 20.0)?, blue);
+            Ok(())
+        })
+    })?;
+    let f_group = render(&group)?;
+    let f_single = render(&single)?;
+    // Overlap pixel (16, 16) must equal single blue at 0.5 opacity (zero red bleed).
+    assert_eq!(pixel(&f_group, 16, 16), pixel(&f_single, 16, 16));
+    // Non-overlapping red pixel (6, 6) is faded red.
+    assert_ne!(pixel(&f_group, 6, 6), pixel(&f_single, 6, 6));
+
+    // 2. Gradient inside a rounded clip preserves exact frame-anchored Bayer dither
+    // in the interior (comparing to non-layered gradient).
+    let grad_stops = [
+        (0.0, Color::from_srgb8(220, 50, 40, 255)),
+        (1.0, Color::from_srgb8(40, 120, 230, 255)),
+    ];
+    let layered_grad = shapes(64.0, 64.0, 1.0, move |p| {
+        let g = Gradient::linear(Point::new(0.0, 0.0)?, Point::new(64.0, 0.0)?, grad_stops)?;
+        p.with_shape_clip(
+            Rect::new(6.0, 6.0, 52.0, 52.0)?,
+            Shape::rounded(Length::from(10)),
+            |p| {
+                p.fill_rect(Rect::new(6.0, 6.0, 52.0, 52.0)?, g);
+                Ok(())
+            },
+        )
+    })?;
+    let plain_grad = shapes(64.0, 64.0, 1.0, move |p| {
+        let g = Gradient::linear(Point::new(0.0, 0.0)?, Point::new(64.0, 0.0)?, grad_stops)?;
+        p.fill_rect(Rect::new(6.0, 6.0, 52.0, 52.0)?, g);
+        Ok(())
+    })?;
+    let f_lg = render(&layered_grad)?;
+    let f_pg = render(&plain_grad)?;
+    for y in 20..44 {
+        for x in 20..44 {
+            assert_eq!(
+                pixel(&f_lg, x, y),
+                pixel(&f_pg, x, y),
+                "frame-anchored dither drifted at ({x},{y})"
+            );
+        }
+    }
+    // Corner pixel (6, 6) is clipped out to background.
+    assert_ne!(pixel(&f_lg, 6, 6), pixel(&f_pg, 6, 6));
+
+    // 3. Tall layer (> 64 rows) exercises multi-band striping cleanly across band seams.
+    let tall = shapes(40.0, 160.0, 1.0, move |p| {
+        p.with_shape_clip(
+            Rect::new(4.0, 4.0, 32.0, 152.0)?,
+            Shape::rounded(Length::from(8)),
+            |p| {
+                p.with_opacity(Opacity::new(0.75)?, |p| {
+                    p.fill_rect(Rect::new(4.0, 4.0, 32.0, 152.0)?, red);
+                    Ok(())
+                })
+            },
+        )
+    })?;
+    let f_tall = render(&tall)?;
+    // Rows 60..72 straddle the 64-row band seam and must be uniform.
+    let ref_px = pixel(&f_tall, 20, 60);
+    for y in 61..72 {
+        assert_eq!(pixel(&f_tall, 20, y), ref_px, "band seam mismatch at y={y}");
+    }
+
+    // 4. Exceeding MAX_LAYER_DEPTH returns LimitError::LayerDepth before drawing.
+    struct Deep(u32);
+    impl Component for Deep {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+            fn nest(p: &mut Painter, remaining: u32) {
+                if remaining == 0 {
+                    p.fill_rect(Rect::new(0.0, 0.0, 16.0, 16.0).unwrap(), Color::WHITE);
+                } else {
+                    p.with_opacity(Opacity::new(0.9).unwrap(), |p| nest(p, remaining - 1));
+                }
+            }
+            nest(painter, self.0);
+            Ok(())
+        }
+    }
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(16.0, 16.0, 1.0)?)?;
+    ui.mount_tree(Element::new("deep", Deep(DisplayList::MAX_LAYER_DEPTH + 1)))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    let err = CpuRenderer::new().render(&ui.paint()?).unwrap_err();
+    assert!(matches!(
+        err,
+        pert_ui_cpu::CpuRenderError::Limit(LimitError::LayerDepth { depth: 17, max: 16 })
+    ));
+    Ok(())
+}
+
+#[test]
+fn cropped_capture_preserves_rounded_clip_and_opacity() -> TestResult {
+    use pert_ui_runtime::{Container, Opacity, Size};
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(80.0, 80.0, 1.0)?)?;
+    ui.set_capture_support(true);
+    let red = Color::from_srgb8(230, 50, 40, 255);
+    let blue = Color::from_srgb8(40, 90, 220, 255);
+    ui.mount_tree(Element::new(
+        "root",
+        Container::new(Element::new(
+            "card",
+            Container::new(Element::new(
+                "body",
+                Scene(Box::new(move |p| {
+                    p.fill_rect(Rect::from_size(p.size()), red);
+                    Ok(())
+                })),
+            ))
+            .preferred_size(Size::new(48.0, 48.0)?)
+            .background(blue)
+            .clip_shape(Shape::rounded(Length::from(10)))
+            .opacity(Opacity::new(0.6)?),
+        ))
+        .padding(Length::from(12)),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    let full = CpuRenderer::new().render(&ui.paint()?)?;
+    let pending = ui.request_capture(CaptureRequest::new(CaptureTarget::Path(vec![
+        "root".into(),
+        "card".into(),
+    ])));
+    ui.flush(Duration::ZERO)?;
+    let mut cpu = CpuRenderer::new();
+    assert_eq!(cpu.serve_captures(&mut ui), 1);
+    let capture = pending.try_reply()?.value?;
+    assert_eq!(capture.image.width(), 56);
+    assert_eq!(capture.image.height(), 56);
+    for y in 0..56 {
+        for x in 0..56 {
+            assert_eq!(
+                pixel(&capture.image, x, y),
+                pixel(&full, x + 12, y + 12),
+                "cropped capture differs at ({x},{y})"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn collapsed_inset_clip_draws_nothing_and_budget_limit_applies() -> TestResult {
+    use pert_ui_runtime::{LayerClip, Opacity};
+    // 1. A LayerClip whose 2 * inset >= min(w, h) prepares to None and must
+    // suppress all enclosed child drawing (never fall back to unclipped).
+    struct CollapsedClipParent(Option<Element>);
+    impl Component for CollapsedClipParent {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn take_children(&mut self) -> Vec<Element> {
+            self.0.take().into_iter().collect()
+        }
+        fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+            let r = Rect::new(4.0, 4.0, 20.0, 20.0)?;
+            painter.clip_children_shape(
+                LayerClip::new(r, Shape::rounded(Length::from(4))).with_inset(Length::from(12)),
+            );
+            Ok(())
+        }
+    }
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(32.0, 32.0, 1.0)?)?;
+    ui.mount_tree(Element::new(
+        "p",
+        CollapsedClipParent(Some(Element::new(
+            "child",
+            Scene(Box::new(|p| {
+                p.fill_rect(Rect::from_size(p.size()), Color::from_srgb8(255, 0, 0, 255));
+                Ok(())
+            })),
+        ))),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    let frame = CpuRenderer::new().render(&ui.paint()?)?;
+    let bg = pixel(&frame, 0, 0);
+    for y in 0..32 {
+        for x in 0..32 {
+            assert_eq!(
+                pixel(&frame, x, y),
+                bg,
+                "collapsed inset clip leaked child pixel at ({x},{y})"
+            );
+        }
+    }
+
+    // 2. Exceeding CPU_LAYER_BUDGET (64 MiB) across nested wide bands fails with
+    // LimitError::LayerBudget before allocating the root image.
+    // Width = 20_000, height = 64 -> root image is 5.12 MiB (< FrameImage::MAX_BYTES),
+    // while each nested band is 20_000 * 64 * 4 = 5.12 MiB; 13 nested layers = 66.56 MiB > 64 MiB.
+    struct WideNested;
+    impl Component for WideNested {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+            fn nest(p: &mut Painter, rem: u32) {
+                if rem == 0 {
+                    p.fill_rect(Rect::new(0.0, 0.0, 20_000.0, 64.0).unwrap(), Color::WHITE);
+                } else {
+                    p.with_opacity(Opacity::new(0.9).unwrap(), |p| nest(p, rem - 1));
+                }
+            }
+            nest(painter, 14);
+            Ok(())
+        }
+    }
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(20_000.0, 64.0, 1.0)?)?;
+    ui.mount_tree(Element::new("wide", WideNested))?;
+    ui.flush(Duration::ZERO)?;
+    let err = CpuRenderer::new().render(&ui.paint()?).unwrap_err();
+    assert!(matches!(
+        err,
+        CpuRenderError::Limit(LimitError::LayerBudget { .. })
+    ));
+    Ok(())
+}

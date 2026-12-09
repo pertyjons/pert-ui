@@ -150,6 +150,35 @@ pub enum LimitError {
     /// A scene has more vertices than a `u32` draw range can address.
     #[error("the scene has more vertices than a draw range can address")]
     VertexCount,
+    /// A scene nests isolated layers deeper than
+    /// [`DisplayList::MAX_LAYER_DEPTH`](crate::DisplayList::MAX_LAYER_DEPTH).
+    #[error("layer nesting depth {depth} exceeds the maximum {max}")]
+    LayerDepth {
+        /// Nesting depth encountered in the scene.
+        depth: u32,
+        /// Maximum permitted nesting depth.
+        max: u32,
+    },
+    /// Isolated layer surfaces or scratch buffers exceed the renderer's layer
+    /// byte budget.
+    #[error("{bytes} bytes of isolated layer buffers exceed their budget {max}")]
+    LayerBudget {
+        /// Bytes the scene's isolated layer surfaces or scratch buffers need.
+        bytes: u64,
+        /// The renderer's layer budget in bytes.
+        max: u64,
+    },
+    /// A scene's layer composite records exceed what the device binds as one
+    /// storage buffer, as for [`Self::ShapeRecords`].
+    #[error(
+        "{bytes} bytes of layer records exceed the device's storage buffer binding limit {max}"
+    )]
+    LayerRecords {
+        /// Record bytes the scene's composited layers need.
+        bytes: u64,
+        /// The device's maximum storage buffer binding size in bytes.
+        max: u64,
+    },
     /// A frame's 8-bit RGBA pixels would exceed
     /// [`FrameImage::MAX_BYTES`](crate::FrameImage::MAX_BYTES): a capture, a
     /// CPU-rendered scene or a software-presented window. Like

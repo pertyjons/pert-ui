@@ -10,14 +10,7 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
-- [ ] 2026-12-09 `crates/pert-ui-runtime/src/runtime/tree.rs` `composition_order`
-  (`:1502-1505`) and `crates/pert-ui-runtime/src/runtime/compose.rs`
-  (`:199-201`) — Public API and documentation: comments state that a dirty
-  component under an empty clip stays in `composition_order` so `needs_paint`
-  does not keep requesting frames, but `ordered_tree` (`:1536`) filters solely
-  on `entry.node.is_presented()` (`runtime.rs:952-956`) and `needs_paint`
-  (`compose.rs:466-467`) already ignores non-presented components. Update both
-  comments to match the actual `is_presented()` contract.
+(None currently open.)
 
 ## Needs another platform
 
@@ -50,6 +43,13 @@ the [native evidence](docs/verification.md#native-evidence) record.
   IME composition into a cell editor has no native evidence on any platform:
   the maintainer deferred it on Linux on 2026-11-05 together with script
   coverage beyond the bundled fonts (`plans/follow-ups.md`).
+
+- [ ] 2026-12-09 `crates/pert-ui-wgpu/src/cpu_parity.rs` — Verification and
+  review: Phase 2 (sweep gradients, gradient masks/vectors, alpha strip) and
+  Phase 4 (isolated layers, rounded/cut clips, group opacity) CPU/GPU parity
+  passed on Linux Vulkan (Intel UHD Graphics 770), but Windows (DX12) and macOS
+  (Metal) have no native parity evidence yet. Run `native_cpu_gpu_parity` on
+  both platforms and record the results in `docs/verification.md`.
 
 ### Windows, macOS, Fedora KDE and Ubuntu
 

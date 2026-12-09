@@ -14,6 +14,18 @@ struct Chunk {
     shadow_records: std::ops::Range<usize>,
     batches: [Option<Batch>; 2],
     stroke: Option<std::sync::Arc<strokes::Encoded>>,
+    target: layers::TargetPlacement,
+    skipped: bool,
+}
+
+/// Encoded render pass work for one visible isolated layer.
+#[derive(Clone)]
+pub(super) struct LayerPass {
+    pub(super) depth: u32,
+    pub(super) page_id: usize,
+    pub(super) scissor: [u32; 4],
+    pub(super) gradient_slot: u32,
+    pub(super) batches: Vec<Batch>,
 }
 
 // How many vertices or shape records a buffer holds.
@@ -37,9 +49,13 @@ pub(super) struct RetainedGeometry {
     pub(super) records: Vec<u8>,
     // The frame's shadow records, `shadows::RECORD_BYTES` each.
     pub(super) shadow_records: Vec<u8>,
+    // The frame's layer composite records, `layers::RECORD_BYTES` each.
+    pub(super) layer_records: Vec<u8>,
     // The frame's strokes, placed in coverage pages.
     pub(super) strokes: strokes::Frame,
     pub(super) batches: Vec<Batch>,
+    pub(super) layer_passes: Vec<LayerPass>,
+    pub(super) max_layer_depth: u32,
     #[cfg(test)]
     encoded_commands: usize,
 }
@@ -58,14 +74,26 @@ impl RetainedGeometry {
             u64::MAX,
         )
     }
-    /// Encodes `scene` for the frame `mapping` describes; `None` when the
-    /// frame or the viewport has no extent, where nothing is drawn. Shape
-    /// records beyond `record_budget` bytes are refused before they are
-    /// stored.
+    /// Test helper: builds a layer plan and encodes `scene` for `mapping`.
+    #[cfg(test)]
     pub(super) fn prepare_for(
         &self,
         scene: &DisplayList,
         mapping: Option<pert_ui_runtime::FrameMapping>,
+        record_budget: u64,
+    ) -> Result<Self, RenderError> {
+        let plan = layers::plan(scene, mapping.as_ref(), u32::MAX)?;
+        self.prepare_with_layers(scene, mapping, &plan, record_budget)
+    }
+    /// Encodes `scene` for the frame `mapping` describes; `None` when the
+    /// frame or the viewport has no extent, where nothing is drawn. Shape
+    /// records beyond `record_budget` bytes are refused before they are
+    /// stored.
+    pub(super) fn prepare_with_layers(
+        &self,
+        scene: &DisplayList,
+        mapping: Option<pert_ui_runtime::FrameMapping>,
+        plan: &layers::Plan,
         record_budget: u64,
     ) -> Result<Self, RenderError> {
         let mut next = Self {
@@ -74,18 +102,86 @@ impl RetainedGeometry {
             bytes: Vec::with_capacity(self.bytes.len()),
             records: Vec::with_capacity(self.records.len()),
             shadow_records: Vec::with_capacity(self.shadow_records.len()),
+            layer_records: Vec::with_capacity(plan.layers.len() * layers::RECORD_BYTES),
             strokes: strokes::Frame::new(mapping.as_ref()),
             chunks: Vec::with_capacity(scene.commands().len()),
             commands: Vec::with_capacity(scene.commands().len()),
             vectors: Vec::with_capacity(scene.commands().len()),
+            max_layer_depth: plan.max_depth,
             ..Default::default()
         };
+        let root_target = layers::TargetPlacement::root(mapping.as_ref());
+        let mut pass_batches: Vec<Vec<Batch>> = vec![Vec::new(); plan.layers.len() + 1];
         // A command's records are held here until they are within the budget.
         let mut fresh = Vec::new();
         let mut fresh_shadows = Vec::new();
         let mut batches = Vec::with_capacity(2);
+        let push_batch = |list: &mut Vec<Batch>, batch: Batch| {
+            if let Some(last) = list.last_mut()
+                && last.source == batch.source
+                && last.range.end == batch.range.start
+            {
+                last.range.end = batch.range.end;
+            } else {
+                list.push(batch);
+            }
+        };
         for (index, command) in scene.commands().iter().enumerate() {
             crate::validate_command_gradients(scene, command)?;
+            let cmd_target = if plan.has_layers() {
+                plan.command_targets[index]
+            } else {
+                layers::CommandTarget::Draw {
+                    pass_id: 0,
+                    placement: root_target,
+                }
+            };
+            let (pass_id, target) = match cmd_target {
+                layers::CommandTarget::Draw { pass_id, placement } => (pass_id, placement),
+                layers::CommandTarget::PopVisible { layer_index } => {
+                    let layer = &plan.layers[layer_index];
+                    let rec_index = count(next.layer_records.len(), layers::RECORD_BYTES)?;
+                    let next_len = next.layer_records.len() + layers::RECORD_BYTES;
+                    layers::check_records(next_len, record_budget)?;
+                    next.layer_records.extend_from_slice(&layer.record);
+                    let end = rec_index.checked_add(1).ok_or(LimitError::VertexCount)?;
+                    push_batch(
+                        &mut pass_batches[layer.parent_pass_id],
+                        Batch {
+                            range: rec_index..end,
+                            source: Source::Layer(layer.page_id),
+                        },
+                    );
+                    next.commands.push(*command);
+                    next.vectors.push(None);
+                    next.chunks.push(Chunk {
+                        bytes: next.bytes.len()..next.bytes.len(),
+                        records: next.records.len()..next.records.len(),
+                        shadow_records: next.shadow_records.len()..next.shadow_records.len(),
+                        batches: [None, None],
+                        stroke: None,
+                        target: root_target,
+                        skipped: true,
+                    });
+                    continue;
+                }
+                layers::CommandTarget::Push
+                | layers::CommandTarget::PopSkipped
+                | layers::CommandTarget::Skip => {
+                    next.commands.push(*command);
+                    next.vectors.push(None);
+                    next.chunks.push(Chunk {
+                        bytes: next.bytes.len()..next.bytes.len(),
+                        records: next.records.len()..next.records.len(),
+                        shadow_records: next.shadow_records.len()..next.shadow_records.len(),
+                        batches: [None, None],
+                        stroke: None,
+                        target: root_target,
+                        skipped: true,
+                    });
+                    continue;
+                }
+            };
             let vector = match command {
                 DrawCommand::DrawVector { vector, .. } => scene.vector(*vector),
                 _ => None,
@@ -99,6 +195,10 @@ impl RetainedGeometry {
                 && self.mapping == next.mapping
                 && self.commands.get(index) == Some(command)
                 && self.vectors.get(index).map(Option::as_ref) == Some(vector)
+                && self
+                    .chunks
+                    .get(index)
+                    .is_some_and(|c| !c.skipped && c.target == target)
             {
                 let chunk = &self.chunks[index];
                 next.bytes
@@ -128,6 +228,7 @@ impl RetainedGeometry {
                     scene,
                     std::slice::from_ref(command),
                     mapping.as_ref(),
+                    target,
                     &mut next.bytes,
                     &mut fresh,
                     &mut fresh_shadows,
@@ -160,16 +261,18 @@ impl RetainedGeometry {
                     shadow_records: shadow_records..next.shadow_records.len(),
                     batches: [relative.next(), relative.next()],
                     stroke: stroke.map(std::sync::Arc::new),
+                    target,
+                    skipped: false,
                 }
             };
             // A stroke's quads are appended where the frame places it, and
             // its batch is the range they take.
             let placed = match (&chunk.stroke, mapping.as_ref()) {
-                (Some(stroke), Some(mapping)) => {
+                (Some(stroke), Some(_)) => {
                     let start = next.bytes.len() / 32;
                     let (page, is_gradient) =
                         next.strokes
-                            .push(stroke, mapping, record_budget, &mut next.bytes)?;
+                            .push(stroke, target, record_budget, &mut next.bytes)?;
                     let range = u32::try_from(start).map_err(|_| LimitError::VertexCount)?
                         ..u32::try_from(next.bytes.len() / 32)
                             .map_err(|_| LimitError::VertexCount)?;
@@ -183,13 +286,7 @@ impl RetainedGeometry {
                 _ => None,
             };
             if let Some(batch) = placed {
-                if let Some(last) = next.batches.last_mut()
-                    && last.source == batch.source
-                {
-                    last.range.end = batch.range.end;
-                } else {
-                    next.batches.push(batch);
-                }
+                push_batch(&mut pass_batches[pass_id], batch);
             }
             // A shape's batch counts shape records, a shadow's shadow records,
             // and any other batch vertices.
@@ -210,21 +307,32 @@ impl RetainedGeometry {
                 let end = offset
                     .checked_add(batch.range.end)
                     .ok_or(LimitError::VertexCount)?;
-                if let Some(last) = next.batches.last_mut()
-                    && last.source == batch.source
-                {
-                    last.range.end = end;
-                } else {
-                    next.batches.push(Batch {
+                push_batch(
+                    &mut pass_batches[pass_id],
+                    Batch {
                         range: start..end,
                         source: batch.source,
-                    });
-                }
+                    },
+                );
             }
             next.commands.push(*command);
             next.vectors.push(vector.cloned());
             next.chunks.push(chunk);
         }
+        let mut iter = pass_batches.into_iter();
+        next.batches = iter.next().unwrap_or_default();
+        next.layer_passes = plan
+            .layers
+            .iter()
+            .zip(iter)
+            .map(|(layer, batches)| LayerPass {
+                depth: layer.depth,
+                page_id: layer.page_id,
+                scissor: layer.scissor,
+                gradient_slot: layer.gradient_slot,
+                batches,
+            })
+            .collect();
         Ok(next)
     }
 }

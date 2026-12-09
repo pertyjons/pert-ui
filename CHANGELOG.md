@@ -7,6 +7,36 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added isolated group opacity and paint-only shaped clipping in both the CPU
+  and wgpu renderers:
+  - Added `Opacity`, `OpacityError` (converted into `RuntimeError::Opacity` /
+    `AppError`), and `LayerClip` (round, cut, and per-corner mixed clip
+    silhouettes with optional inward border inset), plus `Corner`,
+    `CornerPosition`, `Opacity`, and `Shape` in `pert_ui::prelude` and
+    `LayerClip` and `Opacity` in `pert_ui::component`.
+  - Added `DrawCommand::PushLayer` / `DrawCommand::PopLayer`,
+    `DisplayList::MAX_LAYER_DEPTH` (`16`), `DrawError::InvalidLayer`,
+    `LimitError::{LayerDepth, LayerBudget, LayerRecords}`, and
+    `pert_ui_wgpu::Renderer::LAYER_BUDGET` (`256 MiB`).
+  - Added `Painter::{with_shape_clip, with_opacity, clip_children_shape}`,
+    `Component::opacity`, and `Container::{clip_shape, opacity, opacity_signal}`
+    with sound physical-pixel corner-elision and adjacent opacity+clip merging
+    during scene composition.
+  - Built-in bordered `Container`, decorated `FloatingWindow` (including its
+    hovered title overlay), and floating `ToolWindows` frames now clip
+    non-surface children to their rounded corners by default (inset by
+    `BorderWidth`, elided whenever children stay clear of corners; pass
+    `Container::clip_shape(Shape::RECTANGLE)` for a square frame and
+    rectangular child clip).
+  - `DragPreview` now defaults to `DragPreview::DEFAULT_OPACITY` (`0.85`) as an
+    isolated group, overridable with `DragPreview::opacity`.
+  - Added `BoxModelInspection::opacity` (reported at `Detail::Full` when a
+    component is not opaque), bumping `InspectionSnapshot::SCHEMA_VERSION` from
+    `25` to `26`.
+  - Added band-striped CPU layer execution (`pert-ui-cpu`) and depth-stratified
+    non-PoT sRGB layer atlas compositing (`pert-ui-wgpu`) with frame-anchored
+    gradient evaluation and Bayer dithering inside shifted layers; scenes without
+    layers keep the single-pass fast path with zero layer allocations.
 - Completed gradient painting across geometry and primitives in both the CPU
   and wgpu renderers:
   - Added angular sweep gradients via `Gradient::sweep`, `GradientGeometry`

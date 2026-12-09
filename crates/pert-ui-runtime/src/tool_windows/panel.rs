@@ -818,6 +818,10 @@ impl Component for Panel {
                     p.color(ColorRole::ResizeHandleHover),
                 )?;
             }
+            p.clip_children_shape(
+                crate::LayerClip::new(Rect::new(0.0, 0.0, w, h)?, Shape::rounded(radius))
+                    .with_inset(Length::new(p.metric(MetricRole::BorderWidth))?),
+            );
         } else {
             p.fill_rect(Rect::new(0.0, 0.0, w, h)?, p.color(ColorRole::Surface));
             if self.focus_within {

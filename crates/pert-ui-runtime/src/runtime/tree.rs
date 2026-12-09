@@ -1391,6 +1391,8 @@ impl Runtime {
             node: node.clone(),
             component: element.component,
             drawing: Vec::new(),
+            child_clip: None,
+            last_opacity: Cell::new(crate::Opacity::OPAQUE),
             masks: Vec::new(),
             images: Vec::new(),
             gradients: None,
@@ -1495,14 +1497,16 @@ impl Runtime {
     pub(super) fn drawing_order(&self) -> Vec<(u64, bool)> {
         self.ordered_tree(true, false)
     }
-    /// Drawing order without the components an empty clip removes entirely.
+    /// Drawing order without the components an empty clip removes entirely,
+    /// except non-opaque components (which remain in order so scene composition
+    /// opens and closes their group opacity layer around unclipped descendants).
     ///
     /// Composition would translate and clip every command of a scrolled-out
     /// component only to discard it, so a dense collection costs a scene
-    /// proportional to what is on screen instead of to what is mounted. A
-    /// component that still owes a recording stays in the order: skipping it
-    /// would leave it dirty, and `needs_paint` would then keep asking the host
-    /// for a frame that changes nothing.
+    /// proportional to what is on screen instead of to what is mounted.
+    /// `needs_paint` checks presentation alongside `paint_dirty` and tracks
+    /// opacity transitions via `scene_dirty`, so scrolled-out components stay
+    /// out of composition order without looping frames.
     pub(super) fn composition_order(&self) -> Vec<(u64, bool)> {
         self.ordered_tree(true, true)
     }
@@ -1533,7 +1537,12 @@ impl Runtime {
             // An empty clip is the component's own allocation intersected with
             // its ancestors', so it removes that component's drawing without
             // saying anything about a child that its parent does not clip.
-            let drawn = !composing || entry.node.is_presented();
+            // Keep non-opaque components in composition order even when they
+            // are not themselves drawn (e.g. non-clipping opacity wrappers such
+            // as PreviewRoot) so compose opens and closes their opacity layer
+            // around their descendants.
+            let drawn =
+                !composing || entry.node.is_presented() || !entry.component.opacity().is_opaque();
             if drawn {
                 order.push((serial, false));
             }

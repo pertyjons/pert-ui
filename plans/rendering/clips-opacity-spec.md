@@ -1,7 +1,7 @@
 # Phase 4 proposal: rounded clips and group opacity
 
-Status: **revision 3 — Claude-reviewed (2026-12-09, zero blockers, zero major
-issues remaining); ready for maintainer decision.** Created for phase 4
+Status: **all slices (1–3) code-complete on Linux (2026-12-09, verified against
+Intel UHD Graphics 770 on Vulkan); Windows and macOS native evidence open.** Created for phase 4
 (candidate G1) of [rendering-capabilities.md](../rendering-capabilities.md),
 which the maintainer decided on 2026-11-06 to follow phase 3 (analytic box
 shadows, done 2026-12-07). Line references below are to `main` at `0c8fc92`

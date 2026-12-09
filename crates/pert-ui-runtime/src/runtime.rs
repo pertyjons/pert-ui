@@ -202,6 +202,9 @@ pub enum RuntimeError {
     /// operation.
     #[error(transparent)]
     Binding(#[from] crate::BindingError),
+    /// An opacity value was non-finite or outside `0.0..=1.0`.
+    #[error(transparent)]
+    Opacity(#[from] crate::OpacityError),
     /// An application's own failure, returned from a callback through the
     /// library. The library never produces it. A boxed
     /// `Box<dyn Error + Send + Sync>` becomes one with
@@ -1742,6 +1745,14 @@ pub trait Component: std::any::Any {
     /// allocation. Scroll viewports and explicit decorated Containers retain clipping.
     fn clips_children(&self) -> bool {
         true
+    }
+    /// Isolated group opacity applied to this component, its foreground, and
+    /// its non-surface descendants during scene composition. Defaults to
+    /// [`Opacity::OPAQUE`](crate::Opacity::OPAQUE) (no layer). Changing the
+    /// value requires [`Invalidation::Paint`]; layout and hit testing are
+    /// unaffected.
+    fn opacity(&self) -> crate::Opacity {
+        crate::Opacity::OPAQUE
     }
     /// Controls presentation of an immediate child by its stable sibling key.
     /// Hidden descendants retain state and suspend work. Defaults to true.
@@ -3860,6 +3871,8 @@ struct Entry {
     node: Rc<Node>,
     component: Box<dyn Component>,
     drawing: Vec<crate::DrawCommand>,
+    child_clip: Option<crate::LayerClip>,
+    last_opacity: Cell<crate::Opacity>,
     masks: Vec<crate::MaskImage>,
     images: Vec<crate::RasterImage>,
     gradients: Option<Box<crate::resources::Arena<crate::Gradient>>>,
@@ -6388,6 +6401,9 @@ impl Runtime {
         entry.subscriptions = std::mem::take(&mut context.subscriptions);
         if result.is_ok() {
             entry.paint_dirty.set(true);
+            if entry.component.opacity() != entry.last_opacity.get() {
+                entry.node.window().scene_dirty.set(true);
+            }
             #[cfg(debug_assertions)]
             {
                 let previous = self.shared.phase.replace(Phase::Inspect);

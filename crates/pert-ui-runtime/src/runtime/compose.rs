@@ -65,17 +65,22 @@ impl Runtime {
             previous,
         };
         let viewport = self.window.shared.viewport.get();
+        let viewport_rect = crate::Rect::new(0.0, 0.0, viewport.width(), viewport.height())?;
         let palette = self.shared.theme.borrow().active();
         let mut scene = crate::DisplayList {
             background: palette.color(crate::ColorRole::Background),
             viewport,
             ..Default::default()
         };
+        let mut component_layers: Vec<ComponentLayer> = Vec::new();
+        let mut child_clips: Vec<ChildClipLayer> = Vec::new();
+        let mut transparent_depth: usize = 0;
         for (serial, foreground) in self.composition_order() {
             let entry = self
                 .entries
                 .get_mut(&serial)
                 .ok_or(RuntimeError::Unmounted)?;
+            let presented = entry.node.is_presented();
             let [bx, by, _, _] = entry
                 .node
                 .bounds
@@ -91,15 +96,16 @@ impl Runtime {
             let text_mode = self.shared.text_rendering.get();
             // Drawing placed on the physical grid (including snapped LineMask
             // text and 1:1 icons) follows the origin's fractional pixel phase.
-            if entry.grid_aligned && entry.text_origin != Some(origin_key) {
+            if presented && entry.grid_aligned && entry.text_origin != Some(origin_key) {
                 entry.paint_dirty.set(true);
             }
-            if entry.text_drawn
+            if presented
+                && entry.text_drawn
                 && (entry.text_mode != text_mode || entry.text_origin != Some(origin_key))
             {
                 entry.paint_dirty.set(true);
             }
-            if entry.paint_dirty.get() {
+            if presented && entry.paint_dirty.get() {
                 // Layout gives every presented component a size before a paint
                 // is admitted; an entry without one is work layout has not
                 // finished, never a guessed size.
@@ -142,6 +148,8 @@ impl Runtime {
                     roles: Cell::new(0),
                     size,
                     clip: None,
+                    child_clip: None,
+                    in_foreground: false,
                     view_scale: entry.node.prepared_scale.get(),
                     window_scale: viewport.scale(),
                     list: crate::DisplayList {
@@ -151,6 +159,7 @@ impl Runtime {
                 };
                 let painted = entry.component.paint(&mut painter).and_then(|()| {
                     let foreground = painter.list.fills.len();
+                    painter.in_foreground = true;
                     entry
                         .component
                         .paint_foreground(&mut painter)
@@ -182,49 +191,153 @@ impl Runtime {
                 }
                 entry.foreground = foreground;
                 entry.drawing = painter.list.fills;
+                entry.child_clip = painter.child_clip;
                 entry.masks = painter.list.masks.into_items();
                 entry.images = painter.list.images.into_items();
                 entry.gradients = painter.list.gradients;
                 entry.vectors = painter.list.vectors.into_items();
                 entry.paint_dirty.set(false);
             }
+            if !foreground {
+                let opacity = entry.component.opacity();
+                entry.last_opacity.set(opacity);
+                if opacity.is_transparent() {
+                    transparent_depth += 1;
+                    component_layers.push(ComponentLayer::Transparent);
+                } else if !opacity.is_opaque() {
+                    component_layers.push(ComponentLayer::Opacity {
+                        start_idx: scene.fills.len(),
+                        opacity,
+                    });
+                } else {
+                    component_layers.push(ComponentLayer::Opaque);
+                }
+            } else if let Some(child_clip) = child_clips.pop() {
+                match child_clip {
+                    ChildClipLayer::None => {}
+                    ChildClipLayer::Empty => {
+                        transparent_depth = transparent_depth.saturating_sub(1);
+                    }
+                    ChildClipLayer::Active {
+                        start_idx,
+                        clip_bounds,
+                        placed_clip,
+                    } => {
+                        finish_layer(
+                            &mut scene,
+                            start_idx,
+                            Some(clip_bounds),
+                            Some(placed_clip),
+                            crate::Opacity::OPAQUE,
+                            viewport,
+                            viewport_rect,
+                        );
+                    }
+                }
+            }
+            let view = entry.node.scale.get();
+            let origin = (f64::from(bx), f64::from(by));
             let commands = if foreground {
                 &entry.drawing[entry.foreground..]
             } else {
                 &entry.drawing[..entry.foreground]
             };
-            if commands.is_empty() {
-                continue;
-            }
-            // `composition_order` already left out the components an empty clip
-            // removes, except one that still owed this recording. That one has
-            // now made it, and its commands and coverage stay out of the scene.
             let clip = entry.node.clip.get();
-            if clip.is_some_and(crate::Rect::is_empty) {
-                continue;
-            }
-            let inherited_clip = entry.node.inherited_clip.get();
-            // A resource enters the scene's deduplicating tables only when a
-            // command that references it survives clipping, so the scene holds
-            // what a backend has to upload and nothing a clip removed.
-            let mut masks = vec![None; entry.masks.len()];
-            let mut images = vec![None; entry.images.len()];
-            let [bx, by, _, _] = entry
-                .node
-                .bounds
-                .get()
-                .map_or([0.0; 4], crate::Rect::values);
-            // Local geometry reaches the window through this component's origin
-            // and the accumulated view scale of its ancestors, 1 outside any view.
-            let view = entry.node.scale.get();
-            let origin = (f64::from(bx), f64::from(by));
-            for command in commands {
-                let place = |rect: crate::Rect| {
-                    crate::transform::map_rect(rect, origin, view)
-                        .ok_or(crate::GeometryError::NonFinite)
-                };
-                let mut place_paint =
-                    |p: crate::RecordedPaint| -> Result<crate::RecordedPaint, crate::DrawError> {
+            if transparent_depth == 0
+                && !commands.is_empty()
+                && !clip.is_some_and(crate::Rect::is_empty)
+            {
+                let inherited_clip = entry.node.inherited_clip.get();
+                // A resource enters the scene's deduplicating tables only when a
+                // command that references it survives clipping, so the scene holds
+                // what a backend has to upload and nothing a clip removed.
+                let mut masks = vec![None; entry.masks.len()];
+                let mut images = vec![None; entry.images.len()];
+                let mut local_layers: Vec<LocalLayer> = Vec::new();
+                let mut local_empty_depth: usize = 0;
+                for command in commands {
+                    let place = |rect: crate::Rect| {
+                        crate::transform::map_rect(rect, origin, view)
+                            .ok_or(crate::GeometryError::NonFinite)
+                    };
+                    match *command {
+                        crate::DrawCommand::PushLayer {
+                            clip: local_clip,
+                            opacity,
+                            ..
+                        } => {
+                            if local_empty_depth > 0 {
+                                local_empty_depth += 1;
+                                local_layers.push(LocalLayer::Empty);
+                                continue;
+                            }
+                            if let Some(local_lc) = local_clip {
+                                let placed = local_lc.placed(origin, view)?;
+                                let clip_bounds = placed.map(|pc| {
+                                    let r = clip.map_or(pc.rect(), |c| pc.rect().intersection(c));
+                                    r.intersection(viewport_rect)
+                                });
+                                match (placed, clip_bounds) {
+                                    (Some(placed_clip), Some(clip_bounds))
+                                        if !clip_bounds.is_empty() =>
+                                    {
+                                        local_layers.push(LocalLayer::Active {
+                                            start_idx: scene.fills.len(),
+                                            clip_bounds: Some(clip_bounds),
+                                            placed_clip: Some(placed_clip),
+                                            opacity,
+                                        });
+                                    }
+                                    _ => {
+                                        local_empty_depth += 1;
+                                        local_layers.push(LocalLayer::Empty);
+                                    }
+                                }
+                            } else {
+                                local_layers.push(LocalLayer::Active {
+                                    start_idx: scene.fills.len(),
+                                    clip_bounds: None,
+                                    placed_clip: None,
+                                    opacity,
+                                });
+                            }
+                            continue;
+                        }
+                        crate::DrawCommand::PopLayer => {
+                            if let Some(layer) = local_layers.pop() {
+                                match layer {
+                                    LocalLayer::Empty => {
+                                        local_empty_depth = local_empty_depth.saturating_sub(1);
+                                    }
+                                    LocalLayer::Active {
+                                        start_idx,
+                                        clip_bounds,
+                                        placed_clip,
+                                        opacity,
+                                    } => {
+                                        finish_layer(
+                                            &mut scene,
+                                            start_idx,
+                                            clip_bounds,
+                                            placed_clip,
+                                            opacity,
+                                            viewport,
+                                            viewport_rect,
+                                        );
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    if local_empty_depth > 0 {
+                        continue;
+                    }
+                    let mut place_paint = |p: crate::RecordedPaint| -> Result<
+                        crate::RecordedPaint,
+                        crate::DrawError,
+                    > {
                         Ok(match p {
                             crate::Paint::Solid(c) => crate::Paint::Solid(c),
                             crate::Paint::Gradient(id) => {
@@ -239,200 +352,250 @@ impl Runtime {
                             }
                         })
                     };
-                let command = match *command {
-                    crate::DrawCommand::DrawVector {
-                        vector,
-                        origin: local_origin,
-                        scale,
-                        paint,
-                        clip: local_clip,
-                    } => {
-                        let local_clip = local_clip.map(place).transpose()?;
-                        let clip = match (clip, local_clip) {
-                            (Some(a), Some(b)) => Some(a.intersection(b)),
-                            (a, b) => a.or(b),
-                        };
-                        if clip.is_some_and(crate::Rect::is_empty) {
-                            continue;
-                        }
-                        let local = entry
-                            .vectors
-                            .get(vector.0)
-                            .ok_or(crate::DrawError::MissingVector(vector))?;
-                        let origin = crate::Point::new(
-                            (origin.0 + f64::from(view) * f64::from(local_origin.x())) as f32,
-                            (origin.1 + f64::from(view) * f64::from(local_origin.y())) as f32,
-                        )?;
-                        let vector_scale = scale * view;
-                        if !vector_scale.is_finite() || vector_scale <= 0.0 {
-                            return Err(crate::GeometryError::NonPositiveScale.into());
-                        }
-                        let paint = place_paint(paint)?;
-                        let vector = crate::VectorId(scene.vectors.intern(local));
+                    let command = match *command {
                         crate::DrawCommand::DrawVector {
                             vector,
-                            origin,
-                            scale: vector_scale,
+                            origin: local_origin,
+                            scale,
                             paint,
-                            clip,
+                            clip: local_clip,
+                        } => {
+                            let local_clip = local_clip.map(place).transpose()?;
+                            let clip = match (clip, local_clip) {
+                                (Some(a), Some(b)) => Some(a.intersection(b)),
+                                (a, b) => a.or(b),
+                            };
+                            if clip.is_some_and(crate::Rect::is_empty) {
+                                continue;
+                            }
+                            let local = entry
+                                .vectors
+                                .get(vector.0)
+                                .ok_or(crate::DrawError::MissingVector(vector))?;
+                            let origin = crate::Point::new(
+                                (origin.0 + f64::from(view) * f64::from(local_origin.x())) as f32,
+                                (origin.1 + f64::from(view) * f64::from(local_origin.y())) as f32,
+                            )?;
+                            let vector_scale = scale * view;
+                            if !vector_scale.is_finite() || vector_scale <= 0.0 {
+                                return Err(crate::GeometryError::NonPositiveScale.into());
+                            }
+                            let paint = place_paint(paint)?;
+                            let vector = crate::VectorId(scene.vectors.intern(local));
+                            crate::DrawCommand::DrawVector {
+                                vector,
+                                origin,
+                                scale: vector_scale,
+                                paint,
+                                clip,
+                            }
                         }
-                    }
-                    crate::DrawCommand::FillRect { rect, color } => {
-                        let rect = place(rect)?;
-                        let rect = clip.map_or(rect, |clip| rect.intersection(clip));
-                        if rect.is_empty() {
-                            continue;
+                        crate::DrawCommand::FillRect { rect, color } => {
+                            let rect = place(rect)?;
+                            let rect = clip.map_or(rect, |clip| rect.intersection(clip));
+                            if rect.is_empty() {
+                                continue;
+                            }
+                            crate::DrawCommand::FillRect { rect, color }
                         }
-                        crate::DrawCommand::FillRect { rect, color }
-                    }
-                    crate::DrawCommand::DrawMask {
-                        rect,
-                        mask,
-                        paint,
-                        turn,
-                        blend,
-                        clip: local_clip,
-                    } => {
-                        let local_clip = local_clip.map(place).transpose()?;
-                        let clip = match (clip, local_clip) {
-                            (Some(a), Some(b)) => Some(a.intersection(b)),
-                            (a, b) => a.or(b),
-                        };
-                        let rect = place(rect)?;
-                        if rect.is_empty()
-                            || clip.is_some_and(|clip| rect.intersection(clip).is_empty())
-                        {
-                            continue;
-                        }
-                        let paint = place_paint(paint)?;
-                        let slot = masks
-                            .get_mut(mask.0)
-                            .ok_or(crate::DrawError::MissingMask(mask))?;
-                        let local = entry
-                            .masks
-                            .get(mask.0)
-                            .ok_or(crate::DrawError::MissingMask(mask))?;
-                        let mask = *slot.get_or_insert_with(|| scene.masks.intern(local));
                         crate::DrawCommand::DrawMask {
                             rect,
-                            mask: crate::MaskId(mask),
+                            mask,
                             paint,
                             turn,
                             blend,
-                            clip,
+                            clip: local_clip,
+                        } => {
+                            let local_clip = local_clip.map(place).transpose()?;
+                            let clip = match (clip, local_clip) {
+                                (Some(a), Some(b)) => Some(a.intersection(b)),
+                                (a, b) => a.or(b),
+                            };
+                            let rect = place(rect)?;
+                            if rect.is_empty()
+                                || clip.is_some_and(|clip| rect.intersection(clip).is_empty())
+                            {
+                                continue;
+                            }
+                            let paint = place_paint(paint)?;
+                            let slot = masks
+                                .get_mut(mask.0)
+                                .ok_or(crate::DrawError::MissingMask(mask))?;
+                            let local = entry
+                                .masks
+                                .get(mask.0)
+                                .ok_or(crate::DrawError::MissingMask(mask))?;
+                            let mask = *slot.get_or_insert_with(|| scene.masks.intern(local));
+                            crate::DrawCommand::DrawMask {
+                                rect,
+                                mask: crate::MaskId(mask),
+                                paint,
+                                turn,
+                                blend,
+                                clip,
+                            }
                         }
-                    }
-                    crate::DrawCommand::DrawImage {
-                        rect,
-                        image,
-                        tint,
-                        sampling,
-                        turn,
-                        clip: local_clip,
-                    } => {
-                        let local_clip = local_clip.map(place).transpose()?;
-                        let clip = match (clip, local_clip) {
-                            (Some(a), Some(b)) => Some(a.intersection(b)),
-                            (a, b) => a.or(b),
-                        };
-                        let rect = place(rect)?;
-                        if rect.is_empty()
-                            || clip.is_some_and(|clip| rect.intersection(clip).is_empty())
-                        {
-                            continue;
-                        }
-                        let slot = images
-                            .get_mut(image.0)
-                            .ok_or(crate::DrawError::MissingImage(image))?;
-                        let local = entry
-                            .images
-                            .get(image.0)
-                            .ok_or(crate::DrawError::MissingImage(image))?;
-                        let image = *slot.get_or_insert_with(|| scene.images.intern(local));
                         crate::DrawCommand::DrawImage {
                             rect,
-                            image: crate::ImageId(image),
+                            image,
                             tint,
                             sampling,
                             turn,
-                            clip,
+                            clip: local_clip,
+                        } => {
+                            let local_clip = local_clip.map(place).transpose()?;
+                            let clip = match (clip, local_clip) {
+                                (Some(a), Some(b)) => Some(a.intersection(b)),
+                                (a, b) => a.or(b),
+                            };
+                            let rect = place(rect)?;
+                            if rect.is_empty()
+                                || clip.is_some_and(|clip| rect.intersection(clip).is_empty())
+                            {
+                                continue;
+                            }
+                            let slot = images
+                                .get_mut(image.0)
+                                .ok_or(crate::DrawError::MissingImage(image))?;
+                            let local = entry
+                                .images
+                                .get(image.0)
+                                .ok_or(crate::DrawError::MissingImage(image))?;
+                            let image = *slot.get_or_insert_with(|| scene.images.intern(local));
+                            crate::DrawCommand::DrawImage {
+                                rect,
+                                image: crate::ImageId(image),
+                                tint,
+                                sampling,
+                                turn,
+                                clip,
+                            }
                         }
-                    }
-                    crate::DrawCommand::DrawShape {
-                        geometry,
-                        fill,
-                        border,
-                        clip: local_clip,
-                    } => {
-                        let local_clip = local_clip.map(place).transpose()?;
-                        let clip = match (clip, local_clip) {
-                            (Some(a), Some(b)) => Some(a.intersection(b)),
-                            (a, b) => a.or(b),
-                        };
-                        if clip.is_some_and(crate::Rect::is_empty) {
-                            continue;
-                        }
-                        // Positions map through the origin and the view scale,
-                        // and lengths by the view scale, so a magnified shape
-                        // is evaluated at the size it is shown at.
-                        let Some(geometry) = geometry.placed(origin, view)? else {
-                            continue;
-                        };
-                        // As for a rectangle or a mask, what the clip removes
-                        // whole costs no command.
-                        if clip.is_some_and(|clip| geometry.misses(clip, viewport)) {
-                            continue;
-                        }
-                        let fill = fill.map(&mut place_paint).transpose()?;
-                        let border = border
-                            .map(|b| -> Result<_, crate::DrawError> {
-                                Ok(crate::Border::new(
-                                    b.scaled(view)?.width(),
-                                    place_paint(b.paint())?,
-                                ))
-                            })
-                            .transpose()?;
                         crate::DrawCommand::DrawShape {
                             geometry,
                             fill,
                             border,
-                            clip,
-                        }
-                    }
-                    crate::DrawCommand::DrawShadow {
-                        rect,
-                        shape,
-                        shadow,
-                        color,
-                        clip: local_clip,
-                    } => {
-                        let local_clip = local_clip.map(place).transpose()?;
-                        let clip = match (inherited_clip, local_clip) {
-                            (Some(a), Some(b)) => Some(a.intersection(b)),
-                            (a, b) => a.or(b),
-                        };
-                        if clip.is_some_and(crate::Rect::is_empty) {
-                            continue;
-                        }
-                        let rect = place(rect)?;
-                        if rect.is_empty() {
-                            continue;
-                        }
-                        let shape = shape.scaled(view)?;
-                        let shadow = shadow.scaled(view)?;
-                        if clip.is_some_and(|clip| shadow.misses(rect, clip, viewport)) {
-                            continue;
+                            clip: local_clip,
+                        } => {
+                            let local_clip = local_clip.map(place).transpose()?;
+                            let clip = match (clip, local_clip) {
+                                (Some(a), Some(b)) => Some(a.intersection(b)),
+                                (a, b) => a.or(b),
+                            };
+                            if clip.is_some_and(crate::Rect::is_empty) {
+                                continue;
+                            }
+                            // Positions map through the origin and the view scale,
+                            // and lengths by the view scale, so a magnified shape
+                            // is evaluated at the size it is shown at.
+                            let Some(geometry) = geometry.placed(origin, view)? else {
+                                continue;
+                            };
+                            // As for a rectangle or a mask, what the clip removes
+                            // whole costs no command.
+                            if clip.is_some_and(|clip| geometry.misses(clip, viewport)) {
+                                continue;
+                            }
+                            let fill = fill.map(&mut place_paint).transpose()?;
+                            let border = border
+                                .map(|b| -> Result<_, crate::DrawError> {
+                                    Ok(crate::Border::new(
+                                        b.scaled(view)?.width(),
+                                        place_paint(b.paint())?,
+                                    ))
+                                })
+                                .transpose()?;
+                            crate::DrawCommand::DrawShape {
+                                geometry,
+                                fill,
+                                border,
+                                clip,
+                            }
                         }
                         crate::DrawCommand::DrawShadow {
                             rect,
                             shape,
                             shadow,
                             color,
-                            clip,
+                            clip: local_clip,
+                        } => {
+                            let local_clip = local_clip.map(place).transpose()?;
+                            let clip = match (inherited_clip, local_clip) {
+                                (Some(a), Some(b)) => Some(a.intersection(b)),
+                                (a, b) => a.or(b),
+                            };
+                            if clip.is_some_and(crate::Rect::is_empty) {
+                                continue;
+                            }
+                            let rect = place(rect)?;
+                            if rect.is_empty() {
+                                continue;
+                            }
+                            let shape = shape.scaled(view)?;
+                            let shadow = shadow.scaled(view)?;
+                            if clip.is_some_and(|clip| shadow.misses(rect, clip, viewport)) {
+                                continue;
+                            }
+                            crate::DrawCommand::DrawShadow {
+                                rect,
+                                shape,
+                                shadow,
+                                color,
+                                clip,
+                            }
+                        }
+                        crate::DrawCommand::PushLayer { .. } | crate::DrawCommand::PopLayer => {
+                            continue;
+                        }
+                    };
+                    scene.fills.push(command);
+                }
+            }
+            if !foreground {
+                if transparent_depth == 0
+                    && presented
+                    && entry.component.clips_children()
+                    && let Some(local_clip) = entry.child_clip
+                    && !local_clip.is_trivial()
+                {
+                    let placed = local_clip.placed(origin, view)?;
+                    let children_clip = entry.node.children_clip.get();
+                    let clip_bounds = placed.map(|pc| {
+                        let r = children_clip.map_or(pc.rect(), |c| pc.rect().intersection(c));
+                        r.intersection(viewport_rect)
+                    });
+                    match (placed, clip_bounds) {
+                        (Some(placed_clip), Some(clip_bounds)) if !clip_bounds.is_empty() => {
+                            child_clips.push(ChildClipLayer::Active {
+                                start_idx: scene.fills.len(),
+                                clip_bounds,
+                                placed_clip,
+                            });
+                        }
+                        _ => {
+                            transparent_depth += 1;
+                            child_clips.push(ChildClipLayer::Empty);
                         }
                     }
-                };
-                scene.fills.push(command);
+                } else {
+                    child_clips.push(ChildClipLayer::None);
+                }
+            } else if let Some(layer) = component_layers.pop() {
+                match layer {
+                    ComponentLayer::Opaque => {}
+                    ComponentLayer::Transparent => {
+                        transparent_depth = transparent_depth.saturating_sub(1);
+                    }
+                    ComponentLayer::Opacity { start_idx, opacity } => {
+                        finish_opacity_layer(
+                            &mut scene,
+                            start_idx,
+                            opacity,
+                            viewport,
+                            viewport_rect,
+                        );
+                    }
+                }
             }
         }
         #[cfg(debug_assertions)]
@@ -467,4 +630,392 @@ impl Runtime {
                     && entry.paint_dirty.get()
             })
     }
+}
+
+enum ComponentLayer {
+    Opaque,
+    Transparent,
+    Opacity {
+        start_idx: usize,
+        opacity: crate::Opacity,
+    },
+}
+
+enum ChildClipLayer {
+    None,
+    Empty,
+    Active {
+        start_idx: usize,
+        clip_bounds: crate::Rect,
+        placed_clip: crate::LayerClip,
+    },
+}
+
+enum LocalLayer {
+    Empty,
+    Active {
+        start_idx: usize,
+        clip_bounds: Option<crate::Rect>,
+        placed_clip: Option<crate::LayerClip>,
+        opacity: crate::Opacity,
+    },
+}
+
+/// Conservative logical bounding box `[x0, y0, x1, y1]` of one composed window
+/// command, already intersected with its own `clip` when present.
+fn command_logical_bounds(
+    command: &crate::DrawCommand,
+    scene: &crate::DisplayList,
+    viewport: crate::Viewport,
+) -> Option<[f64; 4]> {
+    let rect_bounds = |r: crate::Rect| -> [f64; 4] {
+        let [x, y, w, h] = r.values().map(f64::from);
+        [x, y, x + w, y + h]
+    };
+    let intersect_clip = |b: [f64; 4], clip: Option<crate::Rect>| -> [f64; 4] {
+        match clip {
+            Some(c) => {
+                let c = rect_bounds(c);
+                [
+                    b[0].max(c[0]),
+                    b[1].max(c[1]),
+                    b[2].min(c[2]),
+                    b[3].min(c[3]),
+                ]
+            }
+            None => b,
+        }
+    };
+    match *command {
+        crate::DrawCommand::FillRect { rect, .. } => Some(rect_bounds(rect)),
+        crate::DrawCommand::DrawMask { rect, clip, .. }
+        | crate::DrawCommand::DrawImage { rect, clip, .. } => {
+            Some(intersect_clip(rect_bounds(rect), clip))
+        }
+        crate::DrawCommand::DrawShape { geometry, clip, .. } => {
+            let b = geometry.conservative_bounds(viewport)?;
+            Some(intersect_clip(b, clip))
+        }
+        crate::DrawCommand::DrawShadow {
+            rect, shadow, clip, ..
+        } => match shadow.conservative_bounds(rect, viewport)? {
+            Some(b) => Some(intersect_clip(b, clip)),
+            None => Some([0.0, 0.0, 0.0, 0.0]),
+        },
+        crate::DrawCommand::DrawVector {
+            vector,
+            origin,
+            scale,
+            clip,
+            ..
+        } => {
+            let geom = scene.vector(vector)?;
+            let [lx, ly, lw, lh] = geom.path().bounds().values().map(f64::from);
+            let scale = f64::from(scale);
+            let pad = match geom.style() {
+                crate::VectorStyle::Fill(_) => 0.0,
+                crate::VectorStyle::Stroke(style) => {
+                    f64::from(style.width().get())
+                        * 0.5
+                        * f64::from(style.miter_limit().max(std::f32::consts::SQRT_2))
+                        * scale
+                }
+            };
+            let aa = 1.0 / viewport.scale();
+            let extent = viewport.frame_extent();
+            let stretch_x = if extent.width() > 0 {
+                viewport.scale() * f64::from(viewport.width()) / f64::from(extent.width())
+            } else {
+                1.0
+            };
+            let stretch_y = if extent.height() > 0 {
+                viewport.scale() * f64::from(viewport.height()) / f64::from(extent.height())
+            } else {
+                1.0
+            };
+            let ox = f64::from(origin.x());
+            let oy = f64::from(origin.y());
+            let b = [
+                ox + lx * scale - pad - aa * stretch_x,
+                oy + ly * scale - pad - aa * stretch_y,
+                ox + (lx + lw) * scale + pad + aa * stretch_x,
+                oy + (ly + lh) * scale + pad + aa * stretch_y,
+            ];
+            if !b.iter().all(|v| v.is_finite()) {
+                return None;
+            }
+            Some(intersect_clip(b, clip))
+        }
+        crate::DrawCommand::PushLayer { bounds, .. } => Some(rect_bounds(bounds)),
+        crate::DrawCommand::PopLayer => None,
+    }
+}
+
+/// Union of top-level commands in `commands`, intersected with `limit`.
+fn slice_content_bounds(
+    commands: &[crate::DrawCommand],
+    scene: &crate::DisplayList,
+    viewport: crate::Viewport,
+    limit: crate::Rect,
+) -> Option<crate::Rect> {
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    let mut depth = 0usize;
+    for command in commands {
+        match command {
+            crate::DrawCommand::PushLayer { .. } => {
+                if depth == 0
+                    && let Some([x0, y0, x1, y1]) = command_logical_bounds(command, scene, viewport)
+                    && x1 > x0
+                    && y1 > y0
+                {
+                    min_x = min_x.min(x0);
+                    min_y = min_y.min(y0);
+                    max_x = max_x.max(x1);
+                    max_y = max_y.max(y1);
+                }
+                depth += 1;
+            }
+            crate::DrawCommand::PopLayer => {
+                depth = depth.saturating_sub(1);
+            }
+            _ if depth == 0 => {
+                let Some([x0, y0, x1, y1]) = command_logical_bounds(command, scene, viewport)
+                else {
+                    return Some(limit);
+                };
+                if x1 > x0 && y1 > y0 {
+                    min_x = min_x.min(x0);
+                    min_y = min_y.min(y0);
+                    max_x = max_x.max(x1);
+                    max_y = max_y.max(y1);
+                }
+            }
+            _ => {}
+        }
+    }
+    if !(min_x < max_x && min_y < max_y) {
+        return None;
+    }
+    let [lx, ly, lw, lh] = limit.values().map(f64::from);
+    let x0 = min_x.max(lx);
+    let y0 = min_y.max(ly);
+    let x1 = max_x.min(lx + lw);
+    let y1 = max_y.min(ly + lh);
+    if !(x1 > x0 && y1 > y0) {
+        return None;
+    }
+    let mut fx0 = x0 as f32;
+    if f64::from(fx0) > x0 {
+        fx0 = fx0.next_down();
+    }
+    let mut fy0 = y0 as f32;
+    if f64::from(fy0) > y0 {
+        fy0 = fy0.next_down();
+    }
+    let mut w = (x1 - f64::from(fx0)) as f32;
+    let mut h = (y1 - f64::from(fy0)) as f32;
+    if f64::from(fx0) + f64::from(w) < x1 {
+        w = w.next_up();
+    }
+    if f64::from(fy0) + f64::from(h) < y1 {
+        h = h.next_up();
+    }
+    crate::Rect::new(fx0, fy0, w, h)
+        .ok()
+        .filter(|r| !r.is_empty())
+}
+
+/// Sound physical-pixel corner-intersection elision for a shaped clip layer.
+///
+/// Returns `true` only when every top-level command in `commands` lies inside
+/// the prepared silhouette's outer snapped edges and is strictly disjoint from
+/// all four conservative corner exclusion boxes (`ceil(size) + 1.0` physical
+/// pixels for both `Round` and `Cut`).
+fn can_elide_shape_clip(
+    placed_clip: crate::LayerClip,
+    bounds: crate::Rect,
+    commands: &[crate::DrawCommand],
+    scene: &crate::DisplayList,
+    viewport: crate::Viewport,
+) -> bool {
+    let extent = viewport.frame_extent();
+    if extent.width() == 0 || extent.height() == 0 {
+        return false;
+    }
+    let Ok(mapping) = crate::FrameMapping::new(extent.width(), extent.height(), viewport) else {
+        return false;
+    };
+    let Ok(Some(prepared)) =
+        crate::PreparedShape::new(&placed_clip.as_geometry(), None, Some(bounds), &mapping)
+    else {
+        return false;
+    };
+    let Some(([e_l, e_t, e_r, e_b], sizes)) = prepared.outer_elision_geometry() else {
+        return false;
+    };
+    let margins = sizes.map(|s| if s > 0.0 { s.ceil() + 1.0 } else { 0.0 });
+    let corners = [
+        [e_l, e_t, e_l + margins[0], e_t + margins[0]],
+        [e_r - margins[1], e_t, e_r, e_t + margins[1]],
+        [e_r - margins[2], e_b - margins[2], e_r, e_b],
+        [e_l, e_b - margins[3], e_l + margins[3], e_b],
+    ];
+    let [sx, sy, _] = mapping.factors();
+    let mut depth = 0usize;
+    for command in commands {
+        match command {
+            crate::DrawCommand::PushLayer { .. } => {
+                if depth == 0 {
+                    let Some([x0, y0, x1, y1]) = command_logical_bounds(command, scene, viewport)
+                    else {
+                        return false;
+                    };
+                    if !box_clear_of_corners(
+                        [x0, y0, x1, y1],
+                        [sx, sy],
+                        [e_l, e_t, e_r, e_b],
+                        &corners,
+                    ) {
+                        return false;
+                    }
+                }
+                depth += 1;
+            }
+            crate::DrawCommand::PopLayer => {
+                depth = depth.saturating_sub(1);
+            }
+            _ if depth == 0 => {
+                let Some([x0, y0, x1, y1]) = command_logical_bounds(command, scene, viewport)
+                else {
+                    return false;
+                };
+                if !box_clear_of_corners([x0, y0, x1, y1], [sx, sy], [e_l, e_t, e_r, e_b], &corners)
+                {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
+fn box_clear_of_corners(
+    logical: [f64; 4],
+    [sx, sy]: [f64; 2],
+    [e_l, e_t, e_r, e_b]: [f64; 4],
+    corners: &[[f64; 4]; 4],
+) -> bool {
+    let px0 = (logical[0] * sx).floor();
+    let py0 = (logical[1] * sy).floor();
+    let px1 = (logical[2] * sx).ceil();
+    let py1 = (logical[3] * sy).ceil();
+    if px1 <= px0 || py1 <= py0 {
+        return true;
+    }
+    if px0 < e_l || py0 < e_t || px1 > e_r || py1 > e_b {
+        return false;
+    }
+    for &[cx0, cy0, cx1, cy1] in corners {
+        if cx1 > cx0 && cy1 > cy0 && px0 < cx1 && px1 > cx0 && py0 < cy1 && py1 > cy0 {
+            return false;
+        }
+    }
+    true
+}
+
+fn finish_layer(
+    scene: &mut crate::DisplayList,
+    start_idx: usize,
+    clip_bounds: Option<crate::Rect>,
+    placed_clip: Option<crate::LayerClip>,
+    opacity: crate::Opacity,
+    viewport: crate::Viewport,
+    viewport_rect: crate::Rect,
+) {
+    if scene.fills.len() <= start_idx {
+        return;
+    }
+    let limit = clip_bounds.unwrap_or(viewport_rect);
+    let Some(bounds) = slice_content_bounds(&scene.fills[start_idx..], scene, viewport, limit)
+    else {
+        scene.fills.truncate(start_idx);
+        return;
+    };
+    if let Some(pc) = placed_clip
+        && opacity.is_opaque()
+        && can_elide_shape_clip(pc, bounds, &scene.fills[start_idx..], scene, viewport)
+    {
+        return;
+    }
+    scene.fills.insert(
+        start_idx,
+        crate::DrawCommand::PushLayer {
+            bounds,
+            clip: placed_clip,
+            opacity,
+        },
+    );
+    scene.fills.push(crate::DrawCommand::PopLayer);
+}
+
+fn finish_opacity_layer(
+    scene: &mut crate::DisplayList,
+    start_idx: usize,
+    opacity: crate::Opacity,
+    viewport: crate::Viewport,
+    viewport_rect: crate::Rect,
+) {
+    if scene.fills.len() <= start_idx {
+        return;
+    }
+    // Combine adjacent opacity + child-clip layers when the component emitted
+    // no commands outside its non-elided child clip.
+    if scene.fills.len() >= start_idx + 2
+        && matches!(
+            scene.fills[start_idx],
+            crate::DrawCommand::PushLayer {
+                opacity: inner_opacity,
+                ..
+            } if inner_opacity.is_opaque()
+        )
+        && matches!(scene.fills.last(), Some(crate::DrawCommand::PopLayer))
+    {
+        let mut depth = 0usize;
+        let mut single_span = true;
+        for (i, cmd) in scene.fills[start_idx..].iter().enumerate() {
+            match cmd {
+                crate::DrawCommand::PushLayer { .. } => depth += 1,
+                crate::DrawCommand::PopLayer => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 && start_idx + i + 1 < scene.fills.len() {
+                        single_span = false;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if single_span
+            && let crate::DrawCommand::PushLayer {
+                opacity: ref mut inner_opacity,
+                ..
+            } = scene.fills[start_idx]
+        {
+            *inner_opacity = opacity;
+            return;
+        }
+    }
+    finish_layer(
+        scene,
+        start_idx,
+        None,
+        None,
+        opacity,
+        viewport,
+        viewport_rect,
+    );
 }

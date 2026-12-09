@@ -8,8 +8,8 @@
 use pert_ui::{
     AppError, ApplicationError, BindingError, ChoiceError, ClipboardError, DeliveryError,
     DrawError, EditError, FontError, GeometryError, LayoutError, LiveError, NormalizedValueError,
-    NumberInputError, ParameterError, ParameterIdError, PathError, RuntimeError, TextEditError,
-    TextError,
+    NumberInputError, OpacityError, ParameterError, ParameterIdError, PathError, RuntimeError,
+    TextEditError, TextError,
 };
 
 /// Converts with `?`, as an application's initialization closure does.
@@ -43,6 +43,7 @@ fn every_runtime_leaf_error_becomes_the_runtime_variant() {
         convert(FontError::InvalidData),
         convert(ClipboardError::NoText),
         convert(NumberInputError::InvalidStep),
+        convert(OpacityError::OutOfRange),
         convert(ParameterError::EmptyName),
         convert(ParameterIdError::EmptyKey),
         convert(NormalizedValueError::OutOfRange),

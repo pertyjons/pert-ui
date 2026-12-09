@@ -43,17 +43,23 @@ pub(super) struct DragSession {
     resolved_at: Option<crate::Point>,
 }
 
-/// Holds the user's preview element at its preferred size.
-pub(super) struct PreviewRoot(Vec<crate::Element>);
+/// Holds the user's preview element at its preferred size and group opacity.
+pub(super) struct PreviewRoot {
+    children: Vec<crate::Element>,
+    opacity: crate::Opacity,
+}
 impl Component for PreviewRoot {
     fn take_children(&mut self) -> Vec<crate::Element> {
-        std::mem::take(&mut self.0)
+        std::mem::take(&mut self.children)
     }
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
     fn clips_children(&self) -> bool {
         false
+    }
+    fn opacity(&self) -> crate::Opacity {
+        self.opacity
     }
     fn inspect(&self) -> crate::ComponentDetails {
         let mut details = crate::ComponentDetails::default();
@@ -345,7 +351,14 @@ impl Runtime {
             resolved_at: None,
         };
         if let Some(element) = request.preview.element {
-            let root = crate::Element::new(PREVIEW_KEY, PreviewRoot(vec![element])).structural();
+            let root = crate::Element::new(
+                PREVIEW_KEY,
+                PreviewRoot {
+                    children: vec![element],
+                    opacity: request.preview.opacity,
+                },
+            )
+            .structural();
             match self.mount_tree(root) {
                 Ok(id) => session.preview = Some(id),
                 Err(error) => {

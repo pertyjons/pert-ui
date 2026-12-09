@@ -116,16 +116,34 @@ impl Frame {
         border: ShapePaint,
     ) {
         let span = shape.span();
-        let mut fill = Samples::new(scene, fill, span);
-        let mut border = Samples::new(scene, border, span);
-        runs::for_each(shape, |y, columns, coverage| {
+        let band_x0 = self.origin[0] as u32;
+        let band_y0 = self.origin[1] as u32;
+        let band_x1 = (self.origin[0] + self.width) as u32;
+        let band_y1 = (self.origin[1] + self.height) as u32;
+        let clipped = [
+            span[0].max(band_x0),
+            span[1].max(band_y0),
+            span[2].min(band_x1),
+            span[3].min(band_y1),
+        ];
+        if clipped[2] <= clipped[0] || clipped[3] <= clipped[1] {
+            return;
+        }
+        let mut fill = Samples::new(scene, fill, clipped);
+        let mut border = Samples::new(scene, border, clipped);
+        runs::for_each_in_rows(shape, band_y0..band_y1, |y, columns, coverage| {
+            let start = columns.start.max(band_x0);
+            let end = columns.end.min(band_x1);
+            if end <= start {
+                return;
+            }
             let (outer, band) = (coverage.outer(), coverage.border());
-            for x in columns {
+            for x in start..end {
                 let f = fill.at(x, y);
                 let b = border.at(x, y);
                 let inside = outer - b[3] * band;
                 let source = std::array::from_fn(|i| b[i] * band + f[i] * inside);
-                self.blend(y as usize * self.width + x as usize, source);
+                self.blend_at(x as usize, y as usize, source);
             }
         });
     }
@@ -137,11 +155,46 @@ impl Frame {
         id: GradientId,
         params: GradientMapping,
     ) {
-        let mut samples = Samples::new(scene, ShapePaint::Gradient(id, params), stroke.span());
-        stroke.for_each_covered(|column, row, coverage| {
-            let source = samples.at(column, row).map(|channel| channel * coverage);
-            self.blend(row as usize * self.width + column as usize, source);
-        });
+        let span = stroke.span();
+        let band_x0 = self.origin[0] as u32;
+        let band_y0 = self.origin[1] as u32;
+        let band_x1 = (self.origin[0] + self.width) as u32;
+        let band_y1 = (self.origin[1] + self.height) as u32;
+        let clipped = [
+            span[0].max(band_x0),
+            span[1].max(band_y0),
+            span[2].min(band_x1),
+            span[3].min(band_y1),
+        ];
+        if clipped[2] <= clipped[0] || clipped[3] <= clipped[1] {
+            return;
+        }
+        let mut samples = Samples::new(scene, ShapePaint::Gradient(id, params), clipped);
+        if span[0] >= band_x0 && span[1] >= band_y0 && span[2] <= band_x1 && span[3] <= band_y1 {
+            stroke.for_each_covered(|column, row, coverage| {
+                let source = samples.at(column, row).map(|channel| channel * coverage);
+                self.blend_at(column as usize, row as usize, source);
+            });
+        } else {
+            for [tx0, ty0, tx1, ty1] in stroke.tiles() {
+                let cx0 = tx0.max(band_x0);
+                let cy0 = ty0.max(band_y0);
+                let cx1 = tx1.min(band_x1);
+                let cy1 = ty1.min(band_y1);
+                if cx1 <= cx0 || cy1 <= cy0 {
+                    continue;
+                }
+                for row in cy0..cy1 {
+                    for column in cx0..cx1 {
+                        let coverage = stroke.coverage(column, row).coverage();
+                        if coverage > 0.0 {
+                            let source = samples.at(column, row).map(|channel| channel * coverage);
+                            self.blend_at(column as usize, row as usize, source);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -173,8 +226,11 @@ impl Frame {
             let past = (end * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
             first..past
         };
-        let columns = span(left, right, self.scale_x, self.width);
-        let rows = span(top, bottom, self.scale_y, self.height);
+        let columns = span(left, right, self.scale_x, self.frame_width);
+        let rows = span(top, bottom, self.scale_y, self.frame_height);
+        let columns =
+            columns.start.max(self.origin[0])..columns.end.min(self.origin[0] + self.width);
+        let rows = rows.start.max(self.origin[1])..rows.end.min(self.origin[1] + self.height);
         if columns.is_empty() || rows.is_empty() {
             return;
         }
@@ -222,7 +278,7 @@ impl Frame {
                 for channel in &mut source {
                     *channel *= coverage;
                 }
-                self.blend(row * self.width + column, source);
+                self.blend_at(column, row, source);
             }
         }
     }

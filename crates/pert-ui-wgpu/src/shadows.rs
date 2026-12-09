@@ -46,12 +46,11 @@ fn kinds(boundary: &Boundary) -> Result<u32, RenderError> {
 /// returns how many were appended, plus an optional [`shapes::SolidBox`] for
 /// large uniform interiors.
 pub(super) fn append(
-    rect: Rect,
-    shape: Shape,
-    shadow: BoxShadow,
+    (rect, shape, shadow): (Rect, Shape, BoxShadow),
     color: Color,
     clip: Option<Rect>,
     mapping: &FrameMapping,
+    target: layers::TargetPlacement,
     records: &mut Vec<u8>,
 ) -> Result<(u32, Option<shapes::SolidBox>), RenderError> {
     let [red, green, blue, alpha] = color.channels();
@@ -63,22 +62,16 @@ pub(super) fn append(
     };
     let premul = [red * alpha, green * alpha, blue * alpha, alpha];
     let [x0, y0, x1, y1] = prepared.span();
-    let (width, height) = (
-        f64::from(mapping.frame_width()),
-        f64::from(mapping.frame_height()),
-    );
-    let ndc = |[a, b, c, d]: [u32; 4]| {
-        [
-            (2.0 * f64::from(a) / width - 1.0) as f32,
-            (1.0 - 2.0 * f64::from(b) / height) as f32,
-            (2.0 * f64::from(c) / width - 1.0) as f32,
-            (1.0 - 2.0 * f64::from(d) / height) as f32,
-        ]
-    };
+    let ndc = |part: [u32; 4]| target.ndc_u32(part);
     let params = prepared.parameters();
     let boundary = params.boundary();
     let mut groups = [[0.0f32; 4]; 5];
-    groups[1] = [x0 as f32, y0 as f32, params.sigma(), 0.0];
+    groups[1] = [
+        (x0 as i32 + target.shift[0]) as f32,
+        (y0 as i32 + target.shift[1]) as f32,
+        params.sigma(),
+        0.0,
+    ];
     groups[2] = premul;
     groups[3] = boundary.edges();
     groups[4] = boundary.corners().map(|corner| corner.size());

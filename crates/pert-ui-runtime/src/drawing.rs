@@ -86,6 +86,9 @@ pub enum DrawError {
     /// outside the range a renderer evaluates.
     #[error(transparent)]
     Stroke(#[from] crate::StrokePrepareError),
+    /// A display list contained unbalanced `PushLayer`/`PopLayer` commands.
+    #[error("unbalanced isolated layer commands in display list")]
+    InvalidLayer,
     /// Updates must be flushed before recording the scene.
     #[error("flush pending component updates before painting")]
     PendingUpdates,
@@ -1320,6 +1323,29 @@ pub enum DrawCommand {
         /// Additional window-coordinate clipping rectangle.
         clip: Option<Rect>,
     },
+    /// Open an isolated offscreen compositing layer for a shaped clip, group
+    /// opacity, or both.
+    ///
+    /// Commands up to the matching [`DrawCommand::PopLayer`] render into an
+    /// 8-bit sRGB-encoded premultiplied RGBA buffer cleared to transparent
+    /// black and clipped to `bounds`, then composite once onto the enclosing
+    /// layer in linear light multiplied by `opacity` and (when present) the
+    /// silhouette coverage of `clip`. Every `PushLayer` must have a matching
+    /// `PopLayer`, and nesting depth must not exceed
+    /// [`DisplayList::MAX_LAYER_DEPTH`].
+    #[non_exhaustive]
+    PushLayer {
+        /// Clipped window logical bounds of the isolated layer buffer,
+        /// intersected with ancestor clips and tight around visible content.
+        bounds: Rect,
+        /// Optional shaped clip silhouette applied once on [`DrawCommand::PopLayer`].
+        clip: Option<crate::LayerClip>,
+        /// Uniform group opacity applied once on [`DrawCommand::PopLayer`].
+        opacity: crate::Opacity,
+    },
+    /// Close the innermost open [`DrawCommand::PushLayer`] and composite it
+    /// onto its parent layer in linear light.
+    PopLayer,
 }
 
 /// Opaque index into one owned display list's coverage resources.
@@ -1508,6 +1534,11 @@ impl DisplayList {
         crate::VectorRasterizer::default().prepare(self)
     }
 
+    /// Maximum permitted nesting depth of [`DrawCommand::PushLayer`] /
+    /// [`DrawCommand::PopLayer`] pairs. Renderers refuse deeper nesting with
+    /// [`LimitError::LayerDepth`](crate::LimitError::LayerDepth).
+    pub const MAX_LAYER_DEPTH: u32 = 16;
+
     /// Scene clear color, resolved from the active theme's Background role.
     /// Adapters clear to this linear RGBA color before drawing ordered commands.
     /// An empty display list still has a background; default is the built-in dark one.
@@ -1601,6 +1632,8 @@ pub struct Painter {
     pub(crate) roles: std::cell::Cell<u64>,
     pub(crate) size: crate::Size,
     pub(crate) clip: Option<Rect>,
+    pub(crate) child_clip: Option<crate::LayerClip>,
+    pub(crate) in_foreground: bool,
     pub(crate) list: DisplayList,
 }
 
@@ -1975,6 +2008,212 @@ impl Painter {
         match result {
             Ok(value) => value,
             Err(panic) => std::panic::resume_unwind(panic),
+        }
+    }
+
+    /// Records a drawing group clipped to a rectangular silhouette (`Round`,
+    /// `Cut`, or per-corner mixed) in component-local logical coordinates.
+    ///
+    /// Restores the prior clip even if `draw` returns an error or panics. When
+    /// `shape == Shape::RECTANGLE`, behaves identically to [`Self::with_clip`]
+    /// without opening an isolated layer. During scene composition, if every
+    /// recorded command stays strictly clear of all four corner exclusion
+    /// regions, the layer is elided with zero offscreen overhead.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{
+    ///     Color, Component, DrawError, Element, Length, Painter, Rect, Runtime, RuntimeError,
+    ///     Shape, UpdateContext, Viewport,
+    /// };
+    /// use std::time::Duration;
+    ///
+    /// struct ClippedBanner;
+    /// impl Component for ClippedBanner {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+    ///         let rect = Rect::from_size(painter.size());
+    ///         painter.with_shape_clip(rect, Shape::rounded(Length::from(8)), |p| {
+    ///             p.fill_rect(rect, Color::ACCENT);
+    ///             Ok(())
+    ///         })
+    ///     }
+    /// }
+    ///
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(80.0, 40.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("banner", ClippedBanner))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let _scene = ui.paint()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_shape_clip<T>(
+        &mut self,
+        rect: Rect,
+        shape: crate::Shape,
+        draw: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        if shape == crate::Shape::RECTANGLE {
+            return self.with_clip(rect, draw);
+        }
+        let previous = self.clip;
+        let mark = self.list.fills.len();
+        self.clip = Some(previous.map_or(rect, |outer| outer.intersection(rect)));
+        self.list.fills.push(DrawCommand::PushLayer {
+            bounds: rect,
+            clip: Some(crate::LayerClip::new(rect, shape)),
+            opacity: crate::Opacity::OPAQUE,
+        });
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(self)));
+        self.clip = previous;
+        match result {
+            Ok(value) => {
+                if self.list.fills.len() == mark + 1 {
+                    self.list.fills.truncate(mark);
+                } else {
+                    self.list.fills.push(DrawCommand::PopLayer);
+                }
+                value
+            }
+            Err(panic) => {
+                self.list.fills.truncate(mark);
+                std::panic::resume_unwind(panic);
+            }
+        }
+    }
+
+    /// Records an isolated drawing group composited once with `opacity`.
+    ///
+    /// Overlapping commands inside `draw` composite at full coverage first and
+    /// fade together once, eliminating double-blending. Restores layer state
+    /// even if `draw` returns an error or panics. When `opacity.is_opaque()`,
+    /// runs `draw` directly without opening a layer. When
+    /// `opacity.is_transparent()`, runs `draw` (preserving validation errors
+    /// and theme reads) and discards the group's recorded commands.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{
+    ///     Color, Component, DrawError, Element, Opacity, Painter, Rect, Runtime, RuntimeError,
+    ///     UpdateContext, Viewport,
+    /// };
+    /// use std::time::Duration;
+    ///
+    /// struct OverlapGroup;
+    /// impl Component for OverlapGroup {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+    ///         painter.with_opacity(Opacity::new(0.5)?, |p| {
+    ///             p.fill_rect(Rect::new(0.0, 0.0, 30.0, 30.0)?, Color::ACCENT);
+    ///             p.fill_rect(Rect::new(10.0, 10.0, 30.0, 30.0)?, Color::WHITE);
+    ///             Ok(())
+    ///         })
+    ///     }
+    /// }
+    ///
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("group", OverlapGroup))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let _scene = ui.paint()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_opacity<T>(
+        &mut self,
+        opacity: crate::Opacity,
+        draw: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        if opacity.is_opaque() {
+            return draw(self);
+        }
+        let mark = self.list.fills.len();
+        if opacity.is_transparent() {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(self)));
+            self.list.fills.truncate(mark);
+            return match result {
+                Ok(value) => value,
+                Err(panic) => std::panic::resume_unwind(panic),
+            };
+        }
+        self.list.fills.push(DrawCommand::PushLayer {
+            bounds: Rect::from_size(crate::Size::ZERO),
+            clip: None,
+            opacity,
+        });
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(self)));
+        match result {
+            Ok(value) => {
+                if self.list.fills.len() == mark + 1 {
+                    self.list.fills.truncate(mark);
+                } else {
+                    self.list.fills.push(DrawCommand::PopLayer);
+                }
+                value
+            }
+            Err(panic) => {
+                self.list.fills.truncate(mark);
+                std::panic::resume_unwind(panic);
+            }
+        }
+    }
+
+    /// Sets a shaped clip applied exclusively to this component's non-surface
+    /// children during scene composition, in component-local logical
+    /// coordinates.
+    ///
+    /// Call from [`Component::paint`](crate::Component::paint); calling from
+    /// [`Component::paint_foreground`](crate::Component::paint_foreground) has
+    /// no effect because children have already been composed. Later calls in
+    /// the same `paint` replace the earlier clip. All commands recorded by
+    /// `paint` draw before the child clip opens, and all commands recorded by
+    /// `paint_foreground` draw after the child clip closes. Has no effect when
+    /// [`Component::clips_children`](crate::Component::clips_children) returns
+    /// `false`, or when `clip.shape() == Shape::RECTANGLE` and
+    /// `clip.inset().get() == 0.0`.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{
+    ///     Color, Component, DrawError, Element, Label, LayerClip, Length, Painter, Rect, Runtime,
+    ///     RuntimeError, Shape, UpdateContext, Viewport,
+    /// };
+    /// use std::time::Duration;
+    ///
+    /// struct RoundedFrame(Option<Element>);
+    /// impl Component for RoundedFrame {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn take_children(&mut self) -> Vec<Element> {
+    ///         self.0.take().into_iter().collect()
+    ///     }
+    ///     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+    ///         let rect = Rect::from_size(painter.size());
+    ///         let shape = Shape::rounded(Length::from(10));
+    ///         painter.fill_shape(rect, shape, Color::SURFACE)?;
+    ///         painter.clip_children_shape(LayerClip::new(rect, shape).with_inset(Length::from(1)));
+    ///         Ok(())
+    ///     }
+    ///     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
+    ///         let rect = Rect::from_size(painter.size());
+    ///         painter.stroke_shape(rect, Shape::rounded(Length::from(10)), Length::from(1), Color::WHITE)
+    ///     }
+    /// }
+    ///
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(100.0, 60.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new(
+    ///     "frame",
+    ///     RoundedFrame(Some(Element::new("child", Label::new("Inside")))),
+    /// ))?;
+    /// ui.flush(Duration::ZERO)?;
+    /// let _scene = ui.paint()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn clip_children_shape(&mut self, clip: crate::LayerClip) {
+        if !self.in_foreground {
+            self.child_clip = Some(clip);
         }
     }
 

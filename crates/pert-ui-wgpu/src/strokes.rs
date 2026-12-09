@@ -196,7 +196,7 @@ impl Frame {
     pub(super) fn push(
         &mut self,
         stroke: &Encoded,
-        mapping: &FrameMapping,
+        target: layers::TargetPlacement,
         record_budget: u64,
         vertices: &mut Vec<u8>,
     ) -> Result<(u32, bool), RenderError> {
@@ -269,23 +269,16 @@ impl Frame {
         });
 
         // Whole pixel edges, as a shape's: rounding them never decides a
-        // pixel. The offset from a frame pixel to its texel is whole too.
-        let (width, height) = (
-            f64::from(mapping.frame_width()),
-            f64::from(mapping.frame_height()),
-        );
+        // pixel. The offset from a target pixel to its coverage texel is whole too.
         let offset = [
-            (f64::from(at[0]) - f64::from(x0)) as f32,
-            (f64::from(at[1]) - f64::from(y0)) as f32,
+            (f64::from(at[0]) - f64::from(x0) - f64::from(target.shift[0])) as f32,
+            (f64::from(at[1]) - f64::from(y0) - f64::from(target.shift[1])) as f32,
         ];
         let is_gradient = match stroke.paint {
             pert_ui_runtime::Paint::Solid(color) => {
                 let ([red, green, blue, alpha], [u, v]) = (color.channels(), offset);
                 for run in &stroke.runs {
-                    let l = (2.0 * f64::from(run[0]) / width - 1.0) as f32;
-                    let t = (1.0 - 2.0 * f64::from(run[1]) / height) as f32;
-                    let r = (2.0 * f64::from(run[2]) / width - 1.0) as f32;
-                    let b = (1.0 - 2.0 * f64::from(run[3]) / height) as f32;
+                    let [l, t, r, b] = target.ndc_u32(*run);
                     push_quad(
                         vertices,
                         [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
@@ -298,10 +291,7 @@ impl Frame {
                 let index = u32::try_from(id.index()).map_err(|_| LimitError::VertexCount)?;
                 let [u, v] = offset;
                 for run in &stroke.runs {
-                    let l = (2.0 * f64::from(run[0]) / width - 1.0) as f32;
-                    let t = (1.0 - 2.0 * f64::from(run[1]) / height) as f32;
-                    let r = (2.0 * f64::from(run[2]) / width - 1.0) as f32;
-                    let b = (1.0 - 2.0 * f64::from(run[3]) / height) as f32;
+                    let [l, t, r, b] = target.ndc_u32(*run);
                     push_gradient_quad(
                         vertices,
                         index,
@@ -897,8 +887,9 @@ mod tests {
         let encoded =
             encode(vector, origin, scale, paint, clip, &mapping)?.ok_or("the stroke is visible")?;
         let mut frame = Frame::new(Some(&mapping));
+        let root = layers::TargetPlacement::root(Some(&mapping));
         assert_eq!(
-            frame.push(&encoded, &mapping, u64::MAX, &mut Vec::new())?,
+            frame.push(&encoded, root, u64::MAX, &mut Vec::new())?,
             (0, false)
         );
         assert_eq!(frame.side, [8192, 8192]);
@@ -981,8 +972,9 @@ mod tests {
                 let mut frame = Frame::new(Some(&mapping));
                 let mut vertices = Vec::new();
                 // A second stroke of the frame has index one.
-                frame.push(&encoded, &mapping, u64::MAX, &mut vertices)?;
-                frame.push(&encoded, &mapping, u64::MAX, &mut vertices)?;
+                let root = layers::TargetPlacement::root(Some(&mapping));
+                frame.push(&encoded, root, u64::MAX, &mut vertices)?;
+                frame.push(&encoded, root, u64::MAX, &mut vertices)?;
                 let records = frame.segments.as_chunks::<SEGMENT_BYTES>().0;
                 assert_eq!(records.len(), 2 * stroke.segments().len());
                 for (index, record) in records.iter().enumerate() {

@@ -717,7 +717,7 @@ impl Renderer {
                     pass.set_vertex_buffer(0, vertices.slice(..));
                 }
                 for batch in &self.batches {
-                    self.draw_batch(&mut pass, batch)?;
+                    self.draw_batch(&mut pass, batch, 0)?;
                 }
             }
             encoder

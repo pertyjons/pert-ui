@@ -84,6 +84,10 @@ pub struct Container {
     /// The role the binding held at the last update.
     bound_role: Option<crate::ColorRole>,
     border_role: Option<crate::ColorRole>,
+    clip_shape: Option<Shape>,
+    opacity: crate::Opacity,
+    opacity_binding: Option<crate::ReadSignal<crate::Opacity>>,
+    bound_opacity: crate::Opacity,
     shadow: Option<(crate::BoxShadow, ShadowColor)>,
     pending_background: std::cell::Cell<Option<crate::Paint>>,
     painted_background: std::cell::RefCell<Option<crate::Paint>>,
@@ -100,17 +104,18 @@ impl Container {
         &self,
         painter: &mut Painter,
         rounded: bool,
+        has_border: bool,
     ) -> Result<(), DrawError> {
         let bounds = Rect::from_size(painter.size());
+        let shape = match self.clip_shape {
+            Some(clip_shape) => clip_shape,
+            None if rounded => panel_shape(painter)?,
+            None => Shape::RECTANGLE,
+        };
         if let Some((shadow, color)) = self.shadow {
             let color = match color {
                 ShadowColor::Literal(color) => color,
                 ShadowColor::Role(role) => painter.color(role),
-            };
-            let shape = if rounded {
-                panel_shape(painter)?
-            } else {
-                Shape::RECTANGLE
             };
             painter.shadow_shape(bounds, shape, shadow, color);
         }
@@ -124,11 +129,19 @@ impl Container {
             })
         };
         if let Some(paint) = &fill {
-            if rounded {
-                painter.fill_shape(bounds, panel_shape(painter)?, paint.clone())?;
+            if shape != Shape::RECTANGLE {
+                painter.fill_shape(bounds, shape, paint.clone())?;
             } else {
                 painter.fill_rect(bounds, paint.clone());
             }
+        }
+        if shape != Shape::RECTANGLE {
+            let mut clip = crate::LayerClip::new(bounds, shape);
+            if has_border {
+                let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
+                clip = clip.with_inset(width);
+            }
+            painter.clip_children_shape(clip);
         }
         self.pending_background.set(fill);
         Ok(())
@@ -145,7 +158,11 @@ impl Container {
             let width = Length::new(painter.metric(MetricRole::BorderWidth))?;
             let color = painter.color(role);
             let bounds = Rect::from_size(painter.size());
-            painter.stroke_shape(bounds, panel_shape(painter)?, width, color)?;
+            let shape = match self.clip_shape {
+                Some(clip_shape) => clip_shape,
+                None => panel_shape(painter)?,
+            };
+            painter.stroke_shape(bounds, shape, width, color)?;
             painted = (width.get() > 0.).then_some((width.get(), color));
         }
         self.painted_border.set(painted);
@@ -303,6 +320,74 @@ impl Container {
         self.border_role = Some(role);
         self
     }
+    /// Sets an explicit silhouette in logical pixels for child clipping,
+    /// replacing any earlier clip shape.
+    ///
+    /// The container's own background, shadow, and border (when
+    /// [`Self::border_role`] is set) follow `shape` so all edges share one
+    /// silhouette. Bordered containers already clip children to the theme's
+    /// rounded panel corners by default (inset by the border width); passing
+    /// [`Shape::RECTANGLE`] explicitly opts out to rectangular clipping.
+    /// Affects painting only; layout and hit bounds remain rectangular.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{ColorRole, Container, Element, Label, Length, Shape};
+    ///
+    /// let card = Container::new(Element::new("title", Label::new("Clipped")))
+    ///     .background_role(ColorRole::SurfaceContainer)
+    ///     .border_role(ColorRole::PanelBorder)
+    ///     .clip_shape(Shape::rounded(Length::from(10)));
+    /// # let _ = card;
+    /// ```
+    pub fn clip_shape(mut self, shape: Shape) -> Self {
+        self.clip_shape = Some(shape);
+        self
+    }
+    /// Sets isolated group opacity for this container (shadow, background,
+    /// non-surface child, and border together), replacing any earlier
+    /// [`Self::opacity`] or [`Self::opacity_signal`].
+    ///
+    /// Affects painting only; layout and hit bounds are unchanged.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{Container, Element, Label, Opacity};
+    ///
+    /// let faded = Container::new(Element::new("title", Label::new("Faded")))
+    ///     .opacity(Opacity::new(0.6)?);
+    /// # let _ = faded;
+    /// # Ok::<(), pert_ui_runtime::OpacityError>(())
+    /// ```
+    pub fn opacity(mut self, opacity: crate::Opacity) -> Self {
+        self.opacity = opacity;
+        self.opacity_binding = None;
+        self.bound_opacity = opacity;
+        self
+    }
+    /// Follows a reactive [`Opacity`](crate::Opacity) signal for this
+    /// container's isolated group opacity, replacing any earlier
+    /// [`Self::opacity`] or [`Self::opacity_signal`].
+    ///
+    /// Signal writes invalidate painting and composition only, never layout or
+    /// child painting.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{Container, Element, Label, Opacity, Runtime};
+    ///
+    /// let mut ui = Runtime::new();
+    /// let alpha = ui.signal(Opacity::new(0.75)?);
+    /// ui.mount_tree(Element::new(
+    ///     "card",
+    ///     Container::new(Element::new("title", Label::new("Reactive")))
+    ///         .opacity_signal(alpha.read_only()),
+    /// ))?;
+    /// alpha.set(Opacity::new(0.4)?)?;
+    /// # Ok::<(), pert_ui_runtime::RuntimeError>(())
+    /// ```
+    pub fn opacity_signal(mut self, opacity: impl Into<crate::ReadSignal<crate::Opacity>>) -> Self {
+        self.opacity = crate::Opacity::OPAQUE;
+        self.opacity_binding = Some(opacity.into());
+        self
+    }
     /// Draws an outer drop shadow behind this container in a literal linear
     /// `color`, replacing any earlier shadow or shadow role.
     ///
@@ -398,11 +483,16 @@ impl Component for Container {
             || self.limits != next.limits;
         let rebound =
             !crate::ReadSignal::same_optional(&self.background_binding, &next.background_binding);
+        let opacity_rebound =
+            !crate::ReadSignal::same_optional(&self.opacity_binding, &next.opacity_binding);
         let paint = self.background != next.background
             || self.paint_role != next.paint_role
             || self.background_role != next.background_role
             || rebound
             || self.border_role != next.border_role
+            || self.clip_shape != next.clip_shape
+            || self.opacity != next.opacity
+            || opacity_rebound
             || self.shadow != next.shadow
             || self.cursor != next.cursor;
         self.paint_role = next.paint_role;
@@ -413,6 +503,14 @@ impl Component for Container {
             self.bound_role = None;
         }
         self.border_role = next.border_role;
+        self.clip_shape = next.clip_shape;
+        self.opacity = next.opacity;
+        if opacity_rebound {
+            self.opacity_binding = next.opacity_binding;
+            self.bound_opacity = next.opacity;
+        } else if self.opacity_binding.is_none() {
+            self.bound_opacity = next.opacity;
+        }
         self.shadow = next.shadow;
         self.padding = next.padding;
         self.preferred = next.preferred;
@@ -468,7 +566,18 @@ impl Component for Container {
             Some(binding) => Some(cx.read_paint(binding)?),
             None => None,
         };
+        self.bound_opacity = match &self.opacity_binding {
+            Some(binding) => cx.read_paint(binding)?,
+            None => self.opacity,
+        };
         Ok(())
+    }
+    fn opacity(&self) -> crate::Opacity {
+        if self.opacity_binding.is_some() {
+            self.bound_opacity
+        } else {
+            self.opacity
+        }
     }
     fn measure(
         &self,
@@ -521,7 +630,8 @@ impl Component for Container {
         Ok(())
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        self.paint_background(painter, self.border_role.is_some())
+        let bordered = self.border_role.is_some();
+        self.paint_background(painter, bordered, bordered)
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
         self.paint_border(painter, self.border_role)
