@@ -203,8 +203,10 @@ impl Component for Group {
             framed,
         } = next;
         // The heading label is a descendant and reconciles itself; the title
-        // kept here is the group's accessible name, read at inspection.
-        self.title.reconcile(title);
+        // kept here is the group's accessible name, read at inspection. A new
+        // bound source needs an update so its accessible name is read and
+        // subscribed.
+        let title_changed = self.title.reconcile(title);
         let inner = self.inner.reconcile(inner);
         let layout = self.padding != padding;
         let paint = self.framed != framed;
@@ -212,7 +214,7 @@ impl Component for Group {
         self.framed = framed;
         if layout {
             Some(Invalidation::Layout)
-        } else if paint {
+        } else if paint || title_changed {
             inner.max(Some(Invalidation::Paint))
         } else {
             inner

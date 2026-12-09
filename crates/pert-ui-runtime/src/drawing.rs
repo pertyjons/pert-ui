@@ -2018,12 +2018,15 @@ impl Painter {
     /// cover none, and equal lines at different positions can differ by a
     /// pixel. This rounds the thickness to whole physical pixels, at least
     /// one, about the line's own center, and the line then covers that many
-    /// pixel rows or columns wherever it lies: outside a
-    /// [view transform](crate::ViewTransform) its edges are moved onto the
-    /// nearest physical pixel boundaries, and the component is painted again
-    /// when its sub-pixel position changes. Inside a view transform the
-    /// thickness is rounded the same way and the position is not moved, so
-    /// the count can differ by one there. A line that grows this way
+    /// pixel rows or columns wherever it lies: whenever the component is
+    /// prepared at its current physical scale (outside a
+    /// [view transform](crate::ViewTransform), or inside a settled one within
+    /// the raster-scale cap of [`Self::pixel_scale`]), its edges are moved
+    /// onto the nearest physical pixel boundaries and the component is painted
+    /// again when its sub-pixel position changes. While a zoom gesture is in
+    /// flight or magnified past that cap, the thickness is rounded the same
+    /// way and the position is not moved, so the count can differ by one
+    /// there. A line that grows this way
     /// and lay inside the component's bounds and the active clip stays
     /// inside them where they have room for it. A zero thickness draws
     /// nothing.

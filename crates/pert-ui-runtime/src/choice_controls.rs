@@ -1797,6 +1797,12 @@ impl<T: Clone + Eq + 'static> Component for RadioGroup<T> {
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
         d.validation.interactive = self.focusable() && self.editable;
+        d.properties
+            .insert("enabled".into(), InspectValue::Bool(self.focusable()));
+        d.properties.insert(
+            "read_only".into(),
+            InspectValue::Bool(self.focusable() && self.read_only),
+        );
         d.properties.insert(
             "options".into(),
             InspectValue::Number(self.choices.len() as f64),

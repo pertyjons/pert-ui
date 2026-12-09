@@ -2613,6 +2613,16 @@ impl Component for VirtualList {
             self.needed.set(Some(wanted));
             cx.request_update();
         }
+        // If the row height changed while a reveal is pending, schedule the
+        // update that aims it again even when the mounted range did not change;
+        // otherwise clear the flag so a later reveal does not see a stale one.
+        if self.extent_changed.get() {
+            if self.revealing.0.is_some() {
+                cx.request_update();
+            } else {
+                self.extent_changed.set(false);
+            }
+        }
         Ok(())
     }
 

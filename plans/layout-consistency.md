@@ -581,8 +581,20 @@ over the uncommitted change, read-only. The confirmed findings are fixed in
 the same version: line snapping to the physical pixel grid, the scroll
 anchor and pending reveal across a row height change, read-only
 presentation and inspection, Shift with the page keys on dividers, and
-documentation errors. A Codex review is still owed; the tool was
-unavailable until 2026-12-10.
+documentation errors.
+
+Follow-up read-only review of `57b6e92`, 2026-12-09 (fresh context, same
+non-Claude model family as the earlier review; `57b6e92` was authored by
+Claude): verified five remaining findings on `HEAD` and repaired them with
+regression tests — `Group::reconcile` now invalidates when its bound title
+source changes so the accessible name updates and subscribes, `RadioGroup`
+and `NumericControl` now report `enabled` and `read_only` in inspection
+properties as documented in `docs/contracts.md`, `VirtualList::arrange`
+schedules an update when `RowHeight::Metric` changes during a pending reveal
+even if the mounted range is unchanged, read-only `NumericControl` returns
+`InputOutcome::Ignored` on primary press like other read-only controls, and
+`Painter::fill_line`'s rustdoc and `docs/rendering-platform.md` match the
+implementation.
 
 ### Guards, contrast, narrow widths and gallery matrix (2026-12-08, 0.3.154)
 

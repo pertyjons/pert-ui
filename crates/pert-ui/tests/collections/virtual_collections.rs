@@ -615,3 +615,35 @@ fn a_density_change_keeps_the_top_row_and_a_pending_reveal() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn a_density_change_reaims_a_pending_reveal_even_when_the_mounted_range_is_unchanged() -> TestResult
+{
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    // The list starts with the Standard row height (32 px) before layout, then
+    // lays out at Comfortable (40 px). With 10 rows and overscan 4, every row
+    // is mounted in both heights, so the mounted range (0..10) does not change
+    // when the row height grows.
+    ui.theme().set_density(Density::Comfortable)?;
+    let items = ui.signal(ListSource::new(Labels(10)));
+    let controller = ListController::new(&ui);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), MetricRole::ControlHeight)?
+            .controller(controller.clone()),
+    ))?;
+    let receipt = controller.reveal("item-9")?;
+    ui.flush(Duration::ZERO)?;
+    assert!(
+        matches!(receipt.status(), ListRevealStatus::Mounted(_)),
+        "{:?}",
+        receipt.status()
+    );
+    let shown = bounds(&ui, &list, "item-9");
+    assert!(
+        shown.y() >= 0.0 && shown.y() + shown.height() <= 200.0,
+        "item-9 should be visible after density re-aim, got {shown:?}"
+    );
+    Ok(())
+}

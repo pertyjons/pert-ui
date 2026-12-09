@@ -773,3 +773,44 @@ fn calling_fixed_again_adds_no_second_viewport() {
     let item = find(&ui, &root, "item").unwrap();
     assert_eq!(bounds(&ui, &item)[1], 0.0);
 }
+
+#[test]
+fn redescribed_group_rebinds_bound_title_accessible_name() {
+    let mut ui = ui(300.0, 200.0);
+    let title_a = ui.signal(String::from("Audio"));
+    let title_b = ui.signal(String::from("MIDI"));
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            View::new(Element::new(
+                "group",
+                Group::titled(title_a.read_only(), button("item")),
+            )),
+        ))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let group_name = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "group")
+            .and_then(|c| c.details.semantics)
+            .and_then(|s| s.name)
+    };
+    assert_eq!(group_name(&ui).as_deref(), Some("Audio"));
+    // Redescribe with a different bound title without changing padding or frame.
+    ui.reconcile_children(
+        &root,
+        vec![Element::new(
+            "group",
+            Group::titled(title_b.read_only(), button("item")),
+        )],
+    )
+    .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(group_name(&ui).as_deref(), Some("MIDI"));
+    // Updates to the new binding reach the group's accessible name.
+    title_b.set(String::from("Routing")).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(group_name(&ui).as_deref(), Some("Routing"));
+}

@@ -26,10 +26,11 @@ own and could appear on only some sides at fractional zoom.
 `Painter::fill_line` gives a thin straight line the same guarantee: the
 thinner side is rounded to whole physical pixels, at least one, about the
 line's center, so a separator shows and has one thickness wherever it lies.
-Built-in separators and underlines use it. The text caret and the composition
-underline keep the editor's own placement, a tab strip's divider stays a
-plain rectangle that the tab shapes meet by the shared pixel-center rule, and
-a split's line stays the one its grip is aligned to.
+Built-in separators and underlines (including the IME composition underline)
+use it. The text caret keeps the editor's own placement, a tab strip's
+divider stays a plain rectangle that the tab shapes meet by the shared
+pixel-center rule, and split and docked tool-window divider lines stay plain
+rectangles aligned to their grips.
 Filled rectangles, vector strokes, text and images retain their own sampling
 rules.
 

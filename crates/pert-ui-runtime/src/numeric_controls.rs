@@ -1252,7 +1252,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
             PointerKind::Press(PointerButton::Primary)
                 if self.edit.is_none() && self.key.is_none() =>
             {
-                if !self.hit_control(cx, e.position()) {
+                if !self.editable() || !self.hit_control(cx, e.position()) {
                     return Ok(InputOutcome::Ignored);
                 }
                 if self.shape == Shape::Rotary {
@@ -1595,6 +1595,10 @@ impl<T: KnobValue> Component for NumericControl<T> {
         }
         d.properties
             .insert("editing".into(), InspectValue::Bool(self.edit.is_some()));
+        d.properties.insert(
+            "enabled".into(),
+            InspectValue::Bool(self.editable() || self.shows_read_only()),
+        );
         d.properties
             .insert("editable".into(), InspectValue::Bool(self.editable()));
         d.properties.insert(

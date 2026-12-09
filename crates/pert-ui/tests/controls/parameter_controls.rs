@@ -1070,3 +1070,69 @@ fn parameter_selects_are_named_after_the_specification() -> TestResult {
     assert_eq!(semantics(&ui, "select")?.name.as_deref(), Some("Wave"));
     Ok(())
 }
+
+#[test]
+fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_press() -> TestResult {
+    let prop = |ui: &Runtime, key: &str, name: &str| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == key)
+            .and_then(|c| c.details.properties.get(name).cloned())
+    };
+    // RadioGroup reports enabled and read_only inspection properties.
+    let mut ui = Runtime::new();
+    let (waveform, host) = ui.parameter(
+        ParameterId::new(1, 1, "waveform")?,
+        waveforms()?.read_only(),
+    )?;
+    mount(&mut ui, RadioGroup::for_parameter(waveform.clone()))?;
+    assert_eq!(
+        prop(&ui, "control", "enabled"),
+        Some(InspectValue::Bool(true))
+    );
+    assert_eq!(
+        prop(&ui, "control", "read_only"),
+        Some(InspectValue::Bool(true))
+    );
+    drop(host);
+    frame(&mut ui);
+    assert_eq!(
+        prop(&ui, "control", "enabled"),
+        Some(InspectValue::Bool(false))
+    );
+    assert_eq!(
+        prop(&ui, "control", "read_only"),
+        Some(InspectValue::Bool(false))
+    );
+
+    // Read-only Slider and Knob report enabled/read_only and ignore primary press
+    // (still taking focus through the runtime's press-to-focus rule).
+    let mut ui = Runtime::new();
+    let (gain, _host) = ui.parameter(
+        ParameterId::new(1, 2, "gain")?,
+        ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?.read_only(),
+    )?;
+    let knob = mount(&mut ui, Knob::new(gain.clone()))?;
+    assert_eq!(
+        prop(&ui, "control", "enabled"),
+        Some(InspectValue::Bool(true))
+    );
+    assert_eq!(
+        prop(&ui, "control", "read_only"),
+        Some(InspectValue::Bool(true))
+    );
+    let bounds = ui.bounds(&knob)?.ok_or("arranged")?;
+    let center = Point::new(
+        bounds.x() + bounds.width() / 2.0,
+        bounds.y() + bounds.height() / 2.0,
+    )?;
+    let outcome = ui.pointer_input(PointerEvent::new(
+        center,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    assert_eq!(outcome, InputOutcome::Ignored);
+    assert_eq!(ui.focused().as_ref(), Some(&knob));
+    assert_eq!(gain.snapshot().get()?.base, 0.25);
+    Ok(())
+}
