@@ -1259,7 +1259,7 @@ impl InspectionSnapshot {
     /// external inspector that reads several revisions compares the version
     /// before decoding and treats an unknown revision as unsupported rather
     /// than reinterpreting it.
-    pub const SCHEMA_VERSION: u32 = 24;
+    pub const SCHEMA_VERSION: u32 = 25;
     /// The most events history retains. Recording one more evicts the oldest
     /// and counts it in [`Self::dropped_events`].
     pub const MAX_EVENTS: usize = 256;

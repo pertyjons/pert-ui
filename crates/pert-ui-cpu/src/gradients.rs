@@ -1,6 +1,6 @@
 //! Shape paints that vary across the frame. Solid-only shapes retain their run path.
 use super::*;
-use pert_ui_runtime::{Gradient, GradientId, GradientMapping};
+use pert_ui_runtime::{Gradient, GradientGeometry, GradientId, GradientMapping};
 
 #[derive(Clone, Copy)]
 pub(super) enum ShapePaint {
@@ -32,7 +32,7 @@ impl ShapePaint {
         !matches!(self,Self::Solid(c) if c[3]==0.)
     }
 }
-enum Samples<'a> {
+pub(super) enum Samples<'a> {
     Solid([f32; 4]),
     Direct(&'a Gradient, GradientMapping),
     Rows {
@@ -49,7 +49,7 @@ enum Samples<'a> {
     },
 }
 impl<'a> Samples<'a> {
-    fn new(
+    pub(super) fn new(
         scene: &'a DisplayList,
         paint: ShapePaint,
         [left, top, right, bottom]: [u32; 4],
@@ -58,7 +58,8 @@ impl<'a> Samples<'a> {
             ShapePaint::Solid(c) => Self::Solid(c),
             ShapePaint::Gradient(id, params) => {
                 let gradient = &scene.gradients()[id.index()];
-                if gradient.inner().is_none() && params.coefficients()[3] == 0. {
+                let is_linear = matches!(gradient.geometry(), GradientGeometry::Linear { .. });
+                if is_linear && params.coefficients()[3] == 0. {
                     let pixels = (top..bottom.min(top.saturating_add(8)))
                         .flat_map(|y| (left..right).map(move |x| gradient.sample(params, x, y)))
                         .collect();
@@ -68,7 +69,7 @@ impl<'a> Samples<'a> {
                         top,
                         width: (right - left) as usize,
                     }
-                } else if gradient.inner().is_none() && params.coefficients()[2] == 0. {
+                } else if is_linear && params.coefficients()[2] == 0. {
                     Self::Columns {
                         gradient,
                         params,
@@ -81,7 +82,7 @@ impl<'a> Samples<'a> {
             }
         }
     }
-    fn at(&mut self, x: u32, y: u32) -> [f32; 4] {
+    pub(super) fn at(&mut self, x: u32, y: u32) -> [f32; 4] {
         match self {
             Self::Solid(c) => *c,
             Self::Direct(g, p) => g.sample(*p, x, y),
@@ -127,5 +128,102 @@ impl Frame {
                 self.blend(y as usize * self.width + x as usize, source);
             }
         });
+    }
+
+    pub(super) fn draw_gradient_stroke(
+        &mut self,
+        scene: &DisplayList,
+        stroke: &PreparedStroke,
+        id: GradientId,
+        params: GradientMapping,
+    ) {
+        let mut samples = Samples::new(scene, ShapePaint::Gradient(id, params), stroke.span());
+        stroke.for_each_covered(|column, row, coverage| {
+            let source = samples.at(column, row).map(|channel| channel * coverage);
+            self.blend(row as usize * self.width + column as usize, source);
+        });
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_gradient_mask(
+        &mut self,
+        scene: &DisplayList,
+        mask: &MaskImage,
+        rect: pert_ui_runtime::Rect,
+        clip: Option<pert_ui_runtime::Rect>,
+        turn: QuarterTurn,
+        blend: pert_ui_runtime::MaskBlend,
+        id: GradientId,
+        params: GradientMapping,
+    ) {
+        let [x, y, w, h] = rect.values().map(f64::from);
+        let (width, height) = self.logical;
+        let [cx, cy, cw, ch] = clip.map_or([0.0, 0.0, width, height], |clip| {
+            clip.values().map(f64::from)
+        });
+        let left = x.max(0.0).max(cx);
+        let right = (x + w).min(width).min(cx + cw);
+        let top = y.max(0.0).max(cy);
+        let bottom = (y + h).min(height).min(cy + ch);
+        if right <= left || bottom <= top {
+            return;
+        }
+        let span = |start: f64, end: f64, scale: f64, limit: usize| {
+            let first = (start * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
+            let past = (end * scale - 0.5).ceil().clamp(0.0, limit as f64) as usize;
+            first..past
+        };
+        let columns = span(left, right, self.scale_x, self.width);
+        let rows = span(top, bottom, self.scale_y, self.height);
+        if columns.is_empty() || rows.is_empty() {
+            return;
+        }
+        let mut samples = Samples::new(
+            scene,
+            ShapePaint::Gradient(id, params),
+            [
+                columns.start as u32,
+                rows.start as u32,
+                columns.end as u32,
+                rows.end as u32,
+            ],
+        );
+        let is_text = matches!(blend, pert_ui_runtime::MaskBlend::Text);
+        for row in rows {
+            let center_y = (row as f64 + 0.5) / self.scale_y;
+            let v = ((center_y - y) / h) as f32;
+            for column in columns.clone() {
+                let mut source = samples.at(column as u32, row as u32);
+                if source[3] <= 0.0 {
+                    continue;
+                }
+                let center_x = (column as f64 + 0.5) / self.scale_x;
+                let u = ((center_x - x) / w) as f32;
+                let [su, sv] = turn.source(u, v);
+                let raw = sample_mask(mask, su, sv);
+                let coverage = if is_text {
+                    let a = source[3];
+                    let straight = Color::from_linear(
+                        (source[0] / a).clamp(0.0, 1.0),
+                        (source[1] / a).clamp(0.0, 1.0),
+                        (source[2] / a).clamp(0.0, 1.0),
+                        a.clamp(0.0, 1.0),
+                    );
+                    match straight {
+                        Ok(color) => {
+                            let k = pert_ui_runtime::MaskBlend::Text.contrast_factor(color);
+                            pert_ui_runtime::MaskBlend::apply_contrast(raw, k)
+                        }
+                        Err(_) => raw,
+                    }
+                } else {
+                    raw
+                };
+                for channel in &mut source {
+                    *channel *= coverage;
+                }
+                self.blend(row * self.width + column, source);
+            }
+        }
     }
 }

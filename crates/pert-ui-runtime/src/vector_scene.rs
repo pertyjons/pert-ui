@@ -359,25 +359,28 @@ impl VectorRasterizer {
                     vector,
                     origin,
                     scale,
-                    color,
+                    paint,
                     clip,
                 } => {
                     let vector = scene
                         .vector(vector)
                         .ok_or(DrawError::MissingVector(vector))?;
+                    if let Paint::Gradient(id) = paint {
+                        scene.gradient(id).ok_or(DrawError::MissingGradient(id))?;
+                    }
                     if keep_strokes && crate::PreparedStroke::accepts(vector) {
                         result.fills.push(DrawCommand::DrawVector {
                             vector: VectorId(result.vectors.intern(vector)),
                             origin,
                             scale,
-                            color,
+                            paint,
                             clip,
                         });
                         continue;
                     }
                     let command_clip = clip;
                     let clip = clip.map_or(viewport, |c| c.intersection(viewport));
-                    if clip.is_empty() || color.alpha() == 0.0 {
+                    if clip.is_empty() || matches!(paint, Paint::Solid(c) if c.alpha() == 0.0) {
                         continue;
                     }
                     if !scale.is_finite() {
@@ -524,7 +527,7 @@ impl VectorRasterizer {
                     DrawCommand::DrawMask {
                         mask: MaskId(result.masks.intern(&mask)),
                         rect,
-                        color,
+                        paint,
                         turn: crate::QuarterTurn::None,
                         blend: crate::MaskBlend::Linear,
                         clip,
@@ -533,22 +536,27 @@ impl VectorRasterizer {
                 DrawCommand::DrawMask {
                     mask,
                     rect,
-                    color,
+                    paint,
                     turn,
                     blend,
                     clip,
-                } => DrawCommand::DrawMask {
-                    mask: MaskId(
-                        result
-                            .masks
-                            .intern(scene.mask(mask).ok_or(DrawError::MissingMask(mask))?),
-                    ),
-                    rect,
-                    color,
-                    turn,
-                    blend,
-                    clip,
-                },
+                } => {
+                    if let Paint::Gradient(id) = paint {
+                        scene.gradient(id).ok_or(DrawError::MissingGradient(id))?;
+                    }
+                    DrawCommand::DrawMask {
+                        mask: MaskId(
+                            result
+                                .masks
+                                .intern(scene.mask(mask).ok_or(DrawError::MissingMask(mask))?),
+                        ),
+                        rect,
+                        paint,
+                        turn,
+                        blend,
+                        clip,
+                    }
+                }
                 DrawCommand::DrawImage {
                     image,
                     rect,
@@ -600,7 +608,7 @@ mod tests {
             vector: id,
             origin: Point::default(),
             scale: 1.0,
-            color,
+            paint: Paint::Solid(color),
             clip: None,
         });
         scene
@@ -629,7 +637,7 @@ mod tests {
                 vector: id,
                 origin: Point::new(1.0, 0.5)?,
                 scale: 1.5,
-                color: Color::WHITE,
+                paint: Paint::Solid(Color::WHITE),
                 clip,
             });
         }
@@ -654,7 +662,7 @@ mod tests {
                 vector,
                 origin,
                 scale,
-                color,
+                paint,
                 clip: kept_clip,
             } = command
             else {
@@ -664,8 +672,8 @@ mod tests {
                 prepared.vector(vector).ok_or("the kept vector")?
             ));
             assert_eq!(
-                (origin, scale, color, kept_clip),
-                (Point::new(1.0, 0.5)?, 1.5, Color::WHITE, clip)
+                (origin, scale, paint, kept_clip),
+                (Point::new(1.0, 0.5)?, 1.5, Paint::Solid(Color::WHITE), clip)
             );
         }
         // `prepare` lowers every vector.
@@ -703,7 +711,7 @@ mod tests {
         masked.fills.push(DrawCommand::DrawMask {
             rect: Rect::new(0.0, 0.0, 4.0, 4.0).unwrap(),
             mask: MaskId(3),
-            color: Color::WHITE,
+            paint: Paint::Solid(Color::WHITE),
             turn: crate::QuarterTurn::None,
             blend: crate::MaskBlend::Linear,
             clip: None,
@@ -899,7 +907,7 @@ mod tests {
             vector: id,
             origin: p(-20_971_504.0, 2.0),
             scale: 1.25,
-            color: Color::WHITE,
+            paint: Paint::Solid(Color::WHITE),
             clip: None,
         });
         let prepared = VectorRasterizer::default().prepare(&scene).unwrap();
@@ -977,7 +985,7 @@ mod tests {
                 vector: id,
                 origin,
                 scale,
-                color: Color::WHITE,
+                paint: Paint::Solid(Color::WHITE),
                 clip,
             });
         }
@@ -1481,7 +1489,7 @@ mod tests {
             vector: id,
             origin: Point::ZERO,
             scale: 1.0,
-            color: Color::WHITE,
+            paint: Paint::Solid(Color::WHITE),
             clip: None,
         });
         assert_eq!(filled.rasterized().err(), Some(DrawError::TooComplex));

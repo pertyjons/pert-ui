@@ -1040,8 +1040,8 @@ pub pert_ui_runtime::component::DrawCommand::DrawImage::turn: pert_ui_runtime::Q
 pub pert_ui_runtime::component::DrawCommand::DrawMask
 pub pert_ui_runtime::component::DrawCommand::DrawMask::blend: pert_ui_runtime::MaskBlend
 pub pert_ui_runtime::component::DrawCommand::DrawMask::clip: core::option::Option<pert_ui_runtime::Rect>
-pub pert_ui_runtime::component::DrawCommand::DrawMask::color: pert_ui_runtime::Color
 pub pert_ui_runtime::component::DrawCommand::DrawMask::mask: pert_ui_runtime::MaskId
+pub pert_ui_runtime::component::DrawCommand::DrawMask::paint: pert_ui_runtime::RecordedPaint
 pub pert_ui_runtime::component::DrawCommand::DrawMask::rect: pert_ui_runtime::Rect
 pub pert_ui_runtime::component::DrawCommand::DrawMask::turn: pert_ui_runtime::QuarterTurn
 #[non_exhaustive] pub pert_ui_runtime::component::DrawCommand::DrawShadow
@@ -1057,8 +1057,8 @@ pub pert_ui_runtime::component::DrawCommand::DrawShape::fill: core::option::Opti
 pub pert_ui_runtime::component::DrawCommand::DrawShape::geometry: pert_ui_runtime::ShapeGeometry
 pub pert_ui_runtime::component::DrawCommand::DrawVector
 pub pert_ui_runtime::component::DrawCommand::DrawVector::clip: core::option::Option<pert_ui_runtime::Rect>
-pub pert_ui_runtime::component::DrawCommand::DrawVector::color: pert_ui_runtime::Color
 pub pert_ui_runtime::component::DrawCommand::DrawVector::origin: pert_ui_runtime::Point
+pub pert_ui_runtime::component::DrawCommand::DrawVector::paint: pert_ui_runtime::RecordedPaint
 pub pert_ui_runtime::component::DrawCommand::DrawVector::scale: f32
 pub pert_ui_runtime::component::DrawCommand::DrawVector::vector: pert_ui_runtime::VectorId
 pub pert_ui_runtime::component::DrawCommand::FillRect
@@ -1954,6 +1954,11 @@ pub pert_ui_runtime::component::PaintInspection::Radial::radii: [f64; 2]
 pub pert_ui_runtime::component::PaintInspection::Radial::ramp: pert_ui_runtime::InspectedRamp
 pub pert_ui_runtime::component::PaintInspection::Solid
 pub pert_ui_runtime::component::PaintInspection::Solid::color: [f32; 4]
+pub pert_ui_runtime::component::PaintInspection::Sweep
+pub pert_ui_runtime::component::PaintInspection::Sweep::center: [f64; 2]
+pub pert_ui_runtime::component::PaintInspection::Sweep::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::component::PaintInspection::Sweep::start_degrees: f32
+pub pert_ui_runtime::component::PaintInspection::Sweep::sweep_degrees: f32
 impl pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::solid_color(&self) -> core::option::Option<[f32; 4]>
 impl core::clone::Clone for pert_ui_runtime::PaintInspection
@@ -3979,19 +3984,19 @@ pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_runtime::Rect,
 pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color)
-pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_runtime::Color
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
-pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color)
-pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn, pert_ui_runtime::MaskBlend)
-pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
+pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)
+pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>, pert_ui_runtime::QuarterTurn, pert_ui_runtime::MaskBlend)
+pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
@@ -4007,11 +4012,11 @@ pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
 pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_runtime::Viewport
 pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_runtime::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl pert_ui_runtime::Painter
-pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::FillRule, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_runtime::Point], pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::FillRule, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::StrokeStyle, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::StrokeStyle, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_runtime::Point], pert_ui_runtime::StrokeStyle, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter
@@ -12098,6 +12103,11 @@ pub pert_ui_runtime::inspection::PaintInspection::Radial::radii: [f64; 2]
 pub pert_ui_runtime::inspection::PaintInspection::Radial::ramp: pert_ui_runtime::InspectedRamp
 pub pert_ui_runtime::inspection::PaintInspection::Solid
 pub pert_ui_runtime::inspection::PaintInspection::Solid::color: [f32; 4]
+pub pert_ui_runtime::inspection::PaintInspection::Sweep
+pub pert_ui_runtime::inspection::PaintInspection::Sweep::center: [f64; 2]
+pub pert_ui_runtime::inspection::PaintInspection::Sweep::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::inspection::PaintInspection::Sweep::start_degrees: f32
+pub pert_ui_runtime::inspection::PaintInspection::Sweep::sweep_degrees: f32
 impl pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::solid_color(&self) -> core::option::Option<[f32; 4]>
 impl core::clone::Clone for pert_ui_runtime::PaintInspection
@@ -28280,8 +28290,8 @@ pub pert_ui_runtime::DrawCommand::DrawImage::turn: pert_ui_runtime::QuarterTurn
 pub pert_ui_runtime::DrawCommand::DrawMask
 pub pert_ui_runtime::DrawCommand::DrawMask::blend: pert_ui_runtime::MaskBlend
 pub pert_ui_runtime::DrawCommand::DrawMask::clip: core::option::Option<pert_ui_runtime::Rect>
-pub pert_ui_runtime::DrawCommand::DrawMask::color: pert_ui_runtime::Color
 pub pert_ui_runtime::DrawCommand::DrawMask::mask: pert_ui_runtime::MaskId
+pub pert_ui_runtime::DrawCommand::DrawMask::paint: pert_ui_runtime::RecordedPaint
 pub pert_ui_runtime::DrawCommand::DrawMask::rect: pert_ui_runtime::Rect
 pub pert_ui_runtime::DrawCommand::DrawMask::turn: pert_ui_runtime::QuarterTurn
 #[non_exhaustive] pub pert_ui_runtime::DrawCommand::DrawShadow
@@ -28297,8 +28307,8 @@ pub pert_ui_runtime::DrawCommand::DrawShape::fill: core::option::Option<pert_ui_
 pub pert_ui_runtime::DrawCommand::DrawShape::geometry: pert_ui_runtime::ShapeGeometry
 pub pert_ui_runtime::DrawCommand::DrawVector
 pub pert_ui_runtime::DrawCommand::DrawVector::clip: core::option::Option<pert_ui_runtime::Rect>
-pub pert_ui_runtime::DrawCommand::DrawVector::color: pert_ui_runtime::Color
 pub pert_ui_runtime::DrawCommand::DrawVector::origin: pert_ui_runtime::Point
+pub pert_ui_runtime::DrawCommand::DrawVector::paint: pert_ui_runtime::RecordedPaint
 pub pert_ui_runtime::DrawCommand::DrawVector::scale: f32
 pub pert_ui_runtime::DrawCommand::DrawVector::vector: pert_ui_runtime::VectorId
 pub pert_ui_runtime::DrawCommand::FillRect
@@ -29233,6 +29243,33 @@ impl core::marker::Unpin for pert_ui_runtime::GradientExtend
 impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientExtend
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientExtend
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientExtend
+#[non_exhaustive] pub enum pert_ui_runtime::GradientGeometry
+pub pert_ui_runtime::GradientGeometry::Linear
+pub pert_ui_runtime::GradientGeometry::Linear::axis: [f64; 2]
+pub pert_ui_runtime::GradientGeometry::Linear::start: [f64; 2]
+pub pert_ui_runtime::GradientGeometry::Radial
+pub pert_ui_runtime::GradientGeometry::Radial::center: [f64; 2]
+pub pert_ui_runtime::GradientGeometry::Radial::inner: f32
+pub pert_ui_runtime::GradientGeometry::Radial::radii: [f64; 2]
+pub pert_ui_runtime::GradientGeometry::Sweep
+pub pert_ui_runtime::GradientGeometry::Sweep::center: [f64; 2]
+pub pert_ui_runtime::GradientGeometry::Sweep::start_degrees: f32
+pub pert_ui_runtime::GradientGeometry::Sweep::sweep_degrees: f32
+impl core::clone::Clone for pert_ui_runtime::GradientGeometry
+pub fn pert_ui_runtime::GradientGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::GradientGeometry
+pub fn pert_ui_runtime::GradientGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::GradientGeometry
+pub fn pert_ui_runtime::GradientGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::GradientGeometry
+impl core::marker::StructuralPartialEq for pert_ui_runtime::GradientGeometry
+impl core::marker::Freeze for pert_ui_runtime::GradientGeometry
+impl core::marker::Send for pert_ui_runtime::GradientGeometry
+impl core::marker::Sync for pert_ui_runtime::GradientGeometry
+impl core::marker::Unpin for pert_ui_runtime::GradientGeometry
+impl core::marker::UnsafeUnpin for pert_ui_runtime::GradientGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientGeometry
 pub enum pert_ui_runtime::GradientRangePolicy
 pub pert_ui_runtime::GradientRangePolicy::LastStop
 pub pert_ui_runtime::GradientRangePolicy::Strict
@@ -30457,6 +30494,11 @@ pub pert_ui_runtime::PaintInspection::Radial::radii: [f64; 2]
 pub pert_ui_runtime::PaintInspection::Radial::ramp: pert_ui_runtime::InspectedRamp
 pub pert_ui_runtime::PaintInspection::Solid
 pub pert_ui_runtime::PaintInspection::Solid::color: [f32; 4]
+pub pert_ui_runtime::PaintInspection::Sweep
+pub pert_ui_runtime::PaintInspection::Sweep::center: [f64; 2]
+pub pert_ui_runtime::PaintInspection::Sweep::ramp: pert_ui_runtime::InspectedRamp
+pub pert_ui_runtime::PaintInspection::Sweep::start_degrees: f32
+pub pert_ui_runtime::PaintInspection::Sweep::sweep_degrees: f32
 impl pert_ui_runtime::PaintInspection
 pub fn pert_ui_runtime::PaintInspection::solid_color(&self) -> core::option::Option<[f32; 4]>
 impl core::clone::Clone for pert_ui_runtime::PaintInspection
@@ -37168,8 +37210,7 @@ impl pert_ui_runtime::Gradient
 pub const pert_ui_runtime::Gradient::MAX_STOPS: usize
 pub fn pert_ui_runtime::Gradient::components(&self) -> &[[f32; 4]]
 pub fn pert_ui_runtime::Gradient::extend(&self) -> pert_ui_runtime::GradientExtend
-pub fn pert_ui_runtime::Gradient::geometry(&self) -> [f64; 4]
-pub fn pert_ui_runtime::Gradient::inner(&self) -> core::option::Option<f32>
+pub const fn pert_ui_runtime::Gradient::geometry(&self) -> pert_ui_runtime::GradientGeometry
 pub fn pert_ui_runtime::Gradient::linear(pert_ui_runtime::Point, pert_ui_runtime::Point, impl core::convert::AsRef<[(f32, pert_ui_runtime::Color)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
 pub fn pert_ui_runtime::Gradient::prepare(&self, &pert_ui_runtime::FrameMapping) -> core::result::Result<pert_ui_runtime::GradientMapping, pert_ui_runtime::GradientError>
 pub fn pert_ui_runtime::Gradient::prepare_paint(&self, &pert_ui_runtime::FrameMapping) -> core::result::Result<pert_ui_runtime::PreparedPaint, pert_ui_runtime::GradientError>
@@ -37179,6 +37220,7 @@ pub fn pert_ui_runtime::Gradient::range_policy(&self) -> pert_ui_runtime::Gradie
 pub fn pert_ui_runtime::Gradient::sample(&self, pert_ui_runtime::GradientMapping, u32, u32) -> [f32; 4]
 pub fn pert_ui_runtime::Gradient::space(&self) -> pert_ui_runtime::GradientSpace
 pub fn pert_ui_runtime::Gradient::stops(&self) -> &[(f32, pert_ui_runtime::Color)]
+pub fn pert_ui_runtime::Gradient::sweep(pert_ui_runtime::Point, f32, f32, impl core::convert::AsRef<[(f32, pert_ui_runtime::Color)]>) -> core::result::Result<Self, pert_ui_runtime::GradientError>
 pub fn pert_ui_runtime::Gradient::with_extend(self, pert_ui_runtime::GradientExtend) -> Self
 pub fn pert_ui_runtime::Gradient::with_space(self, pert_ui_runtime::GradientSpace) -> Self
 impl core::clone::Clone for pert_ui_runtime::Gradient
@@ -37220,8 +37262,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::GradientId
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::GradientId
 pub struct pert_ui_runtime::GradientMapping
 impl pert_ui_runtime::GradientMapping
-pub fn pert_ui_runtime::GradientMapping::axis(self) -> [f32; 2]
-pub fn pert_ui_runtime::GradientMapping::coefficients(self) -> [f32; 4]
+pub const fn pert_ui_runtime::GradientMapping::coefficients(self) -> [f32; 4]
+pub const fn pert_ui_runtime::GradientMapping::parameters(self) -> [f32; 4]
 impl core::clone::Clone for pert_ui_runtime::GradientMapping
 pub fn pert_ui_runtime::GradientMapping::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::GradientMapping
@@ -40043,19 +40085,19 @@ pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_runtime::Rect,
 pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::shadow_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color)
-pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_arc(&mut self, pert_ui_runtime::Point, pert_ui_runtime::Length, f32, f32, pert_ui_runtime::Length, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::stroke_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::Length, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::color(&self, pert_ui_runtime::ColorRole) -> pert_ui_runtime::Color
 pub fn pert_ui_runtime::Painter::draw_image(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling)
 pub fn pert_ui_runtime::Painter::draw_image_tinted(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::draw_image_turned(&mut self, &pert_ui_runtime::RasterImage, pert_ui_runtime::Rect, pert_ui_runtime::ImageSampling, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
-pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color)
-pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn, pert_ui_runtime::MaskBlend)
-pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, pert_ui_runtime::Color, pert_ui_runtime::QuarterTurn)
+pub fn pert_ui_runtime::Painter::draw_mask(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)
+pub fn pert_ui_runtime::Painter::draw_mask_blended(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>, pert_ui_runtime::QuarterTurn, pert_ui_runtime::MaskBlend)
+pub fn pert_ui_runtime::Painter::draw_mask_turned(&mut self, &pert_ui_runtime::MaskImage, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>, pert_ui_runtime::QuarterTurn)
 pub fn pert_ui_runtime::Painter::fill_line(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color)
 pub fn pert_ui_runtime::Painter::fill_rect(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>)
 pub fn pert_ui_runtime::Painter::focus_within(&self) -> bool
@@ -40071,11 +40113,11 @@ pub const fn pert_ui_runtime::Painter::view_scale(&self) -> f32
 pub fn pert_ui_runtime::Painter::viewport(&self) -> pert_ui_runtime::Viewport
 pub fn pert_ui_runtime::Painter::with_clip<T>(&mut self, pert_ui_runtime::Rect, impl core::ops::function::FnOnce(&mut Self) -> T) -> T
 impl pert_ui_runtime::Painter
-pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::FillRule, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
-pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_runtime::Point], pert_ui_runtime::StrokeStyle, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_ellipse(&mut self, pert_ui_runtime::Rect, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::fill_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::FillRule, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_ellipse(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::StrokeStyle, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_path(&mut self, &pert_ui_runtime::Path, pert_ui_runtime::StrokeStyle, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::stroke_polyline(&mut self, &[pert_ui_runtime::Point], pert_ui_runtime::StrokeStyle, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 impl core::fmt::Debug for pert_ui_runtime::Painter
 pub fn pert_ui_runtime::Painter::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::MetricSource for pert_ui_runtime::Painter

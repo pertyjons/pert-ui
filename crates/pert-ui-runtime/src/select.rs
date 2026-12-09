@@ -2767,7 +2767,12 @@ mod inline_typography_tests {
         let mut reference_caption = None;
         let mut reference_value = None;
         for command in ui.paint().unwrap().commands() {
-            if let DrawCommand::DrawMask { rect, color, .. } = command {
+            if let DrawCommand::DrawMask {
+                rect,
+                paint: Paint::Solid(color),
+                ..
+            } = command
+            {
                 if *color == palette.color(ColorRole::Muted) {
                     caption = Some(*rect);
                 } else if *color == palette.color(ColorRole::OnSurface) {

@@ -811,7 +811,7 @@ fn toolbar_overflow_has_the_shared_panel_border_after_its_content() {
         .commands()
         .iter()
         .rposition(|command| {
-            matches!(command, DrawCommand::DrawMask { rect, color, .. }
+            matches!(command, DrawCommand::DrawMask { rect, paint: pert_ui::Paint::Solid(color), .. }
             if *color != border && *color != Palette::dark().color(ColorRole::Surface)
                 && rect.y() > bounds.y() && rect.y() < bounds.y() + bounds.height()
                 && rect.x() >= bounds.x() && rect.x() < bounds.x() + bounds.width())

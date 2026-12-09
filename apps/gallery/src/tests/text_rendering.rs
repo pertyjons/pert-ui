@@ -200,7 +200,10 @@ fn brush_centers(scene: &DisplayList) -> TestResult<[(f64, f64); 2]> {
     let scale = scene.viewport().scale();
     for command in scene.commands() {
         let DrawCommand::DrawMask {
-            rect, mask, color, ..
+            rect,
+            mask,
+            paint: pert_ui::Paint::Solid(color),
+            ..
         } = command
         else {
             continue;

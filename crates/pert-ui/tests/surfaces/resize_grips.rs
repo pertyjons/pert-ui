@@ -9,7 +9,7 @@ fn triangle(scene: &DisplayList, color: Color) -> Rect {
         .filter_map(|command| match command {
             DrawCommand::DrawVector {
                 vector,
-                color: tint,
+                paint: pert_ui::Paint::Solid(tint),
                 ..
             } if *tint == color => scene.vector(*vector),
             _ => None,

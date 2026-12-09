@@ -915,7 +915,12 @@ mod tests {
         let mut values = Vec::new();
         let scene = ui.paint().unwrap();
         for command in scene.commands() {
-            if let crate::DrawCommand::DrawMask { rect, color, .. } = command {
+            if let crate::DrawCommand::DrawMask {
+                rect,
+                paint: crate::Paint::Solid(color),
+                ..
+            } = command
+            {
                 if *color == palette.color(ColorRole::Muted) {
                     caption = Some(*rect);
                 } else if *color == palette.color(ColorRole::OnSurface) {
@@ -939,9 +944,11 @@ mod tests {
         ui.flush(Duration::ZERO).unwrap();
         let scene = ui.paint().unwrap();
         let editing_value = scene.commands().iter().find_map(|command| match command {
-            crate::DrawCommand::DrawMask { rect, color, .. }
-                if *color == palette.color(ColorRole::OnSurface) && rect.x() < values[1].x() =>
-            {
+            crate::DrawCommand::DrawMask {
+                rect,
+                paint: crate::Paint::Solid(color),
+                ..
+            } if *color == palette.color(ColorRole::OnSurface) && rect.x() < values[1].x() => {
                 Some(*rect)
             }
             _ => None,

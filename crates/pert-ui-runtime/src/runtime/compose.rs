@@ -223,12 +223,28 @@ impl Runtime {
                     crate::transform::map_rect(rect, origin, view)
                         .ok_or(crate::GeometryError::NonFinite)
                 };
+                let mut place_paint =
+                    |p: crate::RecordedPaint| -> Result<crate::RecordedPaint, crate::DrawError> {
+                        Ok(match p {
+                            crate::Paint::Solid(c) => crate::Paint::Solid(c),
+                            crate::Paint::Gradient(id) => {
+                                let g = entry
+                                    .gradients
+                                    .as_ref()
+                                    .and_then(|a| a.items().get(id.index()))
+                                    .ok_or(crate::DrawError::MissingGradient(id))?;
+                                crate::Paint::Gradient(
+                                    scene.intern_gradient(&g.placed(origin, view)),
+                                )
+                            }
+                        })
+                    };
                 let command = match *command {
                     crate::DrawCommand::DrawVector {
                         vector,
                         origin: local_origin,
                         scale,
-                        color,
+                        paint,
                         clip: local_clip,
                     } => {
                         let local_clip = local_clip.map(place).transpose()?;
@@ -243,7 +259,6 @@ impl Runtime {
                             .vectors
                             .get(vector.0)
                             .ok_or(crate::DrawError::MissingVector(vector))?;
-                        let vector = crate::VectorId(scene.vectors.intern(local));
                         let origin = crate::Point::new(
                             (origin.0 + f64::from(view) * f64::from(local_origin.x())) as f32,
                             (origin.1 + f64::from(view) * f64::from(local_origin.y())) as f32,
@@ -252,11 +267,13 @@ impl Runtime {
                         if !vector_scale.is_finite() || vector_scale <= 0.0 {
                             return Err(crate::GeometryError::NonPositiveScale.into());
                         }
+                        let paint = place_paint(paint)?;
+                        let vector = crate::VectorId(scene.vectors.intern(local));
                         crate::DrawCommand::DrawVector {
                             vector,
                             origin,
                             scale: vector_scale,
-                            color,
+                            paint,
                             clip,
                         }
                     }
@@ -271,7 +288,7 @@ impl Runtime {
                     crate::DrawCommand::DrawMask {
                         rect,
                         mask,
-                        color,
+                        paint,
                         turn,
                         blend,
                         clip: local_clip,
@@ -287,6 +304,7 @@ impl Runtime {
                         {
                             continue;
                         }
+                        let paint = place_paint(paint)?;
                         let slot = masks
                             .get_mut(mask.0)
                             .ok_or(crate::DrawError::MissingMask(mask))?;
@@ -298,7 +316,7 @@ impl Runtime {
                         crate::DrawCommand::DrawMask {
                             rect,
                             mask: crate::MaskId(mask),
-                            color,
+                            paint,
                             turn,
                             blend,
                             clip,
@@ -365,24 +383,6 @@ impl Runtime {
                         if clip.is_some_and(|clip| geometry.misses(clip, viewport)) {
                             continue;
                         }
-                        let mut place_paint = |p: crate::RecordedPaint| -> Result<
-                            crate::RecordedPaint,
-                            crate::DrawError,
-                        > {
-                            Ok(match p {
-                                crate::Paint::Solid(c) => crate::Paint::Solid(c),
-                                crate::Paint::Gradient(id) => {
-                                    let g = entry
-                                        .gradients
-                                        .as_ref()
-                                        .and_then(|a| a.items().get(id.index()))
-                                        .ok_or(crate::DrawError::MissingGradient(id))?;
-                                    crate::Paint::Gradient(
-                                        scene.intern_gradient(&g.placed(origin, view)),
-                                    )
-                                }
-                            })
-                        };
                         let fill = fill.map(&mut place_paint).transpose()?;
                         let border = border
                             .map(|b| -> Result<_, crate::DrawError> {

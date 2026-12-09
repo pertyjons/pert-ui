@@ -38,8 +38,11 @@ enum Source {
     GradientShape,
     Shadow,
     Stroke(u32),
+    GradientStroke(u32),
     Mask(usize),
+    GradientMask(usize),
     TextMask(usize),
+    GradientTextMask(usize),
     Image { index: usize, filter: usize },
 }
 impl Source {
@@ -703,10 +706,23 @@ impl Renderer {
                 pass.set_pipeline(&pipelines.strokes.composite);
                 pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
             }
+            Source::GradientStroke(page) => {
+                pass.set_pipeline(&pipelines.strokes.gradient_composite);
+                pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
+                pass.set_bind_group(1, self.gradients.binding()?, &[]);
+            }
             Source::Fill => pass.set_pipeline(&pipelines.fill),
             Source::Mask(index) => {
                 pass.set_pipeline(&pipelines.masks.pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+            }
+            Source::GradientMask(index) => {
+                let pipeline = pipelines.masks.gradient_pipeline.as_ref().ok_or_else(|| {
+                    RenderError::Graphics("missing gradient mask pipeline".into())
+                })?;
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+                pass.set_bind_group(1, self.gradients.binding()?, &[]);
             }
             Source::TextMask(index) => {
                 let pipeline =
@@ -715,6 +731,19 @@ impl Renderer {
                     })?;
                 pass.set_pipeline(pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+            }
+            Source::GradientTextMask(index) => {
+                let pipeline =
+                    pipelines
+                        .masks
+                        .gradient_text_pipeline
+                        .as_ref()
+                        .ok_or_else(|| {
+                            RenderError::Graphics("missing gradient text mask pipeline".into())
+                        })?;
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+                pass.set_bind_group(1, self.gradients.binding()?, &[]);
             }
             Source::Image { index, filter } => {
                 pass.set_pipeline(&pipelines.images.pipeline);
@@ -1123,11 +1152,44 @@ fn geometry(scene: &DisplayList) -> Result<(Vec<u8>, Vec<Batch>), RenderError> {
     Ok((bytes, batches))
 }
 // Appends one quad, two triangles of 32-byte vertices.
+/// Vertex attributes for 32-byte gradient quads carrying a flat `u32` gradient
+/// index at byte offset 8 and `uv`/offset at byte offset 24.
+const GRADIENT_QUAD_ATTRIBUTES: [wgpu::VertexAttribute; 3] = [
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Uint32,
+        offset: 8,
+        shader_location: 1,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 24,
+        shader_location: 2,
+    },
+];
+
 fn push_quad(bytes: &mut Vec<u8>, vertices: [[f32; 8]; 6]) {
     let mut quad = [0; 6 * 32];
     let values = quad.as_chunks_mut::<4>().0.iter_mut();
     for (bytes, value) in values.zip(vertices.as_flattened()) {
         *bytes = value.to_ne_bytes();
+    }
+    bytes.extend_from_slice(&quad);
+}
+
+fn push_gradient_quad(bytes: &mut Vec<u8>, gradient_index: u32, vertices: [[f32; 4]; 6]) {
+    let mut quad = [0u8; 6 * 32];
+    let index = gradient_index.to_ne_bytes();
+    for (slot, [x, y, u, v]) in quad.as_chunks_mut::<32>().0.iter_mut().zip(vertices) {
+        slot[0..4].copy_from_slice(&x.to_ne_bytes());
+        slot[4..8].copy_from_slice(&y.to_ne_bytes());
+        slot[8..12].copy_from_slice(&index);
+        slot[24..28].copy_from_slice(&u.to_ne_bytes());
+        slot[28..32].copy_from_slice(&v.to_ne_bytes());
     }
     bytes.extend_from_slice(&quad);
 }
@@ -1140,19 +1202,29 @@ fn validate_command_gradients(
     scene: &DisplayList,
     command: &DrawCommand,
 ) -> Result<(), RenderError> {
-    if let DrawCommand::DrawShape { fill, border, .. } = command {
-        for paint in [fill.as_ref(), border.as_ref().map(|b| b.paint()).as_ref()]
-            .into_iter()
-            .flatten()
+    let check = |paint: pert_ui_runtime::RecordedPaint| -> Result<(), RenderError> {
+        if let pert_ui_runtime::Paint::Gradient(id) = paint
+            && scene.gradient(id).is_none()
         {
-            if let pert_ui_runtime::Paint::Gradient(id) = paint
-                && scene.gradient(*id).is_none()
-            {
-                return Err(RenderError::Graphics(
-                    "invalid scene gradient reference".into(),
-                ));
+            return Err(RenderError::Graphics(
+                "invalid scene gradient reference".into(),
+            ));
+        }
+        Ok(())
+    };
+    match command {
+        DrawCommand::DrawShape { fill, border, .. } => {
+            if let Some(paint) = fill {
+                check(*paint)?;
+            }
+            if let Some(border) = border {
+                check(border.paint())?;
             }
         }
+        DrawCommand::DrawMask { paint, .. } | DrawCommand::DrawVector { paint, .. } => {
+            check(*paint)?;
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -1296,7 +1368,7 @@ fn geometry_commands(
             vector,
             origin,
             scale,
-            color,
+            paint,
             clip,
         } = *command
         {
@@ -1305,17 +1377,21 @@ fn geometry_commands(
                 .ok_or_else(|| RenderError::Graphics("invalid scene vector reference".into()))?;
             // Without a frame mapping the frame has no extent to draw into.
             if let Some(mapping) = mapping {
-                *stroke = strokes::encode(vector, origin, scale, color, clip, mapping)?;
+                *stroke = strokes::encode(vector, origin, scale, paint, clip, mapping)?;
             }
             continue;
         }
-        let (rect, color, clip, source, turn) = match *command {
-            DrawCommand::FillRect { rect, color } => {
-                (rect, color, None, Source::Fill, QuarterTurn::None)
-            }
+        let (rect, paint, clip, source, turn) = match *command {
+            DrawCommand::FillRect { rect, color } => (
+                rect,
+                pert_ui_runtime::Paint::Solid(color),
+                None,
+                Source::Fill,
+                QuarterTurn::None,
+            ),
             DrawCommand::DrawMask {
                 rect,
-                color,
+                paint,
                 clip,
                 mask,
                 turn,
@@ -1324,16 +1400,31 @@ fn geometry_commands(
                 scene
                     .mask(mask)
                     .ok_or_else(|| RenderError::Graphics("invalid scene mask reference".into()))?;
-                let source = match blend {
-                    MaskBlend::Linear => Source::Mask(mask.index()),
-                    MaskBlend::Text => Source::TextMask(mask.index()),
+                let source = match (blend, paint) {
+                    (MaskBlend::Linear, pert_ui_runtime::Paint::Solid(_)) => {
+                        Source::Mask(mask.index())
+                    }
+                    (MaskBlend::Linear, pert_ui_runtime::Paint::Gradient(_)) => {
+                        Source::GradientMask(mask.index())
+                    }
+                    (MaskBlend::Text, pert_ui_runtime::Paint::Solid(_)) => {
+                        Source::TextMask(mask.index())
+                    }
+                    (MaskBlend::Text, pert_ui_runtime::Paint::Gradient(_)) => {
+                        Source::GradientTextMask(mask.index())
+                    }
+                    (MaskBlend::Linear | MaskBlend::Text, _) => {
+                        return Err(RenderError::UnsupportedGraphics(
+                            "unknown mask paint".into(),
+                        ));
+                    }
                     _ => {
                         return Err(RenderError::UnsupportedGraphics(
                             "unknown mask blend mode".into(),
                         ));
                     }
                 };
-                (rect, color, clip, source, turn)
+                (rect, paint, clip, source, turn)
             }
             DrawCommand::DrawImage {
                 rect,
@@ -1360,7 +1451,13 @@ fn geometry_commands(
                     index: image.index(),
                     filter,
                 };
-                (rect, tint, clip, source, turn)
+                (
+                    rect,
+                    pert_ui_runtime::Paint::Solid(tint),
+                    clip,
+                    source,
+                    turn,
+                )
             }
             _ => {
                 return Err(RenderError::UnsupportedGraphics(
@@ -1376,7 +1473,10 @@ fn geometry_commands(
         let right = (x + w).min(width).min(cx + cw);
         let top = y.max(0.0).max(cy);
         let bottom = (y + h).min(height).min(cy + ch);
-        if right <= left || bottom <= top || color.alpha() == 0.0 {
+        if right <= left
+            || bottom <= top
+            || matches!(paint, pert_ui_runtime::Paint::Solid(color) if color.alpha() == 0.0)
+        {
             continue;
         }
         let l = (2.0 * left / width - 1.0) as f32;
@@ -1391,22 +1491,40 @@ fn geometry_commands(
         let end = start.checked_add(6).ok_or(LimitError::VertexCount)?;
         // `u`/`v` are fractions of the destination; a quarter turn maps them to
         // the upright source, so a clip crops the turned picture consistently.
-        let [red, green, blue, alpha] = color.channels();
-        push_quad(
-            bytes,
-            [
-                [l, t, u0, v0],
-                [l, b, u0, v1],
-                [r, t, u1, v0],
-                [r, t, u1, v0],
-                [l, b, u0, v1],
-                [r, b, u1, v1],
-            ]
-            .map(|[x, y, u, v]| {
-                let [u, v] = turn.source(u, v);
-                [x, y, red, green, blue, alpha, u, v]
-            }),
-        );
+        let corners = [
+            [l, t, u0, v0],
+            [l, b, u0, v1],
+            [r, t, u1, v0],
+            [r, t, u1, v0],
+            [l, b, u0, v1],
+            [r, b, u1, v1],
+        ];
+        match paint {
+            pert_ui_runtime::Paint::Solid(color) => {
+                let [red, green, blue, alpha] = color.channels();
+                push_quad(
+                    bytes,
+                    corners.map(|[x, y, u, v]| {
+                        let [u, v] = turn.source(u, v);
+                        [x, y, red, green, blue, alpha, u, v]
+                    }),
+                );
+            }
+            pert_ui_runtime::Paint::Gradient(id) => {
+                let index = u32::try_from(id.index()).map_err(|_| LimitError::VertexCount)?;
+                push_gradient_quad(
+                    bytes,
+                    index,
+                    corners.map(|[x, y, u, v]| {
+                        let [u, v] = turn.source(u, v);
+                        [x, y, u, v]
+                    }),
+                );
+            }
+            _ => {
+                return Err(RenderError::UnsupportedGraphics("unknown paint".into()));
+            }
+        }
         if let Some(last) = batches.last_mut()
             && last.source == source
         {
@@ -1733,11 +1851,12 @@ fn create_pipelines(
         multiview_mask: None,
         cache: None,
     });
-    let masks = textures::Textures::new(device, format, &shared.masks);
-    let images = textures::Textures::new(device, format, &shared.images);
     let shapes = shapes::Pipeline::new(device, format);
+    let masks =
+        textures::Textures::new(device, format, &shared.masks, Some(&shapes.gradient_layout));
+    let images = textures::Textures::new(device, format, &shared.images, None);
     let shadows = shadows::Pipeline::new(device, format);
-    let strokes = strokes::Pipelines::new(device, format);
+    let strokes = strokes::Pipelines::new(device, format, &shapes.gradient_layout);
     if let Some(error) = pollster::block_on(error_scope.pop()) {
         return Err(RenderError::Graphics(error.to_string()));
     }

@@ -2006,3 +2006,102 @@ fn a_stretched_picker_reserves_only_the_height_its_labels_take() {
         assert!((end - last).abs() < 0.5, "{width} {label}: {end} {last}");
     }
 }
+
+#[cfg(feature = "cpu")]
+#[test]
+fn alpha_strip_renders_as_linear_gradient_without_image_across_scales() {
+    use pert_ui::cpu::CpuRenderer;
+
+    for scale in [1.0, 1.25, 2.0] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(360.0, 420.0, scale).unwrap())
+            .unwrap();
+        let color = ui.signal(Color::from_srgb8(255, 0, 0, 0));
+        let root = ui
+            .mount_tree(Element::new(
+                "picker",
+                ColorPicker::new(color.clone()).alpha(true),
+            ))
+            .unwrap();
+        settle(&mut ui);
+
+        let scene = ui.paint().unwrap();
+        // Only the 2D SV area and hue strip allocate images; alpha uses a linear gradient.
+        assert_eq!(scene.images().len(), 2, "scale {scale}");
+        assert_eq!(scene.gradients().len(), 1, "scale {scale}");
+        assert_eq!(scene.gradients()[0].space(), GradientSpace::Linear);
+        assert_eq!(
+            scene.gradients()[0].range_policy(),
+            GradientRangePolicy::LastStop
+        );
+
+        let alpha_id = find(&ui, &root, "alpha");
+        let bounds = ui.bounds(&alpha_id).unwrap().unwrap();
+        let frame = CpuRenderer::new().render(&scene).unwrap();
+        let px_at = |x: u32, y: u32| -> [u8; 4] {
+            let offset = (y as usize * frame.width() as usize + x as usize) * 4;
+            frame.pixels()[offset..offset + 4].try_into().unwrap()
+        };
+        let mid_y = ((f64::from(bounds.y()) + f64::from(bounds.height()) * 0.5) * scale) as u32;
+        // Sample inside the strip clear of the left thumb (at alpha = 0) and right border.
+        let right_x = ((f64::from(bounds.x() + bounds.width()) - 3.0) * scale) as u32;
+        let mid_x = ((f64::from(bounds.x()) + f64::from(bounds.width()) * 0.5) * scale) as u32;
+        let near_left_x = ((f64::from(bounds.x()) + 12.0) * scale) as u32;
+        let near_left = px_at(near_left_x, mid_y);
+        let mid = px_at(mid_x, mid_y);
+        let right = px_at(right_x, mid_y);
+        // Red dominates on the right (near opaque #ff0000) and increases monotonically across the strip.
+        assert!(
+            right[0] >= 245 && right[1] <= 20 && right[2] <= 20,
+            "scale {scale}: right={right:?}"
+        );
+        assert!(
+            mid[0] > near_left[0] && right[0] > mid[0],
+            "scale {scale}: left={near_left:?} mid={mid:?} right={right:?}"
+        );
+
+        // Clicking at 60% of the strip writes alpha = 0.60, matching the linear ramp.
+        let click_x = bounds.x() + bounds.width() * 0.6;
+        let click_y = bounds.y() + bounds.height() * 0.5;
+        let click = Point::new(click_x, click_y).unwrap();
+        ui.pointer_input(PointerEvent::new(
+            click,
+            PointerKind::Press(PointerButton::Primary),
+        ))
+        .unwrap();
+        ui.pointer_input(PointerEvent::new(
+            click,
+            PointerKind::Release(PointerButton::Primary),
+        ))
+        .unwrap();
+        settle(&mut ui);
+        assert!(
+            (color.get().unwrap().alpha() - 0.6).abs() < 0.01,
+            "scale {scale}: alpha={}",
+            color.get().unwrap().alpha()
+        );
+    }
+}
+
+#[cfg(feature = "cpu")]
+#[test]
+fn alpha_strip_stays_representable_when_narrow_or_far_origin() {
+    use pert_ui::cpu::CpuRenderer;
+
+    // Very narrow container forces a sub-pixel alpha strip without failing paint/render.
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
+        .unwrap();
+    let color = ui.signal(Color::from_srgb8(40, 180, 220, 128));
+    ui.mount_tree(Element::new(
+        "narrow",
+        Container::new(Element::new("picker", ColorPicker::new(color).alpha(true)))
+            .preferred_size(Size::new(0.2, 120.0).unwrap())
+            .limits(Size::ZERO, Some(Size::new(0.2, 120.0).unwrap()))
+            .unwrap(),
+    ))
+    .unwrap();
+    settle(&mut ui);
+    let scene = ui.paint().unwrap();
+    CpuRenderer::new().render(&scene).unwrap();
+}

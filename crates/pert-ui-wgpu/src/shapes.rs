@@ -267,7 +267,14 @@ impl Pipeline {
                 concat!(
                     include_str!("shapes.wgsl"),
                     "\n",
-                    include_str!("gradients.wgsl")
+                    include_str!("gradients.wgsl"),
+                    "\n",
+                    "@fragment fn gradient_fragment(input: VertexOutput) -> @location(0) vec4<f32> {\n",
+                    "    var shape = shapes[input.record];\n",
+                    "    if shape.fill.a < 0.0 { shape.fill = gradient_color(u32(shape.fill.r), input.position.xy); }\n",
+                    "    if shape.border.a < 0.0 { shape.border = gradient_color(u32(shape.border.r), input.position.xy); }\n",
+                    "    return shade(shape, input);\n",
+                    "}\n",
                 )
                 .into(),
             ),

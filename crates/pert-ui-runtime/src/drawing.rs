@@ -1211,8 +1211,8 @@ pub enum DrawCommand {
         /// Geometry and stroke widths both scale, and a backend prepares the
         /// result at the viewport scale times this factor so it stays sharp.
         scale: f32,
-        /// Straight-alpha linear fill/stroke color.
-        color: Color,
+        /// Straight-alpha linear color or scene-local gradient fill/stroke paint.
+        paint: crate::RecordedPaint,
         /// Additional window-coordinate clipping rectangle.
         clip: Option<Rect>,
     },
@@ -1223,19 +1223,20 @@ pub enum DrawCommand {
         /// Straight-alpha linear RGBA fill.
         color: Color,
     },
-    /// Draw an alpha-coverage mask, tinted by a straight-alpha color.
+    /// Draw an alpha-coverage mask, tinted by a solid color or scene-local gradient.
     ///
     /// Backends sample the mask using `turn`, shape the sampled coverage with
     /// `blend` (`MaskBlend::Linear` leaves coverage unchanged; `MaskBlend::Text`
-    /// applies [`MaskBlend::adjust_coverage`]), multiply `color`'s alpha by the
-    /// result, and blend in linear light.
+    /// applies [`MaskBlend::adjust_coverage`] using the paint's straight RGB
+    /// luminance at each pixel), multiply `paint`'s premultiplied linear color
+    /// by the result, and blend in linear light.
     DrawMask {
         /// Destination bounds in logical pixels; the full source maps to these bounds.
         rect: Rect,
         /// Resource reference, valid only within this display list.
         mask: MaskId,
-        /// Straight-alpha linear tint; image coverage multiplies its alpha.
-        color: Color,
+        /// Solid color or scene-local gradient tint; mask coverage scales its output.
+        paint: crate::RecordedPaint,
         /// Quarter turn of the source inside `rect`; see
         /// [`QuarterTurn::corners`](crate::QuarterTurn::corners).
         turn: crate::QuarterTurn,
@@ -1802,8 +1803,17 @@ impl Painter {
         self.palette.color(role)
     }
 
+    pub(crate) fn intern_paint(&mut self, paint: crate::Paint) -> crate::RecordedPaint {
+        match paint {
+            crate::Paint::Solid(color) => crate::Paint::Solid(color),
+            crate::Paint::Gradient(gradient) => {
+                crate::Paint::Gradient(self.list.intern_gradient(&gradient))
+            }
+        }
+    }
+
     /// Records a shared coverage image at local logical bounds, using the active clip.
-    /// Adapters multiply image coverage by tint alpha and blend in linear space.
+    /// Adapters multiply image coverage by the solid or gradient paint and blend in linear space.
     ///
     /// The whole image maps onto `rect`, whatever its pixel dimensions. Unlike
     /// [`Self::fill_rect`], the destination is recorded unclipped and the active
@@ -1811,8 +1821,8 @@ impl Painter {
     /// rescale the image rather than crop it; the backend crops the quad and its
     /// source region together, so a cropped mask keeps the sampling it would have
     /// had uncropped.
-    pub fn draw_mask(&mut self, image: &MaskImage, rect: Rect, color: Color) {
-        self.draw_mask_turned(image, rect, color, crate::QuarterTurn::None);
+    pub fn draw_mask(&mut self, image: &MaskImage, rect: Rect, paint: impl Into<crate::Paint>) {
+        self.draw_mask_turned(image, rect, paint, crate::QuarterTurn::None);
     }
     /// Records a coverage image turned by a quarter turn inside `rect`.
     ///
@@ -1820,16 +1830,17 @@ impl Painter {
     /// [`QuarterTurn::Right`](crate::QuarterTurn::Right) and
     /// [`QuarterTurn::Left`](crate::QuarterTurn::Left) its width corresponds to the
     /// image's height. The same coverage is sampled: nothing is rasterized again
-    /// and the scene shares the resource with upright uses. Placement and clipping
-    /// are otherwise those of [`Self::draw_mask`].
+    /// and the scene shares the resource with upright uses. A gradient paint stays
+    /// anchored in destination coordinates while the mask's source UVs turn.
+    /// Placement and clipping are otherwise those of [`Self::draw_mask`].
     pub fn draw_mask_turned(
         &mut self,
         image: &MaskImage,
         rect: Rect,
-        color: Color,
+        paint: impl Into<crate::Paint>,
         turn: crate::QuarterTurn,
     ) {
-        self.draw_mask_blended(image, rect, color, turn, MaskBlend::Linear);
+        self.draw_mask_blended(image, rect, paint, turn, MaskBlend::Linear);
     }
     /// Records a coverage mask turned by `turn` inside `rect` with an explicit
     /// [`MaskBlend`] mode, using the active clip.
@@ -1845,15 +1856,16 @@ impl Painter {
         &mut self,
         image: &MaskImage,
         rect: Rect,
-        color: Color,
+        paint: impl Into<crate::Paint>,
         turn: crate::QuarterTurn,
         blend: MaskBlend,
     ) {
         let mask = MaskId(self.list.masks.intern(image));
+        let paint = self.intern_paint(paint.into());
         self.list.fills.push(DrawCommand::DrawMask {
             rect,
             mask,
-            color,
+            paint,
             turn,
             blend,
             clip: self.clip,

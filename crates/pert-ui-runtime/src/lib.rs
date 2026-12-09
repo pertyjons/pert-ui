@@ -245,8 +245,8 @@ pub use drawing::{
     OpaqueColor, Painter, PhysicalExtent, Rect, TranslucentColorError, Viewport,
 };
 pub use gradient::{
-    Gradient, GradientError, GradientExtend, GradientId, GradientMapping, GradientRangePolicy,
-    GradientSpace, PreparedPaint,
+    Gradient, GradientError, GradientExtend, GradientGeometry, GradientId, GradientMapping,
+    GradientRangePolicy, GradientSpace, PreparedPaint,
 };
 pub use theme_paint::{
     PaintGroup, PaintRole, ThemeCoord, ThemePaint, ThemePaintError, ThemePaintGeometry, ThemePoint,

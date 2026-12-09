@@ -81,7 +81,7 @@ fn actionable_header_and_resize_edge_use_distinct_hover_colors() -> TestResult {
         ui.paint().unwrap().commands().iter().any(|command| {
             matches!(command,
                 DrawCommand::FillRect { color: fill, .. }
-                | DrawCommand::DrawMask { color: fill, .. }
+                | DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(fill), .. }
                 if *fill == color)
         })
     };
@@ -513,7 +513,10 @@ fn a_narrow_sorted_header_clips_its_title_before_the_indicator() -> TestResult {
         .iter()
         .filter_map(|command| match command {
             DrawCommand::DrawMask {
-                rect, color, clip, ..
+                rect,
+                paint: pert_ui::Paint::Solid(color),
+                clip,
+                ..
             } if *color == title_color && rect.y() < header => *clip,
             _ => None,
         })

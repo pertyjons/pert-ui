@@ -402,14 +402,17 @@ fn highlighted_picker_labels_use_the_foreground_paired_with_the_fill() {
             .commands()
             .iter()
             .filter_map(|command| match command {
-                DrawCommand::DrawMask { rect, color, .. }
-                    if bounds.contains(
-                        Point::new(
-                            rect.x() + rect.width() / 2.0,
-                            rect.y() + rect.height() / 2.0,
-                        )
-                        .unwrap(),
-                    ) =>
+                DrawCommand::DrawMask {
+                    rect,
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } if bounds.contains(
+                    Point::new(
+                        rect.x() + rect.width() / 2.0,
+                        rect.y() + rect.height() / 2.0,
+                    )
+                    .unwrap(),
+                ) =>
                 {
                     Some(*color)
                 }

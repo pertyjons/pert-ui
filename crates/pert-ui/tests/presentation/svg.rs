@@ -107,7 +107,10 @@ fn a_tinted_icon_is_one_mask_that_every_theme_color_reuses() {
             .commands()
             .iter()
             .find_map(|command| match command {
-                DrawCommand::DrawMask { color, .. } => Some(*color),
+                DrawCommand::DrawMask {
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } => Some(*color),
                 _ => None,
             })
             .expect("the icon drew a mask")

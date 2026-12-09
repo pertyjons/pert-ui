@@ -7,6 +7,26 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Completed gradient painting across geometry and primitives in both the CPU
+  and wgpu renderers:
+  - Added angular sweep gradients via `Gradient::sweep`, `GradientGeometry`
+    (`Linear`, `Radial`, `Sweep`), and `PaintInspection::Sweep` (bumping
+    `InspectionSnapshot::SCHEMA_VERSION` from `24` to `25`).
+  - Breaking: `Gradient::geometry` now returns `GradientGeometry` instead of
+    `[f64; 4]` (and `Gradient::inner` is removed; match
+    `GradientGeometry::Radial { inner, .. }`); `GradientMapping::axis` is
+    replaced by `GradientMapping::parameters() -> [f32; 4]`.
+  - `Painter::draw_mask`, `draw_mask_turned`, `draw_mask_blended`,
+    `fill_path`, `stroke_path`, `stroke_polyline`, `fill_ellipse`,
+    `stroke_ellipse`, `stroke_arc`, and `fill_triangle` now accept
+    `impl Into<Paint>` (linear, radial, or sweep gradients in addition to solid
+    `Color`).
+  - Breaking: `DrawCommand::DrawMask` and `DrawCommand::DrawVector` carry
+    `paint: RecordedPaint` instead of `color: Color` (replace `color` with
+    `paint` in matches on those commands).
+  - `ColorPicker`'s alpha strip now paints directly with a linear-light
+    `Gradient::linear` instead of rasterizing and uploading an alpha strip
+    image on color changes.
 - The focus ring has two bands: `FocusRing` at the edge and one logical pixel
   of `FocusRingContrast` inside it, so it shows on a fill of either color.
   `Painter::focus_ring` is public for custom widgets; added

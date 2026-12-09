@@ -18,7 +18,7 @@ fn output_title_gradient_tracks_the_info_icon_on_resize() {
         };
         let mapping = pert_ui::FrameMapping::new(1208, 640, ui.viewport()).unwrap();
         let projection = gradient.prepare(&mapping).unwrap();
-        assert!((projection.coefficients()[0] + projection.axis()[0] - center).abs() < 0.01);
+        assert!((projection.coefficients()[0] + projection.parameters()[0] - center).abs() < 0.01);
         center
     };
     let before = check(&mut ui);

@@ -1,6 +1,6 @@
 //! The side buffer bound only for shapes with spatial paint.
 use super::*;
-use pert_ui_runtime::{FrameMapping, Gradient, GradientExtend, GradientSpace};
+use pert_ui_runtime::{FrameMapping, Gradient, GradientExtend, GradientGeometry, GradientSpace};
 
 #[derive(Default)]
 struct Storage {
@@ -97,27 +97,34 @@ impl Table {
                 entries.push((gradient, first));
                 first
             };
-            let (coefficients, axis, count) = match mapping {
-                pert_ui_runtime::PreparedPaint::Gradient(params) => {
-                    let [x, y] = params.axis();
-                    (
-                        params.coefficients(),
-                        [x, y, gradient.inner().unwrap_or(-1.), 0.],
-                        gradient.stops().len() as u32,
-                    )
-                }
+            let (coefficients, parameters, count) = match mapping {
+                pert_ui_runtime::PreparedPaint::Gradient(params) => (
+                    params.coefficients(),
+                    params.parameters(),
+                    gradient.stops().len() as u32,
+                ),
                 pert_ui_runtime::PreparedPaint::Solid(color) => (color.channels(), [0.; 4], 0),
             };
             paints.extend(
                 coefficients
                     .into_iter()
-                    .chain(axis)
+                    .chain(parameters)
                     .flat_map(f32::to_le_bytes),
             );
-            let space = match gradient.space() {
+            let space: u32 = match gradient.space() {
                 GradientSpace::Oklab => 0,
                 GradientSpace::Linear => 1,
                 GradientSpace::Srgb => 2,
+            };
+            let kind: u32 = match gradient.geometry() {
+                GradientGeometry::Linear { .. } => 0,
+                GradientGeometry::Radial { .. } => 1,
+                GradientGeometry::Sweep { .. } => 2,
+                _ => {
+                    return Err(RenderError::UnsupportedGraphics(
+                        "unsupported gradient geometry".into(),
+                    ));
+                }
             };
             let extend = match gradient.extend() {
                 GradientExtend::Pad => 0,
@@ -125,7 +132,7 @@ impl Table {
                 GradientExtend::Reflect => 2,
             };
             paints.extend(
-                [count, space, extend, first]
+                [count, space | (kind << 2), extend, first]
                     .into_iter()
                     .flat_map(u32::to_le_bytes),
             );

@@ -23,7 +23,8 @@ pub fn paints(command: &DrawCommand) -> Vec<Color> {
         _ => None,
     };
     match command {
-        DrawCommand::FillRect { color, .. } | DrawCommand::DrawMask { color, .. } => vec![*color],
+        DrawCommand::FillRect { color, .. } => vec![*color],
+        DrawCommand::DrawMask { paint, .. } => solid(*paint).into_iter().collect(),
         DrawCommand::DrawShape { fill, border, .. } => fill
             .and_then(solid)
             .into_iter()

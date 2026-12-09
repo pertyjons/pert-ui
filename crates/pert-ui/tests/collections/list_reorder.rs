@@ -171,7 +171,7 @@ fn interactive_list_row_highlights_only_while_hovered() {
             .filter(|command| {
                 matches!(command,
                     DrawCommand::FillRect { color: fill, .. }
-                    | DrawCommand::DrawMask { color: fill, .. }
+                    | DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(fill), .. }
                     if *fill == color)
             })
             .count()

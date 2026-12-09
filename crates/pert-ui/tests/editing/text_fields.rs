@@ -152,7 +152,9 @@ fn tall_single_line_field_centers_text_like_a_button() {
     let text_top = |color| {
         scene.commands().iter().find_map(|command| match command {
             DrawCommand::DrawMask {
-                rect, color: tint, ..
+                rect,
+                paint: pert_ui::Paint::Solid(tint),
+                ..
             } if *tint == color => Some(rect.y()),
             _ => None,
         })
@@ -1342,7 +1344,7 @@ fn selected_text_follows_an_on_surface_override() {
     let scene = ui.paint().unwrap();
     let masks = |color: Color| {
         scene.commands().iter().any(|command| {
-            matches!(command, DrawCommand::DrawMask { color: drawn, .. } if *drawn == color)
+            matches!(command, DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(drawn), .. } if *drawn == color)
         })
     };
     assert!(masks(text), "selected text takes the overridden text color");

@@ -37,7 +37,8 @@ pub enum GradientError {
     /// Supply 2–16 stops with finite, nondecreasing offsets in 0..=1.
     #[error("invalid gradient stops")]
     Stops,
-    /// The linear axis is empty, or the ellipse or its inner fraction is invalid.
+    /// The linear axis is empty, the ellipse or its inner fraction is invalid,
+    /// or the sweep angles are non-finite or outside `(0, 360]` degrees.
     #[error("invalid gradient geometry")]
     Geometry,
     /// The mapped geometry exceeds the sampler's finite evaluation domain.
@@ -138,7 +139,8 @@ impl Stops {
 pub enum GradientRangePolicy {
     /// Report the range error for directly authored gradients.
     Strict,
-    /// Use the final stop as a solid for a theme-generated gradient.
+    /// Use the final stop as a solid for a theme-generated or built-in widget
+    /// gradient when a frame exceeds the numeric evaluation range.
     LastStop,
 }
 /// Frame-specific source for rendering a recorded gradient.
@@ -150,28 +152,64 @@ pub enum PreparedPaint {
     Solid(Color),
 }
 
+/// Logical geometry of a [`Gradient`], in component-local or window logical pixels.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum GradientGeometry {
+    /// Linear ramp starting at `start` and advancing along `axis` (`end - start`).
+    Linear {
+        /// Starting point in logical pixels.
+        start: [f64; 2],
+        /// Displacement from start to end in logical pixels.
+        axis: [f64; 2],
+    },
+    /// Concentric elliptical ramp centered at `center`.
+    Radial {
+        /// Center in logical pixels.
+        center: [f64; 2],
+        /// Positive outer radii in logical pixels.
+        radii: [f64; 2],
+        /// Inner ellipse fraction in `0.0..1.0`.
+        inner: f32,
+    },
+    /// Angular sweep around `center`, measured clockwise from `+x` in y-down coordinates.
+    Sweep {
+        /// Center in logical pixels.
+        center: [f64; 2],
+        /// Starting angle in degrees, normalized to `[0.0, 360.0)`.
+        start_degrees: f32,
+        /// Positive clockwise angular span in degrees, within `(0.0, 360.0]`.
+        sweep_degrees: f32,
+    },
+}
+
 /// Frame-specific projection prepared from a validated gradient. The position
-/// and axis are in physical pixels, with coefficients incorporating viewport
-/// scaling independently on both axes.
+/// and parameters are in physical pixels (or isotropic scale factors and unit
+/// start-ray direction for sweeps), incorporating viewport scaling independently
+/// on both axes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GradientMapping {
     coefficients: [f32; 4],
-    axis: [f32; 2],
+    parameters: [f32; 4],
 }
 impl GradientMapping {
-    /// Physical origin followed by the two coefficients applied to displacement.
+    /// Physical origin followed by the two scale or projection coefficients.
     #[must_use]
-    pub fn coefficients(self) -> [f32; 4] {
+    pub const fn coefficients(self) -> [f32; 4] {
         self.coefficients
     }
-    /// Start-to-end displacement for a line, or the outer radii of the ellipse.
+    /// Geometry-specific prepared parameters:
+    /// - Linear: `[axis_x, axis_y, 0.0, 0.0]`
+    /// - Radial: `[radius_x, radius_y, inner, 0.0]`
+    /// - Sweep: `[cos_start, sin_start, span_rad, 0.0]`
     #[must_use]
-    pub fn axis(self) -> [f32; 2] {
-        self.axis
+    pub const fn parameters(self) -> [f32; 4] {
+        self.parameters
     }
 }
 
-/// Immutable linear or concentric elliptical paint in component-local logical pixels.
+/// Immutable linear, concentric elliptical, or angular sweep paint in
+/// component-local logical pixels.
 /// Clones share their stops. New gradients use Oklab interpolation and pad extension.
 /// Adjacent equal offsets create a jump; exactly at a jump the last stop wins.
 /// Stop colors extend to the interval endpoints if those have no explicit stop.
@@ -185,8 +223,7 @@ impl GradientMapping {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gradient {
     policy: GradientRangePolicy,
-    geometry: [f64; 4],
-    inner: Option<f32>,
+    geometry: GradientGeometry,
     extend: GradientExtend,
     stops: Arc<Stops>,
 }
@@ -210,9 +247,11 @@ impl Gradient {
             return Err(GradientError::Geometry);
         }
         Ok(Self {
-            geometry: [x, y, dx, dy],
+            geometry: GradientGeometry::Linear {
+                start: [x, y],
+                axis: [dx, dy],
+            },
             policy: GradientRangePolicy::Strict,
-            inner: None,
             extend: GradientExtend::Pad,
             stops: Stops::new(stops.as_ref(), GradientSpace::Oklab)?,
         })
@@ -234,9 +273,51 @@ impl Gradient {
             return Err(GradientError::Geometry);
         }
         Ok(Self {
-            geometry: [center.x(), center.y(), radii.width(), radii.height()].map(f64::from),
+            geometry: GradientGeometry::Radial {
+                center: [f64::from(center.x()), f64::from(center.y())],
+                radii: [f64::from(radii.width()), f64::from(radii.height())],
+                inner,
+            },
             policy: GradientRangePolicy::Strict,
-            inner: Some(inner),
+            extend: GradientExtend::Pad,
+            stops: Stops::new(stops.as_ref(), GradientSpace::Oklab)?,
+        })
+    }
+    /// Angular sweep ramp centered at `center`, measured clockwise from `+x` in
+    /// y-down screen coordinates starting at `start_degrees` through
+    /// `sweep_degrees` (`0.0 < sweep_degrees <= 360.0`).
+    ///
+    /// At the center and on the starting ray the phase is zero. With
+    /// [`GradientExtend::Pad`], a partial sweep (`sweep_degrees < 360.0`) holds
+    /// its final stop color from its ending ray back to its starting ray.
+    ///
+    /// # Errors
+    /// Returns [`GradientError::Geometry`] for non-finite angles or
+    /// `sweep_degrees` outside `(0.0, 360.0]`, and [`GradientError::Stops`] for
+    /// invalid stops.
+    pub fn sweep(
+        center: Point,
+        start_degrees: f32,
+        sweep_degrees: f32,
+        stops: impl AsRef<[(f32, Color)]>,
+    ) -> Result<Self, GradientError> {
+        if !start_degrees.is_finite()
+            || !sweep_degrees.is_finite()
+            || !(sweep_degrees > 0.0 && sweep_degrees <= 360.0)
+        {
+            return Err(GradientError::Geometry);
+        }
+        let mut start = f64::from(start_degrees).rem_euclid(360.0) as f32;
+        if start >= 360.0 || start == 0.0 {
+            start = 0.0;
+        }
+        Ok(Self {
+            geometry: GradientGeometry::Sweep {
+                center: [f64::from(center.x()), f64::from(center.y())],
+                start_degrees: start,
+                sweep_degrees,
+            },
+            policy: GradientRangePolicy::Strict,
             extend: GradientExtend::Pad,
             stops: Stops::new(stops.as_ref(), GradientSpace::Oklab)?,
         })
@@ -273,11 +354,6 @@ impl Gradient {
     pub fn components(&self) -> &[[f32; 4]] {
         &self.stops.prepared
     }
-    /// Inner radius fraction for an ellipse, absent for linear geometry.
-    #[must_use]
-    pub fn inner(&self) -> Option<f32> {
-        self.inner
-    }
     /// Content key for indexing ramps independently of placement. Equal
     /// stops in the same space have the same key; confirm equality after a hit.
     #[must_use]
@@ -285,23 +361,26 @@ impl Gradient {
         self.stops.key
     }
 
+    pub(crate) fn with_range_policy(mut self, policy: GradientRangePolicy) -> Self {
+        self.policy = policy;
+        self
+    }
+
     pub(crate) fn themed(
-        geometry: [f64; 4],
-        inner: Option<f32>,
+        geometry: GradientGeometry,
         extend: GradientExtend,
         stops: Arc<Stops>,
     ) -> Self {
         Self {
             geometry,
-            inner,
             extend,
             stops,
             policy: GradientRangePolicy::LastStop,
         }
     }
-    /// Position and axis displacement (or ellipse radii) in logical coordinates.
+    /// Logical geometry of this gradient.
     #[must_use]
-    pub fn geometry(&self) -> [f64; 4] {
+    pub const fn geometry(&self) -> GradientGeometry {
         self.geometry
     }
     /// Behavior at the frame-dependent numeric limit.
@@ -322,28 +401,110 @@ impl Gradient {
         }
     }
     pub(crate) fn placed(&self, origin: (f64, f64), view: f32) -> Self {
-        let [x, y, dx, dy] = self.geometry.map(|v| v * f64::from(view));
+        let scale = f64::from(view);
+        let geometry = match self.geometry {
+            GradientGeometry::Linear { start, axis } => GradientGeometry::Linear {
+                start: [origin.0 + start[0] * scale, origin.1 + start[1] * scale],
+                axis: [axis[0] * scale, axis[1] * scale],
+            },
+            GradientGeometry::Radial {
+                center,
+                radii,
+                inner,
+            } => GradientGeometry::Radial {
+                center: [origin.0 + center[0] * scale, origin.1 + center[1] * scale],
+                radii: [radii[0] * scale, radii[1] * scale],
+                inner,
+            },
+            GradientGeometry::Sweep {
+                center,
+                start_degrees,
+                sweep_degrees,
+            } => GradientGeometry::Sweep {
+                center: [origin.0 + center[0] * scale, origin.1 + center[1] * scale],
+                start_degrees,
+                sweep_degrees,
+            },
+        };
         Self {
-            geometry: [origin.0 + x, origin.1 + y, dx, dy],
+            geometry,
             ..self.clone()
         }
     }
     /// Prepares a window-space scene gradient for physical-pixel evaluation.
     /// For backend replay use [`Self::prepare_paint`] to apply the recorded range policy.
-    /// Returns the pixel origin and two coefficients. For a linear gradient
-    /// take their dot product with displacement; for an ellipse multiply
-    /// displacement componentwise and take the length before applying `inner`.
     ///
     /// # Errors
     /// Returns [`GradientError::OutOfRange`] for origins beyond 2²² pixels,
     /// or coefficients that overflow, underflow, or exceed 65,536 per pixel.
     /// Preparation also rejects phase uncertainty larger than 1/1024 of the
-    /// narrowest distinct stop interval across the frame. Repeated phases and
-    /// hard stops additionally require uncertainty below a quarter pixel.
+    /// narrowest distinct stop interval (for sweeps, `8 ε · 2π / span_rad`
+    /// bounds narrow spans so angular rounding stays within the same tolerance);
+    /// for linear and radial gradients, repeated phases and hard stops
+    /// additionally require uncertainty below a quarter pixel.
     pub fn prepare(&self, mapping: &FrameMapping) -> Result<GradientMapping, GradientError> {
         let [sx, sy, _] = mapping.factors();
-        let [x, y, dx, dy] = self.geometry;
-        let (a, b) = if self.inner.is_some() {
+        let ([x, y, dx, dy], inner) = match self.geometry {
+            GradientGeometry::Sweep {
+                center: [x, y],
+                start_degrees,
+                sweep_degrees,
+            } => {
+                let origin = [x * sx, y * sy];
+                let inv_sx = 1.0 / sx;
+                let inv_sy = 1.0 / sy;
+                let start_rad = f64::from(start_degrees).to_radians();
+                let span_rad = f64::from(sweep_degrees).to_radians();
+                let inv_span = 1.0 / span_rad;
+                if !origin[0].is_finite()
+                    || !origin[1].is_finite()
+                    || origin[0].abs() > 4194304.0
+                    || origin[1].abs() > 4194304.0
+                    || [inv_sx, inv_sy, inv_span].iter().any(|v| {
+                        !v.is_finite()
+                            || v.abs() > 65536.0
+                            || (*v != 0.0 && (*v as f32).abs() < f32::MIN_POSITIVE)
+                    })
+                {
+                    return Err(GradientError::OutOfRange);
+                }
+                let mut gap = 1f64;
+                for pair in self.stops().windows(2) {
+                    let d = f64::from(pair[1].0) - f64::from(pair[0].0);
+                    if d > 0.0 {
+                        gap = gap.min(d);
+                    }
+                }
+                let uncertainty = 8.0 * f64::from(f32::EPSILON) * std::f64::consts::TAU / span_rad;
+                if !uncertainty.is_finite() || uncertainty > gap / 1024.0 {
+                    return Err(GradientError::OutOfRange);
+                }
+                let cos_start = start_rad.cos() as f32;
+                let sin_start = start_rad.sin() as f32;
+                let span = span_rad as f32;
+                if !cos_start.is_finite()
+                    || !sin_start.is_finite()
+                    || !span.is_finite()
+                    || span <= 0.0
+                {
+                    return Err(GradientError::OutOfRange);
+                }
+                return Ok(GradientMapping {
+                    coefficients: [origin[0], origin[1], inv_sx, inv_sy].map(|v| v as f32),
+                    parameters: [cos_start, sin_start, span, 0.0],
+                });
+            }
+            GradientGeometry::Linear {
+                start: [x, y],
+                axis: [dx, dy],
+            } => ([x, y, dx, dy], None),
+            GradientGeometry::Radial {
+                center: [x, y],
+                radii: [dx, dy],
+                inner,
+            } => ([x, y, dx, dy], Some(inner)),
+        };
+        let (a, b) = if inner.is_some() {
             (1. / dx / sx, 1. / dy / sy)
         } else {
             let norm = dx * dx + dy * dy;
@@ -377,13 +538,13 @@ impl Gradient {
         if self.extend == GradientExtend::Pad {
             // Outside the interpolation interval pad is constant. Opposing
             // projection terms can still cancel into that interval.
-            magnitude = magnitude.min(if self.inner.is_some() {
+            magnitude = magnitude.min(if inner.is_some() {
                 2.
             } else {
                 2. + 2. * terms[0].min(terms[1])
             });
         }
-        let remaining = 1. - f64::from(self.inner.unwrap_or(0.));
+        let remaining = 1. - f64::from(inner.unwrap_or(0.));
         let rounding = origin
             .iter()
             .zip([a, b])
@@ -400,7 +561,7 @@ impl Gradient {
                 hard = true;
             }
         }
-        let slope = if self.inner.is_some() {
+        let slope = if inner.is_some() {
             a.abs().min(b.abs()) / remaining
         } else {
             a.hypot(b)
@@ -413,7 +574,7 @@ impl Gradient {
         }
         Ok(GradientMapping {
             coefficients: [origin[0], origin[1], a, b].map(|v| v as f32),
-            axis,
+            parameters: [axis[0], axis[1], inner.unwrap_or(0.0), 0.0],
         })
     }
     /// Evaluates physical pixel (x, y) using this gradient's frame mapping,
@@ -421,16 +582,37 @@ impl Gradient {
     #[must_use]
     pub fn sample(&self, mapping: GradientMapping, x: u32, y: u32) -> [f32; 4] {
         let [ox, oy, a, b] = mapping.coefficients;
+        let params = mapping.parameters;
         let dx = x as f32 + 0.5 - ox;
         let dy = y as f32 + 0.5 - oy;
-        let raw = match self.inner {
-            Some(inner) => {
-                (((dx / mapping.axis[0]).powi(2) + (dy / mapping.axis[1]).powi(2)).sqrt() - inner)
-                    / (1. - inner)
+        let (raw, rx, ry) = match self.geometry {
+            GradientGeometry::Radial { inner, .. } => (
+                (((dx / params[0]).powi(2) + (dy / params[1]).powi(2)).sqrt() - inner)
+                    / (1. - inner),
+                0.0,
+                0.0,
+            ),
+            GradientGeometry::Linear { .. } if params[1] == 0. => (dx / params[0], 0.0, 0.0),
+            GradientGeometry::Linear { .. } if params[0] == 0. => (dy / params[1], 0.0, 0.0),
+            GradientGeometry::Linear { .. } => (dx * a + dy * b, 0.0, 0.0),
+            GradientGeometry::Sweep { .. } => {
+                let lx = dx * a;
+                let ly = dy * b;
+                if lx == 0.0 && ly == 0.0 {
+                    (0.0, 0.0, 0.0)
+                } else {
+                    let cos_s = params[0];
+                    let sin_s = params[1];
+                    let span = params[2];
+                    let rx = lx * cos_s + ly * sin_s;
+                    let mut ry = -lx * sin_s + ly * cos_s;
+                    let ry_mag = (lx * sin_s).abs() + (ly * cos_s).abs();
+                    if rx >= 0.0 && ry.abs() <= SIDE_TIE * f32::EPSILON * ry_mag {
+                        ry = 0.0;
+                    }
+                    (atan2_pos(ry, rx) / span, rx, ry)
+                }
             }
-            None if mapping.axis[1] == 0. => dx / mapping.axis[0],
-            None if mapping.axis[0] == 0. => dy / mapping.axis[1],
-            None => dx * a + dy * b,
         };
         // Rebase comparisons at the boundary. A rounded reciprocal can put
         // an exact midpoint or seam just below its mathematical phase.
@@ -441,31 +623,45 @@ impl Gradient {
         // GPU may, leaves a residue of either sign where this one leaves
         // zero; the tie makes both decide such a pixel alike.
         let side = |phase: f32| {
-            let (value, magnitude) = if let Some(inner) = self.inner {
-                let radius = (inner + phase * (1. - inner)) * mapping.axis[0].min(mapping.axis[1]);
-                if radius < 0. {
-                    return 1.;
+            let (value, magnitude) = match self.geometry {
+                GradientGeometry::Radial { inner, .. } => {
+                    let radius = (inner + phase * (1. - inner)) * params[0].min(params[1]);
+                    if radius < 0. {
+                        return 1.;
+                    }
+                    let minor = params[0].min(params[1]);
+                    let u = dx * (minor / params[0]);
+                    let v = dy * (minor / params[1]);
+                    let norm = radius.abs().max(u.abs()).max(v.abs());
+                    let (u, v, radius) = if norm > 1e15 || (norm > 0. && norm < 1e-15) {
+                        (u / norm, v / norm, radius / norm)
+                    } else {
+                        (u, v, radius)
+                    };
+                    (
+                        u * u + v * v - radius * radius,
+                        u * u + v * v + radius * radius,
+                    )
                 }
-                let minor = mapping.axis[0].min(mapping.axis[1]);
-                let u = dx * (minor / mapping.axis[0]);
-                let v = dy * (minor / mapping.axis[1]);
-                let norm = radius.abs().max(u.abs()).max(v.abs());
-                let (u, v, radius) = if norm > 1e15 || (norm > 0. && norm < 1e-15) {
-                    (u / norm, v / norm, radius / norm)
-                } else {
-                    (u, v, radius)
-                };
-                (
-                    u * u + v * v - radius * radius,
-                    u * u + v * v + radius * radius,
-                )
-            } else {
-                // The axis projects onto itself as one, so the phase's own
-                // term has the phase's magnitude.
-                (
-                    (dx - phase * mapping.axis[0]) * a + (dy - phase * mapping.axis[1]) * b,
-                    (dx * a).abs() + (dy * b).abs() + phase.abs(),
-                )
+                GradientGeometry::Linear { .. } => {
+                    // The axis projects onto itself as one, so the phase's own
+                    // term has the phase's magnitude.
+                    (
+                        (dx - phase * params[0]) * a + (dy - phase * params[1]) * b,
+                        (dx * a).abs() + (dy * b).abs() + phase.abs(),
+                    )
+                }
+                GradientGeometry::Sweep { .. } => {
+                    if rx == 0.0 && ry == 0.0 {
+                        return if phase > 0.0 { -1.0 } else { 0.0 };
+                    }
+                    let rel = phase * params[2];
+                    if rel >= std::f32::consts::TAU - 1e-5 {
+                        return -1.0;
+                    }
+                    let (sr, cr) = sin_cos_f32(rel);
+                    (cr * ry - sr * rx, (cr * ry).abs() + (sr * rx).abs())
+                }
             };
             if value.abs() <= SIDE_TIE * f32::EPSILON * magnitude {
                 0.
@@ -488,13 +684,14 @@ impl Gradient {
         let t = if reverse { 1. - local } else { local }.clamp(0., 1.);
         let stops = self.stops();
         let end = stops.partition_point(|s| {
-            if s.0 == 0. || (s.0 - t).abs() > 0.001 {
+            let phase = cycle + if reverse { 1. - s.0 } else { s.0 };
+            if s.0 == 0. || (phase - raw).abs() > 0.001 {
                 return s.0 <= t;
             }
             if reverse {
-                side(cycle + (1. - s.0)) <= 0.
+                side(phase) <= 0.
             } else {
-                side(cycle + s.0) >= 0.
+                side(phase) >= 0.
             }
         });
         let lower = end.saturating_sub(1);
@@ -545,18 +742,111 @@ impl Gradient {
 /// pixel for a gradient at the limit of the range, where a hard stop may
 /// move by that much towards its start, and far less otherwise.
 const SIDE_TIE: f32 = 4.;
+
+/// Shared deterministic `f32` `atan(z)` on `[0, 1]` (max error ~1.1e-7),
+/// mirrored verbatim in `pert-ui-wgpu/src/gradients.wgsl` so CPU and GPU
+/// avoid cross-driver `atan2` variance.
+fn atan_unit(z: f32) -> f32 {
+    let z2 = z * z;
+    let p = -0.004_054_06;
+    let p = p * z2 + 0.021_861_23;
+    let p = p * z2 - 0.055_909_89;
+    let p = p * z2 + 0.096_420_04;
+    let p = p * z2 - 0.139_085_34;
+    let p = p * z2 + 0.199_465_36;
+    let p = p * z2 - 0.333_298_56;
+    let p = p * z2 + 0.999_999_34;
+    z * p
+}
+
+/// Shared deterministic clockwise angle in `[0, TAU)` from `+x` in y-down
+/// coordinates, clamping `-tiny + TAU` to the largest `f32` strictly below
+/// `TAU` so pixels strictly before the start ray stay on its incoming side.
+fn atan2_pos(y: f32, x: f32) -> f32 {
+    let ax = x.abs();
+    let ay = y.abs();
+    if ax == 0.0 && ay == 0.0 {
+        return 0.0;
+    }
+    let mut a = if ax >= ay {
+        atan_unit(ay / ax)
+    } else {
+        std::f32::consts::FRAC_PI_2 - atan_unit(ax / ay)
+    };
+    if x < 0.0 {
+        a = std::f32::consts::PI - a;
+    }
+    if y < 0.0 {
+        a = std::f32::consts::TAU - a;
+        if a >= std::f32::consts::TAU {
+            a = f32::from_bits(std::f32::consts::TAU.to_bits() - 1);
+        }
+    }
+    a
+}
+
+/// Shared deterministic `f32` `(sin(rad), cos(rad))` via quadrant reduction
+/// onto `[-π/4, π/4]` (max error ~8.1e-7), mirrored verbatim in `gradients.wgsl`.
+fn sin_cos_f32(rad: f32) -> (f32, f32) {
+    let q = (rad / std::f32::consts::FRAC_PI_2 + 0.5).floor();
+    let x = rad - q * std::f32::consts::FRAC_PI_2;
+    let x2 = x * x;
+    let s = x
+        * (1.0
+            + x2 * (-1.0 / 6.0
+                + x2 * (1.0 / 120.0 + x2 * (-1.0 / 5040.0 + x2 * (1.0 / 362_880.0)))));
+    let c = 1.0 + x2 * (-0.5 + x2 * (1.0 / 24.0 + x2 * (-1.0 / 720.0 + x2 * (1.0 / 40_320.0))));
+    match (q as i32).rem_euclid(4) {
+        0 => (s, c),
+        1 => (c, -s),
+        2 => (-s, -c),
+        _ => (-c, s),
+    }
+}
+
 impl crate::resources::SceneResource for Gradient {
     fn content_key(&self) -> u64 {
         let mut h = DefaultHasher::new();
         self.stops.key.hash(&mut h);
         self.extend.hash(&mut h);
         self.policy.hash(&mut h);
-        self.inner
-            .map(|v| if v == 0. { 0 } else { v.to_bits() })
-            .hash(&mut h);
-        self.geometry
-            .map(|v| if v == 0. { 0 } else { v.to_bits() })
-            .hash(&mut h);
+        let hash_f64 = |v: f64, h: &mut DefaultHasher| {
+            (if v == 0. { 0 } else { v.to_bits() }).hash(h);
+        };
+        let hash_f32 = |v: f32, h: &mut DefaultHasher| {
+            (if v == 0. { 0 } else { v.to_bits() }).hash(h);
+        };
+        match self.geometry {
+            GradientGeometry::Linear { start, axis } => {
+                0u8.hash(&mut h);
+                for v in start.into_iter().chain(axis) {
+                    hash_f64(v, &mut h);
+                }
+            }
+            GradientGeometry::Radial {
+                center,
+                radii,
+                inner,
+            } => {
+                1u8.hash(&mut h);
+                for v in center.into_iter().chain(radii) {
+                    hash_f64(v, &mut h);
+                }
+                hash_f32(inner, &mut h);
+            }
+            GradientGeometry::Sweep {
+                center,
+                start_degrees,
+                sweep_degrees,
+            } => {
+                2u8.hash(&mut h);
+                for v in center {
+                    hash_f64(v, &mut h);
+                }
+                hash_f32(start_degrees, &mut h);
+                hash_f32(sweep_degrees, &mut h);
+            }
+        }
         h.finish()
     }
 }
@@ -669,5 +959,120 @@ mod tests {
             Gradient::radial(a, Size::from([1, 1]), 1., stops),
             Err(GradientError::Geometry)
         );
+        for bad_start in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(
+                Gradient::sweep(a, bad_start, 360., stops),
+                Err(GradientError::Geometry)
+            );
+        }
+        for bad_sweep in [0.0, -0.0, -1.0, 360.01, f32::NAN, f32::INFINITY] {
+            assert_eq!(
+                Gradient::sweep(a, 0., bad_sweep, stops),
+                Err(GradientError::Geometry)
+            );
+        }
+    }
+
+    #[test]
+    fn sweep_normalizes_start_angle_and_samples_seams_and_modes() {
+        use crate::resources::SceneResource;
+        let black = Color::from_srgb8(0, 0, 0, 255);
+        let white = Color::WHITE;
+        let red = Color::from_srgb8(255, 0, 0, 255);
+        let blue = Color::from_srgb8(0, 0, 255, 255);
+        let stops = [(0.0, black), (1.0, white)];
+
+        // Start-angle normalization maps -0.0, 360.0, -360.0, and tiny negative
+        // angles that round up to 360.0 in f32 all to canonical +0.0.
+        let zero = Gradient::sweep(Point::new(10., 10.).unwrap(), 0.0, 180.0, stops).unwrap();
+        for equivalent in [-0.0, 360.0, -360.0, -1e-6_f32] {
+            let g =
+                Gradient::sweep(Point::new(10., 10.).unwrap(), equivalent, 180.0, stops).unwrap();
+            assert_eq!(g.geometry(), zero.geometry(), "start {equivalent}");
+            assert_eq!(g.content_key(), zero.content_key(), "key {equivalent}");
+            if let GradientGeometry::Sweep { start_degrees, .. } = g.geometry() {
+                assert_eq!(start_degrees.to_bits(), 0.0f32.to_bits());
+            } else {
+                panic!("expected sweep geometry");
+            }
+        }
+        let neg_90 = Gradient::sweep(Point::new(10., 10.).unwrap(), -90.0, 90.0, stops).unwrap();
+        assert_eq!(
+            neg_90.geometry(),
+            GradientGeometry::Sweep {
+                center: [10.0, 10.0],
+                start_degrees: 270.0,
+                sweep_degrees: 90.0,
+            }
+        );
+
+        let frame = FrameMapping::new(64, 64, crate::Viewport::new(64., 64., 1.).unwrap()).unwrap();
+        let center = Point::new(32.5, 32.5).unwrap();
+
+        // Exact center evaluates at t = 0 even with a stop inside the 0.001 side() window.
+        let near_zero_stop =
+            Gradient::sweep(center, 0.0, 360.0, [(0.0, black), (0.001, white)]).unwrap();
+        let p = near_zero_stop.prepare(&frame).unwrap();
+        assert!(near_zero_stop.sample(p, 32, 32)[0] < 0.01);
+
+        // 45-degree diagonal start ray: pixels along (+k, +k) snap to t = 0,
+        // while pixels strictly before it stay near t = 1.
+        let diag = Gradient::sweep(center, 45.0, 360.0, [(0.0, black), (1.0, white)]).unwrap();
+        let p = diag.prepare(&frame).unwrap();
+        for k in [5u32, 13, 25] {
+            assert!(
+                diag.sample(p, 32 + k, 32 + k)[0] < 0.01,
+                "on 45-deg start ray at k={k}"
+            );
+            assert!(
+                diag.sample(p, 32 + k, 32 + k - 1)[0] > 0.85,
+                "just before 45-deg start ray at k={k}"
+            );
+        }
+
+        // Partial 90-degree sweep with Pad and a hard stop at 1.0 holds the
+        // final stop color all the way around to the start ray (270 and 355 deg).
+        let partial_pad =
+            Gradient::sweep(center, 0.0, 90.0, [(0.0, red), (1.0, black), (1.0, blue)]).unwrap();
+        let p = partial_pad.prepare(&frame).unwrap();
+        // (32, 12) is at 270 deg (-y); (52, 31) is just before 360 deg.
+        for (x, y) in [(32, 12), (52, 31), (12, 32)] {
+            let c = partial_pad.sample(p, x, y);
+            assert!(c[2] > 0.95 && c[0] < 0.02, "pad at ({x},{y}): {c:?}");
+        }
+
+        // Repeat with 90 deg: cycle 0 is [0,90), cycle 1 is [90,180), etc.
+        let repeat_90 = Gradient::sweep(center, 0.0, 90.0, [(0.0, black), (1.0, white)])
+            .unwrap()
+            .with_extend(GradientExtend::Repeat);
+        let p = repeat_90.prepare(&frame).unwrap();
+        assert!(repeat_90.sample(p, 52, 32)[0] < 0.01); // 0 deg
+        assert!(repeat_90.sample(p, 32, 52)[0] < 0.01); // 90 deg -> start of cycle 1
+        assert!(repeat_90.sample(p, 12, 32)[0] < 0.01); // 180 deg -> start of cycle 2
+        assert!(repeat_90.sample(p, 32, 12)[0] < 0.01); // 270 deg -> start of cycle 3
+        assert!(repeat_90.sample(p, 52, 31)[0] > 0.9); // ~357 deg -> end of cycle 3
+
+        // Reflect with odd divisor 120 deg: 3 cycles -> cycle 0 [0,120) forward,
+        // cycle 1 [120,240) backward, cycle 2 [240,360) forward (seam at 360->0).
+        let reflect_120 = Gradient::sweep(center, 0.0, 120.0, [(0.0, black), (1.0, white)])
+            .unwrap()
+            .with_extend(GradientExtend::Reflect);
+        let p = reflect_120.prepare(&frame).unwrap();
+        assert!(reflect_120.sample(p, 52, 32)[0] < 0.01); // 0 deg -> 0
+        let mid = reflect_120.sample(p, 12, 32)[0];
+        assert!(mid > 0.08 && mid < 0.20, "180 deg Oklab midpoint: {mid}"); // 180 deg -> mid reverse (L=0.5 -> ~0.125 linear)
+        assert!(reflect_120.sample(p, 52, 31)[0] > 0.9); // ~357 deg -> near 1 (odd seam)
+
+        // OutOfRange for narrow spans whose angular uncertainty exceeds gap / 1024,
+        // or huge centers; 1.0 deg with 2 stops remains within the precision budget.
+        let one_deg = Gradient::sweep(center, 0.0, 1.0, stops).unwrap();
+        assert!(one_deg.prepare(&frame).is_ok());
+        for narrow in [0.1, 1e-4] {
+            let tiny_span = Gradient::sweep(center, 0.0, narrow, stops).unwrap();
+            assert_eq!(tiny_span.prepare(&frame), Err(GradientError::OutOfRange));
+        }
+        let far_center =
+            Gradient::sweep(Point::new(5_000_000.0, 0.0).unwrap(), 0.0, 90.0, stops).unwrap();
+        assert_eq!(far_center.prepare(&frame), Err(GradientError::OutOfRange));
     }
 }

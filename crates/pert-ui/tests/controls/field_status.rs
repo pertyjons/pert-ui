@@ -575,9 +575,11 @@ fn an_error_message_is_readable_on_every_neutral_background() {
                 .iter()
                 .enumerate()
                 .filter_map(|(index, command)| match command {
-                    DrawCommand::DrawMask { rect, color, .. }
-                        if *color == error && rect.y() >= control.y() + control.height() =>
-                    {
+                    DrawCommand::DrawMask {
+                        rect,
+                        paint: pert_ui::Paint::Solid(color),
+                        ..
+                    } if *color == error && rect.y() >= control.y() + control.height() => {
                         Some((index, *rect))
                     }
                     _ => None,

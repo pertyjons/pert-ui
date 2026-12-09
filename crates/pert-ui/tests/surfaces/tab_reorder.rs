@@ -116,7 +116,11 @@ impl Stage {
             .commands()
             .iter()
             .filter_map(|command| match command {
-                DrawCommand::DrawMask { rect, color, .. } if *color == wanted => Some(*rect),
+                DrawCommand::DrawMask {
+                    rect,
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } if *color == wanted => Some(*rect),
                 _ => None,
             })
             .filter(|rect| rect.y() + rect.height() <= 36.0)

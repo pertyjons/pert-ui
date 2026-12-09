@@ -368,7 +368,7 @@ fn arc_origin_changes_in_place_and_only_the_painted_arc() {
         scene
             .commands()
             .iter()
-            .filter(|c| matches!(c, DrawCommand::DrawVector { color, .. } if *color == primary))
+            .filter(|c| matches!(c, DrawCommand::DrawVector { paint: pert_ui::Paint::Solid(color), .. } if *color == primary))
             .count()
     };
     let minimum = active(&ui.paint().unwrap());
@@ -751,7 +751,10 @@ fn each_face_uses_live_theme_roles_for_hover_focus_conflict_and_disabled_state()
         let uses = |scene: &DisplayList, role| {
             let color = palette.color(role);
             scene.commands().iter().any(|command| match command {
-                DrawCommand::DrawVector { color: paint, .. } => *paint == color,
+                DrawCommand::DrawVector {
+                    paint: pert_ui::Paint::Solid(paint),
+                    ..
+                } => *paint == color,
                 _ => crate::support::paints_with(command, color),
             })
         };

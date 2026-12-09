@@ -64,7 +64,7 @@ impl Painter {
         start_degrees: f32,
         sweep_degrees: f32,
         width: Length,
-        color: Color,
+        paint: impl Into<Paint>,
     ) -> Result<(), DrawError> {
         if !start_degrees.is_finite()
             || !sweep_degrees.is_finite()
@@ -83,9 +83,10 @@ impl Painter {
             extent * 2.0,
         )?;
         let arc = ArcGeometry::new(center, radius, start_degrees, sweep_degrees, width)?;
+        let fill = self.intern_paint(paint.into());
         self.list.fills.push(DrawCommand::DrawShape {
             geometry: ShapeGeometry::Arc(arc),
-            fill: Some(Paint::Solid(color)),
+            fill: Some(fill),
             border: None,
             clip: self.clip,
         });
@@ -102,7 +103,11 @@ impl Painter {
     /// Returns [`DrawError::Runtime`] holding
     /// [`RuntimeError::Geometry`](crate::RuntimeError::Geometry) for an unrepresentable
     /// bounding rectangle.
-    pub fn fill_triangle(&mut self, vertices: [Point; 3], color: Color) -> Result<(), DrawError> {
+    pub fn fill_triangle(
+        &mut self,
+        vertices: [Point; 3],
+        paint: impl Into<Paint>,
+    ) -> Result<(), DrawError> {
         // Collinear points draw nothing, whatever their extent.
         let Some(triangle) = TriangleGeometry::new(vertices) else {
             return Ok(());
@@ -113,9 +118,10 @@ impl Painter {
         let width = a.x().max(b.x()).max(c.x()) - x;
         let height = a.y().max(b.y()).max(c.y()) - y;
         Rect::new(x, y, width, height)?;
+        let fill = self.intern_paint(paint.into());
         self.list.fills.push(DrawCommand::DrawShape {
             geometry: ShapeGeometry::Triangle(triangle),
-            fill: Some(Paint::Solid(color)),
+            fill: Some(fill),
             border: None,
             clip: self.clip,
         });

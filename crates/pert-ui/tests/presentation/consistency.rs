@@ -1025,7 +1025,10 @@ fn narrow_menu_clips_labels_before_shortcuts() -> TestResult {
     let mut shortcut_left = f32::INFINITY;
     for cmd in scene.commands() {
         if let DrawCommand::DrawMask {
-            rect, clip, color, ..
+            rect,
+            clip,
+            paint: pert_ui::Paint::Solid(color),
+            ..
         } = cmd
             && rect.y() >= row_mid
             && rect.y() < ly + lh
@@ -1078,7 +1081,10 @@ fn narrow_inline_stepper_keeps_buttons_disjoint_and_inside_padding() -> TestResu
         let mut masks: Vec<Rect> = Vec::new();
         for cmd in scene.commands() {
             if let DrawCommand::DrawMask {
-                rect, clip, color, ..
+                rect,
+                clip,
+                paint: pert_ui::Paint::Solid(color),
+                ..
             } = cmd
                 && *color == fg
                 && rect.y() >= bounds.y()

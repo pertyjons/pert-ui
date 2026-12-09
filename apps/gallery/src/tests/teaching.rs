@@ -308,10 +308,11 @@ fn a_listing_holds_what_connects_the_example() {
     ] {
         assert!(browser.contains(part), "{part} is missing from {browser}");
     }
-    let gradients = ["linear", "radial", "fixed"].map(|card| listing("gradients", card));
+    let gradients = ["linear", "radial", "sweep", "fixed"].map(|card| listing("gradients", card));
     for (code, part) in gradients.iter().zip([
         "Gradient::linear(Point::default(), Point::new(480., 0.)?",
         "Gradient::radial(",
+        "Gradient::sweep(",
         "Gradient::linear(Point::default(), Point::new(40., 0.)?",
     ]) {
         assert!(

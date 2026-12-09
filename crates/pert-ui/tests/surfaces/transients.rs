@@ -465,7 +465,11 @@ fn narrow_toasts_stack_controls_and_clip_their_labels() {
         .commands()
         .iter()
         .filter_map(|command| match command {
-            DrawCommand::DrawMask { color, clip, .. } if *color == button_text => *clip,
+            DrawCommand::DrawMask {
+                paint: pert_ui::Paint::Solid(color),
+                clip,
+                ..
+            } if *color == button_text => *clip,
             _ => None,
         })
         .collect();

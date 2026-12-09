@@ -67,6 +67,17 @@ pub enum PaintInspection {
         /// Resolved ramp.
         ramp: InspectedRamp,
     },
+    /// An angular sweep ramp measured clockwise from `+x` in y-down coordinates.
+    Sweep {
+        /// Local center in logical pixels.
+        center: [f64; 2],
+        /// Starting angle in degrees, normalized to `[0.0, 360.0)`.
+        start_degrees: f32,
+        /// Positive clockwise angular span in degrees, in `(0.0, 360.0]`.
+        sweep_degrees: f32,
+        /// Resolved ramp.
+        ramp: InspectedRamp,
+    },
 }
 impl From<Color> for PaintInspection {
     fn from(c: Color) -> Self {
@@ -86,17 +97,28 @@ impl From<&Paint> for PaintInspection {
                     extend: g.extend(),
                     range_policy: g.range_policy(),
                 };
-                let [x, y, dx, dy] = g.geometry();
-                match g.inner() {
-                    None => Self::Linear {
-                        start: [x, y],
-                        axis: [dx, dy],
+                match g.geometry() {
+                    crate::GradientGeometry::Linear { start, axis } => {
+                        Self::Linear { start, axis, ramp }
+                    }
+                    crate::GradientGeometry::Radial {
+                        center,
+                        radii,
+                        inner,
+                    } => Self::Radial {
+                        center,
+                        radii,
+                        inner,
                         ramp,
                     },
-                    Some(inner) => Self::Radial {
-                        center: [x, y],
-                        radii: [dx, dy],
-                        inner,
+                    crate::GradientGeometry::Sweep {
+                        center,
+                        start_degrees,
+                        sweep_degrees,
+                    } => Self::Sweep {
+                        center,
+                        start_degrees,
+                        sweep_degrees,
                         ramp,
                     },
                 }
@@ -124,6 +146,17 @@ impl PaintInspection {
                 inner,
                 ramp,
             } if finite_pair(center) && valid_radii(radii) && valid_inner(*inner) => ramp,
+            Self::Sweep {
+                center,
+                start_degrees,
+                sweep_degrees,
+                ramp,
+            } if finite_pair(center)
+                && valid_start_angle(*start_degrees)
+                && (*sweep_degrees > 0.0 && *sweep_degrees <= 360.0) =>
+            {
+                ramp
+            }
             _ => return false,
         };
         valid_stops(&ramp.stops)
@@ -149,6 +182,10 @@ fn valid_radii(p: &[f64; 2]) -> bool {
 #[cfg(debug_assertions)]
 fn valid_inner(inner: f32) -> bool {
     (0. ..1.).contains(&inner)
+}
+#[cfg(debug_assertions)]
+fn valid_start_angle(degrees: f32) -> bool {
+    (0.0..360.0).contains(&degrees) && degrees.to_bits() != (-0.0f32).to_bits()
 }
 
 /// The encodings of the records. A kind beside the fields needs a format that
@@ -183,6 +220,15 @@ mod wire {
                     radii: [core::primitive::f64; 2],
                     #[serde(with = "half_open_unit")]
                     inner: core::primitive::f32,
+                    ramp: InspectedRamp,
+                },
+                Sweep {
+                    #[serde(with = "pair")]
+                    center: [core::primitive::f64; 2],
+                    #[serde(with = "start_angle")]
+                    start_degrees: core::primitive::f32,
+                    #[serde(with = "sweep_span")]
+                    sweep_degrees: core::primitive::f32,
                     ramp: InspectedRamp,
                 },
             }
@@ -223,6 +269,48 @@ mod wire {
             let narrow = wide as core::primitive::f32;
             let lost = wide.is_finite() && !narrow.is_finite();
             if lost || (0. ..1.).contains(&wide) != (0. ..1.).contains(&narrow) {
+                return Err(serde::de::Error::custom(format!(
+                    "{wide} does not fit an f32"
+                )));
+            }
+            Ok(narrow)
+        }
+    }
+    /// A number that is valid in `[0.0, 360.0)`. Rounding must not move it
+    /// across the boundary.
+    mod start_angle {
+        pub(super) use super::f32::serialize;
+        use super::*;
+
+        pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<core::primitive::f32, D::Error> {
+            let wide = f64::deserialize(deserializer)?;
+            let narrow = wide as core::primitive::f32;
+            let lost = wide.is_finite() && !narrow.is_finite();
+            if lost || (0.0..360.0).contains(&wide) != (0.0..360.0).contains(&narrow) {
+                return Err(serde::de::Error::custom(format!(
+                    "{wide} does not fit an f32"
+                )));
+            }
+            Ok(narrow)
+        }
+    }
+    /// A number that is valid in `(0.0, 360.0]`. Rounding must not move it across
+    /// the boundary.
+    mod sweep_span {
+        pub(super) use super::f32::serialize;
+        use super::*;
+
+        pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<core::primitive::f32, D::Error> {
+            let wide = f64::deserialize(deserializer)?;
+            let narrow = wide as core::primitive::f32;
+            let lost = wide.is_finite() && !narrow.is_finite();
+            let valid_wide = wide > 0.0 && wide <= 360.0;
+            let valid_narrow = narrow > 0.0 && narrow <= 360.0;
+            if lost || valid_wide != valid_narrow {
                 return Err(serde::de::Error::custom(format!(
                     "{wide} does not fit an f32"
                 )));

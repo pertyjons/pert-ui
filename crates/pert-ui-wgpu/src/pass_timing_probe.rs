@@ -71,9 +71,9 @@ impl Kind {
             Source::Fill => Self::Fill,
             Source::Shape | Source::GradientShape => Self::Shape,
             Source::Shadow => Self::Shadow,
-            Source::Stroke(_) => Self::Stroke,
-            Source::Mask(_) => Self::Mask,
-            Source::TextMask(_) => Self::Text,
+            Source::Stroke(_) | Source::GradientStroke(_) => Self::Stroke,
+            Source::Mask(_) | Source::GradientMask(_) => Self::Mask,
+            Source::TextMask(_) | Source::GradientTextMask(_) => Self::Text,
             Source::Image { .. } => Self::Image,
         }
     }

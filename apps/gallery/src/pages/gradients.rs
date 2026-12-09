@@ -29,10 +29,12 @@ fn stops() -> [(f32, Color); 4] {
 fn swatches() -> Result<Vec<Element>, DrawError> {
     let across = Gradient::linear(Point::default(), Point::new(480., 0.)?, stops())?;
     let round = Gradient::radial(Point::new(155., 44.)?, Size::from([250, 92]), 0., stops())?;
+    let sweep = Gradient::sweep(Point::new(240., 44.)?, -90., 360., stops())?;
     let fixed = Gradient::linear(Point::default(), Point::new(40., 0.)?, stops())?;
     Ok(vec![
         section("linear", "Linear", [Swatch(across).key("swatch")]),
         section("radial", "Radial", [Swatch(round).key("swatch")]),
+        section("sweep", "Sweep", [Swatch(sweep).key("swatch")]),
         section(
             "fixed",
             "Fixed 40 px transition",

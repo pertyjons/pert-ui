@@ -193,7 +193,7 @@ fn toast_modified_input_preserves_pointer_ownership_and_escape_cancels() {
             .iter()
             .filter_map(|command| match command {
                 DrawCommand::DrawMask {
-                    color: c,
+                    paint: pert_ui::Paint::Solid(c),
                     clip: Some(clip),
                     ..
                 } if *c == color => Some(*clip),

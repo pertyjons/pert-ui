@@ -10,7 +10,14 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
-Nothing is open here.
+- [ ] 2026-12-09 `crates/pert-ui-runtime/src/runtime/tree.rs` `composition_order`
+  (`:1502-1505`) and `crates/pert-ui-runtime/src/runtime/compose.rs`
+  (`:199-201`) — Public API and documentation: comments state that a dirty
+  component under an empty clip stays in `composition_order` so `needs_paint`
+  does not keep requesting frames, but `ordered_tree` (`:1536`) filters solely
+  on `entry.node.is_presented()` (`runtime.rs:952-956`) and `needs_paint`
+  (`compose.rs:466-467`) already ignores non-presented components. Update both
+  comments to match the actual `is_presented()` contract.
 
 ## Needs another platform
 

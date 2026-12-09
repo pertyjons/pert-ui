@@ -525,7 +525,10 @@ fn a_disabled_static_swatch_mutes_its_outline_like_a_disabled_action() {
             .commands()
             .iter()
             .flat_map(|command| match command {
-                DrawCommand::DrawVector { color, .. } => vec![*color],
+                DrawCommand::DrawVector {
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } => vec![*color],
                 _ => support::paints(command),
             })
             .collect::<Vec<_>>()

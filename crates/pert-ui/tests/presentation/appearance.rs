@@ -323,7 +323,7 @@ fn coverage(scene: &DisplayList, x: f32, y: f32) -> f32 {
             DrawCommand::DrawMask {
                 rect,
                 mask,
-                color,
+                paint: pert_ui::Paint::Solid(color),
                 clip,
                 ..
             } if inside(*rect) && clip.is_none_or(inside) => {

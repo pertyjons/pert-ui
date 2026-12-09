@@ -51,7 +51,10 @@ fn readout_rects(scene: &DisplayList) -> Vec<(Rect, Option<Rect>)> {
         .iter()
         .filter_map(|command| match command {
             DrawCommand::DrawMask {
-                rect, clip, color, ..
+                rect,
+                clip,
+                paint: pert_ui::Paint::Solid(color),
+                ..
             } if *color == Palette::dark().color(ColorRole::OnSurface) => Some((*rect, *clip)),
             _ => None,
         })

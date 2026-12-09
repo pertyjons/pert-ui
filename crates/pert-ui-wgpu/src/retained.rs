@@ -167,16 +167,18 @@ impl RetainedGeometry {
             let placed = match (&chunk.stroke, mapping.as_ref()) {
                 (Some(stroke), Some(mapping)) => {
                     let start = next.bytes.len() / 32;
-                    let page =
+                    let (page, is_gradient) =
                         next.strokes
                             .push(stroke, mapping, record_budget, &mut next.bytes)?;
                     let range = u32::try_from(start).map_err(|_| LimitError::VertexCount)?
                         ..u32::try_from(next.bytes.len() / 32)
                             .map_err(|_| LimitError::VertexCount)?;
-                    (!range.is_empty()).then_some(Batch {
-                        range,
-                        source: Source::Stroke(page),
-                    })
+                    let source = if is_gradient {
+                        Source::GradientStroke(page)
+                    } else {
+                        Source::Stroke(page)
+                    };
+                    (!range.is_empty()).then_some(Batch { range, source })
                 }
                 _ => None,
             };

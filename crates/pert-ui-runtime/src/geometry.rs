@@ -2,7 +2,7 @@
 //! The explicit coverage fallback lives behind `VectorRasterizer`, in the private
 //! `raster` module.
 mod raster;
-use crate::{Color, DrawError, Length, Painter, Point, Rect};
+use crate::{DrawError, Length, Painter, Point, Rect};
 pub(crate) use raster::{
     CHORD_TOLERANCE, MAX_EDGES, coverage_bounds, line_x, rasterize_fill, stroke_subpaths,
 };
@@ -678,9 +678,9 @@ impl Painter {
         &mut self,
         path: &Path,
         rule: FillRule,
-        color: Color,
+        paint: impl Into<crate::Paint>,
     ) -> Result<(), DrawError> {
-        self.record_vector(path, crate::VectorStyle::Fill(rule), color);
+        self.record_vector(path, crate::VectorStyle::Fill(rule), paint.into());
         Ok(())
     }
 
@@ -723,10 +723,10 @@ impl Painter {
         &mut self,
         path: &Path,
         style: StrokeStyle,
-        color: Color,
+        paint: impl Into<crate::Paint>,
     ) -> Result<(), DrawError> {
         if style.width().get() != 0.0 {
-            self.record_vector(path, crate::VectorStyle::Stroke(style), color);
+            self.record_vector(path, crate::VectorStyle::Stroke(style), paint.into());
         }
         Ok(())
     }
@@ -773,12 +773,12 @@ impl Painter {
         &mut self,
         points: &[Point],
         style: StrokeStyle,
-        color: Color,
+        paint: impl Into<crate::Paint>,
     ) -> Result<(), DrawError> {
         if points.is_empty() {
             return Ok(());
         }
-        self.stroke_path(&Path::polyline(points.iter().copied())?, style, color)
+        self.stroke_path(&Path::polyline(points.iter().copied())?, style, paint)
     }
 
     /// Fills the ellipse inscribed in a rectangle, as [`Path::ellipse`] filled
@@ -786,8 +786,12 @@ impl Painter {
     ///
     /// # Errors
     /// As for [`Path::ellipse`] and [`Self::fill_path`].
-    pub fn fill_ellipse(&mut self, rect: Rect, color: Color) -> Result<(), DrawError> {
-        self.fill_path(&Path::ellipse(rect)?, FillRule::NonZero, color)
+    pub fn fill_ellipse(
+        &mut self,
+        rect: Rect,
+        paint: impl Into<crate::Paint>,
+    ) -> Result<(), DrawError> {
+        self.fill_path(&Path::ellipse(rect)?, FillRule::NonZero, paint)
     }
     /// Strokes the ellipse inscribed in a rectangle, centered on its outline, as
     /// [`Path::ellipse`] stroked with [`Self::stroke_path`]. Unlike
@@ -800,21 +804,22 @@ impl Painter {
         &mut self,
         rect: Rect,
         style: StrokeStyle,
-        color: Color,
+        paint: impl Into<crate::Paint>,
     ) -> Result<(), DrawError> {
-        self.stroke_path(&Path::ellipse(rect)?, style, color)
+        self.stroke_path(&Path::ellipse(rect)?, style, paint)
     }
-    fn record_vector(&mut self, path: &Path, style: crate::VectorStyle, color: Color) {
+    fn record_vector(&mut self, path: &Path, style: crate::VectorStyle, paint: crate::Paint) {
         let _timing = self
             .profiler
             .span(crate::ProfileOperation::Geometry, None, "");
         let vector = crate::VectorGeometry::new(path.clone(), style);
         let id = crate::VectorId(self.list.vectors.intern(&vector));
+        let paint = self.intern_paint(paint);
         self.list.fills.push(crate::DrawCommand::DrawVector {
             vector: id,
             origin: Point::default(),
             scale: 1.0,
-            color,
+            paint,
             clip: self.clip,
         });
     }

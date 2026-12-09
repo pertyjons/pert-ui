@@ -234,20 +234,21 @@ impl CpuRenderer {
                 vector,
                 origin,
                 scale,
-                color,
+                paint,
                 clip,
             } = *command
             {
                 let vector = scene
                     .vector(vector)
                     .ok_or(CpuRenderError::InvalidReference)?;
-                // A transparent stroke is skipped before its scale is
+                let paint = ShapePaint::new(&scene, Some(paint), &mapping)?;
+                // A transparent solid stroke is skipped before its scale is
                 // checked, as the rasterizer skips one.
-                strokes.push(if color.alpha() == 0.0 {
+                strokes.push(if !paint.visible() {
                     None
                 } else {
                     PreparedStroke::new(vector, origin, scale, clip, &mapping)?
-                        .map(|stroke| (stroke, premultiplied(color)))
+                        .map(|stroke| (stroke, paint))
                 });
             }
         }
@@ -280,8 +281,13 @@ impl CpuRenderer {
         let mut shadows = shadows.into_iter();
         for command in scene.commands() {
             if matches!(command, DrawCommand::DrawVector { .. }) {
-                if let Some((stroke, color)) = strokes.next().flatten() {
-                    frame.draw_stroke(&stroke, color);
+                if let Some((stroke, paint)) = strokes.next().flatten() {
+                    match paint {
+                        ShapePaint::Solid(color) => frame.draw_stroke(&stroke, color),
+                        ShapePaint::Gradient(id, params) => {
+                            frame.draw_gradient_stroke(&scene, &stroke, id, params)
+                        }
+                    }
                 }
             } else if matches!(command, DrawCommand::DrawShape { .. }) {
                 if let Some((shape, fill, border)) = shapes.next().flatten() {
@@ -297,7 +303,7 @@ impl CpuRenderer {
                     frame.draw_shadow(&shadow, color);
                 }
             } else {
-                frame.draw(&scene, command)?;
+                frame.draw(&scene, command, &mapping)?;
             }
         }
         FrameImage::new(width, height, frame.pixels).map_err(|error| match error {
@@ -407,8 +413,11 @@ fn check(
                 prepared.map(|prepared| (prepared, premultiplied(*color))),
             ));
         }
-        DrawCommand::DrawMask { mask, blend, .. } => {
+        DrawCommand::DrawMask {
+            mask, paint, blend, ..
+        } => {
             scene.mask(*mask).ok_or(CpuRenderError::InvalidReference)?;
+            ShapePaint::new(scene, Some(*paint), mapping)?;
             match blend {
                 pert_ui_runtime::MaskBlend::Linear | pert_ui_runtime::MaskBlend::Text => Ok(()),
                 _ => Err(CpuRenderError::Unsupported),
@@ -425,10 +434,13 @@ fn check(
                 _ => Err(CpuRenderError::Unsupported),
             }
         }
-        DrawCommand::DrawVector { vector, .. } => scene
-            .vector(*vector)
-            .map(|_| ())
-            .ok_or(CpuRenderError::InvalidReference),
+        DrawCommand::DrawVector { vector, paint, .. } => {
+            scene
+                .vector(*vector)
+                .ok_or(CpuRenderError::InvalidReference)?;
+            ShapePaint::new(scene, Some(*paint), mapping)?;
+            Ok(())
+        }
         _ => Err(CpuRenderError::Unsupported),
     }
     .map(|()| Checked::Other)
@@ -553,7 +565,12 @@ impl Frame {
         }
     }
 
-    fn draw(&mut self, scene: &DisplayList, command: &DrawCommand) -> Result<(), CpuRenderError> {
+    fn draw(
+        &mut self,
+        scene: &DisplayList,
+        command: &DrawCommand,
+        mapping: &FrameMapping,
+    ) -> Result<(), CpuRenderError> {
         let (rect, color, clip, source, turn) = match *command {
             DrawCommand::FillRect { rect, color } => {
                 (rect, color, None, Source::Fill, QuarterTurn::None)
@@ -561,12 +578,30 @@ impl Frame {
             DrawCommand::DrawMask {
                 rect,
                 mask,
-                color,
+                paint,
                 turn,
                 blend,
                 clip,
             } => {
                 let mask = scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
+                let color = match paint {
+                    Paint::Solid(color) => color,
+                    Paint::Gradient(id) => match scene
+                        .gradient(id)
+                        .ok_or(CpuRenderError::InvalidReference)?
+                        .prepare_paint(mapping)
+                        .map_err(DrawError::from)?
+                    {
+                        pert_ui_runtime::PreparedPaint::Solid(color) => color,
+                        pert_ui_runtime::PreparedPaint::Gradient(params) => {
+                            self.draw_gradient_mask(
+                                scene, mask, rect, clip, turn, blend, id, params,
+                            );
+                            return Ok(());
+                        }
+                    },
+                    _ => return Err(CpuRenderError::Unsupported),
+                };
                 let contrast_k = blend.contrast_factor(color);
                 (rect, color, clip, Source::Mask(mask, contrast_k), turn)
             }

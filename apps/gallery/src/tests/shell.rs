@@ -510,9 +510,11 @@ fn the_brand_mark_leads_the_menu_bar_follows_the_theme_and_opens_about() {
             .commands()
             .iter()
             .any(|command| match command {
-                DrawCommand::FillRect { color, .. } | DrawCommand::DrawMask { color, .. } => {
-                    *color == contrast
-                }
+                DrawCommand::FillRect { color, .. }
+                | DrawCommand::DrawMask {
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } => *color == contrast,
                 DrawCommand::DrawShape { fill, border, .. } => {
                     let paint = pert_ui::Paint::Solid(contrast);
                     *fill == Some(paint) || border.is_some_and(|border| border.paint() == paint)

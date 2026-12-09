@@ -105,7 +105,11 @@ fn row_centers_label_and_button_text_at_each_scale() {
             .commands()
             .iter()
             .filter_map(|command| match command {
-                DrawCommand::DrawMask { rect, color, .. } if *color == Color::TEXT => {
+                DrawCommand::DrawMask {
+                    rect,
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } if *color == Color::TEXT => {
                     let [_, y, _, h] = rect.values();
                     Some(y + h / 2.0)
                 }

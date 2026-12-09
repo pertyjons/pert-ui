@@ -62,7 +62,11 @@ impl Session {
             .commands()
             .iter()
             .filter_map(|command| match command {
-                DrawCommand::DrawMask { rect, color, .. } if *color == ink => Some(*rect),
+                DrawCommand::DrawMask {
+                    rect,
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } if *color == ink => Some(*rect),
                 _ => None,
             })
             .collect();

@@ -455,27 +455,31 @@ The initial platform matrix and the evidence for each tested contract are in
 [verification](verification.md#native-evidence). Headless compilation and tests
 do not establish native GUI or GPU behavior on an untested platform.
 
-## Gradient shape paints
+## Gradient paints
 
-CPU and wgpu evaluate linear and concentric elliptical paints on rectangles
-and shape fills and borders. Endpoints, centers and radii are in the painting
-component's logical coordinates. Clipping, rounding the shape and resizing
-its bounds preserve the paint coordinates. Pad extends the endpoint colors,
+CPU and wgpu evaluate linear, concentric elliptical radial, and angular sweep
+paints on rectangles, analytic shape fills and borders, arcs, triangles,
+coverage masks (`MaskBlend::Linear` and `MaskBlend::Text`), and vector fills
+and strokes. Endpoints, centers and radii are in the painting component's
+logical coordinates, and sweep angles are measured clockwise in degrees from
+`+x` in y-down coordinates. Clipping, rounding a shape and resizing its bounds
+preserve the paint coordinates. Pad extends the endpoint colors (a partial
+sweep holds its final stop color from its ending ray back to its starting ray),
 Repeat tiles the interval, and Reflect reverses alternating intervals.
 The default uses premultiplied Oklab interpolation and frame-anchored RGB
-dithering. Use `Gradient::prepare_paint` to replay recorded gradients. Direct gradients
-report unrepresentable geometry. Theme gradients use an undithered solid of
-their final resolved stop when a frame exceeds the numeric domain. Placement
-and range policy participate in positioned identity. Stop uploads can be shared
-across placements and policies. A pixel center on a hard stop or a repeat
-seam takes the color after it. Both renderers decide the side from one
-formula and read a result within four rounding steps of its terms as that
-tie, so a renderer that fuses a multiplication into the sum decides such a
-pixel as one that does not. The tie reaches no further than the phase
-uncertainty a prepared gradient is admitted with, a quarter pixel at the
-limit of the range; the native parity corpus holds hard stops through
-pixel centers for both kinds, every extend mode and a first stop away from
-zero. See the
-[gradient specification](../plans/rendering/gradient-spec.md) for the design
-and the [prototype measurements](../plans/rendering/gradient-probe/README.md)
-for the original isolated workload. Conic paint remains experimental.
+dithering. Use `Gradient::prepare_paint` to replay recorded gradients; direct
+gradients report unrepresentable geometry, while theme gradients and the color
+picker's alpha strip use an undithered solid of their final resolved stop when
+a frame exceeds the numeric domain. Placement and range policy participate in
+positioned identity, and stop uploads can be shared across placements and
+policies. A pixel center on a hard stop or a repeat seam takes the color after
+it. Both renderers decide the side from one formula (using a shared
+deterministic `f32` polynomial `atan2`/`sin`/`cos` for sweep gradients) and
+read a result within four rounding steps of its terms as that tie, so a
+renderer that fuses a multiplication into the sum decides such a pixel as one
+that does not. The native parity corpus covers linear, radial and sweep
+gradients across color spaces, scales, extend modes, hard stops, masks,
+vectors, arcs and triangles. See the
+[gradient specification](../plans/rendering/gradient-spec.md), the
+[phase 2 completion specification](../plans/rendering/gradient-completion-spec.md)
+and the [prototype measurements](../plans/rendering/gradient-probe/README.md).

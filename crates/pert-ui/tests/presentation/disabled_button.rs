@@ -527,11 +527,14 @@ fn drawn_in(scene: &DisplayList, bounds: Rect) -> Vec<Color> {
         .commands()
         .iter()
         .flat_map(|command| match command {
-            DrawCommand::DrawVector { origin, color, .. }
-                if origin.x() >= bounds.x() - 0.5
-                    && origin.x() <= bounds.x() + bounds.width()
-                    && origin.y() >= bounds.y() - 0.5
-                    && origin.y() <= bounds.y() + bounds.height() =>
+            DrawCommand::DrawVector {
+                origin,
+                paint: pert_ui::Paint::Solid(color),
+                ..
+            } if origin.x() >= bounds.x() - 0.5
+                && origin.x() <= bounds.x() + bounds.width()
+                && origin.y() >= bounds.y() - 0.5
+                && origin.y() <= bounds.y() + bounds.height() =>
             {
                 vec![*color]
             }
@@ -703,7 +706,10 @@ fn masks_in(scene: &DisplayList, bounds: Rect) -> Vec<(MaskId, Color)> {
         .iter()
         .filter_map(|command| match command {
             DrawCommand::DrawMask {
-                rect, mask, color, ..
+                rect,
+                mask,
+                paint: pert_ui::Paint::Solid(color),
+                ..
             } if rect.x() >= bounds.x()
                 && rect.x() + rect.width() <= bounds.x() + bounds.width()
                 && rect.y() >= bounds.y()

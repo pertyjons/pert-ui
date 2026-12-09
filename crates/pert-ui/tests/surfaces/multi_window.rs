@@ -550,7 +550,11 @@ fn strip_masks(scene: &DisplayList, role: ColorRole) -> Vec<Rect> {
         .commands()
         .iter()
         .filter_map(|command| match command {
-            DrawCommand::DrawMask { rect, color, .. } if *color == wanted => Some(*rect),
+            DrawCommand::DrawMask {
+                rect,
+                paint: pert_ui::Paint::Solid(color),
+                ..
+            } if *color == wanted => Some(*rect),
             _ => None,
         })
         .filter(|rect| {

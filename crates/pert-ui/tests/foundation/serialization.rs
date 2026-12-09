@@ -745,13 +745,13 @@ fn with_version(text: &str, version: u32) -> String {
 }
 
 fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(text: &str) {
-    for version in [23, 25] {
+    for version in [24, 26] {
         let error = serde_json::from_str::<T>(&with_version(text, version))
             .expect_err("another revision is rejected")
             .to_string();
         assert!(
             error.starts_with(&format!(
-                "inspection schema version {version} is not supported (this build writes 24)"
+                "inspection schema version {version} is not supported (this build writes 25)"
             )),
             "{error}"
         );
@@ -759,13 +759,13 @@ fn rejects_other_revisions<T: serde::de::DeserializeOwned + std::fmt::Debug>(tex
 }
 
 #[test]
-fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_24() -> TestResult {
-    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 24);
+fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_25() -> TestResult {
+    assert_eq!(InspectionSnapshot::SCHEMA_VERSION, 25);
     let mut ui = ui()?;
     let rows = ui.mount_tree(Element::new("rows", TwoRows))?;
     ui.flush(Duration::ZERO)?;
     let snapshot = ui.inspect();
-    assert_eq!(snapshot.schema_version, 24);
+    assert_eq!(snapshot.schema_version, 25);
     let items = |components: &[ComponentInspection]| -> Vec<Option<[f32; 4]>> {
         components
             .iter()
@@ -782,11 +782,11 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_24() -> 
     );
     assert_eq!(items(&round_trip(&query)?.components), expected);
 
-    // Empty envelopes decode at 24, and no other revision does.
+    // Empty envelopes decode at 25, and no other revision does.
     let empty = serde_json::to_string(&Runtime::new().inspect())?;
     assert_eq!(
         serde_json::from_str::<InspectionSnapshot>(&empty)?.schema_version,
-        24
+        25
     );
     rejects_other_revisions::<InspectionSnapshot>(&empty);
     let empty_query = serde_json::to_string(&ui.query(&InspectionQuery::new()))?;
@@ -843,18 +843,18 @@ fn the_schema_version_is_written_first_and_read_wherever_it_is() -> TestResult {
         &ui.query(&InspectionQuery::components(Selector::key("rows")).detail(Detail::Semantics)),
     )?;
     for text in [&snapshot, &query] {
-        assert!(text.starts_with(r#"{"schema_version":24,"#), "{text}");
+        assert!(text.starts_with(r#"{"schema_version":25,"#), "{text}");
     }
     // Moved to the end, the version is still checked.
     let moved = |text: &str, version: u32| {
-        let body = text.replacen(r#""schema_version":24,"#, "", 1);
+        let body = text.replacen(r#""schema_version":25,"#, "", 1);
         format!(
             r#"{},"schema_version":{version}}}"#,
             body.strip_suffix('}').unwrap_or(&body)
         )
     };
-    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 24)).is_ok());
-    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 24)).is_ok());
+    assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 25)).is_ok());
+    assert!(serde_json::from_str::<QueryResult>(&moved(&query, 25)).is_ok());
     assert!(serde_json::from_str::<InspectionSnapshot>(&moved(&snapshot, 17)).is_err());
     assert!(serde_json::from_str::<QueryResult>(&moved(&query, 17)).is_err());
     Ok(())
@@ -1067,6 +1067,7 @@ fn inspection_paints_own_gradient_data_of_known_kinds_and_fields() -> TestResult
     for gradient in [
         Gradient::linear(Point::default(), Point::new(20., 3.)?, stops)?,
         Gradient::radial(Point::default(), Size::from([14, 8]), 0.2, stops)?,
+        Gradient::sweep(Point::new(10., 12.)?, -90., 270., stops)?,
     ] {
         let record = PaintInspection::from(&Paint::Gradient(gradient));
         assert_eq!(round_trip(&record)?, record);
@@ -1102,6 +1103,20 @@ fn inspection_paints_own_gradient_data_of_known_kinds_and_fields() -> TestResult
         let mut extra = raw.clone();
         extra["extra"] = serde_json::Value::Bool(true);
         assert!(serde_json::from_value::<PaintInspection>(extra).is_err());
+    }
+    // Rounding must not move sweep angles across their validity boundaries.
+    let valid_sweep = serde_json::to_value(PaintInspection::from(&Paint::Gradient(
+        Gradient::sweep(Point::new(10., 12.)?, 45., 180., stops)?,
+    )))?;
+    for crossing in ["360.000001", "1e-60"] {
+        let mut bad = valid_sweep.clone();
+        bad["sweep_degrees"] = serde_json::from_str(crossing)?;
+        assert!(serde_json::from_value::<PaintInspection>(bad).is_err());
+    }
+    for crossing in ["359.999999", "-1e-60"] {
+        let mut bad = valid_sweep.clone();
+        bad["start_degrees"] = serde_json::from_str(crossing)?;
+        assert!(serde_json::from_value::<PaintInspection>(bad).is_err());
     }
     Ok(())
 }
@@ -1139,6 +1154,12 @@ fn every_reported_paint_reads_back_in_text_and_binary_formats() -> TestResult {
             center: [0.0, 0.0],
             radii: [1.0, -1.0],
             inner: f32::NEG_INFINITY,
+            ramp: ramp(Vec::new()),
+        },
+        PaintInspection::Sweep {
+            center: [f64::NAN, 4.0],
+            start_degrees: f32::INFINITY,
+            sweep_degrees: -15.0,
             ramp: ramp(Vec::new()),
         },
     ];

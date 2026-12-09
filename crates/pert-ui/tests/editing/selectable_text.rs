@@ -947,7 +947,9 @@ fn a_width_change_keeps_the_selection_and_selected_glyphs_take_their_color() {
         .commands()
         .iter()
         .filter(
-            |command| matches!(command, DrawCommand::DrawMask { color, .. } if *color == selected),
+            |command| {
+                matches!(command, DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(color), .. } if *color == selected)
+            },
         )
         .count();
     assert!(tinted > 0, "selected glyphs are painted in OnTextSelection");

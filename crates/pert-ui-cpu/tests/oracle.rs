@@ -1157,3 +1157,101 @@ fn the_fallbacks_stroke_masks_draw_as_the_strokes_do() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn gradient_masks_vectors_arcs_and_triangles_render_and_agree_with_rasterized_fallback()
+-> Result<(), Box<dyn std::error::Error>> {
+    struct Scene;
+    impl Component for Scene {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            let stops = [
+                (0.0, Color::from_srgb8(240, 40, 40, 255)),
+                (1.0, Color::from_srgb8(40, 80, 240, 255)),
+            ];
+            let grad = pert_ui_runtime::Gradient::linear(
+                Point::new(0.0, 0.0)?,
+                Point::new(64.0, 0.0)?,
+                stops,
+            )?;
+            let mask = MaskImage::new(2, 2, vec![255, 128, 64, 255])?;
+            p.draw_mask_turned(
+                &mask,
+                Rect::new(2.0, 2.0, 12.0, 12.0)?,
+                grad.clone(),
+                QuarterTurn::Right,
+            );
+            p.draw_mask_blended(
+                &mask,
+                Rect::new(18.0, 2.0, 12.0, 12.0)?,
+                grad.clone(),
+                QuarterTurn::None,
+                pert_ui_runtime::MaskBlend::Text,
+            );
+            p.fill_ellipse(Rect::new(34.0, 2.0, 16.0, 14.0)?, grad.clone())?;
+            p.stroke_polyline(
+                &[
+                    Point::new(4.0, 26.0)?,
+                    Point::new(32.0, 34.0)?,
+                    Point::new(58.0, 24.0)?,
+                ],
+                pert_ui_runtime::StrokeStyle::new(Length::new(4.0)?),
+                grad.clone(),
+            )?;
+            p.stroke_arc(
+                Point::new(16.0, 48.0)?,
+                Length::new(8.0)?,
+                0.0,
+                270.0,
+                Length::new(3.0)?,
+                grad.clone(),
+            )?;
+            p.fill_triangle(
+                [
+                    Point::new(34.0, 56.0)?,
+                    Point::new(56.0, 56.0)?,
+                    Point::new(45.0, 40.0)?,
+                ],
+                grad,
+            )?;
+            Ok(())
+        }
+    }
+
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
+    ui.mount_tree(Element::new("scene", Scene))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    let scene = ui.paint()?;
+    let rasterized = scene.rasterized()?;
+
+    let mut cpu = CpuRenderer::new();
+    let direct = cpu.render(&scene)?;
+    let fallback = cpu.render(&rasterized)?;
+
+    // Direct GPU/CPU stroke coverage and rasterized-mask fallback agree closely.
+    let mut max_diff = 0u8;
+    for (a, b) in direct.pixels().iter().zip(fallback.pixels()) {
+        max_diff = max_diff.max(a.abs_diff(*b));
+    }
+    assert!(
+        max_diff <= 4,
+        "direct vs rasterized fallback gradient stroke diff {max_diff}"
+    );
+    // Verify the left and right ends of the gradient stroke have distinct colors
+    // (red-dominant on left, blue-dominant on right).
+    let px = |x: usize, y: usize| -> [u8; 4] {
+        let i = (y * direct.width() as usize + x) * 4;
+        direct.pixels()[i..i + 4].try_into().unwrap()
+    };
+    let left = px(6, 26);
+    let right = px(56, 25);
+    assert!(left[0] > left[2], "left stroke should be reddish: {left:?}");
+    assert!(
+        right[2] > right[0],
+        "right stroke should be bluish: {right:?}"
+    );
+    Ok(())
+}

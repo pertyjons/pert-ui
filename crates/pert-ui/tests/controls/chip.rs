@@ -452,7 +452,7 @@ fn constrained_chips_bound_label_and_remove_ink_and_keep_complete_semantics() {
                         // Rounded background corners are masks too. Only text
                         // foreground and color glyph images participate in the
                         // label/remove separation assertion.
-                        if !matches!(command, DrawCommand::DrawMask { color, .. }
+                        if !matches!(command, DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(color), .. }
                             if *color != foreground)
                         {
                             ink_clips.push(clip);
@@ -550,7 +550,7 @@ fn constrained_static_and_disabled_chips_clip_labels_without_removal() {
             });
         for command in ui.paint().unwrap().commands() {
             assert!(
-                !matches!(command, DrawCommand::DrawMask { color, .. } if *color == foreground),
+                !matches!(command, DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(color), .. } if *color == foreground),
                 "overlapping horizontal padding leaves no label space"
             );
             assert!(!matches!(command, DrawCommand::DrawImage { .. }));
@@ -606,7 +606,7 @@ fn naturally_sized_chip_labels_keep_their_raster_ink_at_fractional_scale() {
                 if let DrawCommand::DrawMask {
                     rect,
                     clip: Some(clip),
-                    color,
+                    paint: pert_ui::Paint::Solid(color),
                     ..
                 } = command
                     && *color == foreground

@@ -290,7 +290,10 @@ fn readout_rects(scene: &DisplayList) -> Vec<(Rect, Option<Rect>)> {
         .iter()
         .filter_map(|command| match command {
             DrawCommand::DrawMask {
-                rect, clip, color, ..
+                rect,
+                clip,
+                paint: pert_ui::Paint::Solid(color),
+                ..
             } if *color == Palette::dark().color(ColorRole::OnSurface) => Some((*rect, *clip)),
             _ => None,
         })
@@ -364,9 +367,11 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
                     .commands()
                     .iter()
                     .find_map(|c| match c {
-                        DrawCommand::DrawMask { mask, color, .. }
-                            if *color == Palette::dark().color(ColorRole::OnSurface) =>
-                        {
+                        DrawCommand::DrawMask {
+                            mask,
+                            paint: pert_ui::Paint::Solid(color),
+                            ..
+                        } if *color == Palette::dark().color(ColorRole::OnSurface) => {
                             Some(scene.mask(*mask).unwrap().pixels().to_vec())
                         }
                         _ => None,

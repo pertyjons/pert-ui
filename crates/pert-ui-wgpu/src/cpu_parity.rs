@@ -162,14 +162,14 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             vector,
             origin,
             scale,
-            color,
+            paint,
             clip,
         } = *command
             && let Some(vector) = scene.vector(vector)
             && PreparedStroke::accepts(vector)
         {
-            // A transparent stroke is not drawn and adds no allowance.
-            if color.alpha() == 0.0 {
+            // A transparent solid stroke is not drawn and adds no allowance.
+            if matches!(paint, pert_ui_runtime::Paint::Solid(color) if color.alpha() == 0.0) {
                 continue;
             }
             if edges.is_empty() {
@@ -1169,6 +1169,241 @@ fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
             }
         }
     }
+    // Gradient masks (including QuarterTurn and MaskBlend::Text), vector fills,
+    // vector strokes, arcs, and triangles across scales.
+    for scale in [1.0, 1.25, 2.0] {
+        cases.push(shapes(
+            "gradient masks, vectors, arc and triangle",
+            false,
+            scale,
+            move |p| {
+                let stops = [
+                    (0.0, Color::from_srgb8(230, 60, 40, 255)),
+                    (0.5, Color::from_srgb8(40, 200, 120, 180)),
+                    (1.0, Color::from_srgb8(40, 90, 240, 255)),
+                ];
+                let horiz = Gradient::linear(Point::new(0.0, 0.0)?, Point::new(56.0, 0.0)?, stops)?;
+                let radial =
+                    Gradient::radial(Point::new(28.0, 28.0)?, Size::from([24, 20]), 0.1, stops)?;
+                let mask = MaskImage::new(
+                    4,
+                    4,
+                    vec![
+                        0, 64, 192, 255, //
+                        32, 128, 255, 220, //
+                        96, 200, 180, 128, //
+                        255, 160, 64, 0,
+                    ],
+                )?;
+                p.draw_mask_turned(
+                    &mask,
+                    Rect::new(2.0, 2.0, 16.0, 14.0)?,
+                    horiz.clone(),
+                    QuarterTurn::Right,
+                );
+                p.draw_mask_blended(
+                    &mask,
+                    Rect::new(22.0, 2.0, 16.0, 14.0)?,
+                    horiz.clone(),
+                    QuarterTurn::None,
+                    pert_ui_runtime::MaskBlend::Text,
+                );
+                p.fill_ellipse(Rect::new(40.0, 2.0, 14.0, 14.0)?, radial.clone())?;
+                p.stroke_polyline(
+                    &[
+                        Point::new(4.0, 24.0)?,
+                        Point::new(18.0, 32.0)?,
+                        Point::new(30.0, 22.0)?,
+                    ],
+                    pert_ui_runtime::StrokeStyle::new(Length::new(3.0)?)
+                        .with_cap(pert_ui_runtime::LineCap::Round)
+                        .with_join(pert_ui_runtime::LineJoin::Miter),
+                    horiz.clone(),
+                )?;
+                p.stroke_arc(
+                    Point::new(44.0, 30.0)?,
+                    Length::new(9.0)?,
+                    -45.0,
+                    240.0,
+                    Length::new(3.0)?,
+                    radial,
+                )?;
+                p.fill_triangle(
+                    [
+                        Point::new(6.0, 46.0)?,
+                        Point::new(26.0, 42.0)?,
+                        Point::new(18.0, 56.0)?,
+                    ],
+                    horiz,
+                )?;
+                Ok(())
+            },
+        )?);
+    }
+    // Sweep gradients: spaces, scales, partial Pad (with hard stop at 1.0),
+    // narrow spans, Repeat (integer & non-integer), Reflect (even & odd ratio),
+    // 45-degree diagonal start-ray seam, interior hard stops, and sweep on
+    // shapes, borders, masks, vectors, arcs and triangles.
+    for scale in [1.0, 1.25, 2.0] {
+        for space in [
+            GradientSpace::Oklab,
+            GradientSpace::Linear,
+            GradientSpace::Srgb,
+        ] {
+            cases.push(shapes(
+                "sweep gradient full and border",
+                false,
+                scale,
+                move |p| {
+                    let stops = [
+                        (0.0, Color::from_srgb8(230, 50, 40, 255)),
+                        (0.5, Color::from_srgb8(40, 200, 110, 180)),
+                        (0.5, Color::from_srgb8(30, 80, 230, 255)),
+                        (1.0, Color::from_srgb8(240, 210, 40, 255)),
+                    ];
+                    let fill = Gradient::sweep(Point::new(26.25, 24.5)?, 45.0, 360.0, stops)?
+                        .with_space(space);
+                    let border = Gradient::sweep(Point::new(26.25, 24.5)?, -90.0, 120.0, stops)?
+                        .with_space(space)
+                        .with_extend(GradientExtend::Reflect);
+                    p.draw_shape(
+                        Rect::new(2.0, 2.0, 48.0, 44.0)?,
+                        Shape::rounded(Length::new(6.0)?),
+                        ShapeStyle::fill(fill).with_border(Length::new(4.0)?, border),
+                    )
+                },
+            )?);
+        }
+    }
+    for (name, start, sweep, extend, hard_end) in [
+        (
+            "sweep partial 90 pad with hard end",
+            0.0,
+            90.0,
+            GradientExtend::Pad,
+            true,
+        ),
+        (
+            "sweep partial 135 pad",
+            45.0,
+            135.0,
+            GradientExtend::Pad,
+            false,
+        ),
+        (
+            "sweep narrow 5 repeat",
+            15.0,
+            5.0,
+            GradientExtend::Repeat,
+            false,
+        ),
+        (
+            "sweep narrow 1 repeat",
+            0.0,
+            1.0,
+            GradientExtend::Repeat,
+            false,
+        ),
+        (
+            "sweep non-integer 110 repeat",
+            30.0,
+            110.0,
+            GradientExtend::Repeat,
+            false,
+        ),
+        (
+            "sweep even 90 reflect",
+            45.0,
+            90.0,
+            GradientExtend::Reflect,
+            false,
+        ),
+        (
+            "sweep odd 120 reflect",
+            0.0,
+            120.0,
+            GradientExtend::Reflect,
+            false,
+        ),
+    ] {
+        cases.push(shapes(name, false, 1.25, move |p| {
+            let black = Color::from_srgb8(0, 0, 0, 255);
+            let red = Color::from_srgb8(230, 40, 40, 255);
+            let blue = Color::from_srgb8(40, 90, 240, 255);
+            let gradient = if hard_end {
+                Gradient::sweep(
+                    Point::new(25.6, 25.6)?,
+                    start,
+                    sweep,
+                    [
+                        (0.0, red),
+                        (0.5, black),
+                        (0.5, Color::WHITE),
+                        (1.0, black),
+                        (1.0, blue),
+                    ],
+                )?
+            } else {
+                Gradient::sweep(
+                    Point::new(25.6, 25.6)?,
+                    start,
+                    sweep,
+                    [(0.0, black), (0.5, red), (0.5, blue), (1.0, Color::WHITE)],
+                )?
+            }
+            .with_extend(extend);
+            p.fill_rect(Rect::new(0.0, 0.0, 50.0, 50.0)?, gradient);
+            Ok(())
+        })?);
+    }
+    cases.push(shapes("sweep masks, arc and triangle", false, 1.25, |p| {
+        let stops = [
+            (0.0, Color::from_srgb8(230, 60, 40, 255)),
+            (0.5, Color::from_srgb8(40, 200, 120, 200)),
+            (1.0, Color::from_srgb8(40, 90, 240, 255)),
+        ];
+        let sweep = Gradient::sweep(Point::new(24.0, 24.0)?, -90.0, 270.0, stops)?;
+        let mask = MaskImage::new(
+            4,
+            4,
+            vec![
+                0, 64, 192, 255, //
+                32, 128, 255, 220, //
+                96, 200, 180, 128, //
+                255, 160, 64, 0,
+            ],
+        )?;
+        p.draw_mask_turned(
+            &mask,
+            Rect::new(2.0, 2.0, 16.0, 14.0)?,
+            sweep.clone(),
+            QuarterTurn::Left,
+        );
+        p.draw_mask_blended(
+            &mask,
+            Rect::new(22.0, 2.0, 16.0, 14.0)?,
+            sweep.clone(),
+            QuarterTurn::None,
+            pert_ui_runtime::MaskBlend::Text,
+        );
+        p.stroke_arc(
+            Point::new(34.0, 32.0)?,
+            Length::new(10.0)?,
+            -120.0,
+            240.0,
+            Length::new(3.5)?,
+            sweep.clone(),
+        )?;
+        p.fill_triangle(
+            [
+                Point::new(4.0, 44.0)?,
+                Point::new(22.0, 36.0)?,
+                Point::new(16.0, 50.0)?,
+            ],
+            sweep,
+        )?;
+        Ok(())
+    })?);
     Ok(cases)
 }
 

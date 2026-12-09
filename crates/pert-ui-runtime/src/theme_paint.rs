@@ -486,14 +486,17 @@ impl Resolved {
                 extend,
                 last,
             } => {
-                let (coords, inner) = match geometry {
+                let geometry = match geometry {
                     Geometry::Linear(start, end) => {
                         let [x, y] = start.position(r);
                         let [ex, ey] = end.position(r);
                         if ex == x && ey == y {
                             return Some(Paint::Solid(*last));
                         }
-                        ([x, y, ex - x, ey - y], None)
+                        crate::GradientGeometry::Linear {
+                            start: [x, y],
+                            axis: [ex - x, ey - y],
+                        }
                     }
                     Geometry::Radial {
                         center,
@@ -501,13 +504,14 @@ impl Resolved {
                         inner,
                     } => {
                         let [x, y] = center.position(r);
-                        (
-                            [x, y, radii.x.length(r.width()), radii.y.length(r.height())],
-                            Some(*inner),
-                        )
+                        crate::GradientGeometry::Radial {
+                            center: [x, y],
+                            radii: [radii.x.length(r.width()), radii.y.length(r.height())],
+                            inner: *inner,
+                        }
                     }
                 };
-                Paint::Gradient(Gradient::themed(coords, inner, *extend, stops.clone()))
+                Paint::Gradient(Gradient::themed(geometry, *extend, stops.clone()))
             }
         })
     }
@@ -672,7 +676,13 @@ mod tests {
             else {
                 panic!("expected a positioned ramp")
             };
-            assert_eq!(g.geometry(), [5., 8., f64::from(width) - 40., 0.]);
+            assert_eq!(
+                g.geometry(),
+                crate::GradientGeometry::Linear {
+                    start: [5., 8.],
+                    axis: [f64::from(width) - 40., 0.],
+                }
+            );
             assert_eq!(g.range_policy(), crate::GradientRangePolicy::LastStop);
         }
         assert!(ThemePaint::radial(point(0., 0.), point(-1., 0.), 0., stops).is_err());

@@ -6,12 +6,66 @@ struct GradientStop {
 }
 struct GradientRecord {
     coefficients: vec4f,
-    axis: vec4f, // physical axis or radii, inner fraction (-1 for linear), padding
-    settings: vec4u, // count, space, extend, first stop
+    parameters: vec4f, // linear: [dx, dy, 0, 0]; radial: [rx, ry, inner, 0]; sweep: [cos_s, sin_s, span, 0]
+    settings: vec4u, // count, space | (kind << 2), extend, first stop
 }
 @group(1) @binding(0) var<storage,read> gradients: array<GradientRecord>;
 
 @group(1) @binding(1) var<storage,read> stops: array<GradientStop>;
+
+const FRAC_PI_2: f32 = 1.57079637;
+const PI: f32 = 3.14159274;
+const TAU: f32 = 6.28318548;
+
+fn atan_unit(z: f32) -> f32 {
+    let z2 = z * z;
+    var p = -0.00405406;
+    p = p * z2 + 0.02186123;
+    p = p * z2 - 0.05590989;
+    p = p * z2 + 0.09642004;
+    p = p * z2 - 0.13908534;
+    p = p * z2 + 0.19946536;
+    p = p * z2 - 0.33329856;
+    p = p * z2 + 0.99999934;
+    return z * p;
+}
+
+fn atan2_pos(y: f32, x: f32) -> f32 {
+    let ax = abs(x);
+    let ay = abs(y);
+    if ax == 0.0 && ay == 0.0 {
+        return 0.0;
+    }
+    var a: f32;
+    if ax >= ay {
+        a = atan_unit(ay / ax);
+    } else {
+        a = FRAC_PI_2 - atan_unit(ax / ay);
+    }
+    if x < 0.0 {
+        a = PI - a;
+    }
+    if y < 0.0 {
+        a = TAU - a;
+        if a >= TAU {
+            a = bitcast<f32>(0x40c90fdau);
+        }
+    }
+    return a;
+}
+
+fn sin_cos_f32(rad: f32) -> vec2f {
+    let q = floor(rad / FRAC_PI_2 + 0.5);
+    let x = rad - q * FRAC_PI_2;
+    let x2 = x * x;
+    let s = x * (1.0 + x2 * (-1.0 / 6.0 + x2 * (1.0 / 120.0 + x2 * (-1.0 / 5040.0 + x2 * (1.0 / 362880.0)))));
+    let c = 1.0 + x2 * (-0.5 + x2 * (1.0 / 24.0 + x2 * (-1.0 / 720.0 + x2 * (1.0 / 40320.0))));
+    let qi = ((i32(q) % 4) + 4) % 4;
+    if qi == 0 { return vec2f(s, c); }
+    if qi == 1 { return vec2f(c, -s); }
+    if qi == 2 { return vec2f(-s, -c); }
+    return vec2f(-c, s);
+}
 
 fn encoded_rgb(c:vec3f)->vec3f {
     return select(1.055*pow(c,vec3f(1./2.4))-.055,12.92*c,c<=vec3f(.0031308));
@@ -36,15 +90,24 @@ const SIDE_TIE=4.*1.1920929e-7;
 fn tied(value:f32, magnitude:f32)->f32 {
     return select(value,0.,abs(value)<=SIDE_TIE*magnitude);
 }
-fn boundary_side(phase:f32, displacement:vec2f, axis:vec4f, coeff:vec2f)->f32 {
-    if axis.z<0. {
+fn boundary_side(kind:u32, phase:f32, displacement:vec2f, rotated:vec2f, params:vec4f, coeff:vec2f)->f32 {
+    if kind==0u {
         let terms=abs(displacement*coeff);
-        return tied(dot(displacement-phase*axis.xy,coeff),terms.x+terms.y+abs(phase));
+        return tied(dot(displacement-phase*params.xy,coeff),terms.x+terms.y+abs(phase));
     }
-    let minor=min(axis.x,axis.y);
-    let radius=(axis.z+phase*(1.-axis.z))*minor;
+    if kind==2u {
+        if rotated.x==0. && rotated.y==0. {
+            return select(0., -1., phase>0.);
+        }
+        let rel=phase*params.z;
+        if rel>=TAU-1e-5 {return -1.;}
+        let sc=sin_cos_f32(rel);
+        return tied(sc.y*rotated.y-sc.x*rotated.x, abs(sc.y*rotated.y)+abs(sc.x*rotated.x));
+    }
+    let minor=min(params.x,params.y);
+    let radius=(params.z+phase*(1.-params.z))*minor;
     if radius<0. {return 1.;}
-    var uv=select(displacement*(vec2f(minor)/axis.xy),displacement,axis.xy==vec2f(minor));
+    var uv=select(displacement*(vec2f(minor)/params.xy),displacement,params.xy==vec2f(minor));
     var r=radius;
     let norm=max(abs(radius),max(abs(uv.x),abs(uv.y)));
     if norm>1e15 || (norm>0. && norm<1e-15) {
@@ -57,32 +120,54 @@ fn gradient_color(index:u32,pixel:vec2f)->vec4f {
     let coeff=gradients[index].coefficients;
     let settings=gradients[index].settings;
     if settings.x==0u {return vec4f(coeff.rgb*coeff.a,coeff.a);}
-    let axis=gradients[index].axis;
-    let inner=axis.z;
-    let delta=(pixel-coeff.xy)*coeff.zw;
-    var t=delta.x+delta.y;
-    if inner>=0. {
-        t=(length((pixel-coeff.xy)/axis.xy)-inner)/(1.-inner);
-    } else if axis.y==0. {
-        t=(pixel.x-coeff.x)/axis.x;
-    } else if axis.x==0. {
-        t=(pixel.y-coeff.y)/axis.y;
+    let params=gradients[index].parameters;
+    let space=settings.y & 3u;
+    let kind=settings.y >> 2u;
+    let displacement=pixel-coeff.xy;
+    var raw=0.;
+    var rotated=vec2f(0.);
+    if kind==1u {
+        let inner=params.z;
+        raw=(length(displacement/params.xy)-inner)/(1.-inner);
+    } else if kind==2u {
+        let logical=displacement*coeff.zw;
+        if logical.x!=0. || logical.y!=0. {
+            let cos_s=params.x;
+            let sin_s=params.y;
+            let span=params.z;
+            let rx=logical.x*cos_s+logical.y*sin_s;
+            var ry=-logical.x*sin_s+logical.y*cos_s;
+            let ry_mag=abs(logical.x*sin_s)+abs(logical.y*cos_s);
+            if rx>=0. && abs(ry)<=SIDE_TIE*ry_mag {
+                ry=0.;
+            }
+            rotated=vec2f(rx,ry);
+            raw=atan2_pos(ry,rx)/span;
+        }
+    } else if params.y==0. {
+        raw=displacement.x/params.x;
+    } else if params.x==0. {
+        raw=displacement.y/params.y;
+    } else {
+        let delta=displacement*coeff.zw;
+        raw=delta.x+delta.y;
     }
     var cycle=0.;
     if settings.z!=0u {
-        cycle=floor(t);
-        let nearest=round(t);
-        if abs(t-nearest)<0.001 {
-            cycle=select(nearest-1.,nearest,boundary_side(nearest,pixel-coeff.xy,axis,coeff.zw)>=0.);
+        cycle=floor(raw);
+        let nearest=round(raw);
+        if abs(raw-nearest)<0.001 {
+            cycle=select(nearest-1.,nearest,boundary_side(kind,nearest,displacement,rotated,params,coeff.zw)>=0.);
         }
     }
     let reverse=settings.z==2u && fract(cycle*.5)!=0.;
-    t=clamp(select(t-cycle,1.-(t-cycle),reverse),0.,1.);
+    let t=clamp(select(raw-cycle,1.-(raw-cycle),reverse),0.,1.);
     var lower=0u;
     for(var i=1u;i<settings.x;i++){
         let offset=stops[settings.w+i].offset.x;
-        if offset!=0. && abs(offset-t)<=0.001 {
-            let side=boundary_side(cycle+select(offset,1.-offset,reverse),pixel-coeff.xy,axis,coeff.zw);
+        let phase=cycle+select(offset,1.-offset,reverse);
+        if offset!=0. && abs(phase-raw)<=0.001 {
+            let side=boundary_side(kind,phase,displacement,rotated,params,coeff.zw);
             if ((!reverse && side < 0.0) || (reverse && side > 0.0)) {break;}
         } else if offset>t {break;}
         lower=i;
@@ -97,8 +182,8 @@ fn gradient_color(index:u32,pixel:vec2f)->vec4f {
         let mixed=mix(a.components,b.components,f);
         if mixed.a<=0. {return vec4f(0);}
         var rgb=mixed.rgb/mixed.a;
-        if settings.y==0u {rgb=linear_from_lab(rgb);}
-        if settings.y==2u {rgb=decoded_rgb(clamp(rgb,vec3f(0),vec3f(1)));}
+        if space==0u {rgb=linear_from_lab(rgb);}
+        if space==2u {rgb=decoded_rgb(clamp(rgb,vec3f(0),vec3f(1)));}
         c=vec4f(rgb,mixed.a);
     }
     let xy=vec2u(pixel);
@@ -111,10 +196,4 @@ fn gradient_color(index:u32,pixel:vec2f)->vec4f {
     let noise=((f32(rank)+.5)/64.-.5)/255.;
     let srgb=clamp(encoded_rgb(clamp(c.rgb,vec3f(0),vec3f(1)))+noise,vec3f(0),vec3f(1));
     return vec4f(decoded_rgb(srgb)*c.a,c.a);
-}
-@fragment fn gradient_fragment(input: VertexOutput)->@location(0) vec4f {
-    var shape=shapes[input.record];
-    if shape.fill.a<0. {shape.fill=gradient_color(u32(shape.fill.r),input.position.xy);}
-    if shape.border.a<0. {shape.border=gradient_color(u32(shape.border.r),input.position.xy);}
-    return shade(shape,input);
 }

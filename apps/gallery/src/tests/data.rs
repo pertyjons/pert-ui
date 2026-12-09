@@ -344,7 +344,7 @@ fn the_images_page_tints_its_svg_marks_and_keeps_the_dial_in_color() {
         assert!(
             scene.commands().iter().any(|command| matches!(
                 command,
-                DrawCommand::DrawMask { color: tint, .. } if *tint == color
+                DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(tint), .. } if *tint == color
             )),
             "no mark drawn in {role:?}",
         );

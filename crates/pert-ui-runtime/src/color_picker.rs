@@ -1003,17 +1003,6 @@ fn area_image(hue: f32) -> Result<RasterImage, DrawError> {
     RasterImage::from_srgba8(AREA_PIXELS, AREA_PIXELS, pixels)
 }
 
-/// One color from transparent on the left to opaque on the right.
-fn alpha_image(rgb: [u8; 3]) -> Result<RasterImage, DrawError> {
-    let mut pixels = Vec::with_capacity(STRIP_PIXELS as usize * 4);
-    for x in 0..STRIP_PIXELS {
-        // `x` is below 256, so the alpha is a byte.
-        let alpha = (x * 255 / (STRIP_PIXELS - 1)) as u8;
-        pixels.extend_from_slice(&[rgb[0], rgb[1], rgb[2], alpha]);
-    }
-    RasterImage::from_srgba8(STRIP_PIXELS, 1, pixels)
-}
-
 /// The running pointer gesture of one part.
 #[derive(Clone, Copy)]
 struct Gesture {
@@ -1034,8 +1023,7 @@ struct ColorPart {
     allowed: bool,
     focused: bool,
     image: Option<RasterImage>,
-    /// What the generated image was built for: the hue of the area, the
-    /// channels of the alpha strip.
+    /// What the generated image was built for: the hue of the area.
     image_key: Option<[u32; 3]>,
 }
 impl ColorPart {
@@ -1147,17 +1135,13 @@ impl ColorPart {
     fn refresh_image(&mut self) {
         let key = match self.part {
             Part::Area => [self.hsva.hue.to_bits(), 0, 0],
-            Part::Alpha => self.hsva.srgb8().map(u32::from),
-            Part::Hue => return,
+            Part::Hue | Part::Alpha => return,
         };
         if self.image_key != Some(key) {
-            // The images have constant, nonzero dimensions well within the
+            // The image has constant, nonzero dimensions well within the
             // raster limit, which the constructor cannot refuse; were it to,
             // the part would draw its frame and thumb without a gradient.
-            self.image = match self.part {
-                Part::Area => area_image(self.hsva.hue).ok(),
-                _ => alpha_image(self.hsva.srgb8()).ok(),
-            };
+            self.image = area_image(self.hsva.hue).ok();
             self.image_key = Some(key);
         }
     }
@@ -1334,13 +1318,32 @@ impl Component for ColorPart {
         let [_, _, width, height] = bounds.values();
         if self.part == Part::Alpha {
             paint_checkerboard(painter, bounds)?;
-        }
-        let image = match self.part {
-            Part::Hue => self.model.hue_image.as_ref(),
-            Part::Area | Part::Alpha => self.image.as_ref(),
-        };
-        if let Some(image) = image {
-            painter.draw_image(image, bounds, ImageSampling::Linear);
+            if width > 0.0 && height > 0.0 {
+                let [r, g, b] = self.hsva.srgb8();
+                if f64::from(width) * painter.pixel_scale() < 1.0 {
+                    painter.fill_rect(bounds, Color::from_srgb8(r, g, b, 128));
+                } else {
+                    let left = Color::from_srgb8(r, g, b, 0);
+                    let right = Color::from_srgb8(r, g, b, 255);
+                    let gradient = crate::Gradient::linear(
+                        Point::default(),
+                        Point::new(width, 0.0)?,
+                        [(0.0, left), (1.0, right)],
+                    )?
+                    .with_space(crate::GradientSpace::Linear)
+                    .with_range_policy(crate::GradientRangePolicy::LastStop);
+                    painter.fill_rect(bounds, gradient);
+                }
+            }
+        } else {
+            let image = match self.part {
+                Part::Hue => self.model.hue_image.as_ref(),
+                Part::Area => self.image.as_ref(),
+                Part::Alpha => None,
+            };
+            if let Some(image) = image {
+                painter.draw_image(image, bounds, ImageSampling::Linear);
+            }
         }
         let ring = painter.metric(MetricRole::FocusWidth);
         let edge = painter.metric(MetricRole::BorderWidth);
@@ -1487,8 +1490,5 @@ mod tests {
     fn images_have_their_documented_extents() {
         assert_eq!(hue_image().unwrap().width(), STRIP_PIXELS);
         assert_eq!(area_image(120.0).unwrap().height(), AREA_PIXELS);
-        let alpha = alpha_image([255, 0, 0]).unwrap();
-        assert_eq!(alpha.pixels()[3], 0);
-        assert_eq!(alpha.pixels()[alpha.pixels().len() - 1], 255);
     }
 }

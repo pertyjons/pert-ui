@@ -47,8 +47,8 @@ pub(super) struct Encoded {
     span: [u32; 4],
     h: f32,
     thin: f32,
-    // Straight linear color, as the scene's vertices carry it.
-    color: [f32; 4],
+    // Solid linear color or scene-local gradient index.
+    paint: pert_ui_runtime::RecordedPaint,
     // Whether a segment has a miter, whose wedge is drawn apart.
     miters: bool,
     // The segment records, each with a stroke index of zero.
@@ -63,13 +63,13 @@ pub(super) fn encode(
     vector: &VectorGeometry,
     origin: Point,
     scale: f32,
-    color: Color,
+    paint: pert_ui_runtime::RecordedPaint,
     clip: Option<Rect>,
     mapping: &FrameMapping,
 ) -> Result<Option<Encoded>, RenderError> {
-    // A transparent stroke is skipped before its scale is checked, as the
+    // A transparent solid stroke is skipped before its scale is checked, as the
     // rasterizer skips one.
-    if color.alpha() == 0.0 {
+    if matches!(paint, pert_ui_runtime::Paint::Solid(color) if color.alpha() == 0.0) {
         return Ok(None);
     }
     let Some(stroke) = PreparedStroke::new(vector, origin, scale, clip, mapping)? else {
@@ -97,7 +97,7 @@ pub(super) fn encode(
         span: stroke.span(),
         h: stroke.half_width(),
         thin: stroke.thin(),
-        color: color.channels(),
+        paint,
         miters,
         segments,
         runs,
@@ -192,14 +192,14 @@ impl Frame {
 
     /// Places `stroke` in a page, appends its records, and appends to
     /// `vertices` the quads of its runs for a frame of `mapping`. Returns the
-    /// page they read.
+    /// page they read and whether the stroke uses a gradient paint.
     pub(super) fn push(
         &mut self,
         stroke: &Encoded,
         mapping: &FrameMapping,
         record_budget: u64,
         vertices: &mut Vec<u8>,
-    ) -> Result<u32, RenderError> {
+    ) -> Result<(u32, bool), RenderError> {
         let [x0, y0, x1, y1] = stroke.span;
         let size = [x1 - x0, y1 - y0];
         // A span lies within the frame, and a page is at least that large.
@@ -278,19 +278,45 @@ impl Frame {
             (f64::from(at[0]) - f64::from(x0)) as f32,
             (f64::from(at[1]) - f64::from(y0)) as f32,
         ];
-        for run in &stroke.runs {
-            let l = (2.0 * f64::from(run[0]) / width - 1.0) as f32;
-            let t = (1.0 - 2.0 * f64::from(run[1]) / height) as f32;
-            let r = (2.0 * f64::from(run[2]) / width - 1.0) as f32;
-            let b = (1.0 - 2.0 * f64::from(run[3]) / height) as f32;
-            let ([red, green, blue, alpha], [u, v]) = (stroke.color, offset);
-            push_quad(
-                vertices,
-                [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
-                    .map(|[x, y]| [x, y, red, green, blue, alpha, u, v]),
-            );
-        }
-        Ok(self.page)
+        let is_gradient = match stroke.paint {
+            pert_ui_runtime::Paint::Solid(color) => {
+                let ([red, green, blue, alpha], [u, v]) = (color.channels(), offset);
+                for run in &stroke.runs {
+                    let l = (2.0 * f64::from(run[0]) / width - 1.0) as f32;
+                    let t = (1.0 - 2.0 * f64::from(run[1]) / height) as f32;
+                    let r = (2.0 * f64::from(run[2]) / width - 1.0) as f32;
+                    let b = (1.0 - 2.0 * f64::from(run[3]) / height) as f32;
+                    push_quad(
+                        vertices,
+                        [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
+                            .map(|[x, y]| [x, y, red, green, blue, alpha, u, v]),
+                    );
+                }
+                false
+            }
+            pert_ui_runtime::Paint::Gradient(id) => {
+                let index = u32::try_from(id.index()).map_err(|_| LimitError::VertexCount)?;
+                let [u, v] = offset;
+                for run in &stroke.runs {
+                    let l = (2.0 * f64::from(run[0]) / width - 1.0) as f32;
+                    let t = (1.0 - 2.0 * f64::from(run[1]) / height) as f32;
+                    let r = (2.0 * f64::from(run[2]) / width - 1.0) as f32;
+                    let b = (1.0 - 2.0 * f64::from(run[3]) / height) as f32;
+                    push_gradient_quad(
+                        vertices,
+                        index,
+                        [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]].map(|[x, y]| [x, y, u, v]),
+                    );
+                }
+                true
+            }
+            _ => {
+                return Err(RenderError::UnsupportedGraphics(
+                    "unknown stroke paint".into(),
+                ));
+            }
+        };
+        Ok((self.page, is_gradient))
     }
 }
 
@@ -299,12 +325,17 @@ impl Frame {
 pub(super) struct Pipelines {
     coverage: wgpu::RenderPipeline,
     pub(super) composite: wgpu::RenderPipeline,
+    pub(super) gradient_composite: wgpu::RenderPipeline,
     records: wgpu::BindGroupLayout,
     page: wgpu::BindGroupLayout,
 }
 
 impl Pipelines {
-    pub(super) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub(super) fn new(
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        gradient_layout: &wgpu::BindGroupLayout,
+    ) -> Self {
         let storage = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX,
@@ -417,9 +448,56 @@ impl Pipelines {
             multiview_mask: None,
             cache: None,
         });
+        let gradient_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("pert-ui gradient stroke composite"),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(
+                    include_str!("gradients.wgsl"),
+                    "\n",
+                    include_str!("gradient_stroke_composite.wgsl"),
+                )
+                .into(),
+            ),
+        });
+        let gradient_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("pert-ui gradient stroke composite"),
+                bind_group_layouts: &[Some(&page), Some(gradient_layout)],
+                immediate_size: 0,
+            });
+        let gradient_composite = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("pert-ui gradient stroke composite"),
+            layout: Some(&gradient_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &gradient_shader,
+                entry_point: Some("vertex"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 32,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &GRADIENT_QUAD_ATTRIBUTES,
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &gradient_shader,
+                entry_point: Some("fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
         Self {
             coverage,
             composite,
+            gradient_composite,
             records,
             page,
         }
@@ -809,7 +887,7 @@ mod tests {
             vector,
             origin,
             scale,
-            color,
+            paint,
             clip,
         } = small.commands()[0]
         else {
@@ -817,11 +895,11 @@ mod tests {
         };
         let vector = small.vector(vector).ok_or("the scene holds its vector")?;
         let encoded =
-            encode(vector, origin, scale, color, clip, &mapping)?.ok_or("the stroke is visible")?;
+            encode(vector, origin, scale, paint, clip, &mapping)?.ok_or("the stroke is visible")?;
         let mut frame = Frame::new(Some(&mapping));
         assert_eq!(
             frame.push(&encoded, &mapping, u64::MAX, &mut Vec::new())?,
-            0
+            (0, false)
         );
         assert_eq!(frame.side, [8192, 8192]);
         // Short strokes share a page: a second shelf begins where the first
@@ -888,14 +966,14 @@ mod tests {
                     vector,
                     origin,
                     scale,
-                    color,
+                    paint,
                     clip,
                 } = scene.commands()[0]
                 else {
                     return Err("the stroke is recorded as a vector".into());
                 };
                 let vector = scene.vector(vector).ok_or("the scene holds its vector")?;
-                let encoded = encode(vector, origin, scale, color, clip, &mapping)?
+                let encoded = encode(vector, origin, scale, paint, clip, &mapping)?
                     .ok_or("the stroke is visible")?;
                 let stroke = PreparedStroke::new(vector, origin, scale, clip, &mapping)?
                     .ok_or("the stroke is visible")?;

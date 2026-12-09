@@ -298,7 +298,7 @@ fn standard_widgets_recolor_without_new_layout_or_text_masks() -> Result {
     assert!(light.commands().iter().any(|cmd| matches!(
         cmd,
         DrawCommand::DrawMask {
-            color: Color::ACCENT,
+            paint: pert_ui::Paint::Solid(Color::ACCENT),
             ..
         }
     )));
@@ -594,11 +594,14 @@ fn components_paint_paired_readable_foregrounds_in_both_modes() -> Result {
             .commands()
             .iter()
             .find_map(|cmd| match cmd {
-                DrawCommand::DrawMask { rect, color, .. }
-                    if rect.x() >= anchor_bounds.x()
-                        && rect.x() < anchor_bounds.x() + anchor_bounds.width() / 2.0
-                        && rect.y() >= anchor_bounds.y()
-                        && rect.y() < anchor_bounds.y() + anchor_bounds.height() =>
+                DrawCommand::DrawMask {
+                    rect,
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } if rect.x() >= anchor_bounds.x()
+                    && rect.x() < anchor_bounds.x() + anchor_bounds.width() / 2.0
+                    && rect.y() >= anchor_bounds.y()
+                    && rect.y() < anchor_bounds.y() + anchor_bounds.height() =>
                 {
                     Some(*color)
                 }
@@ -624,7 +627,11 @@ fn components_paint_paired_readable_foregrounds_in_both_modes() -> Result {
         let scene = ui.paint()?;
         let has_color = |scene: &DisplayList, bounds: Rect, target: Color| {
             scene.commands().iter().any(|cmd| match cmd {
-                DrawCommand::DrawMask { rect, color, .. } => {
+                DrawCommand::DrawMask {
+                    rect,
+                    paint: pert_ui::Paint::Solid(color),
+                    ..
+                } => {
                     *color == target
                         && rect.x() + rect.width() > bounds.x()
                         && rect.x() < bounds.x() + bounds.width()
@@ -827,7 +834,7 @@ fn ordinary_text_follows_an_on_surface_override() -> Result {
     let scene = draw(&mut ui);
     assert!(scene.commands().iter().any(|command| matches!(
         command,
-        DrawCommand::DrawMask { color, .. } if *color == text
+        DrawCommand::DrawMask { paint: pert_ui::Paint::Solid(color), .. } if *color == text
     )));
     Ok(())
 }
