@@ -159,6 +159,48 @@ impl Container {
             ..Self::default()
         }
     }
+    /// Wraps `child` in the shared transient surface frame used by built-in
+    /// menus, popovers and dropdowns:
+    /// [`PaintRole::PopupBackground`](crate::PaintRole::PopupBackground), a
+    /// [`ColorRole::PanelBorder`](crate::ColorRole::PanelBorder) outline at
+    /// [`MetricRole::BorderWidth`], [`BoxShadow::POPUP`](crate::BoxShadow::POPUP)
+    /// in [`ColorRole::Shadow`](crate::ColorRole::Shadow), and
+    /// [`CursorIcon::Default`](crate::CursorIcon::Default) so the surface does
+    /// not inherit an underlying editor's cursor. Modal dialogs use the larger
+    /// [`BoxShadow::DIALOG`](crate::BoxShadow::DIALOG) shadow.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Container, Element, Label, MetricRole};
+    /// let popup = Container::transient_panel(Element::new("body", Label::new("Options")))
+    ///     .padding(MetricRole::ControlPaddingX);
+    /// ```
+    pub fn transient_panel(child: Element) -> Self {
+        Self::new(child)
+            .background_paint_role(crate::PaintRole::PopupBackground)
+            .border_role(crate::ColorRole::PanelBorder)
+            .shadow_role(crate::BoxShadow::POPUP, crate::ColorRole::Shadow)
+            .cursor(crate::CursorIcon::Default)
+    }
+    /// Wraps `child` in the shared tooltip/help frame used by built-in help
+    /// surfaces:
+    /// [`PaintRole::TooltipBackground`](crate::PaintRole::TooltipBackground), a
+    /// [`ColorRole::TooltipBorder`](crate::ColorRole::TooltipBorder) outline,
+    /// [`MetricRole::TooltipPadding`] inside and
+    /// [`CursorIcon::Default`](crate::CursorIcon::Default).
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Container, Element, Label};
+    /// let tip = Container::help_panel(Element::new("tip", Label::new("Shortcut: Ctrl+S")));
+    /// ```
+    pub fn help_panel(child: Element) -> Self {
+        Self::new(child)
+            .background_paint_role(crate::PaintRole::TooltipBackground)
+            .border_role(crate::ColorRole::TooltipBorder)
+            .padding(MetricRole::TooltipPadding)
+            .cursor(crate::CursorIcon::Default)
+    }
     /// Reports `icon` for pointer positions inside this container.
     ///
     /// Cursor resolution asks the deepest component under the pointer first and

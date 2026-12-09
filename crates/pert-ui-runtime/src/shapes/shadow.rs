@@ -72,6 +72,14 @@ pub struct BoxShadow {
 }
 
 impl BoxShadow {
+    /// Elevation shadow used by built-in transient popups: menus, dropdown
+    /// lists, popovers, non-modal quick picks and toolbar overflow panels.
+    pub const POPUP: Self = Self::new(Length::trusted(12.0)).with_offset(Point::trusted(0.0, 4.0));
+
+    /// Larger elevation shadow used by modal dialogs, decorated floating
+    /// windows and floating tool-window frames.
+    pub const DIALOG: Self = Self::new(Length::trusted(24.0)).with_offset(Point::trusted(0.0, 8.0));
+
     /// An outer shadow of `blur_radius` logical pixels, zero offset and zero
     /// spread. A zero blur radius produces a crisp unblurred silhouette aligned
     /// with [`Painter::draw_shape`](crate::Painter::draw_shape).

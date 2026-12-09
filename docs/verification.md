@@ -611,7 +611,10 @@ pattern. Preview a rewrite with `--rewrite` before applying it with
 `--update-all`, inspect the result and run the checks the code change needs.
 AST matching is syntactic: it does not establish Rust type resolution,
 macro-expanded behavior or safety. Introduce reusable `scan` rules with rule
-tests only when a repeated check warrants them.
+tests only when a repeated check warrants them. `scripts/consistency-guard.sh`
+runs the runtime's structural allowlist checks (`ControlBox` padding rules,
+`Painter::focus_ring`, paired `ColorRole::OnButton`, and shared `BoxShadow`
+presets) against `crates/pert-ui-runtime/src`.
 
 ## Package and consumer checks
 

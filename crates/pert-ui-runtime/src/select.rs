@@ -399,10 +399,27 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             } else {
                 ColorRole::OnSurface
             });
-            text.paint(
-                p,
-                crate::Point::new(pad + lead, top + (h - text.size().height()) / 2.0)?,
-                color,
+            let shortcut = shortcuts
+                .as_ref()
+                .and_then(|all| all.get(i))
+                .and_then(|s| s.as_ref());
+            let label_x = pad + lead;
+            let label_right = match shortcut {
+                Some(shortcut) => {
+                    (size.width() - pad - shortcut.size().width() - p.metric(MetricRole::IconGap))
+                        .max(label_x)
+                }
+                None => (size.width() - pad).max(label_x),
+            };
+            p.with_clip(
+                Rect::new(label_x, top, (label_right - label_x).max(0.0), h)?,
+                |p| {
+                    text.paint(
+                        p,
+                        crate::Point::new(label_x, top + (h - text.size().height()) / 2.0)?,
+                        color,
+                    )
+                },
             )?;
             if let Some(extra) = self.menu.as_ref().and_then(|menu| menu.extras.get(i))
                 && extra.checked
@@ -425,18 +442,21 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                     }
                 }
             }
-            if let Some(Some(shortcut)) = shortcuts.as_ref().and_then(|all| all.get(i)) {
-                shortcut.paint(
-                    p,
-                    crate::Point::new(
-                        size.width() - pad - shortcut.size().width(),
-                        top + (h - shortcut.size().height()) / 2.0,
-                    )?,
-                    p.color(if active && self.editable && c.is_enabled() {
-                        ColorRole::OnPrimary
-                    } else {
-                        ColorRole::Muted
-                    }),
+            if let Some(shortcut) = shortcut {
+                let sx = (size.width() - pad - shortcut.size().width()).max(pad);
+                p.with_clip(
+                    Rect::new(pad, top, (size.width() - 2.0 * pad).max(0.0), h)?,
+                    |p| {
+                        shortcut.paint(
+                            p,
+                            crate::Point::new(sx, top + (h - shortcut.size().height()) / 2.0)?,
+                            p.color(if active && self.editable && c.is_enabled() {
+                                ColorRole::OnPrimary
+                            } else {
+                                ColorRole::Muted
+                            }),
+                        )
+                    },
                 )?;
             }
             if active && self.input.focused {

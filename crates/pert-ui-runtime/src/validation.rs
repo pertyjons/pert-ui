@@ -111,7 +111,10 @@ pub struct ValidationHints {
         serde(default, with = "crate::serde_float::option_array4")
     )]
     pub clip: Option<[f32; 4]>,
-    /// Whether a visible measured component needs a nonempty hit area.
+    /// Whether a visible measured component is interactive: requires a
+    /// nonempty hit area ([`ValidationCode::EmptyHitArea`]), and also drives
+    /// the [`ValidationCode::MissingSemanticRole`] and
+    /// [`ValidationCode::SmallHitArea`] advisories.
     pub interactive: bool,
     /// Declared keyboard bindings; inactive scopes do not conflict.
     pub shortcuts: Vec<ShortcutBinding>,
@@ -137,12 +140,33 @@ pub struct ValidationHints {
     pub fixed_height: bool,
 }
 
+/// Severity of a development validation finding, ordered from least to most
+/// severe (`Advisory < Error`).
+///
+/// [`Self::Error`] reports a broken invariant (invalid geometry, overlap,
+/// missing hit area, conflicting shortcut). [`Self::Advisory`] reports a
+/// consistency or usability concern (such as an interactive component without
+/// semantics or a hit area below the comfortable minimum) without treating it
+/// as a hard layout error.
+///
+/// With the `serde` feature it implements `Serialize` and `Deserialize`.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+pub enum ValidationSeverity {
+    /// A consistency or usability advisory; marked in amber rather than red.
+    Advisory,
+    /// A broken invariant or layout/input error; marked in red.
+    Error,
+}
+
 /// Stable diagnostic classification. Codes describe development issues, not errors
 /// that a runtime may safely ignore when enforcing identity or numeric invariants.
 ///
 /// Codes about measured geometry (bounds, clips, padding against the box, empty
-/// hit areas, collapsed parents, escaping children, children taller than a
-/// fixed height and overlaps) are reported
+/// and small hit areas, missing semantics on visible interactive boxes,
+/// collapsed parents, escaping children, children exceeding a fixed slot and
+/// overlaps) are reported
 /// only for windows laid out with a viewport that has area; see
 /// [`Runtime::validation_report`](crate::Runtime::validation_report).
 ///
@@ -229,9 +253,49 @@ pub enum ValidationCode {
     /// [`VirtualList`](crate::VirtualList), so the slot cuts it off. The issue
     /// names the component and the parent. Schema 18 added this code.
     ExceedsFixedWidth,
+    /// Advisory: a visible, non-empty component declared
+    /// [`ValidationHints::interactive`] true without reporting
+    /// [`ComponentDetails::semantics`](crate::ComponentDetails::semantics).
+    /// Interactive custom components should report a [`Semantics`](crate::Semantics)
+    /// role and name so inspection, tests and assistive tooling can identify
+    /// them. Schema 24 added this code.
+    MissingSemanticRole,
+    /// Advisory: a visible interactive component has a non-empty hit area
+    /// narrower or shorter than 12 logical pixels, making pointer targeting
+    /// cramped. Schema 24 added this code.
+    SmallHitArea,
 }
 
-/// One actionable development error, referring to every affected component.
+impl ValidationCode {
+    /// Whether this diagnostic is an [`Error`](ValidationSeverity::Error) or
+    /// an [`Advisory`](ValidationSeverity::Advisory).
+    #[must_use]
+    pub const fn severity(self) -> ValidationSeverity {
+        match self {
+            Self::MissingSemanticRole | Self::SmallHitArea => ValidationSeverity::Advisory,
+            Self::UpdateLimit
+            | Self::DuplicateKey
+            | Self::InvalidBounds
+            | Self::InvalidClip
+            | Self::InvalidMargin
+            | Self::InvalidPadding
+            | Self::PaddingExceedsBounds
+            | Self::InvalidColor
+            | Self::InvalidBorderWidth
+            | Self::EmptyHitArea
+            | Self::UnexpectedOverlap
+            | Self::UnboundedCollection
+            | Self::EscapesParent
+            | Self::CollapsedParent
+            | Self::InvalidShortcut
+            | Self::ShortcutConflict
+            | Self::ExceedsFixedHeight
+            | Self::ExceedsFixedWidth => ValidationSeverity::Error,
+        }
+    }
+}
+
+/// One actionable development finding, referring to every affected component.
 ///
 /// With the `serde` feature it implements `Serialize` and `Deserialize`.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -242,7 +306,7 @@ pub enum ValidationCode {
     serde(deny_unknown_fields)
 )]
 pub struct ValidationIssue {
-    /// Machine-readable error category for tools and overlays.
+    /// Machine-readable category for tools and overlays.
     pub code: ValidationCode,
     /// Runtime-local component incarnations; pair errors include both components.
     pub components: Vec<u64>,
@@ -250,7 +314,15 @@ pub struct ValidationIssue {
     pub message: String,
 }
 
-/// Development error marker consumed by inspection and drawn by
+impl ValidationIssue {
+    /// Severity of this finding, derived from [`Self::code`].
+    #[must_use]
+    pub const fn severity(&self) -> ValidationSeverity {
+        self.code.severity()
+    }
+}
+
+/// Development validation marker consumed by inspection and drawn by
 /// [`DebugOverlay::Issues`](crate::DebugOverlay::Issues).
 ///
 /// With the `serde` feature it implements `Serialize` and `Deserialize`.
@@ -271,10 +343,12 @@ pub struct ValidationMarker {
         serde(default, with = "crate::serde_float::option_array4")
     )]
     pub bounds: Option<[f32; 4]>,
-    /// Error outline color in linear RGBA, currently opaque red.
+    /// Outline color in linear RGBA: opaque red when any code on this marker
+    /// has [`ValidationSeverity::Error`], amber when all codes are
+    /// [`ValidationSeverity::Advisory`].
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::array4"))]
     pub color: [f32; 4],
-    /// Error categories affecting this component, without duplicates.
+    /// Validation categories affecting this component, without duplicates.
     pub codes: Vec<ValidationCode>,
 }
 
@@ -309,4 +383,24 @@ pub struct ValidationReport {
     /// Per-component marker data, drawn into the scene only while
     /// [`DebugOverlay::Issues`](crate::DebugOverlay::Issues) is set.
     pub markers: Vec<ValidationMarker>,
+}
+
+impl ValidationReport {
+    /// Iterates over issues whose severity is [`ValidationSeverity::Error`].
+    pub fn errors(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity() == ValidationSeverity::Error)
+    }
+    /// Iterates over issues whose severity is [`ValidationSeverity::Advisory`].
+    pub fn advisories(&self) -> impl Iterator<Item = &ValidationIssue> {
+        self.issues
+            .iter()
+            .filter(|issue| issue.severity() == ValidationSeverity::Advisory)
+    }
+    /// Whether this report contains at least one [`ValidationSeverity::Error`].
+    #[must_use]
+    pub fn has_errors(&self) -> bool {
+        self.errors().next().is_some()
+    }
 }

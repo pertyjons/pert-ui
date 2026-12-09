@@ -11,10 +11,10 @@ const AREA_PIXELS: u32 = 64;
 /// Pixels along the generated hue and alpha gradients.
 const STRIP_PIXELS: u32 = 256;
 /// Keyboard steps as fractions of a part's range: arrows, Shift+arrows and
-/// Page Up/Down, as on the slider.
-const STEP: f32 = 0.01;
-const FINE_STEP: f32 = 0.001;
-const PAGE_STEP: f32 = 0.1;
+/// Page Up/Down, shared with sliders and knobs.
+const STEP: f32 = crate::activation::VALUE_STEP;
+const FINE_STEP: f32 = crate::activation::VALUE_FINE_STEP;
+const PAGE_STEP: f32 = crate::activation::VALUE_PAGE_STEP;
 /// An arrow step on the hue strip, in degrees, and its Shift step.
 const HUE_STEP: f32 = 1.0;
 const HUE_FINE_STEP: f32 = 0.1;

@@ -222,3 +222,174 @@ impl ControlBox {
         )
     }
 }
+
+/// Visual interaction state of a control, mapped to themed paint and foreground
+/// roles.
+///
+/// Built-in framed controls and editable fields resolve their fills, borders,
+/// focus rings and foregrounds from this state:
+///
+/// - [`Self::button_paint_role`] and [`Self::button_foreground`] read
+///   `enabled`, `read_only`, `hovered` and `pressed`.
+/// - [`Self::surface_foreground`] reads `enabled`.
+/// - [`Painter::field_frame`] reads `enabled` and `hovered` for the fill and
+///   `invalid` and `focused` for the border and focus ring (`pressed` and
+///   `read_only` do not change an editable field's frame).
+///
+/// Starts enabled and at rest (`enabled = true`, all other flags `false`).
+/// Read-only keeps full enabled contrast while suppressing hover/pressed
+/// button fill transitions, matching the library's read-only contract.
+///
+/// ```
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{ColorRole, ControlState, PaintRole};
+///
+/// let rest = ControlState::new();
+/// assert_eq!(rest.button_paint_role(), PaintRole::ButtonFrame);
+/// assert_eq!(rest.button_foreground(), ColorRole::OnButton);
+///
+/// let pressed = ControlState::new().pressed(true);
+/// assert_eq!(pressed.button_paint_role(), PaintRole::ButtonFramePressed);
+/// assert_eq!(pressed.button_foreground(), ColorRole::OnButtonPressed);
+///
+/// let disabled = ControlState::new().enabled(false).pressed(true);
+/// assert_eq!(disabled.button_paint_role(), PaintRole::ButtonFrameDisabled);
+/// assert_eq!(disabled.button_foreground(), ColorRole::Muted);
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[must_use]
+pub struct ControlState {
+    enabled: bool,
+    read_only: bool,
+    hovered: bool,
+    pressed: bool,
+    focused: bool,
+    invalid: bool,
+}
+impl Default for ControlState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl ControlState {
+    /// Enabled state at rest: not read-only, hovered, pressed, focused or
+    /// invalid.
+    pub const fn new() -> Self {
+        Self {
+            enabled: true,
+            read_only: false,
+            hovered: false,
+            pressed: false,
+            focused: false,
+            invalid: false,
+        }
+    }
+    /// Sets whether the control is available for interaction. Default `true`.
+    pub const fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+    /// Sets whether the control shows a read-only value (focusable at full
+    /// contrast, refusing edits). Default `false`.
+    pub const fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
+        self
+    }
+    /// Sets whether the pointer hovers over the control. Default `false`.
+    pub const fn hovered(mut self, hovered: bool) -> Self {
+        self.hovered = hovered;
+        self
+    }
+    /// Sets whether a pointer or keyboard activation is armed. Default `false`.
+    pub const fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = pressed;
+        self
+    }
+    /// Sets whether the control currently holds keyboard focus. Default `false`.
+    pub const fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+    /// Sets whether the control displays an invalid/error border. Default `false`.
+    pub const fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+    /// Whether the control is enabled.
+    #[must_use]
+    pub const fn is_enabled(self) -> bool {
+        self.enabled
+    }
+    /// Whether the control is read-only.
+    #[must_use]
+    pub const fn is_read_only(self) -> bool {
+        self.read_only
+    }
+    /// Whether the control is hovered.
+    #[must_use]
+    pub const fn is_hovered(self) -> bool {
+        self.hovered
+    }
+    /// Whether the control is pressed.
+    #[must_use]
+    pub const fn is_pressed(self) -> bool {
+        self.pressed
+    }
+    /// Whether the control is focused.
+    #[must_use]
+    pub const fn is_focused(self) -> bool {
+        self.focused
+    }
+    /// Whether the control is marked invalid.
+    #[must_use]
+    pub const fn is_invalid(self) -> bool {
+        self.invalid
+    }
+    /// Whether the control accepts interactive state transitions: enabled and
+    /// not read-only.
+    #[must_use]
+    pub const fn is_interactive(self) -> bool {
+        self.enabled && !self.read_only
+    }
+    /// The button frame paint role for this state: disabled takes precedence,
+    /// followed by pressed and hovered when interactive, then the resting role.
+    #[must_use]
+    pub const fn button_paint_role(self) -> crate::PaintRole {
+        if !self.enabled {
+            crate::PaintRole::ButtonFrameDisabled
+        } else if self.pressed && !self.read_only {
+            crate::PaintRole::ButtonFramePressed
+        } else if self.hovered && !self.read_only {
+            crate::PaintRole::ButtonFrameHover
+        } else {
+            crate::PaintRole::ButtonFrame
+        }
+    }
+    /// The foreground color role paired with [`Self::button_paint_role`]:
+    /// [`ColorRole::Muted`](crate::ColorRole::Muted) when disabled,
+    /// [`ColorRole::OnButtonPressed`](crate::ColorRole::OnButtonPressed) while
+    /// interactively pressed, and [`ColorRole::OnButton`](crate::ColorRole::OnButton)
+    /// otherwise.
+    #[must_use]
+    pub const fn button_foreground(self) -> crate::ColorRole {
+        if !self.enabled {
+            crate::ColorRole::Muted
+        } else if self.pressed && !self.read_only {
+            crate::ColorRole::OnButtonPressed
+        } else {
+            crate::ColorRole::OnButton
+        }
+    }
+    /// The foreground color role paired with a `Surface` or `SurfaceHover`
+    /// fill: [`ColorRole::OnSurface`](crate::ColorRole::OnSurface) when enabled
+    /// (including read-only) and [`ColorRole::Muted`](crate::ColorRole::Muted)
+    /// when disabled.
+    #[must_use]
+    pub const fn surface_foreground(self) -> crate::ColorRole {
+        if self.enabled {
+            crate::ColorRole::OnSurface
+        } else {
+            crate::ColorRole::Muted
+        }
+    }
+}

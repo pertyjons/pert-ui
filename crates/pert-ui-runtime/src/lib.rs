@@ -135,6 +135,7 @@ mod menu_bar;
 mod multi_select;
 mod select;
 mod toolbar;
+pub use activation::ActivationState;
 pub use breadcrumb::{Breadcrumb, BreadcrumbSegment};
 pub use chip::Chip;
 pub use choice_controls::{
@@ -144,7 +145,7 @@ pub use collapsible::{Accordion, Collapsible, ExpandMode, ExpansionChange, Secti
 pub use command_palette::{
     CommandMatcher, CommandPalette, CommandPaletteController, CommandPaletteStatus,
 };
-pub use control_box::{ControlBox, ControlBoxKind, MetricSource};
+pub use control_box::{ControlBox, ControlBoxKind, ControlState, MetricSource};
 mod quick_pick;
 pub use controls::{Button, Label};
 pub use quick_pick::{
@@ -317,7 +318,7 @@ mod validation;
 
 pub use validation::{
     OverlapPolicy, ShortcutBinding, ShortcutScope, ValidationCode, ValidationHints,
-    ValidationIssue, ValidationMarker, ValidationReport,
+    ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity,
 };
 
 pub use parameter_binding::{
@@ -650,13 +651,13 @@ pub mod prelude {
 /// ```
 pub mod component {
     #[doc(no_inline)]
-    pub use crate::{ApplicationError, DrawError, RuntimeError};
-    #[doc(no_inline)]
     pub use crate::{
-        ArrangeContext, ChildInfo, ChildReveal, Component, ComponentDetails, ContentRows,
-        ControlBox, ControlBoxKind, EventContext, Invalidation, MeasureContext, MetricSource,
-        Notifier, UpdateContext, WidgetId,
+        ActivationState, ArrangeContext, ChildInfo, ChildReveal, Component, ComponentDetails,
+        ContentRows, ControlBox, ControlBoxKind, ControlState, EventContext, Invalidation,
+        MeasureContext, MetricSource, Notifier, UpdateContext, WidgetId,
     };
+    #[doc(no_inline)]
+    pub use crate::{ApplicationError, DrawError, RuntimeError};
     #[doc(no_inline)]
     pub use crate::{
         BorderInspection, BoxModelInspection, GradientExtend, GradientRangePolicy, GradientSpace,
@@ -951,8 +952,8 @@ pub mod inspection {
         Pending, ProfileOperation, ProfileSample, ProfileSnapshot, ProfileStats, QueryResult, Rect,
         RequestError, ResourceKind, Selector, SemanticAction, SemanticItem, SemanticRole,
         SemanticValue, Semantics, ShortcutBinding, ShortcutScope, SourceInspection, ValidationCode,
-        ValidationHints, ValidationIssue, ValidationMarker, ValidationReport, Viewport, WaitError,
-        WindowInspection,
+        ValidationHints, ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity,
+        Viewport, WaitError, WindowInspection,
     };
 }
 

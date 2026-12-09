@@ -6426,6 +6426,7 @@ impl Runtime {
                             .focus
                             .as_ref()
                             .is_some_and(|id| id.0.serial == serial),
+                        has_semantics: details.semantics.is_some(),
                         box_model: details.box_model,
                         hints: details.validation,
                     },

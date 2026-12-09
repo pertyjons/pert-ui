@@ -2728,6 +2728,38 @@ impl core::marker::Unpin for pert_ui_runtime::WorkspaceError
 impl core::marker::UnsafeUnpin for pert_ui_runtime::WorkspaceError
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::WorkspaceError
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::WorkspaceError
+pub struct pert_ui_runtime::component::ActivationState
+impl pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::cancel(&mut self)
+pub const fn pert_ui_runtime::ActivationState::focused(&self) -> bool
+pub const fn pert_ui_runtime::ActivationState::hovered(&self) -> bool
+pub const fn pert_ui_runtime::ActivationState::key_armed(&self) -> bool
+pub fn pert_ui_runtime::ActivationState::key_outcome(&self, pert_ui_runtime::KeyCode, pert_ui_runtime::Modifiers) -> pert_ui_runtime::InputOutcome
+pub fn pert_ui_runtime::ActivationState::keyboard(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, pert_ui_runtime::KeyCode) -> bool
+pub const fn pert_ui_runtime::ActivationState::new() -> Self
+pub fn pert_ui_runtime::ActivationState::pointer(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub const fn pert_ui_runtime::ActivationState::pointer_outcome(pert_ui_runtime::PointerKind) -> pert_ui_runtime::InputOutcome
+pub const fn pert_ui_runtime::ActivationState::pressed(&self) -> bool
+pub fn pert_ui_runtime::ActivationState::reset(&mut self)
+pub fn pert_ui_runtime::ActivationState::set_focused(&mut self, bool)
+pub fn pert_ui_runtime::ActivationState::set_hovered(&mut self, bool)
+impl core::clone::Clone for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ActivationState
+impl core::cmp::PartialEq for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ActivationState
+impl core::marker::Freeze for pert_ui_runtime::ActivationState
+impl core::marker::Send for pert_ui_runtime::ActivationState
+impl core::marker::Sync for pert_ui_runtime::ActivationState
+impl core::marker::Unpin for pert_ui_runtime::ActivationState
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ActivationState
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ActivationState
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ActivationState
 pub struct pert_ui_runtime::component::ApplicationError(_)
 impl pert_ui_runtime::ApplicationError
 pub fn pert_ui_runtime::ApplicationError::downcast_ref<T: core::error::Error + 'static>(&self) -> core::option::Option<&T>
@@ -2831,6 +2863,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::BoxModelInspec
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::BoxModelInspection
 pub struct pert_ui_runtime::component::BoxShadow
 impl pert_ui_runtime::BoxShadow
+pub const pert_ui_runtime::BoxShadow::DIALOG: Self
+pub const pert_ui_runtime::BoxShadow::POPUP: Self
 pub const fn pert_ui_runtime::BoxShadow::blur_radius(self) -> pert_ui_runtime::Length
 pub const fn pert_ui_runtime::BoxShadow::new(pert_ui_runtime::Length) -> Self
 pub const fn pert_ui_runtime::BoxShadow::offset(self) -> pert_ui_runtime::Point
@@ -3111,6 +3145,43 @@ impl core::marker::Unpin for pert_ui_runtime::ControlBox
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlBox
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlBox
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlBox
+pub struct pert_ui_runtime::component::ControlState
+impl pert_ui_runtime::ControlState
+pub const fn pert_ui_runtime::ControlState::button_foreground(self) -> pert_ui_runtime::ColorRole
+pub const fn pert_ui_runtime::ControlState::button_paint_role(self) -> pert_ui_runtime::PaintRole
+pub const fn pert_ui_runtime::ControlState::enabled(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::focused(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::hovered(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::invalid(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::is_enabled(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_focused(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_hovered(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_interactive(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_invalid(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_pressed(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_read_only(self) -> bool
+pub const fn pert_ui_runtime::ControlState::new() -> Self
+pub const fn pert_ui_runtime::ControlState::pressed(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::read_only(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::surface_foreground(self) -> pert_ui_runtime::ColorRole
+impl core::clone::Clone for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ControlState
+impl core::cmp::PartialEq for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ControlState
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ControlState
+impl core::marker::Freeze for pert_ui_runtime::ControlState
+impl core::marker::Send for pert_ui_runtime::ControlState
+impl core::marker::Sync for pert_ui_runtime::ControlState
+impl core::marker::Unpin for pert_ui_runtime::ControlState
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlState
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlState
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlState
 pub struct pert_ui_runtime::component::Corner
 impl pert_ui_runtime::Corner
 pub const pert_ui_runtime::Corner::SQUARE: Self
@@ -3808,7 +3879,9 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Notifier
 pub struct pert_ui_runtime::component::Painter
 impl pert_ui_runtime::Painter
 pub const pert_ui_runtime::Painter::FOCUS_CONTRAST_WIDTH: f32
+pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::PaintRole, bool) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -4443,6 +4516,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextInputState
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextInputState
 pub struct pert_ui_runtime::component::TextLayout
 impl pert_ui_runtime::TextLayout
+pub fn pert_ui_runtime::TextLayout::first_baseline(&self) -> core::option::Option<f32>
+pub fn pert_ui_runtime::TextLayout::first_line_box(&self) -> core::option::Option<(f32, f32)>
 pub fn pert_ui_runtime::TextLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_runtime::Point, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::TextLayout::paint_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_runtime::Point, pert_ui_runtime::QuarterTurn, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::TextLayout::size(&self) -> pert_ui_runtime::Size
@@ -12110,11 +12185,15 @@ pub pert_ui_runtime::inspection::ValidationCode::InvalidColor
 pub pert_ui_runtime::inspection::ValidationCode::InvalidMargin
 pub pert_ui_runtime::inspection::ValidationCode::InvalidPadding
 pub pert_ui_runtime::inspection::ValidationCode::InvalidShortcut
+pub pert_ui_runtime::inspection::ValidationCode::MissingSemanticRole
 pub pert_ui_runtime::inspection::ValidationCode::PaddingExceedsBounds
 pub pert_ui_runtime::inspection::ValidationCode::ShortcutConflict
+pub pert_ui_runtime::inspection::ValidationCode::SmallHitArea
 pub pert_ui_runtime::inspection::ValidationCode::UnboundedCollection
 pub pert_ui_runtime::inspection::ValidationCode::UnexpectedOverlap
 pub pert_ui_runtime::inspection::ValidationCode::UpdateLimit
+impl pert_ui_runtime::ValidationCode
+pub const fn pert_ui_runtime::ValidationCode::severity(self) -> pert_ui_runtime::ValidationSeverity
 impl core::clone::Clone for pert_ui_runtime::ValidationCode
 pub fn pert_ui_runtime::ValidationCode::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ValidationCode
@@ -12137,6 +12216,31 @@ impl core::marker::Unpin for pert_ui_runtime::ValidationCode
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ValidationCode
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ValidationCode
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationCode
+#[non_exhaustive] pub enum pert_ui_runtime::inspection::ValidationSeverity
+pub pert_ui_runtime::inspection::ValidationSeverity::Advisory
+pub pert_ui_runtime::inspection::ValidationSeverity::Error
+impl core::clone::Clone for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ValidationSeverity
+impl core::cmp::Ord for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::ValidationSeverity
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ValidationSeverity
+impl core::marker::Freeze for pert_ui_runtime::ValidationSeverity
+impl core::marker::Send for pert_ui_runtime::ValidationSeverity
+impl core::marker::Sync for pert_ui_runtime::ValidationSeverity
+impl core::marker::Unpin for pert_ui_runtime::ValidationSeverity
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ValidationSeverity
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ValidationSeverity
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationSeverity
 #[non_exhaustive] pub enum pert_ui_runtime::inspection::WaitError
 pub pert_ui_runtime::inspection::WaitError::Cancelled
 pub pert_ui_runtime::inspection::WaitError::Taken
@@ -12925,6 +13029,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationHints
 pub pert_ui_runtime::inspection::ValidationIssue::code: pert_ui_runtime::ValidationCode
 pub pert_ui_runtime::inspection::ValidationIssue::components: alloc::vec::Vec<u64>
 pub pert_ui_runtime::inspection::ValidationIssue::message: alloc::string::String
+impl pert_ui_runtime::ValidationIssue
+pub const fn pert_ui_runtime::ValidationIssue::severity(&self) -> pert_ui_runtime::ValidationSeverity
 impl core::clone::Clone for pert_ui_runtime::ValidationIssue
 pub fn pert_ui_runtime::ValidationIssue::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ValidationIssue
@@ -12965,6 +13071,10 @@ pub pert_ui_runtime::inspection::ValidationReport::issues: alloc::vec::Vec<pert_
 pub pert_ui_runtime::inspection::ValidationReport::logging_error: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::inspection::ValidationReport::markers: alloc::vec::Vec<pert_ui_runtime::ValidationMarker>
 pub pert_ui_runtime::inspection::ValidationReport::pending: bool
+impl pert_ui_runtime::ValidationReport
+pub fn pert_ui_runtime::ValidationReport::advisories(&self) -> impl core::iter::traits::iterator::Iterator<Item = &pert_ui_runtime::ValidationIssue>
+pub fn pert_ui_runtime::ValidationReport::errors(&self) -> impl core::iter::traits::iterator::Iterator<Item = &pert_ui_runtime::ValidationIssue>
+pub fn pert_ui_runtime::ValidationReport::has_errors(&self) -> bool
 impl core::clone::Clone for pert_ui_runtime::ValidationReport
 pub fn pert_ui_runtime::ValidationReport::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::ValidationReport
@@ -16336,6 +16446,8 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Banner
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Banner
 pub struct pert_ui_runtime::prelude::BoxShadow
 impl pert_ui_runtime::BoxShadow
+pub const pert_ui_runtime::BoxShadow::DIALOG: Self
+pub const pert_ui_runtime::BoxShadow::POPUP: Self
 pub const fn pert_ui_runtime::BoxShadow::blur_radius(self) -> pert_ui_runtime::Length
 pub const fn pert_ui_runtime::BoxShadow::new(pert_ui_runtime::Length) -> Self
 pub const fn pert_ui_runtime::BoxShadow::offset(self) -> pert_ui_runtime::Point
@@ -17322,6 +17434,7 @@ pub fn pert_ui_runtime::Container::background_role(self, pert_ui_runtime::ColorR
 pub fn pert_ui_runtime::Container::background_role_signal(self, impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ColorRole>>) -> Self
 pub fn pert_ui_runtime::Container::border_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::Container::cursor(self, pert_ui_runtime::CursorIcon) -> Self
+pub fn pert_ui_runtime::Container::help_panel(pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::Container::limits(self, pert_ui_runtime::Size, core::option::Option<pert_ui_runtime::Size>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::Container::new(pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::Container::padding(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
@@ -17329,6 +17442,7 @@ pub fn pert_ui_runtime::Container::preferred_size(self, pert_ui_runtime::Size) -
 pub fn pert_ui_runtime::Container::shadow(self, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color) -> Self
 pub fn pert_ui_runtime::Container::shadow_role(self, pert_ui_runtime::BoxShadow, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::Container::size_limits(self, pert_ui_runtime::SizeLimits) -> Self
+pub fn pert_ui_runtime::Container::transient_panel(pert_ui_runtime::Element) -> Self
 impl core::default::Default for pert_ui_runtime::Container
 pub fn pert_ui_runtime::Container::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::Container
@@ -24562,11 +24676,15 @@ pub pert_ui_runtime::testing::ValidationCode::InvalidColor
 pub pert_ui_runtime::testing::ValidationCode::InvalidMargin
 pub pert_ui_runtime::testing::ValidationCode::InvalidPadding
 pub pert_ui_runtime::testing::ValidationCode::InvalidShortcut
+pub pert_ui_runtime::testing::ValidationCode::MissingSemanticRole
 pub pert_ui_runtime::testing::ValidationCode::PaddingExceedsBounds
 pub pert_ui_runtime::testing::ValidationCode::ShortcutConflict
+pub pert_ui_runtime::testing::ValidationCode::SmallHitArea
 pub pert_ui_runtime::testing::ValidationCode::UnboundedCollection
 pub pert_ui_runtime::testing::ValidationCode::UnexpectedOverlap
 pub pert_ui_runtime::testing::ValidationCode::UpdateLimit
+impl pert_ui_runtime::ValidationCode
+pub const fn pert_ui_runtime::ValidationCode::severity(self) -> pert_ui_runtime::ValidationSeverity
 impl core::clone::Clone for pert_ui_runtime::ValidationCode
 pub fn pert_ui_runtime::ValidationCode::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ValidationCode
@@ -24589,6 +24707,31 @@ impl core::marker::Unpin for pert_ui_runtime::ValidationCode
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ValidationCode
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ValidationCode
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationCode
+#[non_exhaustive] pub enum pert_ui_runtime::testing::ValidationSeverity
+pub pert_ui_runtime::testing::ValidationSeverity::Advisory
+pub pert_ui_runtime::testing::ValidationSeverity::Error
+impl core::clone::Clone for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ValidationSeverity
+impl core::cmp::Ord for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::ValidationSeverity
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ValidationSeverity
+impl core::marker::Freeze for pert_ui_runtime::ValidationSeverity
+impl core::marker::Send for pert_ui_runtime::ValidationSeverity
+impl core::marker::Sync for pert_ui_runtime::ValidationSeverity
+impl core::marker::Unpin for pert_ui_runtime::ValidationSeverity
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ValidationSeverity
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ValidationSeverity
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationSeverity
 #[non_exhaustive] pub enum pert_ui_runtime::testing::WaitError
 pub pert_ui_runtime::testing::WaitError::Cancelled
 pub pert_ui_runtime::testing::WaitError::Taken
@@ -25176,6 +25319,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Semantics
 pub pert_ui_runtime::testing::ValidationIssue::code: pert_ui_runtime::ValidationCode
 pub pert_ui_runtime::testing::ValidationIssue::components: alloc::vec::Vec<u64>
 pub pert_ui_runtime::testing::ValidationIssue::message: alloc::string::String
+impl pert_ui_runtime::ValidationIssue
+pub const fn pert_ui_runtime::ValidationIssue::severity(&self) -> pert_ui_runtime::ValidationSeverity
 impl core::clone::Clone for pert_ui_runtime::ValidationIssue
 pub fn pert_ui_runtime::ValidationIssue::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ValidationIssue
@@ -25216,6 +25361,10 @@ pub pert_ui_runtime::testing::ValidationReport::issues: alloc::vec::Vec<pert_ui_
 pub pert_ui_runtime::testing::ValidationReport::logging_error: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::testing::ValidationReport::markers: alloc::vec::Vec<pert_ui_runtime::ValidationMarker>
 pub pert_ui_runtime::testing::ValidationReport::pending: bool
+impl pert_ui_runtime::ValidationReport
+pub fn pert_ui_runtime::ValidationReport::advisories(&self) -> impl core::iter::traits::iterator::Iterator<Item = &pert_ui_runtime::ValidationIssue>
+pub fn pert_ui_runtime::ValidationReport::errors(&self) -> impl core::iter::traits::iterator::Iterator<Item = &pert_ui_runtime::ValidationIssue>
+pub fn pert_ui_runtime::ValidationReport::has_errors(&self) -> bool
 impl core::clone::Clone for pert_ui_runtime::ValidationReport
 pub fn pert_ui_runtime::ValidationReport::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::ValidationReport
@@ -31820,11 +31969,15 @@ pub pert_ui_runtime::ValidationCode::InvalidColor
 pub pert_ui_runtime::ValidationCode::InvalidMargin
 pub pert_ui_runtime::ValidationCode::InvalidPadding
 pub pert_ui_runtime::ValidationCode::InvalidShortcut
+pub pert_ui_runtime::ValidationCode::MissingSemanticRole
 pub pert_ui_runtime::ValidationCode::PaddingExceedsBounds
 pub pert_ui_runtime::ValidationCode::ShortcutConflict
+pub pert_ui_runtime::ValidationCode::SmallHitArea
 pub pert_ui_runtime::ValidationCode::UnboundedCollection
 pub pert_ui_runtime::ValidationCode::UnexpectedOverlap
 pub pert_ui_runtime::ValidationCode::UpdateLimit
+impl pert_ui_runtime::ValidationCode
+pub const fn pert_ui_runtime::ValidationCode::severity(self) -> pert_ui_runtime::ValidationSeverity
 impl core::clone::Clone for pert_ui_runtime::ValidationCode
 pub fn pert_ui_runtime::ValidationCode::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ValidationCode
@@ -31847,6 +32000,31 @@ impl core::marker::Unpin for pert_ui_runtime::ValidationCode
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ValidationCode
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ValidationCode
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationCode
+#[non_exhaustive] pub enum pert_ui_runtime::ValidationSeverity
+pub pert_ui_runtime::ValidationSeverity::Advisory
+pub pert_ui_runtime::ValidationSeverity::Error
+impl core::clone::Clone for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ValidationSeverity
+impl core::cmp::Ord for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::ValidationSeverity
+pub fn pert_ui_runtime::ValidationSeverity::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::ValidationSeverity
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ValidationSeverity
+impl core::marker::Freeze for pert_ui_runtime::ValidationSeverity
+impl core::marker::Send for pert_ui_runtime::ValidationSeverity
+impl core::marker::Sync for pert_ui_runtime::ValidationSeverity
+impl core::marker::Unpin for pert_ui_runtime::ValidationSeverity
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ValidationSeverity
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ValidationSeverity
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationSeverity
 pub enum pert_ui_runtime::VectorStyle
 pub pert_ui_runtime::VectorStyle::Fill(pert_ui_runtime::FillRule)
 pub pert_ui_runtime::VectorStyle::Stroke(pert_ui_runtime::StrokeStyle)
@@ -32190,6 +32368,38 @@ impl core::marker::Unpin for pert_ui_runtime::Accordion
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Accordion
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Accordion
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Accordion
+pub struct pert_ui_runtime::ActivationState
+impl pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::cancel(&mut self)
+pub const fn pert_ui_runtime::ActivationState::focused(&self) -> bool
+pub const fn pert_ui_runtime::ActivationState::hovered(&self) -> bool
+pub const fn pert_ui_runtime::ActivationState::key_armed(&self) -> bool
+pub fn pert_ui_runtime::ActivationState::key_outcome(&self, pert_ui_runtime::KeyCode, pert_ui_runtime::Modifiers) -> pert_ui_runtime::InputOutcome
+pub fn pert_ui_runtime::ActivationState::keyboard(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::KeyEvent, pert_ui_runtime::KeyCode) -> bool
+pub const fn pert_ui_runtime::ActivationState::new() -> Self
+pub fn pert_ui_runtime::ActivationState::pointer(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::PointerEvent) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub const fn pert_ui_runtime::ActivationState::pointer_outcome(pert_ui_runtime::PointerKind) -> pert_ui_runtime::InputOutcome
+pub const fn pert_ui_runtime::ActivationState::pressed(&self) -> bool
+pub fn pert_ui_runtime::ActivationState::reset(&mut self)
+pub fn pert_ui_runtime::ActivationState::set_focused(&mut self, bool)
+pub fn pert_ui_runtime::ActivationState::set_hovered(&mut self, bool)
+impl core::clone::Clone for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ActivationState
+impl core::cmp::PartialEq for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ActivationState
+pub fn pert_ui_runtime::ActivationState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ActivationState
+impl core::marker::Freeze for pert_ui_runtime::ActivationState
+impl core::marker::Send for pert_ui_runtime::ActivationState
+impl core::marker::Sync for pert_ui_runtime::ActivationState
+impl core::marker::Unpin for pert_ui_runtime::ActivationState
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ActivationState
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ActivationState
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ActivationState
 pub struct pert_ui_runtime::AlertDialog
 impl pert_ui_runtime::AlertDialog
 pub fn pert_ui_runtime::AlertDialog::application_modal(self) -> Self
@@ -32570,6 +32780,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::BoxModelInspec
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::BoxModelInspection
 pub struct pert_ui_runtime::BoxShadow
 impl pert_ui_runtime::BoxShadow
+pub const pert_ui_runtime::BoxShadow::DIALOG: Self
+pub const pert_ui_runtime::BoxShadow::POPUP: Self
 pub const fn pert_ui_runtime::BoxShadow::blur_radius(self) -> pert_ui_runtime::Length
 pub const fn pert_ui_runtime::BoxShadow::new(pert_ui_runtime::Length) -> Self
 pub const fn pert_ui_runtime::BoxShadow::offset(self) -> pert_ui_runtime::Point
@@ -33961,6 +34173,7 @@ pub fn pert_ui_runtime::Container::background_role(self, pert_ui_runtime::ColorR
 pub fn pert_ui_runtime::Container::background_role_signal(self, impl core::convert::Into<pert_ui_runtime::ReadSignal<pert_ui_runtime::ColorRole>>) -> Self
 pub fn pert_ui_runtime::Container::border_role(self, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::Container::cursor(self, pert_ui_runtime::CursorIcon) -> Self
+pub fn pert_ui_runtime::Container::help_panel(pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::Container::limits(self, pert_ui_runtime::Size, core::option::Option<pert_ui_runtime::Size>) -> core::result::Result<Self, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::Container::new(pert_ui_runtime::Element) -> Self
 pub fn pert_ui_runtime::Container::padding(self, impl core::convert::Into<pert_ui_runtime::Spacing>) -> Self
@@ -33968,6 +34181,7 @@ pub fn pert_ui_runtime::Container::preferred_size(self, pert_ui_runtime::Size) -
 pub fn pert_ui_runtime::Container::shadow(self, pert_ui_runtime::BoxShadow, pert_ui_runtime::Color) -> Self
 pub fn pert_ui_runtime::Container::shadow_role(self, pert_ui_runtime::BoxShadow, pert_ui_runtime::ColorRole) -> Self
 pub fn pert_ui_runtime::Container::size_limits(self, pert_ui_runtime::SizeLimits) -> Self
+pub fn pert_ui_runtime::Container::transient_panel(pert_ui_runtime::Element) -> Self
 impl core::default::Default for pert_ui_runtime::Container
 pub fn pert_ui_runtime::Container::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::Container
@@ -34246,6 +34460,43 @@ impl core::marker::Unpin for pert_ui_runtime::ControlBox
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlBox
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlBox
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlBox
+pub struct pert_ui_runtime::ControlState
+impl pert_ui_runtime::ControlState
+pub const fn pert_ui_runtime::ControlState::button_foreground(self) -> pert_ui_runtime::ColorRole
+pub const fn pert_ui_runtime::ControlState::button_paint_role(self) -> pert_ui_runtime::PaintRole
+pub const fn pert_ui_runtime::ControlState::enabled(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::focused(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::hovered(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::invalid(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::is_enabled(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_focused(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_hovered(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_interactive(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_invalid(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_pressed(self) -> bool
+pub const fn pert_ui_runtime::ControlState::is_read_only(self) -> bool
+pub const fn pert_ui_runtime::ControlState::new() -> Self
+pub const fn pert_ui_runtime::ControlState::pressed(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::read_only(self, bool) -> Self
+pub const fn pert_ui_runtime::ControlState::surface_foreground(self) -> pert_ui_runtime::ColorRole
+impl core::clone::Clone for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ControlState
+impl core::cmp::PartialEq for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ControlState
+pub fn pert_ui_runtime::ControlState::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::ControlState
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ControlState
+impl core::marker::Freeze for pert_ui_runtime::ControlState
+impl core::marker::Send for pert_ui_runtime::ControlState
+impl core::marker::Sync for pert_ui_runtime::ControlState
+impl core::marker::Unpin for pert_ui_runtime::ControlState
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ControlState
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ControlState
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ControlState
 pub struct pert_ui_runtime::Corner
 impl pert_ui_runtime::Corner
 pub const pert_ui_runtime::Corner::SQUARE: Self
@@ -39056,7 +39307,9 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::OpaqueColor
 pub struct pert_ui_runtime::Painter
 impl pert_ui_runtime::Painter
 pub const pert_ui_runtime::Painter::FOCUS_CONTRAST_WIDTH: f32
+pub fn pert_ui_runtime::Painter::control_frame(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::PaintRole, bool) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::draw_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, pert_ui_runtime::ShapeStyle) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::field_frame(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::ControlState) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape, impl core::convert::Into<pert_ui_runtime::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_runtime::Point; 3], pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_runtime::Rect, pert_ui_runtime::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -42609,6 +42862,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextInputState
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextInputState
 pub struct pert_ui_runtime::TextLayout
 impl pert_ui_runtime::TextLayout
+pub fn pert_ui_runtime::TextLayout::first_baseline(&self) -> core::option::Option<f32>
+pub fn pert_ui_runtime::TextLayout::first_line_box(&self) -> core::option::Option<(f32, f32)>
 pub fn pert_ui_runtime::TextLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_runtime::Point, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::TextLayout::paint_turned(&self, &mut pert_ui_runtime::Painter, pert_ui_runtime::Point, pert_ui_runtime::QuarterTurn, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub const fn pert_ui_runtime::TextLayout::size(&self) -> pert_ui_runtime::Size
@@ -43923,6 +44178,8 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ValidationHints
 pub pert_ui_runtime::ValidationIssue::code: pert_ui_runtime::ValidationCode
 pub pert_ui_runtime::ValidationIssue::components: alloc::vec::Vec<u64>
 pub pert_ui_runtime::ValidationIssue::message: alloc::string::String
+impl pert_ui_runtime::ValidationIssue
+pub const fn pert_ui_runtime::ValidationIssue::severity(&self) -> pert_ui_runtime::ValidationSeverity
 impl core::clone::Clone for pert_ui_runtime::ValidationIssue
 pub fn pert_ui_runtime::ValidationIssue::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::ValidationIssue
@@ -43963,6 +44220,10 @@ pub pert_ui_runtime::ValidationReport::issues: alloc::vec::Vec<pert_ui_runtime::
 pub pert_ui_runtime::ValidationReport::logging_error: core::option::Option<alloc::string::String>
 pub pert_ui_runtime::ValidationReport::markers: alloc::vec::Vec<pert_ui_runtime::ValidationMarker>
 pub pert_ui_runtime::ValidationReport::pending: bool
+impl pert_ui_runtime::ValidationReport
+pub fn pert_ui_runtime::ValidationReport::advisories(&self) -> impl core::iter::traits::iterator::Iterator<Item = &pert_ui_runtime::ValidationIssue>
+pub fn pert_ui_runtime::ValidationReport::errors(&self) -> impl core::iter::traits::iterator::Iterator<Item = &pert_ui_runtime::ValidationIssue>
+pub fn pert_ui_runtime::ValidationReport::has_errors(&self) -> bool
 impl core::clone::Clone for pert_ui_runtime::ValidationReport
 pub fn pert_ui_runtime::ValidationReport::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_runtime::ValidationReport

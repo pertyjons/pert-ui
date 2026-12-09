@@ -907,49 +907,11 @@ impl Component for SplitPane {
             // pixel phase.
             painter.fill_rect(line, color);
             if self.enabled && w > 0.0 && h > 0.0 {
-                let across = if self.axis == SplitAxis::LeftRight {
-                    w
-                } else {
-                    h
-                };
-                let along = if self.axis == SplitAxis::LeftRight {
-                    h
-                } else {
-                    w
-                };
-                // An even-width grip over an odd-width line can rasterize with
-                // its only extra pixel on one side. Add the same integral pixel
-                // margin to both line edges, preserving their common pixel phase.
-                let scale = painter.pixel_scale();
-                let margin_pixels = if thickness > 0.0 {
-                    (f64::from(thickness) * scale).round().max(1.0).min(
-                        (f64::from(across - thickness) * scale / 2.0)
-                            .floor()
-                            .max(0.0),
-                    )
-                } else {
-                    0.0
-                };
-                let thickness = thickness + (2.0 * margin_pixels / scale) as f32;
-                let length = (painter.metric(MetricRole::IconSize) * 1.5).min(along);
-                let grip = if self.axis == SplitAxis::LeftRight {
-                    Rect::new(
-                        x + (w - thickness) / 2.0,
-                        y + (h - length) / 2.0,
-                        thickness,
-                        length,
-                    )?
-                } else {
-                    Rect::new(
-                        x + (w - length) / 2.0,
-                        y + (h - thickness) / 2.0,
-                        length,
-                        thickness,
-                    )?
-                };
-                painter.fill_shape(
-                    grip,
-                    Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?),
+                paint_divider_grip(
+                    painter,
+                    geometry.divider,
+                    self.axis == SplitAxis::LeftRight,
+                    thickness,
                     color,
                 )?;
             }
@@ -980,4 +942,52 @@ impl Component for SplitPane {
         );
         details
     }
+}
+
+/// Paints a resize divider's centered grip pill aligned symmetrically in
+/// physical pixels around a hairline of `thickness` inside `divider`.
+pub(crate) fn paint_divider_grip(
+    painter: &mut Painter,
+    divider: Rect,
+    sideways: bool,
+    thickness: f32,
+    color: Color,
+) -> Result<(), DrawError> {
+    let [x, y, w, h] = divider.values();
+    let (across, along) = if sideways { (w, h) } else { (h, w) };
+    // An even-width grip over an odd-width line can rasterize with its only
+    // extra pixel on one side. Add the same integral pixel margin to both line
+    // edges, preserving their common pixel phase.
+    let scale = painter.pixel_scale();
+    let margin_pixels = if thickness > 0.0 {
+        (f64::from(thickness) * scale).round().max(1.0).min(
+            (f64::from(across - thickness) * scale / 2.0)
+                .floor()
+                .max(0.0),
+        )
+    } else {
+        0.0
+    };
+    let grip_thickness = thickness + (2.0 * margin_pixels / scale) as f32;
+    let length = (painter.metric(MetricRole::IconSize) * 1.5).min(along);
+    let grip = if sideways {
+        Rect::new(
+            x + (w - grip_thickness) / 2.0,
+            y + (h - length) / 2.0,
+            grip_thickness,
+            length,
+        )?
+    } else {
+        Rect::new(
+            x + (w - length) / 2.0,
+            y + (h - grip_thickness) / 2.0,
+            length,
+            grip_thickness,
+        )?
+    };
+    painter.fill_shape(
+        grip,
+        Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?),
+        color,
+    )
 }

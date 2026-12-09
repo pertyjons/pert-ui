@@ -274,6 +274,7 @@ pub use pert_ui::testing::ValidationCode
 pub use pert_ui::testing::ValidationIssue
 pub use pert_ui::testing::ValidationMarker
 pub use pert_ui::testing::ValidationReport
+pub use pert_ui::testing::ValidationSeverity
 pub use pert_ui::testing::Viewport
 pub use pert_ui::testing::WaitError
 pub struct pert_ui::testing::HeadlessApp<S>

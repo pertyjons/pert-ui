@@ -1,13 +1,15 @@
 # Consistency by construction: audit and hardening plan
 
-Status: two audits complete; the verified defects are fixed (0.3.139);
-`ControlBox`, `RowHeight`, `Painter::fill_line`, `Painter::focus_ring`,
+Status: **closed (2026-12-09):** two audits complete; verified defects fixed
+(0.3.139); `ControlBox`, `RowHeight`, `Painter::fill_line`, `Painter::focus_ring`,
 `ColorRole::Selection`/`Shadow`, contrast/narrow-width/wrapper guards and the
-gallery's Control matrix page are implemented (0.3.140–0.3.154); remaining
-primitives (`Row`, `Interaction state`, `Panel`, shared indicators,
-composition defaults and advisory `ValidationCode` checks) stay open. Line
-numbers in the audit section are as of main `46498e9`; paths without a prefix
-are under `crates/pert-ui-runtime/src/`.
+gallery Control matrix page implemented (0.3.140–0.3.154); public control,
+activation, panel and baseline primitives, popup row height sizing, narrow menu/
+stepper and divider-grip fixes, advisory `ValidationSeverity` checks and the
+`ast-grep` consistency guard completed in 0.3.155. Explicitly deferred items
+that belong in separate design plans are recorded below. Line numbers in the
+audit section are as of main `46498e9`; paths without a prefix are under
+`crates/pert-ui-runtime/src/`.
 
 ## Goal
 
@@ -629,31 +631,109 @@ padding/chevron/wrapper/hover/contrast test assertions, preserving full
 vertical clip height at under-height allocations, preparing `Select`'s narrow
 chevron in `arrange`, and tightening the plan's scope wording below.
 
-Still open for later slices: `Row` primitive + shared list navigation (and
-`MultiSelect`/`QuickPick` measured popup height), public `Interaction state`
-and `control_frame`/`field_frame`, public `Panel` and placement helper,
-unified icon rasterization and shared check/radio/close/chevron/grip marks,
-public `ActivationState` and shared stepping/drag/scroll helpers, composition
-defaults (including baseline alignment in `Row`), remaining theme 11/12/16
-items (progress/meter fill contrast against `Outline`, `Surface` as switch
-thumb foreground, menu shortcut and inline stepper overlap at narrow widths,
-`FloatingWindow` limit inversion on density change, nested scroller wheel
-behavior, CPU/GPU parity in CI), an `ast-grep` CI guard rule, and advisory
-severity in `ValidationCode`.
+### Public primitives, popup row heights, advisory validation and structural guard (2026-12-09, 0.3.155)
 
-## Suggested order
+Completed to close the remaining practical scope of this plan:
 
-1. Write tests for the plausible defects and fix those that fail. (The
-   verified defects are fixed.)
-2. Write the design rules from the decisions above in `docs/`.
-3. Control box and interaction state, then migrate controls.
-4. Row and list navigation, then migrate collections and popups.
-5. Panel and placement; hairline and indicators.
-6. Composition defaults and vocabulary.
-7. Guards, the gallery matrix page and development validation. (Contrast,
-   narrow-width, state-matrix and wrapper guards plus the gallery matrix page
-   are done in 0.3.154; the CI `ast-grep` rule and advisory `ValidationCode`
-   checks remain.)
+- **Remaining narrow, divider and wheel fixes:** `OptionList` clips narrow menu
+  row labels before the shortcut column with `IconGap` separation;
+  `InlineField` lays out narrow minus/plus stepper buttons disjointly inside
+  horizontal padding without overlapping each other or the value; docked
+  tool-window dividers share `SplitPane`'s physical-pixel-aligned grip helper;
+  and `tests/presentation/consistency.rs` guards menu shortcut clipping, narrow
+  inline steppers, tool-window divider grip symmetry across scales
+  (`0.75`–`2.0`), nested `ScrollArea` wheel pass-through at limits, and
+  `ProgressBar`/`LevelMeter` gap separation from the `Outline` track.
+- **Public reach (`pert_ui::component` & crate root):** exposed `ControlState`
+  (with `button_paint_role`, `button_foreground`, `surface_foreground`),
+  `Painter::control_frame`, `Painter::field_frame`, `ActivationState` (with
+  `set_hovered`, `set_focused`, `cancel`, `reset`, `pointer`, `keyboard`),
+  `TextLayout::first_line_box`, `TextLayout::first_baseline`,
+  `BoxShadow::POPUP`, `BoxShadow::DIALOG`, `Container::transient_panel` and
+  `Container::help_panel`, and unified the continuous keyboard step constants
+  between `numeric_controls.rs` and `color_picker.rs`. `Container::transient_panel`
+  / `help_panel` and `BoxShadow::POPUP` / `DIALOG` make raw multi-builder
+  `Container` assembly the advanced path for custom popup styling.
+- **Popup row heights:** removed literal `ROW_ESTIMATE` constants in
+  `MultiSelect` and `QuickPick` in favor of `MetricRole::ControlHeight`,
+  migrated `PickRow::measure` to `ControlBox`, and sized both popups' visible
+  list heights from `ControlBox::height` of body text so larger `BodySize`
+  metrics do not clip popup rows.
+- **Advisory development validation (Schema 24):** added `ValidationSeverity`
+  (`Advisory`, `Error`), `ValidationCode::severity`, `ValidationIssue::severity`,
+  `ValidationReport::errors`/`advisories`/`has_errors`, amber overlay markers
+  and `ADVISORY` log lines, plus `ValidationCode::MissingSemanticRole` and
+  `ValidationCode::SmallHitArea`.
+- **Structural guard and docs:** added `scripts/consistency-guard.sh` using
+  `ast-grep` to enforce fail-closed allowlists (matching both unqualified and
+  `crate::`-qualified paths) for raw `ControlPaddingY` height arithmetic,
+  direct `ColorRole::FocusRing`, `ColorRole::OnButton` pairing and
+  `BoxShadow::new` literals, and updated `docs/contracts.md` and
+  `docs/verification.md`.
 
-Steps 3 to 6 change pixels and public API for consumers and are each a
-breaking change to record with its migration.
+Independent review, 2026-12-09: fresh-context read-only review by Claude Code
+over the uncommitted 0.3.155 change. Every confirmed finding was repaired in
+the same version: constant `SmallHitArea` message to prevent resize log spam
+plus visible-rect guard, `ValidationSeverity` ordered `Advisory < Error` with
+`#[non_exhaustive]`, `EdgeDivider` docked line matched to `SplitPane`'s
+`fill_rect` with tightened vertical and horizontal symmetry tests,
+`ActivationState` parity (`set_hovered`, `cancel`, non-`Copy`, `#[must_use]`
+on `keyboard`, active doctest), fail-closed `scripts/consistency-guard.sh` with
+`crate::`-qualified patterns, accurate `Container::transient_panel` /
+`ControlState` / `Painter::control_frame` / `docs/contracts.md` / `CHANGELOG.md`
+wording, `MultiSelect` empty-state row height through `ControlBox`, and honest
+dispositioning of deferred items below.
+
+### Explicitly deferred (out of scope for this plan)
+
+The following items from the original audit require separate architectural
+decisions, external CI hardware or consumer-driven design and are intentionally
+not folded into this plan:
+
+- **Migrating remaining per-control state ladders to `ControlState`:**
+  `Button` and `field_frame` use `ControlState`; migrating the remaining
+  per-control ladders (`chip.rs`, `inline_controls.rs`, `notifications.rs`,
+  `text_fields/inline.rs`, `select.rs`, `multi_select.rs`) is deferred until
+  touched by component work.
+- **Shared popup placement helper:** unifying the placement branches in
+  `runtime/tree.rs`, `dialog.rs`, `quick_pick.rs` and `place_help` is deferred
+  (each surface kind has distinct anchor/modal geometry rules).
+- **Switch thumb `Surface` role (`choice_controls.rs`):** kept as the
+  intentional "hole on outline" / inverted thumb visual on `Outline` and
+  `OnSurface`, verified readable in both modes.
+- **Baseline alignment in `Row`:** requires extending `Component::measure` and
+  the runtime measurement cache to carry baselines across the layout engine;
+  `TextLayout::first_line_box` and `TextLayout::first_baseline` now unblock
+  baseline alignment inside custom components.
+- **Keyboard-only focus visibility:** requires a global input-modality state in
+  the focus contract; the two-band focus ring (0.3.152) already resolved the
+  contrast motivation.
+- **Unified `Row` / list-navigation widget and icon rasterization path:**
+  `OptionList`, `ChoiceRow`, `PickRow` and `VirtualList` have distinct search,
+  focus and grouping contracts, while `RowHeight` and `ControlBox` now align
+  their heights; `Painter::icon` power-of-two caching vs exact-size inline
+  icons is a separate sharpness/cache trade-off; and menu radio dots vs
+  standalone `RadioGroup` rings are an intentional platform distinction.
+- **Additional composition defaults & minor vocabulary tweaks:** readable-width
+  `Sheet`, standard `Dialog` header/button chrome, per-control `.tooltip()`
+  builders and remaining minor builder-name differences (`Choice::disabled()`,
+  `Tabs::reorder_permission`, etc.) are deferred until concrete consumer
+  demand warrants them.
+- **`FloatingWindow` limit inversion on density change:** returning
+  `InvertedBounds` when a caller's maximum falls below the chrome floor is the
+  documented contract of `FloatingWindow::size_limits`.
+- **CPU/GPU pixel parity in CI:** requires a hardware GPU runner; parity
+  continues to be checked natively via `pert-ui-native-checks`.
+- **Layout-heuristic validation advisories (`UnequalRowHeights`,
+  `DoubledPadding`):** deferred because cards, wrapped groups and mixed-height
+  tool strips legitimately nest borders/padding and vary row heights.
+
+## Suggested order (completed / dispositioned)
+
+1. Write tests for the plausible defects and fix those that fail. *(Done, 0.3.139–0.3.140.)*
+2. Write the design rules from the decisions above in `docs/`. *(Done in `docs/contracts.md` and `docs/rendering-platform.md`.)*
+3. Control box and interaction state, then migrate controls. *(Primitives `ControlBox`, `ControlState`, `Painter::control_frame`/`field_frame`, `ActivationState` public and used by `Button`/`field_frame`; remaining per-control state-ladder migrations deferred above.)*
+4. Row and list navigation, then migrate collections and popups. *(Done for `RowHeight`, `ControlBox` row height rule and `MultiSelect`/`QuickPick` estimates/heights; full widget unification deferred above.)*
+5. Panel and placement; hairline and indicators. *(Done for `Container::transient_panel`/`help_panel`, `BoxShadow::POPUP`/`DIALOG`, `Painter::fill_line`, shared divider grip; shared placement helper and unified icon rasterization deferred above.)*
+6. Composition defaults and vocabulary. *(Settled decisions implemented in 0.3.140–0.3.155; `Row` baseline alignment and opt-in page/dialog helpers deferred above.)*
+7. Guards, the gallery matrix page and development validation. *(Done: theme/consistency/narrow/wrapper/wheel guards, gallery Control matrix page, `scripts/consistency-guard.sh`, and `ValidationSeverity` advisory checks in 0.3.154–0.3.155.)*

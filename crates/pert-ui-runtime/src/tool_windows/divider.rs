@@ -539,29 +539,19 @@ impl Component for EdgeDivider {
             };
             Rect::new(0.0, y, w, thickness)?
         };
-        p.fill_line(line, color);
+        if overlay {
+            p.fill_line(line, color);
+        } else {
+            // A plain rectangle for docked dividers: the grip below is aligned
+            // to this line's own pixel phase, matching `SplitPane`.
+            p.fill_rect(line, color);
+        }
         if self.enabled && !overlay && w > 0.0 && h > 0.0 {
-            let along = if self.sideways() { h } else { w };
-            let length = (p.metric(MetricRole::IconSize) * 1.5).min(along);
-            let grip_thickness = (thickness * 3.0).min(w.min(h));
-            let grip = if self.sideways() {
-                Rect::new(
-                    (w - grip_thickness) / 2.0,
-                    (h - length) / 2.0,
-                    grip_thickness,
-                    length,
-                )?
-            } else {
-                Rect::new(
-                    (w - length) / 2.0,
-                    (h - grip_thickness) / 2.0,
-                    length,
-                    grip_thickness,
-                )?
-            };
-            p.fill_shape(
-                grip,
-                Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?),
+            crate::split::paint_divider_grip(
+                p,
+                Rect::from_size(size),
+                self.sideways(),
+                thickness,
                 color,
             )?;
         }

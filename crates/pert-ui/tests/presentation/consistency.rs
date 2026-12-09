@@ -964,3 +964,592 @@ fn ime_composition_underline_stays_visible_at_fractional_scales() -> TestResult 
     }
     Ok(())
 }
+
+/// Narrow menu rows clip long labels before the shortcut column instead of
+/// painting label glyphs on top of shortcut text.
+#[test]
+fn narrow_menu_clips_labels_before_shortcuts() -> TestResult {
+    let mut ui = Runtime::new();
+    // Narrow viewport forces the popup menu to clamp below the natural label + shortcut width.
+    ui.set_viewport(Viewport::new(150.0, 200.0, 1.0)?)?;
+    let mods = Modifiers {
+        control: true,
+        ..Default::default()
+    };
+    let chord = KeyChord::new(CommandKey::Named(KeyCode::KeyS), mods);
+    let root = ui.mount_tree(
+        Column::new([Menu::new(
+            &ui,
+            "File",
+            vec![
+                MenuItem::new("open", "Open", |_| Ok(())),
+                MenuItem::new("save", "Save Document With A Very Long Menu Label", |_| {
+                    Ok(())
+                })
+                .shortcut(chord),
+            ],
+        )?
+        .key("menu")])
+        .key("col"),
+    )?;
+    ui.flush(Duration::ZERO)?;
+    let menu = ui.find(&root, &["menu"])?.ok_or("menu")?;
+    let anchor = ui.find_exposed_part(&menu, "trigger")?.ok_or("trigger")?;
+    let bounds = ui.bounds(&anchor)?.ok_or("anchor bounds")?;
+    let center = Point::new(
+        bounds.x() + bounds.width() / 2.0,
+        bounds.y() + bounds.height() / 2.0,
+    )?;
+    ui.pointer_input(PointerEvent::new(
+        center,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    ui.pointer_input(PointerEvent::new(
+        center,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    ui.flush(Duration::ZERO)?;
+    let scene = ui.paint()?;
+    let label_color = role(&ui, ColorRole::OnSurface)?;
+    let shortcut_color = role(&ui, ColorRole::Muted)?;
+    let list_id = ui
+        .find_exposed_part(&menu, "items")?
+        .ok_or("open menu items")?;
+    let list_bounds = ui.bounds(&list_id)?.ok_or("list box")?;
+    let [lx, ly, lw, lh] = list_bounds.values();
+    // Second row ("save") sits in the lower half of the two-row list and is inactive,
+    // so its label paints in OnSurface and its shortcut in Muted.
+    let row_mid = ly + lh / 2.0;
+    let mut label_right = f32::NEG_INFINITY;
+    let mut shortcut_left = f32::INFINITY;
+    for cmd in scene.commands() {
+        if let DrawCommand::DrawMask {
+            rect, clip, color, ..
+        } = cmd
+            && rect.y() >= row_mid
+            && rect.y() < ly + lh
+        {
+            let vis = clip.map_or(*rect, |c| rect.intersection(c));
+            if vis.width() <= 0.0 || vis.height() <= 0.0 {
+                continue;
+            }
+            if *color == label_color {
+                label_right = label_right.max(vis.x() + vis.width());
+            } else if *color == shortcut_color {
+                shortcut_left = shortcut_left.min(vis.x());
+            }
+        }
+    }
+    assert!(
+        label_right.is_finite() && shortcut_left.is_finite(),
+        "expected both label and shortcut glyphs in narrow menu (list [{lx}, {ly}, {lw}, {lh}], label_right={label_right}, shortcut_left={shortcut_left})"
+    );
+    assert!(
+        label_right <= shortcut_left + 0.5,
+        "menu label ({label_right}) overlapped shortcut ({shortcut_left}) inside narrow menu width {lw}"
+    );
+    Ok(())
+}
+
+/// Narrow inline number fields with stepper buttons keep minus/plus buttons
+/// disjoint and inside the horizontal padding without overlapping the value.
+#[test]
+fn narrow_inline_stepper_keeps_buttons_disjoint_and_inside_padding() -> TestResult {
+    for width in [60.0_f32, 32.0] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(200.0, 120.0, 1.0)?)?;
+        let root = ui.mount_tree(
+            Container::new(
+                InlineInteger::new(ui.signal(12345_i64))
+                    .label("Gain")
+                    .stepper(true)
+                    .key("num"),
+            )
+            .limits(Size::new(width, 0.0)?, Some(Size::new(width, 60.0)?))?
+            .key("box"),
+        )?;
+        ui.flush(Duration::ZERO)?;
+        let num = ui.find(&root, &["num"])?.ok_or("num")?;
+        let bounds = ui.bounds(&num)?.ok_or("num bounds")?;
+        let pad = (metric(&ui, MetricRole::ControlPaddingX)? * 0.5).min(bounds.width() * 0.5);
+        let scene = ui.paint()?;
+        let fg = role(&ui, ColorRole::OnSurface)?;
+        let mut masks: Vec<Rect> = Vec::new();
+        for cmd in scene.commands() {
+            if let DrawCommand::DrawMask {
+                rect, clip, color, ..
+            } = cmd
+                && *color == fg
+                && rect.y() >= bounds.y()
+                && rect.y() < bounds.y() + bounds.height()
+            {
+                let vis = clip.map_or(*rect, |c| rect.intersection(c));
+                if vis.width() > 0.0 && vis.height() > 0.0 {
+                    assert!(
+                        vis.x() >= bounds.x() + pad - 0.5
+                            && vis.x() + vis.width() <= bounds.x() + bounds.width() - pad + 0.5,
+                        "width {width}: inline stepper mask {vis:?} crossed padding [{}, {}]",
+                        bounds.x() + pad,
+                        bounds.x() + bounds.width() - pad
+                    );
+                    masks.push(vis);
+                }
+            }
+        }
+        assert!(
+            masks.len() >= 2,
+            "width {width}: expected at least the two stepper icons, got {}",
+            masks.len()
+        );
+        // The two rightmost masks are the minus and plus stepper icons and must not overlap.
+        masks.sort_by(|a, b| a.x().total_cmp(&b.x()));
+        let minus = masks[masks.len() - 2];
+        let plus = masks[masks.len() - 1];
+        assert!(
+            minus.x() + minus.width() <= plus.x() + 0.5,
+            "width {width}: minus icon {minus:?} overlapped plus icon {plus:?}"
+        );
+    }
+    Ok(())
+}
+
+/// Docked tool-window dividers align their resize grip symmetrically in
+/// physical pixels around the divider line on both vertical and horizontal
+/// edges, matching `SplitPane`.
+#[test]
+fn tool_window_divider_grip_aligns_symmetrically_across_scales() -> TestResult {
+    for edge in [ToolEdge::Left, ToolEdge::Bottom] {
+        let sideways = edge == ToolEdge::Left;
+        for scale in [0.75_f64, 1.0, 1.25, 1.5, 2.0] {
+            let mut ui = Runtime::new();
+            ui.set_viewport(Viewport::new(401.0, 241.0, scale)?)?;
+            let controller = ToolWindowController::new();
+            ui.mount_tree(
+                ToolWindowLayout::new(Element::new("main", Label::new("Main")))
+                    .controller(&controller)
+                    .edge(edge, EdgeMode::Stripe)
+                    .window(
+                        ToolWindow::new(
+                            "docked",
+                            "Docked",
+                            Element::new("d", Label::new("Docked")),
+                        )
+                        .edge(edge)
+                        .mode(ToolWindowMode::Docked)
+                        .expanded(true),
+                    )
+                    .key("layout"),
+            )?;
+            ui.flush(Duration::ZERO)?;
+            let scene = ui.paint()?;
+            let color = role(&ui, ColorRole::ResizeHandle)?;
+            let mut line: Option<Rect> = None;
+            let mut grip: Option<Rect> = None;
+            for cmd in scene.commands() {
+                match cmd {
+                    DrawCommand::FillRect { rect, color: c }
+                        if *c == color
+                            && if sideways {
+                                rect.height() > 100.0
+                            } else {
+                                rect.width() > 100.0
+                            } =>
+                    {
+                        line = Some(*rect);
+                    }
+                    DrawCommand::DrawShape {
+                        geometry: ShapeGeometry::Rect { rect, .. },
+                        fill: Some(Paint::Solid(c)),
+                        ..
+                    } if *c == color => {
+                        grip = Some(*rect);
+                    }
+                    _ => {}
+                }
+            }
+            let line = line.ok_or("tool divider line")?;
+            let grip = grip.ok_or("tool divider grip")?;
+            let (before, after) = if sideways {
+                (
+                    f64::from(line.x() - grip.x()) * scale,
+                    f64::from((grip.x() + grip.width()) - (line.x() + line.width())) * scale,
+                )
+            } else {
+                (
+                    f64::from(line.y() - grip.y()) * scale,
+                    f64::from((grip.y() + grip.height()) - (line.y() + line.height())) * scale,
+                )
+            };
+            assert!(
+                (before - after).abs() < 0.001,
+                "{edge:?} scale {scale}: tool divider grip asymmetric around line (before={before}, after={after})"
+            );
+            assert!(
+                (before - before.round()).abs() < 0.001,
+                "{edge:?} scale {scale}: tool divider grip margin is not an integer number of physical pixels ({before})"
+            );
+            assert!(
+                before >= 0.9999,
+                "{edge:?} scale {scale}: tool divider grip did not extend at least 1 physical px beyond line (before={before})"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A nested `ScrollArea` consumes wheel input while it can scroll and passes
+/// wheel input to its enclosing `ScrollArea` once it reaches its limit.
+#[test]
+fn nested_scroll_areas_pass_wheel_to_outer_at_limit() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    let root = ui.mount_tree(
+        ScrollArea::new(
+            Column::new([
+                Container::new(
+                    ScrollArea::new(
+                        Container::default()
+                            .limits(Size::from([200, 160]), None)?
+                            .key("inner-content"),
+                    )
+                    .key("inner"),
+                )
+                .limits(Size::from([200, 100]), Some(Size::from([240, 100])))?
+                .key("inner-box"),
+                Container::default()
+                    .limits(Size::from([200, 300]), None)?
+                    .key("tail"),
+            ])
+            .key("outer-col"),
+        )
+        .key("outer"),
+    )?;
+    ui.flush(Duration::ZERO)?;
+    let inner = ui
+        .find(&root, &["outer-col", "inner-box", "inner"])?
+        .ok_or("inner")?;
+    let ib = ui.bounds(&inner)?.ok_or("inner bounds")?;
+    let inside = Point::new(ib.x() + 20.0, ib.y() + 20.0)?;
+    let scroll_y = |ui: &Runtime, id: &WidgetId| -> f64 {
+        let iid = ui.inspection_id(id).unwrap();
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.id == iid)
+            .and_then(|c| c.details.properties.get("scroll_y").cloned())
+            .and_then(|v| match v {
+                InspectValue::Number(n) => Some(n),
+                _ => None,
+            })
+            .unwrap_or(0.0)
+    };
+    // First wheel scrolls the inner scroller, leaving the outer at 0.
+    ui.pointer_input(PointerEvent::new(
+        inside,
+        PointerKind::Scroll(Point::new(0.0, 40.0)?),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    assert!(
+        scroll_y(&ui, &inner) > 0.0,
+        "inner scroll area did not scroll"
+    );
+    assert_eq!(
+        scroll_y(&ui, &root),
+        0.0,
+        "outer scroll area stole wheel from inner"
+    );
+
+    // Push inner all the way to its bottom limit, then send one more wheel event:
+    // the outer scroll area must receive it.
+    ui.pointer_input(PointerEvent::new(
+        inside,
+        PointerKind::Scroll(Point::new(0.0, 200.0)?),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    ui.pointer_input(PointerEvent::new(
+        inside,
+        PointerKind::Scroll(Point::new(0.0, 40.0)?),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    assert!(
+        scroll_y(&ui, &root) > 0.0,
+        "outer scroll area did not receive wheel after inner hit its limit"
+    );
+    Ok(())
+}
+
+/// Progress bars and meters leave a visible background gap between the active
+/// fill and the `Outline` track so the boundary stays distinct even on dark or
+/// custom palettes.
+#[test]
+fn progress_and_meter_separate_fill_from_outline_track() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300.0, 120.0, 1.0)?)?;
+    let (mut endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(8)?));
+    let source = ui.series_source(consumer, Delivery::Polled);
+    let root = ui.mount_tree(
+        Column::new([
+            ProgressBar::new(ProgressStatus::of(50, 100)).key("bar"),
+            LevelMeter::new(source, ParameterSpec::new("Level", 0.0, 1.0, 0.0)?).key("meter"),
+        ])
+        .key("col"),
+    )?;
+    while ui.next_deadline() == Some(Duration::ZERO) {
+        ui.flush(Duration::ZERO)?;
+    }
+    let _ = endpoint.publish(0.5, Timestamp::new(1));
+    if let Some(next) = ui.next_deadline() {
+        ui.flush(next)?;
+    } else {
+        ui.flush(Duration::ZERO)?;
+    }
+    let scene = ui.paint()?;
+    let outline = role(&ui, ColorRole::Outline)?;
+    let primary = role(&ui, ColorRole::Primary)?;
+    for key in ["bar", "meter"] {
+        let id = ui.find(&root, &[key])?.ok_or(key)?;
+        let bounds = ui.bounds(&id)?.ok_or("bounds")?;
+        let mut fill_rect: Option<Rect> = None;
+        let mut track_rect: Option<Rect> = None;
+        for cmd in scene.commands() {
+            if let DrawCommand::FillRect { rect, color } = cmd
+                && rect.y() >= bounds.y()
+                && rect.y() < bounds.y() + bounds.height()
+            {
+                if *color == primary {
+                    fill_rect = Some(*rect);
+                } else if *color == outline {
+                    track_rect = Some(*rect);
+                }
+            }
+        }
+        let fill_rect = fill_rect.ok_or("fill rect")?;
+        let track_rect = track_rect.ok_or("track rect")?;
+        let gap = track_rect.x() - (fill_rect.x() + fill_rect.width());
+        assert!(
+            gap >= 1.0,
+            "{key}: expected visible separation gap between fill {fill_rect:?} and track {track_rect:?}, got {gap}"
+        );
+    }
+    Ok(())
+}
+
+/// `MultiSelect` and `QuickPick` popups size their visible rows through
+/// `ControlBox` rather than raw `ControlHeight`, so raising `BodySize` grows
+/// the popup list height to fit all visible rows without clipping them.
+#[test]
+fn multi_select_and_quick_pick_popups_grow_for_taller_body_rows() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(480.0, 500.0, 1.0)?)?;
+    let big_body = ui
+        .theme()
+        .metrics(Density::Standard)?
+        .with_metric(MetricRole::BodySize, Length::new(24.0)?)?;
+    ui.theme().set_metrics(Density::Standard, big_body)?;
+    let control_h = metric(&ui, MetricRole::ControlHeight)?;
+
+    // MultiSelect with 3 rows: popup list must exceed 3 * ControlHeight when BodySize = 24.
+    let choices = [
+        Choice::new(0_u8, "Alpha"),
+        Choice::new(1, "Beta"),
+        Choice::new(2, "Gamma"),
+    ];
+    let root = ui.mount_tree(
+        Column::new([MultiSelect::new(&ui, ui.signal(Vec::new()), choices)?.key("multi")])
+            .key("col"),
+    )?;
+    ui.flush(Duration::ZERO)?;
+    let multi = ui.find(&root, &["multi"])?.ok_or("multi")?;
+    let anchor = ui.find_exposed_part(&multi, "control")?.ok_or("anchor")?;
+    let ab = ui.bounds(&anchor)?.ok_or("anchor bounds")?;
+    let center = Point::new(ab.x() + ab.width() / 2.0, ab.y() + ab.height() / 2.0)?;
+    ui.pointer_input(PointerEvent::new(
+        center,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    ui.pointer_input(PointerEvent::new(
+        center,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    ui.flush(Duration::ZERO)?;
+    let list_id = ui
+        .find_exposed_part(&multi, "options")?
+        .ok_or("multi options")?;
+    let list_bounds = ui.bounds(&list_id)?.ok_or("multi list bounds")?;
+    assert!(
+        list_bounds.height() > control_h * 3.0 + 10.0,
+        "MultiSelect popup list height {} did not grow for 24px body rows (3 * ControlHeight = {})",
+        list_bounds.height(),
+        control_h * 3.0
+    );
+
+    // QuickPick with 3 rows: popup list must also exceed 3 * ControlHeight.
+    let mut ui2 = Runtime::new();
+    ui2.set_viewport(Viewport::new(480.0, 500.0, 1.0)?)?;
+    let big_body2 = ui2
+        .theme()
+        .metrics(Density::Standard)?
+        .with_metric(MetricRole::BodySize, Length::new(24.0)?)?;
+    ui2.theme().set_metrics(Density::Standard, big_body2)?;
+    let controller = QuickPickController::new(&ui2);
+    let root2 = ui2.mount_tree(
+        QuickPick::new(
+            controller.clone(),
+            Button::new("Open", |_| Ok(())).key("btn"),
+            |_, _| Ok(PickChoice::Done),
+        )
+        .key("qp"),
+    )?;
+    ui2.flush(Duration::ZERO)?;
+    controller.open(vec![
+        PickItem::new("a", "Alpha"),
+        PickItem::new("b", "Beta"),
+        PickItem::new("c", "Gamma"),
+    ])?;
+    ui2.flush(Duration::ZERO)?;
+    ui2.flush(Duration::ZERO)?;
+    let surface = ui2
+        .find(&root2, &["surface"])?
+        .ok_or("quick pick surface")?;
+    let qp_list = ui2
+        .find_exposed_part(&surface, "options")?
+        .ok_or("quick pick options")?;
+    let qp_bounds = ui2.bounds(&qp_list)?.ok_or("qp list bounds")?;
+    assert!(
+        qp_bounds.height() > control_h * 3.0 + 10.0,
+        "QuickPick popup list height {} did not grow for 24px body rows (3 * ControlHeight = {})",
+        qp_bounds.height(),
+        control_h * 3.0
+    );
+    // Verify the three mounted QuickPick rows fit unclipped inside the list.
+    let qp_iid = ui2.inspection_id(&qp_list)?;
+    let qp_sem = ui2
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.id == qp_iid)
+        .and_then(|c| c.details.semantics)
+        .ok_or("qp semantics")?;
+    assert_eq!(qp_sem.items.len(), 3);
+    for item in &qp_sem.items {
+        let [_, iy, _, ih] = item.bounds.ok_or("row bounds")?;
+        assert!(
+            ih > control_h
+                && iy >= qp_bounds.y() - 0.5
+                && iy + ih <= qp_bounds.y() + qp_bounds.height() + 0.5,
+            "QuickPick row [{iy}..{}] clipped outside list [{}..{}]",
+            iy + ih,
+            qp_bounds.y(),
+            qp_bounds.y() + qp_bounds.height()
+        );
+    }
+    Ok(())
+}
+
+/// `ControlState` maps every combination of enabled, read-only, hovered and
+/// pressed flags consistently; built-in interactive controls produce zero
+/// validation advisories across densities; and a mounted custom interactive
+/// component without semantics and below 12 px produces both advisories with an
+/// amber marker and `!has_errors()`.
+#[test]
+fn control_state_mappings_and_mounted_advisory_validation() -> TestResult {
+    // Verify ControlState mappings across enabled/read-only/hovered/pressed.
+    let rest = ControlState::new();
+    assert!(rest.is_interactive());
+    assert_eq!(rest.button_paint_role(), PaintRole::ButtonFrame);
+    assert_eq!(rest.button_foreground(), ColorRole::OnButton);
+    assert_eq!(rest.surface_foreground(), ColorRole::OnSurface);
+
+    let hover = rest.hovered(true);
+    assert_eq!(hover.button_paint_role(), PaintRole::ButtonFrameHover);
+    assert_eq!(hover.button_foreground(), ColorRole::OnButton);
+
+    let pressed = hover.pressed(true);
+    assert_eq!(pressed.button_paint_role(), PaintRole::ButtonFramePressed);
+    assert_eq!(pressed.button_foreground(), ColorRole::OnButtonPressed);
+
+    let ro = pressed.read_only(true);
+    assert!(!ro.is_interactive());
+    assert_eq!(ro.button_paint_role(), PaintRole::ButtonFrame);
+    assert_eq!(ro.button_foreground(), ColorRole::OnButton);
+    assert_eq!(ro.surface_foreground(), ColorRole::OnSurface);
+
+    let disabled = pressed.enabled(false);
+    assert!(!disabled.is_interactive());
+    assert_eq!(disabled.button_paint_role(), PaintRole::ButtonFrameDisabled);
+    assert_eq!(disabled.button_foreground(), ColorRole::Muted);
+    assert_eq!(disabled.surface_foreground(), ColorRole::Muted);
+
+    // Every built-in interactive control at Compact and Standard density has
+    // zero validation advisories and zero errors.
+    for density in [Density::Compact, Density::Standard] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(500.0, 500.0, 1.0)?)?;
+        ui.theme().set_density(density)?;
+        let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
+        let (param, _host) = ui.parameter(
+            ParameterId::new(1, 1, "level")?,
+            ParameterSpec::new("Level", 0.0, 1.0, 0.5)?,
+        )?;
+        ui.mount_tree(
+            Column::new([
+                Button::new("Save", |_| Ok(())).key("btn"),
+                Checkbox::new(ui.signal(true), "Check").key("chk"),
+                Toggle::new(ui.signal(true), "Switch").key("tog"),
+                RadioGroup::new(ui.signal(0_u8), choices())?.key("rad"),
+                SegmentedControl::new(ui.signal(0_u8), choices())?.key("seg"),
+                Select::new(&ui, ui.signal(0_u8), choices())?.key("sel"),
+                MultiSelect::new(&ui, ui.signal(Vec::new()), choices())?.key("msel"),
+                TextField::new(ui.signal(String::from("hello"))).key("tf"),
+                Link::new("Docs", |_| Ok(())).key("lnk"),
+                Slider::new(param.clone()).key("sl"),
+                Knob::new(param).key("kn"),
+            ])
+            .key("col"),
+        )?;
+        ui.flush(Duration::ZERO)?;
+        let report = ui.validation_report();
+        assert!(
+            !report.has_errors() && report.advisories().count() == 0,
+            "{density:?}: built-in controls produced unexpected issues: {:?}",
+            report.issues
+        );
+    }
+
+    // A mounted custom interactive component that omits Semantics and measures
+    // 8x8 reports MissingSemanticRole and SmallHitArea advisories (not errors).
+    #[derive(Debug)]
+    struct TinyUnnamed;
+    impl Component for TinyUnnamed {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+            Ok(Size::from([8, 8]))
+        }
+        fn paint(&self, _: &mut Painter) -> Result<(), DrawError> {
+            Ok(())
+        }
+        fn inspect(&self) -> ComponentDetails {
+            let mut details = ComponentDetails::default();
+            details.validation.interactive = true;
+            details
+        }
+    }
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(120.0, 80.0, 1.0)?)?;
+    ui.mount_tree(Column::new([Element::new("tiny", TinyUnnamed)]).key("col"))?;
+    ui.flush(Duration::ZERO)?;
+    let report = ui.validation_report();
+    if report.enabled {
+        assert!(!report.has_errors());
+        let codes: Vec<_> = report.advisories().map(|i| i.code).collect();
+        assert!(codes.contains(&ValidationCode::MissingSemanticRole));
+        assert!(codes.contains(&ValidationCode::SmallHitArea));
+        assert_eq!(report.markers.len(), 1);
+        assert_eq!(report.markers[0].color, [0.95, 0.65, 0.05, 1.0]);
+    }
+    Ok(())
+}

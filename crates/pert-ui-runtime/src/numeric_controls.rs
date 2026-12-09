@@ -144,7 +144,11 @@ mod dial {
         ) -> Result<(Self, f32), RuntimeError> {
             // The same arithmetic as before stepped values existed, so a
             // continuous control commits the same values bit for bit.
-            let step = if fine { 0.001 } else { 0.01 };
+            let step = if fine {
+                crate::activation::VALUE_FINE_STEP
+            } else {
+                crate::activation::VALUE_STEP
+            };
             let size = if page { step * 10.0 } else { step };
             let n = (normalized + if forward { size } else { -size }).clamp(0.0, 1.0);
             Ok((spec.denormalize(NormalizedValue::try_from(n)?), n))

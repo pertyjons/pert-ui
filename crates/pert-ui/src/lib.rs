@@ -368,7 +368,7 @@ pub mod testing {
         KeyAction, Magnification, NativeWindowId, Pending, PointerButton, PointerEvent,
         PointerKind, QueryResult, Rect, RevealRefusal, Selector, SemanticAction, SemanticItem,
         SemanticRole, SemanticValue, Semantics, ValidationCode, ValidationIssue, ValidationMarker,
-        ValidationReport, Viewport, WaitError,
+        ValidationReport, ValidationSeverity, Viewport, WaitError,
     };
 
     #[cfg(feature = "native")]

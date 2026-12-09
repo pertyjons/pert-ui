@@ -301,30 +301,13 @@ pub(crate) fn field_frame(
     invalid: bool,
     hovered: bool,
 ) -> Result<(), DrawError> {
-    let shape = rounded(p.metric(MetricRole::CornerRadius))?;
-    let fill = p.color(if hovered {
-        ColorRole::SurfaceHover
-    } else {
-        ColorRole::Surface
-    });
-    // The focused border is the focus ring's outer band: `FocusRing` at
-    // `FocusWidth`.
-    let (role, width) = if invalid {
-        (ColorRole::Error, MetricRole::FocusWidth)
-    } else if focused {
-        (ColorRole::FocusRing, MetricRole::FocusWidth)
-    } else {
-        (ColorRole::Outline, MetricRole::BorderWidth)
-    };
-    p.draw_shape(
+    p.field_frame(
         rect,
-        shape,
-        ShapeStyle::fill(fill).with_border(Length::new(p.metric(width))?, p.color(role)),
-    )?;
-    if focused && !invalid {
-        p.focus_contrast(rect, shape)?;
-    }
-    Ok(())
+        crate::ControlState::new()
+            .focused(focused)
+            .invalid(invalid)
+            .hovered(hovered),
+    )
 }
 /// The focus ring on the standard rounded control silhouette.
 pub(crate) fn focus_ring(p: &mut Painter, rect: Rect) -> Result<(), DrawError> {

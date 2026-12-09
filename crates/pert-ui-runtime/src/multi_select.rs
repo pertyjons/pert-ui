@@ -11,8 +11,6 @@ use std::rc::{Rc, Weak};
 
 /// Rows the popup shows before its list scrolls, as `Select` does.
 const SHOWN_ROWS: usize = 8;
-/// A row's height before the list has measured it.
-const ROW_ESTIMATE: f32 = 28.0;
 
 /// When a [`MultiSelect`] writes its bound value.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
@@ -856,8 +854,10 @@ struct Panel<T> {
     query_revision: Option<u64>,
 }
 impl<T: Clone + Eq + Hash + 'static> Panel<T> {
-    fn list_height(&self, cx: &MeasureContext<'_>) -> f32 {
-        cx.metric(MetricRole::ControlHeight) * self.count.clamp(1, SHOWN_ROWS) as f32
+    fn list_height(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
+        let line = cx.text("Mg", None, TextStyle::Body)?.size().height();
+        let row = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(line);
+        Ok(row * self.count.clamp(1, SHOWN_ROWS) as f32)
     }
 }
 impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
@@ -938,7 +938,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
             let search = SearchField::new(self.shared.query.clone())
                 .placeholder(search_placeholder.clone())
                 .on_key(move |cx, key| shared.key(cx, key));
-            let list = VirtualList::estimated(rows.read_only(), ROW_ESTIMATE)?
+            let list = VirtualList::estimated(rows.read_only(), MetricRole::ControlHeight)?
                 .controller(self.shared.list.clone())
                 .report_items(SemanticRole::ListBox);
             cx.request_children(vec![
@@ -1016,7 +1016,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
         };
         Ok(Size::new(
             search.width().max(cx.metric(MetricRole::ControlWidth)),
-            search.height() + cx.metric(MetricRole::ItemGap) + self.list_height(cx),
+            search.height() + cx.metric(MetricRole::ItemGap) + self.list_height(cx)?,
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
@@ -1041,7 +1041,8 @@ impl<T: Clone + Eq + Hash + 'static> Component for Panel<T> {
         let (size, Some(text)) = (p.size(), self.empty.borrow().clone()) else {
             return Ok(());
         };
-        let row = p.metric(MetricRole::ControlHeight);
+        let row =
+            crate::ControlBox::new(p, crate::ControlBoxKind::Framed).height(text.size().height());
         text.paint(
             p,
             crate::Point::new(

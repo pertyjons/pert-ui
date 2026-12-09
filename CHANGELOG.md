@@ -50,6 +50,27 @@ history (this file at commit f5fde76).
 - Added the gallery's **Control matrix** page (`--page matrix`) comparing
   controls side by side on one row, across default/read-only/disabled states,
   narrow widths, densities and themes.
+- Exposed shared control, activation, panel and baseline primitives for custom
+  components: `ControlState`, `Painter::control_frame`, `Painter::field_frame`,
+  `ActivationState`, `TextLayout::first_line_box`, `TextLayout::first_baseline`,
+  `BoxShadow::POPUP`, `BoxShadow::DIALOG`, `Container::transient_panel` and
+  `Container::help_panel` (with `ControlState` and `ActivationState` in
+  `pert_ui::component`).
+- Added `ValidationSeverity` (`Advisory`, `Error`), `ValidationCode::severity`,
+  `ValidationIssue::severity`, `ValidationReport::errors`/`advisories`/`has_errors`,
+  and two advisory development-validation codes:
+  `ValidationCode::MissingSemanticRole` and `ValidationCode::SmallHitArea`.
+  `ValidationReport::issues` includes both errors and advisories (use
+  `has_errors()` or `errors()` to filter errors only); advisory-only overlay
+  markers paint in amber and log with `[pert-ui validation ADVISORY ...]`.
+  `InspectionSnapshot::SCHEMA_VERSION` bumped from `23` to `24` (schema 23
+  snapshots and query results are rejected).
+- Narrow menu rows clip long labels before the shortcut column; narrow inline
+  number steppers keep their minus/plus buttons disjoint inside padding;
+  tool-window dividers share `SplitPane`'s pixel-grid-aligned grip; and
+  `MultiSelect` and `QuickPick` popups use `MetricRole::ControlHeight`
+  virtualization estimates and `ControlBox` row heights so raised `BodySize`
+  metrics do not clip popup rows.
 - **Breaking:** `DrawCommand::DrawMask` gained a `blend: MaskBlend` field; add
   `blend: MaskBlend::Linear` (or `..` when ignoring it) in custom display-list
   match arms.

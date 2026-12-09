@@ -228,6 +228,26 @@ controls in one row keep one height at every density, display scale and zoom.
 A custom control that sizes itself with `ControlBox` follows the same rule;
 one that adds the raw padding metrics to its text does not.
 
+Custom components share the rest of the built-in control conventions through
+public primitives:
+
+- `ControlState` (in `pert_ui::component`) maps enabled, read-only, hovered,
+  pressed, focused and invalid flags to themed frame and foreground roles
+  (`button_paint_role`, `button_foreground`, `surface_foreground`).
+  `Painter::control_frame` paints the shared framed-control silhouette
+  (including disabled outline and two-band focus ring) and
+  `Painter::field_frame` paints the shared editable-field frame.
+- `ActivationState` (in `pert_ui::component`) implements the built-in
+  press/release, `Enter`/`Space`, `Escape` cancellation and OS-repeat gesture
+  state machine, with `set_hovered`, `set_focused`, `cancel` and `reset`.
+- `Container::transient_panel` and `Container::help_panel`, with
+  `BoxShadow::POPUP` and `BoxShadow::DIALOG`, build the shared popup and
+  tooltip frames, moving raw multi-builder `Container` assembly to the
+  advanced customization path.
+- `TextLayout::first_line_box` and `TextLayout::first_baseline` expose
+  first-line typographic metrics in paint coordinates so custom components can
+  align baselines across font sizes.
+
 ### Component redescription
 
 A surviving child described again takes its new description through
@@ -1950,7 +1970,12 @@ crop and frame/state correlation. GPU readback and encoding stay outside
 time-critical callbacks; image bytes stay outside event history. A whole-display screenshot
 would be a separate operating-system service. Development validation and
 optional profiling expose measured work without changing the ordinary
-presentation schedule. Inspection replies retain an owned `RuntimeError` when
+presentation schedule. Development validation classifies every `ValidationCode`
+as `ValidationSeverity::Error` or `ValidationSeverity::Advisory`
+(`ValidationCode::severity`, `ValidationIssue::severity`,
+`ValidationReport::errors`/`advisories`/`has_errors`): `ValidationReport::issues`
+carries both severities, advisory-only markers paint in amber rather than red
+and log with an `ADVISORY` level. Inspection replies retain an owned `RuntimeError` when
 admission's flush fails, even if the value was captured successfully. A pending
 capture keeps that admission cause until its host completes the request; later
 successful flushes do not erase it. Runtime/drawing capture failures remain typed,

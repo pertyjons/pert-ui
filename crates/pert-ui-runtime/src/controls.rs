@@ -920,40 +920,24 @@ impl Component for Button {
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
         let size = painter.size();
         let rect = Rect::from_size(size);
+        let state = crate::ControlState::new()
+            .enabled(self.enabled)
+            .hovered(self.input.hovered)
+            .pressed(self.input.pressed())
+            .focused(self.input.focused);
         let framed =
-            !self.frameless || (self.enabled && (self.input.hovered || self.input.pressed()));
+            !self.frameless || (self.enabled && (state.is_hovered() || state.is_pressed()));
         // Every paint replaces the whole record, so a frame or border the
         // new state does not paint is no longer reported.
         let mut painted = Painted::default();
         if framed {
-            painted = control_frame(
-                painter,
-                rect,
-                if !self.enabled {
-                    crate::PaintRole::ButtonFrameDisabled
-                } else if self.input.pressed() {
-                    crate::PaintRole::ButtonFramePressed
-                } else if self.input.hovered {
-                    crate::PaintRole::ButtonFrameHover
-                } else {
-                    crate::PaintRole::ButtonFrame
-                },
-                self.input.focused,
-            )?;
-        } else if self.input.focused {
+            painted = control_frame(painter, rect, state.button_paint_role(), state.is_focused())?;
+        } else if state.is_focused() {
             let shape = Shape::rounded(Length::new(painter.metric(MetricRole::CornerRadius))?);
             painter.focus_ring(rect, shape)?;
         }
         if let Some(text) = self.prepared.borrow().as_ref() {
-            let foreground = if self.enabled {
-                if self.input.pressed() {
-                    painter.color(ColorRole::OnButtonPressed)
-                } else {
-                    painter.color(ColorRole::OnButton)
-                }
-            } else {
-                painter.color(ColorRole::Muted)
-            };
+            let foreground = painter.color(state.button_foreground());
             let pure_icon = self.icon.is_some()
                 && self.caption.leading.is_none()
                 && self.caption.trailing.is_none();

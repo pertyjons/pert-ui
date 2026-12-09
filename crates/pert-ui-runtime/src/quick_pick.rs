@@ -1481,7 +1481,7 @@ impl PickContent {
             children.push(
                 Element::new(
                     format!("results-{}", self.list_serial),
-                    VirtualList::estimated(items, ROW_ESTIMATE)?
+                    VirtualList::estimated(items, MetricRole::ControlHeight)?
                         .controller(self.shared.controller.list.clone())
                         .report_items(SemanticRole::ListBox),
                 )
@@ -1492,7 +1492,7 @@ impl PickContent {
         }
         Ok(children)
     }
-    fn list_height(&self, cx: &MeasureContext<'_>) -> f32 {
+    fn list_height(&self, cx: &MeasureContext<'_>) -> Result<f32, RuntimeError> {
         let rows = self
             .shared
             .view
@@ -1500,8 +1500,9 @@ impl PickContent {
             .ranked
             .len()
             .min(QuickPick::VISIBLE_ROWS);
-        // Rows are at least one control tall; see `PickRow::measure`.
-        cx.metric(MetricRole::ControlHeight) * rows as f32
+        let line = cx.text("Mg", None, TextStyle::Body)?.size().height();
+        let row = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(line);
+        Ok(row * rows as f32)
     }
 }
 /// `size` within `available`, which may leave either axis unbounded.
@@ -1515,9 +1516,6 @@ fn fit(available: Constraints, size: Size) -> Result<Size, RuntimeError> {
             .map_or(size.height(), |h| size.height().min(h)),
     )?)
 }
-/// The list's row estimate before rows are measured, in logical pixels; rows
-/// measure to the theme's control height.
-const ROW_ESTIMATE: f32 = 32.0;
 impl Component for PickContent {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let session = cx.read(&self.shared.controller.session)?;
@@ -1568,7 +1566,7 @@ impl Component for PickContent {
         let last = cx.len().saturating_sub(1);
         for index in 0..cx.len() {
             let child = if index == last && !self.shared.view.borrow().ranked.is_empty() {
-                self.list_height(cx)
+                self.list_height(cx)?
             } else {
                 cx.measure(index, free)?.height()
             };
@@ -1754,10 +1752,8 @@ impl Component for PickRow {
         let free = Constraints::new(None, None)?;
         let name = cx.measure(0, free)?;
         let detail = cx.measure(1, free)?;
-        let height = cx
-            .metric(MetricRole::ControlHeight)
-            .max(name.height())
-            .max(detail.height());
+        let height = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed)
+            .height(name.height().max(detail.height()));
         let width = a.width().unwrap_or(name.width() + detail.width());
         fit(a, Size::new(width, height)?)
     }

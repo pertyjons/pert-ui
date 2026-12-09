@@ -178,7 +178,7 @@ pub use crate::{
 pub use crate::{
     ComponentDetails, ComponentInspection, Depth, Detail, InspectValue, InspectionQuery,
     QueryResult, Selector, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
-    ValidationCode, ValidationIssue, ValidationMarker, ValidationReport,
+    ValidationCode, ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity,
 };
 // Captures.
 #[doc(no_inline)]

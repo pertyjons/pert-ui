@@ -470,14 +470,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             .min((size.width() - 2.0 * pad).max(0.0));
         let available = (size.width() - 2.0 * pad - stepper).max(0.0);
         if self.stepper {
-            let side = cx.metric(MetricRole::IconSize).min(size.height());
-            let y = (size.height() - side) / 2.0;
-            let plus_x = (size.width() - pad - side).max(0.0);
-            let minus_x = (plus_x - gap - side).max(0.0);
-            self.buttons.set(Some((
-                rect(minus_x, y, side, side)?,
-                rect(plus_x, y, side, side)?,
-            )));
+            self.buttons.set(stepper_buttons(cx, size, pad, gap)?);
         } else {
             self.buttons.set(None);
         }
@@ -649,14 +642,12 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             .stepper_width(cx)
             .min((size.width() - 2.0 * px).max(0.0));
         if self.stepper {
-            let side = cx.metric(MetricRole::IconSize).min(size.height());
-            let y = (size.height() - side) / 2.0;
-            let plus_x = (size.width() - px - side).max(0.0);
-            let minus_x = (plus_x - cx.metric(MetricRole::IconGap) - side).max(0.0);
-            self.buttons.set(Some((
-                rect(minus_x, y, side, side)?,
-                rect(plus_x, y, side, side)?,
-            )));
+            self.buttons.set(stepper_buttons(
+                cx,
+                size,
+                px,
+                cx.metric(MetricRole::IconGap),
+            )?);
             self.editor.area.set(Some(rect(
                 px,
                 py,
@@ -820,6 +811,30 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
                 .insert("validation_error".into(), InspectValue::Text(e.to_string()));
         }
     }
+}
+
+/// Lays out the trailing minus and plus stepper buttons inside `[pad, width - pad]`
+/// without overlapping each other or overflowing the control's padding when narrow.
+fn stepper_buttons(
+    cx: &MeasureContext<'_>,
+    size: Size,
+    pad: f32,
+    icon_gap: f32,
+) -> Result<Option<(Rect, Rect)>, RuntimeError> {
+    let inner = (size.width() - 2.0 * pad).max(0.0);
+    if inner <= 0.0 || size.height() <= 0.0 {
+        return Ok(None);
+    }
+    let max_side = cx.metric(MetricRole::IconSize).min(size.height());
+    let gap = icon_gap.min((inner - 2.0 * max_side).max(0.0));
+    let side = ((inner - gap) / 2.0).min(max_side).max(0.0);
+    let y = (size.height() - side) / 2.0;
+    let plus_x = (size.width() - pad - side).max(pad);
+    let minus_x = (plus_x - gap - side).max(pad);
+    Ok(Some((
+        rect(minus_x, y, side, side)?,
+        rect(plus_x, y, side, side)?,
+    )))
 }
 
 #[cfg(test)]

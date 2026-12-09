@@ -374,6 +374,126 @@ impl Painter {
     /// [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth) plus this far
     /// inward, which is what content that must stay clear of it leaves free.
     pub const FOCUS_CONTRAST_WIDTH: f32 = 1.0;
+
+    /// Paints the shared framed control silhouette used by buttons and dropdown
+    /// triggers: resolves `role` at [`MetricRole::CornerRadius`](crate::MetricRole::CornerRadius),
+    /// adds an [`ColorRole::Outline`](crate::ColorRole::Outline) border on
+    /// disabled control frame roles, and draws the two-band focus ring when
+    /// `focused` is true.
+    ///
+    /// Use [`ControlState::button_paint_role`](crate::ControlState::button_paint_role)
+    /// to pick `role` from interaction state, and
+    /// [`ControlState::button_foreground`](crate::ControlState::button_foreground)
+    /// for the paired text/icon color. If `role` resolves to no paint, nothing
+    /// is drawn (including the focus ring). Custom components that want their
+    /// painted background or border reported by inspection populate
+    /// [`ComponentDetails::box_model`](crate::ComponentDetails::box_model)
+    /// themselves.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{
+    ///     Component, ControlState, DrawError, Element, MeasureContext, Constraints,
+    ///     Painter, Rect, Runtime, RuntimeError, Size, UpdateContext, Viewport,
+    /// };
+    /// #[derive(Debug)]
+    /// struct Pill;
+    /// impl Component for Pill {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::from([80, 32]))
+    ///     }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         let state = ControlState::new().focused(true);
+    ///         p.control_frame(Rect::from_size(p.size()), state.button_paint_role(), state.is_focused())
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(120.0, 60.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("pill", Pill))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert!(!ui.paint()?.commands().is_empty());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Self::draw_shape`].
+    pub fn control_frame(
+        &mut self,
+        rect: Rect,
+        role: crate::PaintRole,
+        focused: bool,
+    ) -> Result<(), DrawError> {
+        let _ = crate::controls::control_frame(self, rect, role, focused)?;
+        Ok(())
+    }
+
+    /// Paints the shared editable-field frame used by text, search and numeric
+    /// fields: a [`ColorRole::Surface`](crate::ColorRole::Surface) fill (or
+    /// [`ColorRole::SurfaceHover`](crate::ColorRole::SurfaceHover) when enabled
+    /// and hovered) with a rounded outline at
+    /// [`MetricRole::CornerRadius`](crate::MetricRole::CornerRadius) —
+    /// [`ColorRole::Error`](crate::ColorRole::Error) at
+    /// [`MetricRole::FocusWidth`](crate::MetricRole::FocusWidth) when invalid,
+    /// the two-band focus ring when focused, and
+    /// [`ColorRole::Outline`](crate::ColorRole::Outline) at
+    /// [`MetricRole::BorderWidth`](crate::MetricRole::BorderWidth) at rest.
+    /// Reads `enabled`, `hovered`, `focused` and `invalid` from `state`;
+    /// `pressed` and `read_only` do not alter the field frame.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{
+    ///     Component, Constraints, ControlState, DrawError, Element, MeasureContext,
+    ///     Painter, Rect, Runtime, RuntimeError, Size, UpdateContext, Viewport,
+    /// };
+    /// #[derive(Debug)]
+    /// struct InputBox;
+    /// impl Component for InputBox {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::from([120, 32]))
+    ///     }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         p.field_frame(Rect::from_size(p.size()), ControlState::new().hovered(true))
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(160.0, 60.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("box", InputBox))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert!(!ui.paint()?.commands().is_empty());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Self::draw_shape`].
+    pub fn field_frame(&mut self, rect: Rect, state: crate::ControlState) -> Result<(), DrawError> {
+        let shape = Shape::rounded(Length::new(self.metric(crate::MetricRole::CornerRadius))?);
+        let fill = self.color(if state.is_hovered() && state.is_enabled() {
+            crate::ColorRole::SurfaceHover
+        } else {
+            crate::ColorRole::Surface
+        });
+        // The focused border is the focus ring's outer band: `FocusRing` at
+        // `FocusWidth`.
+        let (role, width) = if state.is_invalid() {
+            (crate::ColorRole::Error, crate::MetricRole::FocusWidth)
+        } else if state.is_focused() {
+            (crate::ColorRole::FocusRing, crate::MetricRole::FocusWidth)
+        } else {
+            (crate::ColorRole::Outline, crate::MetricRole::BorderWidth)
+        };
+        self.draw_shape(
+            rect,
+            shape,
+            ShapeStyle::fill(fill).with_border(Length::new(self.metric(width))?, self.color(role)),
+        )?;
+        if state.is_focused() && !state.is_invalid() {
+            self.focus_contrast(rect, shape)?;
+        }
+        Ok(())
+    }
     /// Strokes a silhouette inward, without changing layout or painting its center.
     /// Width is a validated logical length.
     ///

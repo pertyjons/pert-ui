@@ -293,17 +293,60 @@ impl TextLayout {
             .is_none()
             .then(|| self.shaped.full_width() / self.scale)
     }
-    // First-line typographic extent above and below its baseline. Unlike ink
-    // bounds, this stays stable when the visible glyphs change.
-    pub(crate) fn first_line_box(&self) -> Option<(f32, f32)> {
+    /// First-line typographic extent `(above, below)` its baseline in logical
+    /// pixels, or `None` when the layout has no lines.
+    ///
+    /// Unlike ink bounds, these metrics stay stable as the visible glyphs
+    /// change, so two labels of different styles can align their baselines
+    /// using [`Self::first_baseline`].
+    #[must_use]
+    pub fn first_line_box(&self) -> Option<(f32, f32)> {
         let metrics = *self.shaped.lines().next()?.metrics();
         Some((
             metrics.baseline / self.scale,
             (metrics.line_height - metrics.baseline) / self.scale,
         ))
     }
-    // Baseline in the same cropped logical coordinates used by `paint`.
-    pub(crate) fn first_baseline(&self) -> Option<f32> {
+    /// Distance from the layout's paint origin to its first line's baseline in
+    /// logical pixels, or `None` when the layout has no lines.
+    ///
+    /// Position two layouts at `baseline - layout.first_baseline().unwrap_or(0.0)`
+    /// to place their first lines on the same horizontal baseline:
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{
+    ///     Component, Constraints, DrawError, Element, MeasureContext, Painter, Point,
+    ///     Runtime, RuntimeError, Size, TextStyle, UpdateContext, Viewport,
+    /// };
+    /// #[derive(Debug)]
+    /// struct BaselinePair;
+    /// impl Component for BaselinePair {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         let title = cx.text("Title", None, TextStyle::Heading)?;
+    ///         let note = cx.text("note", None, TextStyle::Caption)?;
+    ///         assert!(title.first_baseline().unwrap_or(0.0) > note.first_baseline().unwrap_or(0.0));
+    ///         Ok(Size::new(title.size().width() + note.size().width(), title.size().height())?)
+    ///     }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         let title = p.text("Title", None, TextStyle::Heading)?;
+    ///         let note = p.text("note", None, TextStyle::Caption)?;
+    ///         let base = title.first_baseline().unwrap_or(0.0);
+    ///         let fg = p.color(pert_ui::ColorRole::OnSurface);
+    ///         title.paint(p, Point::ZERO, fg)?;
+    ///         note.paint(p, Point::new(title.size().width(), base - note.first_baseline().unwrap_or(0.0))?, fg)
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("pair", BaselinePair))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// let _ = ui.paint()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn first_baseline(&self) -> Option<f32> {
         self.first_line_box()
             .map(|(above, _)| above + self.origin[1])
     }

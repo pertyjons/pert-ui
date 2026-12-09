@@ -25,6 +25,7 @@ pub(crate) struct NodeData {
     pub(crate) key: String,
     pub(crate) visible: bool,
     pub(crate) focused: bool,
+    pub(crate) has_semantics: bool,
     pub(crate) box_model: BoxModelInspection,
     pub(crate) hints: ValidationHints,
 }
@@ -58,6 +59,10 @@ pub(crate) struct OverlayBox {
     /// reported and leaves a nonempty area.
     pub(crate) content: Option<[f32; 4]>,
 }
+
+/// Minimum logical extent on each axis before [`ValidationCode::SmallHitArea`]
+/// advises that an interactive target is cramped.
+const MIN_HIT_TARGET: f64 = 12.0;
 
 type IssueKey = (ValidationCode, Vec<u64>, String);
 
@@ -341,13 +346,21 @@ impl Validator {
             issues.dedup();
             let mut markers: BTreeMap<u64, ValidationMarker> = BTreeMap::new();
             for issue in &issues {
+                let is_error = issue.severity() == ValidationSeverity::Error;
                 for &id in &issue.components {
                     let marker = markers.entry(id).or_insert_with(|| ValidationMarker {
                         component: id,
                         bounds: nodes.get(&id).and_then(visible_rect).map(Rect::array),
-                        color: [1.0, 0.0, 0.0, 1.0],
+                        color: if is_error {
+                            [1.0, 0.0, 0.0, 1.0]
+                        } else {
+                            [0.95, 0.65, 0.05, 1.0]
+                        },
                         codes: Vec::new(),
                     });
+                    if is_error {
+                        marker.color = [1.0, 0.0, 0.0, 1.0];
+                    }
                     if !marker.codes.contains(&issue.code) {
                         marker.codes.push(issue.code);
                     }
@@ -381,9 +394,13 @@ impl Validator {
         for issue in &self.report.issues {
             let key = issue_key(issue);
             if !self.logged.contains(&key) {
+                let level = match issue.severity() {
+                    ValidationSeverity::Error => "ERROR",
+                    ValidationSeverity::Advisory => "ADVISORY",
+                };
                 writeln!(
                     writer,
-                    "[pert-ui validation ERROR {:?}] {}",
+                    "[pert-ui validation {level} {:?}] {}",
                     issue.code, issue.message
                 )?;
                 #[cfg(test)]
@@ -442,6 +459,8 @@ fn geometric(code: ValidationCode) -> bool {
             | ValidationCode::UnboundedCollection
             | ValidationCode::ExceedsFixedHeight
             | ValidationCode::ExceedsFixedWidth
+            | ValidationCode::MissingSemanticRole
+            | ValidationCode::SmallHitArea
     )
 }
 
@@ -503,6 +522,7 @@ fn same_node(a: &NodeData, b: &NodeData) -> bool {
         && a.key == b.key
         && a.visible == b.visible
         && a.focused == b.focused
+        && a.has_semantics == b.has_semantics
         && same_array(a.box_model.border_box, b.box_model.border_box)
         && same_array(a.box_model.margin, b.box_model.margin)
         && same_array(a.box_model.padding, b.box_model.padding)
@@ -819,6 +839,29 @@ fn check(nodes: &BTreeMap<u64, NodeData>) -> Vec<ValidationIssue> {
                 "visible interactive component has zero measured width or height.",
             );
         }
+        if node.visible && node.hints.interactive {
+            let vis = visible_rect(node);
+            if vis.is_some() {
+                if !node.has_semantics {
+                    emit(
+                        ValidationCode::MissingSemanticRole,
+                        "visible interactive component reports no Semantics role; report ComponentDetails::semantics so tooling and tests can identify it.",
+                    );
+                }
+                if let Some(rect) = node.box_model.border_box.and_then(Rect::new)
+                    && rect.w > 0.0
+                    && rect.h > 0.0
+                    && (rect.w < MIN_HIT_TARGET || rect.h < MIN_HIT_TARGET)
+                {
+                    // Keep the message constant (marker bounds carry the size)
+                    // so dragging a resize does not log a new line per pixel.
+                    emit(
+                        ValidationCode::SmallHitArea,
+                        "visible interactive component has a hit area smaller than 12 logical pixels on at least one axis.",
+                    );
+                }
+            }
+        }
         let bounds = node.box_model.border_box.and_then(Rect::new);
         if node.visible
             && bounds.is_some_and(|rect| rect.w == 0.0 || rect.h == 0.0)
@@ -1018,6 +1061,7 @@ mod tests {
             key: "control".into(),
             visible: true,
             focused: false,
+            has_semantics: true,
             box_model: BoxModelInspection::default(),
             hints: ValidationHints::default(),
         }
@@ -1493,5 +1537,58 @@ mod tests {
             check(&BTreeMap::from([(1, padded)]))[0].code,
             ValidationCode::PaddingExceedsBounds
         );
+    }
+
+    #[test]
+    fn advisory_checks_report_amber_markers_and_separate_from_errors() {
+        let mut validator = Validator::default();
+        let mut unnamed = node();
+        unnamed.hints.interactive = true;
+        unnamed.has_semantics = false;
+        unnamed.box_model.border_box = Some([0.0, 0.0, 8.0, 20.0]);
+        validator.update(1, unnamed);
+        validator.set_measured(BTreeSet::from([1]));
+        let mut log = Vec::new();
+        validator.refresh_to(&mut log);
+        let report = validator.report(false);
+        assert!(!report.has_errors());
+        assert_eq!(report.errors().count(), 0);
+        let advisories: BTreeSet<_> = report.advisories().map(|i| i.code).collect();
+        assert_eq!(
+            advisories,
+            BTreeSet::from([
+                ValidationCode::MissingSemanticRole,
+                ValidationCode::SmallHitArea,
+            ])
+        );
+        assert_eq!(report.markers.len(), 1);
+        assert_eq!(report.markers[0].color, [0.95, 0.65, 0.05, 1.0]);
+        let log_text = String::from_utf8(log).unwrap();
+        assert!(log_text.contains("[pert-ui validation ADVISORY MissingSemanticRole]"));
+        assert!(log_text.contains("[pert-ui validation ADVISORY SmallHitArea]"));
+        assert!(!log_text.contains("[pert-ui validation ERROR"));
+
+        // Resizing a small interactive node between two narrow sizes must not
+        // spam another SmallHitArea log line.
+        let mut resized = node();
+        resized.hints.interactive = true;
+        resized.has_semantics = false;
+        resized.box_model.border_box = Some([0.0, 0.0, 6.0, 20.0]);
+        validator.update(1, resized);
+        let mut log2 = Vec::new();
+        validator.refresh_to(&mut log2);
+        assert!(log2.is_empty(), "resizing a small hit area must not re-log");
+
+        // Adding an Error upgrades the shared marker to red.
+        let mut mixed = node();
+        mixed.hints.interactive = true;
+        mixed.has_semantics = false;
+        mixed.box_model.border_box = Some([0.0, 0.0, 8.0, 20.0]);
+        mixed.box_model.padding = Some([f32::NAN; 4]);
+        validator.update(1, mixed);
+        validator.refresh_to(&mut Vec::new());
+        let report = validator.report(false);
+        assert!(report.has_errors());
+        assert_eq!(report.markers[0].color, [1.0, 0.0, 0.0, 1.0]);
     }
 }
