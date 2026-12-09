@@ -160,6 +160,7 @@ fn non_finite_diagnostic_numbers_are_explicit_and_survive() -> TestResult {
             width: f32::INFINITY,
             paint: Color::from_srgb8(0, 0, 0, 255).into(),
         }),
+        opacity: None,
     };
     let text = serde_json::to_string(&boxes)?;
     assert!(
@@ -902,7 +903,7 @@ fn box_model_inspection_reports_and_round_trips_group_opacity() -> TestResult {
             details
         }
     }
-    let mut ui2 = ui()?;
+    let mut ui2 = self::ui()?;
     ui2.mount_tree(Element::new("spoof", SpoofOpacity))?;
     ui2.flush(Duration::ZERO)?;
     assert_eq!(
