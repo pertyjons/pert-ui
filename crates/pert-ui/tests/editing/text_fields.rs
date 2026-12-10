@@ -1396,15 +1396,16 @@ fn a_scrollbar_press_ends_a_click_series() {
 }
 
 #[test]
-fn a_single_line_field_leaves_alt_and_super_up_and_down_to_commands_off_macos() {
+fn a_single_line_field_leaves_modified_up_and_down_without_a_line_meaning_to_commands() {
+    let macos = cfg!(target_os = "macos");
     for (multi, text) in [(false, "one"), (true, "one\ntwo")] {
-        for super_key in [false, true] {
+        for modifier in ["alt", "super", "control"] {
             let (mut ui, _, value) = setup(text, multi);
             let mut held = Modifiers::default();
-            if super_key {
-                held.super_key = true;
-            } else {
-                held.alt = true;
+            match modifier {
+                "alt" => held.alt = true,
+                "super" => held.super_key = true,
+                _ => held.control = true,
             }
             let ran = Rc::new(std::cell::Cell::new(0));
             let hit = ran.clone();
@@ -1430,14 +1431,17 @@ fn a_single_line_field_leaves_alt_and_super_up_and_down_to_commands_off_macos() 
             }
             ui.native_modifiers(Modifiers::default()).unwrap();
             frame(&mut ui);
-            // On macOS, Option or Cmd with Down moves the caret; a text area
-            // moves by line with either everywhere.
-            let claimed = multi || cfg!(target_os = "macos");
-            assert_eq!(
-                ran.get(),
-                u32::from(!claimed),
-                "multi {multi}, super {super_key}"
-            );
+            // A text area moves by line with any of them. A single line keeps
+            // only the platform's command modifier, which moves to the text's
+            // end (Cmd on macOS, Ctrl elsewhere), and leaves the rest to
+            // commands.
+            let claimed = multi
+                || match modifier {
+                    "alt" => false,
+                    "super" => macos,
+                    _ => !macos,
+                };
+            assert_eq!(ran.get(), u32::from(!claimed), "multi {multi}, {modifier}");
             assert_eq!(value.get().unwrap(), text, "nothing was edited");
         }
     }
