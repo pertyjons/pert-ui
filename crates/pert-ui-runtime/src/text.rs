@@ -1581,13 +1581,10 @@ impl TextService {
                     .map(|coord| coord.to_bits())
                     .collect();
                 let font_id = (font.data.id(), font.index);
-                let Some(mut run_rasterizer) = self.rasterizer.run(
-                    font_id,
-                    font.data.as_ref(),
-                    font.index,
-                    run.font_size(),
-                    &coordinates,
-                ) else {
+                let Some(mut run_rasterizer) =
+                    self.rasterizer
+                        .run(&font.data, font.index, run.font_size(), &coordinates)
+                else {
                     return Err(TextError::Font);
                 };
                 for glyph in glyph_run.positioned_glyphs() {
@@ -3407,8 +3404,9 @@ mod rich_tests {
                 .map('H')
                 .unwrap()
                 .to_u32() as u16;
+            let data = parley::fontique::Blob::new(std::sync::Arc::new(bytes));
             let hinted = rasterizer
-                .run((font.index() as u64, 0), bytes, 0, 14.0, &[])
+                .run(&data, 0, 14.0, &[])
                 .unwrap()
                 .render(gid, swash::zeno::Vector::ZERO)
                 .unwrap();

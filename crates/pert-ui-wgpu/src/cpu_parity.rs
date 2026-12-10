@@ -2162,6 +2162,58 @@ fn theme_range_cases(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
+/// Checks a capture whose rows are not a multiple of the copy alignment
+/// against the CPU renderer, exactly: a row read back at the wrong stride
+/// shifts every row after the first.
+fn odd_width_readback(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::Error>> {
+    let (width, height) = (37, 17);
+    let unrestricted = renderer
+        .device
+        .features()
+        .contains(wgpu::Features::UNRESTRICTED_BYTES_PER_ROW);
+    println!(
+        "Parity read-back at {width}x{height}: UNRESTRICTED_BYTES_PER_ROW {}",
+        if unrestricted {
+            "enabled"
+        } else {
+            "not offered"
+        }
+    );
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::from_physical(
+        PhysicalExtent::new(width, height),
+        1.0,
+    )?)?;
+    ui.mount_tree(Element::new(
+        "odd-width",
+        Fixture(Box::new(move |p| {
+            // A distinct exact sRGB column at every x and a band at the
+            // bottom, so a misplaced row cannot match.
+            for x in 0..width {
+                let step = x as u8;
+                let color = Color::from_srgb8(step * 6, 250 - step * 6, step.wrapping_mul(13), 255);
+                p.fill_rect(Rect::new(x as f32, 0.0, 1.0, height as f32)?, color);
+            }
+            let band = Color::from_srgb8(230, 40, 20, 255);
+            p.fill_rect(Rect::new(3.0, 11.0, 29.0, 4.0)?, band);
+            Ok(())
+        })),
+    ))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    let scene = ui.paint()?;
+    renderer.resize(PhysicalExtent::new(width, height))?;
+    let gpu = renderer.render_offscreen(scene.clone());
+    renderer.resize(PhysicalExtent::new(SIZE, SIZE))?;
+    let gpu = gpu?;
+    let software = pert_ui_cpu::CpuRenderer::new().render(&scene)?;
+    assert_eq!((gpu.width(), gpu.height()), (width, height));
+    assert!(
+        gpu.pixels() == software.pixels(),
+        "the {width}x{height} capture differs from the CPU renderer"
+    );
+    Ok(())
+}
+
 struct Parity {
     error: Option<Box<dyn std::error::Error>>,
 }
@@ -2205,6 +2257,7 @@ impl ApplicationHandler<Notice> for Parity {
             }
             check_theme_ramp_identity(&mut renderer)?;
             theme_range_cases(&mut renderer)?;
+            odd_width_readback(&mut renderer)?;
             let mut cpu = pert_ui_cpu::CpuRenderer::new();
             let mut failures = Vec::new();
             let mut edge_tier = 0;

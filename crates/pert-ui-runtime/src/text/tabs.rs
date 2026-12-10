@@ -387,13 +387,7 @@ mod tests {
                     .map(|c| c.to_bits())
                     .collect();
                 let mut run_rasterizer = rasterizer
-                    .run(
-                        (font.data.id(), font.index),
-                        font.data.as_ref(),
-                        font.index,
-                        run.font_size(),
-                        &coords,
-                    )
+                    .run(&font.data, font.index, run.font_size(), &coords)
                     .unwrap();
                 for glyph in glyph_run.positioned_glyphs() {
                     if tabs.iter().any(|x| (x - glyph.x).abs() < 0.01) {

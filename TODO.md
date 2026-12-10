@@ -15,18 +15,6 @@ GNOME/Wayland).
   trait with `fontdb` kept opt-in. If SVG `<text>` support is added later,
   implement `usvg::FontResolver` over `pert-ui`'s existing font registry
   rather than pulling `fontdb` into the dependency graph.
-- [ ] 2026-12-09 `crates/pert-ui-wgpu/src/lib.rs` `Renderer::render_offscreen` —
-  Dependency improvement (`wgpu 31`): `render_offscreen` currently pads every
-  readback row to `COPY_BYTES_PER_ROW_ALIGNMENT` (256 bytes) and strips the
-  padding after mapping. Request `wgpu::Features::UNRESTRICTED_BYTES_PER_ROW`
-  when the adapter supports it and fall back to 256-byte padding otherwise,
-  reducing readback buffer size and row-padding overhead on supporting GPUs.
-- [ ] 2026-12-09 `crates/pert-ui-runtime/src/text/raster.rs` `uses_autohinter`
-  and `HintingCache` — Dependency improvement (`skrifa 0.50`): `skrifa`
-  introduced `Font`/`ScalerFont`/`AutohintContext` and `read-fonts`'
-  hint-reliant font check. Evaluate whether adopting them simplifies
-  `uses_autohinter` and `HintingCache` while remaining compatible with the
-  shared font data passed from Parley/swash.
 
 ## Needs another platform
 
@@ -65,7 +53,10 @@ the [native evidence](docs/verification.md#native-evidence) record.
   Phase 4 (isolated layers, rounded/cut clips, group opacity) CPU/GPU parity
   passed on Linux Vulkan (Intel UHD Graphics 770), but Windows (DX12) and macOS
   (Metal) have no native parity evidence yet. Run `native_cpu_gpu_parity` on
-  both platforms and record the results in `docs/verification.md`.
+  both platforms and record the results in `docs/verification.md`. The same
+  run covers capture read-back without row padding (0.3.157), which DX12
+  offers only with `UnrestrictedBufferTextureCopyPitchSupported`; record
+  whether the adapter had the feature.
 
 ### Windows, macOS, Fedora KDE and Ubuntu
 

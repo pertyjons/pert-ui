@@ -57,16 +57,59 @@ impl Source {
         matches!(self, Self::Shadow)
     }
 }
-/// The optional device features the renderer asks for: none. Its tests also
-/// take timestamp queries where the adapter has them, for the pass timing
-/// probe; no drawing depends on them.
+/// The optional device features the renderer asks for, where the adapter has
+/// them: rows aligned only to the texel size in texture-to-buffer copies,
+/// which let a capture read back exactly its pixels. Its tests also take timestamp queries, for the
+/// pass timing probe. No drawing depends on either.
 #[cfg(not(test))]
-fn device_features(_: &wgpu::Adapter) -> wgpu::Features {
-    wgpu::Features::empty()
+fn device_features(adapter: &wgpu::Adapter) -> wgpu::Features {
+    adapter.features() & wgpu::Features::UNRESTRICTED_BYTES_PER_ROW
 }
 #[cfg(test)]
 fn device_features(adapter: &wgpu::Adapter) -> wgpu::Features {
-    adapter.features() & wgpu::Features::TIMESTAMP_QUERY
+    adapter.features()
+        & (wgpu::Features::UNRESTRICTED_BYTES_PER_ROW | wgpu::Features::TIMESTAMP_QUERY)
+}
+/// The bytes per row of a capture read-back buffer for `width` 4-byte pixels:
+/// the pixels alone where the device copies unpadded rows, and padded to
+/// [`wgpu::COPY_BYTES_PER_ROW_ALIGNMENT`] otherwise.
+fn readback_row_bytes(width: u32, unrestricted: bool) -> usize {
+    let pixels = width as usize * 4;
+    if unrestricted {
+        pixels
+    } else {
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
+        pixels.div_ceil(align) * align
+    }
+}
+/// A capture's RGBA bytes from its mapped read-back buffer, whose `height`
+/// rows of `width` 4-byte pixels each start `row_bytes` apart; `swap` turns
+/// BGRA pixels into RGBA.
+fn unpack_readback(
+    mapped: &[u8],
+    width: u32,
+    height: u32,
+    row_bytes: usize,
+    swap: bool,
+) -> Vec<u8> {
+    let pixels = width as usize * 4;
+    let frame = pixels * height as usize;
+    if row_bytes == pixels && !swap {
+        // Unpadded RGBA rows are already the frame.
+        return mapped[..frame].to_vec();
+    }
+    let mut rgba = Vec::with_capacity(frame);
+    for row in mapped.chunks(row_bytes).take(height as usize) {
+        let row = &row[..pixels];
+        if swap {
+            for pixel in row.as_chunks::<4>().0 {
+                rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+            }
+        } else {
+            rgba.extend_from_slice(row);
+        }
+    }
+    rgba
 }
 #[derive(Clone, Debug, PartialEq)]
 struct Batch {
@@ -946,10 +989,14 @@ impl Renderer {
             view_formats: &[],
             texture_binding_view_dimension: None,
         });
-        // Rows are padded to the copy alignment and unpadded after mapping.
-        let unpadded = width as usize * 4;
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
-        let padded = unpadded.div_ceil(align) * align;
+        // Rows are padded to the copy alignment unless the device copies
+        // unpadded rows, and unpadded after mapping.
+        let padded = readback_row_bytes(
+            width,
+            self.device
+                .features()
+                .contains(wgpu::Features::UNRESTRICTED_BYTES_PER_ROW),
+        );
         let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("pert-ui capture read-back"),
             size: (padded * height as usize) as u64,
@@ -1005,17 +1052,7 @@ impl Renderer {
             .slice(..)
             .get_mapped_range()
             .map_err(|e| RenderError::Graphics(e.to_string()))?;
-        let mut rgba = Vec::with_capacity(unpadded * height as usize);
-        for row in mapped.chunks(padded) {
-            let row = &row[..unpadded];
-            if swap {
-                for pixel in row.chunks(4) {
-                    rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
-                }
-            } else {
-                rgba.extend_from_slice(row);
-            }
-        }
+        let rgba = unpack_readback(&mapped, width, height, padded, swap);
         drop(mapped);
         buffer.unmap();
         pert_ui_runtime::FrameImage::new(width, height, rgba)
@@ -1689,6 +1726,47 @@ mod tests {
             let error = RenderError::from(cause);
             assert!(matches!(error, RenderError::Shape(kept) if kept == cause));
             assert_eq!(error.to_string(), cause.to_string());
+        }
+    }
+
+    #[test]
+    fn capture_rows_are_padded_only_without_unrestricted_copies() {
+        // 37 pixels are 148 bytes: the pixels alone, or one 256-byte row.
+        assert_eq!(readback_row_bytes(37, true), 148);
+        assert_eq!(readback_row_bytes(37, false), 256);
+        // A row that already fills the alignment is never padded.
+        assert_eq!(readback_row_bytes(64, false), 256);
+        assert_eq!(readback_row_bytes(65, false), 512);
+        assert_eq!(readback_row_bytes(65, true), 260);
+    }
+
+    #[test]
+    fn capture_read_back_unpacks_padded_and_swapped_rows() {
+        let (width, height) = (37_u32, 3_u32);
+        // Pixel (x, y) is RGBA [x, y, x + y, 255 - x] in the expected frame.
+        let pixel = |x: u32, y: u32| [x as u8, y as u8, (x + y) as u8, 255 - x as u8];
+        let expected: Vec<u8> = (0..height)
+            .flat_map(|y| (0..width).flat_map(move |x| pixel(x, y)))
+            .collect();
+        for unrestricted in [true, false] {
+            for swap in [false, true] {
+                let row_bytes = readback_row_bytes(width, unrestricted);
+                // The device's buffer, with its padding filled with a marker.
+                let mut mapped = vec![0xAB; row_bytes * height as usize];
+                for y in 0..height {
+                    for x in 0..width {
+                        let [r, g, b, a] = pixel(x, y);
+                        let at = y as usize * row_bytes + x as usize * 4;
+                        let stored = if swap { [b, g, r, a] } else { [r, g, b, a] };
+                        mapped[at..at + 4].copy_from_slice(&stored);
+                    }
+                }
+                assert_eq!(
+                    unpack_readback(&mapped, width, height, row_bytes, swap),
+                    expected,
+                    "unrestricted {unrestricted}, swap {swap}"
+                );
+            }
         }
     }
 

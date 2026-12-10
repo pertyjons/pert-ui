@@ -128,6 +128,10 @@ background is premultiplied before clear. Other compositor alpha policies are
 rejected rather than inferred. Surface recreation retains and validates the
 selected alpha policy. Offscreen captures always preserve background alpha with
 linear-premultiplied RGB encoded as sRGB, independently of native presentation.
+The wgpu renderer asks for `UNRESTRICTED_BYTES_PER_ROW` where the adapter has
+it, so a capture's read-back buffer holds exactly its pixels; without it, rows
+are padded to wgpu's 256-byte copy alignment and the padding is dropped after
+mapping. No drawing depends on the feature.
 PNG encoding converts that linear-premultiplied representation to straight color;
 it does not divide the encoded sRGB bytes directly.
 
@@ -397,12 +401,17 @@ and a single retained line mask (`LineMask`). Both modes snap vertical text
 baselines to whole physical pixels so horizontal stems stay sharp without
 blurring across rows, round multi-line text line heights to whole physical
 pixels for even baseline rhythm, and snap 1:1 icons to whole physical pixels.
-Glyph rasterization drives `skrifa` directly with smooth grayscale hinting
-(`SmoothMode::Normal`, `preserve_linear_metrics: true`), snapping horizontal
+Glyph rasterization drives `skrifa`'s `ScalerFont` directly with grayscale
+hinting (`RasterTarget::Normal`, linear metrics preserved, classic ClearType
+for the TrueType interpreter), snapping horizontal
 stems vertically while keeping Parley's linear horizontal advances, and routing
 unhinted TrueType fonts lacking `fpgm` and `cvt ` tables (such as the bundled
 Noto Sans and Noto Sans Mono variable fonts) to `skrifa`'s autohinter instead
-of a no-op bytecode interpreter. Text and icon masks record `MaskBlend::Text`, applying
+of a no-op bytecode interpreter; a font that needs its instructions for
+correct contours runs them, as `skrifa` decides. Each font is opened once from
+Parley's shared font data, without copying it, and keeps the autohinter's
+per-font data for every size; sizes cached at one variation location share
+that location's data. Text and icon masks record `MaskBlend::Text`, applying
 foreground-luminance contrast compensation (`MaskBlend::adjust_coverage`)
 identically in `pert-ui-wgpu` (`text_masks.wgsl`) and `pert-ui-cpu` so
 light-on-dark text avoids linear-blending halos and dark-on-light text retains

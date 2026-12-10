@@ -7,6 +7,13 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- A GPU capture reads back exactly its pixels where the adapter copies
+  unpadded rows (`wgpu`'s `UNRESTRICTED_BYTES_PER_ROW`), instead of padding
+  each row to 256 bytes.
+- Glyph hinting uses `skrifa` 0.50's `ScalerFont`, opening each font once and
+  keeping its autohinter data for every size. The hinting each font gets is
+  unchanged, except that a TrueType font needing its instructions for correct
+  contours now runs them as such, as FreeType does.
 - Updated workspace dependencies to their latest stable releases (`wgpu` 31.0.1,
   `skrifa` 0.50.0, `resvg` 0.51.0, `serde` 1.0.230, `serde_json` 1.0.157,
   `unicode-segmentation` 1.14.0, `pollster` 1.0.3, `loom` 0.7.3, `trybuild`
