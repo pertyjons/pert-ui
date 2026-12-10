@@ -297,24 +297,55 @@ fn paging_steps_by_the_rows_visible_between_headings() -> TestResult {
         .bounds(&options)?
         .ok_or("list laid out")?
         .values();
+    // A whole row's height, from the list as it opens.
+    let whole = driver
+        .semantics(&options)?
+        .items
+        .iter()
+        .filter_map(|item| item.bounds)
+        .map(|[.., height]| height)
+        .fold(0.0_f32, f32::max);
+    // A wheel scroll of a little more than a row cuts the first row.
+    // Bounds are clipped to the list, so a cut row reports less than a whole
+    // row's height and does not count as visible.
+    let over = Point::new(list[0] + list[2] / 2.0, list[1] + 2.0)?;
+    driver
+        .runtime_mut()
+        .pointer_input(PointerEvent::new(over, PointerKind::Move))?;
+    driver.runtime_mut().pointer_input(PointerEvent::new(
+        over,
+        PointerKind::Scroll(Point::new(0.0, 40.0)?),
+    ))?;
+    driver.settle()?;
     let inside = |bounds: Option<[f32; 4]>| {
         bounds.is_some_and(|[_, top, _, height]| {
-            top >= list[1] - 0.01 && top + height <= list[1] + list[3] + 0.01
+            height >= whole - 0.01
+                && top >= list[1] - 0.01
+                && top + height <= list[1] + list[3] + 0.01
         })
     };
     let items = driver.semantics(&options)?.items;
-    assert!(items[0].selected);
+    assert!(
+        items.iter().any(|item| item
+            .bounds
+            .is_some_and(|[.., height]| height < whole - 0.01)),
+        "the scroll cuts a row at an edge of the list"
+    );
     let visible = items.iter().filter(|item| inside(item.bounds)).count();
     assert!(
         visible > 1 && visible < items.len(),
         "{visible} rows visible"
     );
-    // PageDown moves to the row just past the visible ones, not past rows
-    // the headings pushed out of view.
+    let from = items
+        .iter()
+        .position(|item| item.selected)
+        .ok_or("a highlighted row")?;
+    // PageDown moves by the rows wholly in view, not by rows the headings
+    // pushed out of view or the rows the edges cut.
     driver.key(KeyCode::PageDown)?;
     let items = driver.semantics(&options)?.items;
     let highlighted = items.iter().position(|item| item.selected);
-    assert_eq!(highlighted, Some(visible));
+    assert_eq!(highlighted, Some(from + visible));
     Ok(())
 }
 
@@ -378,5 +409,173 @@ fn a_choice_parameter_takes_its_groups_from_the_specification() -> TestResult {
     assert_eq!(groups, [None, None]);
     assert_eq!(gap(&items, 0, 1)?, 0.0, "the heading band is gone");
     assert_eq!(anchor_text(driver.runtime(), &control)?, "LFO 1 out");
+    Ok(())
+}
+
+/// Opens a 30-option dropdown whose options in `disabled` are disabled,
+/// highlighting the first; returns the driver's runtime, the list and the
+/// number of rows wholly in view.
+fn open_long_list(ui: &mut Runtime, disabled: &[usize]) -> TestResult<(WidgetId, WidgetId, usize)> {
+    let choices = (0..30_usize).map(|index| {
+        let choice = Choice::new(index, format!("Row {index}"));
+        if disabled.contains(&index) {
+            choice.disabled()
+        } else {
+            choice
+        }
+    });
+    let control = Select::new(ui, ui.signal(0_usize), choices)?;
+    let select = mount(ui, control)?;
+    let mut driver = Driver::new(ui);
+    driver.settle()?;
+    let control = driver.exposed_part(&select, "control")?;
+    let options = driver.exposed_part(&select, "options")?;
+    driver.click(&control)?;
+    let list = driver
+        .runtime()
+        .bounds(&options)?
+        .ok_or("list laid out")?
+        .values();
+    let items = driver.semantics(&options)?.items;
+    let whole = items[0].bounds.ok_or("first row visible")?[3];
+    let visible = items
+        .iter()
+        .filter(|item| {
+            item.bounds.is_some_and(|[_, top, _, height]| {
+                height >= whole - 0.01 && top + height <= list[1] + list[3] + 0.01
+            })
+        })
+        .count();
+    Ok((select, options, visible))
+}
+
+#[test]
+fn paging_counts_disabled_rows_and_lands_on_an_enabled_one() -> TestResult {
+    // Disabled rows inside the page are stepped over, not counted twice.
+    let mut ui = Runtime::new();
+    let (_, options, visible) = open_long_list(&mut ui, &[1, 2])?;
+    assert!(visible > 3, "{visible} rows visible");
+    let mut driver = Driver::new(&mut ui);
+    driver.key(KeyCode::PageDown)?;
+    let highlighted = driver
+        .semantics(&options)?
+        .items
+        .iter()
+        .position(|item| item.selected);
+    assert_eq!(highlighted, Some(visible), "one page below the first row");
+
+    // A disabled row at the end of the page gives way to the next one.
+    let mut ui = Runtime::new();
+    let (_, options, again) = open_long_list(&mut ui, &[1, 2, visible])?;
+    assert_eq!(again, visible);
+    let mut driver = Driver::new(&mut ui);
+    driver.key(KeyCode::PageDown)?;
+    let items = driver.semantics(&options)?.items;
+    let highlighted = items.iter().position(|item| item.selected);
+    assert_eq!(highlighted, Some(visible + 1));
+    // PageUp from there passes back over the disabled rows to the first.
+    driver.key(KeyCode::PageUp)?;
+    let items = driver.semantics(&options)?.items;
+    let highlighted = items.iter().position(|item| item.selected);
+    assert_eq!(highlighted, Some(0));
+    Ok(())
+}
+
+#[test]
+fn an_option_rectangle_leaves_out_the_scrollbar_lane() -> TestResult {
+    let mut ui = Runtime::new();
+    // A lane wider than half the list puts the middle of a full-width row
+    // over the bar.
+    let density = ui.theme().density()?;
+    ui.theme().set_metrics(
+        density,
+        ThemeMetrics::for_density(density)
+            .with_metric(MetricRole::ScrollbarLane, Length::from(50))?,
+    )?;
+    let (select, options, _) = open_long_list(&mut ui, &[])?;
+    let mut driver = Driver::new(&mut ui);
+    let list = driver
+        .runtime()
+        .bounds(&options)?
+        .ok_or("list laid out")?
+        .values();
+    assert!(
+        list[2] < 100.0,
+        "the lane is wider than half of {}",
+        list[2]
+    );
+    let lane = list[0] + list[2] - 50.0;
+    let row = driver.semantics(&options)?.items[2]
+        .bounds
+        .ok_or("row 2 visible")?;
+    assert!(
+        row[0] + row[2] <= lane + 0.01,
+        "row ends at {} before the lane at {lane}",
+        row[0] + row[2]
+    );
+    // Clicking the row's rectangle therefore chooses it.
+    driver.click_item(&options, 2)?;
+    let control = driver.exposed_part(&select, "control")?;
+    assert_eq!(anchor_text(driver.runtime(), &control)?, "Row 2");
+    Ok(())
+}
+
+#[test]
+fn a_narrow_dropdown_with_a_wrapped_group_shows_one_chevron() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
+    // The group's first line is too long for the anchor; its second line,
+    // the label and the caption's own chevron are short.
+    let choices = ChoiceGroup::new(
+        "A group heading far longer than the dropdown\nB",
+        [Choice::new(1, "x")],
+    );
+    let control = Select::new(&ui, ui.signal(1), choices)?;
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new([Element::new(
+            "narrow",
+            Container::new(Element::new("control", control))
+                .limits(Size::ZERO, Some(Size::new(120.0, 200.0)?))?,
+        )]),
+    ))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    let select = ui.find(&root, &["narrow", "control"])?.ok_or("select")?;
+    let anchor = ui.find_exposed_part(&select, "control")?.ok_or("anchor")?;
+    let bounds = ui.bounds(&anchor)?.ok_or("anchor laid out")?;
+    let scene = ui.paint()?;
+    // Text and icons in the anchor, with their paint: the group in muted
+    // text, the label and the chevron in the anchor's foreground.
+    let masks: Vec<_> = scene
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            DrawCommand::DrawMask {
+                rect, clip, paint, ..
+            } => {
+                let visible = clip.map_or(*rect, |clip| rect.intersection(clip));
+                let centre = Point::new(
+                    visible.x() + visible.width() / 2.0,
+                    visible.y() + visible.height() / 2.0,
+                )
+                .ok()?;
+                (visible.width() > 0.0 && visible.height() > 0.0 && bounds.contains(centre))
+                    .then_some((visible, *paint))
+            }
+            _ => None,
+        })
+        .collect();
+    let (chevron, foreground) = masks
+        .iter()
+        .max_by(|a, b| a.0.x().total_cmp(&b.0.x()))
+        .cloned()
+        .ok_or("the trailing chevron")?;
+    assert!(chevron.x() + chevron.width() > bounds.x() + bounds.width() - 20.0);
+    // The caption's own chevron after "x" would be a third.
+    let shown = masks
+        .iter()
+        .filter(|(_, paint)| *paint == foreground)
+        .count();
+    assert_eq!(shown, 2, "the label and one chevron among {masks:?}");
     Ok(())
 }

@@ -1322,8 +1322,12 @@ this differs from an explicit `set_visible` refusal.
 Content search reads what components already report: their semantic names and
 values, the names of their semantic items (`Semantics::items`), such as a
 toast stack's toasts, a menu's commands or an unselected tab's title, under
-the inspection phase, and the rows a collection such as `VirtualList` offers
-beyond its mounted children ([content search hooks](#content-search-hooks)).
+the inspection phase. A grouped choice value or item is matched and reported
+as a dropdown shows it, its group and name joined as "LFO 1 › Out", so equal
+names in different groups give distinct hit texts; the item hit keeps the
+item's index. It also reads the rows a collection such as `VirtualList`
+offers beyond its mounted children ([content search
+hooks](#content-search-hooks)).
 An item hit (`ContentField::Item { index }`) targets its component: the index
 is the item's position when the search visited the component, not an
 identity, and a jump reveals and focuses the component, not the item. Each
@@ -1999,9 +2003,10 @@ crate version. The serde forms of value types such as `ParameterSpec` and
 `ChoiceOption` are not persisted formats and carry no version: a
 self-describing format reads what an earlier version wrote because added
 fields are optional, while a binary format without field names reads fields
-by position and reads back only what the same version wrote. An application
-that keeps them across versions stores them self-describing or inside its own
-versioned schema. Backend changes are reviewed for observable facade and runtime
+by position, so the supported round trip is reading back what the same
+version wrote, and a read that succeeds does not show which version wrote
+the bytes. An application that keeps them across versions stores them
+self-describing or inside its own versioned schema. Backend changes are reviewed for observable facade and runtime
 effects. A growing public error enum is `#[non_exhaustive]`; a deliberately
 closed enum says so in rustdoc so a consumer can match it exhaustively.
 Inspection records that only the runtime builds are `#[non_exhaustive]` and

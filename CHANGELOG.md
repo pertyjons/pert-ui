@@ -336,13 +336,23 @@ history (this file at commit f5fde76).
   (non-self-describing) format by an earlier version no longer reads back;
   write it again with this version. Their documentation now says that a
   binary form reads back only with the version that wrote it.
-- PageUp and PageDown in a dropdown or menu list step by the rows that are
-  visible, counting separator and heading bands.
-- Inspection schema 23 adds `SemanticItem::group` and a `group` on
+- PageUp and PageDown in a dropdown or menu list step by the options wholly
+  in view, counted in list order with disabled ones, and land on the next
+  enabled option at the end of the step. Moving the highlight, painting and
+  hit testing no longer slow down with the number of group headings.
+- Inspection schema 22 adds `SemanticItem::group`, and schema 23 a `group` on
   `SemanticValue::Choice`, the chosen option's group, so a dropdown's value
   tells "LFO 1 › Out" from "Envelope 1 › Out"; content search matches a
-  grouped choice as the dropdown shows it. **Breaking:** a pattern that names
-  the fields of `SemanticValue::Choice` without `..` adds `group`.
+  grouped choice, selected or not, as the dropdown shows it. **Breaking:** a
+  pattern that names the fields of `SemanticValue::Choice` without `..` adds
+  `group`, and code that builds one, such as a custom component's `inspect`,
+  adds `group: None` or the group it shows.
+- An open dropdown list reveals a row with as much of its group heading as
+  fits, never the heading alone; long headings are clipped clear of the
+  scrollbar; an option's inspected rectangle ends at the scrollbar's lane;
+  and a narrow dropdown whose caption wraps shows one chevron.
+- A dropdown whose new options fail validation keeps reporting the selection
+  it shows, and its open list keeps the last valid highlight.
 - SVG sources that nest deeper than `svg_images::MAX_NESTING` through
   `<use>` references are rejected as `SvgError::Parse` instead of
   exhausting the stack.

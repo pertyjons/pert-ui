@@ -179,8 +179,11 @@ impl From<PowerExponent> for f32 {
 /// The form carries no version of its own. A self-describing format such as
 /// JSON reads a specification an earlier version wrote, since fields that
 /// later versions add are optional, and rejects fields it does not know. A
-/// binary format without field names reads fields by position, so it reads
-/// back only what the same pert-ui version wrote. To keep specifications
+/// binary format without field names reads fields by position and the bytes
+/// name no version, so the supported round trip is reading back what the
+/// same pert-ui version wrote. Bytes another version wrote may fail to read
+/// or may read as different values; a read that succeeds does not show which
+/// version wrote them. To keep specifications
 /// across versions, store them in a self-describing format or inside a schema
 /// the application versions itself.
 #[must_use]

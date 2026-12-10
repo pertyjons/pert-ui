@@ -1869,3 +1869,36 @@ fn a_grouped_choice_is_found_by_its_group_as_the_dropdown_shows_it() {
         "{hits:?}"
     );
 }
+
+#[test]
+fn an_unselected_grouped_choice_is_found_by_its_group() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
+        .unwrap();
+    let value = ui.signal("lfo1");
+    let choices = ChoiceGroup::new("LFO 1", [Choice::new("lfo1", "Out")])
+        .into_iter()
+        .chain(ChoiceGroup::new("Envelope 1", [Choice::new("env1", "Out")]));
+    ui.mount_tree(Element::new(
+        "from",
+        Select::new(&ui, value, choices).unwrap(),
+    ))
+    .unwrap();
+    settle(&mut ui);
+    let hits = search(&ui, "Envelope 1 \u{203a} Out");
+    let items: Vec<_> = hits
+        .iter()
+        .filter_map(|hit| match hit.field {
+            ContentField::Item { index } => Some((index, hit.text.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        items.contains(&(1, "Envelope 1 \u{203a} Out")),
+        "the unselected option is an item hit at its own index: {hits:?}"
+    );
+    assert!(
+        !hits.iter().any(|hit| hit.text == "LFO 1 \u{203a} Out"),
+        "the other group's equal label does not match: {hits:?}"
+    );
+}

@@ -34,23 +34,55 @@ pub(crate) struct RowGeometry {
 }
 impl RowGeometry {
     /// Scrolls row `index` into a viewport of `height`; returns whether the
-    /// offset changed. The first row of a group brings its heading along.
+    /// offset changed. The row comes first: it is shown whole where it fits,
+    /// and the first row of a group brings as much of its heading as fits
+    /// above it, so a heading never takes the room of its row.
     fn reveal_row(&self, index: usize, height: f32) -> bool {
         let before = self.offset.get();
-        let bottom = self.top(index) + self.row.get();
-        let top = self.top(index)
-            - if self.headings.borrow().contains(&index) {
-                self.heading.get()
-            } else {
-                0.0
-            };
-        if top < self.offset.get() {
-            self.offset.set(top);
-        } else if bottom > self.offset.get() + height {
+        let row_top = self.top(index);
+        let bottom = row_top + self.row.get();
+        let lead = if self.headings.borrow().binary_search(&index).is_ok() {
+            self.heading.get()
+        } else {
+            0.0
+        };
+        let offset = self.offset.get();
+        if self.row.get() >= height {
+            // Not even the row fits: show its top.
+            if row_top != offset {
+                self.offset.set(row_top);
+            }
+        } else if row_top - lead < offset {
+            self.offset.set((row_top - lead).max(bottom - height));
+        } else if bottom > offset + height {
             self.offset.set((bottom - height).max(0.0));
         }
         self.clamp(height);
         self.offset.get() != before
+    }
+    /// The first of the `count` rows for which `past` holds, or `count`.
+    /// Rows run downward, so `past` must turn true at some row and stay
+    /// true below it; a binary search over the rows then finds it.
+    fn first_row(count: usize, past: impl Fn(usize) -> bool) -> usize {
+        let (mut low, mut high) = (0, count);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if past(middle) {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        low
+    }
+    /// The rows of `count` that reach into the band from `from` to `to`
+    /// unscrolled: the first row whose bottom is below `from`, up to the
+    /// first row whose top is at or below `to`.
+    fn rows_between(&self, count: usize, from: f32, to: f32) -> std::ops::Range<usize> {
+        let row = self.row.get();
+        let start = Self::first_row(count, |index| self.top(index) + row > from);
+        let end = Self::first_row(count, |index| self.top(index) >= to).max(start);
+        start..end
     }
     fn clamp(&self, height: f32) {
         let most = (self.top(self.count.get()) - height).max(0.0);
@@ -71,10 +103,11 @@ impl RowGeometry {
         self.clamp(height);
     }
     /// Unscrolled top of a row; the top of the row count is the list's height.
+    /// The bands are ascending, so counting the ones before a row is a binary
+    /// search, and a list with a heading before every row stays cheap.
     pub(crate) fn top(&self, index: usize) -> f32 {
-        let before = |bands: &RefCell<Vec<usize>>| {
-            bands.borrow().iter().take_while(|s| **s <= index).count() as f32
-        };
+        let before =
+            |bands: &RefCell<Vec<usize>>| bands.borrow().partition_point(|s| *s <= index) as f32;
         index as f32 * self.row.get()
             + before(&self.separators) * self.band.get()
             + before(&self.headings) * self.heading.get()
@@ -83,20 +116,16 @@ impl RowGeometry {
     /// offset, at least one: the step of PageUp and PageDown.
     fn page(&self, height: f32) -> usize {
         let (offset, row) = (self.offset.get(), self.row.get());
-        (0..self.count.get())
-            .filter(|index| {
-                let top = self.top(*index);
-                top >= offset && top + row <= offset + height
-            })
-            .count()
-            .max(1)
+        let count = self.count.get();
+        let first = Self::first_row(count, |index| self.top(index) >= offset);
+        let end = Self::first_row(count, |index| self.top(index) + row > offset + height);
+        end.saturating_sub(first).max(1)
     }
-    /// The row under an unscrolled vertical position; none over a separator.
+    /// The row under an unscrolled vertical position; none over a band.
     fn index_at(&self, y: f32, count: usize) -> Option<usize> {
-        (0..count).find(|index| {
-            let top = self.top(*index);
-            y >= top && y < top + self.row.get()
-        })
+        let row = self.row.get();
+        let index = Self::first_row(count, |index| self.top(index) + row > y);
+        (index < count && y >= self.top(index)).then_some(index)
     }
 }
 /// A menu row's bound text and the decorations drawn around it.
@@ -161,6 +190,10 @@ pub(crate) struct OptionList<T> {
     last_pointer: Option<crate::Point>,
     pressed: Option<T>,
     retargeted: bool,
+    /// A redescription brought new options: once they validate, the update
+    /// returns the highlight to the selection. A list that fails validation
+    /// keeps its last valid highlight.
+    rehighlight: bool,
     input: ActivationState,
     on_choose: Chosen<T>,
     pub(crate) on_right: Option<Chosen<T>>,
@@ -210,6 +243,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             last_pointer: None,
             pressed: None,
             retargeted: false,
+            rehighlight: false,
             input: ActivationState::default(),
             on_choose,
             on_right: None,
@@ -343,7 +377,15 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         let offset = geometry.offset.get();
         let pad = p.metric(MetricRole::ControlPaddingX);
         let band = geometry.band.get();
-        for index in geometry.separators.borrow().iter() {
+        // Only the rows in view, and the bands before them, are painted. The
+        // band before the first row below the view can still reach into it.
+        let shown = geometry.rows_between(self.options.len(), offset, offset + size.height());
+        let last = shown.end;
+        let in_view = |bands: &[usize]| {
+            bands.partition_point(|s| *s < shown.start)..bands.partition_point(|s| *s <= last)
+        };
+        let separators = geometry.separators.borrow();
+        for index in &separators[in_view(&separators)] {
             let top = geometry.top(*index) - band - offset;
             if top + band <= 0.0 || top >= size.height() {
                 continue;
@@ -355,20 +397,28 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             );
         }
         let heading = geometry.heading.get();
-        for (index, text) in geometry
-            .headings
-            .borrow()
+        let headings = geometry.headings.borrow();
+        let heading_text = self.heading_text.borrow();
+        let range = in_view(&headings);
+        for (index, text) in headings[range.clone()]
             .iter()
-            .zip(self.heading_text.borrow().iter())
+            .zip(heading_text.get(range).into_iter().flatten())
         {
             let top = geometry.top(*index) - heading - offset;
             if top + heading <= 0.0 || top >= size.height() {
                 continue;
             }
-            text.paint(
-                p,
-                crate::Point::new(pad, top + p.metric(MetricRole::ControlPaddingY))?,
-                p.color(ColorRole::Muted),
+            // Clipped like a row's label, so the trailing padding that holds
+            // the scrollbar stays clear of a long heading.
+            p.with_clip(
+                Rect::new(pad, top, (size.width() - 2.0 * pad).max(0.0), heading)?,
+                |p| {
+                    text.paint(
+                        p,
+                        crate::Point::new(pad, top + p.metric(MetricRole::ControlPaddingY))?,
+                        p.color(ColorRole::Muted),
+                    )
+                },
             )?;
         }
         let lead = if self.menu.as_ref().is_some_and(MenuRows::marked) {
@@ -382,6 +432,8 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             .iter()
             .zip(self.text.borrow().iter())
             .enumerate()
+            .skip(shown.start)
+            .take(shown.len())
         {
             let top = geometry.top(i) - offset;
             if top + h <= 0.0 || top >= size.height() {
@@ -675,8 +727,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         self.pressed = None;
         self.input.reset();
         self.retargeted |= self.end_bar_drag();
-        self.active = None;
-        self.pointer_owns = false;
+        self.rehighlight = true;
         Some(Invalidation::Layout)
     }
     fn focusable(&self) -> bool {
@@ -770,6 +821,10 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 cx.request_layout();
             }
         }
+        if std::mem::take(&mut self.rehighlight) {
+            self.active = None;
+            self.pointer_owns = false;
+        }
         self.enabled = enabled;
         if self.editable && !editable {
             self.pointer_owns = false;
@@ -832,8 +887,9 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             label = label.max(t.size().width());
             h = h.max(control.height(t.size().height()));
         }
-        // Up to eight rows show before the list scrolls, with the bands
-        // before them.
+        // The preferred height holds the first eight rows, or fewer, with the
+        // bands before them; how many whole rows show then depends on the
+        // bands in view as the list scrolls.
         let shown = self.options.len().clamp(1, 8);
         let mut headed: f32 = 0.0;
         let bands = match self.group_bands() {
@@ -1163,29 +1219,43 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             KeyTransition::Pressed | KeyTransition::Repeated
         ) {
             self.pointer_owns = false;
-            let enabled: Vec<_> = self
-                .options
-                .iter()
-                .filter(|c| c.is_enabled())
-                .map(|c| c.value().clone())
-                .collect();
-            if !enabled.is_empty() {
-                let index = self
-                    .active
-                    .as_ref()
-                    .and_then(|v| enabled.iter().position(|c| c == v))
-                    .unwrap_or(0);
-                self.geometry.count.set(self.options.len());
-                let page = self.geometry.page(self.viewport.get().height());
+            let count = self.options.len();
+            let enabled = |index: &usize| self.options[*index].is_enabled();
+            if let Some(first) = (0..count).find(enabled) {
+                // Positions are rows of the flat list, so a page step and the
+                // rows it counts agree however many options are disabled.
+                let current = self.active_index().filter(enabled).unwrap_or(first);
                 let next = match control {
-                    KeyCode::Home => 0,
-                    KeyCode::End => enabled.len() - 1,
-                    KeyCode::ArrowUp => (index + enabled.len() - 1) % enabled.len(),
-                    KeyCode::PageUp => index.saturating_sub(page),
-                    KeyCode::PageDown => (index + page).min(enabled.len() - 1),
-                    _ => (index + 1) % enabled.len(),
+                    KeyCode::Home => Some(first),
+                    KeyCode::End => (0..count).rev().find(enabled),
+                    KeyCode::ArrowUp => (0..current)
+                        .rev()
+                        .chain((current..count).rev())
+                        .find(enabled),
+                    KeyCode::ArrowDown => (current + 1..count).chain(0..=current).find(enabled),
+                    _ => {
+                        // Only a page key needs the rows in view.
+                        self.geometry.count.set(count);
+                        let page = self.geometry.page(self.viewport.get().height());
+                        // A disabled row at the page's end gives way to the
+                        // next enabled one beyond it, or else the last one
+                        // before it, which is at worst the current row.
+                        if control == KeyCode::PageUp {
+                            let target = current.saturating_sub(page);
+                            (0..=target)
+                                .rev()
+                                .find(enabled)
+                                .or_else(|| (target + 1..=current).find(enabled))
+                        } else {
+                            let target = (current + page).min(count - 1);
+                            (target..count)
+                                .find(enabled)
+                                .or_else(|| (current..target).rev().find(enabled))
+                        }
+                    }
                 };
-                self.active = Some(enabled[next].clone());
+                let next = next.unwrap_or(current);
+                self.active = Some(self.options[next].value().clone());
                 cx.invalidate(if self.reveal_active() {
                     Invalidation::Layout
                 } else {
@@ -1275,6 +1345,12 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         // A menu's rows are commands that run; a list's rows are options of a
         // value. A row that opens a submenu expands instead of running.
         let open = self.menu.as_ref().and_then(MenuRows::open_key);
+        // A press in the scrollbar's lane drags it and chooses nothing, so a
+        // row's pointer rectangle ends where the lane begins.
+        let viewport = self.viewport.get();
+        let clickable = self.bar().map_or(viewport.width(), |bar| {
+            bar.track.x().clamp(0.0, viewport.width())
+        });
         let items = self.options.iter().enumerate().map(|(index, option)| {
             let mut item = option
                 .semantic_item()
@@ -1283,10 +1359,10 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             if let Ok(bounds) = rect(
                 0.0,
                 self.geometry.top(index) - self.geometry.offset.get(),
-                self.viewport.get().width(),
+                clickable,
                 self.geometry.row.get(),
             ) {
-                let bounds = bounds.intersection(Rect::from_size(self.viewport.get()));
+                let bounds = bounds.intersection(Rect::from_size(viewport));
                 if bounds.width() > 0.0 && bounds.height() > 0.0 {
                     item = item.local_bounds(bounds);
                 }
@@ -1385,7 +1461,16 @@ struct SelectAnchor<T> {
     /// releases.
     cancel_pending: bool,
     prepared: RefCell<Option<TextLayout>>,
+    /// The shown value with its trailing chevron.
     text: RichText,
+    /// The shown value alone, prepared on its own when a framed anchor is
+    /// too narrow for `text` and paints its chevron apart, so a caption of
+    /// several lines cannot bring a second chevron into view.
+    shown: RichText,
+    /// The bound value as last presented. A failed update keeps it, so
+    /// inspection reports the selection the anchor shows rather than a value
+    /// whose options did not validate.
+    presented: Option<T>,
     inline: bool,
     /// An inline anchor's caption, from `InlineSelect::label`.
     label: Caption,
@@ -1507,6 +1592,8 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             cancel_pending: _,
             prepared: _,
             text: _,
+            shown: _,
+            presented: _,
             caption: _,
             chevron: _,
             // Paint metadata stays with the mounted anchor.
@@ -1624,9 +1711,11 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             // A binding or role is read, and so subscribed, only while shown.
             None => self.placeholder.read(cx)?,
         };
-        let text = shown.trailing_icon(Icon::ChevronDown);
+        self.presented = Some(value);
+        let text = shown.clone().trailing_icon(Icon::ChevronDown);
         if self.text != text {
             self.text = text;
+            self.shown = shown;
             cx.request_layout();
         }
         self.input.focused = cx.focused();
@@ -1665,11 +1754,16 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
         if !cx.is_empty() {
             return Err(LayoutError::InvalidChild.into());
         }
-        let prepared = cx
+        let mut prepared = cx
             .measurement()
             .rich_text(&self.text, None, TextStyle::Body)?;
         let inner = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).content_rect(s)?;
         *self.chevron.borrow_mut() = if !self.inline && prepared.size().width() > inner.width() {
+            // The chevron is painted apart at the trailing edge, so the
+            // caption is prepared without its own.
+            prepared = cx
+                .measurement()
+                .rich_text(&self.shown, None, TextStyle::Body)?;
             Some(cx.measurement().rich_text(
                 &RichText::new().icon(Icon::ChevronDown),
                 None,
@@ -1920,11 +2014,10 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
             "read_only".into(),
             InspectValue::Bool(self.shows_read_only()),
         );
-        let current = self.value.current().ok();
         let chosen = self
             .options
             .iter()
-            .position(|c| current.as_ref() == Some(c.value()));
+            .position(|c| self.presented.as_ref() == Some(c.value()));
         let open = self.open.get().unwrap_or(false);
         d.semantics = Some(
             Semantics::new(SemanticRole::ComboBox)
@@ -1970,7 +2063,10 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
 /// keys are left to command bindings; matched unmodified Enter/Space release or a primary
 /// click commits once and closes. Escape/outside press cancel. Disabled options
 /// are skipped. Values are stable application identities, never display indices.
-/// The list shows up to eight rows and scrolls; unknown external values show a
+/// The list's preferred height holds its first eight options, or all of
+/// fewer, with the group headings and dividers before them, and the list
+/// scrolls beyond that; since headings and dividers take room, the number of
+/// whole options in view varies as it scrolls. Unknown external values show a
 /// placeholder without rewriting state. [`Self::new`] binds a local signal;
 /// [`Select::for_parameter`] binds a choice parameter, whose specification
 /// supplies the options. The tentative highlight is local navigation, never
@@ -1998,8 +2094,12 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
 /// coordinates and including re-entry into the window exactly where it left,
 /// is no motion; after the window's scale factor changes, the first native
 /// report of an unmoved pointer can count as motion. New options from a
-/// redescription return the highlight to the selection, while options a bound
-/// source changes keep a pointer-owned highlight on the row under the pointer.
+/// redescription return the highlight to the selection once they validate, so
+/// invalid ones keep the last valid highlight, while options a bound source
+/// changes keep a pointer-owned highlight on the row under the pointer. Page
+/// keys step by the options wholly in view, counted in the list's order with
+/// disabled ones; a disabled option at the end of the step gives way to the
+/// next enabled one beyond it, or the last one before it.
 ///
 /// The list is an anchored surface and follows the popover placement rule: it
 /// needs room above or below the control. Mounted directly as a root the control
@@ -2011,9 +2111,10 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
 /// This composite exposes `control` (the ComboBox anchor) and `options` (the
 /// ListBox) through [`Runtime::find_exposed_part`] and
 /// [`Driver::exposed_part`](crate::testing::Driver::exposed_part). The anchor's
-/// choice value describes the current selection. The open list's items have
-/// visible pointer rectangles, clipped to its viewport; offscreen options have
-/// no bounds. Wheel input, keyboard navigation or the list's overlay
+/// choice value describes the selection it shows: after a binding whose options
+/// fail validation it keeps the last valid one, as its caption does. The open
+/// list's items have visible pointer rectangles, clipped to its viewport and
+/// ending where the scrollbar's lane begins; offscreen options have no bounds. Wheel input, keyboard navigation or the list's overlay
 /// scrollbar, shown while the options overflow and dragged by its thumb,
 /// scrolls them into view; a press in the bar's lane chooses nothing.
 /// Querying a closed list does not open it, and reveal refuses it. These names
@@ -2139,6 +2240,8 @@ impl<T: Clone + Eq + 'static> Select<T> {
             cancel_pending: false,
             prepared: RefCell::new(None),
             text: RichText::new(),
+            shown: RichText::new(),
+            presented: None,
             inline: false,
             label: Caption::new(""),
             hint: None,
@@ -2683,6 +2786,58 @@ mod row_geometry_tests {
         geometry.row.set(20.0);
         geometry.settle(100.0);
         assert_eq!(geometry.offset.get(), 160.0);
+    }
+
+    /// Rows of 20 with a heading band of `heading` before each of `headings`.
+    fn grouped(count: usize, headings: Vec<usize>, heading: f32) -> RowGeometry {
+        let geometry = rows(count);
+        geometry.heading.set(heading);
+        *geometry.headings.borrow_mut() = headings;
+        geometry
+    }
+
+    #[test]
+    fn revealing_upward_shows_the_row_before_its_heading() {
+        // Each heading is taller than the 40-point viewport.
+        let geometry = grouped(10, vec![0, 5], 50.0);
+        geometry.offset.set(260.0);
+        assert!(geometry.reveal_row(5, 40.0));
+        let (top, offset) = (geometry.top(5), geometry.offset.get());
+        assert!(
+            top >= offset && top + 20.0 <= offset + 40.0,
+            "row 5 at {top} in a view from {offset}"
+        );
+        // Home: the first row whole, under as much of its heading as fits.
+        geometry.reveal_row(0, 40.0);
+        assert_eq!(geometry.offset.get(), 50.0 + 20.0 - 40.0);
+        // With room for both, the whole heading comes along.
+        geometry.offset.set(200.0);
+        geometry.reveal_row(0, 100.0);
+        assert_eq!(geometry.offset.get(), 0.0);
+        // A viewport lower than a row shows the row's top.
+        geometry.reveal_row(5, 10.0);
+        assert_eq!(geometry.offset.get(), geometry.top(5));
+    }
+
+    #[test]
+    fn positions_with_a_heading_before_every_row_follow_the_bands() {
+        let count = 1000;
+        let geometry = grouped(count, (0..count).collect(), 15.0);
+        for index in [0, 1, 499, 999] {
+            let top = index as f32 * 35.0 + 15.0;
+            assert_eq!(geometry.top(index), top);
+            assert_eq!(geometry.index_at(top + 5.0, count), Some(index));
+            assert_eq!(geometry.index_at(top - 5.0, count), None, "over a heading");
+        }
+        assert_eq!(geometry.top(count), count as f32 * 35.0);
+        assert_eq!(geometry.index_at(count as f32 * 35.0, count), None);
+        // Row 10's heading at the top of a 100-point view leaves rows 10 and
+        // 11 whole; row 12 ends past the view.
+        geometry.count.set(count);
+        geometry.offset.set(geometry.top(10) - 15.0);
+        assert_eq!(geometry.page(100.0), 2);
+        let offset = geometry.offset.get();
+        assert_eq!(geometry.rows_between(count, offset, offset + 100.0), 10..13);
     }
 
     #[test]

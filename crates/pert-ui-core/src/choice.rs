@@ -110,8 +110,10 @@ impl TryFrom<String> for ChoiceId {
 /// `description` and an optional `group`, the label of its group. Absent and
 /// empty text are the same: no description, no group; a blank group is
 /// written as absent. A binary format without field names reads the fields
-/// by position, so it reads back only what the same pert-ui version wrote, as
-/// for [`ParameterSpec`](crate::ParameterSpec#serialization).
+/// by position and the bytes name no version, so the supported round trip is
+/// reading back what the same pert-ui version wrote, as for
+/// [`ParameterSpec`](crate::ParameterSpec#serialization); a read that
+/// succeeds does not show which version wrote them.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[must_use]
 pub struct ChoiceOption {

@@ -351,9 +351,13 @@ impl Runtime {
                 .into_iter()
                 .enumerate()
                 .filter_map(|(index, item)| {
-                    item.name
-                        .filter(|name| !name.trim().is_empty())
-                        .map(|name| (index, name))
+                    let name = item.name.filter(|name| !name.trim().is_empty())?;
+                    // As an open dropdown's heading and a closed one's value
+                    // show it, so two "Out" items in different groups differ.
+                    Some(match item.group.filter(|group| !group.trim().is_empty()) {
+                        Some(group) => (index, format!("{group} \u{203a} {name}")),
+                        None => (index, name),
+                    })
                 })
                 .collect()
         };

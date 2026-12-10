@@ -949,8 +949,9 @@ impl<'a> Driver<'a> {
     /// MultiSelect showing "No matches", returns `NoItem` first, since the
     /// item is checked before the reveal, and a QuickPick without results has
     /// no `options` part at all. List wheel or keyboard navigation scrolls its
-    /// options. A clipped row reports only its visible rectangle; separators
-    /// have no item index. A disabled row keeps its rectangle and receives the
+    /// options. A clipped row reports only its visible rectangle, which ends
+    /// where an overflowing Select or menu list's scrollbar lane begins;
+    /// separators and group headings have no item index. A disabled row keeps its rectangle and receives the
     /// press, which decides the outcome: a disabled menu command or Select or
     /// MultiSelect option does nothing, while a QuickPick passes a disabled
     /// result to its choose callback, as a press and release on its row do,
