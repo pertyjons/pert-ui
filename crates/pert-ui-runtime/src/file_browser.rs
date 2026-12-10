@@ -9,6 +9,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 mod controller;
 mod view;
@@ -143,12 +144,20 @@ impl From<std::io::Error> for ListingError {
 /// by display name or position, so two entries whose names look alike stay
 /// distinct and a path that is not valid UTF-8 is kept exactly. The name is
 /// the last path component, shown lossily converted when it is not UTF-8.
+///
+/// Its size and modification time are optional: each is `None` when the host
+/// does not know it, never a stand-in such as zero, so an empty file
+/// (`Some(0)`) is distinct from an unknown size. The browser shows them in
+/// its size and modified columns and sorts by them, an unknown value after
+/// every known one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectoryEntry {
     path: PathBuf,
     name: OsString,
     kind: EntryKind,
     error: Option<ListingError>,
+    size: Option<u64>,
+    modified: Option<SystemTime>,
 }
 impl DirectoryEntry {
     /// Creates an entry for `path`, named by its last component, or by the
@@ -163,7 +172,24 @@ impl DirectoryEntry {
             name,
             kind,
             error: None,
+            size: None,
+            modified: None,
         }
+    }
+    /// Gives the entry its size in bytes, replacing an earlier one. A
+    /// directory's size is normally left unknown, as [`list_directory`]
+    /// leaves it; a size a host gives one is shown and sorted by like any
+    /// other.
+    #[must_use]
+    pub fn with_size(mut self, bytes: u64) -> Self {
+        self.size = Some(bytes);
+        self
+    }
+    /// Gives the entry its last modification time, replacing an earlier one.
+    #[must_use]
+    pub fn with_modified(mut self, modified: SystemTime) -> Self {
+        self.modified = Some(modified);
+        self
     }
     /// Creates an entry whose type could not be read. It is listed with kind
     /// [`EntryKind::Other`] and shows `error`, so it is never silently dropped.
@@ -193,6 +219,16 @@ impl DirectoryEntry {
     pub fn error(&self) -> Option<&ListingError> {
         self.error.as_ref()
     }
+    /// The entry's size in bytes, or `None` when it is not known.
+    #[must_use]
+    pub fn size(&self) -> Option<u64> {
+        self.size
+    }
+    /// When the entry was last modified, or `None` when it is not known.
+    #[must_use]
+    pub fn modified(&self) -> Option<SystemTime> {
+        self.modified
+    }
     /// Whether activating the entry opens it as a directory: a directory, or a
     /// link that led to one.
     #[must_use]
@@ -204,9 +240,9 @@ impl DirectoryEntry {
     }
 }
 
-/// Directory entries in display order, shared rather than copied: what
-/// [`FileBrowserController::shown_entries`] and a loaded
-/// [`CurrentListing`] hold.
+/// Directory entries, shared rather than copied: what
+/// [`FileBrowserController::shown_entries`] holds in the order the list
+/// shows, and what a loaded [`CurrentListing`] holds in name order.
 ///
 /// It dereferences to a slice. Two lists are equal when they share one
 /// allocation or are both empty, so a signal holding one does not compare
@@ -239,8 +275,10 @@ impl std::ops::Deref for EntryList {
 pub enum CurrentListing {
     /// No listing has arrived for the folder yet.
     Loading,
-    /// The folder's entries in display order: directories first, each group
-    /// by name ignoring case. Filters do not apply here.
+    /// The folder's entries: directories first, each group by name ignoring
+    /// case. Filters and the entry list's [sort](FileBrowserController::sort)
+    /// do not apply here; [`FileBrowserController::shown_entries`] has the
+    /// order the user sees.
     Loaded(EntryList),
     /// Why the folder could not be listed.
     Failed(ListingError),
@@ -353,6 +391,11 @@ pub enum FileBrowserError {
 /// [`EntryKind::Symlink`] with the kind of its target, found by following it
 /// once. The order is the operating system's; the browser sorts what it shows.
 ///
+/// Each entry carries its modification time and, unless it is a directory,
+/// its size, read without following a link: a link reports its own, as its
+/// kind does. An entry whose metadata cannot be read is still listed, without
+/// them, and an unreadable entry has neither.
+///
 /// ```no_run
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::list_directory;
@@ -394,9 +437,156 @@ pub fn list_directory(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
                 continue;
             }
         };
-        entries.push(DirectoryEntry::new(path, kind));
+        // `DirEntry::metadata` does not follow a link. A failure leaves the
+        // entry without size and time rather than unlisted.
+        let mut listed = DirectoryEntry::new(path, kind);
+        if let Ok(metadata) = entry.metadata() {
+            if kind != EntryKind::Directory {
+                listed = listed.with_size(metadata.len());
+            }
+            if let Ok(modified) = metadata.modified() {
+                listed = listed.with_modified(modified);
+            }
+        }
+        entries.push(listed);
     }
     Ok(entries)
+}
+
+/// A column of a [`FileBrowser`]'s entry list, which the list can be sorted
+/// by.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum EntryColumn {
+    /// The entry's name, compared ignoring case and then exactly.
+    #[default]
+    Name,
+    /// The entry's [size](DirectoryEntry::size).
+    Size,
+    /// The entry's [modification time](DirectoryEntry::modified).
+    Modified,
+}
+
+/// How a [`FileBrowser`]'s entry list is ordered: by which column, and which
+/// way. The default is by name, ascending.
+///
+/// Directories and links to directories always come first, whatever the
+/// sort, and an entry whose value in the column is unknown comes after every
+/// known one in either direction. Entries whose values are equal stay in
+/// name order, ascending.
+///
+/// ```
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{
+///     DirectoryEntry, EntryColumn, EntryKind, EntrySort, FileBrowserController,
+///     ListSelection, Runtime, SelectionMode, SortDirection,
+/// };
+/// use std::time::{Duration, SystemTime};
+///
+/// let ui = Runtime::new();
+/// let browser = FileBrowserController::new(
+///     &ui,
+///     ListSelection::new(&ui, SelectionMode::Single),
+///     ["/r"],
+///     |_| {},
+/// )?;
+/// // Newest first, as a press and a second press on the Modified title do.
+/// browser.sort().set(EntrySort::new(EntryColumn::Modified, SortDirection::Descending))?;
+/// // Times show in the application's format; the library's default is UTC.
+/// browser.set_time_format(|time| {
+///     let seconds = time
+///         .duration_since(SystemTime::UNIX_EPOCH)
+///         .map_or(0, |since| since.as_secs());
+///     format!("{seconds} s")
+/// })?;
+/// let entry = DirectoryEntry::new("/r/a.txt", EntryKind::File)
+///     .with_size(1200)
+///     .with_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(60));
+/// assert_eq!(entry.size(), Some(1200));
+/// assert_eq!(browser.sort().get()?.column, EntryColumn::Modified);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EntrySort {
+    /// The column sorted by.
+    pub column: EntryColumn,
+    /// Which way.
+    pub direction: crate::SortDirection,
+}
+impl EntrySort {
+    /// Sorts by `column` in `direction`.
+    pub const fn new(column: EntryColumn, direction: crate::SortDirection) -> Self {
+        Self { column, direction }
+    }
+}
+impl Default for EntrySort {
+    /// By name, ascending.
+    fn default() -> Self {
+        Self::new(EntryColumn::Name, crate::SortDirection::Ascending)
+    }
+}
+
+/// A size in bytes as the size column shows it by default: bytes below
+/// 1000, otherwise in decimal kB, MB, GB, TB, PB or EB with one decimal
+/// below 10 units and none above.
+pub(crate) fn format_size(bytes: u64) -> String {
+    const UNITS: [&str; 6] = ["kB", "MB", "GB", "TB", "PB", "EB"];
+    if bytes < 1000 {
+        return format!("{bytes} B");
+    }
+    // Lossy above 2^53 bytes, far beyond what the rounding below shows.
+    let mut value = bytes as f64 / 1000.0;
+    let mut unit = 0;
+    loop {
+        // The rounding decides the unit, so 999.96 kB shows as 1.0 MB.
+        let decimals = usize::from(value < 9.95);
+        let shown = format!("{value:.decimals$}");
+        if shown.parse::<f64>().is_ok_and(|rounded| rounded < 1000.0) || unit + 1 == UNITS.len() {
+            return format!("{shown} {}", UNITS[unit]);
+        }
+        value /= 1000.0;
+        unit += 1;
+    }
+}
+
+/// A time as the modified column shows it by default, in UTC:
+/// `YYYY-MM-DD HH:MM`. The library knows no time zone; an application that
+/// wants local time installs its own format with
+/// [`FileBrowserController::set_time_format`].
+pub(crate) fn format_time_utc(time: SystemTime) -> String {
+    let seconds = match time.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(after) => i128::from(after.as_secs()),
+        Err(before) => {
+            // A time before the epoch rounds down to its whole second.
+            let before = before.duration();
+            -i128::from(before.as_secs()) - i128::from(before.subsec_nanos() > 0)
+        }
+    };
+    let days = seconds.div_euclid(86_400);
+    let of_day = seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
+        of_day / 3600,
+        of_day % 3600 / 60
+    )
+}
+
+/// The proleptic Gregorian date `days` after 1970-01-01, by Howard
+/// Hinnant's `civil_from_days`.
+fn civil_from_days(days: i128) -> (i128, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i128::from(month <= 2);
+    // Both are within their calendar ranges by construction.
+    let small = |value: i128| u32::try_from(value).unwrap_or(1);
+    (year, small(month), small(day))
 }
 
 /// Whether `entry` is a Windows NTFS directory junction or mount point, which
@@ -529,5 +719,54 @@ impl fmt::Display for ListingErrorKind {
             Self::NotADirectory => "not a directory",
             Self::Other => "unreadable",
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn sizes_show_in_decimal_units_and_round_into_the_next() {
+        for (bytes, shown) in [
+            (0, "0 B"),
+            (999, "999 B"),
+            (1000, "1.0 kB"),
+            (1499, "1.5 kB"),
+            (9949, "9.9 kB"),
+            (9950, "10 kB"),
+            (999_499, "999 kB"),
+            (999_500, "1.0 MB"),
+            (999_960, "1.0 MB"),
+            (12_345_678, "12 MB"),
+            (u64::MAX, "18 EB"),
+        ] {
+            assert_eq!(format_size(bytes), shown, "{bytes} bytes");
+        }
+    }
+
+    #[test]
+    fn times_show_as_utc_dates_on_both_sides_of_the_epoch() {
+        let at = |seconds: i64| {
+            if seconds >= 0 {
+                SystemTime::UNIX_EPOCH + Duration::from_secs(seconds.unsigned_abs())
+            } else {
+                SystemTime::UNIX_EPOCH - Duration::from_secs(seconds.unsigned_abs())
+            }
+        };
+        for (seconds, shown) in [
+            (0, "1970-01-01 00:00"),
+            (59, "1970-01-01 00:00"),
+            (951_782_400, "2000-02-29 00:00"),
+            (1_733_843_045, "2024-12-10 15:04"),
+            (-1, "1969-12-31 23:59"),
+            (-86_400 * 365, "1969-01-01 00:00"),
+        ] {
+            assert_eq!(format_time_utc(at(seconds)), shown, "{seconds} s");
+        }
+        // Half a second before the epoch is still in its last second.
+        let before = SystemTime::UNIX_EPOCH - Duration::from_millis(500);
+        assert_eq!(format_time_utc(before), "1969-12-31 23:59");
     }
 }

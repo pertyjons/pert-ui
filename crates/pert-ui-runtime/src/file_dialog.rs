@@ -822,6 +822,9 @@ struct Inner {
     reveal: Rc<RefCell<Option<Reveal>>>,
     /// The memory the open session started from and writes to when accepted.
     session_memory: RefCell<Option<FileDialogMemory>>,
+    /// The entry list's sort when the open session started, so an accept
+    /// writes the sort only when the session changed it.
+    session_sort: std::cell::Cell<crate::EntrySort>,
     /// The opening's search for the remembered folder; shared with the
     /// request sink, which notes the request the search waits for.
     search: Rc<RefCell<Option<Search>>>,
@@ -994,8 +997,12 @@ fn chosen<'a>(
 /// to the request the search itself made continues it. Any other failure,
 /// such as a folder the user may not read, is shown and ends the search, and
 /// so does the user opening a folder, the one shown included, so an answer
-/// that arrives late never moves the browser. An accepted session is written to
-/// the memory before its outcome can be taken; no other ending writes.
+/// that arrives late never moves the browser. A session with a memory also
+/// starts with its entry list [sort](FileBrowserController::sort), or by name
+/// ascending when the memory has none; without a memory the browser keeps the
+/// sort the last session left. An accepted session is
+/// written to the memory before its outcome can be taken, its sort only when
+/// the session changed it; no other ending writes.
 ///
 /// The dialog lists the memory's recent folders, as they were when the
 /// session opened, and the application's [places](Self::places) beside the
@@ -1339,6 +1346,7 @@ impl FileDialogController {
             places,
             recent,
             session_memory: RefCell::new(None),
+            session_sort: std::cell::Cell::new(crate::EntrySort::default()),
             search,
             selection: RefCell::new(None),
             failure: RefCell::new(None),
@@ -1369,6 +1377,30 @@ impl FileDialogController {
     pub fn with_memory(self, memory: &FileDialogMemory) -> Self {
         *self.0.memory.borrow_mut() = Some(memory.clone());
         self
+    }
+
+    /// Shows modification times in the dialog's entry list with `format`,
+    /// replacing an earlier format; see
+    /// [`FileBrowserController::set_time_format`], whose rules apply. Without
+    /// one the list shows UTC as `YYYY-MM-DD HH:MM`. It applies to every
+    /// clone of the controller and to every session.
+    ///
+    /// # Errors
+    /// The runtime's refusal to record the change, such as a phase write
+    /// error or `Closed` after shutdown; the earlier format then stays.
+    pub fn set_time_format(
+        &self,
+        format: impl Fn(std::time::SystemTime) -> String + 'static,
+    ) -> Result<(), RuntimeError> {
+        self.0.browser.set_time_format(format)
+    }
+
+    /// Removes the time format, so the entry list shows UTC again.
+    ///
+    /// # Errors
+    /// Same as [`Self::set_time_format`].
+    pub fn clear_time_format(&self) -> Result<(), RuntimeError> {
+        self.0.browser.clear_time_format()
     }
 
     /// Gives the dialog the host's capability to perform file operations,
@@ -1691,6 +1723,16 @@ impl FileDialogController {
         // controller later is the next session's.
         let memory = inner.memory.borrow().clone();
         (*inner.session_memory.borrow_mut()).clone_from(&memory);
+        // With a memory the session starts from its sort, the default when it
+        // has none, never from one a session that was not accepted left;
+        // without a memory the browser keeps the sort it has.
+        if let Some(memory) = &memory {
+            inner
+                .browser
+                .sort()
+                .set(memory.last_sort().unwrap_or_default())?;
+        }
+        inner.session_sort.set(inner.browser.sort().get()?);
         let context = request.context.as_deref();
         let remembered = memory
             .as_ref()
@@ -2021,6 +2063,8 @@ impl FileDialogController {
         let filter = self.selected_filter()?.map(|filter| filter.id);
         let current = self.0.browser.current().get()?;
         let context = self.0.config.get()?.0.context.clone();
+        let sort =
+            Some(self.0.browser.sort().get()?).filter(|sort| *sort != self.0.session_sort.get());
         *self.0.selection.borrow_mut() = Some(FileDialogSelection {
             paths,
             filter: filter.clone(),
@@ -2031,7 +2075,8 @@ impl FileDialogController {
                 // The session is accepted; its memory is written before
                 // anything can take the outcome.
                 if let Some(memory) = &*self.0.session_memory.borrow() {
-                    let remembered = memory.record(context.as_deref(), &current, filter.as_deref());
+                    let remembered =
+                        memory.record(context.as_deref(), &current, filter.as_deref(), sort);
                     if let Some(selection) = &mut *self.0.selection.borrow_mut() {
                         selection.remembered = remembered;
                     }
@@ -2195,7 +2240,7 @@ mod tests {
         let requests: Rc<RefCell<Vec<DirectoryRequest>>> = Rc::default();
         let queue = requests.clone();
         let memory = FileDialogMemory::new();
-        assert!(memory.record(None, Path::new("/r/a/b"), None));
+        assert!(memory.record(None, Path::new("/r/a/b"), None, None));
         let dialog =
             FileDialogController::new(&ui, ["/r"], move |request| queue.borrow_mut().push(request))
                 .unwrap()

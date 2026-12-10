@@ -1249,6 +1249,36 @@ as stale, and a failed listing shows as an error row.
 [`FileBrowserController::selected_paths`] reports the selection, and
 `on_open` receives the files the user activates.
 
+Each entry may carry its size and modification time
+([`DirectoryEntry::with_size`], [`DirectoryEntry::with_modified`]), which
+[`list_directory`] fills in; the list shows them in columns while it is wide
+enough and leaves an unknown value blank. Pressing a column title, or Enter
+on it after tabbing to the titles, sorts by that column and a second press
+turns the direction; [`FileBrowserController::sort`] holds the choice, which
+the application may also set. Directories stay first and unknown values
+last. Times show as UTC until the application installs a format for the
+user's time zone with [`FileBrowserController::set_time_format`]:
+
+```rust
+use pert_ui::prelude::*;
+use std::time::SystemTime;
+
+let ui = Runtime::new();
+let browser = FileBrowserController::new(
+    &ui,
+    ListSelection::new(&ui, SelectionMode::Single),
+    ["/projects"],
+    |_request| {},
+)?;
+browser.sort().set(EntrySort::new(EntryColumn::Size, SortDirection::Descending))?;
+// An application with a calendar library formats local time here.
+browser.set_time_format(|time: SystemTime| {
+    let age = SystemTime::now().duration_since(time).unwrap_or_default();
+    format!("{} h ago", age.as_secs() / 3600)
+})?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 A custom component that loads data through its host the same way uses the
 bookkeeping the file browser is built on: a [`RequestTracker`] issues a
 [`RequestTicket`] per key and tells whether a result that comes back is still
@@ -1334,7 +1364,10 @@ dialog lists; a remembered folder that is gone gives way to its parent, and
 so on upward, until a folder lists or fails for another reason, such as a
 permission. The memory is yours to store:
 [`FileDialogMemory::encode`] after an accepted outcome,
-[`FileDialogMemory::decode`] at startup. Folders the application knows, such
+[`FileDialogMemory::decode`] at startup. The memory also keeps the entry
+list's sort, for every purpose, when a session changed it; the dialog's time
+format is set with [`FileDialogController::set_time_format`]. Folders the
+application knows, such
 as a projects directory, are offered as [`FilePlace`]s through
 [`FileDialogController::places`].
 
@@ -1342,11 +1375,15 @@ as a projects directory, are offered as [`FilePlace`]s through
 use pert_ui::prelude::*;
 
 let ui = Runtime::new();
-let memory = FileDialogMemory::decode("pert-ui-file-dialog-memory 1\n")?;
+let memory = FileDialogMemory::decode("pert-ui-file-dialog-memory 2\nsort modified descending\n")?;
 let files = FileDialogController::new(&ui, ["/projects"], |_request| {})?.with_memory(&memory);
 files.places().set(vec![FilePlace::new("Projects", "/projects")?])?;
 let request = FileDialogRequest::new(FileDialogMode::OpenFile).context("open-project")?;
 assert_eq!(memory.last_folder(request.context_key()), None);
+assert_eq!(
+    memory.last_sort(),
+    Some(EntrySort::new(EntryColumn::Modified, SortDirection::Descending))
+);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

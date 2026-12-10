@@ -904,6 +904,37 @@ fn list_directory_reports_every_entry_and_links() {
             .iter()
             .all(|entry| entry.path().parent() == Some(base.as_path()))
     );
+    // Sizes and times are the entries' own: a folder has no size, and a
+    // link reports itself, not its target.
+    let named = |name: &str| {
+        entries
+            .iter()
+            .find(|entry| entry.name() == name)
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    assert_eq!(named("file.txt").size(), Some(1));
+    assert!(named("file.txt").modified().is_some());
+    assert_eq!(named("sub").size(), None);
+    assert!(named("sub").modified().is_some());
+    #[cfg(unix)]
+    {
+        // A live link to a larger file reports the link's own size.
+        std::fs::write(base.join("large.bin"), [0_u8; 256]).unwrap();
+        std::os::unix::fs::symlink("large.bin", base.join("to-large")).unwrap();
+        let listed = list_directory(&base).unwrap();
+        let link = listed
+            .iter()
+            .find(|entry| entry.name() == "to-large")
+            .unwrap();
+        assert_eq!(link.size(), Some("large.bin".len() as u64));
+        assert_ne!(link.size(), Some(256));
+        let target = base.join("missing");
+        assert_eq!(
+            named("broken").size(),
+            Some(target.as_os_str().len() as u64)
+        );
+        assert!(named("broken").modified().is_some());
+    }
     let missing = list_directory(&base.join("nope")).unwrap_err();
     assert_eq!(missing.kind(), ListingErrorKind::NotFound);
     // The error names the directory it could not read; the browser's row
@@ -917,6 +948,367 @@ fn list_directory_reports_every_entry_and_links() {
     assert_eq!(unnamed.path(), None);
     assert_eq!(unnamed.to_string(), "offline");
     std::fs::remove_dir_all(&base).unwrap();
+}
+
+/// A time `seconds` after the epoch.
+fn at(seconds: u64) -> std::time::SystemTime {
+    std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
+}
+
+/// A listing with sizes and times: two folders, a file of each size, an
+/// empty one and one whose size and time are unknown.
+fn sized_listing() -> Vec<DirectoryEntry> {
+    vec![
+        dir("/r/a").with_modified(at(200)),
+        dir("/r/b").with_modified(at(100)),
+        file("/r/big").with_size(900).with_modified(at(100)),
+        file("/r/empty").with_size(0).with_modified(at(200)),
+        file("/r/small").with_size(10).with_modified(at(300)),
+        file("/r/unknown"),
+    ]
+}
+
+#[test]
+fn the_column_titles_sort_with_folders_first_and_unknown_values_last()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut stage = stage(SelectionMode::Multiple);
+    stage.answer("/r", sized_listing());
+    // The selection and the active entry are keyed by path.
+    let key = |stage: &Stage, path: &str| {
+        let row = stage.row("entries", path);
+        stage.ui.key(&row).unwrap().to_owned()
+    };
+    let (small, big) = (key(&stage, "/r/small"), key(&stage, "/r/big"));
+    let selection = stage.controller.selection();
+    selection.select([small.clone(), big.clone()])?;
+    selection.set_active(Some(small.clone()))?;
+    settle(&mut stage.ui);
+    assert_eq!(
+        stage.entries(),
+        [
+            "/r/a",
+            "/r/b",
+            "/r/big",
+            "/r/empty",
+            "/r/small",
+            "/r/unknown"
+        ]
+    );
+    let columns = widget(&stage.ui, &stage.browser, "columns");
+    let click =
+        |stage: &mut Stage, index: usize| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+            testing::Driver::new(&mut stage.ui).click_item(&columns, index)?;
+            settle(&mut stage.ui);
+            Ok(stage.entries())
+        };
+    let expect = |sort: EntrySort, rows: &[&str], stage: &Stage| {
+        assert_eq!(stage.controller.sort().get().unwrap(), sort);
+        assert_eq!(stage.entries(), rows, "{sort:?}");
+        let shown: Vec<_> = stage
+            .controller
+            .shown_entries()
+            .get()
+            .unwrap()
+            .iter()
+            .map(|entry| entry.path().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(shown, rows, "shown entries follow the rows");
+    };
+    click(&mut stage, 1)?;
+    expect(
+        EntrySort::new(EntryColumn::Size, SortDirection::Ascending),
+        &[
+            "/r/a",
+            "/r/b",
+            "/r/empty",
+            "/r/small",
+            "/r/big",
+            "/r/unknown",
+        ],
+        &stage,
+    );
+    click(&mut stage, 1)?;
+    expect(
+        EntrySort::new(EntryColumn::Size, SortDirection::Descending),
+        &[
+            "/r/a",
+            "/r/b",
+            "/r/big",
+            "/r/small",
+            "/r/empty",
+            "/r/unknown",
+        ],
+        &stage,
+    );
+    click(&mut stage, 2)?;
+    expect(
+        EntrySort::new(EntryColumn::Modified, SortDirection::Ascending),
+        &[
+            "/r/b",
+            "/r/a",
+            "/r/big",
+            "/r/empty",
+            "/r/small",
+            "/r/unknown",
+        ],
+        &stage,
+    );
+    click(&mut stage, 0)?;
+    click(&mut stage, 0)?;
+    expect(
+        EntrySort::new(EntryColumn::Name, SortDirection::Descending),
+        &[
+            "/r/b",
+            "/r/a",
+            "/r/unknown",
+            "/r/small",
+            "/r/empty",
+            "/r/big",
+        ],
+        &stage,
+    );
+    // No sort change moved the selection or the active entry.
+    assert_eq!(selection.active().get()?, Some(small.clone()));
+    let mut selected = stage.controller.selected_paths()?;
+    selected.sort();
+    assert_eq!(
+        selected,
+        [PathBuf::from("/r/big"), PathBuf::from("/r/small")]
+    );
+    // The sorted title is the selected item; navigating keeps the sort.
+    let items = testing::Driver::new(&mut stage.ui)
+        .semantics(&columns)?
+        .items;
+    let titles: Vec<_> = items
+        .iter()
+        .map(|item| (item.name.as_deref().unwrap_or_default(), item.selected))
+        .collect();
+    assert_eq!(
+        titles,
+        [("Name", true), ("Size", false), ("Modified", false)]
+    );
+    stage.controller.navigate("/r/a")?;
+    settle(&mut stage.ui);
+    assert_eq!(
+        stage.controller.sort().get()?,
+        EntrySort::new(EntryColumn::Name, SortDirection::Descending)
+    );
+    Ok(())
+}
+
+#[test]
+fn equal_values_keep_ascending_name_order_in_either_direction() -> TestResult {
+    let mut stage = stage(SelectionMode::Single);
+    stage.answer(
+        "/r",
+        vec![
+            dir("/r/x").with_modified(at(5)),
+            dir("/r/w").with_modified(at(5)),
+            dir("/r/v"),
+            file("/r/d").with_size(7).with_modified(at(9)),
+            file("/r/c").with_size(7).with_modified(at(9)),
+            file("/r/b").with_size(3).with_modified(at(1)),
+            file("/r/a").with_size(7).with_modified(at(9)),
+        ],
+    );
+    let order = |stage: &mut Stage, column, direction| -> Result<Vec<String>, RuntimeError> {
+        stage
+            .controller
+            .sort()
+            .set(EntrySort::new(column, direction))?;
+        settle(&mut stage.ui);
+        Ok(stage.entries())
+    };
+    use SortDirection::{Ascending, Descending};
+    assert_eq!(
+        order(&mut stage, EntryColumn::Size, Ascending)?,
+        ["/r/v", "/r/w", "/r/x", "/r/b", "/r/a", "/r/c", "/r/d"]
+    );
+    assert_eq!(
+        order(&mut stage, EntryColumn::Size, Descending)?,
+        ["/r/v", "/r/w", "/r/x", "/r/a", "/r/c", "/r/d", "/r/b"]
+    );
+    assert_eq!(
+        order(&mut stage, EntryColumn::Modified, Ascending)?,
+        ["/r/w", "/r/x", "/r/v", "/r/b", "/r/a", "/r/c", "/r/d"]
+    );
+    assert_eq!(
+        order(&mut stage, EntryColumn::Modified, Descending)?,
+        ["/r/w", "/r/x", "/r/v", "/r/a", "/r/c", "/r/d", "/r/b"]
+    );
+    Ok(())
+}
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+#[test]
+fn an_unreadable_entry_shows_its_failure_and_no_details() {
+    let mut stage = stage(SelectionMode::Single);
+    let failed = DirectoryEntry::unreadable(
+        "/r/bad",
+        ListingError::new(ListingErrorKind::Other, "broken"),
+    )
+    .with_size(5)
+    .with_modified(at(5));
+    stage.answer("/r", vec![failed]);
+    assert_eq!(row_text(&mut stage, "/r/bad", "size"), "");
+    assert_eq!(row_text(&mut stage, "/r/bad", "modified"), "");
+}
+
+#[test]
+fn the_titles_sort_from_the_keyboard_and_on_release_over_the_pressed_title() -> TestResult {
+    let mut stage = stage(SelectionMode::Single);
+    stage.answer("/r", sized_listing());
+    let columns = widget(&stage.ui, &stage.browser, "columns");
+    // A press that leaves its title before the release sorts nothing.
+    let bounds = stage.ui.bounds(&columns)?.ok_or("laid out")?;
+    let at = |x: f32| Point::new(bounds.x() + x, bounds.y() + bounds.height() / 2.0);
+    stage.ui.pointer_input(PointerEvent::new(
+        at(bounds.width() - 100.0)?,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    stage
+        .ui
+        .pointer_input(PointerEvent::new(at(10.0)?, PointerKind::Move))?;
+    stage.ui.pointer_input(PointerEvent::new(
+        at(10.0)?,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    settle(&mut stage.ui);
+    assert_eq!(stage.controller.sort().get()?, EntrySort::default());
+    // From the keyboard, starting at the title last pressed (modified): the
+    // arrows move between the titles and stop at the ends, and Enter or
+    // Space sorts by the one they reached.
+    stage.ui.focus(&columns)?;
+    settle(&mut stage.ui);
+    for code in [
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowRight,
+    ] {
+        press(&mut stage.ui, code);
+    }
+    press(&mut stage.ui, KeyCode::Enter);
+    assert_eq!(
+        stage.controller.sort().get()?,
+        EntrySort::new(EntryColumn::Size, SortDirection::Ascending)
+    );
+    press(&mut stage.ui, KeyCode::Space);
+    assert_eq!(
+        stage.controller.sort().get()?,
+        EntrySort::new(EntryColumn::Size, SortDirection::Descending)
+    );
+    for _ in 0..3 {
+        press(&mut stage.ui, KeyCode::ArrowRight);
+    }
+    press(&mut stage.ui, KeyCode::Enter);
+    assert_eq!(stage.controller.sort().get()?.column, EntryColumn::Modified);
+    // A held Enter keeps its title: neither the arrows nor a press move it.
+    stage.ui.key_input(KeyCode::Enter, KeyAction::Press)?;
+    press(&mut stage.ui, KeyCode::ArrowLeft);
+    stage.ui.pointer_input(PointerEvent::new(
+        at(10.0)?,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    stage.ui.pointer_input(PointerEvent::new(
+        at(10.0)?,
+        PointerKind::Release(PointerButton::Primary),
+    ))?;
+    stage.ui.key_input(KeyCode::Enter, KeyAction::Release)?;
+    settle(&mut stage.ui);
+    assert_eq!(
+        stage.controller.sort().get()?,
+        EntrySort::new(EntryColumn::Modified, SortDirection::Descending)
+    );
+    // A title whose column is left out gives the keyboard back the name.
+    stage.ui.set_viewport(Viewport::new(320.0, 600.0, 1.0)?)?;
+    settle(&mut stage.ui);
+    press(&mut stage.ui, KeyCode::Enter);
+    assert_eq!(stage.controller.sort().get()?, EntrySort::default());
+    Ok(())
+}
+
+/// The text a row's `child` label shows.
+fn row_text(stage: &mut Stage, path: &str, child: &str) -> String {
+    let row = stage.row("entries", path);
+    let label = stage.ui.find_descendant(&row, child).unwrap().unwrap();
+    testing::Driver::new(&mut stage.ui)
+        .semantics(&label)
+        .unwrap()
+        .name
+        .unwrap_or_default()
+}
+
+#[test]
+fn rows_show_size_and_time_where_known_and_in_the_installed_format()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut stage = stage(SelectionMode::Single);
+    stage.answer("/r", sized_listing());
+    assert_eq!(row_text(&mut stage, "/r/big", "size"), "900 B");
+    assert_eq!(
+        row_text(&mut stage, "/r/big", "modified"),
+        "1970-01-01 00:01"
+    );
+    assert_eq!(row_text(&mut stage, "/r/empty", "size"), "0 B");
+    // A folder has no size, and an unknown value shows nothing.
+    assert_eq!(row_text(&mut stage, "/r/a", "size"), "");
+    assert_eq!(row_text(&mut stage, "/r/unknown", "size"), "");
+    assert_eq!(row_text(&mut stage, "/r/unknown", "modified"), "");
+    stage.controller.set_time_format(|time| {
+        let seconds = time
+            .duration_since(std::time::SystemTime::UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        format!("t+{seconds}")
+    })?;
+    settle(&mut stage.ui);
+    assert_eq!(row_text(&mut stage, "/r/small", "modified"), "t+300");
+    stage.controller.clear_time_format()?;
+    settle(&mut stage.ui);
+    assert_eq!(
+        row_text(&mut stage, "/r/small", "modified"),
+        "1970-01-01 00:05"
+    );
+    // The format is presentation: sorting still compares the times.
+    stage.controller.sort().set(EntrySort::new(
+        EntryColumn::Modified,
+        SortDirection::Descending,
+    ))?;
+    settle(&mut stage.ui);
+    assert_eq!(
+        stage.entries(),
+        [
+            "/r/a",
+            "/r/b",
+            "/r/small",
+            "/r/empty",
+            "/r/big",
+            "/r/unknown"
+        ]
+    );
+    // A narrow list leaves the columns out and gives the name the row.
+    let width = |stage: &Stage, child: &str| {
+        let row = stage.row("entries", "/r/big");
+        let label = stage.ui.find_descendant(&row, child).unwrap().unwrap();
+        stage
+            .ui
+            .bounds(&label)
+            .unwrap()
+            .map_or(0.0, |bounds| bounds.width())
+    };
+    assert!(width(&stage, "size") > 0.0);
+    assert!(width(&stage, "modified") > 0.0);
+    // Narrower, the modified column goes first and the size stays.
+    stage.ui.set_viewport(Viewport::new(560.0, 600.0, 1.0)?)?;
+    settle(&mut stage.ui);
+    assert!(width(&stage, "size") > 0.0);
+    assert_eq!(width(&stage, "modified"), 0.0);
+    stage.ui.set_viewport(Viewport::new(320.0, 600.0, 1.0)?)?;
+    settle(&mut stage.ui);
+    assert_eq!(width(&stage, "size"), 0.0);
+    assert_eq!(width(&stage, "modified"), 0.0);
+    assert!(width(&stage, "name") > 0.0);
+    Ok(())
 }
 
 struct NavigateInUpdate {

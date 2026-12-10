@@ -1,6 +1,7 @@
 //! What file dialogs remember between sessions, and its stored document.
 use super::valid_key;
 use crate::workspace::{Scanner, write_quoted};
+use crate::{EntryColumn, EntrySort, SortDirection};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -10,14 +11,15 @@ use std::rc::Rc;
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum FileDialogMemoryError {
-    /// The document was written by another schema revision.
+    /// The document was written by a schema revision this build does not
+    /// read: one newer than [`FileDialogMemory::SCHEMA_VERSION`], or 0.
     #[error(
         "file dialog memory schema version {found} is not supported (this build writes {supported})"
     )]
     UnsupportedVersion {
         /// The revision the document declares.
         found: u32,
-        /// The revision this build supports.
+        /// The revision this build writes.
         supported: u32,
     },
     /// The text does not follow the document grammar: an unknown or
@@ -74,6 +76,8 @@ impl Remembered {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Data {
+    /// The entry list's sort, shared by every context.
+    sort: Option<EntrySort>,
     /// For requests without a context.
     default: Remembered,
     /// Most recently used first.
@@ -83,7 +87,8 @@ struct Data {
 }
 
 /// Where the user was in earlier file dialog sessions: per purpose the last
-/// folder and file type, and the folders used most recently.
+/// folder and file type, and for every purpose the folders used most
+/// recently and the entry list's sort.
 ///
 /// The application owns it and gives it to any number of controllers with
 /// [`FileDialogController::with_memory`](super::FileDialogController::with_memory);
@@ -101,7 +106,10 @@ struct Data {
 /// front of the recent folders. A cancelled, dismissed or failed session
 /// changes nothing. The write merges into the memory as it is at that
 /// moment, so two dialogs sharing a memory do not erase each other's
-/// contexts; for one context the later accept wins.
+/// contexts; for one context the later accept wins. The entry list's
+/// [sort](crate::FileBrowserController::sort) is written only by a session in
+/// which it changed, so a session never writes back the sort it started
+/// with, and a session starts with the remembered sort.
 ///
 /// At most [`Self::MAX_CONTEXTS`] contexts and [`Self::MAX_RECENT`] recent
 /// folders are kept; the least recently used is dropped. A file type is
@@ -110,7 +118,7 @@ struct Data {
 ///
 /// # Paths
 ///
-/// Schema version 1 stores a folder as Unicode text. A folder whose path is
+/// The schema stores a folder as Unicode text. A folder whose path is
 /// not valid Unicode, holds a control character or is longer than
 /// [`Self::MAX_PATH_BYTES`] is not remembered: the context keeps its earlier
 /// folder, nothing lossy is stored, and the accepted selection reports it
@@ -126,9 +134,10 @@ struct Data {
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::FileDialogMemory;
+/// use pert_ui::{EntryColumn, EntrySort, FileDialogMemory, SortDirection};
 ///
-/// let stored = "pert-ui-file-dialog-memory 1\n\
+/// let stored = "pert-ui-file-dialog-memory 2\n\
+///               sort modified descending\n\
 ///               context \"open-project\" folder=\"/home/ada/projects\" filter=\"pert\"\n\
 ///               recent \"/home/ada/projects\"\n";
 /// let memory = FileDialogMemory::decode(stored)?;
@@ -137,6 +146,10 @@ struct Data {
 ///     Some("/home/ada/projects".into())
 /// );
 /// assert_eq!(memory.last_filter(Some("open-project")).as_deref(), Some("pert"));
+/// assert_eq!(
+///     memory.last_sort(),
+///     Some(EntrySort::new(EntryColumn::Modified, SortDirection::Descending))
+/// );
 /// assert_eq!(memory.encode(), stored);
 /// # Ok::<(), pert_ui::FileDialogMemoryError>(())
 /// ```
@@ -166,7 +179,7 @@ fn scan<T>(result: Result<T, crate::WorkspaceError>) -> Result<T, FileDialogMemo
         other => FileDialogMemoryError::Malformed(other.to_string()),
     })
 }
-/// The text a folder is stored as, if version 1 can store it.
+/// The text a folder is stored as, if the schema can store it.
 fn storable(path: &Path) -> Option<&str> {
     path.to_str().filter(|text| valid_path(text))
 }
@@ -177,9 +190,10 @@ fn valid_path(text: &str) -> bool {
 }
 
 impl FileDialogMemory {
-    /// The schema revision [`Self::encode`] writes and [`Self::decode`]
-    /// accepts. It is independent of the crate version.
-    pub const SCHEMA_VERSION: u32 = 1;
+    /// The schema revision [`Self::encode`] writes. [`Self::decode`] reads
+    /// it and every earlier one; see there. It is independent of the crate
+    /// version.
+    pub const SCHEMA_VERSION: u32 = 2;
     /// The most contexts kept, besides the unnamed one.
     pub const MAX_CONTEXTS: usize = 64;
     /// The most recent folders kept.
@@ -220,6 +234,12 @@ impl FileDialogMemory {
     pub fn recent_folders(&self) -> Vec<PathBuf> {
         self.0.borrow().recent.iter().map(PathBuf::from).collect()
     }
+    /// The entry list's sort the last session that changed it was accepted
+    /// with, for every context.
+    #[must_use]
+    pub fn last_sort(&self) -> Option<EntrySort> {
+        self.0.borrow().sort
+    }
     /// Forgets everything, for every handle to this memory.
     pub fn clear(&self) {
         *self.0.borrow_mut() = Data::default();
@@ -237,18 +257,23 @@ impl FileDialogMemory {
     }
 
     /// Merges an accepted session into the memory: `folder` and `filter`
-    /// under `context`, and the folder among the recent ones. Returns whether
-    /// the folder could be stored. A missing filter leaves the context's
-    /// remembered one.
+    /// under `context`, the folder among the recent ones and a `sort` the
+    /// session changed. Returns whether the folder could be stored. A
+    /// missing filter leaves the context's remembered one, and a missing
+    /// sort the remembered sort.
     pub(super) fn record(
         &self,
         context: Option<&str>,
         folder: &Path,
         filter: Option<&str>,
+        sort: Option<EntrySort>,
     ) -> bool {
         let folder = storable(folder).map(str::to_owned);
         let mut data = self.0.borrow_mut();
         let data = &mut *data;
+        if sort.is_some() {
+            data.sort = sort;
+        }
         let mut remembered = match context {
             None => std::mem::take(&mut data.default),
             Some(key) => data
@@ -289,10 +314,12 @@ impl FileDialogMemory {
     ///
     /// The encoding is deterministic: equal memories produce the same bytes.
     /// The first line names the format and [`Self::SCHEMA_VERSION`]. Then
-    /// follow, each only when there is something to say, a `default` line
-    /// for the unnamed context, one `context` line per named context and one
-    /// `recent` line per recent folder, the lists most recent first. Text is
-    /// quoted with the escapes `\"` and `\\`, and every line ends with `\n`.
+    /// follow, each only when there is something to say, a `sort` line with
+    /// the column (`name`, `size` or `modified`) and the direction
+    /// (`ascending` or `descending`), a `default` line for the unnamed
+    /// context, one `context` line per named context and one `recent` line
+    /// per recent folder, the lists most recent first. Text is quoted with
+    /// the escapes `\"` and `\\`, and every line ends with `\n`.
     #[must_use]
     pub fn encode(&self) -> String {
         fn fields(out: &mut String, remembered: &Remembered) {
@@ -311,6 +338,16 @@ impl FileDialogMemory {
         }
         let data = self.0.borrow();
         let mut out = format!("{MAGIC} {}\n", Self::SCHEMA_VERSION);
+        if let Some(sort) = data.sort {
+            out.push_str("sort ");
+            out.push_str(column_word(sort.column));
+            out.push(' ');
+            out.push_str(match sort.direction {
+                SortDirection::Ascending => "ascending",
+                SortDirection::Descending => "descending",
+            });
+            out.push('\n');
+        }
         if !data.default.is_empty() {
             out.push_str("default");
             fields(&mut out, &data.default);
@@ -332,12 +369,17 @@ impl FileDialogMemory {
     /// before returning.
     ///
     /// Tokens have the one spelling [`Self::encode`] writes, and the lines
-    /// its order: `default` first, then `context` lines, then `recent`
-    /// lines, with at least one space between a line's tokens. The line
+    /// its order: `sort` first, then `default`, then `context` lines, then
+    /// `recent` lines, with at least one space between a line's tokens. The line
     /// layout is tolerated where a text transport may change it: `\r\n`
     /// line endings, blank lines, a missing final newline and extra spaces
     /// between tokens. One invalid line rejects the document;
     /// nothing of it is kept.
+    ///
+    /// A document of schema version 1, written before the sort was
+    /// remembered, is read by its own grammar, which has no `sort` line: it
+    /// keeps its folders and file types and remembers no sort, and
+    /// [`Self::encode`] then writes the current version.
     ///
     /// # Errors
     /// [`FileDialogMemoryError::TooLarge`];
@@ -355,7 +397,7 @@ impl FileDialogMemory {
     /// use pert_ui::{FileDialogMemory, FileDialogMemoryError};
     /// assert_eq!(
     ///     FileDialogMemory::decode("pert-ui-file-dialog-memory 7\n"),
-    ///     Err(FileDialogMemoryError::UnsupportedVersion { found: 7, supported: 1 }),
+    ///     Err(FileDialogMemoryError::UnsupportedVersion { found: 7, supported: 2 }),
     /// );
     /// ```
     pub fn decode(text: &str) -> Result<Self, FileDialogMemoryError> {
@@ -375,25 +417,50 @@ impl FileDialogMemory {
             .ok()
             .filter(|parsed: &u32| parsed.to_string() == version)
             .ok_or_else(|| malformed("unreadable schema version"))?;
-        if version != Self::SCHEMA_VERSION {
+        if !(1..=Self::SCHEMA_VERSION).contains(&version) {
             return Err(FileDialogMemoryError::UnsupportedVersion {
                 found: version,
                 supported: Self::SCHEMA_VERSION,
             });
         }
         let mut data = Data::default();
-        // 0 before any line, 1 after `default`, 2 in contexts, 3 in recents.
+        // 0 before any line, 1 after `sort`, 2 after `default`, 3 in
+        // contexts, 4 in recents.
         let mut stage = 0;
         for line in lines {
             let mut scanner = Scanner::new(line);
             match scan(scanner.word())? {
-                "default" if stage == 0 => {
+                // Version 1 has no `sort` line.
+                "sort" if stage == 0 && version >= 2 => {
                     stage = 1;
+                    separated(&scanner)?;
+                    let column = match scan(scanner.word())? {
+                        "name" => EntryColumn::Name,
+                        "size" => EntryColumn::Size,
+                        "modified" => EntryColumn::Modified,
+                        other => return Err(malformed(&format!("unknown sort column `{other}`"))),
+                    };
+                    separated(&scanner)?;
+                    let direction = match scan(scanner.word())? {
+                        "ascending" => SortDirection::Ascending,
+                        "descending" => SortDirection::Descending,
+                        other => {
+                            return Err(malformed(&format!("unknown sort direction `{other}`")));
+                        }
+                    };
+                    separated(&scanner)?;
+                    if !scanner.at_end() {
+                        return Err(malformed("text after the sort"));
+                    }
+                    data.sort = Some(EntrySort::new(column, direction));
+                }
+                "default" if stage <= 1 => {
+                    stage = 2;
                     separated(&scanner)?;
                     data.default = decode_fields(&mut scanner)?;
                 }
-                "context" if stage <= 2 => {
-                    stage = 2;
+                "context" if stage <= 3 => {
+                    stage = 3;
                     separated(&scanner)?;
                     let key = scan(scanner.quoted())?;
                     separated(&scanner)?;
@@ -410,7 +477,7 @@ impl FileDialogMemory {
                     data.contexts.push((key, remembered));
                 }
                 "recent" => {
-                    stage = 3;
+                    stage = 4;
                     separated(&scanner)?;
                     let folder = scan(scanner.quoted())?;
                     if !valid_path(&folder) {
@@ -431,13 +498,25 @@ impl FileDialogMemory {
                     }
                     data.recent.push(folder);
                 }
-                line @ ("default" | "context") => {
+                // Version 1 has no sort line at all.
+                "sort" if version < 2 => return Err(malformed("unknown line `sort`")),
+                line @ ("sort" | "default" | "context") => {
                     return Err(malformed(&format!("misplaced `{line}` line")));
                 }
                 other => return Err(malformed(&format!("unknown line `{other}`"))),
             }
         }
         Ok(Self(Rc::new(RefCell::new(data))))
+    }
+}
+
+/// The word a sort column is stored as. Every column has one, so a column
+/// added later cannot be stored without a word of its own.
+const fn column_word(column: EntryColumn) -> &'static str {
+    match column {
+        EntryColumn::Name => "name",
+        EntryColumn::Size => "size",
+        EntryColumn::Modified => "modified",
     }
 }
 
@@ -494,7 +573,7 @@ mod tests {
         let memory = FileDialogMemory::new();
         for index in 0..=FileDialogMemory::MAX_CONTEXTS {
             let folder = format!("/r/{index}");
-            assert!(memory.record(Some(&format!("c{index}")), Path::new(&folder), None));
+            assert!(memory.record(Some(&format!("c{index}")), Path::new(&folder), None, None));
         }
         assert_eq!(memory.last_folder(Some("c0")), None, "the oldest context");
         assert_eq!(memory.last_folder(Some("c1")), Some("/r/1".into()));
@@ -506,7 +585,7 @@ mod tests {
         );
         // A folder used again moves to the front and is listed once.
         let again = recent[3].clone();
-        assert!(memory.record(None, &again, None));
+        assert!(memory.record(None, &again, None, None));
         let recent = memory.recent_folders();
         assert_eq!(recent[0], again);
         assert_eq!(recent.iter().filter(|folder| **folder == again).count(), 1);
@@ -520,11 +599,11 @@ mod tests {
     fn a_context_used_again_is_not_the_one_dropped() {
         let memory = FileDialogMemory::new();
         for index in 0..FileDialogMemory::MAX_CONTEXTS {
-            assert!(memory.record(Some(&format!("c{index}")), Path::new("/r"), None));
+            assert!(memory.record(Some(&format!("c{index}")), Path::new("/r"), None, None));
         }
         // The oldest is used again, then one more context arrives.
-        assert!(memory.record(Some("c0"), Path::new("/r/again"), None));
-        assert!(memory.record(Some("new"), Path::new("/r"), None));
+        assert!(memory.record(Some("c0"), Path::new("/r/again"), None, None));
+        assert!(memory.record(Some("new"), Path::new("/r"), None, None));
         assert_eq!(memory.last_folder(Some("c0")), Some("/r/again".into()));
         assert_eq!(memory.last_folder(Some("c1")), None, "now the oldest");
         assert_eq!(memory.last_folder(Some("new")), Some("/r".into()));
@@ -533,9 +612,9 @@ mod tests {
     #[test]
     fn one_folder_under_two_spellings_is_one_recent_folder() {
         let memory = FileDialogMemory::new();
-        assert!(memory.record(None, Path::new("/r/a"), None));
-        assert!(memory.record(None, Path::new("/r/b"), None));
-        assert!(memory.record(None, Path::new("/r/./a"), None));
+        assert!(memory.record(None, Path::new("/r/a"), None, None));
+        assert!(memory.record(None, Path::new("/r/b"), None, None));
+        assert!(memory.record(None, Path::new("/r/./a"), None, None));
         assert_eq!(
             memory.recent_folders(),
             [PathBuf::from("/r/./a"), PathBuf::from("/r/b")]
@@ -561,12 +640,21 @@ mod tests {
                 "\"".repeat(FileDialogMemory::MAX_PATH_BYTES - tail.len())
             )
         };
-        assert!(memory.record(None, Path::new(&folder(900)), Some(&key(99))));
+        assert!(memory.record(
+            None,
+            Path::new(&folder(900)),
+            Some(&key(99)),
+            Some(EntrySort::new(
+                EntryColumn::Modified,
+                SortDirection::Descending
+            )),
+        ));
         for index in 0..FileDialogMemory::MAX_CONTEXTS {
             assert!(memory.record(
                 Some(&key(index)),
                 Path::new(&folder(index)),
-                Some(&key(index))
+                Some(&key(index)),
+                None,
             ));
         }
         let text = memory.encode();
@@ -581,19 +669,87 @@ mod tests {
     #[test]
     fn a_folder_that_cannot_be_stored_leaves_the_earlier_one() {
         let memory = FileDialogMemory::new();
-        assert!(memory.record(Some("c"), Path::new("/r/a"), Some("txt")));
+        assert!(memory.record(Some("c"), Path::new("/r/a"), Some("txt"), None));
         for folder in [
             "/r/a\nb",
             "",
             &"a".repeat(FileDialogMemory::MAX_PATH_BYTES + 1),
         ] {
-            assert!(!memory.record(Some("c"), Path::new(folder), None));
+            assert!(!memory.record(Some("c"), Path::new(folder), None, None));
         }
         assert_eq!(memory.last_folder(Some("c")), Some("/r/a".into()));
         assert_eq!(memory.last_filter(Some("c")).as_deref(), Some("txt"));
         assert_eq!(memory.recent_folders(), [PathBuf::from("/r/a")]);
         // Nothing storable under a new context adds no context.
-        assert!(!memory.record(Some("d"), Path::new(""), None));
+        assert!(!memory.record(Some("d"), Path::new(""), None, None));
         assert!(!memory.encode().contains("\"d\""));
+    }
+
+    #[test]
+    fn a_version_1_document_is_read_by_its_own_grammar() {
+        let stored = "pert-ui-file-dialog-memory 1\n\
+                      default folder=\"/r\"\n\
+                      context \"c\" filter=\"txt\"\n\
+                      recent \"/r\"\n";
+        let memory = FileDialogMemory::decode(stored).unwrap();
+        assert_eq!(memory.last_folder(None), Some("/r".into()));
+        assert_eq!(memory.last_filter(Some("c")).as_deref(), Some("txt"));
+        assert_eq!(memory.recent_folders(), [PathBuf::from("/r")]);
+        assert_eq!(memory.last_sort(), None);
+        // It is written back as the current version, holding the same.
+        let current = memory.encode();
+        assert!(current.starts_with("pert-ui-file-dialog-memory 2\n"));
+        assert_eq!(FileDialogMemory::decode(&current).unwrap(), memory);
+        // Version 1 never had a sort line, so it is an unknown line there.
+        assert!(matches!(
+            FileDialogMemory::decode("pert-ui-file-dialog-memory 1\nsort size ascending\n"),
+            Err(FileDialogMemoryError::Malformed(message)) if message.contains("unknown line `sort`")
+        ));
+        assert_eq!(
+            FileDialogMemory::decode("pert-ui-file-dialog-memory 0\n"),
+            Err(FileDialogMemoryError::UnsupportedVersion {
+                found: 0,
+                supported: 2
+            })
+        );
+    }
+
+    #[test]
+    fn a_sort_line_has_one_place_and_spelling() {
+        let header = "pert-ui-file-dialog-memory 2\n";
+        for (column, direction) in [
+            (EntryColumn::Name, SortDirection::Descending),
+            (EntryColumn::Size, SortDirection::Ascending),
+            (EntryColumn::Modified, SortDirection::Descending),
+        ] {
+            let memory = FileDialogMemory::new();
+            let sort = EntrySort::new(column, direction);
+            assert!(memory.record(None, Path::new("/r"), None, Some(sort)));
+            assert_eq!(memory.last_sort(), Some(sort));
+            assert_eq!(FileDialogMemory::decode(&memory.encode()).unwrap(), memory);
+        }
+        for text in [
+            "sort size\n",
+            "sort size upward\n",
+            "sort type ascending\n",
+            "sort size ascending extra\n",
+            "sort size ascending\nsort name ascending\n",
+            "default folder=\"/r\"\nsort size ascending\n",
+            "sort Size ascending\n",
+        ] {
+            assert!(
+                matches!(
+                    FileDialogMemory::decode(&format!("{header}{text}")),
+                    Err(FileDialogMemoryError::Malformed(_))
+                ),
+                "{text:?}"
+            );
+        }
+        // A session that leaves the sort alone keeps the remembered one.
+        let memory = FileDialogMemory::new();
+        let sort = EntrySort::new(EntryColumn::Size, SortDirection::Descending);
+        assert!(memory.record(None, Path::new("/r"), None, Some(sort)));
+        assert!(memory.record(Some("c"), Path::new("/s"), None, None));
+        assert_eq!(memory.last_sort(), Some(sort));
     }
 }

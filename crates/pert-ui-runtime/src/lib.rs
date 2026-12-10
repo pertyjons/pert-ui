@@ -229,9 +229,9 @@ pub use file_dialog::{
 };
 mod file_browser;
 pub use file_browser::{
-    CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryKind, EntryList,
-    FileBrowser, FileBrowserController, FileBrowserError, LinkTarget, ListingDelivery,
-    ListingError, ListingErrorKind, list_directory,
+    CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryColumn, EntryKind,
+    EntryList, EntrySort, FileBrowser, FileBrowserController, FileBrowserError, LinkTarget,
+    ListingDelivery, ListingError, ListingErrorKind, list_directory,
 };
 mod color_swatch;
 pub use color_swatch::ColorSwatch;
@@ -516,12 +516,12 @@ pub mod prelude {
     // Vocabulary: files.
     #[doc(no_inline)]
     pub use crate::{
-        CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryKind,
-        FileBrowserController, FileDialogController, FileDialogError, FileDialogMemory,
-        FileDialogMode, FileDialogOutcome, FileDialogRequest, FileDialogStatus, FileFilter,
-        FileOperation, FileOperationError, FileOperationErrorKind, FileOperationRequest,
-        FileOperationResponse, FilePlace, LinkTarget, ListingDelivery, ListingError,
-        ListingErrorKind, OperationDelivery,
+        CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryColumn,
+        EntryKind, EntrySort, FileBrowserController, FileDialogController, FileDialogError,
+        FileDialogMemory, FileDialogMode, FileDialogOutcome, FileDialogRequest, FileDialogStatus,
+        FileFilter, FileOperation, FileOperationError, FileOperationErrorKind,
+        FileOperationRequest, FileOperationResponse, FilePlace, LinkTarget, ListingDelivery,
+        ListingError, ListingErrorKind, OperationDelivery,
     };
     // Vocabulary: navigation.
     #[doc(no_inline)]

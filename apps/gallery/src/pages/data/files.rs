@@ -17,8 +17,26 @@ pub(crate) const ROOT: &str = "/Library";
 /// call it, as a real host would call `list_directory`.
 pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingError> {
     let at = |name: &str| directory.join(name);
-    let folder = |name: &str| DirectoryEntry::new(at(name), EntryKind::Directory);
-    let file = |name: &str| DirectoryEntry::new(at(name), EntryKind::File);
+    // Sizes and times are made up from the name, so they are the same on
+    // every run and differ enough to sort by.
+    let seed = |name: &str| {
+        name.bytes().fold(7_u64, |hash, byte| {
+            hash.wrapping_mul(31).wrapping_add(u64::from(byte))
+        })
+    };
+    let modified = |name: &str| {
+        // 2026-01-01 00:00 UTC, plus up to a year.
+        std::time::SystemTime::UNIX_EPOCH
+            + Duration::from_secs(1_767_225_600 + seed(name) % (365 * 24 * 60 * 60))
+    };
+    let folder = |name: &str| {
+        DirectoryEntry::new(at(name), EntryKind::Directory).with_modified(modified(name))
+    };
+    let file = |name: &str| {
+        DirectoryEntry::new(at(name), EntryKind::File)
+            .with_size(seed(name) % 40_000_000)
+            .with_modified(modified(name))
+    };
     let numbered = |prefix: &str, count: usize| {
         (1..=count)
             .map(|index| file(&format!("{prefix}-{index:02}.wav")))
@@ -41,11 +59,16 @@ pub(crate) fn listing(directory: &Path) -> Result<Vec<DirectoryEntry>, ListingEr
             folder("Synths"),
             folder("Projects"),
             folder("Locked"),
+            // A link reports its own size and time, as `list_directory` does.
             DirectoryEntry::new(
                 at("Latest project"),
                 EntryKind::Symlink(LinkTarget::Directory),
-            ),
-            DirectoryEntry::new(at("Old link"), EntryKind::Symlink(LinkTarget::Broken)),
+            )
+            .with_size(18)
+            .with_modified(modified("Latest project")),
+            DirectoryEntry::new(at("Old link"), EntryKind::Symlink(LinkTarget::Broken))
+                .with_size(24)
+                .with_modified(modified("Old link")),
             file("README.txt"),
             DirectoryEntry::unreadable(
                 at("damaged.bin"),
@@ -101,6 +124,8 @@ pub(crate) fn listing_with(
         created
             .iter()
             .filter(|path| path.parent() == Some(directory))
+            // The page keeps no time for a folder it made, so its time shows
+            // blank, as an unknown value does.
             .map(|path| DirectoryEntry::new(path, EntryKind::Directory))
     };
     match listing(directory) {
@@ -262,7 +287,7 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
             crate::gallery::help(
                 "browser-help",
                 "Filtering and late listings",
-                "The browser asks the host for each folder and shows what arrives; it never reads the disk. Expand folders in the tree or click one to open it, double-click or press Enter on an entry, filter the entries by name, filter the folder tree from the field above it (it searches only folders already listed, so it never asks for a listing), and press Backspace in a list for the parent folder. Locked fails with an error row, Latest project is a link to a folder, and Kicks has enough samples to scroll. Turn on slow listing to see loading rows, then open another folder before one arrives: its late result is dropped as stale.",
+                "The browser asks the host for each folder and shows what arrives; it never reads the disk. Expand folders in the tree or click one to open it, double-click or press Enter on an entry, filter the entries by name, sort them by pressing the Name, Size or Modified title (again for the other direction; folders stay first, times show in UTC), filter the folder tree from the field above it (it searches only folders already listed, so it never asks for a listing), and press Backspace in a list for the parent folder. Locked fails with an error row, Latest project is a link to a folder, and Kicks has enough samples to scroll. Turn on slow listing to see loading rows, then open another folder before one arrives: its late result is dropped as stale.",
             ),
             toggle("slow", "Slow listing (600 ms on a thread)", &slow),
             Element::new(
@@ -465,7 +490,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
             crate::gallery::help(
                 "dialog-help",
                 "Places, new folders and save confirmation",
-                "Each button opens the same dialog with another request: one file of a chosen type, several files, a folder, or a name to save under. The dialog is modal to the window and hands each outcome to the page when the session ends. Each button is a purpose of its own: the dialog remembers the folder and the file type per purpose, lists the folders of accepted sessions as recent ones beside the two places the page supplies, and the text under the result is the memory document a host would store. New folder asks the page, as the host, to create a folder; the page keeps what was created for as long as it runs and refuses a name that is taken. Save as suggests notes, which completes to the existing notes.txt, so confirming asks before replacing it; choose another type to save under another extension. damaged.bin and Old link cannot be opened and are refused in place.",
+                "Each button opens the same dialog with another request: one file of a chosen type, several files, a folder, or a name to save under. The dialog is modal to the window and hands each outcome to the page when the session ends. Each button is a purpose of its own: the dialog remembers the folder and the file type per purpose and one entry sort for all of them, lists the folders of accepted sessions as recent ones beside the two places the page supplies, and the text under the result is the memory document a host would store. New folder asks the page, as the host, to create a folder; the page keeps what was created for as long as it runs and refuses a name that is taken. Save as suggests notes, which completes to the existing notes.txt, so confirming asks before replacing it; choose another type to save under another extension. damaged.bin and Old link cannot be opened and are refused in place.",
             ),
             Element::new(
                 "file-dialog-panel",

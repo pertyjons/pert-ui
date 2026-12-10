@@ -943,6 +943,99 @@ minimum width with long captions, a response from another controller, and
 anything native. The repairs after the review have had no further
 independent review.
 
+## 10d. As implemented in slice 5 (0.3.158)
+
+The contract is in the rustdoc of `DirectoryEntry`, `EntrySort`,
+`FileBrowserController::sort`, `FileBrowser` and `FileDialogMemory`, and in
+[contracts](../docs/contracts.md#file-dialog-sessions). Decided while
+implementing:
+
+- **Size and time are builder values on `DirectoryEntry`**
+  (`with_size`, `with_modified`), each `None` when unknown. `Some(0)` is an
+  empty file, not an unknown size. A directory has no size. `list_directory`
+  reads `DirEntry::metadata`, which does not follow links, and a failure
+  there leaves both absent and the entry listed.
+- **The sort is browser state** (`FileBrowserController::sort`, a
+  `Signal<EntrySort>`), applied to `shown_entries` and the list, never to
+  `listing()` or the tree. Directories stay first in either direction,
+  unknown values follow the known ones in either direction, and equal values
+  keep ascending name order. Navigation keeps the sort.
+- **The titles are the browser's own row**, not a `Table`: `Table` publishes
+  its rows imperatively through its controller, while the entry list is
+  derived reactively from the listing, filter, predicate and sort. Reusing it
+  would have meant a second copy of the rows and the selection; the private
+  title row reuses `SortDirection` and the table's semantics instead. This
+  adds no second way to show a sortable list: the public addition is the
+  sort state.
+- **Columns drop one at a time.** The name keeps at least 96 logical pixels.
+  The modified column is left out first, then the size. A title whose column
+  is left out stays in inspection without bounds, so the sort remains
+  readable.
+- **The time is UTC by default**, `YYYY-MM-DD HH:MM`, because the library
+  has no time zone service; `set_time_format` installs the application's
+  presentation, which never affects the order. The size is in decimal SI
+  units and has no hook.
+- **The memory holds one sort for all contexts**, schema version 2. A
+  session with a memory starts from its sort, or by name when it has none,
+  and writes it only when the user changed it during the session, so two
+  dialogs sharing a memory do not undo each other's choice and a cancelled
+  session's sort does not carry over. Version 1 is read
+  by its own grammar and comes back without a sort; it is written back as
+  version 2.
+- **The pane key changed:** the titles and the list sit in a `Column` under
+  the key `files` inside `panes`, so the list's address is
+  `layout/panes/files/entries`. A `RegionLayout` there would have added
+  dividers and viewports to the workspace and pushed the gallery's deepest
+  path over its margin.
+- **The titles work as `Table`'s header does:** a sort on release over the
+  pressed title, and a keyboard path. The titles are one Tab stop, Left and
+  Right pick a title and Enter or Space sorts, since the list keeps its
+  arrows and Alt+arrows.
+- **The dialog forwards the time format** (`FileDialogController::
+  set_time_format`), since its browser is private; the sort it reads from
+  the memory needs no accessor.
+
+agy reviewed the slice on 2026-12-10 (read-only, static) and found no
+blocker; repaired before the commit:
+
+- a dialog whose memory held no sort kept the sort a cancelled session left,
+  and then never wrote it: a memory without a sort starts sessions by name;
+- the titles sorted on press, had no keyboard path and offered a zero-width
+  title for selection: they sort on release over the pressed title, are a
+  Tab stop with Left, Right, Enter and Space, and report bounds only for a
+  visible title;
+- an unreadable entry's size and time showed or hid with the string table:
+  its row shows neither;
+- the dialog could not show local time: it forwards `set_time_format`, and
+  both controllers have `clear_time_format`;
+- a version-1 `sort` line was reported as misplaced rather than unknown; the
+  changelog named a workspace break that does not exist instead of the
+  moved address; stale order and size wording in rustdoc; no doctests and no
+  manual text for the new API; untested ties, live links and the
+  `OpenFiles` order after a sort.
+
+Tested: presses and releases on each title and both directions, a press
+released over another title, the keyboard path and its ends, folders first
+and unknown values last, ties in ascending name order for equal sizes and
+times in both directions, selection and the active entry across sort
+changes, `shown_entries` following the rows, the sort across navigation,
+details shown, blank and absent for an unreadable entry, a time format
+installed and cleared without changing the order, columns dropping by
+width, `list_directory`'s sizes, times and the own metadata of a live and a
+broken link, the remembered sort at session start, a write only on change,
+cancel writing nothing, a memory without a sort and a cleared memory, the
+sort kept without a memory, the dialog's time format, the `OpenFiles` order
+after a sort, version 1 read by its own grammar and the misplaced or
+misspelled sort line. Not tested: a time format that panics, the focus
+ring's pixels, right-to-left layout of the columns, `list_directory` on
+Windows and macOS, and anything native. agy rechecked the repairs and
+found three minor points in the titles' input, repaired before the commit:
+a held Enter or Space, or a held press, no longer lets the pointer or the
+arrows change the title it will sort; a release that ends no press on the
+titles is left to others; and the ring is drawn with the public
+`Painter::focus_ring`. A folder the gallery creates keeps a blank time,
+since its host keeps none.
+
 ## 11. Assumed, not yet tested
 
 - That an idle browser mounted in a closed dialog requests nothing: the

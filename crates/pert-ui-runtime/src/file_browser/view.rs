@@ -1,6 +1,9 @@
 //! The browser's components: the composed browser, its path bar and its rows.
 use super::controller::Hooks;
-use super::{DirectoryEntry, EntryKind, FileBrowserController, LinkTarget, ListingError};
+use super::{
+    DirectoryEntry, EntryColumn, EntryKind, EntrySort, FileBrowserController, LinkTarget,
+    ListingError,
+};
 use crate::{
     ArrangeContext, Breadcrumb, BreadcrumbSegment, ColorRole, Column, Component, ComponentDetails,
     Constraints, Element, EventContext, Icon, InputOutcome, InspectValue, Invalidation, KeyCode,
@@ -27,8 +30,20 @@ use std::rc::Rc;
 ///   folder expanded before its listing arrives shows a loading row, and one
 ///   whose listing failed an error row. Clicking a folder, or Enter on the
 ///   active one, opens it in the entry list.
+/// - `columns`: the titles of the entry list's name, size and modified
+///   columns, above the list. A press and release on a title sorts by that
+///   column, and again turns the direction ([`FileBrowserController::sort`]);
+///   the sorted column's title shows an arrow. The titles are one Tab stop:
+///   Left and Right move the focus ring between the titles shown, and Enter
+///   or Space sorts as a press does. Inspection reports the titles as items of
+///   a [`SemanticRole::Table`], the sorted one selected; a title whose column
+///   is left out has no bounds.
 /// - `entries`: a [`VirtualList`] of the current folder's entries, directories
-///   first, filtered by the field. Enter or a double click on an entry (two
+///   first, filtered by the field and ordered by the sort. Each row shows the
+///   entry's name, its size and its modification time, blank where they are
+///   unknown. The name keeps at least 96 logical pixels: in a narrower list
+///   the modified column is left out first, then the size. Enter or a double
+///   click on an entry (two
 ///   primary presses within 500 ms and four logical pixels, as
 ///   [`ClickCounter`](crate::ClickCounter) counts them; four quick presses
 ///   are two double clicks) opens a
@@ -43,8 +58,9 @@ use std::rc::Rc;
 /// [`FileBrowserController::folder_filter`]. It searches only folders already
 /// listed and never asks the host for a listing.
 ///
-/// The tree and the list sit in a [`SplitPane`] (key `panes`), which the user
-/// can resize and the workspace remembers. Backspace in the tree or the list
+/// The tree and the titles with the list (key `files`) sit in a
+/// [`SplitPane`] (key `panes`), which the user can resize and the workspace
+/// remembers. Backspace in the tree or the list
 /// opens the parent folder; the filter field keeps Backspace for editing. Rows are keyed by path through the controller, so the
 /// tree keeps expansion and selection, and the list its selection, when a
 /// listing changes. Inspection reports the browser as a
@@ -166,11 +182,15 @@ impl FileBrowser {
             )
             .with_label(strings.text(StringRole::FileBrowserFilter)),
         ]);
-        let panes = SplitPane::new(
-            SplitAxis::LeftRight,
-            folders,
-            Element::new("entries", list).with_label(strings.text(StringRole::FileBrowserEntries)),
-        );
+        // The titles above the list, which takes the rest of the pane.
+        let files = Column::new([
+            Element::new("columns", EntryColumns::new(controller, row_height)),
+            Element::new("entries", list)
+                .with_label(strings.text(StringRole::FileBrowserEntries))
+                .with_grow(1),
+        ])
+        .align(crate::Align::Stretch);
+        let panes = SplitPane::new(SplitAxis::LeftRight, folders, Element::new("files", files));
         let layout = RegionLayout::new()
             .fixed()
             .top(Element::new("bar", bar))
@@ -342,6 +362,100 @@ impl Component for PathBar {
     }
 }
 
+/// Where an entry row and the column titles put the name, size and modified
+/// columns across a width, in logical pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Columns {
+    /// The name column's width, from the left edge.
+    name: f32,
+    /// The size column's start, when it is shown; its width is
+    /// [`SIZE_WIDTH`].
+    size: Option<f32>,
+    /// The modified column's start, when it is shown; its width is
+    /// [`MODIFIED_WIDTH`].
+    modified: Option<f32>,
+}
+/// The size column's width in logical pixels: `999 kB` at the body text
+/// size, with room to spare.
+const SIZE_WIDTH: f32 = 64.0;
+/// The modified column's width in logical pixels: a default
+/// `YYYY-MM-DD HH:MM` at the body text size. A longer installed format ends
+/// in "…".
+const MODIFIED_WIDTH: f32 = 120.0;
+/// The narrowest the name column gets before a detail column is left out,
+/// in logical pixels.
+const NAME_MINIMUM: f32 = 96.0;
+impl Columns {
+    /// The columns across `width`, ending a scrollbar lane short of its right
+    /// edge so an overlay scrollbar hides no text. The name keeps at least
+    /// [`NAME_MINIMUM`]: the modified column is left out first, then the
+    /// size, and the name then takes the whole width.
+    fn across(width: f32, cx: &MeasureContext<'_>) -> Self {
+        let gap = cx.metric(crate::MetricRole::ControlPaddingX);
+        let lane = cx.metric(crate::MetricRole::ScrollbarLane);
+        let both = width - (gap + SIZE_WIDTH + gap + MODIFIED_WIDTH + lane);
+        if both >= NAME_MINIMUM {
+            return Self {
+                name: both,
+                size: Some(both + gap),
+                modified: Some(both + gap + SIZE_WIDTH + gap),
+            };
+        }
+        let size = width - (gap + SIZE_WIDTH + lane);
+        if size >= NAME_MINIMUM {
+            return Self {
+                name: size,
+                size: Some(size + gap),
+                modified: None,
+            };
+        }
+        Self {
+            name: width.max(0.0),
+            size: None,
+            modified: None,
+        }
+    }
+    /// The start and width of `column`, or `None` when it is left out.
+    fn slot(self, column: EntryColumn) -> Option<(f32, f32)> {
+        match column {
+            EntryColumn::Name => Some((0.0, self.name)),
+            EntryColumn::Size => self.size.map(|x| (x, SIZE_WIDTH)),
+            EntryColumn::Modified => self.modified.map(|x| (x, MODIFIED_WIDTH)),
+        }
+    }
+}
+
+/// The columns in the order of a row's and the titles' children.
+const COLUMN_ORDER: [EntryColumn; 3] =
+    [EntryColumn::Name, EntryColumn::Size, EntryColumn::Modified];
+
+/// Places a row's or title's children: the name, then the size aligned to
+/// its column's end and the time, each centered vertically. A column that is
+/// left out is placed empty.
+fn arrange_columns(cx: &mut ArrangeContext<'_>, size: Size) -> Result<Columns, RuntimeError> {
+    let columns = Columns::across(size.width(), cx.measurement());
+    for (index, column) in COLUMN_ORDER.into_iter().enumerate().take(cx.len()) {
+        let Some((x, width)) = columns.slot(column).filter(|(_, width)| *width > 0.0) else {
+            cx.place(index, Rect::new(0.0, 0.0, 0.0, 0.0)?)?;
+            continue;
+        };
+        let measured = cx.measure(index, Constraints::new(Some(width), None)?)?;
+        let shown = measured.width().min(width);
+        // Sizes line up at their column's end, so their digits align.
+        let (x, width) = if column == EntryColumn::Size {
+            (x + width - shown, shown)
+        } else {
+            (x, width)
+        };
+        let y = crate::layout::centered(size.height(), measured.height());
+        cx.place(
+            index,
+            Rect::new(x, y, width, measured.height().min(size.height()))?,
+        )?;
+    }
+    Ok(columns)
+}
+
 /// A row's text, vertically centered in the row.
 fn arrange_line(cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
     if cx.is_empty() {
@@ -461,6 +575,283 @@ impl Component for FolderRow {
     }
 }
 
+/// The titles above the entry list; a press and release on one, or Enter or
+/// Space on the focused one, sorts by its column.
+struct EntryColumns {
+    controller: FileBrowserController,
+    row_height: crate::RowHeight,
+    /// The sort and titles the children were last described with.
+    shown: Option<(EntrySort, [String; 3])>,
+    /// Where the last arrangement put the columns, for presses and
+    /// inspection; `None` before the first arrangement.
+    columns: std::cell::Cell<Option<Columns>>,
+    /// The height of the last arrangement.
+    height: std::cell::Cell<f32>,
+    /// The press or activation key in progress.
+    input: crate::ActivationState,
+    /// The title a press began on; the release sorts only over it.
+    pressed: Option<EntryColumn>,
+    /// The title the keyboard acts on, moved with Left and Right.
+    current: EntryColumn,
+    /// Whether the titles have the keyboard focus.
+    focused: bool,
+}
+impl EntryColumns {
+    /// The titles are requested by the update, which reads the sort and the
+    /// string table, so a new description of the browser describes none.
+    fn new(controller: &FileBrowserController, row_height: crate::RowHeight) -> Self {
+        Self {
+            controller: controller.clone(),
+            row_height,
+            shown: None,
+            columns: std::cell::Cell::new(None),
+            height: std::cell::Cell::new(0.0),
+            input: crate::ActivationState::default(),
+            pressed: None,
+            current: EntryColumn::Name,
+            focused: false,
+        }
+    }
+    /// The titles shown now, in order: the name always, and each detail
+    /// column while it fits.
+    fn shown_columns(&self) -> Vec<EntryColumn> {
+        let columns = self.columns.get();
+        COLUMN_ORDER
+            .into_iter()
+            .filter(|column| {
+                *column == EntryColumn::Name
+                    || columns.is_some_and(|columns| columns.slot(*column).is_some())
+            })
+            .collect()
+    }
+    /// The keyboard's title, or the name when its column is left out.
+    fn current(&self) -> EntryColumn {
+        if self.shown_columns().contains(&self.current) {
+            self.current
+        } else {
+            EntryColumn::Name
+        }
+    }
+    /// Sorts by `column`, turning the direction when it is sorted already.
+    fn sort_by(&self, column: EntryColumn) -> Result<(), RuntimeError> {
+        let sort = self.controller.sort();
+        let current = sort.get()?;
+        sort.set(if current.column == column {
+            EntrySort::new(
+                column,
+                match current.direction {
+                    crate::SortDirection::Ascending => crate::SortDirection::Descending,
+                    crate::SortDirection::Descending => crate::SortDirection::Ascending,
+                },
+            )
+        } else {
+            EntrySort::new(column, crate::SortDirection::Ascending)
+        })
+    }
+    fn titles(strings: &crate::UiStrings) -> [String; 3] {
+        use crate::StringRole;
+        [
+            StringRole::FileBrowserNameColumn,
+            StringRole::FileBrowserSizeColumn,
+            StringRole::FileBrowserModifiedColumn,
+        ]
+        .map(|role| strings.text(role).to_owned())
+    }
+    fn labels(titles: &[String; 3], sort: Option<EntrySort>) -> Vec<Element> {
+        COLUMN_ORDER
+            .into_iter()
+            .zip(titles)
+            .zip(["name", "size", "modified"])
+            .map(|((column, title), key)| {
+                let label = Label::new(title.clone())
+                    .style(TextStyle::Caption)
+                    .color_role(ColorRole::Muted)
+                    .overflow(crate::TextOverflow::Ellipsis);
+                let label = match sort.filter(|sort| sort.column == column) {
+                    Some(sort) => label.trailing_icon(match sort.direction {
+                        crate::SortDirection::Ascending => Icon::ChevronUp,
+                        crate::SortDirection::Descending => Icon::ChevronDown,
+                    }),
+                    None => label,
+                };
+                Element::new(key, label)
+            })
+            .collect()
+    }
+    /// The column whose title is at `x`, in local pixels.
+    fn column_at(&self, x: f32) -> Option<EntryColumn> {
+        let columns = self.columns.get()?;
+        COLUMN_ORDER.into_iter().find(|column| {
+            columns
+                .slot(*column)
+                .is_some_and(|(start, width)| x >= start && x < start + width)
+        })
+    }
+    /// The visible bounds of `column`'s title, if it has any.
+    fn title_rect(&self, column: EntryColumn) -> Option<Rect> {
+        let (x, width) = self.columns.get()?.slot(column)?;
+        let height = self.height.get();
+        (width > 0.0 && height > 0.0)
+            .then(|| Rect::new(x, 0.0, width, height).ok())
+            .flatten()
+    }
+}
+impl Component for EntryColumns {
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+        // The titles follow the controller's sort and the string table.
+        self.controller = next.controller;
+        self.row_height = next.row_height;
+        None
+    }
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.focused = cx.focused();
+        let sort = cx.read(&self.controller.sort())?;
+        let titles = Self::titles(&cx.strings()?);
+        if self.shown.as_ref() != Some(&(sort, titles.clone())) {
+            cx.request_children(Self::labels(&titles, Some(sort)));
+            cx.request_layout();
+            self.shown = Some((sort, titles));
+        }
+        Ok(())
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        let height = self.row_height.resolve(cx);
+        Ok(SizeLimits::new(
+            Size::new(0.0, height)?,
+            Constraints::new(None, Some(height))?,
+        )?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        self.columns.set(Some(arrange_columns(cx, size)?));
+        self.height.set(size.height());
+        Ok(())
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        event: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let column = cx
+            .to_local(event.position())
+            .and_then(|point| self.column_at(point.x()));
+        match event.kind() {
+            PointerKind::Press(PointerButton::Primary) => {
+                let Some(column) = column.filter(|_| !event.is_outside()) else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                // A held Enter or Space owns the gesture: the pointer neither
+                // arms nor moves the title it will sort.
+                if !self.input.key_armed() {
+                    self.pressed = Some(column);
+                    self.current = column;
+                    let _ = self.input.pointer(cx, event)?;
+                }
+                Ok(InputOutcome::Handled)
+            }
+            PointerKind::Release(PointerButton::Primary) => {
+                let pressed = self.pressed.take();
+                if self.input.pointer(cx, event)?
+                    && let Some(pressed) = pressed
+                    && column == Some(pressed)
+                {
+                    self.sort_by(pressed)?;
+                }
+                // Only a release that ends a press on the titles is theirs.
+                Ok(if pressed.is_some() {
+                    InputOutcome::Handled
+                } else {
+                    InputOutcome::Ignored
+                })
+            }
+            _ => {
+                let _ = self.input.pointer(cx, event)?;
+                Ok(InputOutcome::Ignored)
+            }
+        }
+    }
+    fn keyboard_event(
+        &mut self,
+        cx: &mut EventContext,
+        event: KeyEvent,
+        keyboard: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let control = keyboard.control_key(event);
+        let modifiers = keyboard.modifiers();
+        let plain =
+            !modifiers.alt && !modifiers.control && !modifiers.shift && !modifiers.super_key;
+        if plain && matches!(control, KeyCode::ArrowLeft | KeyCode::ArrowRight) {
+            // The title an armed press or key will sort stays put.
+            if event.transition == KeyTransition::Pressed && !self.input.pressed() {
+                let shown = self.shown_columns();
+                let at = shown
+                    .iter()
+                    .position(|column| *column == self.current())
+                    .unwrap_or(0);
+                let next = if control == KeyCode::ArrowLeft {
+                    at.saturating_sub(1)
+                } else {
+                    (at + 1).min(shown.len().saturating_sub(1))
+                };
+                if let Some(column) = shown.get(next) {
+                    self.current = *column;
+                }
+                cx.invalidate(Invalidation::Paint);
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        let outcome = self.input.key_outcome(control, modifiers);
+        if self.input.keyboard(cx, event, control) {
+            self.sort_by(self.current())?;
+        }
+        // Escape cancels a press, which then sorts nothing on release.
+        if !self.input.pressed() {
+            self.pressed = None;
+        }
+        Ok(outcome)
+    }
+    fn input_reset(&mut self) {
+        self.input.reset();
+        self.pressed = None;
+    }
+    fn paint(&self, painter: &mut crate::Painter) -> Result<(), crate::DrawError> {
+        if !self.focused {
+            return Ok(());
+        }
+        let Some(rect) = self.title_rect(self.current()) else {
+            return Ok(());
+        };
+        let shape = crate::Shape::rounded(crate::Length::new(
+            painter.metric(crate::MetricRole::CornerRadius),
+        )?);
+        painter.focus_ring(rect, shape)
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let Some((sort, titles)) = &self.shown else {
+            return ComponentDetails::default();
+        };
+        // A title whose column is left out is still reported, so the sort
+        // stays readable, but without bounds to press.
+        ComponentDetails {
+            semantics: Some(Semantics::new(SemanticRole::Table).items(
+                COLUMN_ORDER.into_iter().zip(titles).map(|(column, title)| {
+                    let item =
+                        crate::SemanticItem::new(title.as_str()).selected(sort.column == column);
+                    match self.title_rect(column) {
+                        Some(rect) => item
+                            .action(crate::SemanticAction::Select)
+                            .local_bounds(rect),
+                        None => item,
+                    }
+                }),
+            )),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
 /// An entry of the current folder; a double click activates it.
 pub(super) struct EntryRow {
     key: String,
@@ -476,7 +867,12 @@ pub(super) struct EntryRow {
     failed: Option<String>,
 }
 impl EntryRow {
-    pub(super) fn new(key: String, entry: &DirectoryEntry, hooks: Rc<Hooks>) -> Self {
+    pub(super) fn new(
+        key: String,
+        entry: &DirectoryEntry,
+        details: [String; 2],
+        hooks: Rc<Hooks>,
+    ) -> Self {
         let name = visible_name(&entry.name().to_string_lossy());
         let failed = entry.error().map(|error| {
             crate::UiStrings::english().format(crate::UiMessage::EntryFailed {
@@ -510,11 +906,22 @@ impl EntryRow {
             kind: entry.kind(),
             entry: entry.clone(),
             hooks,
-            children: vec![Element::new("name", label)],
+            children: vec![
+                Element::new("name", label),
+                Element::new("size", detail_label(&details[0])),
+                Element::new("modified", detail_label(&details[1])),
+            ],
             clicks: crate::ClickCounter::new(),
             failed,
         }
     }
+}
+
+/// A size or time in a row, muted and on one line.
+fn detail_label(text: &str) -> Label {
+    Label::new(text.to_owned())
+        .color_role(ColorRole::Muted)
+        .overflow(crate::TextOverflow::Ellipsis)
 }
 
 /// The label of an entry that could not be read, on one line in the row's
@@ -553,7 +960,12 @@ impl Component for EntryRow {
                 reason: error.message(),
             });
             if self.failed.as_ref() != Some(&text) {
-                cx.request_children(vec![Element::new("name", failure_label(text.clone()))]);
+                // An unreadable entry has no size or time to show.
+                cx.request_children(vec![
+                    Element::new("name", failure_label(text.clone())),
+                    Element::new("size", detail_label("")),
+                    Element::new("modified", detail_label("")),
+                ]);
                 self.failed = Some(text);
             }
         }
@@ -563,7 +975,7 @@ impl Component for EntryRow {
         line_limits(cx)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        arrange_line(cx, size)
+        arrange_columns(cx, size).map(|_| ())
     }
     fn pointer_input(
         &mut self,

@@ -2,7 +2,7 @@
 
 Status: slices 0, 1 (0.3.123, repairs in 0.3.124) and 2 (0.3.125) done.
 Slice 3 (the own window) is deferred until an application needs it
-(decision 13). Slice 4 (0.3.126) is done; slice 5 is not started. Every type and method this plan
+(decision 13). Slices 4 (0.3.126) and 5 (0.3.158) are done. Every type and method this plan
 names is a proposal until a slice implements and documents it. The
 [decisions](#decisions) were settled on 2026-11-19. An independent Codex
 review of the first draft (2026-11-19, read-only, static) found two blockers

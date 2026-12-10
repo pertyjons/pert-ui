@@ -437,6 +437,35 @@ fn open_files_reports_the_selection_in_display_order() {
 }
 
 #[test]
+fn open_files_reports_the_selection_in_the_sorted_order() -> TestResult {
+    let mut stage = stage();
+    stage.open(request(FileDialogMode::OpenFiles));
+    stage.answer(
+        "/r",
+        vec![
+            file("/r/a.txt").with_size(30),
+            file("/r/b.txt").with_size(20),
+            file("/r/c.txt").with_size(10),
+        ],
+    );
+    stage.click_row(0);
+    stage.ui.key_input(KeyCode::ControlLeft, KeyAction::Press)?;
+    stage.click_row(2);
+    stage
+        .ui
+        .key_input(KeyCode::ControlLeft, KeyAction::Release)?;
+    // Sorting by size, smallest first, keeps the selection of a and c and
+    // reports it in the order the list now shows.
+    stage.press_title(1)?;
+    assert!(stage.confirm());
+    assert_eq!(
+        stage.accepted(),
+        [PathBuf::from("/r/c.txt"), PathBuf::from("/r/a.txt")]
+    );
+    Ok(())
+}
+
+#[test]
 fn open_files_refuses_a_selection_that_is_not_all_files() {
     let mut stage = stage();
     stage.opened(request(FileDialogMode::OpenFiles));
@@ -1582,7 +1611,7 @@ fn a_session_that_is_not_accepted_remembers_nothing() {
     assert!(stage.dialog.cancel().unwrap());
     assert_eq!(stage.outcome(), Some(FileDialogOutcome::Cancelled));
     assert_eq!(memory, FileDialogMemory::new());
-    assert_eq!(memory.encode(), "pert-ui-file-dialog-memory 1\n");
+    assert_eq!(memory.encode(), "pert-ui-file-dialog-memory 2\n");
 }
 
 #[test]
@@ -1773,6 +1802,109 @@ fn dialogs_sharing_a_memory_keep_each_others_updates() {
     assert_eq!(memory.last_folder(Some("project")), Some("/r/a".into()));
 }
 
+impl Stage {
+    /// The modified time the first entry row shows.
+    fn first_time(&mut self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let row = self.row(0);
+        let label = self
+            .ui
+            .find_descendant(&row, "modified")?
+            .ok_or("no time")?;
+        Ok(testing::Driver::new(&mut self.ui).semantics(&label)?.name)
+    }
+    /// Presses the entry list's column title `index`: name, size, modified.
+    fn press_title(&mut self, index: usize) -> TestResult {
+        let columns = widget(&self.ui, &self.root, "columns");
+        testing::Driver::new(&mut self.ui).click_item(&columns, index)?;
+        settle(&mut self.ui);
+        Ok(())
+    }
+    /// The entry list's sort, as its titles show it.
+    fn sorted_title(&mut self) -> Result<Option<String>, Box<dyn std::error::Error>> {
+        let columns = widget(&self.ui, &self.root, "columns");
+        let items = testing::Driver::new(&mut self.ui)
+            .semantics(&columns)?
+            .items;
+        Ok(items
+            .into_iter()
+            .find(|item| item.selected)
+            .and_then(|item| item.name))
+    }
+}
+
+#[test]
+fn the_sort_is_remembered_only_when_a_session_changes_it() -> TestResult {
+    let memory = FileDialogMemory::new();
+    let (mut first, mut second) = (stage_with(&memory), stage_with(&memory));
+    // Both open; the second sorts by size and accepts, then the first
+    // accepts with the sort it opened with, which it does not write back.
+    first.opened(folder_in("a"));
+    second.opened(folder_in("b"));
+    second.press_title(1)?;
+    assert!(second.confirm());
+    assert!(first.confirm());
+    let by_size = EntrySort::new(EntryColumn::Size, SortDirection::Ascending);
+    assert_eq!(memory.last_sort(), Some(by_size));
+    let (_, _) = (first.outcome(), second.outcome());
+    settle(&mut first.ui);
+    // The next session, of any context, starts with the remembered sort.
+    first.opened(folder_in("c"));
+    assert_eq!(first.sorted_title()?.as_deref(), Some("Size"));
+    // A sort changed in a session that is not accepted is not remembered.
+    first.press_title(1)?;
+    assert_eq!(first.dialog.cancel(), Ok(true));
+    assert_eq!(first.outcome(), Some(FileDialogOutcome::Cancelled));
+    assert_eq!(memory.last_sort(), Some(by_size));
+    // A memory that remembers no sort starts its sessions by name, not with
+    // the sort a cancelled session left in the browser.
+    let empty = FileDialogMemory::new();
+    let mut fresh = stage_with(&empty);
+    fresh.opened(folder_in("a"));
+    fresh.press_title(1)?;
+    assert_eq!(fresh.dialog.cancel(), Ok(true));
+    let _ = fresh.outcome();
+    settle(&mut fresh.ui);
+    fresh.opened(folder_in("a"));
+    assert_eq!(fresh.sorted_title()?.as_deref(), Some("Name"));
+    // The user's first change is then written, and a cleared memory forgets it.
+    fresh.press_title(2)?;
+    assert!(fresh.confirm());
+    let _ = fresh.outcome();
+    settle(&mut fresh.ui);
+    assert_eq!(
+        empty.last_sort().map(|sort| sort.column),
+        Some(EntryColumn::Modified)
+    );
+    empty.clear();
+    fresh.opened(folder_in("a"));
+    assert_eq!(fresh.sorted_title()?.as_deref(), Some("Name"));
+    // Without a memory the browser keeps the sort it has between sessions.
+    let mut plain = stage();
+    plain.opened(folder_in("a"));
+    plain.press_title(2)?;
+    assert_eq!(plain.dialog.cancel(), Ok(true));
+    let _ = plain.outcome();
+    settle(&mut plain.ui);
+    plain.opened(folder_in("a"));
+    assert_eq!(plain.sorted_title()?.as_deref(), Some("Modified"));
+    // The dialog's list shows times in the format the controller is given.
+    assert_eq!(plain.dialog.cancel(), Ok(true));
+    let _ = plain.outcome();
+    settle(&mut plain.ui);
+    plain.open(request(FileDialogMode::OpenFile).start_folder("/r/t")?);
+    plain.answer(
+        "/r/t",
+        vec![file("/r/t/t.txt").with_modified(std::time::SystemTime::UNIX_EPOCH)],
+    );
+    plain.dialog.set_time_format(|_| "then".to_owned())?;
+    settle(&mut plain.ui);
+    assert_eq!(plain.first_time()?.as_deref(), Some("then"));
+    plain.dialog.clear_time_format()?;
+    settle(&mut plain.ui);
+    assert_eq!(plain.first_time()?.as_deref(), Some("1970-01-01 00:00"));
+    Ok(())
+}
+
 #[cfg(unix)]
 #[test]
 fn a_folder_whose_path_is_not_unicode_is_not_remembered() {
@@ -1890,7 +2022,7 @@ fn the_memory_document_round_trips_and_is_deterministic() {
     let text = memory.encode();
     assert_eq!(
         text,
-        "pert-ui-file-dialog-memory 1\n\
+        "pert-ui-file-dialog-memory 2\n\
          default folder=\"/r/plain\" filter=\"txt\"\n\
          context \"project\" folder=\"/r/a \\\"b\\\" \\\\c\" filter=\"txt\"\n\
          recent \"/r/a \\\"b\\\" \\\\c\"\n\
@@ -1913,7 +2045,7 @@ fn the_memory_document_round_trips_and_is_deterministic() {
 #[test]
 fn an_invalid_memory_document_is_rejected_whole() {
     use FileDialogMemoryError as E;
-    let head = "pert-ui-file-dialog-memory 1\n";
+    let head = "pert-ui-file-dialog-memory 2\n";
     let malformed = |body: &str| {
         let result = FileDialogMemory::decode(&format!("{head}{body}"));
         assert!(
@@ -1926,12 +2058,12 @@ fn an_invalid_memory_document_is_rejected_whole() {
         FileDialogMemory::decode("pert-ui-workspace 1\n"),
         Err(E::Malformed(_))
     ));
-    for version in ["0", "2"] {
+    for version in ["0", "3"] {
         assert_eq!(
             FileDialogMemory::decode(&format!("pert-ui-file-dialog-memory {version}\n")),
             Err(E::UnsupportedVersion {
                 found: version.parse().unwrap(),
-                supported: 1
+                supported: 2
             })
         );
     }

@@ -1,8 +1,8 @@
 //! The browser's state: navigation, listings, requests and keys.
 use super::view::{EntryRow, FolderRow, PlaceholderText, placeholder};
 use super::{
-    CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryList,
-    FileBrowserError, ListingDelivery, ListingError,
+    CurrentListing, DirectoryEntry, DirectoryRequest, DirectoryResponse, EntryColumn, EntryList,
+    EntrySort, FileBrowserError, ListingDelivery, ListingError,
 };
 use crate::{
     EventContext, ListItems, ListSelection, ListSource, ReadSignal, RequestTracker, RuntimeError,
@@ -18,6 +18,12 @@ type OpenFn = Box<dyn FnMut(&mut EventContext, &DirectoryEntry) -> Result<(), Ru
 type PredicateFn = Rc<dyn Fn(&DirectoryEntry) -> bool>;
 /// The installed entry predicate, shared with the entry derivation.
 type SharedPredicate = Rc<RefCell<Option<PredicateFn>>>;
+
+/// How the modified column shows a time, installed with
+/// [`FileBrowserController::set_time_format`].
+type TimeFormat = Rc<dyn Fn(std::time::SystemTime) -> String>;
+/// The installed time format, shared with the entry derivation.
+type SharedFormat = Rc<RefCell<Option<TimeFormat>>>;
 
 /// The entry list's rows and the entries they show, from one evaluation.
 #[derive(Clone, PartialEq)]
@@ -117,8 +123,10 @@ struct EntryCache {
     directory: PathBuf,
     listing: Option<Listing>,
     query: String,
-    /// The predicate revision the rows were filtered under.
+    /// The revision of the predicate and time format the rows were built
+    /// under.
     revision: u64,
+    sort: EntrySort,
     view: EntryView,
 }
 impl EntryCache {
@@ -128,10 +136,12 @@ impl EntryCache {
         listing: Option<&Listing>,
         query: &str,
         revision: u64,
+        sort: EntrySort,
     ) -> bool {
         self.directory == directory
             && self.query == query
             && self.revision == revision
+            && self.sort == sort
             && match (&self.listing, listing) {
                 (None, None) => true,
                 (Some(Listing::Failed(a)), Some(Listing::Failed(b))) => a == b,
@@ -239,6 +249,8 @@ enum EntryLine {
     Entry {
         key: String,
         entry: DirectoryEntry,
+        /// The size and modified texts the row shows.
+        details: [String; 2],
     },
     Placeholder {
         key: &'static str,
@@ -264,9 +276,11 @@ impl ListItems for Entries {
     }
     fn build(&self, index: usize) -> Option<crate::RowItem> {
         Some(match self.lines.get(index)? {
-            EntryLine::Entry { key, entry } => {
-                EntryRow::new(key.clone(), entry, self.activate.clone()).into()
-            }
+            EntryLine::Entry {
+                key,
+                entry,
+                details,
+            } => EntryRow::new(key.clone(), entry, details.clone(), self.activate.clone()).into(),
             EntryLine::Placeholder { key, text, error } => {
                 placeholder(key, text.clone(), error.as_ref()).into()
             }
@@ -284,11 +298,73 @@ impl ListItems for Entries {
         self.index.get(key).copied()
     }
 }
+/// Orders `entries`, which are in name order with directories first, by
+/// `sort`: directories stay first, unknown values come last and equal values
+/// keep name order.
+fn sort_entries(entries: &mut [DirectoryEntry], sort: EntrySort) {
+    use crate::SortDirection::{Ascending, Descending};
+    use std::cmp::Ordering;
+    // A known value before an unknown one, whichever the direction.
+    fn known<T: Ord>(a: Option<T>, b: Option<T>, direction: crate::SortDirection) -> Ordering {
+        match (a, b) {
+            (Some(a), Some(b)) if direction == Ascending => a.cmp(&b),
+            (Some(a), Some(b)) => b.cmp(&a),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => Ordering::Equal,
+        }
+    }
+    match (sort.column, sort.direction) {
+        (EntryColumn::Name, Ascending) => {}
+        // Each group reversed in place, so directories stay first.
+        (EntryColumn::Name, Descending) => {
+            let folders = entries.partition_point(DirectoryEntry::opens_as_directory);
+            let (folders, others) = entries.split_at_mut(folders);
+            folders.reverse();
+            others.reverse();
+        }
+        // Stable, so equal values keep the name order they arrive in.
+        (EntryColumn::Size, direction) => entries.sort_by(|a, b| {
+            b.opens_as_directory()
+                .cmp(&a.opens_as_directory())
+                .then_with(|| known(a.size, b.size, direction))
+        }),
+        (EntryColumn::Modified, direction) => entries.sort_by(|a, b| {
+            b.opens_as_directory()
+                .cmp(&a.opens_as_directory())
+                .then_with(|| known(a.modified, b.modified, direction))
+        }),
+    }
+}
+
+/// The size and modified texts of `entry`'s row; an unreadable entry's row
+/// shows its failure instead.
+fn details(entry: &DirectoryEntry, format: Option<&TimeFormat>) -> [String; 2] {
+    if entry.error().is_some() {
+        return [String::new(), String::new()];
+    }
+    let size = entry.size.map(super::format_size).unwrap_or_default();
+    let modified = entry
+        .modified
+        .map(|time| match format {
+            Some(format) => format(time),
+            None => super::format_time_utc(time),
+        })
+        .unwrap_or_default();
+    [size, modified]
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one derivation over the controller's parts"
+)]
 fn entries(
     directory: &Path,
     listings: &Listings,
     query: &str,
     predicate: Option<&PredicateFn>,
+    sort: EntrySort,
+    format: Option<&TimeFormat>,
     paths: &SharedPaths,
     activate: &Rc<Hooks>,
     texts: &Texts,
@@ -312,7 +388,7 @@ fn entries(
             let needle = query.trim().to_lowercase();
             // The predicate is the application's code, so it runs before the
             // path table is borrowed.
-            let passing: Vec<DirectoryEntry> = entries
+            let mut passing: Vec<DirectoryEntry> = entries
                 .iter()
                 .filter(|entry| {
                     predicate.is_none_or(|passes| passes(entry))
@@ -325,17 +401,26 @@ fn entries(
                 })
                 .cloned()
                 .collect();
-            shown = if passing.len() == entries.len() {
+            sort_entries(&mut passing, sort);
+            // The listing's own allocation when the list shows it unchanged.
+            shown = if passing.len() == entries.len() && sort == EntrySort::default() {
                 EntryList(entries.clone())
             } else {
                 EntryList(passing.iter().cloned().collect())
             };
-            let mut paths = paths.borrow_mut();
+            // The format is the application's code, so it runs before the
+            // path table is borrowed.
             let lines: Vec<_> = passing
                 .into_iter()
-                .map(|entry| EntryLine::Entry {
+                .map(|entry| (details(&entry, format), entry))
+                .collect();
+            let mut paths = paths.borrow_mut();
+            let lines: Vec<_> = lines
+                .into_iter()
+                .map(|(details, entry)| EntryLine::Entry {
                     key: paths.key(&entry.path),
                     entry,
+                    details,
                 })
                 .collect();
             if lines.is_empty() && entries.is_empty() {
@@ -430,8 +515,10 @@ pub(super) struct Inner {
     shown: ReadSignal<EntryList>,
     listing: ReadSignal<CurrentListing>,
     predicate: SharedPredicate,
-    /// Advances when a predicate is installed or cleared.
-    predicate_revision: Signal<u64>,
+    format: SharedFormat,
+    /// Advances when a predicate or a time format is installed or cleared.
+    revision: Signal<u64>,
+    sort: Signal<EntrySort>,
     hooks: Rc<Hooks>,
     wanted: Rc<RefCell<BTreeSet<PathBuf>>>,
     /// The latest request for each directory still wanted, its generation and
@@ -475,8 +562,9 @@ pub(super) struct Inner {
 /// exact and distinct; [`Self::path_of`] maps a key back. The table of paths
 /// and the listings received grow with the folders visited and are released
 /// with the controller; nothing is evicted. The entry
-/// list shows directories first, then everything else, each ordered by name
-/// ignoring case. A response for another folder keeps the current entry list
+/// list shows directories first, then everything else, each ordered by
+/// [`Self::sort`], by name ignoring case until the user picks another
+/// column. A response for another folder keeps the current entry list
 /// and its measurements when its directory, listing and query are unchanged.
 /// The folder tree still updates independently. The tree shows directories
 /// only, not symbolic links,
@@ -629,24 +717,30 @@ impl FileBrowserController {
         let (row_paths, row_hooks, row_texts) = (paths.clone(), hooks.clone(), texts.clone());
         let entry_cache: RefCell<Option<EntryCache>> = RefCell::new(None);
         let predicate = SharedPredicate::default();
-        let predicate_revision = ui.signal(0_u64);
-        let row_predicate = predicate.clone();
+        let format = SharedFormat::default();
+        let revision = ui.signal(0_u64);
+        let sort = ui.signal(EntrySort::default());
+        let (row_predicate, row_format) = (predicate.clone(), format.clone());
         let view = ReadSignal::combine(
-            (&current, &listings, &filter, &predicate_revision),
-            move |(path, listings, query, revision)| {
+            (&current, &listings, &filter, &revision, &sort),
+            move |(path, listings, query, revision, sort)| {
                 let listing = listings.0.get(path);
                 if let Some(previous) = entry_cache.borrow().as_ref()
-                    && previous.matches(path, listing, query, *revision)
+                    && previous.matches(path, listing, query, *revision, *sort)
                 {
                     return previous.view.clone();
                 }
-                // Cloned out, so the predicate runs without the cell borrowed.
+                // Cloned out, so the application's code runs without the
+                // cells borrowed.
                 let passes = row_predicate.borrow().clone();
+                let format = row_format.borrow().clone();
                 let view = entries(
                     path,
                     listings,
                     query,
                     passes.as_ref(),
+                    *sort,
+                    format.as_ref(),
                     &row_paths,
                     &row_hooks,
                     &row_texts,
@@ -656,6 +750,7 @@ impl FileBrowserController {
                     listing: listing.cloned(),
                     query: query.clone(),
                     revision: *revision,
+                    sort: *sort,
                     view: view.clone(),
                 });
                 view
@@ -688,7 +783,9 @@ impl FileBrowserController {
             shown,
             listing,
             predicate,
-            predicate_revision,
+            format,
+            revision,
+            sort,
             hooks,
             wanted,
             requests: RequestTracker::new(),
@@ -744,7 +841,8 @@ impl FileBrowserController {
     }
 
     /// The state of the current folder's listing: loading, loaded with every
-    /// entry in display order, whatever the filters hide, or failed.
+    /// entry, directories first and then by name, whatever the filters hide
+    /// and whatever the [sort](Self::sort), or failed.
     ///
     /// A listing the browser already holds stays `Loaded` or `Failed` while a
     /// newer request for the folder is pending. The loaded entries compare by
@@ -754,7 +852,8 @@ impl FileBrowserController {
         self.0.listing.clone()
     }
     /// The entries the entry list shows, in display order: the current
-    /// folder's entries that pass the entry predicate and the filter text.
+    /// folder's entries that pass the entry predicate and the filter text,
+    /// ordered by [`Self::sort`].
     /// Empty while the folder is loading or failed, when it is empty and when
     /// nothing matches; placeholder rows are not entries.
     ///
@@ -796,10 +895,58 @@ impl FileBrowserController {
         self.replace_predicate(None)
     }
     fn replace_predicate(&self, predicate: Option<PredicateFn>) -> Result<(), RuntimeError> {
-        let revision = self.0.predicate_revision.get()?.wrapping_add(1);
-        // The revision is written first: when it is refused, nothing changed.
-        self.0.predicate_revision.set(revision)?;
+        self.advance()?;
         *self.0.predicate.borrow_mut() = predicate;
+        Ok(())
+    }
+    /// Makes the entry list build its rows again. The revision is written
+    /// before anything it covers changes: when it is refused, nothing did.
+    fn advance(&self) -> Result<(), RuntimeError> {
+        let revision = self.0.revision.get()?.wrapping_add(1);
+        self.0.revision.set(revision)
+    }
+
+    /// How the entry list is ordered; see [`EntrySort`]. By name, ascending,
+    /// until the user presses a column title or the application sets it. A
+    /// press on the sorted column's title turns its direction; a press on
+    /// another sorts by that column, ascending.
+    ///
+    /// The sort orders [`Self::shown_entries`] and the rows, and keeps the
+    /// selection and the active entry, which are keyed by path; it does not
+    /// apply to [`Self::listing`] or the folder tree. Navigating keeps it.
+    #[must_use]
+    pub fn sort(&self) -> Signal<EntrySort> {
+        self.0.sort.clone()
+    }
+
+    /// Shows modification times in the modified column with `format`,
+    /// replacing an earlier format. Without one the column shows UTC as
+    /// `YYYY-MM-DD HH:MM`, since the library knows no time zone; an
+    /// application that knows the user's installs a format for local time.
+    ///
+    /// The format must be pure, as an
+    /// [entry predicate](Self::set_entry_predicate) must: it runs while
+    /// derived values settle, once for each shown entry with a time when the
+    /// rows are built, and must not call this controller or write signals.
+    /// Its text is presentation only; sorting compares the times.
+    ///
+    /// # Errors
+    /// Same as [`Self::set_entry_predicate`]; the earlier format then stays.
+    pub fn set_time_format(
+        &self,
+        format: impl Fn(std::time::SystemTime) -> String + 'static,
+    ) -> Result<(), RuntimeError> {
+        self.advance()?;
+        *self.0.format.borrow_mut() = Some(Rc::new(format));
+        Ok(())
+    }
+    /// Removes the time format, so the modified column shows UTC again.
+    ///
+    /// # Errors
+    /// Same as [`Self::set_time_format`].
+    pub fn clear_time_format(&self) -> Result<(), RuntimeError> {
+        self.advance()?;
+        *self.0.format.borrow_mut() = None;
         Ok(())
     }
     /// The entry list's selection, by row key; see [`Self::path_of`].

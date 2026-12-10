@@ -14958,6 +14958,30 @@ impl core::marker::Unpin for pert_ui_runtime::EditorTrigger
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EditorTrigger
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EditorTrigger
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EditorTrigger
+#[non_exhaustive] pub enum pert_ui_runtime::prelude::EntryColumn
+pub pert_ui_runtime::prelude::EntryColumn::Modified
+pub pert_ui_runtime::prelude::EntryColumn::Name
+pub pert_ui_runtime::prelude::EntryColumn::Size
+impl core::clone::Clone for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::EntryColumn
+impl core::cmp::PartialEq for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::EntryColumn
+impl core::marker::StructuralPartialEq for pert_ui_runtime::EntryColumn
+impl core::marker::Freeze for pert_ui_runtime::EntryColumn
+impl core::marker::Send for pert_ui_runtime::EntryColumn
+impl core::marker::Sync for pert_ui_runtime::EntryColumn
+impl core::marker::Unpin for pert_ui_runtime::EntryColumn
+impl core::marker::UnsafeUnpin for pert_ui_runtime::EntryColumn
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EntryColumn
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EntryColumn
 #[non_exhaustive] pub enum pert_ui_runtime::prelude::EntryKind
 pub pert_ui_runtime::prelude::EntryKind::Directory
 pub pert_ui_runtime::prelude::EntryKind::File
@@ -18078,11 +18102,15 @@ pub struct pert_ui_runtime::prelude::DirectoryEntry
 impl pert_ui_runtime::DirectoryEntry
 pub fn pert_ui_runtime::DirectoryEntry::error(&self) -> core::option::Option<&pert_ui_runtime::ListingError>
 pub fn pert_ui_runtime::DirectoryEntry::kind(&self) -> pert_ui_runtime::EntryKind
+pub fn pert_ui_runtime::DirectoryEntry::modified(&self) -> core::option::Option<std::time::SystemTime>
 pub fn pert_ui_runtime::DirectoryEntry::name(&self) -> &std::ffi::os_str::OsStr
 pub fn pert_ui_runtime::DirectoryEntry::new(impl core::convert::Into<std::path::PathBuf>, pert_ui_runtime::EntryKind) -> Self
 pub fn pert_ui_runtime::DirectoryEntry::opens_as_directory(&self) -> bool
 pub fn pert_ui_runtime::DirectoryEntry::path(&self) -> &std::path::Path
+pub fn pert_ui_runtime::DirectoryEntry::size(&self) -> core::option::Option<u64>
 pub fn pert_ui_runtime::DirectoryEntry::unreadable(impl core::convert::Into<std::path::PathBuf>, pert_ui_runtime::ListingError) -> Self
+pub fn pert_ui_runtime::DirectoryEntry::with_modified(self, std::time::SystemTime) -> Self
+pub fn pert_ui_runtime::DirectoryEntry::with_size(self, u64) -> Self
 impl core::clone::Clone for pert_ui_runtime::DirectoryEntry
 pub fn pert_ui_runtime::DirectoryEntry::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::DirectoryEntry
@@ -18471,6 +18499,29 @@ impl core::marker::Unpin for pert_ui_runtime::Element
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Element
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Element
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Element
+pub struct pert_ui_runtime::prelude::EntrySort
+pub pert_ui_runtime::prelude::EntrySort::column: pert_ui_runtime::EntryColumn
+pub pert_ui_runtime::prelude::EntrySort::direction: pert_ui_runtime::SortDirection
+impl pert_ui_runtime::EntrySort
+pub const fn pert_ui_runtime::EntrySort::new(pert_ui_runtime::EntryColumn, pert_ui_runtime::SortDirection) -> Self
+impl core::clone::Clone for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::EntrySort
+impl core::cmp::PartialEq for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::EntrySort
+impl core::marker::StructuralPartialEq for pert_ui_runtime::EntrySort
+impl core::marker::Freeze for pert_ui_runtime::EntrySort
+impl core::marker::Send for pert_ui_runtime::EntrySort
+impl core::marker::Sync for pert_ui_runtime::EntrySort
+impl core::marker::Unpin for pert_ui_runtime::EntrySort
+impl core::marker::UnsafeUnpin for pert_ui_runtime::EntrySort
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EntrySort
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EntrySort
 pub struct pert_ui_runtime::prelude::EventContext
 impl pert_ui_runtime::EventContext
 pub fn pert_ui_runtime::EventContext::activate_window(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
@@ -18745,6 +18796,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FileBrowser
 pub struct pert_ui_runtime::prelude::FileBrowserController(_)
 impl pert_ui_runtime::FileBrowserController
 pub fn pert_ui_runtime::FileBrowserController::clear_entry_predicate(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FileBrowserController::clear_time_format(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::current(&self) -> pert_ui_runtime::ReadSignal<std::path::PathBuf>
 pub fn pert_ui_runtime::FileBrowserController::deliver(&self, pert_ui_runtime::DirectoryResponse) -> core::result::Result<pert_ui_runtime::ListingDelivery, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::filter(&self) -> pert_ui_runtime::Signal<alloc::string::String>
@@ -18761,7 +18813,9 @@ pub fn pert_ui_runtime::FileBrowserController::select_entry(&self, impl core::co
 pub fn pert_ui_runtime::FileBrowserController::selected_paths(&self) -> core::result::Result<alloc::vec::Vec<std::path::PathBuf>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::selection(&self) -> pert_ui_runtime::ListSelection
 pub fn pert_ui_runtime::FileBrowserController::set_entry_predicate(&self, impl core::ops::function::Fn(&pert_ui_runtime::DirectoryEntry) -> bool + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FileBrowserController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::shown_entries(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::EntryList>
+pub fn pert_ui_runtime::FileBrowserController::sort(&self) -> pert_ui_runtime::Signal<pert_ui_runtime::EntrySort>
 impl core::clone::Clone for pert_ui_runtime::FileBrowserController
 pub fn pert_ui_runtime::FileBrowserController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::FileBrowserController
@@ -18860,6 +18914,7 @@ pub struct pert_ui_runtime::prelude::FileDialogController(_)
 impl pert_ui_runtime::FileDialogController
 pub fn pert_ui_runtime::FileDialogController::accept(&self) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::cancel(&self) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FileDialogController::clear_time_format(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::current(&self) -> pert_ui_runtime::ReadSignal<std::path::PathBuf>
 pub fn pert_ui_runtime::FileDialogController::deliver(&self, pert_ui_runtime::DirectoryResponse) -> core::result::Result<pert_ui_runtime::ListingDelivery, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::deliver_operation(&self, pert_ui_runtime::FileOperationResponse) -> core::result::Result<pert_ui_runtime::OperationDelivery, pert_ui_runtime::RuntimeError>
@@ -18868,6 +18923,7 @@ pub fn pert_ui_runtime::FileDialogController::new_folder_permission(self, impl c
 pub fn pert_ui_runtime::FileDialogController::on_file_operation(self, impl core::ops::function::FnMut(pert_ui_runtime::FileOperationRequest) -> core::result::Result<(), pert_ui_runtime::FileOperationError> + 'static) -> core::result::Result<Self, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::open(&self, pert_ui_runtime::FileDialogRequest) -> core::result::Result<(), pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialogController::places(&self) -> pert_ui_runtime::Signal<alloc::vec::Vec<pert_ui_runtime::FilePlace>>
+pub fn pert_ui_runtime::FileDialogController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::status(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::FileDialogStatus>
 pub fn pert_ui_runtime::FileDialogController::take_outcome(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::FileDialogOutcome>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::with_memory(self, &pert_ui_runtime::FileDialogMemory) -> Self
@@ -18894,6 +18950,7 @@ pub fn pert_ui_runtime::FileDialogMemory::decode(&str) -> core::result::Result<S
 pub fn pert_ui_runtime::FileDialogMemory::encode(&self) -> alloc::string::String
 pub fn pert_ui_runtime::FileDialogMemory::last_filter(&self, core::option::Option<&str>) -> core::option::Option<alloc::string::String>
 pub fn pert_ui_runtime::FileDialogMemory::last_folder(&self, core::option::Option<&str>) -> core::option::Option<std::path::PathBuf>
+pub fn pert_ui_runtime::FileDialogMemory::last_sort(&self) -> core::option::Option<pert_ui_runtime::EntrySort>
 pub fn pert_ui_runtime::FileDialogMemory::new() -> Self
 pub fn pert_ui_runtime::FileDialogMemory::recent_folders(&self) -> alloc::vec::Vec<std::path::PathBuf>
 impl core::clone::Clone for pert_ui_runtime::FileDialogMemory
@@ -28384,6 +28441,30 @@ impl core::marker::Unpin for pert_ui_runtime::EditorTrigger
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EditorTrigger
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EditorTrigger
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EditorTrigger
+#[non_exhaustive] pub enum pert_ui_runtime::EntryColumn
+pub pert_ui_runtime::EntryColumn::Modified
+pub pert_ui_runtime::EntryColumn::Name
+pub pert_ui_runtime::EntryColumn::Size
+impl core::clone::Clone for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::EntryColumn
+impl core::cmp::PartialEq for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::EntryColumn
+pub fn pert_ui_runtime::EntryColumn::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::EntryColumn
+impl core::marker::StructuralPartialEq for pert_ui_runtime::EntryColumn
+impl core::marker::Freeze for pert_ui_runtime::EntryColumn
+impl core::marker::Send for pert_ui_runtime::EntryColumn
+impl core::marker::Sync for pert_ui_runtime::EntryColumn
+impl core::marker::Unpin for pert_ui_runtime::EntryColumn
+impl core::marker::UnsafeUnpin for pert_ui_runtime::EntryColumn
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EntryColumn
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EntryColumn
 #[non_exhaustive] pub enum pert_ui_runtime::EntryKind
 pub pert_ui_runtime::EntryKind::Directory
 pub pert_ui_runtime::EntryKind::File
@@ -31573,8 +31654,11 @@ pub pert_ui_runtime::StringRole::FileBrowserFilter
 pub pert_ui_runtime::StringRole::FileBrowserFolderFilter
 pub pert_ui_runtime::StringRole::FileBrowserFolders
 pub pert_ui_runtime::StringRole::FileBrowserLoading
+pub pert_ui_runtime::StringRole::FileBrowserModifiedColumn
 pub pert_ui_runtime::StringRole::FileBrowserName
+pub pert_ui_runtime::StringRole::FileBrowserNameColumn
 pub pert_ui_runtime::StringRole::FileBrowserNoMatches
+pub pert_ui_runtime::StringRole::FileBrowserSizeColumn
 pub pert_ui_runtime::StringRole::FileDialogAmbiguousName
 pub pert_ui_runtime::StringRole::FileDialogBack
 pub pert_ui_runtime::StringRole::FileDialogChoose
@@ -35267,11 +35351,15 @@ pub struct pert_ui_runtime::DirectoryEntry
 impl pert_ui_runtime::DirectoryEntry
 pub fn pert_ui_runtime::DirectoryEntry::error(&self) -> core::option::Option<&pert_ui_runtime::ListingError>
 pub fn pert_ui_runtime::DirectoryEntry::kind(&self) -> pert_ui_runtime::EntryKind
+pub fn pert_ui_runtime::DirectoryEntry::modified(&self) -> core::option::Option<std::time::SystemTime>
 pub fn pert_ui_runtime::DirectoryEntry::name(&self) -> &std::ffi::os_str::OsStr
 pub fn pert_ui_runtime::DirectoryEntry::new(impl core::convert::Into<std::path::PathBuf>, pert_ui_runtime::EntryKind) -> Self
 pub fn pert_ui_runtime::DirectoryEntry::opens_as_directory(&self) -> bool
 pub fn pert_ui_runtime::DirectoryEntry::path(&self) -> &std::path::Path
+pub fn pert_ui_runtime::DirectoryEntry::size(&self) -> core::option::Option<u64>
 pub fn pert_ui_runtime::DirectoryEntry::unreadable(impl core::convert::Into<std::path::PathBuf>, pert_ui_runtime::ListingError) -> Self
+pub fn pert_ui_runtime::DirectoryEntry::with_modified(self, std::time::SystemTime) -> Self
+pub fn pert_ui_runtime::DirectoryEntry::with_size(self, u64) -> Self
 impl core::clone::Clone for pert_ui_runtime::DirectoryEntry
 pub fn pert_ui_runtime::DirectoryEntry::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::DirectoryEntry
@@ -35943,6 +36031,29 @@ impl core::marker::Unpin for pert_ui_runtime::EntryList
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EntryList
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EntryList
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EntryList
+pub struct pert_ui_runtime::EntrySort
+pub pert_ui_runtime::EntrySort::column: pert_ui_runtime::EntryColumn
+pub pert_ui_runtime::EntrySort::direction: pert_ui_runtime::SortDirection
+impl pert_ui_runtime::EntrySort
+pub const fn pert_ui_runtime::EntrySort::new(pert_ui_runtime::EntryColumn, pert_ui_runtime::SortDirection) -> Self
+impl core::clone::Clone for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::EntrySort
+impl core::cmp::PartialEq for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::EntrySort
+pub fn pert_ui_runtime::EntrySort::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::EntrySort
+impl core::marker::StructuralPartialEq for pert_ui_runtime::EntrySort
+impl core::marker::Freeze for pert_ui_runtime::EntrySort
+impl core::marker::Send for pert_ui_runtime::EntrySort
+impl core::marker::Sync for pert_ui_runtime::EntrySort
+impl core::marker::Unpin for pert_ui_runtime::EntrySort
+impl core::marker::UnsafeUnpin for pert_ui_runtime::EntrySort
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EntrySort
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EntrySort
 pub struct pert_ui_runtime::EventContext
 impl pert_ui_runtime::EventContext
 pub fn pert_ui_runtime::EventContext::activate_window(&self, &pert_ui_runtime::NativeWindowId) -> core::result::Result<pert_ui_runtime::PresentationReceipt, pert_ui_runtime::RuntimeError>
@@ -36278,6 +36389,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FileBrowser
 pub struct pert_ui_runtime::FileBrowserController(_)
 impl pert_ui_runtime::FileBrowserController
 pub fn pert_ui_runtime::FileBrowserController::clear_entry_predicate(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FileBrowserController::clear_time_format(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::current(&self) -> pert_ui_runtime::ReadSignal<std::path::PathBuf>
 pub fn pert_ui_runtime::FileBrowserController::deliver(&self, pert_ui_runtime::DirectoryResponse) -> core::result::Result<pert_ui_runtime::ListingDelivery, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::filter(&self) -> pert_ui_runtime::Signal<alloc::string::String>
@@ -36294,7 +36406,9 @@ pub fn pert_ui_runtime::FileBrowserController::select_entry(&self, impl core::co
 pub fn pert_ui_runtime::FileBrowserController::selected_paths(&self) -> core::result::Result<alloc::vec::Vec<std::path::PathBuf>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::selection(&self) -> pert_ui_runtime::ListSelection
 pub fn pert_ui_runtime::FileBrowserController::set_entry_predicate(&self, impl core::ops::function::Fn(&pert_ui_runtime::DirectoryEntry) -> bool + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FileBrowserController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileBrowserController::shown_entries(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::EntryList>
+pub fn pert_ui_runtime::FileBrowserController::sort(&self) -> pert_ui_runtime::Signal<pert_ui_runtime::EntrySort>
 impl core::clone::Clone for pert_ui_runtime::FileBrowserController
 pub fn pert_ui_runtime::FileBrowserController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_runtime::FileBrowserController
@@ -36393,6 +36507,7 @@ pub struct pert_ui_runtime::FileDialogController(_)
 impl pert_ui_runtime::FileDialogController
 pub fn pert_ui_runtime::FileDialogController::accept(&self) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::cancel(&self) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FileDialogController::clear_time_format(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::current(&self) -> pert_ui_runtime::ReadSignal<std::path::PathBuf>
 pub fn pert_ui_runtime::FileDialogController::deliver(&self, pert_ui_runtime::DirectoryResponse) -> core::result::Result<pert_ui_runtime::ListingDelivery, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::deliver_operation(&self, pert_ui_runtime::FileOperationResponse) -> core::result::Result<pert_ui_runtime::OperationDelivery, pert_ui_runtime::RuntimeError>
@@ -36401,6 +36516,7 @@ pub fn pert_ui_runtime::FileDialogController::new_folder_permission(self, impl c
 pub fn pert_ui_runtime::FileDialogController::on_file_operation(self, impl core::ops::function::FnMut(pert_ui_runtime::FileOperationRequest) -> core::result::Result<(), pert_ui_runtime::FileOperationError> + 'static) -> core::result::Result<Self, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::open(&self, pert_ui_runtime::FileDialogRequest) -> core::result::Result<(), pert_ui_runtime::FileDialogError>
 pub fn pert_ui_runtime::FileDialogController::places(&self) -> pert_ui_runtime::Signal<alloc::vec::Vec<pert_ui_runtime::FilePlace>>
+pub fn pert_ui_runtime::FileDialogController::set_time_format(&self, impl core::ops::function::Fn(std::time::SystemTime) -> alloc::string::String + 'static) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::status(&self) -> pert_ui_runtime::ReadSignal<pert_ui_runtime::FileDialogStatus>
 pub fn pert_ui_runtime::FileDialogController::take_outcome(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::FileDialogOutcome>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FileDialogController::with_memory(self, &pert_ui_runtime::FileDialogMemory) -> Self
@@ -36427,6 +36543,7 @@ pub fn pert_ui_runtime::FileDialogMemory::decode(&str) -> core::result::Result<S
 pub fn pert_ui_runtime::FileDialogMemory::encode(&self) -> alloc::string::String
 pub fn pert_ui_runtime::FileDialogMemory::last_filter(&self, core::option::Option<&str>) -> core::option::Option<alloc::string::String>
 pub fn pert_ui_runtime::FileDialogMemory::last_folder(&self, core::option::Option<&str>) -> core::option::Option<std::path::PathBuf>
+pub fn pert_ui_runtime::FileDialogMemory::last_sort(&self) -> core::option::Option<pert_ui_runtime::EntrySort>
 pub fn pert_ui_runtime::FileDialogMemory::new() -> Self
 pub fn pert_ui_runtime::FileDialogMemory::recent_folders(&self) -> alloc::vec::Vec<std::path::PathBuf>
 impl core::clone::Clone for pert_ui_runtime::FileDialogMemory

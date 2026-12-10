@@ -301,6 +301,12 @@ pub enum StringRole {
     /// The drag preview label for a multi-item list drag: `{count}` is the
     /// number of dragged items.
     DragItemCount,
+    /// The title of the file browser's name column.
+    FileBrowserNameColumn,
+    /// The title of the file browser's size column.
+    FileBrowserSizeColumn,
+    /// The title of the file browser's modified column.
+    FileBrowserModifiedColumn,
 }
 
 crate::tables::variant_list! {
@@ -335,7 +341,8 @@ crate::tables::variant_list! {
         FileDialogType, FileDialogPlaces, FileDialogRecent, FileDialogNewFolder,
         FileDialogFolderName, FileDialogCreate, FileDialogCreateFailed, FileDialogReplaceQuestion, FileDialogReplace, FileDialogBack,
         FileDialogUnusable, FileDialogNotAllFiles, FileDialogInvalidName,
-        FileDialogAmbiguousName, DragItemCount,
+        FileDialogAmbiguousName, DragItemCount, FileBrowserNameColumn, FileBrowserSizeColumn,
+        FileBrowserModifiedColumn,
     ];
 }
 const STRING_ROLE_COUNT: usize = STRING_ROLES.len();
@@ -552,6 +559,9 @@ const ENGLISH: [(StringRole, &str); STRING_ROLE_COUNT] = [
         "Several entries have this name",
     ),
     (StringRole::DragItemCount, "{count} items"),
+    (StringRole::FileBrowserNameColumn, "Name"),
+    (StringRole::FileBrowserSizeColumn, "Size"),
+    (StringRole::FileBrowserModifiedColumn, "Modified"),
 ];
 
 /// Places the English rows at their roles' indices, rejecting a missing or

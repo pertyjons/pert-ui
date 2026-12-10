@@ -2438,13 +2438,19 @@ the front of the recent folders. The write merges into the memory as it then
 is, never a snapshot from the opening, so dialogs sharing a memory keep each
 other's contexts and the later accept wins for one context. Lists are bounded
 (`MAX_CONTEXTS`, `MAX_RECENT`) and drop the least recently used; recent
-folders are distinct as paths, the newest spelling kept. Schema
-version 1 stores Unicode paths only: a folder that is not valid Unicode, holds
+folders are distinct as paths, the newest spelling kept. The entry list's sort
+is one value for all contexts: a session starts with the remembered sort and
+writes its sort only when the user changed it during the session, so an
+accept with the sort it opened with leaves another dialog's newer choice in
+place. The schema stores Unicode paths only: a folder that is not valid Unicode, holds
 a control character or exceeds `MAX_PATH_BYTES` is not stored, the context
 keeps its earlier folder, and `FileDialogSelection::folder_remembered`
-reports it. `encode` is deterministic and `decode` validates the whole
-document against its own versioned closed schema, rejecting it for one
-invalid line; the host chooses storage.
+reports it. `encode` is deterministic and always writes schema version 2;
+`decode` validates the whole document against the closed grammar of the
+version it names, rejecting it for one invalid line. Version 1, which has no
+sort, is read by its own grammar and comes back without a remembered sort; a
+version this build does not know is refused as unsupported. The host chooses
+storage.
 
 A session starts in the request's explicit starting folder, else the
 context's remembered folder, else the first root. Only a remembered folder is

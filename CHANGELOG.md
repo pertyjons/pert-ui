@@ -7,6 +7,25 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The file browser's entry list has name, size and modified columns, sorted
+  by pressing their titles (file dialog plan, slice 5):
+  - Added `DirectoryEntry::{with_size, with_modified, size, modified}`;
+    `list_directory` fills them from the entry's own metadata, not a link
+    target's.
+  - Added `EntryColumn`, `EntrySort`, `FileBrowserController::sort` and
+    `FileBrowserController::{set_time_format, clear_time_format}`, with
+    `FileDialogController::{set_time_format, clear_time_format}` for the
+    dialog's list (times show as UTC `YYYY-MM-DD HH:MM` until an application
+    installs its own format). The titles are a Tab stop: Left and Right pick
+    a title, Enter or Space sorts.
+  - Added `StringRole::{FileBrowserNameColumn, FileBrowserSizeColumn,
+    FileBrowserModifiedColumn}`.
+  - Added `FileDialogMemory::last_sort`; a session starts with the remembered
+    sort and writes it when the user changed it. The memory document is
+    schema version 2; version 1 documents are still read.
+  - Breaking: `FileBrowser`'s list moved from `layout/panes/entries` to
+    `layout/panes/files/entries`, beside the new `columns` titles; address it
+    by the new path, or find it by its `entries` key.
 - A GPU capture reads back exactly its pixels where the adapter copies
   unpadded rows (`wgpu`'s `UNRESTRICTED_BYTES_PER_ROW`), instead of padding
   each row to 256 bytes.
