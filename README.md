@@ -36,10 +36,19 @@ across the full target platform matrix.
 
 ## Gallery screenshots
 
-The Toolbar page uses a dark Violet palette and shows grouped actions,
-editable values and compact controls.
+A tour of the component gallery, one page every three seconds: the welcome
+page, toolbar, tool windows, floating windows, choices, knobs and sliders, the
+control matrix, property grid, color controls, chips, collections, text input,
+typography, fonts and icons, typefaces and glyphs, gradients, vector shapes,
+images, theme presets and theme surfaces.
 
-![The gallery's Toolbar page with grouped actions and inline controls](docs/screenshots/toolbar.webp)
+![A slideshow of the pert-ui component gallery's pages](docs/screenshots/gallery-tour.webp)
+
+The Control matrix page in each of the gallery's themes: the built-in dark
+and light themes, a palette made from one violet color, and the Dracula,
+VS Code Light Modern and Classic Aqua presets.
+
+![The gallery's Control matrix page in six themes, one after another](docs/screenshots/theme-tour.webp)
 
 Overlapping in-view windows can contain ordinary controls and nested tabs.
 
@@ -51,8 +60,8 @@ Image controls demonstrate contain, cover and fill with the same transparent PNG
 
 Browse the [screenshot catalog](docs/screenshots/README.md) for more components
 and views, full-resolution PNGs and capture instructions. These headless CPU
-captures have no native window chrome. The Toolbar uses the gallery's dark
-Violet palette; the other images use the default dark palette.
+captures have no native window chrome. Apart from the theme tour, the images
+use the default dark palette.
 
 ## Development
 

@@ -50,6 +50,23 @@ impl Preset {
 
 const FINISHED: [PaintGroup; 2] = [PaintGroup::ControlSurface, PaintGroup::HeaderSurface];
 
+/// A theme on the Presets page: its key, name, mode, palette and the finish
+/// its button and title surfaces take, if any.
+pub(crate) struct ReadyMade {
+    pub(crate) key: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) mode: ThemeMode,
+    pub(crate) palette: Palette,
+    pub(crate) finish: Option<ThemePaint>,
+}
+
+impl ReadyMade {
+    /// Replaces `theme`'s look in this theme's mode and switches to it.
+    pub(crate) fn install(&self, theme: &ThemeManager) -> Result<(), RuntimeError> {
+        install(theme, self.mode, self.palette, self.finish.as_ref())
+    }
+}
+
 fn install(
     theme: &ThemeManager,
     mode: ThemeMode,
@@ -67,8 +84,8 @@ fn install(
     Ok(())
 }
 
-pub(crate) fn studio(desk: &ThemeDesk) -> Result<Element, AppError> {
-    let theme = desk.theme();
+/// The themes the Presets page offers, in its order.
+pub(crate) fn ready_made() -> Result<Vec<ReadyMade>, AppError> {
     let mut gloss = None;
     for (key, _, recipe) in quick_starts()? {
         if key == "quick-gloss" {
@@ -105,45 +122,63 @@ pub(crate) fn studio(desk: &ThemeDesk) -> Result<Element, AppError> {
         accent: 0x07539a,
         on_accent: 0xffffff,
     };
-    let presets = [
-        (
+    let theme = |key, name, mode, palette, finish| ReadyMade {
+        key,
+        name,
+        mode,
+        palette,
+        finish,
+    };
+    Ok(vec![
+        theme(
             "studio-dark",
             "Built-in dark",
             ThemeMode::Dark,
             Palette::dark(),
             None,
         ),
-        (
+        theme(
             "studio-light",
             "Built-in light",
             ThemeMode::Light,
             Palette::light(),
             None,
         ),
-        (
+        theme(
             "studio-dracula",
             "Dracula",
             dracula.mode,
             dracula.palette(),
             None,
         ),
-        (
+        theme(
             "studio-code",
             "VS Code Light Modern",
             code.mode,
             code.palette(),
             None,
         ),
-        (
+        theme(
             "studio-aqua",
             "Classic Aqua",
             aqua.mode,
             aqua.palette(),
             gloss,
         ),
-    ];
+    ])
+}
+
+pub(crate) fn studio(desk: &ThemeDesk) -> Result<Element, AppError> {
+    let theme = desk.theme();
     let mut tiles = Vec::new();
-    for (key, name, mode, palette, finish) in presets {
+    for ReadyMade {
+        key,
+        name,
+        mode,
+        palette,
+        finish,
+    } in ready_made()?
+    {
         let chosen = ReadSignal::combine(
             (
                 &theme.mode_binding()?,

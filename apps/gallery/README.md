@@ -424,21 +424,25 @@ says so. Everything else behaves as in the GPU gallery, more slowly.
 cargo run --locked --release -p pert-ui-gallery -- --cpu
 ```
 
-`--screenshot [--scale N] [--palette violet] PAGE TARGET PATH` writes a PNG of
+`--screenshot [--scale N] [--theme NAME] PAGE TARGET PATH` writes a PNG of
 the gallery without a display or GPU. It mounts the gallery headlessly at
 1280×800 logical pixels and scale `N` (default 1). It shows `PAGE` (a page key
 such as `tool-windows`, or `-` for the first page) and asks for a capture through
 the public capture contract, which the CPU renderer answers. `TARGET` is `window`,
 `region:X,Y,WIDTH,HEIGHT` in logical pixels, `path:KEY/KEY/…` for an
 addressable key path, or `key:KEY` for the one shown component with that key,
-found through inspection and scrolled into view when the page has only one. The optional Violet palette is the Presets page's
-dark Violet preset; the default is the built-in dark palette. The printed line
+found through inspection and scrolled into view when the page has only one.
+`--theme` installs a theme before the gallery mounts: `dark`, the built-in
+dark theme and the default; `light`, the built-in light theme; `violet`, the
+dark palette made from the Violet seed color; or `dracula`, `code` or `aqua`,
+the Presets page's Dracula, VS Code Light Modern and Classic Aqua themes. The printed line
 names the captured region and whether it was clipped. An AI assistant or a
 script can use it to look at a page or a single component:
 
 ```sh
 cargo run --locked -p pert-ui-gallery -- --screenshot tool-windows window window.png
-cargo run --locked -p pert-ui-gallery -- --screenshot --palette violet toolbar window toolbar-violet.png
+cargo run --locked -p pert-ui-gallery -- --screenshot --theme violet toolbar window toolbar-violet.png
+cargo run --locked -p pert-ui-gallery -- --screenshot --theme light matrix window matrix-light.png
 cargo run --locked -p pert-ui-gallery -- --screenshot --scale 2 tool-windows key:tool-stage stage.png
 cargo run --locked -p pert-ui-gallery -- --screenshot - region:0,0,640,200 top.png
 ```

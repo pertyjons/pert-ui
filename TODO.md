@@ -15,6 +15,19 @@ GNOME/Wayland).
   trait with `fontdb` kept opt-in. If SVG `<text>` support is added later,
   implement `usvg::FontResolver` over `pert-ui`'s existing font registry
   rather than pulling `fontdb` into the dependency graph.
+- [ ] 2026-12-10 `crates/pert-ui-runtime/src/controls.rs` `Label::prepare`
+  and `crates/pert-ui-runtime/src/file_browser/view.rs` `EntryRow` —
+  presentation regression from the file browser's columns (0.3.158): a label
+  with `TextOverflow::Ellipsis`/`MiddleEllipsis` and an icon slot counts as
+  rich content and is clipped at its edge without "…". Every entry row has an
+  icon, and the name column is now narrow, so in the gallery's File browser
+  "Latest project" shows as "Latest proje" with its trailing link icon cut
+  off, and an unreadable entry's failure text loses its ending. Fit plain text
+  with icon slots by measuring the slots, cutting the text to the remaining
+  width and composing the slots around the fitted text, so both ellipsis
+  modes keep the icons; test it on a narrow label with leading and trailing
+  icons and on the file browser's rows. Then add a File browser screenshot to
+  `docs/screenshots`.
 
 ## Needs another platform
 

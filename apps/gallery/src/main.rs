@@ -57,10 +57,11 @@ Without a mode, opens the native component gallery. Modes:
   --workspace-check-restore PATH   restore that file and compare the result
   --interaction-check              drive named gallery targets with injected
                                    input in a native window and check each
-  --screenshot [--scale N] [--palette violet] PAGE TARGET PATH
+  --screenshot [--scale N] [--theme NAME] PAGE TARGET PATH
                                    render PAGE (a page key, or - for the first)
-                                   headlessly on the CPU at scale N (default 1),
-                                   optionally with the dark Violet palette,
+                                   headlessly on the CPU at scale N (default 1)
+                                   in theme NAME (dark, the default, light,
+                                   violet, dracula, code or aqua),
                                    and write a PNG of TARGET: window,
                                    region:X,Y,W,H, path:A/B or key:KEY
   --help                           print this help";
@@ -85,7 +86,7 @@ enum Mode {
         target: String,
         path: PathBuf,
         scale: f64,
-        palette: screenshot::ScreenshotPalette,
+        theme: screenshot::ScreenshotTheme,
     },
     Help,
 }
@@ -130,9 +131,9 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                 };
                 let mut page = take("a page")?;
                 let mut scale = 1.0;
-                let mut palette = screenshot::ScreenshotPalette::BuiltIn;
+                let mut theme = screenshot::ScreenshotTheme::default();
                 let mut seen_scale = false;
-                let mut seen_palette = false;
+                let mut seen_theme = false;
                 loop {
                     if page == "--scale" && !seen_scale {
                         scale = take("a scale")?
@@ -141,12 +142,12 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                             .filter(|scale| scale.is_finite() && *scale > 0.0)
                             .ok_or("--scale needs a positive number")?;
                         seen_scale = true;
-                    } else if page == "--palette" && !seen_palette {
-                        if take("a palette")? != "violet" {
-                            return Err("--palette accepts violet".into());
-                        }
-                        palette = screenshot::ScreenshotPalette::Violet;
-                        seen_palette = true;
+                    } else if page == "--theme" && !seen_theme {
+                        theme = take("a theme")?
+                            .to_str()
+                            .and_then(screenshot::ScreenshotTheme::named)
+                            .ok_or("--theme accepts dark, light, violet, dracula, code or aqua")?;
+                        seen_theme = true;
                     } else {
                         break;
                     }
@@ -166,7 +167,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                     target,
                     path: PathBuf::from(take("a file path")?),
                     scale,
-                    palette,
+                    theme,
                 }
             }
             "--workspace-check-save" | "--workspace-check-restore" => {
@@ -413,9 +414,9 @@ fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
             target,
             path,
             scale,
-            palette,
+            theme,
         } => {
-            let written = screenshot::run(&page, &target, &path, scale, palette)?;
+            let written = screenshot::run(&page, &target, &path, scale, theme)?;
             writeln!(std::io::stdout().lock(), "{written}")?;
             Ok(())
         }
@@ -504,10 +505,10 @@ mod cli {
     }
 
     #[test]
-    fn screenshot_palette_and_scale_options_parse_in_either_order() {
+    fn screenshot_theme_and_scale_options_parse_in_either_order() {
         for options in [
-            ["--palette", "violet", "--scale", "2"],
-            ["--scale", "2", "--palette", "violet"],
+            ["--theme", "violet", "--scale", "2"],
+            ["--scale", "2", "--theme", "violet"],
         ] {
             assert_eq!(
                 parse(&[
@@ -525,14 +526,27 @@ mod cli {
                     target: "window".to_owned(),
                     path: "toolbar.png".into(),
                     scale: 2.0,
-                    palette: screenshot::ScreenshotPalette::Violet,
+                    theme: screenshot::ScreenshotTheme::Violet,
+                })
+            );
+        }
+        for (name, theme) in screenshot::ScreenshotTheme::NAMES {
+            assert_eq!(
+                parse(&["--screenshot", "--theme", name, "-", "window", "a.png"]),
+                Ok(Mode::Screenshot {
+                    page: "-".to_owned(),
+                    target: "window".to_owned(),
+                    path: "a.png".into(),
+                    scale: 1.0,
+                    theme,
                 })
             );
         }
         for options in [
-            &["--palette", "red"][..],
-            &["--palette", "violet", "--palette", "violet"],
-            &["--palette"],
+            &["--theme", "red"][..],
+            &["--theme", "violet", "--theme", "violet"],
+            &["--theme"],
+            &["--palette", "violet"],
         ] {
             let mut args = vec!["--screenshot"];
             args.extend_from_slice(options);
