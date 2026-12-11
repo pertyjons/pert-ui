@@ -739,10 +739,15 @@ impl Facts<'_> {
                 return (first, found.next().is_some());
             }
             if cfg!(any(windows, target_os = "macos")) {
+                // A name that is not valid Unicode equals no typed text, even
+                // folded: its lossy form would tie the text to another file.
                 let folded = name.to_lowercase();
-                let mut folded_found = listing
-                    .iter()
-                    .filter(move |entry| entry.name().to_string_lossy().to_lowercase() == folded);
+                let mut folded_found = listing.iter().filter(move |entry| {
+                    entry
+                        .name()
+                        .to_str()
+                        .is_some_and(|listed| listed.to_lowercase() == folded)
+                });
                 return (folded_found.next(), folded_found.next().is_some());
             }
             (None, false)

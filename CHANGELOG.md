@@ -26,6 +26,9 @@ history (this file at commit f5fde76).
   - Breaking: `FileBrowser`'s list moved from `layout/panes/entries` to
     `layout/panes/files/entries`, beside the new `columns` titles; address it
     by the new path, or find it by its `entries` key.
+- On Windows and macOS, a file dialog's save name no longer matches a listed
+  file whose name is not valid Unicode by its lossy display form, which asked
+  to replace that other file.
 - A GPU capture reads back exactly its pixels where the adapter copies
   unpadded rows (`wgpu`'s `UNRESTRICTED_BYTES_PER_ROW`), instead of padding
   each row to 256 bytes.
