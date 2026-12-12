@@ -19,7 +19,7 @@
 //! | 4 | corner sizes clockwise from top-left |
 //! | 5 (`u32`) | packed corner kinds (2 bits each: 1 round, 2 cut); 0; 0; 0 |
 use super::*;
-use pert_ui_runtime::{Boundary, BoxShadow, CornerKind, FrameMapping, PreparedShadow, Rect, Shape};
+use pert_ui_runtime::{Boundary, CornerKind, FrameMapping, PreparedShadow, Rect, Shadow, Shape};
 
 /// Size of one shadow record in the storage buffer.
 pub(super) const RECORD_BYTES: usize = 96;
@@ -46,7 +46,7 @@ fn kinds(boundary: &Boundary) -> Result<u32, RenderError> {
 /// returns how many were appended, plus an optional [`shapes::SolidBox`] for
 /// large uniform interiors.
 pub(super) fn append(
-    (rect, shape, shadow): (Rect, Shape, BoxShadow),
+    (rect, shape, shadow): (Rect, Shape, Shadow),
     color: Color,
     clip: Option<Rect>,
     mapping: &FrameMapping,
@@ -220,7 +220,7 @@ mod tests {
                 Ok(())
             }
             fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-                let s = BoxShadow::new(Length::new(4.0)?);
+                let s = Shadow::new(Length::new(4.0)?);
                 // Large box: triggers solid_box (>= 256 px in test builds).
                 p.shadow_shape(
                     Rect::new(20.0, 20.0, 80.0, 80.0)?,

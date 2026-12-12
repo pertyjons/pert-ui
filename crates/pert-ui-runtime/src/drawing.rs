@@ -1301,23 +1301,29 @@ pub enum DrawCommand {
         /// Additional window-coordinate clipping rectangle.
         clip: Option<Rect>,
     },
-    /// Draw an analytic outer box shadow for a rectangular silhouette.
+    /// Draw an outer shadow cast by a box, a coverage mask or vector geometry.
     ///
-    /// A backend prepares the command with
+    /// A [`ShadowCaster::Shape`](crate::ShadowCaster::Shape) is analytic: a
+    /// backend prepares it with
     /// [`PreparedShadow::new`](crate::PreparedShadow::new) and evaluates per
     /// pixel center as [`PreparedShadow::coverage`](crate::PreparedShadow::coverage)
     /// defines, multiplying the straight-alpha linear `color` by coverage and
-    /// blending premultiplied source-over in linear light. A backend that does
-    /// not support shadows reports the command as unsupported; it never drops
-    /// it.
+    /// blending premultiplied source-over in linear light. A
+    /// [`ShadowCaster::Mask`](crate::ShadowCaster::Mask) or
+    /// [`ShadowCaster::Vector`](crate::ShadowCaster::Vector) casts from
+    /// coverage: [`VectorRasterizer::prepare`](crate::VectorRasterizer::prepare)
+    /// and [`VectorRasterizer::prepare_fills`](crate::VectorRasterizer::prepare_fills)
+    /// lower it to [`DrawCommand::DrawMask`] (or, for an unblurred and
+    /// unspread vector, to a [`DrawCommand::DrawVector`] at the offset), so a
+    /// backend that lowers its scenes through them draws only box shadows
+    /// itself. A backend that meets a caster it does not support reports the
+    /// command as unsupported; it never drops it.
     #[non_exhaustive]
     DrawShadow {
-        /// Casting rectangle in window logical coordinates (before offset/spread).
-        rect: Rect,
-        /// Corner silhouette of the casting rectangle.
-        shape: crate::Shape,
+        /// What casts the shadow, in window logical coordinates.
+        caster: crate::ShadowCaster,
         /// Shadow offset, blur radius and spread in window logical coordinates.
-        shadow: crate::BoxShadow,
+        shadow: crate::Shadow,
         /// Straight-alpha linear RGBA shadow color.
         color: Color,
         /// Additional window-coordinate clipping rectangle.

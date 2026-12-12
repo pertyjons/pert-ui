@@ -670,6 +670,19 @@ impl FrameMapping {
         cut
     }
 
+    /// This mapping over a frame grown by `pad` pixels on every side, with
+    /// the same factors: a position moved by `pad / sx` (and `pad / sy`) maps
+    /// to the pixel it mapped to before plus `pad`. `None` when the size
+    /// overflows.
+    pub(crate) fn padded(&self, pad: u32) -> Option<Self> {
+        let grow = pad.checked_mul(2)?;
+        Some(Self {
+            width: self.width.checked_add(grow)?,
+            height: self.height.checked_add(grow)?,
+            ..*self
+        })
+    }
+
     /// The per-axis position factors and the length scale:
     /// `[sx, sy, scale]`.
     pub(crate) const fn factors(&self) -> [f64; 3] {

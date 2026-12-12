@@ -28,6 +28,16 @@ GNOME/Wayland).
   modes keep the icons; test it on a narrow label with leading and trailing
   icons and on the file browser's rows. Then add a File browser screenshot to
   `docs/screenshots`.
+- [ ] 2026-12-11 `crates/pert-ui-runtime/src/shapes/shadow/coverage.rs`
+  `derive` — Rendering improvement: derived shadow coverage is quantized to
+  8-bit linear steps, so over a very dark background the faintest tail of a
+  light glow jumps from 0 to 13/255 in sRGB at its first step, where the
+  analytic box shadow fades smoothly (measured in
+  `crates/pert-ui/tests/presentation/coverage_shadows.rs`
+  `rounded_mask_shadow_agrees_with_the_box_shadow_in_both_tones`). Quantize
+  with a deterministic ordered dither, or store derived coverage in a
+  perceptual encoding both renderers decode, and tighten that test's
+  light-on-dark bound to encoded bytes.
 
 ## Needs another platform
 

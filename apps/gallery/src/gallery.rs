@@ -324,7 +324,8 @@ impl Gallery {
                     Page::TypeEditor => crate::pages::tools::appearance::typography(ui, &status)?,
 
                     Page::Images => images(ui)?,
-                    Page::Shapes => vector_shapes(),
+                    Page::Shapes => vector_shapes()?,
+                    Page::ShadowEditor => crate::pages::shadow_editor::shadow_editor(ui)?,
                     Page::Gradients => {
                         crate::pages::gradients::gradients(ui, self.sun_id.clone(), &desk)?
                     }

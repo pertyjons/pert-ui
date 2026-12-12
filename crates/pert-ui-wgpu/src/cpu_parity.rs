@@ -29,6 +29,9 @@
 //! tolerance tier, or in the exact tier where the fixture says so. The run
 //! prints the largest difference of each tier.
 //!
+//! A pixel under several masks, such as text drawn over the coverage shadow
+//! it casts, may likewise differ by the tolerance tier once for each mask.
+//!
 //! The edge tier is one step per channel and the margin 1/16 pixel: on
 //! 2026-11-11 the corpus measured a largest edge difference of 1, and no
 //! decided pixel outside its tier, on Intel UHD Graphics 770 with Mesa on
@@ -39,15 +42,15 @@
 use super::native_smoke::native_test_event_loop;
 use super::*;
 use pert_ui_runtime::{
-    BoxShadow, Constraints, Corner, CornerKind, CornerPosition, FrameMapping, MeasureContext,
-    PreparedShadow, PreparedShape, PreparedStroke, ShapeGeometry, ShapeStyle, Size, ViewScale,
-    ViewTransform, ZoomController, ZoomView,
-};
-use pert_ui_runtime::{
     Column, Component, DrawError, Element, FillRule, Icon, ImageSampling, Label, Length, MaskImage,
     Painter, Path, Point, PointerEvent, PointerKind, QuarterTurn, RasterImage, ReadSignal, Rect,
     RichText, Runtime, RuntimeError, ScrollArea, Shape, TextColor, TextRenderingMode, TextStyle,
     UpdateContext, Viewport,
+};
+use pert_ui_runtime::{
+    Constraints, Corner, CornerKind, CornerPosition, FrameMapping, MeasureContext, PreparedShadow,
+    PreparedShape, PreparedStroke, Shadow, ShapeGeometry, ShapeStyle, Size, ViewScale,
+    ViewTransform, ZoomController, ZoomView,
 };
 use winit::{
     application::ApplicationHandler,
@@ -71,6 +74,38 @@ const EDGE_LIMIT: u8 = 4;
 const _: () = assert!(EDGE_TIER <= EDGE_LIMIT);
 
 type Paint = Box<dyn Fn(&mut Painter) -> Result<(), DrawError>>;
+
+/// How many masks of the lowered `scene` cover each frame pixel, where more
+/// than one does: each stores its result in 8 bits, so such a pixel may
+/// differ by the tolerance tier once for each. Empty when none overlap.
+fn mask_stacks(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    // Strokes stay vectors on both renderers; only masks are counted.
+    let lowered = pert_ui_runtime::VectorRasterizer::default().prepare_fills(scene)?;
+    let scale = lowered.viewport().scale();
+    let mut stacks = vec![0u8; (SIZE * SIZE) as usize];
+    for command in lowered.commands() {
+        if let DrawCommand::DrawMask { rect, clip, .. } = *command {
+            let area = clip.map_or(rect, |clip| rect.intersection(clip));
+            if area.is_empty() {
+                continue;
+            }
+            let [x, y, w, h] = area.values().map(|v| f64::from(v) * scale);
+            let pixels = |from: f64, to: f64| {
+                (from.floor().max(0.0) as u32)..(to.ceil().clamp(0.0, f64::from(SIZE)) as u32)
+            };
+            for py in pixels(y, y + h) {
+                for px in pixels(x, x + w) {
+                    let stack = &mut stacks[(py * SIZE + px) as usize];
+                    *stack = stack.saturating_add(1);
+                }
+            }
+        }
+    }
+    if stacks.iter().all(|stack| *stack < 2) {
+        stacks.clear();
+    }
+    Ok(stacks)
+}
 
 /// Paints one fixture.
 struct Fixture(Paint);
@@ -213,9 +248,9 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             }
             continue;
         }
+        // A coverage shadow is drawn as a mask, whose tier is the interior's.
         if let DrawCommand::DrawShadow {
-            rect,
-            shape,
+            caster: pert_ui_runtime::ShadowCaster::Shape { rect, shape, .. },
             shadow,
             color,
             clip,
@@ -1469,7 +1504,7 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
     for (scale, n_round, n_cut, n_diag, n_sharp, n_glow) in scales {
         cases.push(shapes(n_round, false, scale, move |p| {
             p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
-            let shadow = BoxShadow::new(Length::new(8.0)?).with_offset(Point::new(0.0, 3.0)?);
+            let shadow = Shadow::new(Length::new(8.0)?).with_offset(Point::new(0.0, 3.0)?);
             let rect = Rect::new(18.0, 18.0, 28.0, 24.0)?;
             let shape = Shape::rounded(Length::new(6.0)?);
             p.shadow_shape(
@@ -1484,7 +1519,7 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
 
         cases.push(shapes(n_cut, false, scale, move |p| {
             p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
-            let shadow = BoxShadow::new(Length::new(6.0)?)
+            let shadow = Shadow::new(Length::new(6.0)?)
                 .with_offset(Point::new(2.5, 2.0)?)
                 .with_spread(-1.0)?;
             let rect = Rect::new(16.0, 18.0, 28.0, 24.0)?;
@@ -1502,7 +1537,7 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
         cases.push(shapes(n_diag, false, scale, move |p| {
             p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
             // Overlapping diagonal corners (no flat middle band) + clip.
-            let shadow = BoxShadow::new(Length::new(5.0)?);
+            let shadow = Shadow::new(Length::new(5.0)?);
             let rect = Rect::new(22.0, 22.0, 20.0, 20.0)?;
             let shape = Shape::RECTANGLE
                 .with_corner(CornerPosition::TopLeft, Corner::round(Length::new(14.0)?))
@@ -1520,7 +1555,7 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
         cases.push(shapes(n_sharp, false, scale, move |p| {
             p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
             // Unblurred offset shadow with positive spread.
-            let shadow = BoxShadow::new(Length::new(0.0)?)
+            let shadow = Shadow::new(Length::new(0.0)?)
                 .with_offset(Point::new(3.0, 3.0)?)
                 .with_spread(2.0)?;
             let rect = Rect::new(18.0, 18.0, 24.0, 20.0)?;
@@ -1532,7 +1567,7 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
         cases.push(shapes(n_glow, false, scale, move |p| {
             // Large box so `solid_box` (>= 256 px in cfg(test)) exercises the
             // perimeter-strip + fill-quad split path on wgpu.
-            let shadow = BoxShadow::new(Length::new(4.0)?);
+            let shadow = Shadow::new(Length::new(4.0)?);
             let rect = Rect::new(12.0, 12.0, 40.0, 40.0)?;
             p.shadow_shape(
                 rect,
@@ -1540,6 +1575,63 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                 shadow,
                 Color::WHITE,
             );
+            Ok(())
+        })?);
+    }
+    // Coverage shadows reach both renderers as the same lowered masks.
+    for (scale, name) in [
+        (1.0, "shadows: text, path and mask casters 100%"),
+        (1.5, "shadows: text, path and mask casters 150%"),
+    ] {
+        cases.push(shapes(name, false, scale, move |p| {
+            p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
+            let text = p.text("Ag", None, pert_ui_runtime::TextStyle::Heading)?;
+            let at = Point::new(4.0, 2.0)?;
+            let glow = Shadow::new(Length::new(4.0)?).with_spread(1.0)?;
+            // The text over its glow: where both cover a pixel, each may
+            // differ by the tolerance tier.
+            text.paint_shadow(p, at, glow, Color::from_linear(0.9, 0.3, 0.0, 0.8)?)?;
+            text.paint(p, at, Color::from_linear(0.0, 0.0, 0.0, 1.0)?)?;
+            let line = pert_ui_runtime::Path::polyline([
+                Point::new(6.0, 52.0)?,
+                Point::new(30.0, 36.0)?,
+                Point::new(58.0, 50.0)?,
+            ])?;
+            let stroke = pert_ui_runtime::StrokeStyle::new(Length::new(2.0)?);
+            p.shadow_path(
+                &line,
+                pert_ui_runtime::VectorStyle::Stroke(stroke),
+                Shadow::new(Length::new(6.0)?).with_offset(Point::new(0.0, 3.0)?),
+                Color::from_linear(0.0, 0.0, 0.0, 0.5)?,
+            )?;
+            p.stroke_path(&line, stroke, Color::from_linear(0.1, 0.2, 0.8, 1.0)?)?;
+            let mask =
+                pert_ui_runtime::MaskImage::new(8, 8, (0..64).map(|i| (i * 4) as u8).collect())?;
+            p.shadow_mask(
+                &mask,
+                Rect::new(44.0, 6.0, 12.0, 12.0)?,
+                Shadow::new(Length::new(3.0)?).with_spread(-1.0)?,
+                Color::from_linear(0.0, 0.3, 0.1, 0.7)?,
+            );
+            // An outline: spread alone, a crisp band around the mask.
+            let disc = pert_ui_runtime::MaskImage::new(
+                10,
+                10,
+                (0..100)
+                    .map(|i| {
+                        let (x, y) = (f32::from(i as u8 % 10) - 4.5, f32::from(i as u8 / 10) - 4.5);
+                        (255.0 * (4.5 - x.hypot(y)).clamp(0.0, 1.0)) as u8
+                    })
+                    .collect(),
+            )?;
+            let ring = Rect::new(46.0, 22.0, 10.0, 10.0)?;
+            p.shadow_mask(
+                &disc,
+                ring,
+                Shadow::new(Length::new(0.0)?).with_spread(1.5)?,
+                Color::from_linear(0.8, 0.1, 0.4, 1.0)?,
+            );
+            p.draw_mask(&disc, ring, Color::from_linear(1.0, 1.0, 1.0, 1.0)?);
             Ok(())
         })?);
     }
@@ -1781,7 +1873,7 @@ fn layer_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                     p.shadow_shape(
                         Rect::new(6.0, 6.0, 20.0, 20.0)?,
                         Shape::rounded(Length::new(4.0)?),
-                        BoxShadow::new(Length::new(4.0)?),
+                        Shadow::new(Length::new(4.0)?),
                         Color::from_srgb8(0, 0, 0, 140),
                     );
                     Ok(())
@@ -2273,13 +2365,14 @@ impl ApplicationHandler<Notice> for Parity {
                 let gpu = renderer.render_offscreen(case.scene.clone())?;
                 let software = cpu.render(&case.scene)?;
                 let edges = edge_pixels(&case.scene)?;
+                let stacks = mask_stacks(&case.scene)?;
                 let layer_depth = max_layer_depth(&case.scene);
                 // An edge pixel of a shape or a stroke is judged by the edge
                 // tier, once for each command it is an edge pixel of, every
                 // other pixel by the fixture's own tier. Each 8-bit offscreen
                 // layer composite can add one quantization step (depth `d`).
                 let (mut largest, mut differing, mut edge_largest, mut edge_count) = (0, 0, 0, 0);
-                let (mut shared_largest, mut beyond) = (0, 0);
+                let (mut shared_largest, mut beyond, mut stacked_largest) = (0, 0, 0);
                 for (index, (a, b)) in gpu
                     .pixels()
                     .as_chunks::<4>()
@@ -2309,6 +2402,14 @@ impl ApplicationHandler<Notice> for Parity {
                         if difference > edge_bound {
                             beyond = beyond.max(difference);
                         }
+                    } else if let Some(&stack) = stacks.get(index).filter(|s| **s > 1)
+                        && !case.exact
+                    {
+                        stacked_largest = stacked_largest.max(difference);
+                        differing += usize::from(difference > 0);
+                        if difference > stack.saturating_add(layer_depth) {
+                            beyond = beyond.max(difference);
+                        }
                     } else {
                         largest = largest.max(difference);
                         differing += usize::from(difference > 0);
@@ -2323,7 +2424,7 @@ impl ApplicationHandler<Notice> for Parity {
                     1u8.saturating_add(layer_depth)
                 };
                 println!(
-                    "Parity {}: {} tier, largest channel difference {largest}, {differing} pixels differ; {edge_count} edge pixels, largest difference {edge_largest}, {shared_largest} where edges overlap",
+                    "Parity {}: {} tier, largest channel difference {largest}, {differing} pixels differ; {edge_count} edge pixels, largest difference {edge_largest}, {shared_largest} where edges overlap, {stacked_largest} where masks overlap",
                     case.name,
                     if case.exact { "exact" } else { "tolerance" },
                 );

@@ -1,6 +1,6 @@
 //! Preparation and reference coverage for analytic box shadows.
 //!
-//! A [`BoxShadow`] is prepared once per frame into a [`PreparedShadow`]: mapped
+//! A [`Shadow`] is prepared once per frame into a [`PreparedShadow`]: mapped
 //! to physical pixels, clipped to an integer span of frame pixels and expressed
 //! relative to that span's origin in `f64`, then narrowed to `f32`
 //! [`ShadowParameters`]. [`PreparedShadow::coverage`] evaluates those
@@ -12,6 +12,8 @@ use super::prepare::{
 };
 use crate::{GeometryError, Length, Point, Rect, Viewport};
 use std::f32::consts::FRAC_1_SQRT_2;
+
+pub(crate) mod coverage;
 
 /// Minimum Gaussian standard deviation mixed in quadrature for positive blur
 /// radii, in physical pixels, preventing aliasing at tiny positive blurs while
@@ -46,32 +48,61 @@ const GL8_W: [f32; 8] = [
     0.101_228_54,
 ];
 
-/// Geometry of an outer box shadow in logical pixels: blur radius, offset and
-/// signed spread.
+/// Geometry of a shadow in logical pixels: blur radius, offset and signed
+/// spread, cast from a box or from coverage.
 ///
-/// Separate from color, matching [`Painter::stroke_shape`](crate::Painter::stroke_shape)
-/// and allowing containers to pair one geometry with a literal [`Color`](crate::Color)
-/// or a theme [`ColorRole`](crate::ColorRole).
+/// One value describes every shadow: [`Painter::shadow_shape`] and
+/// [`Container::shadow`](crate::Container::shadow) cast it from a shape,
+/// [`Painter::shadow_mask`] from a coverage mask, [`Painter::shadow_path`]
+/// from a filled or stroked path and
+/// [`TextLayout::paint_shadow`](crate::TextLayout::paint_shadow) and
+/// [`Label::shadow`](crate::Label::shadow) from text. Its parameters give the
+/// common effects:
+///
+/// - a **drop shadow**: an offset and a blur;
+/// - a **glow**: a blur and a positive spread, with no offset;
+/// - an **outline**: a positive spread alone, a crisp band around the caster;
+/// - an **inset silhouette**: a negative spread, which shrinks the caster.
+///
+/// The blur radius is twice the Gaussian's standard deviation, the same for
+/// every caster, so equal radii look equally soft. A shape's spread keeps its
+/// corners' kind, so a square corner stays square; a coverage caster's spread
+/// grows its edges by the same distance in every direction, so it rounds
+/// them. An unblurred shadow cast from a mask moves by whole frame pixels,
+/// keeping it as crisp as its mask; one cast from a path is covered again at
+/// its offset, so it is as crisp as the path wherever it lands. Separate from
+/// color, matching
+/// [`Painter::stroke_shape`], so one geometry pairs with a literal
+/// [`Color`](crate::Color) or a theme [`ColorRole`](crate::ColorRole).
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{BoxShadow, Length, Point};
-/// let shadow = BoxShadow::new(Length::new(12.0)?)
+/// use pert_ui::{Shadow, Length, Point};
+/// let drop = Shadow::new(Length::new(4.0)?).with_offset(Point::new(1.0, 2.0)?);
+/// let glow = Shadow::new(Length::new(8.0)?).with_spread(1.0)?;
+/// let outline = Shadow::new(Length::new(0.0)?).with_spread(1.5)?;
+/// let inset = Shadow::new(Length::new(12.0)?)
 ///     .with_offset(Point::new(0.0, 4.0)?)
 ///     .with_spread(-1.0)?;
-/// assert_eq!(shadow.blur_radius().get(), 12.0);
-/// assert_eq!(shadow.offset(), Point::new(0.0, 4.0)?);
-/// assert_eq!(shadow.spread(), -1.0);
+/// assert_eq!(inset.blur_radius().get(), 12.0);
+/// assert_eq!(inset.offset(), Point::new(0.0, 4.0)?);
+/// assert_eq!(inset.spread(), -1.0);
+/// # let _ = (drop, glow, outline);
 /// # Ok::<(), pert_ui::GeometryError>(())
 /// ```
+///
+/// [`Painter::shadow_shape`]: crate::Painter::shadow_shape
+/// [`Painter::shadow_mask`]: crate::Painter::shadow_mask
+/// [`Painter::shadow_path`]: crate::Painter::shadow_path
+/// [`Painter::stroke_shape`]: crate::Painter::stroke_shape
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct BoxShadow {
+pub struct Shadow {
     blur_radius: Length,
     offset: Point,
     spread: f32,
 }
 
-impl BoxShadow {
+impl Shadow {
     /// Elevation shadow used by built-in transient popups: menus, dropdown
     /// lists, popovers, non-modal quick picks and toolbar overflow panels.
     pub const POPUP: Self = Self::new(Length::trusted(12.0)).with_offset(Point::trusted(0.0, 4.0));
@@ -80,9 +111,10 @@ impl BoxShadow {
     /// windows and floating tool-window frames.
     pub const DIALOG: Self = Self::new(Length::trusted(24.0)).with_offset(Point::trusted(0.0, 8.0));
 
-    /// An outer shadow of `blur_radius` logical pixels, zero offset and zero
-    /// spread. A zero blur radius produces a crisp unblurred silhouette aligned
-    /// with [`Painter::draw_shape`](crate::Painter::draw_shape).
+    /// A shadow of `blur_radius` logical pixels, zero offset and zero spread.
+    /// A zero blur radius produces a crisp unblurred silhouette of its caster,
+    /// aligned with [`Painter::draw_shape`](crate::Painter::draw_shape) for a
+    /// shape.
     #[must_use]
     pub const fn new(blur_radius: Length) -> Self {
         Self {
@@ -99,8 +131,8 @@ impl BoxShadow {
         self
     }
 
-    /// Replaces the signed spread in logical pixels. Positive values expand the
-    /// shadow box outward; negative values contract it inward.
+    /// Replaces the signed spread in logical pixels. Positive values grow the
+    /// caster outward before it is blurred; negative values shrink it.
     ///
     /// # Errors
     /// Returns [`GeometryError::NonFinite`] for `NaN` or infinite input.
@@ -128,6 +160,67 @@ impl BoxShadow {
     #[must_use]
     pub const fn spread(self) -> f32 {
         self.spread
+    }
+
+    /// Gaussian standard deviation in frame pixels at `scale` physical pixels
+    /// per logical pixel: `hypot(blur_radius · scale · 0.5, 0.35)` for a
+    /// positive blur, `0` for a zero blur. Every caster blurs with it, so
+    /// equal blur radii look equally soft.
+    pub(crate) fn sigma(self, scale: f64) -> f64 {
+        let blur = f64::from(self.blur_radius.get());
+        if blur == 0.0 {
+            0.0
+        } else {
+            (blur * scale * 0.5).hypot(SIGMA_AA)
+        }
+    }
+
+    /// How far from a region, in frame pixels at `scale`, coverage still
+    /// shapes the shadow inside it: the size of the spread (a shrinking
+    /// spread moves edges in from that far), four standard deviations of blur
+    /// and one pixel of antialiasing.
+    pub(crate) fn reach(self, scale: f64) -> f64 {
+        f64::from(self.spread.abs()) * scale + 4.0 * self.sigma(scale) + 1.0
+    }
+
+    /// Where the shadow of a `size` mask drawn over `rect` turned by `turn`
+    /// is drawn, with the frame's `factors` (`[sx, sy, scale]`), and the
+    /// derivation that makes its mask: `None` when it is the caster's own
+    /// mask moved by the offset, which an unblurred shadow moves by whole
+    /// frame pixels. The rectangle is exact: the derived mask holds every
+    /// pixel of coverage, so nothing is drawn outside it.
+    ///
+    /// # Errors
+    /// `CoverageTooLarge` when the padding overflows, and geometry errors for
+    /// non-finite results.
+    pub(crate) fn mask_rect(
+        self,
+        rect: Rect,
+        size: (u32, u32),
+        turn: crate::QuarterTurn,
+        [sx, sy, scale]: [f64; 3],
+    ) -> Result<(Rect, Option<coverage::Derivation>), crate::DrawError> {
+        let sigma = self.sigma(scale);
+        let spread = f64::from(self.spread) * scale;
+        let (dx, dy) = if sigma == 0.0 {
+            (
+                ((f64::from(self.offset.x()) * sx).round() / sx) as f32,
+                ((f64::from(self.offset.y()) * sy).round() / sy) as f32,
+            )
+        } else {
+            (self.offset.x(), self.offset.y())
+        };
+        let moved = Rect::new(rect.x() + dx, rect.y() + dy, rect.width(), rect.height())?;
+        if sigma == 0.0 && spread == 0.0 {
+            return Ok((moved, None));
+        }
+        let derivation = coverage::Derivation {
+            sigma,
+            spread,
+            step: texel_steps(moved, size, turn, [sx, sy]),
+        };
+        let pad = derivation.padding()?;
+        Ok((padded_rect(moved, size, pad, turn)?, Some(derivation)))
     }
 
     /// Scales offset, blur radius and spread by a view transform's `factor`.
@@ -172,14 +265,13 @@ impl BoxShadow {
         if extent.width() == 0 || extent.height() == 0 {
             return None;
         }
-        let blur = f64::from(self.blur_radius.get());
-        let margin_px = if blur == 0.0 {
+        let sigma = self.sigma(viewport.scale());
+        if !sigma.is_finite() {
+            return None;
+        }
+        let margin_px = if sigma == 0.0 {
             1.0
         } else {
-            let sigma = (blur * viewport.scale() * 0.5).hypot(SIGMA_AA);
-            if !sigma.is_finite() {
-                return None;
-            }
             (4.0 * sigma).ceil() + 1.0
         };
         let stretch_x = f64::from(viewport.width()) / f64::from(extent.width());
@@ -188,6 +280,58 @@ impl BoxShadow {
         let my = margin_px * stretch_y;
         let bounds = [lx0 - mx, ly0 - my, lx1 + mx, ly1 + my];
         bounds.iter().all(|v| v.is_finite()).then_some(Some(bounds))
+    }
+
+    /// Conservative logical bounds `[x0, y0, x1, y1]` of a shadow cast from
+    /// a vector's coverage within `bounds` in `viewport`, whose coverage
+    /// pixels are `texel` frame pixels wide: moved by the offset and grown by
+    /// the positive part of the spread, four standard deviations of blur and
+    /// the derived mask's padding of whole coverage pixels, all in frame
+    /// pixels as the lowering derives them. `None` when not finite or the
+    /// viewport's frame has no pixels.
+    pub(crate) fn coverage_bounds(
+        self,
+        bounds: [f64; 4],
+        viewport: Viewport,
+        texel: f64,
+    ) -> Option<[f64; 4]> {
+        let extent = viewport.frame_extent();
+        if extent.width() == 0 || extent.height() == 0 {
+            return None;
+        }
+        let scale = viewport.scale();
+        // The derived mask is padded by whole source pixels `texel` frame
+        // pixels wide, one more than the blur and the spread's ramp need, and
+        // the source coverage has a pixel of antialiasing.
+        let margin_px =
+            f64::from(self.spread.max(0.0)) * scale + 4.0 * self.sigma(scale) + 4.0 * texel + 1.0;
+        let mx = margin_px * f64::from(viewport.width()) / f64::from(extent.width());
+        let my = margin_px * f64::from(viewport.height()) / f64::from(extent.height());
+        let (dx, dy) = (f64::from(self.offset.x()), f64::from(self.offset.y()));
+        let out = [
+            bounds[0] + dx - mx,
+            bounds[1] + dy - my,
+            bounds[2] + dx + mx,
+            bounds[3] + dy + my,
+        ];
+        out.iter().all(|v| v.is_finite()).then_some(out)
+    }
+
+    /// Whether a shadow cast from coverage within `bounds` cannot touch a
+    /// pixel of `clip`; see [`Self::coverage_bounds`]. Unknown bounds never
+    /// miss.
+    pub(crate) fn coverage_misses(
+        self,
+        bounds: [f64; 4],
+        clip: Rect,
+        viewport: Viewport,
+        texel: f64,
+    ) -> bool {
+        let Some([x0, y0, x1, y1]) = self.coverage_bounds(bounds, viewport, texel) else {
+            return false;
+        };
+        let [cx, cy, cw, ch] = clip.values().map(f64::from);
+        x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
     }
 
     /// Whether a shadow cast by `rect` cannot touch a pixel of `clip` in a
@@ -204,6 +348,94 @@ impl BoxShadow {
         let [cx, cy, cw, ch] = clip.values().map(f64::from);
         x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
     }
+}
+
+/// The size in frame pixels of one source pixel of a `size` mask drawn over
+/// `rect` turned by `turn`, along the source's x and y.
+pub(crate) fn texel_steps(
+    rect: Rect,
+    size: (u32, u32),
+    turn: crate::QuarterTurn,
+    [sx, sy]: [f64; 2],
+) -> [f64; 2] {
+    let (across, down) = (f64::from(rect.width()) * sx, f64::from(rect.height()) * sy);
+    let (along_x, along_y) = if turn.swaps_axes() {
+        (down, across)
+    } else {
+        (across, down)
+    };
+    [along_x / f64::from(size.0), along_y / f64::from(size.1)]
+}
+
+/// `rect`, where a `size` mask turned by `turn` is drawn, grown to hold the
+/// mask padded by `pad` source pixels on each side.
+pub(crate) fn padded_rect(
+    rect: Rect,
+    size: (u32, u32),
+    pad: [u32; 2],
+    turn: crate::QuarterTurn,
+) -> Result<Rect, GeometryError> {
+    let (w, h) = (f64::from(size.0), f64::from(size.1));
+    let (px, py) = (f64::from(pad[0]), f64::from(pad[1]));
+    // Source x runs along the destination's height under a quarter turn.
+    let ((across, pad_across), (down, pad_down)) = if turn.swaps_axes() {
+        ((h, py), (w, px))
+    } else {
+        ((w, px), (h, py))
+    };
+    let [x, y, width, height] = rect.values().map(f64::from);
+    let grow_x = width * pad_across / across;
+    let grow_y = height * pad_down / down;
+    Rect::new(
+        (x - grow_x) as f32,
+        (y - grow_y) as f32,
+        (width + 2.0 * grow_x) as f32,
+        (height + 2.0 * grow_y) as f32,
+    )
+}
+
+/// What casts a [`DrawCommand::DrawShadow`](crate::DrawCommand::DrawShadow),
+/// placed as the drawing command of the same kind places it.
+///
+/// A box is evaluated analytically by the renderers. A mask and a vector
+/// cast from their coverage, which
+/// [`VectorRasterizer::prepare`](crate::VectorRasterizer::prepare) grows by
+/// the shadow's spread and blurs with its blur radius into a coverage mask.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ShadowCaster {
+    /// An axis-aligned rectangle with its corner silhouette, as
+    /// [`Painter::shadow_shape`](crate::Painter::shadow_shape) records it.
+    #[non_exhaustive]
+    Shape {
+        /// Casting rectangle, before offset and spread.
+        rect: Rect,
+        /// Corner silhouette of the casting rectangle.
+        shape: Shape,
+    },
+    /// A coverage mask drawn over `rect` turned by `turn`, as
+    /// [`DrawCommand::DrawMask`](crate::DrawCommand::DrawMask) places it.
+    #[non_exhaustive]
+    Mask {
+        /// Destination of the whole mask, before offset and spread.
+        rect: Rect,
+        /// Resource in this display list's mask table.
+        mask: crate::MaskId,
+        /// Quarter turn of the mask inside `rect`.
+        turn: crate::QuarterTurn,
+    },
+    /// Vector geometry placed by `origin` and `scale`, as
+    /// [`DrawCommand::DrawVector`](crate::DrawCommand::DrawVector) places it.
+    #[non_exhaustive]
+    Vector {
+        /// Resource in this display list's vector table.
+        vector: crate::VectorId,
+        /// Translation from geometry-local coordinates into the window,
+        /// before the shadow's offset.
+        origin: Point,
+        /// Uniform magnification of the geometry about `origin`.
+        scale: f32,
+    },
 }
 
 /// Prepared physical-pixel parameters of a [`PreparedShadow`], relative to its
@@ -262,7 +494,7 @@ impl PreparedShadow {
     pub fn new(
         rect: Rect,
         shape: Shape,
-        shadow: BoxShadow,
+        shadow: Shadow,
         clip: Option<Rect>,
         mapping: &FrameMapping,
     ) -> Result<Option<Self>, ShapePrepareError> {
@@ -297,7 +529,7 @@ impl PreparedShadow {
                 lx1 * mapping.sx,
                 ly1 * mapping.sy,
             ];
-            let sigma = (blur * mapping.scale * 0.5).hypot(SIGMA_AA);
+            let sigma = shadow.sigma(mapping.scale);
             if !sigma.is_finite() {
                 return Err(ShapePrepareError::OutOfRange);
             }
@@ -1132,7 +1364,7 @@ mod tests {
 
     #[test]
     fn box_shadow_validates_spread() {
-        let s = BoxShadow::new(Length::new(8.0).unwrap());
+        let s = Shadow::new(Length::new(8.0).unwrap());
         assert_eq!(s.blur_radius().get(), 8.0);
         assert_eq!(s.offset(), Point::ZERO);
         assert_eq!(s.spread(), 0.0);
@@ -1154,7 +1386,7 @@ mod tests {
     fn collapsed_spread_returns_none() {
         let mapping = unit_mapping(100, 100);
         let rect = Rect::new(20.0, 20.0, 10.0, 10.0).unwrap();
-        let shadow = BoxShadow::new(Length::new(8.0).unwrap())
+        let shadow = Shadow::new(Length::new(8.0).unwrap())
             .with_spread(-5.0)
             .unwrap();
         assert_eq!(
@@ -1173,7 +1405,7 @@ mod tests {
                 Corner::cut(Length::new(14.0).unwrap()),
             )
             .with_corner(CornerPosition::BottomLeft, Corner::SQUARE);
-        let shadow = BoxShadow::new(Length::new(0.0).unwrap());
+        let shadow = Shadow::new(Length::new(0.0).unwrap());
         let ps = PreparedShadow::new(rect, shape, shadow, None, &mapping)
             .unwrap()
             .unwrap();
@@ -1207,7 +1439,7 @@ mod tests {
                 CornerPosition::TopRight,
                 Corner::cut(Length::new(10.0).unwrap()),
             );
-        let expanded = BoxShadow::new(Length::new(0.0).unwrap())
+        let expanded = Shadow::new(Length::new(0.0).unwrap())
             .with_spread(4.0)
             .unwrap();
         let ps = PreparedShadow::new(rect, shape, expanded, None, &mapping)
@@ -1229,7 +1461,7 @@ mod tests {
     fn four_sigma_span_has_no_visible_srgb_glow_seam() {
         let mapping = unit_mapping(200, 200);
         let rect = Rect::new(80.0, 80.0, 40.0, 40.0).unwrap();
-        let shadow = BoxShadow::new(Length::new(16.0).unwrap());
+        let shadow = Shadow::new(Length::new(16.0).unwrap());
         let ps = PreparedShadow::new(rect, Shape::RECTANGLE, shadow, None, &mapping)
             .unwrap()
             .unwrap();
@@ -1265,7 +1497,7 @@ mod tests {
                 ),
         ] {
             for blur in [0.0f32, 2.0, 8.0, 16.0] {
-                let shadow = BoxShadow::new(Length::new(blur).unwrap());
+                let shadow = Shadow::new(Length::new(blur).unwrap());
                 let ps = PreparedShadow::new(rect, shape, shadow, None, &mapping)
                     .unwrap()
                     .unwrap();
@@ -1330,7 +1562,7 @@ mod tests {
         ];
         for shape in shapes {
             for blur in [0.0f32, 0.25, 4.0, 12.0] {
-                let shadow = BoxShadow::new(Length::new(blur).unwrap())
+                let shadow = Shadow::new(Length::new(blur).unwrap())
                     .with_offset(Point::new(1.5, 3.25).unwrap());
                 let ps = PreparedShadow::new(rect, shape, shadow, None, &mapping)
                     .unwrap()
@@ -1363,7 +1595,7 @@ mod tests {
         let rect = Rect::new(50.0, 20.0, 20.0, 20.0).unwrap();
         // Clip ends 1.0 px left of rect: blur=0.01 has sigma_eff ~ 0.35, 4*sigma ~ 1.4 px.
         let clip = Rect::new(0.0, 0.0, 49.0, 100.0).unwrap();
-        let shadow = BoxShadow::new(Length::new(0.01).unwrap());
+        let shadow = Shadow::new(Length::new(0.01).unwrap());
         assert!(!shadow.misses(rect, clip, viewport));
         // Far away clip does miss.
         let far = Rect::new(0.0, 0.0, 30.0, 100.0).unwrap();
@@ -1374,7 +1606,7 @@ mod tests {
     fn out_of_range_blur_rejected() {
         let mapping = unit_mapping(100, 100);
         let rect = Rect::new(10.0, 10.0, 20.0, 20.0).unwrap();
-        let shadow = BoxShadow::new(Length::new(200_000.0).unwrap());
+        let shadow = Shadow::new(Length::new(200_000.0).unwrap());
         assert_eq!(
             PreparedShadow::new(rect, Shape::RECTANGLE, shadow, None, &mapping),
             Err(ShapePrepareError::OutOfRange)

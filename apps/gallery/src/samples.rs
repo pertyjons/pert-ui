@@ -406,7 +406,7 @@ impl Component for BoxShadows {
         p.shadow_shape(
             r1,
             s1,
-            BoxShadow::new(Length::new(16.0)?).with_offset(Point::new(0.0, 6.0)?),
+            Shadow::new(Length::new(16.0)?).with_offset(Point::new(0.0, 6.0)?),
             shadow_color,
         );
         p.draw_shape(r1, s1, ShapeStyle::fill(surface).with_border(bw, border))?;
@@ -418,7 +418,7 @@ impl Component for BoxShadows {
         p.shadow_shape(
             r2,
             s2,
-            BoxShadow::new(Length::new(14.0)?)
+            Shadow::new(Length::new(14.0)?)
                 .with_offset(Point::new(0.0, 8.0)?)
                 .with_spread(-2.0)?,
             shadow_color,
@@ -431,7 +431,7 @@ impl Component for BoxShadows {
         p.shadow_shape(
             r3,
             s3,
-            BoxShadow::new(Length::new(0.0)?).with_offset(Point::new(5.0, 5.0)?),
+            Shadow::new(Length::new(0.0)?).with_offset(Point::new(5.0, 5.0)?),
             shadow_color,
         );
         p.draw_shape(r3, s3, ShapeStyle::fill(surface).with_border(bw, border))?;
@@ -443,7 +443,7 @@ impl Component for BoxShadows {
         p.shadow_shape(
             r4,
             s4,
-            BoxShadow::new(Length::new(18.0)?),
+            Shadow::new(Length::new(18.0)?),
             Color::from_linear(pr, pg, pb, 0.55)?,
         );
         p.draw_shape(r4, s4, ShapeStyle::fill(surface).with_border(bw, primary))
@@ -453,6 +453,77 @@ impl Component for BoxShadows {
             semantics: Some(
                 Semantics::new(SemanticRole::Image)
                     .name("Rounded elevation, cut-corner spread, zero-blur offset and accent glow"),
+            ),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// Coverage shadows cast by a path and a filled shape through
+/// `Painter::shadow_path`: a soft offset shadow under a stroked trace and a
+/// glow around a filled star.
+pub(super) struct PathShadows;
+impl Component for PathShadows {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(520.0, 120.0)?)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let shadow_color = p.color(ColorRole::Shadow);
+        let primary = p.color(ColorRole::Primary);
+        let on_surface = p.color(ColorRole::OnSurface);
+
+        // 1. A stroked trace lifted off the page by a soft offset shadow.
+        let trace = (0..=96)
+            .map(|i| {
+                let t = i as f32 / 4.0;
+                Point::new(
+                    20.0 + t * 10.0,
+                    64.0 - 34.0 * (t * 0.45).sin() * (1.0 - t / 40.0),
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let trace = Path::polyline(trace)?;
+        let style = StrokeStyle::new(Length::new(3.0)?)
+            .with_cap(LineCap::Round)
+            .with_join(LineJoin::Round);
+        p.shadow_path(
+            &trace,
+            VectorStyle::Stroke(style),
+            Shadow::new(Length::new(5.0)?).with_offset(Point::new(0.0, 6.0)?),
+            shadow_color,
+        )?;
+        p.stroke_path(&trace, style, on_surface)?;
+
+        // 2. A filled star with a glow of the accent color around it.
+        let center = (420.0_f32, 60.0_f32);
+        let star = (0..10)
+            .map(|i| {
+                let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
+                let radius = if i % 2 == 0 { 40.0 } else { 17.0 };
+                Point::new(
+                    center.0 + radius * angle.cos(),
+                    center.1 + radius * angle.sin(),
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let star = Path::polygon(star)?;
+        let [pr, pg, pb, _] = primary.channels();
+        p.shadow_path(
+            &star,
+            VectorStyle::Fill(FillRule::NonZero),
+            Shadow::new(Length::new(12.0)?).with_spread(2.0)?,
+            Color::from_linear(pr, pg, pb, 0.7)?,
+        )?;
+        p.fill_path(&star, FillRule::NonZero, primary)
+    }
+    fn inspect(&self) -> ComponentDetails {
+        ComponentDetails {
+            semantics: Some(
+                Semantics::new(SemanticRole::Image)
+                    .name("A trace with a soft shadow and a star with a glow"),
             ),
             ..ComponentDetails::default()
         }

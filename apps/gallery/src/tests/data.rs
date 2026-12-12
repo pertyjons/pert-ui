@@ -1018,3 +1018,92 @@ fn synthetic_library_lists_nested_folders_built_with_platform_join() {
             .is_empty()
     );
 }
+
+#[test]
+fn the_shadow_editor_applies_effects_and_casters_to_its_preview_and_code() {
+    use pert_ui::{Shadow, ShadowCaster};
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(1208.0, 1400.0, 1.0).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "shadow-editor");
+    let editor = page(&ui, &root, "shadow-editor");
+    let cast = |ui: &mut Runtime| -> Vec<(ShadowCaster, Shadow)> {
+        let scene = ui.paint().unwrap();
+        scene
+            .commands()
+            .iter()
+            .filter_map(|command| match *command {
+                DrawCommand::DrawShadow { caster, shadow, .. } => Some((caster, shadow)),
+                _ => None,
+            })
+            .collect()
+    };
+    let code = |ui: &Runtime| -> String {
+        let lines = find(ui, &find(ui, &editor, "shadow-code"), "code-lines");
+        let id = ui.inspection_id(&lines).unwrap();
+        let item = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|item| item.id == id);
+        match item.and_then(|item| item.details.properties.get("code").cloned()) {
+            Some(InspectValue::Text(code)) => code,
+            other => panic!("no code: {other:?}"),
+        }
+    };
+    // It starts with a drop shadow cast by the text.
+    let shown = cast(&mut ui);
+    assert!(
+        matches!(shown.as_slice(), [(ShadowCaster::Mask { .. }, shadow)]
+            if shadow.blur_radius().get() == 6.0 && shadow.offset().y() == 4.0),
+        "{shown:?}"
+    );
+    // A glow: blurred and spread, in the primary role, in both places.
+    let glow = find(&ui, &editor, "effect-glow");
+    click(&mut ui, &glow);
+    let shown = cast(&mut ui);
+    assert!(
+        matches!(shown.as_slice(), [(ShadowCaster::Mask { .. }, shadow)]
+            if shadow.spread() == 2.0 && shadow.offset().x() == 0.0),
+        "{shown:?}"
+    );
+    let shown = code(&ui);
+    assert!(
+        shown.contains(".with_spread(2.0)?") && shown.contains("ColorRole::Primary"),
+        "{shown}"
+    );
+    // The next caster is the box, which casts its own shape.
+    let casters = find(&ui, &find(&ui, &editor, "bench-cast-by"), "control");
+    ui.focus(&casters).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    let shown = cast(&mut ui);
+    assert!(
+        matches!(shown.as_slice(), [(ShadowCaster::Shape { .. }, _)]),
+        "{shown:?}"
+    );
+    // The shadow reaches past the 160-pixel card: nothing between the card
+    // and the stage clips it.
+    let clip = ui
+        .paint()
+        .unwrap()
+        .commands()
+        .iter()
+        .find_map(|command| match *command {
+            DrawCommand::DrawShadow { clip, .. } => Some(clip),
+            _ => None,
+        })
+        .unwrap();
+    assert!(clip.is_none_or(|clip| clip.width() > 200.0), "{clip:?}");
+    assert!(code(&ui).contains("Container::new"));
+    // The star is a path, which casts from its coverage.
+    press(&mut ui, KeyCode::ArrowRight);
+    press(&mut ui, KeyCode::ArrowRight);
+    let shown = cast(&mut ui);
+    assert!(
+        matches!(shown.as_slice(), [(ShadowCaster::Vector { .. }, _)]),
+        "{shown:?}"
+    );
+    assert!(code(&ui).contains("VectorStyle::Fill"));
+    assert!(ui.validation_report().issues.is_empty());
+    assert!(ui.next_deadline().is_none(), "the editor schedules nothing");
+}

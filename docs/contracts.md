@@ -241,7 +241,7 @@ public primitives:
   press/release, `Enter`/`Space`, `Escape` cancellation and OS-repeat gesture
   state machine, with `set_hovered`, `set_focused`, `cancel` and `reset`.
 - `Container::transient_panel` and `Container::help_panel`, with
-  `BoxShadow::POPUP` and `BoxShadow::DIALOG`, build the shared popup and
+  `Shadow::POPUP` and `Shadow::DIALOG`, build the shared popup and
   tooltip frames, moving raw multi-builder `Container` assembly to the
   advanced customization path.
 - `TextLayout::first_line_box` and `TextLayout::first_baseline` expose
@@ -621,7 +621,9 @@ resizable splits, tab groups and regions. Nested regions share one runtime.
 Inactive tabs keep local state and suspend presentation deadlines. Ordinary draw
 commands clip to the recording component's own bounds; an analytic outer shadow
 (`DrawCommand::DrawShadow`, recorded by `Painter::shadow_shape` or
-`Container::shadow` / `Container::shadow_role`) instead clips to the component's
+`Container::shadow` / `Container::shadow_role`) and a coverage shadow of a
+mask, path or text (`Painter::shadow_mask`, `Painter::shadow_path`,
+`TextLayout::paint_shadow`, `Label::shadow`) instead clip to the component's
 inherited ancestor clip intersected with any local `Painter::with_clip`, so it
 extends past the box that casts it while respecting enclosing scroll areas,
 containers and surfaces. A hidden or suspended component emits no shadow

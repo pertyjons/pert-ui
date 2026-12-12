@@ -459,13 +459,114 @@ impl TextLayout {
         turn: crate::QuarterTurn,
         color: Color,
     ) -> Result<(), DrawError> {
-        let (x, y) = (origin.x(), origin.y());
+        let (parts, anchor) = self.placed_parts(painter, origin, turn)?;
+        for part in parts.iter() {
+            let tint = match self.colors[part.brush] {
+                TextColor::Inherit => color,
+                TextColor::Literal(c) => c,
+                TextColor::Role(r) => painter.color(r),
+            };
+            let dest = self.part_rect(painter, part, origin, turn, anchor)?;
+            painter.draw_mask_blended(&part.image, dest, tint, turn, crate::MaskBlend::Text);
+        }
+        Ok(())
+    }
+    /// Records the shadow of this layout with its top-left at the local
+    /// logical `origin`: a drop shadow, a glow or an outline cast by all of
+    /// its glyphs and inline icons, as [`Shadow`](crate::Shadow) shows. Call
+    /// it before [`Self::paint`] at the same origin.
+    ///
+    /// The shadow's coverage lies exactly where [`Self::paint`] puts the
+    /// glyphs. A layout with spans of several colors casts one shadow for
+    /// all of them, so their shadows do not overlap where the spans meet; its
+    /// combined coverage is blended when the shadow is recorded. A zero
+    /// alpha or a layout without ink records nothing. The shadow extends
+    /// outside the painting component's allocation up to its ancestor clip,
+    /// as [`Painter::shadow_shape`] describes, and is derived and cached by
+    /// the renderer as [`Painter::shadow_mask`] describes.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{ColorRole, Component, DrawError, Element, Length, Painter, Point,
+    ///     Runtime, RuntimeError, Shadow, TextStyle, UpdateContext, Viewport};
+    /// struct Title;
+    /// impl Component for Title {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         let title = p.text("Glow", None, TextStyle::Heading)?;
+    ///         let at = Point::new(10.0, 10.0)?;
+    ///         let glow = Shadow::new(Length::new(6.0)?).with_spread(1.0)?;
+    ///         title.paint_shadow(p, at, glow, p.color(ColorRole::Primary))?;
+    ///         title.paint(p, at, p.color(ColorRole::OnSurface))
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(120.0, 50.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("title", Title))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// let _ = ui.paint()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// As [`Self::paint_shadow_turned`].
+    pub fn paint_shadow(
+        &self,
+        painter: &mut Painter,
+        origin: crate::Point,
+        shadow: crate::Shadow,
+        color: Color,
+    ) -> Result<(), DrawError> {
+        self.paint_shadow_turned(painter, origin, crate::QuarterTurn::None, shadow, color)
+    }
+    /// Records the shadow of this layout turned by a quarter turn, placed as
+    /// [`Self::paint_turned`] places the text; the shadow's offset stays in
+    /// window directions. Otherwise as [`Self::paint_shadow`].
+    ///
+    /// # Errors
+    /// As [`Self::paint_turned`], and [`DrawError::Runtime`] holding
+    /// [`RuntimeError::Text`] with [`TextError::TooLarge`] and
+    /// [`TextLimit::Coverage`] when the glyph masks combined into the one
+    /// caster exceed [`MaskImage::MAX_PIXELS`](crate::MaskImage::MAX_PIXELS).
+    pub fn paint_shadow_turned(
+        &self,
+        painter: &mut Painter,
+        origin: crate::Point,
+        turn: crate::QuarterTurn,
+        shadow: crate::Shadow,
+        color: Color,
+    ) -> Result<(), DrawError> {
+        if color.alpha() == 0.0 {
+            return Ok(());
+        }
+        let (parts, anchor) = self.placed_parts(painter, origin, turn)?;
+        let combined;
+        let part = match &*parts {
+            [] => return Ok(()),
+            [part] => part,
+            parts => {
+                combined = combine(parts, self.scale)?;
+                &combined
+            }
+        };
+        let dest = self.part_rect(painter, part, origin, turn, anchor)?;
+        painter.shadow_mask_turned(&part.image, dest, shadow, color, turn);
+        Ok(())
+    }
+    /// The coverage parts this layout draws at `origin` turned by `turn`,
+    /// and the physical anchor they are snapped to, if any.
+    fn placed_parts(
+        &self,
+        painter: &mut Painter,
+        origin: crate::Point,
+        turn: crate::QuarterTurn,
+    ) -> Result<PlacedParts, DrawError> {
         painter.text_drawn.set(true);
         let scale_matches = (painter.physical_scale - f64::from(self.scale)).abs() < 0.001;
         let unstretched = turn == crate::QuarterTurn::None && scale_matches;
         let physical = [
-            painter.physical_origin[0] + f64::from(x) * painter.physical_scale,
-            painter.physical_origin[1] + f64::from(y) * painter.physical_scale,
+            painter.physical_origin[0] + f64::from(origin.x()) * painter.physical_scale,
+            painter.physical_origin[1] + f64::from(origin.y()) * painter.physical_scale,
         ];
         let phase_parts =
             if scale_matches && painter.text_rendering != crate::TextRenderingMode::LineMask {
@@ -513,46 +614,100 @@ impl TextLayout {
                 )
             }
         };
-        for part in parts.iter() {
-            let tint = match self.colors[part.brush] {
-                TextColor::Inherit => color,
-                TextColor::Literal(c) => c,
-                TextColor::Role(r) => painter.color(r),
-            };
-            let dest = if let Some(anchor) = snapped_anchor {
-                // Compute final local coordinates directly in f64 from integer
-                // physical pixel offsets to avoid intermediate f32 drift at
-                // non-binary scales (e.g. 0.9, 1.1).
-                let scale = painter.physical_scale;
-                let dest_x = ((anchor[0] + part.offset_px[0] as f64 - painter.physical_origin[0])
-                    / scale) as f32;
-                let dest_y = ((anchor[1] + part.offset_px[1] as f64 - painter.physical_origin[1])
-                    / scale) as f32;
-                let dest_w = (f64::from(part.image.width()) / scale) as f32;
-                let dest_h = (f64::from(part.image.height()) / scale) as f32;
-                Rect::new(dest_x, dest_y, dest_w, dest_h)?
-            } else {
-                let placed = turn.place(
-                    self.size,
-                    Rect::new(
-                        part.offset[0],
-                        part.offset[1],
-                        part.image.width() as f32 / self.scale,
-                        part.image.height() as f32 / self.scale,
-                    )?,
-                )?;
+        Ok((parts, snapped_anchor))
+    }
+    /// Where `part` of this layout is drawn at `origin` turned by `turn`,
+    /// snapped to `anchor` when one is given.
+    fn part_rect(
+        &self,
+        painter: &Painter,
+        part: &MaskPart,
+        origin: crate::Point,
+        turn: crate::QuarterTurn,
+        anchor: Option<[f64; 2]>,
+    ) -> Result<Rect, DrawError> {
+        let (x, y) = (origin.x(), origin.y());
+        Ok(if let Some(anchor) = anchor {
+            // Compute final local coordinates directly in f64 from integer
+            // physical pixel offsets to avoid intermediate f32 drift at
+            // non-binary scales (e.g. 0.9, 1.1).
+            let scale = painter.physical_scale;
+            let dest_x = ((anchor[0] + part.offset_px[0] as f64 - painter.physical_origin[0])
+                / scale) as f32;
+            let dest_y = ((anchor[1] + part.offset_px[1] as f64 - painter.physical_origin[1])
+                / scale) as f32;
+            let dest_w = (f64::from(part.image.width()) / scale) as f32;
+            let dest_h = (f64::from(part.image.height()) / scale) as f32;
+            Rect::new(dest_x, dest_y, dest_w, dest_h)?
+        } else {
+            let placed = turn.place(
+                self.size,
                 Rect::new(
-                    x + placed.x(),
-                    y + placed.y(),
-                    placed.width(),
-                    placed.height(),
-                )?
-            };
-            painter.draw_mask_blended(&part.image, dest, tint, turn, crate::MaskBlend::Text);
-        }
-        Ok(())
+                    part.offset[0],
+                    part.offset[1],
+                    part.image.width() as f32 / self.scale,
+                    part.image.height() as f32 / self.scale,
+                )?,
+            )?;
+            Rect::new(
+                x + placed.x(),
+                y + placed.y(),
+                placed.width(),
+                placed.height(),
+            )?
+        })
     }
 }
+/// A layout's coverage parts and the physical anchor they are snapped to.
+type PlacedParts = (Arc<[MaskPart]>, Option<[f64; 2]>);
+
+/// One coverage part holding every part of `parts`, laid over each other
+/// on the pixels they share, for a shadow cast by the whole layout.
+///
+/// # Errors
+/// `TooLarge` when the combined mask exceeds the raster limit.
+fn combine(parts: &[MaskPart], scale: f32) -> Result<MaskPart, TextError> {
+    let too_large = || TextError::TooLarge(TextLimit::Coverage);
+    let mut bounds = [i64::MAX, i64::MAX, i64::MIN, i64::MIN];
+    for part in parts {
+        let [x, y] = part.offset_px;
+        bounds = [
+            bounds[0].min(x),
+            bounds[1].min(y),
+            bounds[2].max(x + i64::from(part.image.width())),
+            bounds[3].max(y + i64::from(part.image.height())),
+        ];
+    }
+    let width = usize::try_from(bounds[2] - bounds[0]).map_err(|_| too_large())?;
+    let height = usize::try_from(bounds[3] - bounds[1]).map_err(|_| too_large())?;
+    if width
+        .checked_mul(height)
+        .is_none_or(|n| n > MaskImage::MAX_PIXELS)
+    {
+        return Err(too_large());
+    }
+    let mut pixels = vec![0u8; width * height];
+    for part in parts {
+        let part_width = part.image.width() as usize;
+        let left = (part.offset_px[0] - bounds[0]) as usize;
+        let top = (part.offset_px[1] - bounds[1]) as usize;
+        for (row, line) in part.image.pixels().chunks_exact(part_width).enumerate() {
+            let start = (top + row) * width + left;
+            for (dest, &coverage) in pixels[start..start + part_width].iter_mut().zip(line) {
+                *dest = (u16::from(coverage)
+                    + (u16::from(*dest) * (255 - u16::from(coverage)) + 127) / 255)
+                    as u8;
+            }
+        }
+    }
+    Ok(MaskPart {
+        image: MaskImage::new(width as u32, height as u32, pixels).map_err(|_| too_large())?,
+        offset: [bounds[0] as f32 / scale, bounds[1] as f32 / scale],
+        offset_px: [bounds[0], bounds[1]],
+        brush: 0,
+    })
+}
+
 #[derive(Clone, PartialEq)]
 struct ResolvedSpan {
     range: std::ops::Range<usize>,

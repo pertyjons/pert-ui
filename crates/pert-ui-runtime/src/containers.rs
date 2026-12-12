@@ -52,10 +52,20 @@ impl From<Length> for f32 {
     }
 }
 
+/// A shadow's color as a builder holds it: fixed, or following a theme role.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum ShadowColor {
+pub(crate) enum ShadowColor {
     Literal(Color),
     Role(crate::ColorRole),
+}
+impl ShadowColor {
+    /// The color now, reading a role as a paint dependency.
+    pub(crate) fn resolve(self, painter: &crate::Painter) -> Color {
+        match self {
+            Self::Literal(color) => color,
+            Self::Role(role) => painter.color(role),
+        }
+    }
 }
 
 /// A transparent single-child box with optional fill, border, padding and size limits.
@@ -88,7 +98,7 @@ pub struct Container {
     opacity: crate::Opacity,
     opacity_binding: Option<crate::ReadSignal<crate::Opacity>>,
     bound_opacity: crate::Opacity,
-    shadow: Option<(crate::BoxShadow, ShadowColor)>,
+    shadow: Option<(crate::Shadow, ShadowColor)>,
     pending_background: std::cell::Cell<Option<crate::Paint>>,
     painted_background: std::cell::RefCell<Option<crate::Paint>>,
     painted_border: std::cell::Cell<Option<(f32, Color)>>,
@@ -113,11 +123,7 @@ impl Container {
             None => Shape::RECTANGLE,
         };
         if let Some((shadow, color)) = self.shadow {
-            let color = match color {
-                ShadowColor::Literal(color) => color,
-                ShadowColor::Role(role) => painter.color(role),
-            };
-            painter.shadow_shape(bounds, shape, shadow, color);
+            painter.shadow_shape(bounds, shape, shadow, color.resolve(painter));
         }
         let fill = if let Some(role) = self.paint_role {
             painter.resolve_paint(role, bounds)
@@ -180,11 +186,11 @@ impl Container {
     /// menus, popovers and dropdowns:
     /// [`PaintRole::PopupBackground`](crate::PaintRole::PopupBackground), a
     /// [`ColorRole::PanelBorder`](crate::ColorRole::PanelBorder) outline at
-    /// [`MetricRole::BorderWidth`], [`BoxShadow::POPUP`](crate::BoxShadow::POPUP)
+    /// [`MetricRole::BorderWidth`], [`Shadow::POPUP`](crate::Shadow::POPUP)
     /// in [`ColorRole::Shadow`](crate::ColorRole::Shadow), and
     /// [`CursorIcon::Default`](crate::CursorIcon::Default) so the surface does
     /// not inherit an underlying editor's cursor. Modal dialogs use the larger
-    /// [`BoxShadow::DIALOG`](crate::BoxShadow::DIALOG) shadow.
+    /// [`Shadow::DIALOG`](crate::Shadow::DIALOG) shadow.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
@@ -196,7 +202,7 @@ impl Container {
         Self::new(child)
             .background_paint_role(crate::PaintRole::PopupBackground)
             .border_role(crate::ColorRole::PanelBorder)
-            .shadow_role(crate::BoxShadow::POPUP, crate::ColorRole::Shadow)
+            .shadow_role(crate::Shadow::POPUP, crate::ColorRole::Shadow)
             .cursor(crate::CursorIcon::Default)
     }
     /// Wraps `child` in the shared tooltip/help frame used by built-in help
@@ -401,9 +407,9 @@ impl Container {
     /// [`Painter::shadow_shape`](crate::Painter::shadow_shape).
     ///
     /// ```
-    /// use pert_ui_runtime::{BoxShadow, Color, ColorRole, Container, Element, Label, Length, Point};
+    /// use pert_ui_runtime::{Shadow, Color, ColorRole, Container, Element, Label, Length, Point};
     ///
-    /// let shadow = BoxShadow::new(Length::new(12.0)?).with_offset(Point::new(0.0, 4.0)?);
+    /// let shadow = Shadow::new(Length::new(12.0)?).with_offset(Point::new(0.0, 4.0)?);
     /// let card = Container::new(Element::new("body", Label::new("Elevated")))
     ///     .background_role(ColorRole::Surface)
     ///     .border_role(ColorRole::PanelBorder)
@@ -411,7 +417,7 @@ impl Container {
     /// # let _ = card;
     /// # Ok::<(), pert_ui_runtime::DrawError>(())
     /// ```
-    pub fn shadow(mut self, shadow: crate::BoxShadow, color: Color) -> Self {
+    pub fn shadow(mut self, shadow: crate::Shadow, color: Color) -> Self {
         self.shadow = Some((shadow, ShadowColor::Literal(color)));
         self
     }
@@ -426,7 +432,7 @@ impl Container {
     /// container's ancestor clip (so an enclosing `Container` clips it) and has
     /// no interior cutout, showing through a transparent or translucent
     /// background.
-    pub fn shadow_role(mut self, shadow: crate::BoxShadow, role: crate::ColorRole) -> Self {
+    pub fn shadow_role(mut self, shadow: crate::Shadow, role: crate::ColorRole) -> Self {
         self.shadow = Some((shadow, ShadowColor::Role(role)));
         self
     }

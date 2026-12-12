@@ -324,7 +324,12 @@ impl CpuRenderer {
                     })
                 }
                 DrawCommand::DrawShape { .. } => PreparedOp::Shape(shapes_iter.next().flatten()),
-                DrawCommand::DrawShadow { .. } => PreparedOp::Shadow(shadows_iter.next().flatten()),
+                DrawCommand::DrawShadow {
+                    caster: pert_ui_runtime::ShadowCaster::Shape { .. },
+                    ..
+                } => PreparedOp::Shadow(shadows_iter.next().flatten()),
+                // Lowering turned every coverage shadow into masks.
+                DrawCommand::DrawShadow { .. } => return Err(CpuRenderError::Unsupported),
                 DrawCommand::PushLayer { .. } => {
                     let layer = layers_iter
                         .next()
@@ -444,7 +449,7 @@ type Shape = Option<(PreparedShape, ShapePaint, ShapePaint)>;
 
 /// A shadow ready to draw with its premultiplied linear color, or `None` for
 /// one that draws nothing.
-type Shadow = Option<(PreparedShadow, [f32; 4])>;
+type ShadowOp = Option<(PreparedShadow, [f32; 4])>;
 
 /// A stroke ready to draw with its paint, or `None` for one that draws nothing.
 type Stroke = Option<(PreparedStroke, ShapePaint)>;
@@ -457,7 +462,7 @@ struct PreparedLayer {
 
 enum PreparedOp {
     Shape(Shape),
-    Shadow(Shadow),
+    Shadow(ShadowOp),
     Stroke(Stroke),
     PushLayer {
         pop_index: usize,
@@ -470,7 +475,7 @@ enum PreparedOp {
 enum Checked {
     Other,
     Shape(Shape),
-    Shadow(Shadow),
+    Shadow(ShadowOp),
     PushLayer {
         bounds: pert_ui_runtime::Rect,
         clip: Option<PreparedShape>,
@@ -529,20 +534,34 @@ fn check(
             ));
         }
         DrawCommand::DrawShadow {
-            rect,
-            shape,
+            caster,
             shadow,
             color,
             clip,
             ..
         } => {
-            if color.alpha() == 0.0 {
-                return Ok(Checked::Shadow(None));
+            match *caster {
+                pert_ui_runtime::ShadowCaster::Shape { rect, shape, .. } => {
+                    if color.alpha() == 0.0 {
+                        return Ok(Checked::Shadow(None));
+                    }
+                    let prepared = PreparedShadow::new(rect, shape, *shadow, *clip, mapping)?;
+                    return Ok(Checked::Shadow(
+                        prepared.map(|prepared| (prepared, premultiplied(*color))),
+                    ));
+                }
+                // Lowered to masks with the vectors; here only checked.
+                pert_ui_runtime::ShadowCaster::Mask { mask, .. } => {
+                    scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
+                }
+                pert_ui_runtime::ShadowCaster::Vector { vector, .. } => {
+                    scene
+                        .vector(vector)
+                        .ok_or(CpuRenderError::InvalidReference)?;
+                }
+                _ => return Err(CpuRenderError::Unsupported),
             }
-            let prepared = PreparedShadow::new(*rect, *shape, *shadow, *clip, mapping)?;
-            return Ok(Checked::Shadow(
-                prepared.map(|prepared| (prepared, premultiplied(*color))),
-            ));
+            Ok(())
         }
         DrawCommand::DrawMask {
             mask, paint, blend, ..
@@ -1314,7 +1333,7 @@ mod tests {
     fn cpu_shadow_renders_and_refuses_out_of_range_cleanly()
     -> Result<(), Box<dyn std::error::Error>> {
         use pert_ui_runtime::{
-            BoxShadow, Component, Element, Length, Painter, Point, Rect, RuntimeError, Shape,
+            Component, Element, Length, Painter, Point, Rect, RuntimeError, Shadow, Shape,
             UpdateContext, Viewport,
         };
         struct ShadowCard {
@@ -1333,7 +1352,7 @@ mod tests {
                 if self.as_shape {
                     p.fill_shape(r, sh, color)?;
                 } else {
-                    p.shadow_shape(r, sh, BoxShadow::new(Length::new(self.blur)?), color);
+                    p.shadow_shape(r, sh, Shadow::new(Length::new(self.blur)?), color);
                 }
                 Ok(())
             }
@@ -1386,7 +1405,7 @@ mod tests {
                 p.shadow_shape(
                     Rect::new(30.0, 30.0, 40.0, 40.0)?,
                     Shape::rounded(Length::new(6.0)?),
-                    BoxShadow::new(Length::new(10.0)?).with_offset(Point::new(0.0, 6.0)?),
+                    Shadow::new(Length::new(10.0)?).with_offset(Point::new(0.0, 6.0)?),
                     Color::from_linear(0.0, 0.0, 0.0, 0.5)?,
                 );
                 Ok(())
@@ -1406,8 +1425,8 @@ mod tests {
     #[ignore = "timing probe: run in release mode with --ignored --nocapture"]
     fn cpu_shadow_timing_probe() -> Result<(), Box<dyn std::error::Error>> {
         use pert_ui_runtime::{
-            BoxShadow, ColorRole, Component, DrawError, Element, Length, Painter, Point, Rect,
-            Runtime, RuntimeError, Shape, ThemeMode, UpdateContext, Viewport,
+            ColorRole, Component, DrawError, Element, Length, Painter, Point, Rect, Runtime,
+            RuntimeError, Shadow, Shape, ThemeMode, UpdateContext, Viewport,
         };
         use std::time::{Duration, Instant};
 
@@ -1425,7 +1444,7 @@ mod tests {
                 p.fill_rect(Rect::from_size(p.size()), p.color(ColorRole::Background));
                 let shape = Shape::rounded(Length::new(8.0)?);
                 if self.with_shadow {
-                    let shadow = BoxShadow::new(Length::new(self.blur)?)
+                    let shadow = Shadow::new(Length::new(self.blur)?)
                         .with_offset(Point::new(0.0, self.offset_y)?);
                     p.shadow_shape(self.rect, shape, shadow, p.color(ColorRole::Shadow));
                 }

@@ -3,7 +3,7 @@
 #
 # Checks that built-in components keep using the shared primitives
 # (`ControlBox`, `Painter::focus_ring`, paired `ColorRole::OnButton`, and
-# `BoxShadow::POPUP`/`DIALOG`) rather than introducing new raw metric
+# `Shadow::POPUP`/`DIALOG`) rather than introducing new raw metric
 # arithmetic, unpaired `OnButton` usage, ad-hoc focus strokes or custom shadow
 # literals outside the explicit allowlists below.
 set -euo pipefail
@@ -126,12 +126,12 @@ check_allowlist \
     "$src/text_fields/inline.rs" \
     "$src/runtime/theme.rs"
 
-# 4. No new ad-hoc BoxShadow::new(...) elevation literals in runtime components
-#    outside BoxShadow's own definition module (`BoxShadow::POPUP`/`DIALOG`).
+# 4. No new ad-hoc Shadow::new(...) elevation literals in runtime components
+#    outside Shadow's own definition module (`Shadow::POPUP`/`DIALOG`).
 check_allowlist \
     "shared-box-shadow-presets" \
-    'BoxShadow::new($$$)' \
-    'crate::BoxShadow::new($$$)' \
+    'Shadow::new($$$)' \
+    'crate::Shadow::new($$$)' \
     -- \
     "$src/shapes/shadow.rs"
 

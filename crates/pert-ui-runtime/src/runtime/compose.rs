@@ -513,8 +513,7 @@ impl Runtime {
                             }
                         }
                         crate::DrawCommand::DrawShadow {
-                            rect,
-                            shape,
+                            caster,
                             shadow,
                             color,
                             clip: local_clip,
@@ -527,18 +526,93 @@ impl Runtime {
                             if clip.is_some_and(crate::Rect::is_empty) {
                                 continue;
                             }
-                            let rect = place(rect)?;
-                            if rect.is_empty() {
-                                continue;
-                            }
-                            let shape = shape.scaled(view)?;
                             let shadow = shadow.scaled(view)?;
-                            if clip.is_some_and(|clip| shadow.misses(rect, clip, viewport)) {
-                                continue;
-                            }
+                            let caster = match caster {
+                                crate::ShadowCaster::Shape { rect, shape } => {
+                                    let rect = place(rect)?;
+                                    if rect.is_empty() {
+                                        continue;
+                                    }
+                                    if clip.is_some_and(|clip| shadow.misses(rect, clip, viewport))
+                                    {
+                                        continue;
+                                    }
+                                    crate::ShadowCaster::Shape {
+                                        rect,
+                                        shape: shape.scaled(view)?,
+                                    }
+                                }
+                                crate::ShadowCaster::Mask { rect, mask, turn } => {
+                                    let rect = place(rect)?;
+                                    let local = entry
+                                        .masks
+                                        .get(mask.0)
+                                        .ok_or(crate::DrawError::MissingMask(mask))?;
+                                    if rect.is_empty()
+                                        || clip.is_some_and(|clip| {
+                                            mask_shadow_bounds(
+                                                shadow,
+                                                rect,
+                                                (local.width(), local.height()),
+                                                turn,
+                                                viewport,
+                                            )
+                                            .is_some_and(|bounds| misses(bounds, clip))
+                                        })
+                                    {
+                                        continue;
+                                    }
+                                    let slot = masks
+                                        .get_mut(mask.0)
+                                        .ok_or(crate::DrawError::MissingMask(mask))?;
+                                    let mask =
+                                        *slot.get_or_insert_with(|| scene.masks.intern(local));
+                                    crate::ShadowCaster::Mask {
+                                        rect,
+                                        mask: crate::MaskId(mask),
+                                        turn,
+                                    }
+                                }
+                                crate::ShadowCaster::Vector {
+                                    vector,
+                                    origin: local_origin,
+                                    scale,
+                                } => {
+                                    let local = entry
+                                        .vectors
+                                        .get(vector.0)
+                                        .ok_or(crate::DrawError::MissingVector(vector))?;
+                                    let origin = crate::Point::new(
+                                        (origin.0 + f64::from(view) * f64::from(local_origin.x()))
+                                            as f32,
+                                        (origin.1 + f64::from(view) * f64::from(local_origin.y()))
+                                            as f32,
+                                    )?;
+                                    let vector_scale = scale * view;
+                                    if !vector_scale.is_finite() || vector_scale <= 0.0 {
+                                        return Err(crate::GeometryError::NonPositiveScale.into());
+                                    }
+                                    if let Some(clip) = clip
+                                        && let Some(bounds) =
+                                            vector_bounds(local, origin, vector_scale, viewport)
+                                        && shadow.coverage_misses(
+                                            bounds,
+                                            clip,
+                                            viewport,
+                                            vector_texel(viewport, vector_scale),
+                                        )
+                                    {
+                                        continue;
+                                    }
+                                    crate::ShadowCaster::Vector {
+                                        vector: crate::VectorId(scene.vectors.intern(local)),
+                                        origin,
+                                        scale: vector_scale,
+                                    }
+                                }
+                            };
                             crate::DrawCommand::DrawShadow {
-                                rect,
-                                shape,
+                                caster,
                                 shadow,
                                 color,
                                 clip,
@@ -697,11 +771,37 @@ fn command_logical_bounds(
             Some(intersect_clip(b, clip))
         }
         crate::DrawCommand::DrawShadow {
-            rect, shadow, clip, ..
-        } => match shadow.conservative_bounds(rect, viewport)? {
-            Some(b) => Some(intersect_clip(b, clip)),
-            None => Some([0.0, 0.0, 0.0, 0.0]),
-        },
+            caster,
+            shadow,
+            clip,
+            ..
+        } => {
+            let bounds = match caster {
+                crate::ShadowCaster::Shape { rect, .. } => {
+                    shadow.conservative_bounds(rect, viewport)?
+                }
+                crate::ShadowCaster::Mask { rect, mask, turn } => {
+                    let mask = scene.mask(mask)?;
+                    Some(mask_shadow_bounds(
+                        shadow,
+                        rect,
+                        (mask.width(), mask.height()),
+                        turn,
+                        viewport,
+                    )?)
+                }
+                crate::ShadowCaster::Vector {
+                    vector,
+                    origin,
+                    scale,
+                } => Some(shadow.coverage_bounds(
+                    vector_bounds(scene.vector(vector)?, origin, scale, viewport)?,
+                    viewport,
+                    vector_texel(viewport, scale),
+                )?),
+            };
+            Some(bounds.map_or([0.0; 4], |b| intersect_clip(b, clip)))
+        }
         crate::DrawCommand::DrawVector {
             vector,
             origin,
@@ -709,46 +809,96 @@ fn command_logical_bounds(
             clip,
             ..
         } => {
-            let geom = scene.vector(vector)?;
-            let [lx, ly, lw, lh] = geom.path().bounds().values().map(f64::from);
-            let scale = f64::from(scale);
-            let pad = match geom.style() {
-                crate::VectorStyle::Fill(_) => 0.0,
-                crate::VectorStyle::Stroke(style) => {
-                    f64::from(style.width().get())
-                        * 0.5
-                        * f64::from(style.miter_limit().max(std::f32::consts::SQRT_2))
-                        * scale
-                }
-            };
-            let aa = 1.0 / viewport.scale();
-            let extent = viewport.frame_extent();
-            let stretch_x = if extent.width() > 0 {
-                viewport.scale() * f64::from(viewport.width()) / f64::from(extent.width())
-            } else {
-                1.0
-            };
-            let stretch_y = if extent.height() > 0 {
-                viewport.scale() * f64::from(viewport.height()) / f64::from(extent.height())
-            } else {
-                1.0
-            };
-            let ox = f64::from(origin.x());
-            let oy = f64::from(origin.y());
-            let b = [
-                ox + lx * scale - pad - aa * stretch_x,
-                oy + ly * scale - pad - aa * stretch_y,
-                ox + (lx + lw) * scale + pad + aa * stretch_x,
-                oy + (ly + lh) * scale + pad + aa * stretch_y,
-            ];
-            if !b.iter().all(|v| v.is_finite()) {
-                return None;
-            }
+            let b = vector_bounds(scene.vector(vector)?, origin, scale, viewport)?;
             Some(intersect_clip(b, clip))
         }
         crate::DrawCommand::PushLayer { bounds, .. } => Some(rect_bounds(bounds)),
         crate::DrawCommand::PopLayer => None,
     }
+}
+
+/// Logical bounds `[x0, y0, x1, y1]` of the shadow of a `size` mask drawn
+/// over `rect` turned by `turn`: the rectangle its lowering draws, and a frame
+/// pixel of antialiasing on each side. `None` without a frame, or when the
+/// shadow cannot be prepared, which its lowering reports.
+fn mask_shadow_bounds(
+    shadow: crate::Shadow,
+    rect: crate::Rect,
+    size: (u32, u32),
+    turn: crate::QuarterTurn,
+    viewport: crate::Viewport,
+) -> Option<[f64; 4]> {
+    let extent = viewport.frame_extent();
+    let mapping = crate::FrameMapping::new(extent.width(), extent.height(), viewport).ok()?;
+    let factors = mapping.factors();
+    let (rect, _) = shadow.mask_rect(rect, size, turn, factors).ok()?;
+    let [x0, y0, x1, y1] = rect_edges(rect);
+    let (ax, ay) = (1.0 / factors[0], 1.0 / factors[1]);
+    Some([x0 - ax, y0 - ay, x1 + ax, y1 + ay])
+}
+
+/// Whether the bounds `[x0, y0, x1, y1]` miss `clip`.
+fn misses([x0, y0, x1, y1]: [f64; 4], clip: crate::Rect) -> bool {
+    let [cx, cy, cw, ch] = clip.values().map(f64::from);
+    x1 <= cx || x0 >= cx + cw || y1 <= cy || y0 >= cy + ch
+}
+
+/// Frame pixels per pixel of a vector's coverage at view `scale`: one, or
+/// more where a magnifying view holds a fill below its displayed size.
+fn vector_texel(viewport: crate::Viewport, scale: f32) -> f64 {
+    let window = viewport.scale();
+    let wanted = window * f64::from(scale);
+    (wanted / crate::runtime::raster_scale(window, scale)).max(1.0)
+}
+
+/// The edges `[x0, y0, x1, y1]` of a rectangle.
+fn rect_edges(r: crate::Rect) -> [f64; 4] {
+    let [x, y, w, h] = r.values().map(f64::from);
+    [x, y, x + w, y + h]
+}
+
+/// Conservative logical bounds `[x0, y0, x1, y1]` of a vector's coverage
+/// placed by `origin` and `scale`: a stroke grown by its half width times
+/// its miter reach, and a pixel of antialiasing on each side.
+fn vector_bounds(
+    geom: &crate::VectorGeometry,
+    origin: crate::Point,
+    scale: f32,
+    viewport: crate::Viewport,
+) -> Option<[f64; 4]> {
+    let [lx, ly, lw, lh] = geom.path().bounds().values().map(f64::from);
+    let scale = f64::from(scale);
+    // How far coverage reaches past the path in physical pixels, as the
+    // stroke's preparation bounds it, plus a pixel of antialiasing.
+    let reach = match geom.style() {
+        crate::VectorStyle::Fill(_) => 0.0,
+        crate::VectorStyle::Stroke(style) => {
+            let width = f64::from(style.width().get()) * viewport.scale() * scale;
+            crate::shapes::stroke_reach(style, crate::shapes::drawn_half_width(width))
+        }
+    } + 1.0;
+    // Physical pixels to logical units along each axis of the frame.
+    let extent = viewport.frame_extent();
+    let per_x = if extent.width() > 0 {
+        f64::from(viewport.width()) / f64::from(extent.width())
+    } else {
+        1.0 / viewport.scale()
+    };
+    let per_y = if extent.height() > 0 {
+        f64::from(viewport.height()) / f64::from(extent.height())
+    } else {
+        1.0 / viewport.scale()
+    };
+    let (mx, my) = (reach * per_x, reach * per_y);
+    let ox = f64::from(origin.x());
+    let oy = f64::from(origin.y());
+    let b = [
+        ox + lx * scale - mx,
+        oy + ly * scale - my,
+        ox + (lx + lw) * scale + mx,
+        oy + (ly + lh) * scale + my,
+    ];
+    b.iter().all(|v| v.is_finite()).then_some(b)
 }
 
 /// Union of top-level commands in `commands`, intersected with `limit`.

@@ -2,7 +2,7 @@
 mod drag_and_drop;
 pub(crate) mod files;
 use crate::gallery::{intro, label, page, section, stage};
-use crate::samples::{BoxShadows, ReceiptReadout, VectorShapes};
+use crate::samples::{BoxShadows, PathShadows, ReceiptReadout, VectorShapes};
 pub(crate) use drag_and_drop::drag_and_drop;
 pub(crate) use files::file_browser;
 use pert_ui::Density;
@@ -809,8 +809,13 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
     ]))
 }
 
-pub(crate) fn vector_shapes() -> Element {
-    page([
+pub(crate) fn vector_shapes() -> Result<Element, AppError> {
+    let drop = Shadow::new(Length::new(3.0)?).with_offset(Point::new(2.0, 2.0)?);
+    let drop_color = Color::from_linear(0.0, 0.0, 0.0, 0.6)?;
+    let hard = Shadow::new(Length::new(0.0)?).with_offset(Point::new(2.0, 2.0)?);
+    let glow = Shadow::new(Length::new(8.0)?).with_spread(1.0)?;
+    let outline = Shadow::new(Length::new(0.0)?).with_spread(1.5)?;
+    Ok(page([
         section(
             "shapes-section",
             "Paths, strokes and ellipses",
@@ -833,5 +838,46 @@ pub(crate) fn vector_shapes() -> Element {
                 Element::new("box-shadows", BoxShadows),
             ],
         ),
-    ])
+        section(
+            "coverage-shadows-section",
+            "Text and path shadows",
+            [
+                intro(
+                    "coverage-shadows-help",
+                    "The same Shadow cast by text and paths instead of a box: Label::shadow and Label::shadow_role give a drop shadow with an offset and a blur, a hard shadow with an offset alone, a glow with a blur and a spread and an outline with a spread alone, and Painter::shadow_path casts one from a stroked trace or a filled star. The shadow is derived from the coverage once and redrawn from a cache.",
+                ),
+                Element::new(
+                    "text-shadows",
+                    Wrap::new([
+                        Element::new(
+                            "text-drop",
+                            Label::new("Drop shadow")
+                                .style(TextStyle::Heading)
+                                .shadow(drop, drop_color),
+                        ),
+                        Element::new(
+                            "text-hard",
+                            Label::new("Hard shadow")
+                                .style(TextStyle::Heading)
+                                .shadow_role(hard, ColorRole::Secondary),
+                        ),
+                        Element::new(
+                            "text-glow",
+                            Label::new("Glow")
+                                .style(TextStyle::Heading)
+                                .shadow_role(glow, ColorRole::Primary),
+                        ),
+                        Element::new(
+                            "text-outline",
+                            Label::new("Outline")
+                                .style(TextStyle::Heading)
+                                .color_role(ColorRole::Surface)
+                                .shadow_role(outline, ColorRole::OnSurface),
+                        ),
+                    ]),
+                ),
+                Element::new("path-shadows", PathShadows),
+            ],
+        ),
+    ]))
 }

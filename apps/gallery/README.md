@@ -95,6 +95,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |
 | Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins and caps, then zoom to inspect their edges. |
+| Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
 | Text, graphics & appearance › Gradients | `gradients` | Compare the linear and radial swatches, then move the sun in Horizon to change the composed scene. |
 | Text, graphics & appearance › Level & trace | `meters` | Start the producer. Both meters read the same signal and the trace shows the recent samples. |
 | Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
@@ -446,6 +447,22 @@ cargo run --locked -p pert-ui-gallery -- --screenshot --theme light matrix windo
 cargo run --locked -p pert-ui-gallery -- --screenshot --scale 2 tool-windows key:tool-stage stage.png
 cargo run --locked -p pert-ui-gallery -- --screenshot - region:0,0,640,200 top.png
 ```
+
+## Shadow editor
+
+Open **Text, graphics & appearance → Shadow editor** or start directly on that
+page:
+
+```sh
+cargo run --locked -p pert-ui-gallery -- --page shadow-editor
+```
+
+Choose what casts the shadow: text, a box, a stroked line or a filled star.
+**Start from** sets the sliders to a drop shadow, a hard shadow, a glow, an
+outline or a lifted card; then move the blur radius, the offset, the spread
+and the opacity, and pick the color, a theme role or black or white. The
+preview and the code below it change together, and the code builds what the
+preview shows. Switch the theme to see a role follow it.
 
 ## Gradients
 

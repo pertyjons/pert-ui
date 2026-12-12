@@ -30,7 +30,7 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
         }
         fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
             let bounds = Rect::from_size(p.size());
-            let shadow = BoxShadow::new(Length::new(12.0)?).with_offset(Point::new(0.0, 4.0)?);
+            let shadow = Shadow::new(Length::new(12.0)?).with_offset(Point::new(0.0, 4.0)?);
             p.shadow_shape(
                 bounds,
                 Shape::rounded(Length::new(6.0)?),
@@ -63,7 +63,11 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
         .commands()
         .iter()
         .find_map(|c| match *c {
-            DrawCommand::DrawShadow { rect, clip, .. } => Some((rect, clip)),
+            DrawCommand::DrawShadow {
+                caster: ShadowCaster::Shape { rect, .. },
+                clip,
+                ..
+            } => Some((rect, clip)),
             _ => None,
         })
         .ok_or("expected a DrawShadow command")?;
@@ -83,7 +87,7 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
         }
         fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
             let bounds = Rect::from_size(p.size());
-            let shadow = BoxShadow::new(Length::new(12.0)?);
+            let shadow = Shadow::new(Length::new(12.0)?);
             let local = Rect::new(-10.0, -5.0, 50.0, 60.0)?;
             p.with_clip(local, |p| {
                 p.shadow_shape(
@@ -125,7 +129,7 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
 #[test]
 fn hidden_and_culled_shadows_are_omitted_and_zoom_view_scales_geometry()
 -> Result<(), Box<dyn std::error::Error>> {
-    let shadow = BoxShadow::new(Length::new(8.0)?)
+    let shadow = Shadow::new(Length::new(8.0)?)
         .with_offset(Point::new(2.0, 4.0)?)
         .with_spread(1.5)?;
     let color = Color::from_srgb8(0, 0, 0, 128);
@@ -174,7 +178,11 @@ fn hidden_and_culled_shadows_are_omitted_and_zoom_view_scales_geometry()
         .commands()
         .iter()
         .find_map(|c| match *c {
-            DrawCommand::DrawShadow { rect, shadow, .. } => Some((rect, shadow)),
+            DrawCommand::DrawShadow {
+                caster: ShadowCaster::Shape { rect, .. },
+                shadow,
+                ..
+            } => Some((rect, shadow)),
             _ => None,
         })
         .ok_or("expected scaled DrawShadow")?;
@@ -217,8 +225,8 @@ fn container_reconcile_repaints_on_shadow_change_without_layout()
     let mode = ui.signal(0u8);
     let m_child = measures.clone();
     let mode_read = mode.read_only();
-    let s1 = BoxShadow::new(Length::new(8.0)?);
-    let s2 = BoxShadow::new(Length::new(16.0)?).with_offset(Point::new(0.0, 6.0)?);
+    let s1 = Shadow::new(Length::new(8.0)?);
+    let s2 = Shadow::new(Length::new(16.0)?).with_offset(Point::new(0.0, 6.0)?);
 
     ui.mount_tree(Element::new(
         "dyn",
@@ -393,7 +401,7 @@ fn container_shadow_role_follows_theme_mode_and_transparent_disables_it()
 -> Result<(), Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(200.0, 140.0, 1.0)?)?;
-    let shadow = BoxShadow::new(Length::new(10.0)?).with_offset(Point::new(0.0, 3.0)?);
+    let shadow = Shadow::new(Length::new(10.0)?).with_offset(Point::new(0.0, 3.0)?);
     ui.mount_tree(Element::new(
         "outer",
         Container::new(Element::new(
@@ -490,7 +498,11 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
         .commands()
         .iter()
         .find_map(|c| match *c {
-            DrawCommand::DrawShadow { rect, clip, .. } => Some((rect, clip)),
+            DrawCommand::DrawShadow {
+                caster: ShadowCaster::Shape { rect, .. },
+                clip,
+                ..
+            } => Some((rect, clip)),
             _ => None,
         })
         .ok_or("expected non-modal QuickPick shadow")?;
@@ -571,7 +583,11 @@ fn nonmodal_popover_shadow_darkens_pixels_outside_its_panel_in_cpu_render()
         .commands()
         .iter()
         .find_map(|c| match *c {
-            DrawCommand::DrawShadow { rect, clip, .. } => Some((rect, clip)),
+            DrawCommand::DrawShadow {
+                caster: ShadowCaster::Shape { rect, .. },
+                clip,
+                ..
+            } => Some((rect, clip)),
             _ => None,
         })
         .ok_or("expected popover shadow")?;

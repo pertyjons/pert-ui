@@ -1,0 +1,542 @@
+//! The shadow editor: one `Shadow` cast by text, a box or a path, its
+//! parameters on sliders, a few effects to start from and the code that makes
+//! what the preview shows.
+use crate::card::{Beside, Sheet, choose, page, panel, pick};
+use crate::code::CodePanel;
+use crate::gallery::label;
+use pert_ui::{component::*, parameter::*, prelude::*};
+use std::rc::Rc;
+
+type Choices = &'static [(&'static str, &'static str)];
+
+const CASTERS: Choices = &[
+    ("text", "Text"),
+    ("box", "Box"),
+    ("stroke", "Line"),
+    ("fill", "Star"),
+];
+const COLORS: Choices = &[
+    ("shadow", "Theme shadow"),
+    ("primary", "Primary"),
+    ("secondary", "Secondary"),
+    ("text", "Text color"),
+    ("black", "Black"),
+    ("white", "White"),
+];
+
+/// The size of the preview's text, in logical pixels.
+const TEXT_SIZE: f32 = 44.0;
+
+/// A starting point: the parameters of one kind of effect.
+struct Effect {
+    key: &'static str,
+    name: &'static str,
+    blur: f32,
+    x: f32,
+    y: f32,
+    spread: f32,
+    color: &'static str,
+    opacity: f32,
+}
+const EFFECTS: [Effect; 5] = [
+    Effect {
+        key: "drop",
+        name: "Drop shadow",
+        blur: 6.0,
+        x: 3.0,
+        y: 4.0,
+        spread: 0.0,
+        color: "black",
+        opacity: 0.5,
+    },
+    Effect {
+        key: "hard",
+        name: "Hard shadow",
+        blur: 0.0,
+        x: 3.0,
+        y: 3.0,
+        spread: 0.0,
+        color: "secondary",
+        opacity: 1.0,
+    },
+    Effect {
+        key: "glow",
+        name: "Glow",
+        blur: 12.0,
+        x: 0.0,
+        y: 0.0,
+        spread: 2.0,
+        color: "primary",
+        opacity: 1.0,
+    },
+    Effect {
+        key: "outline",
+        name: "Outline",
+        blur: 0.0,
+        x: 0.0,
+        y: 0.0,
+        spread: 2.0,
+        color: "primary",
+        opacity: 1.0,
+    },
+    Effect {
+        key: "lifted",
+        name: "Lifted",
+        blur: 20.0,
+        x: 0.0,
+        y: 12.0,
+        spread: -4.0,
+        color: "black",
+        opacity: 0.45,
+    },
+];
+
+/// The ranges of the sliders: blur, offset x and y, spread and opacity.
+const RANGES: [(&str, f32, f32); 5] = [
+    ("Blur radius", 0.0, 32.0),
+    ("Offset x", -24.0, 24.0),
+    ("Offset y", -24.0, 24.0),
+    ("Spread", -8.0, 16.0),
+    ("Opacity", 0.0, 1.0),
+];
+
+/// What the editor shows, with the slider values rounded to the steps the
+/// code names, so the preview and the code agree.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ShadowSettings {
+    caster: &'static str,
+    blur: f32,
+    x: f32,
+    y: f32,
+    spread: f32,
+    color: &'static str,
+    opacity: f32,
+    text: String,
+}
+
+/// The shadow's color: a theme role that follows the theme, or a literal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tint {
+    Role(ColorRole),
+    Literal(Color),
+}
+
+/// To the nearest half pixel.
+fn half(value: f32) -> f32 {
+    (value * 2.0).round() / 2.0
+}
+
+/// A number as Rust source, always with a decimal point.
+fn number(value: f32) -> String {
+    format!("{value:?}")
+}
+
+impl ShadowSettings {
+    fn shadow(&self) -> Result<Shadow, AppError> {
+        let mut shadow = Shadow::new(Length::new(self.blur)?);
+        if self.x != 0.0 || self.y != 0.0 {
+            shadow = shadow.with_offset(Point::new(self.x, self.y)?);
+        }
+        if self.spread != 0.0 {
+            shadow = shadow.with_spread(self.spread)?;
+        }
+        Ok(shadow)
+    }
+    fn shadow_code(&self) -> String {
+        let mut code = format!("Shadow::new(Length::new({})?)", number(self.blur));
+        if self.x != 0.0 || self.y != 0.0 {
+            code.push_str(&format!(
+                "\n    .with_offset(Point::new({}, {})?)",
+                number(self.x),
+                number(self.y)
+            ));
+        }
+        if self.spread != 0.0 {
+            code.push_str(&format!("\n    .with_spread({})?", number(self.spread)));
+        }
+        code
+    }
+    fn tint(&self) -> Result<Tint, AppError> {
+        Ok(match self.color {
+            "primary" => Tint::Role(ColorRole::Primary),
+            "secondary" => Tint::Role(ColorRole::Secondary),
+            "text" => Tint::Role(ColorRole::OnSurface),
+            "black" => Tint::Literal(Color::from_linear(0.0, 0.0, 0.0, self.opacity)?),
+            "white" => Tint::Literal(Color::from_linear(1.0, 1.0, 1.0, self.opacity)?),
+            _ => Tint::Role(ColorRole::Shadow),
+        })
+    }
+    fn role_code(&self) -> Option<&'static str> {
+        match self.color {
+            "primary" => Some("ColorRole::Primary"),
+            "secondary" => Some("ColorRole::Secondary"),
+            "text" => Some("ColorRole::OnSurface"),
+            "black" | "white" => None,
+            _ => Some("ColorRole::Shadow"),
+        }
+    }
+    fn literal_code(&self) -> String {
+        let channel = if self.color == "white" { "1.0" } else { "0.0" };
+        format!(
+            "Color::from_linear({channel}, {channel}, {channel}, {})?",
+            number(self.opacity)
+        )
+    }
+
+    /// The code that builds what [`Self::show`] shows.
+    fn code(&self) -> String {
+        let shadow = format!("let shadow = {};", self.shadow_code());
+        let (method, color) = match self.role_code() {
+            Some(role) => ("shadow_role", role.to_owned()),
+            None => ("shadow", self.literal_code()),
+        };
+        match self.caster {
+            "box" => format!(
+                "{shadow}\nContainer::new(Element::new(\"content\", Column::new([])))\n    \
+                 .preferred_size(Size::new(160.0, 96.0)?)\n    \
+                 .background_role(ColorRole::Surface)\n    \
+                 .border_role(ColorRole::PanelBorder)\n    \
+                 .{method}(shadow, {color})\n    .key(\"sample\")"
+            ),
+            "stroke" | "fill" => {
+                let (figure, draw) = if self.caster == "stroke" {
+                    (
+                        "let trace = (0..=64)\n        .map(|i| {\n            let t = i as f32 / 64.0;\n            Point::new(16.0 + 248.0 * t, 60.0 - 36.0 * (t * 12.0).sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polyline(trace)?;\n    let style = StrokeStyle::new(Length::new(4.0)?)\n        .with_cap(LineCap::Round)\n        .with_join(LineJoin::Round);",
+                        "p.shadow_path(&figure, VectorStyle::Stroke(style), shadow, color)?;\n    p.stroke_path(&figure, style, p.color(ColorRole::OnSurface))",
+                    )
+                } else {
+                    (
+                        "let star = (0..10)\n        .map(|i| {\n            let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);\n            let radius = if i % 2 == 0 { 48.0 } else { 20.0 };\n            Point::new(140.0 + radius * angle.cos(), 60.0 + radius * angle.sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polygon(star)?;",
+                        "p.shadow_path(&figure, VectorStyle::Fill(FillRule::NonZero), shadow, color)?;\n    p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::Primary))",
+                    )
+                };
+                let color = match self.role_code() {
+                    Some(role) => format!("p.color({role})"),
+                    None => self.literal_code(),
+                };
+                format!(
+                    "// In a component's paint, which a 280 × 120 size measures:\nfn paint(&self, p: &mut Painter) -> Result<(), DrawError> {{\n    {figure}\n    {}\n    let color = {color};\n    {draw}\n}}",
+                    shadow.replace("\n    ", "\n        ")
+                )
+            }
+            _ => format!(
+                "{shadow}\nlet text = TextSpan::new({:?}).size(Length::new({})?);\nLabel::new(RichText::new().span(text))\n    \
+                 .{method}(shadow, {color})\n    .key(\"sample\")",
+                self.text,
+                number(TEXT_SIZE)
+            ),
+        }
+    }
+
+    /// The preview: the caster with its shadow.
+    fn show(&self) -> Result<Element, AppError> {
+        let shadow = self.shadow()?;
+        let tint = self.tint()?;
+        Ok(match self.caster {
+            "box" => {
+                let card = Container::new(Element::new("content", Column::new([])))
+                    .preferred_size(Size::new(160.0, 96.0)?)
+                    .background_role(ColorRole::Surface)
+                    .border_role(ColorRole::PanelBorder);
+                match tint {
+                    Tint::Role(role) => card.shadow_role(shadow, role),
+                    Tint::Literal(color) => card.shadow(shadow, color),
+                }
+                .key("sample")
+            }
+            "stroke" | "fill" => Figure {
+                filled: self.caster == "fill",
+                shadow,
+                tint,
+            }
+            .key("sample"),
+            _ => {
+                let text = TextSpan::new(self.text.clone()).size(Length::new(TEXT_SIZE)?);
+                let label = Label::new(RichText::new().span(text));
+                match tint {
+                    Tint::Role(role) => label.shadow_role(shadow, role),
+                    Tint::Literal(color) => label.shadow(shadow, color),
+                }
+                .key("sample")
+            }
+        })
+    }
+}
+
+/// A stroked wave or a filled star casting `shadow`.
+struct Figure {
+    filled: bool,
+    shadow: Shadow,
+    tint: Tint,
+}
+impl Component for Figure {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(280.0, 120.0)?)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let color = match self.tint {
+            Tint::Role(role) => p.color(role),
+            Tint::Literal(color) => color,
+        };
+        if self.filled {
+            let star = (0..10)
+                .map(|i| {
+                    let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
+                    let radius = if i % 2 == 0 { 48.0 } else { 20.0 };
+                    Point::new(140.0 + radius * angle.cos(), 60.0 + radius * angle.sin())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let figure = Path::polygon(star)?;
+            p.shadow_path(
+                &figure,
+                VectorStyle::Fill(FillRule::NonZero),
+                self.shadow,
+                color,
+            )?;
+            p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::Primary))
+        } else {
+            let trace = (0..=64)
+                .map(|i| {
+                    let t = i as f32 / 64.0;
+                    Point::new(16.0 + 248.0 * t, 60.0 - 36.0 * (t * 12.0).sin())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let figure = Path::polyline(trace)?;
+            let style = StrokeStyle::new(Length::new(4.0)?)
+                .with_cap(LineCap::Round)
+                .with_join(LineJoin::Round);
+            p.shadow_path(&figure, VectorStyle::Stroke(style), self.shadow, color)?;
+            p.stroke_path(&figure, style, p.color(ColorRole::OnSurface))
+        }
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let name = if self.filled {
+            "A star casting the edited shadow"
+        } else {
+            "A wave casting the edited shadow"
+        };
+        ComponentDetails {
+            semantics: Some(Semantics::new(SemanticRole::Image).name(name)),
+            ..ComponentDetails::default()
+        }
+    }
+}
+
+/// The room around the preview, so a wide shadow shows whole.
+struct Stage(Vec<Element>);
+impl Stage {
+    const HEIGHT: f32 = 240.0;
+}
+impl Component for Stage {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        let child = cx.measure(0, Constraints::new(space.width(), None)?)?;
+        let width = space.width().unwrap_or(child.width());
+        Ok(Size::new(width, child.height().max(Self::HEIGHT))?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let child = cx.measure(0, Constraints::new(Some(size.width()), None)?)?;
+        let width = child.width().min(size.width());
+        let height = child.height().min(size.height());
+        let x = ((size.width() - width) / 2.0).round();
+        let y = ((size.height() - height) / 2.0).round();
+        cx.place(0, Rect::new(x, y, width, height)?)
+    }
+}
+
+/// The Shadow editor page.
+pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
+    let first = &EFFECTS[0];
+    let starts = [first.blur, first.x, first.y, first.spread, first.opacity];
+    let mut parameters = Vec::new();
+    let mut hosts = Vec::new();
+    for (index, ((name, low, high), start)) in RANGES.into_iter().zip(starts).enumerate() {
+        let id = ParameterId::new(2, 10 + index as u128, name.to_lowercase().replace(' ', "-"))?;
+        let (parameter, host) = ui.parameter(id, ParameterSpec::new(name, low, high, start)?)?;
+        parameters.push(parameter);
+        hosts.push(host);
+    }
+    let hosts = Rc::new(hosts);
+    let caster = ui.signal("text");
+    let color = ui.signal(first.color);
+    let text = ui.signal(String::from("Shadow"));
+    let value = |index: usize| -> Result<ReadSignal<f32>, RuntimeError> {
+        parameters[index]
+            .snapshot()
+            .map(|snapshot| snapshot.effective)
+    };
+    let (blur, x, y, spread, opacity) = (value(0)?, value(1)?, value(2)?, value(3)?, value(4)?);
+    let settings = ReadSignal::combine(
+        (&caster, &blur, &x, &y, &spread, &color, &opacity, &text),
+        |(caster, blur, x, y, spread, color, opacity, text)| ShadowSettings {
+            caster,
+            blur: half(*blur),
+            x: half(*x),
+            y: half(*y),
+            spread: half(*spread),
+            color,
+            opacity: (opacity * 20.0).round() / 20.0,
+            text: text.clone(),
+        },
+    )?;
+
+    let effects = EFFECTS.iter().map(|effect| {
+        let (hosts, color) = (hosts.clone(), color.clone());
+        let values = [
+            effect.blur,
+            effect.x,
+            effect.y,
+            effect.spread,
+            effect.opacity,
+        ];
+        let tint = effect.color;
+        Button::new(effect.name, move |_| {
+            for (host, value) in hosts.iter().zip(values) {
+                host.write_base(value)?;
+            }
+            color.set(tint)
+        })
+        .key(format!("effect-{}", effect.key))
+    });
+    let sliders = parameters
+        .iter()
+        .zip(RANGES)
+        .map(|(parameter, (name, ..))| {
+            choose(
+                name,
+                Slider::new(parameter.clone())
+                    .show_value(true)
+                    .key("control"),
+            )
+        });
+    let options = Column::new(
+        [
+            choose(
+                "Cast by",
+                SegmentedControl::new(
+                    &caster,
+                    CASTERS
+                        .iter()
+                        .map(|(value, name)| Choice::new(*value, *name)),
+                )?
+                .key("control"),
+            ),
+            choose("Start from", Wrap::new(effects).key("effects")),
+        ]
+        .into_iter()
+        .chain(sliders)
+        .chain([
+            pick(ui, "Color", &color, COLORS)?,
+            label(
+                "opacity-note",
+                "Opacity applies to black and white; a theme role keeps its own.",
+            ),
+            choose("Text", TextField::new(&text).key("control")),
+        ]),
+    )
+    .key("shadow-options");
+
+    // Each caster is another kind of component, so it is keyed apart, in a
+    // column, which does not clip the shadow as a container would.
+    let preview = Dynamic::new(settings.clone(), |_, settings| {
+        let shown = settings
+            .show()
+            .unwrap_or_else(|error| label("sample", format!("Not possible: {error}")));
+        Column::new([shown]).key(settings.caster)
+    })
+    .key("shadow-preview")
+    .structural();
+    let stage = Container::new(Stage(vec![preview]).key("shadow-stage"))
+        .background_role(ColorRole::SurfaceContainer)
+        .padding(MetricRole::GroupPadding)
+        .border_role(ColorRole::PanelBorder)
+        .key("shadow-frame");
+    let code = CodePanel::bound(settings.map(ShadowSettings::code)?)
+        .key("shadow-code")
+        .with_searchable(false);
+    let detail = Sheet::new([stage, code])
+        .full()
+        .gap(MetricRole::ItemGap)
+        .key("shadow-detail");
+    Ok(page([panel(
+        "shadow-editor",
+        "Shadow editor",
+        [
+            label(
+                "shadow-about",
+                "One Shadow, with an offset, a blur radius and a spread, cast by text, a box or a path. Start from an effect, then move the sliders; the code below builds what the preview shows.",
+            ),
+            Beside::new(options, 280.0, detail, 320.0).key("shadow-body"),
+        ],
+    )]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(caster: &'static str, color: &'static str) -> ShadowSettings {
+        ShadowSettings {
+            caster,
+            blur: 6.0,
+            x: 3.0,
+            y: -4.5,
+            spread: 2.0,
+            color,
+            opacity: 0.5,
+            text: String::from("Shadow"),
+        }
+    }
+
+    #[test]
+    fn the_code_names_every_parameter_and_the_color() {
+        for (caster, _) in CASTERS {
+            for (color, _) in COLORS {
+                let code = settings(caster, color).code();
+                assert!(code.contains("Shadow::new(Length::new(6.0)?)"), "{code}");
+                assert!(code.contains("Point::new(3.0, -4.5)"), "{code}");
+                assert!(code.contains(".with_spread(2.0)?"), "{code}");
+                match *color {
+                    "black" | "white" => assert!(code.contains(", 0.5)?"), "{code}"),
+                    _ => assert!(code.contains("ColorRole::"), "{code}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_plain_shadow_leaves_out_what_it_does_not_change() {
+        let mut plain = settings("text", "shadow");
+        (plain.x, plain.y, plain.spread) = (0.0, 0.0, 0.0);
+        let code = plain.code();
+        assert!(
+            !code.contains("with_offset") && !code.contains("with_spread"),
+            "{code}"
+        );
+    }
+
+    #[test]
+    fn every_effect_is_within_the_slider_ranges() {
+        for effect in &EFFECTS {
+            let values = [
+                effect.blur,
+                effect.x,
+                effect.y,
+                effect.spread,
+                effect.opacity,
+            ];
+            for ((name, low, high), value) in RANGES.into_iter().zip(values) {
+                assert!((low..=high).contains(&value), "{} {name}", effect.name);
+            }
+            assert!(COLORS.iter().any(|(key, _)| *key == effect.color));
+        }
+    }
+}

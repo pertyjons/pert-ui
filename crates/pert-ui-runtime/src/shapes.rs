@@ -10,8 +10,11 @@ pub use prepare::{
     PreparedCorner, PreparedShape, RecordedPaint, Shape, ShapeCoverage, ShapeGeometry,
     ShapeParameters, ShapePrepareError, ShapeStyle, TriangleGeometry,
 };
-pub use shadow::{BoxShadow, PreparedShadow, ShadowParameters};
+pub(crate) use shadow::coverage::{Derivation, derive};
+pub(crate) use shadow::padded_rect;
+pub use shadow::{PreparedShadow, Shadow, ShadowCaster, ShadowParameters};
 pub use stroke::{PreparedStroke, StrokeCoverage, StrokePrepareError, StrokeSegment};
+pub(crate) use stroke::{drawn_half_width, stroke_reach};
 
 impl Painter {
     /// Strokes a circular arc with round end caps in local logical coordinates.
@@ -259,7 +262,7 @@ impl Painter {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{BoxShadow, Color, ColorRole, Component, DrawCommand, DrawError,
+    /// use pert_ui::{Shadow, Color, ColorRole, Component, DrawCommand, DrawError,
     ///     Element, Length, Painter, Point, Rect, Runtime, RuntimeError, Shape,
     ///     UpdateContext, Viewport};
     /// struct ElevatedCard;
@@ -268,7 +271,7 @@ impl Painter {
     ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
     ///         let bounds = Rect::new(20.0, 20.0, 120.0, 60.0)?;
     ///         let shape = Shape::rounded(Length::new(8.0)?);
-    ///         let shadow = BoxShadow::new(Length::new(12.0)?)
+    ///         let shadow = Shadow::new(Length::new(12.0)?)
     ///             .with_offset(Point::new(0.0, 4.0)?);
     ///         p.shadow_shape(bounds, shape, shadow, Color::from_linear(0.0, 0.0, 0.0, 0.4)?);
     ///         p.fill_shape(bounds, shape, p.color(ColorRole::Surface))
@@ -285,7 +288,7 @@ impl Painter {
     /// ));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn shadow_shape(&mut self, rect: Rect, shape: Shape, shadow: BoxShadow, color: Color) {
+    pub fn shadow_shape(&mut self, rect: Rect, shape: Shape, shadow: Shadow, color: Color) {
         if color.alpha() == 0.0 {
             return;
         }
@@ -295,12 +298,177 @@ impl Painter {
             return;
         }
         self.list.fills.push(DrawCommand::DrawShadow {
-            rect,
-            shape,
+            caster: crate::ShadowCaster::Shape { rect, shape },
             shadow,
             color,
             clip: self.clip,
         });
+    }
+
+    /// Draws an outer shadow cast by the coverage of `image` drawn over
+    /// `rect`, with `shadow` geometry and straight-alpha linear `color`: a
+    /// drop shadow, a glow or an outline, as [`Shadow`] shows.
+    ///
+    /// Call it before [`Self::draw_mask`] with the same image and rectangle
+    /// so the shadow lies behind the mask. Recorded as one
+    /// [`DrawCommand::DrawShadow`] with a
+    /// [`ShadowCaster::Mask`](crate::ShadowCaster::Mask); a zero alpha or a
+    /// zero-area rectangle records nothing. The shadow extends outside this
+    /// component's allocation up to its ancestor clip, as
+    /// [`Self::shadow_shape`] describes.
+    ///
+    /// A renderer derives the shadow once from the mask's coverage, at the
+    /// mask's own resolution, and reuses it while consecutive frames draw it
+    /// unchanged; see [`VectorRasterizer`](crate::VectorRasterizer). Changing
+    /// the color costs nothing extra, while a blur radius, spread or mask
+    /// that changes every frame derives a new shadow every frame. Use it for
+    /// masks drawn near their pixel size: one drawn much smaller than its
+    /// pixels can exceed [`MaskImage::MAX_PIXELS`](crate::MaskImage::MAX_PIXELS)
+    /// once grown by the shadow's reach, which a renderer refuses with
+    /// [`DrawError::CoverageTooLarge`](crate::DrawError::CoverageTooLarge).
+    /// The derived shadow is one mask, so it also counts toward a renderer's
+    /// own mask limits, such as the GPU renderer's largest texture side.
+    /// With a zero blur radius the offset is rounded to whole physical
+    /// pixels, so a hard shadow stays as crisp as the mask.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Color, Component, DrawCommand, DrawError, Element, Length, MaskImage,
+    ///     Painter, Rect, Runtime, RuntimeError, Shadow, ShadowCaster,
+    ///     UpdateContext, Viewport};
+    /// struct Glowing;
+    /// impl Component for Glowing {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         let mask = MaskImage::new(2, 2, vec![255, 0, 0, 255])?;
+    ///         let rect = Rect::new(20.0, 20.0, 16.0, 16.0)?;
+    ///         let glow = Shadow::new(Length::new(6.0)?).with_spread(1.0)?;
+    ///         p.shadow_mask(&mask, rect, glow, Color::from_linear(1.0, 0.8, 0.2, 0.8)?);
+    ///         p.draw_mask(&mask, rect, Color::WHITE);
+    ///         Ok(())
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(60.0, 60.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("glow", Glowing))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// let scene = ui.paint()?;
+    /// assert!(matches!(
+    ///     scene.commands(),
+    ///     [DrawCommand::DrawShadow { caster: ShadowCaster::Mask { .. }, .. },
+    ///      DrawCommand::DrawMask { .. }]
+    /// ));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn shadow_mask(
+        &mut self,
+        image: &crate::MaskImage,
+        rect: Rect,
+        shadow: Shadow,
+        color: Color,
+    ) {
+        self.shadow_mask_turned(image, rect, shadow, color, crate::QuarterTurn::None);
+    }
+
+    /// Draws the shadow of a coverage mask turned by a quarter turn inside
+    /// `rect`, as [`Self::draw_mask_turned`] places the mask. The shadow's
+    /// offset stays in window directions whatever the turn; otherwise as
+    /// [`Self::shadow_mask`].
+    pub fn shadow_mask_turned(
+        &mut self,
+        image: &crate::MaskImage,
+        rect: Rect,
+        shadow: Shadow,
+        color: Color,
+        turn: crate::QuarterTurn,
+    ) {
+        let [_, _, w, h] = rect.values();
+        if color.alpha() == 0.0 || w == 0.0 || h == 0.0 {
+            return;
+        }
+        let mask = crate::MaskId(self.list.masks.intern(image));
+        self.list.fills.push(DrawCommand::DrawShadow {
+            caster: crate::ShadowCaster::Mask { rect, mask, turn },
+            shadow,
+            color,
+            clip: self.clip,
+        });
+    }
+
+    /// Draws an outer shadow cast by `path` filled or stroked as `style`
+    /// describes, with `shadow` geometry and straight-alpha linear `color`.
+    ///
+    /// Call it before [`Self::fill_path`], [`Self::stroke_path`] or
+    /// [`Self::stroke_polyline`] with the same geometry, so the shadow lies
+    /// behind it; a polyline is [`Path::polyline`](crate::Path::polyline).
+    /// Recorded as one [`DrawCommand::DrawShadow`] with a
+    /// [`ShadowCaster::Vector`](crate::ShadowCaster::Vector); a zero alpha
+    /// or a zero-width stroke records nothing. The shadow extends outside
+    /// this component's allocation up to its ancestor clip, as
+    /// [`Self::shadow_shape`] describes, and geometry just outside the clip
+    /// or the window still casts into it.
+    ///
+    /// A renderer covers the geometry at the shadow's offset and, for a
+    /// positive blur radius or a nonzero spread, derives the shadow from that
+    /// coverage once and reuses it while consecutive frames draw it
+    /// unchanged; an unblurred, unspread shadow is drawn as the geometry
+    /// itself. See [`Self::shadow_mask`] for what changes cost and the
+    /// limits on the derived mask, which spans the visible part of the
+    /// shadow at the frame's resolution.
+    ///
+    /// # Errors
+    /// Recording cannot fail; the `Result` matches [`Self::stroke_path`].
+    /// Preparing the shadow for a frame reports the errors of
+    /// [`VectorRasterizer::prepare`](crate::VectorRasterizer::prepare).
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Color, Component, DrawError, Element, Length, Painter, Path, Point,
+    ///     Runtime, RuntimeError, Shadow, StrokeStyle, UpdateContext, VectorStyle, Viewport};
+    /// struct Trace;
+    /// impl Component for Trace {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+    ///         let points = [Point::new(10.0, 40.0)?, Point::new(50.0, 10.0)?, Point::new(90.0, 30.0)?];
+    ///         let line = Path::polyline(points)?;
+    ///         let style = StrokeStyle::new(Length::new(2.0)?);
+    ///         let shadow = Shadow::new(Length::new(4.0)?).with_offset(Point::new(0.0, 3.0)?);
+    ///         p.shadow_path(&line, VectorStyle::Stroke(style), shadow, Color::from_linear(0.0, 0.0, 0.0, 0.5)?)?;
+    ///         p.stroke_path(&line, style, Color::WHITE)
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(100.0, 60.0, 1.0)?)?;
+    /// ui.mount_tree(Element::new("trace", Trace))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert_eq!(ui.paint()?.commands().len(), 2);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn shadow_path(
+        &mut self,
+        path: &crate::Path,
+        style: crate::VectorStyle,
+        shadow: Shadow,
+        color: Color,
+    ) -> Result<(), DrawError> {
+        if color.alpha() == 0.0
+            || matches!(style, crate::VectorStyle::Stroke(stroke) if stroke.width().get() == 0.0)
+        {
+            return Ok(());
+        }
+        let vector = crate::VectorGeometry::new(path.clone(), style);
+        let vector = crate::VectorId(self.list.vectors.intern(&vector));
+        self.list.fills.push(DrawCommand::DrawShadow {
+            caster: crate::ShadowCaster::Vector {
+                vector,
+                origin: Point::default(),
+                scale: 1.0,
+            },
+            shadow,
+            color,
+            clip: self.clip,
+        });
+        Ok(())
     }
     /// Draws the keyboard focus ring the built-in controls draw, inward from
     /// `rect` along `shape`: a band of [`ColorRole::FocusRing`](crate::ColorRole::FocusRing)

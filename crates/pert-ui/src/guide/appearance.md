@@ -246,6 +246,38 @@ assert_eq!(ui.paint()?.viewport().scale(), 1.875);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+# Shadows, glows and outlines
+
+One [`Shadow`] value (offset, blur radius and spread, in logical pixels)
+describes every shadow. [`Container::shadow`] casts it from the container's
+box; [`Label::shadow`] and [`Label::shadow_role`] from the label's text, which
+gives a drop shadow with an offset and a blur, a glow with a blur and a
+spread, and an outline with a spread alone. A custom component casts it from
+a shape with [`Painter::shadow_shape`], from text with
+[`TextLayout::paint_shadow`], from a path with [`Painter::shadow_path`] and
+from a coverage mask with [`Painter::shadow_mask`], recording the shadow
+before what casts it. A shadow never changes layout and reaches past its
+component's bounds up to the enclosing clip. Text, path and mask shadows are
+derived from their coverage once and reused while nothing they depend on
+changes.
+
+```rust
+use pert_ui::prelude::*;
+let outline = Shadow::new(Length::new(0.0)?).with_spread(1.5)?;
+let glow = Shadow::new(Length::new(8.0)?).with_spread(1.0)?;
+let mut ui = Runtime::new();
+ui.mount_tree(Element::new("titles", Column::new([
+    Element::new("outlined", Label::new("Outlined")
+        .style(TextStyle::Heading)
+        .shadow_role(outline, ColorRole::Surface)),
+    Element::new("glowing", Label::new("Armed")
+        .style(TextStyle::Heading)
+        .shadow_role(glow, ColorRole::Primary)),
+])))?;
+ui.flush(std::time::Duration::ZERO)?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 # Text coverage modes
 
 [`UiSettings::set_text_rendering`] chooses between the default quarter-pixel

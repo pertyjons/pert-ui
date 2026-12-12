@@ -7,6 +7,26 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Shadows can be cast by text, paths and coverage masks as well as boxes,
+  with the same offset, blur radius and spread:
+  - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.
+  - Breaking: `DrawCommand::DrawShadow` holds a `caster: ShadowCaster` in
+    place of `rect` and `shape`; a box shadow is
+    `ShadowCaster::Shape { rect, shape }`.
+  - Added `ShadowCaster` (`Shape`, `Mask`, `Vector`),
+    `Painter::{shadow_mask, shadow_mask_turned, shadow_path}`,
+    `TextLayout::{paint_shadow, paint_shadow_turned}` and
+    `Label::{shadow, shadow_role}`, and `ShadowCaster` and `VectorStyle` in
+    `pert_ui::component`.
+  - Text, path and mask shadows are derived once from their coverage and
+    drawn as masks by both renderers; a spread is Euclidean, so it rounds
+    the corners a box shadow keeps square. A label whose text is cut at its
+    edge clips its shadow with it.
+  - The gallery's Vector shapes page shows soft and hard text shadows, glows
+    and outlines and shadowed paths, and its new Shadow editor tries one
+    shadow on text, a box or a path with sliders and shows the code.
+- A stroke's sharp miter joins, and those of hairlines, are no longer left
+  out where a clip holds only their tips.
 - The file browser's entry list has name, size and modified columns, sorted
   by pressing their titles (file dialog plan, slice 5):
   - Added `DirectoryEntry::{with_size, with_modified, size, modified}`;

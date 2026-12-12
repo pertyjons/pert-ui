@@ -1476,14 +1476,19 @@ fn geometry_commands(
             continue;
         }
         if let DrawCommand::DrawShadow {
-            rect,
-            shape,
+            caster,
             shadow,
             color,
             clip,
             ..
         } = *command
         {
+            // Lowering turned every coverage shadow into masks.
+            let pert_ui_runtime::ShadowCaster::Shape { rect, shape, .. } = caster else {
+                return Err(RenderError::UnsupportedGraphics(
+                    "unlowered coverage shadow".into(),
+                ));
+            };
             let start = u32::try_from(shadow_records.len() / shadows::RECORD_BYTES)
                 .map_err(|_| LimitError::VertexCount)?;
             let (count, solid_box) = match mapping {
@@ -1715,6 +1720,38 @@ fn vertices(scene: &DisplayList) -> Result<Vec<u8>, RenderError> {
 mod tests {
     use super::*;
     use pert_ui_runtime::Element;
+
+    #[test]
+    fn coverage_shadows_are_refused_until_lowered() -> Result<(), Box<dyn std::error::Error>> {
+        use pert_ui_runtime::{
+            Color, Component, DrawError, Length, MaskImage, Painter, Rect, Runtime, RuntimeError,
+            Shadow, UpdateContext, Viewport,
+        };
+        struct Glow;
+        impl Component for Glow {
+            fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+                let mask = MaskImage::new(2, 2, vec![255; 4])?;
+                let glow = Shadow::new(Length::new(4.0)?);
+                painter.shadow_mask(&mask, Rect::new(10.0, 10.0, 8.0, 8.0)?, glow, Color::WHITE);
+                Ok(())
+            }
+        }
+        let mut ui = Runtime::new();
+        ui.mount_tree(Element::new("glow", Glow))?;
+        ui.set_viewport(Viewport::new(40.0, 40.0, 1.0)?)?;
+        ui.flush(std::time::Duration::ZERO)?;
+        let scene = ui.paint()?;
+        assert!(matches!(
+            geometry(&scene),
+            Err(RenderError::UnsupportedGraphics(_))
+        ));
+        let lowered = pert_ui_runtime::VectorRasterizer::default().prepare_fills(&scene)?;
+        assert!(geometry(&lowered).is_ok());
+        Ok(())
+    }
 
     #[test]
     fn a_shape_that_cannot_be_prepared_keeps_its_typed_cause() {

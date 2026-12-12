@@ -64,8 +64,9 @@ pub(crate) fn adorned_content<'a>(
 /// heading, behave the same way.
 ///
 /// Re-describing the label under the same key applies its text or binding,
-/// adornments, style, rotation, overflow, color and role; changing the overflow
-/// mode resets the truncated-text help.
+/// adornments, style, rotation, overflow, color, role and shadow; a changed
+/// color, role or shadow repaints without layout. Changing the overflow mode
+/// resets the truncated-text help.
 #[must_use]
 pub struct Label {
     caption: Caption,
@@ -88,6 +89,7 @@ pub struct Label {
     /// for help, where stale text would mislead.
     clears_refused: bool,
     help: HelpTimer,
+    shadow: Option<(crate::Shadow, crate::containers::ShadowColor)>,
 }
 description_debug!(Label);
 impl Label {
@@ -121,7 +123,66 @@ impl Label {
             refusal: RefCell::new(None),
             clears_refused: false,
             help: HelpTimer::default(),
+            shadow: None,
         }
+    }
+    /// Draws a shadow cast by the label's text and icons with `shadow`
+    /// geometry and straight-alpha linear `color`, replacing any earlier
+    /// shadow or shadow role: a drop shadow, a glow or an outline, as
+    /// [`Shadow`](crate::Shadow) shows. No shadow is the default.
+    ///
+    /// The shadow does not change the label's size or layout. It extends
+    /// outside the label's allocation up to its ancestor clip, so an
+    /// enclosing clipping [`Container`](crate::Container) or
+    /// [`ScrollArea`](crate::ScrollArea) cuts it at its edge, and an
+    /// ellipsized label keeps its shadow around the shown text. Text larger
+    /// than the allocation (rich content or icons cut at the label's edge,
+    /// or a refused text that stays from earlier) is clipped to the
+    /// allocation with its shadow, so hidden glyphs cast none. See
+    /// [`TextLayout::paint_shadow`](crate::TextLayout::paint_shadow).
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Color, Label, Length, Point, Shadow, TextStyle};
+    ///
+    /// let engraved = Label::new("Output")
+    ///     .shadow(
+    ///         Shadow::new(Length::new(0.0)?).with_offset(Point::new(0.0, 1.0)?),
+    ///         Color::from_linear(1.0, 1.0, 1.0, 0.6)?,
+    ///     );
+    /// let outlined = Label::new("Live")
+    ///     .style(TextStyle::Heading)
+    ///     .shadow(
+    ///         Shadow::new(Length::new(0.0)?).with_spread(1.5)?,
+    ///         Color::from_linear(0.0, 0.0, 0.0, 1.0)?,
+    ///     );
+    /// # let _ = (engraved, outlined);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn shadow(mut self, shadow: crate::Shadow, color: Color) -> Self {
+        self.shadow = Some((shadow, crate::containers::ShadowColor::Literal(color)));
+        self
+    }
+    /// Draws a shadow cast by the label's text in the color of a theme
+    /// `role`, replacing any earlier shadow or shadow role. A drop shadow
+    /// usually follows [`ColorRole::Shadow`], a glow or an outline a role
+    /// such as [`ColorRole::Primary`] or [`ColorRole::Surface`]. Changes to
+    /// the role or the theme repaint the label without layout. Otherwise as
+    /// [`Self::shadow`].
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{ColorRole, Label, Length, Shadow, TextStyle};
+    ///
+    /// let glowing = Label::new("Armed")
+    ///     .style(TextStyle::Heading)
+    ///     .shadow_role(Shadow::new(Length::new(6.0)?).with_spread(1.0)?, ColorRole::Primary);
+    /// # let _ = glowing;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn shadow_role(mut self, shadow: crate::Shadow, role: ColorRole) -> Self {
+        self.shadow = Some((shadow, crate::containers::ShadowColor::Role(role)));
+        self
     }
     /// Shows nothing while refused instead of the last prepared text, for help
     /// whose stale text would mislead.
@@ -262,7 +323,9 @@ impl Component for Label {
         let layout =
             self.turn != next.turn || self.style != next.style || self.overflow != next.overflow;
         let layout = self.caption.reconcile(next.caption) | layout;
-        let paint = self.color != next.color || self.role != next.role;
+        let paint =
+            self.color != next.color || self.role != next.role || self.shadow != next.shadow;
+        self.shadow = next.shadow;
         self.style = next.style;
         self.turn = next.turn;
         self.color = next.color;
@@ -379,15 +442,44 @@ impl Component for Label {
             self.painted_color.set(Some(color));
             // A refused label keeps an earlier text, which may be larger
             // than its allocation now.
-            let clipped = self.overflow != TextOverflow::Wrap || self.refusal.borrow().is_some();
-            match self.arranged.get() {
-                Some(size) if clipped => {
-                    let bounds = Rect::new(0.0, 0.0, size.width(), size.height())?;
-                    painter.with_clip(bounds, |painter| {
-                        text.paint_turned(painter, crate::Point::ZERO, self.turn, color)
-                    })?;
+            let refused = self.refusal.borrow().is_some();
+            let clipped = self.overflow != TextOverflow::Wrap || refused;
+            let bounds = match self.arranged.get() {
+                Some(size) if clipped => Some(Rect::new(0.0, 0.0, size.width(), size.height())?),
+                _ => None,
+            };
+            // A text that fits its allocation casts its shadow past it, up
+            // to the ancestor clip. One that does not (rich content cut at
+            // the edge, an ellipsis wider than the allocation, or a refused
+            // text kept from earlier) is clipped with its shadow, so glyphs
+            // the clip hides cast nothing.
+            let overflows = |bounds: Rect| {
+                let drawn = self.turn.turned(text.size());
+                refused
+                    || drawn.width() > bounds.width() + 0.01
+                    || drawn.height() > bounds.height() + 0.01
+            };
+            if let Some((shadow, shadow_color)) = self.shadow {
+                let shadow_color = shadow_color.resolve(painter);
+                let cast = |painter: &mut Painter| {
+                    text.paint_shadow_turned(
+                        painter,
+                        crate::Point::ZERO,
+                        self.turn,
+                        shadow,
+                        shadow_color,
+                    )
+                };
+                match bounds {
+                    Some(bounds) if overflows(bounds) => painter.with_clip(bounds, cast)?,
+                    _ => cast(painter)?,
                 }
-                _ => text.paint_turned(painter, crate::Point::ZERO, self.turn, color)?,
+            }
+            match bounds {
+                Some(bounds) => painter.with_clip(bounds, |painter| {
+                    text.paint_turned(painter, crate::Point::ZERO, self.turn, color)
+                })?,
+                None => text.paint_turned(painter, crate::Point::ZERO, self.turn, color)?,
             }
         }
         Ok(())

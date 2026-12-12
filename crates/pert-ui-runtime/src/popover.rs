@@ -123,15 +123,15 @@ fn children(anchor: Element, content: Element) -> Vec<Element> {
 }
 /// Elevation shadow for transient popups: menus, dropdown lists, popovers,
 /// non-modal quick picks and toolbar overflow panels.
-pub(crate) const POPUP_SHADOW: crate::BoxShadow = crate::BoxShadow::POPUP;
+pub(crate) const POPUP_SHADOW: crate::Shadow = crate::Shadow::POPUP;
 
 /// Larger elevation shadow for modal dialogs, decorated floating windows and
 /// floating tool-window frames.
-pub(crate) const DIALOG_SHADOW: crate::BoxShadow = crate::BoxShadow::DIALOG;
+pub(crate) const DIALOG_SHADOW: crate::Shadow = crate::Shadow::DIALOG;
 
 /// The shared frame of every built-in transient popup: a `PopupBackground` fill
 /// with a `PanelBorder` outline at border width, rounded by the theme corner
-/// radius, and [`BoxShadow::POPUP`] in `ColorRole::Shadow`.
+/// radius, and [`Shadow::POPUP`] in `ColorRole::Shadow`.
 pub(crate) fn transient_panel(content: Element) -> Container {
     Container::transient_panel(content)
 }

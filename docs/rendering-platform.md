@@ -111,6 +111,32 @@ selects, dialogs, toasts, decorated floating windows and floating tool-window
 frames) draw shadows in `ColorRole::Shadow`; setting that role to a
 transparent color disables them.
 
+Coverage shadows cast the same `Shadow` (offset, blur radius, spread) from
+any coverage rather than a shape: `Painter::shadow_mask` and
+`shadow_mask_turned` from a `MaskImage`, `Painter::shadow_path` from a filled
+or stroked `Path`, and `TextLayout::paint_shadow` / `paint_shadow_turned` and
+`Label::shadow` / `shadow_role` from text, whose spans and inline icons cast
+one combined mask. They are recorded as `DrawShadow` with a
+`ShadowCaster::Mask` or `ShadowCaster::Vector` caster, clipped like box
+shadows, and lowered by the `VectorRasterizer` both renderers use into an
+ordinary linear `DrawMask` of the derived coverage in the shadow's color, so
+neither renderer evaluates them itself (wgpu refuses an unlowered one). The
+derivation runs in physical pixels: a Euclidean spread (a 5×5 chamfer
+distance with coverage-placed edges, so a spread rounds corners a box shadow
+keeps square), then a separable Gaussian blur of the shared
+`σ = hypot(blur_radius · scale · 0.5, 0.35)`, directly up to σ = 4 and on a
+reduced grid above, so its cost does not grow with the blur. A mask is
+derived at its own pixels, each axis by its own stretch, and a vector from
+its coverage over the clip grown by the shadow's reach, so geometry outside
+the window still casts into it. An unblurred mask shadow moves by whole frame
+pixels; an unblurred, unspread path shadow is the path drawn at the offset.
+Derived masks are cached by their source and parameters for the frames that
+use them, like vector coverage. Derived coverage is held in 8-bit linear
+steps, so over a very dark background the faintest tail of a light glow
+shows them (up to 13/255 in sRGB at its first step), where an analytic box
+shadow fades smoothly; dark shadows over light backgrounds agree with the
+box within 2/255.
+
 Disabled framed Buttons use Surface fill, Muted content and an inward Outline
 at BorderWidth, sharing the inactive field frame. Framed Menu triggers with no
 available items inherit it, and so do disabled Select and MultiSelect anchors,
@@ -271,7 +297,8 @@ there is corrected in the shader or the preparation, up to a bound of four
 steps, not by widening the tier silently. Analytic box shadows (`DrawShadow`)
 follow the shape exact/edge tiers when `blur_radius == 0`, and place every span
 pixel in the one-step tolerance tier when `blur_radius > 0`, with zero change
-outside the span.
+outside the span. Coverage shadows reach both renderers as the same derived
+mask and share the mask tiers.
 
 Isolated layers (`DrawCommand::PushLayer` / `DrawCommand::PopLayer`, recorded
 from `Painter::with_shape_clip`, `Painter::with_opacity`,

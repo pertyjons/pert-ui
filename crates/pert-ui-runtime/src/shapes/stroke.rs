@@ -14,7 +14,8 @@
 //! [`VectorRasterizer::prepare_fills`](crate::VectorRasterizer::prepare_fills).
 use super::prepare::{DOMAIN, FrameMapping, PARITY_MARGIN, ShapePrepareError, Span};
 use crate::{
-    DrawError, GeometryError, LineCap, LineJoin, Point, Rect, VectorGeometry, VectorStyle,
+    DrawError, GeometryError, LineCap, LineJoin, Point, Rect, StrokeStyle, VectorGeometry,
+    VectorStyle,
 };
 
 const TILE: u32 = PreparedStroke::TILE;
@@ -635,11 +636,7 @@ impl PreparedStroke {
         if width.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return Ok(None);
         }
-        let (h, thin) = if width < 1.0 {
-            (0.5, width)
-        } else {
-            (width / 2.0, 1.0)
-        };
+        let (h, thin) = (drawn_half_width(width), width.min(1.0));
         let (ox, oy) = (f64::from(origin.x()), f64::from(origin.y()));
         let map = |p: (f64, f64)| -> V {
             [
@@ -653,12 +650,7 @@ impl PreparedStroke {
         // A stroke whose path, grown by the most its style can reach, misses
         // the frame or the clip draws nothing: decided from the path's
         // bounds, which hold its curves, before any curve is flattened.
-        let most = match style.join() {
-            LineJoin::Miter => limit,
-            LineJoin::Bevel | LineJoin::Round => 1.0,
-        }
-        .max(std::f64::consts::SQRT_2);
-        let reach = (h + 0.5) * most * (1.0 + most * 2f64.powi(-22)) + 1.0;
+        let reach = stroke_reach(style, h) + 1.0;
         let [x, y, w, tall] = vector.path().bounds().values().map(f64::from);
         let (near, far) = (map((x, y)), map((x + w, y + tall)));
         let around = [
@@ -1217,6 +1209,25 @@ impl PreparedStroke {
             distance,
         }
     }
+}
+
+/// The farthest, in physical pixels, a stroke of half-width `h` physical
+/// pixels and `style`'s joins draws any coverage from its path: a miter's
+/// tip grows with its ratio, up to the limit, and so does the antialiasing
+/// ramp along it. Composition bounds strokes with it as preparation does.
+pub(crate) fn stroke_reach(style: StrokeStyle, h: f64) -> f64 {
+    let most = match style.join() {
+        LineJoin::Miter => f64::from(style.miter_limit()),
+        LineJoin::Bevel | LineJoin::Round => 1.0,
+    }
+    .max(std::f64::consts::SQRT_2);
+    (h + 0.5) * most * (1.0 + most * 2f64.powi(-22))
+}
+
+/// The half-width in physical pixels a stroke `width` physical pixels wide
+/// is drawn with: one thinner than a pixel is drawn a pixel wide and faded.
+pub(crate) fn drawn_half_width(width: f64) -> f64 {
+    if width < 1.0 { 0.5 } else { width / 2.0 }
 }
 
 #[cfg(test)]
