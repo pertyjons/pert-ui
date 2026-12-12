@@ -15,6 +15,11 @@ fn live_view_suspends_and_counter_survives_hiding_and_tab_switches() {
     let increment = find(&ui, &counter, "increment");
     click(&mut ui, &increment);
     assert!(text(&ui, "count").contains(&"Count: 1".into()));
+    // The pulse schedules only while it is shown, and the tabs above it
+    // fill the first screen.
+    let pulse = find(&ui, &root, "pulse");
+    assert!(ui.reveal(&pulse).unwrap().is_revealed());
+    settle(&mut ui);
     let run = find(&ui, &find(&ui, &root, "run-pulse"), "toggle");
     click(&mut ui, &run);
     assert!(ui.next_deadline().is_some());

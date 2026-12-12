@@ -78,11 +78,11 @@ fn gallery_dialogs_nested_menus_banner_and_toast_use_public_input() {
     assert_eq!(ui.focused(), Some(nested));
     let accept = find(&ui, &root, "task-accept");
     click(&mut ui, &accept);
-    assert_eq!(text(&ui, "task-result"), ["Dialog: Finished(Accepted)"]);
+    assert_eq!(text(&ui, "task-result"), ["Task dialog: accepted"]);
     let alert = find(&ui, &root, "open-alert");
     click(&mut ui, &alert);
     press(&mut ui, KeyCode::Escape);
-    assert_eq!(text(&ui, "alert-result"), ["Dialog: Finished(Cancelled)"]);
+    assert_eq!(text(&ui, "alert-result"), ["Confirmation: cancelled"]);
     let menu = find(&ui, &root, "nested-menu");
     let menu_trigger = find(&ui, &menu, "trigger");
     click(&mut ui, &menu_trigger);

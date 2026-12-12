@@ -100,7 +100,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Level & trace | `meters` | Start the producer. Both meters read the same signal and the trace shows the recent samples. |
 | Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
 | Tools & runtime › Profiler | `profiling` | Interact with another page, come back and refresh the snapshot to see which work ran. |
-| Tools & runtime › Debug overlay | `overlay` | Enable validation issues in Settings and arrange the sample wrongly to see the affected bounds. |
+| Tools & runtime › Debug overlay | `overlay` | Choose Validation issues and arrange the sample wrongly to see the affected bounds. |
 | Tools & runtime › Static & live | `live` | Start the producer beside the static checkboxes. Stop it to let the page go idle. |
 | Tools & runtime › Text rendering | `text-rendering` | Change text rendering mode, scroll the sample and compare letter edges at the same zoom. |
 | Theme editor › Presets | `theme-presets` | Press a theme to try it, or make one from a color of your own. |

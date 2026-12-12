@@ -479,7 +479,14 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
         Column::new([
             Element::new("dialog-buttons", buttons),
             Element::new("dialog-result", Label::new(report.read_only())),
-            Element::new("dialog-memory", Label::new(stored.read_only())),
+            Element::new(
+                "dialog-memory-title",
+                Label::new("What a host stores between sessions:").style(TextStyle::Caption),
+            ),
+            Element::new(
+                "dialog-memory",
+                Label::new(stored.read_only()).style(TextStyle::MonospaceCaption),
+            ),
         ])
         .gap(MetricRole::ItemGap),
     );
@@ -490,7 +497,7 @@ pub(crate) fn file_dialog(ui: &mut Runtime) -> Result<Element, AppError> {
             crate::gallery::help(
                 "dialog-help",
                 "Places, new folders and save confirmation",
-                "Each button opens the same dialog with another request: one file of a chosen type, several files, a folder, or a name to save under. The dialog is modal to the window and hands each outcome to the page when the session ends. Each button is a purpose of its own: the dialog remembers the folder and the file type per purpose and one entry sort for all of them, lists the folders of accepted sessions as recent ones beside the two places the page supplies, and the text under the result is the memory document a host would store. New folder asks the page, as the host, to create a folder; the page keeps what was created for as long as it runs and refuses a name that is taken. Save as suggests notes, which completes to the existing notes.txt, so confirming asks before replacing it; choose another type to save under another extension. damaged.bin and Old link cannot be opened and are refused in place.",
+                "Each button opens the same dialog with another request: one file of a chosen type, several files, a folder, or a name to save under. The dialog is modal to the window and hands each outcome to the page when the session ends. Each button is a purpose of its own: the dialog remembers the folder and the file type per purpose and one entry sort for all of them, lists the folders of accepted sessions as recent ones beside the two places the page supplies, and the document under the result is what a host would store. New folder asks the page, as the host, to create a folder; the page keeps what was created for as long as it runs and refuses a name that is taken. Save as suggests notes, which completes to the existing notes.txt, so confirming asks before replacing it; choose another type to save under another extension. damaged.bin and Old link cannot be opened and are refused in place.",
             ),
             Element::new(
                 "file-dialog-panel",

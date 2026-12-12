@@ -6,20 +6,27 @@ mod paint_model;
 mod paint_widgets;
 pub(crate) mod theme_studio;
 
-use crate::gallery::{frame, intro, label, page, panel, section, stage};
+use crate::gallery::{frame, intro, label, page, panel, section, setting_segments, stage};
 use desk::{Edit, Follow, Seeds, ThemeDesk};
 use pert_ui::prelude::*;
 use pert_ui::{
-    OpaqueColor, Palette, ProfileSnapshot, SplitAxis, SplitPane, ThemeManager, ThemeMode,
+    DebugOverlay, OpaqueColor, Palette, ProfileSnapshot, SplitAxis, SplitPane, ThemeManager,
+    ThemeMode,
 };
 
 /// The Violet palette preset used by the theme page and screenshot mode.
 pub(crate) const VIOLET_SEED: [f32; 3] = [0.35, 0.06, 0.60];
 
-pub(crate) fn profiling(ui: &Runtime) -> Element {
+pub(crate) fn profiling(ui: &Runtime, places: &crate::history::GalleryHistory) -> Element {
     let report = ui.signal(
         "Profiling is enabled. Use another page, then return and refresh the snapshot.".to_owned(),
     );
+    // Opening the page reads a fresh snapshot, so it shows the work done
+    // since the last visit without a press.
+    let shown = report.clone();
+    places.on_shown("profiling", move |cx| {
+        shown.set(profile_report(&cx.profile()))
+    });
     let mut controls = [
         ("refresh-profile", "Refresh snapshot", None),
         ("enable-profile", "Enable", Some(true)),
@@ -66,16 +73,38 @@ pub(crate) fn profiling(ui: &Runtime) -> Element {
 
 /// The development overlay, with a sample that is only wrong on request so the
 /// gallery itself stays free of validation issues.
-pub(crate) fn debug_overlay(ui: &Runtime) -> Element {
+pub(crate) fn debug_overlay(ui: &Runtime) -> Result<Element, RuntimeError> {
     let broken = ui.signal(false);
-    page([section(
+    let settings = ui.ui_settings();
+    let overlay = setting_segments(
+        ui,
+        "overlay-choice",
+        "Debug overlay",
+        &settings.debug_overlay_binding()?,
+        &[
+            (DebugOverlay::Off, "Off"),
+            (DebugOverlay::Issues, "Validation issues"),
+            (DebugOverlay::Boxes, "Component boxes"),
+        ],
+        move |overlay| settings.set_debug_overlay(overlay),
+    );
+    let explain = broken.map(|&broken| {
+        if broken {
+            "Second overlaps First and Third hangs out below the sample. Both are reported on stderr once and marked while they last; switching the sample back removes the marks on the next paint."
+        } else {
+            "The sample is arranged correctly, so there is nothing to mark."
+        }
+        .to_owned()
+    })?;
+    Ok(page([section(
         "overlay",
         "Drawing development validation in the window",
         [
             intro(
                 "help",
-                "Turn on Settings › Debug overlay, then arrange the sample wrongly to see it marked. The overlay draws into the scene itself. Validation issues outlines every component a development check names, in red, and counts markers it cannot place in a badge at the top right. Component boxes outlines each border box in blue and each padded content box in green. Both draw only in builds with debug assertions, and neither schedules frames: the scene is repainted once when the setting or the marked set changes.",
+                "Choose an overlay, then arrange the sample wrongly to see it marked. The overlay draws into the scene itself and is the same setting as Settings › Debug overlay. Validation issues outlines every component a development check names, in red, and counts markers it cannot place in a badge at the top right. Component boxes outlines each border box in blue and each padded content box in green. Both draw only in builds with debug assertions, and neither schedules frames: the scene is repainted once when the setting or the marked set changes.",
             ),
+            overlay,
             Element::new(
                 "break",
                 Toggle::new(broken.clone(), "Arrange the sample wrongly"),
@@ -91,12 +120,9 @@ pub(crate) fn debug_overlay(ui: &Runtime) -> Element {
                     ],
                 ),
             ),
-            label(
-                "explain",
-                "Wrongly arranged, Second overlaps First and Third hangs out below the sample. Both are reported on stderr once and marked while they last; switching the sample back removes the marks on the next paint.",
-            ),
+            label("explain", explain),
         ],
-    )])
+    )]))
 }
 fn profile_report(profile: &ProfileSnapshot) -> String {
     let mut text = format!(
@@ -395,7 +421,16 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
     )
 }
 
-pub(crate) fn themes() -> Element {
+pub(crate) fn themes() -> Result<Element, RuntimeError> {
+    const SIX: std::num::NonZeroU16 = std::num::NonZeroU16::new(6).unwrap();
+    let swatch = |(name, role, on): (&str, ColorRole, ColorRole)| {
+        Element::new(
+            name,
+            Container::new(Element::new("name", Label::new(name).color_role(on)))
+                .padding(Length::from(16))
+                .background_role(role),
+        )
+    };
     let roles = [
         ("Primary", ColorRole::Primary, ColorRole::OnPrimary),
         ("Secondary", ColorRole::Secondary, ColorRole::OnSecondary),
@@ -441,10 +476,35 @@ pub(crate) fn themes() -> Element {
             ColorRole::OnSuccessContainer,
         ),
     ];
-    page([
-        label(
-            "intro",
-            "Choose color mode and density in the Settings menu and UI zoom at the right of the status bar. Palettes and density overrides are independent. Text size stays readable in Compact; zoom scales the whole interface.",
+    Ok(page([
+        frame(
+            "roles-example",
+            "Color roles",
+            [
+                intro(
+                    "roles-help",
+                    "Accent fills mark active state and status. Container fills are their static counterparts for noninteractive content.",
+                ),
+                // Each accent stands above its container, so a column reads
+                // as one family; the neutral surface container spans them.
+                Element::new(
+                    "roles",
+                    Grid::equal(
+                        SIX,
+                        Length::from(96),
+                        roles
+                            .into_iter()
+                            .chain(containers.into_iter().skip(1))
+                            .map(swatch)
+                            .chain(
+                                containers
+                                    .into_iter()
+                                    .take(1)
+                                    .map(|surface| swatch(surface).with_column_span(SIX)),
+                            ),
+                    )?,
+                ),
+            ],
         ),
         section(
             "nested-groups",
@@ -499,39 +559,11 @@ pub(crate) fn themes() -> Element {
                 ),
             )],
         ),
-        frame(
-            "roles-example",
-            "Color roles",
-            [
-                intro(
-                    "roles-help",
-                    "Accent fills mark active state and status. Container fills are their static counterparts for noninteractive content.",
-                ),
-                Element::new(
-                    "roles",
-                    Wrap::new(roles.map(|(name, role, on)| {
-                        Element::new(
-                            name,
-                            Container::new(Element::new("name", Label::new(name).color_role(on)))
-                                .padding(Length::from(16))
-                                .background_role(role),
-                        )
-                    })),
-                ),
-                Element::new(
-                    "containers",
-                    Wrap::new(containers.map(|(name, role, on)| {
-                        Element::new(
-                            name,
-                            Container::new(Element::new("name", Label::new(name).color_role(on)))
-                                .padding(Length::from(16))
-                                .background_role(role),
-                        )
-                    })),
-                ),
-            ],
+        label(
+            "intro",
+            "Choose color mode and density in the Settings menu and UI zoom at the right of the status bar. Palettes and density overrides are independent. Text size stays readable in Compact; zoom scales the whole interface.",
         ),
-    ])
+    ]))
 }
 
 /// Seeds both palettes from `primary` and, when given, `secondary`. The pickers

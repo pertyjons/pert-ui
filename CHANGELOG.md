@@ -21,6 +21,15 @@ history (this file at commit f5fde76).
   - Workbench previews sit on a faint dot grid that shows the space a
     control is given, and the layout and split workbenches' tiles stand out
     from it.
+  - Pages lead with what they teach: the tabs on State & tabs, a scrolling
+    area on Scrolling, the color roles (each accent above its container) on
+    Themes and the picker on Color controls. The profiler shows a snapshot
+    when its page opens, the debug overlay page has its own overlay switch,
+    and dialog, parameter and file-dialog readouts are plain sentences.
+  - States are shown side by side: every field status at rest, number
+    fields as a grid of rule, field and saved value, and the parameter
+    families with each control's name, what its mapping does along the
+    track and an undo log beside the Undo button.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.

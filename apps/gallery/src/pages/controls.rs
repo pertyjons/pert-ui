@@ -77,12 +77,13 @@ fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError
             ),
             Element::new(
                 "inline-time-saved",
-                Label::new(time.map(|value| format!("Saved canonical time: {value} seconds"))?),
+                Label::new(time.map(|value| format!("Saved time: {value} s"))?),
             ),
             Element::new(
                 "inline-glide-saved",
-                Label::new(glide.snapshot().map(|value| {
-                    format!("Glide: base {}, preview {:?}", value.base, value.preview)
+                Label::new(glide.snapshot().map(|value| match value.preview {
+                    Some(preview) => format!("Glide: saved {}, previewing {preview}", value.base),
+                    None => format!("Glide: saved {}", value.base),
                 })?),
             ),
             Element::new(
@@ -616,9 +617,9 @@ fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, Run
             AnyParameter::Continuous(parameter)
                 if matches!(parameter.spec()?.mapping(), ParameterMapping::Power(_)) =>
             {
-                power_card(&parameter)
+                power_card(&parameter)?
             }
-            AnyParameter::Continuous(parameter) => logarithmic_card(&parameter),
+            AnyParameter::Continuous(parameter) => logarithmic_card(&parameter)?,
             AnyParameter::Stepped(parameter) => stepped_card(&parameter),
             AnyParameter::Boolean(parameter) => boolean_card(&parameter),
             AnyParameter::Choice(parameter) => choice_card(ui, &parameter),
@@ -630,8 +631,11 @@ fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, Run
         _monitors: monitors,
         undo,
     };
-    let status = status.clone();
-    rows.push(Element::new(
+    // Undo sits above the cards, where the page's Try it points, and says
+    // what it restored next to it.
+    let log = ui.signal("Edit a value, then undo it here.".to_owned());
+    let (shown, status) = (log.clone(), status.clone());
+    let undo = Element::new(
         "undo",
         Button::new("Undo last edit", move |_| {
             let last = family.undo.borrow_mut().pop();
@@ -639,15 +643,21 @@ fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, Run
                 None => "Nothing to undo.".to_owned(),
                 Some((id, value)) => match family.hosts.get(&id) {
                     Some(host) => match host.write_base(value.clone()) {
-                        Ok(()) => format!("Undo restored {value:?}."),
+                        Ok(()) => format!("Undo restored {} to {}.", id.key(), plain(&value)),
                         Err(error) => format!("Undo rejected: {error}"),
                     },
-                    None => format!("Undo entry names no parameter: {id:?}."),
+                    None => format!("Undo entry names no parameter: {}.", id.key()),
                 },
             };
-            status.set(message)
-        }),
-    ));
+            status.set(message.clone())?;
+            shown.set(message)
+        })
+        .leading_icon(Icon::Undo),
+    );
+    rows.insert(
+        0,
+        Wrap::new([undo, label("undo-log", log.read_only())]).key("undo-row"),
+    );
     Ok(page(rows))
 }
 
@@ -690,11 +700,12 @@ pub(crate) fn input(
         }
         controls.push(Element::new(
             "readout",
-            Label::new(parameter.snapshot().map(|value| {
-                format!(
-                    "Base: {:7.2}  Preview: {:?}  Effective: {:7.2}",
-                    value.base, value.preview, value.effective
-                )
+            Label::new(parameter.snapshot().map(|value| match value.preview {
+                Some(preview) => format!(
+                    "Saved {:.2}, previewing {preview:.2}, in effect {:.2}",
+                    value.base, value.effective
+                ),
+                None => format!("Saved {:.2}, in effect {:.2}", value.base, value.effective),
             })?)
             .style(TextStyle::Monospace),
         ));
@@ -1509,71 +1520,134 @@ pub(crate) fn field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
     let check_outcome = outcome.clone();
     let (clear_name_status, clear_notes_status) = (name_status.clone(), notes_status.clone());
     let clear_outcome = outcome.clone();
-    Ok(page([section(
-        "field-status-page",
-        "Label, help and status around any control",
-        [Element::new(
-            "field-status-form",
-            Column::new([
-                intro(
-                    "field-status-help",
-                    "A Field wraps one control. The application checks its own rules and publishes a status; an error outlines the control, replaces the help line and receives focus.",
-                ),
-                Element::new(
-                    "name-status-field",
-                    Field::new(Element::new("status-name", TextField::new(name)))
-                        .label("Name")
-                        .help("Required. Leave it empty and press Check.")
-                        .form(&name_status),
-                ),
-                Element::new(
-                    "notes-status-field",
-                    Field::new(Element::new("status-notes", TextArea::new(notes)))
-                        .label("Notes")
-                        .help("More than 40 characters produces a warning.")
-                        .form(&notes_status),
-                ),
-                Element::new(
-                    "field-status-actions",
-                    Wrap::new([
-                        Element::new(
-                            "check-fields",
-                            Button::new("Check", move |cx| {
-                                check_name_status.set(if check_name.get()?.trim().is_empty() {
-                                    FieldStatus::error("A name is required")
-                                } else {
-                                    FieldStatus::Normal
-                                })?;
-                                check_notes_status.set(
-                                    if check_notes.get()?.chars().count() > 40 {
-                                        FieldStatus::warning("Long notes are truncated in lists")
-                                    } else {
-                                        FieldStatus::Normal
-                                    },
-                                )?;
-                                let summary = check_form.summary().get()?;
-                                check_outcome.set(format!(
-                                    "{} error(s), {} warning(s)",
-                                    summary.errors(),
-                                    summary.warnings()
-                                ))?;
-                                check_form.focus_first_error(cx).map(|_| ())
-                            }),
+    Ok(page([
+        section(
+            "field-status-page",
+            "Label, help and status around any control",
+            [Element::new(
+                "field-status-form",
+                Column::new([
+                    intro(
+                        "field-status-help",
+                        "A Field wraps one control. The application checks its own rules and publishes a status; an error outlines the control, replaces the help line and receives focus.",
+                    ),
+                    Element::new(
+                        "name-status-field",
+                        Field::new(Element::new("status-name", TextField::new(name)))
+                            .label("Name")
+                            .help("Required. Leave it empty and press Check.")
+                            .form(&name_status),
+                    ),
+                    Element::new(
+                        "notes-status-field",
+                        Field::new(Element::new("status-notes", TextArea::new(notes)))
+                            .label("Notes")
+                            .help("More than 40 characters produces a warning.")
+                            .form(&notes_status),
+                    ),
+                    Element::new(
+                        "field-status-actions",
+                        Wrap::new([
+                            Element::new(
+                                "check-fields",
+                                Button::new("Check", move |cx| {
+                                    check_name_status.set(
+                                        if check_name.get()?.trim().is_empty() {
+                                            FieldStatus::error("A name is required")
+                                        } else {
+                                            FieldStatus::Normal
+                                        },
+                                    )?;
+                                    check_notes_status.set(
+                                        if check_notes.get()?.chars().count() > 40 {
+                                            FieldStatus::warning(
+                                                "Long notes are truncated in lists",
+                                            )
+                                        } else {
+                                            FieldStatus::Normal
+                                        },
+                                    )?;
+                                    let summary = check_form.summary().get()?;
+                                    check_outcome.set(format!(
+                                        "{} error(s), {} warning(s)",
+                                        summary.errors(),
+                                        summary.warnings()
+                                    ))?;
+                                    check_form.focus_first_error(cx).map(|_| ())
+                                }),
+                            ),
+                            Element::new(
+                                "clear-fields",
+                                Button::new("Clear status", move |_| {
+                                    clear_name_status.clear()?;
+                                    clear_notes_status.clear()?;
+                                    clear_outcome.set("Status cleared.".to_owned())
+                                }),
+                            ),
+                        ]),
+                    ),
+                    Element::new("field-status-outcome", Label::new(outcome.read_only())),
+                ]),
+            )],
+        ),
+        every_field_status(ui)?,
+    ]))
+}
+
+/// The four statuses side by side at rest, each as an application would
+/// publish it for the value its field holds.
+fn every_field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
+    const FOUR: std::num::NonZeroU16 = std::num::NonZeroU16::new(4).unwrap();
+    let field = |key: &str, title: &str, value: &str, status: FieldStatus| {
+        Element::new(
+            key,
+            Field::new(Element::new(
+                "input",
+                TextField::new(ui.signal(value.to_owned())),
+            ))
+            .label(title)
+            .help("Help says what belongs here.")
+            .status(status),
+        )
+    };
+    Ok(section(
+        "every-status",
+        "Every status at rest",
+        [
+            intro(
+                "every-status-help",
+                "A warning lets the value be saved, an error does not, and pending says that a check is still running. The status message takes the help line's place.",
+            ),
+            Element::new(
+                "statuses",
+                Grid::equal(
+                    FOUR,
+                    Length::from(200),
+                    [
+                        field("normal", "Normal", "Ada", FieldStatus::Normal),
+                        field(
+                            "warning",
+                            "Warning",
+                            "A rather long note",
+                            FieldStatus::warning("Long notes are cut in lists"),
                         ),
-                        Element::new(
-                            "clear-fields",
-                            Button::new("Clear status", move |_| {
-                                clear_name_status.clear()?;
-                                clear_notes_status.clear()?;
-                                clear_outcome.set("Status cleared.".to_owned())
-                            }),
+                        field(
+                            "error",
+                            "Error",
+                            "",
+                            FieldStatus::error("A name is required"),
                         ),
-                    ]),
-                ),
-                Element::new("field-status-outcome", Label::new(outcome.read_only())),
-            ]),
-        )],
-    )]))
+                        field(
+                            "pending",
+                            "Pending",
+                            "admin",
+                            FieldStatus::pending("Checking the name"),
+                        ),
+                    ],
+                )?,
+            ),
+        ],
+    ))
 }
 
 // Swatches present colors the gallery owns; the hex field parses with
@@ -1602,25 +1676,29 @@ pub(crate) fn colors(ui: &Runtime) -> Result<Element, RuntimeError> {
     let named = named_colors(ui, &color, &hex)?;
     Ok(page([
         section(
-            "swatches",
-            "Swatches show translucent colors over a checkerboard",
-            [Element::new(
-                "swatch-row",
-                Wrap::new([
-                    swatch("swatch-opaque", [0x20, 0x90, 0xa0, 0xff], "Opaque teal"),
-                    swatch("swatch-half", [0xff, 0x88, 0x00, 0x80], "Half-transparent orange"),
-                    swatch("swatch-faint", [0xff, 0xff, 0xff, 0x33], "Faint white"),
-                    swatch("swatch-clear", [0, 0, 0, 0], "Fully transparent"),
-                ]),
-            )],
-        ),
-        section(
-            "hex-entry",
-            "Hexadecimal sRGB entry and an activatable swatch",
+            "picker",
+            "Pick a color, or type its code",
             [
                 intro(
-                    "hex-help",
-                    "Type #rgb, #rgba, #rrggbb or #rrggbbaa and press Enter or move focus away. Invalid text is refused with the parser's reason.",
+                    "picker-help",
+                    "Drag in the area or along a strip, or type #rgb, #rgba, #rrggbb or #rrggbbaa and press Enter: the swatch and the readout show the saved color. Escape cancels a drag. Arrow keys step a focused part, Shift steps finer. Drag to black and back: the hue stays. Each committed picker edit is reported below the readout, as an application would record it for undo; typing a code is the application's own write and is not. A code that does not parse is refused with the reason.",
+                ),
+                Element::new(
+                    "picker-inline",
+                    ColorPicker::new(color.clone())
+                        .alpha(true)
+                        .name("Chosen color")
+                        .on_change(move |_, written| {
+                            committed += 1;
+                            reported.set(format!(
+                                "Committed edit {committed}: {}",
+                                written.to_hex()
+                            ))
+                        }),
+                ),
+                label(
+                    "hex-caption",
+                    "A text field and a swatch of the application's own, bound to the same color:",
                 ),
                 Element::new(
                     "hex-row",
@@ -1654,31 +1732,8 @@ pub(crate) fn colors(ui: &Runtime) -> Result<Element, RuntimeError> {
                     ]),
                 ),
                 Element::new("hex-channels", Label::new(channels)),
-                Element::new("hex-activations", Label::new(activations.read_only())),
-            ],
-        ),
-        section(
-            "picker",
-            "Color picker editing the chosen color, with alpha",
-            [
-                intro(
-                    "picker-help",
-                    "Drag the area or a strip: the swatch and readout above change on release, and Escape cancels a drag. Arrow keys step a focused part, Shift steps finer. Drag to black and back: the hue stays. Each committed edit is reported below, as an application would record it for undo; typing in the hex field above is the application's write and is not.",
-                ),
-                Element::new(
-                    "picker-inline",
-                    ColorPicker::new(color)
-                        .alpha(true)
-                        .name("Chosen color")
-                        .on_change(move |_, written| {
-                            committed += 1;
-                            reported.set(format!(
-                                "Committed edit {committed}: {}",
-                                written.to_hex()
-                            ))
-                        }),
-                ),
                 Element::new("picker-edits", Label::new(edits.read_only())),
+                Element::new("hex-activations", Label::new(activations.read_only())),
             ],
         ),
         section(
@@ -1687,6 +1742,19 @@ pub(crate) fn colors(ui: &Runtime) -> Result<Element, RuntimeError> {
             [Element::new(
                 "accent",
                 ColorPicker::new(accent).name("Accent color").into_popover(),
+            )],
+        ),
+        section(
+            "swatches",
+            "Swatches show translucent colors over a checkerboard",
+            [Element::new(
+                "swatch-row",
+                Wrap::new([
+                    swatch("swatch-opaque", [0x20, 0x90, 0xa0, 0xff], "Opaque teal"),
+                    swatch("swatch-half", [0xff, 0x88, 0x00, 0x80], "Half-transparent orange"),
+                    swatch("swatch-faint", [0xff, 0xff, 0xff, 0x33], "Faint white"),
+                    swatch("swatch-clear", [0, 0, 0, 0], "Fully transparent"),
+                ]),
             )],
         ),
         named,
@@ -1787,46 +1855,124 @@ fn describe_color(color: Color) -> String {
         color.alpha()
     )
 }
-fn power_card(parameter: &Parameter<f32>) -> Element {
-    section(
+/// A parameter value as the undo log names it.
+fn plain(value: &AnyValue) -> String {
+    match value {
+        AnyValue::Continuous(value) => format!("{value:.2}"),
+        AnyValue::Stepped(value) => value.to_string(),
+        AnyValue::Boolean(true) => "on".to_owned(),
+        AnyValue::Boolean(false) => "off".to_owned(),
+        AnyValue::Choice(choice) => choice.as_str().to_owned(),
+    }
+}
+/// A control under the name it has in code, so that a card reads as a
+/// comparison of the controls that edit one parameter.
+fn named(kind: &str, control: Element) -> Element {
+    Column::new([
+        Label::new(kind)
+            .style(TextStyle::MonospaceCaption)
+            .color_role(ColorRole::Muted)
+            .key("kind"),
+        control,
+    ])
+    .key(format!("as-{}", kind.to_lowercase()))
+}
+/// Where a quarter, half and three quarters of the track land, which shows
+/// what the parameter's mapping does.
+fn travel(parameter: &Parameter<f32>, unit: &str) -> Result<Element, RuntimeError> {
+    let spec = parameter.spec()?;
+    let at: Vec<String> = [0.25_f32, 0.5, 0.75]
+        .into_iter()
+        .filter_map(|position| NormalizedValue::try_from(position).ok())
+        .map(|position| {
+            let value = spec.denormalize(position);
+            if value >= 100.0 {
+                format!("{value:.0}{unit}")
+            } else {
+                format!("{value:.1}{unit}")
+            }
+        })
+        .collect();
+    Ok(label(
+        "travel",
+        format!(
+            "A quarter, half and three quarters along the track: {}.",
+            at.join(", ")
+        ),
+    ))
+}
+fn power_card(parameter: &Parameter<f32>) -> Result<Element, RuntimeError> {
+    Ok(section(
         "power",
         "Continuous (power)",
         [
-            Slider::new(parameter.clone())
-                .show_value(true)
-                .key("slider"),
-            InlineSlider::new(parameter.clone())
-                .label("Drive")
-                .key("inline"),
+            intro(
+                "family-help",
+                "Drive runs from 0 to 10 with a power mapping, which gives the low end more of the track; a logarithmic mapping cannot, since its range may not include zero.",
+            ),
+            travel(parameter, "")?,
+            named(
+                "Slider",
+                Slider::new(parameter.clone())
+                    .show_value(true)
+                    .key("slider"),
+            ),
+            named(
+                "InlineSlider",
+                InlineSlider::new(parameter.clone())
+                    .label("Drive")
+                    .key("inline"),
+            ),
         ],
-    )
+    ))
 }
-fn logarithmic_card(parameter: &Parameter<f32>) -> Element {
-    section(
+fn logarithmic_card(parameter: &Parameter<f32>) -> Result<Element, RuntimeError> {
+    Ok(section(
         "continuous",
         "Continuous (logarithmic)",
         [
-            Slider::new(parameter.clone())
-                .show_value(true)
-                .unit("Hz")
-                .key("slider"),
-            InlineSlider::new(parameter.clone())
-                .label("Cutoff")
-                .unit("Hz")
-                .key("inline"),
+            intro(
+                "family-help",
+                "Cutoff runs from 20 Hz to 20 kHz with a logarithmic mapping: equal distances along the track multiply the frequency by the same factor.",
+            ),
+            travel(parameter, " Hz")?,
+            named(
+                "Slider",
+                Slider::new(parameter.clone())
+                    .show_value(true)
+                    .unit("Hz")
+                    .key("slider"),
+            ),
+            named(
+                "InlineSlider",
+                InlineSlider::new(parameter.clone())
+                    .label("Cutoff")
+                    .unit("Hz")
+                    .key("inline"),
+            ),
         ],
-    )
+    ))
 }
 fn stepped_card(parameter: &Parameter<i64>) -> Element {
     section(
         "stepped",
         "Stepped",
         [
-            IntegerInput::for_parameter(parameter.clone()).key("field"),
-            InlineInteger::for_parameter(parameter.clone())
-                .label("Voices")
-                .stepper(true)
-                .key("inline"),
+            intro(
+                "family-help",
+                "Voices takes whole numbers from 1 to 16, and every control steps by one.",
+            ),
+            named(
+                "IntegerInput",
+                IntegerInput::for_parameter(parameter.clone()).key("field"),
+            ),
+            named(
+                "InlineInteger",
+                InlineInteger::for_parameter(parameter.clone())
+                    .label("Voices")
+                    .stepper(true)
+                    .key("inline"),
+            ),
         ],
     )
 }
@@ -1835,11 +1981,24 @@ fn boolean_card(parameter: &Parameter<bool>) -> Element {
         "boolean",
         "Boolean",
         [
-            Toggle::for_parameter(parameter.clone()).key("toggle"),
-            Checkbox::for_parameter(parameter.clone()).key("checkbox"),
-            InlineToggle::for_parameter(parameter.clone())
-                .icon(Icon::Power)
-                .key("inline"),
+            intro(
+                "family-help",
+                "Bypass is on or off. The inline toggle is the compact form for dense panels and shows an icon, with the name as its tooltip and accessible name.",
+            ),
+            named(
+                "Toggle",
+                Toggle::for_parameter(parameter.clone()).key("toggle"),
+            ),
+            named(
+                "Checkbox",
+                Checkbox::for_parameter(parameter.clone()).key("checkbox"),
+            ),
+            named(
+                "InlineToggle",
+                InlineToggle::for_parameter(parameter.clone())
+                    .icon(Icon::Power)
+                    .key("inline"),
+            ),
         ],
     )
 }
@@ -1848,11 +2007,24 @@ fn choice_card(ui: &Runtime, parameter: &Parameter<ChoiceId>) -> Element {
         "choice",
         "Choice",
         [
-            SegmentedControl::for_parameter(parameter.clone()).key("segments"),
-            Select::for_parameter(ui, parameter.clone())
-                .key("select")
-                .with_label("Choice"),
-            InlineChoice::for_parameter(parameter.clone()).key("inline"),
+            intro(
+                "family-help",
+                "Waveform is one of three named choices, and each choice carries a description the controls can show.",
+            ),
+            named(
+                "SegmentedControl",
+                SegmentedControl::for_parameter(parameter.clone()).key("segments"),
+            ),
+            named(
+                "Select",
+                Select::for_parameter(ui, parameter.clone())
+                    .key("select")
+                    .with_label("Choice"),
+            ),
+            named(
+                "InlineChoice",
+                InlineChoice::for_parameter(parameter.clone()).key("inline"),
+            ),
         ],
     )
 }

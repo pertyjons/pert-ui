@@ -327,18 +327,18 @@ fn an_ordinary_number_field_shows_its_format_at_rest_and_edits_plain_text() {
         Some(InspectValue::Bool(false))
     );
     assert_eq!(property(&ui, "text"), Some(InspectValue::Text("35".into())));
-    assert_eq!(text(&ui, "formatted-saved"), ["Saved fraction: 0.35"]);
+    assert_eq!(text(&ui, "formatted-saved"), ["0.35"]);
     press(&mut ui, KeyCode::End);
     for _ in 0.."35".len() {
         press(&mut ui, KeyCode::Backspace);
     }
     ui.text_input("50").unwrap();
     press(&mut ui, KeyCode::Enter);
-    assert_eq!(text(&ui, "formatted-saved"), ["Saved fraction: 0.5"]);
+    assert_eq!(text(&ui, "formatted-saved"), ["0.5"]);
     // A step of 1 % adds 0.01 to the fraction, as a decimal number.
     press(&mut ui, KeyCode::ArrowUp);
     press(&mut ui, KeyCode::Enter);
-    assert_eq!(text(&ui, "formatted-saved"), ["Saved fraction: 0.51"]);
+    assert_eq!(text(&ui, "formatted-saved"), ["0.51"]);
     ui.clear_focus();
     settle(&mut ui);
     assert_eq!(

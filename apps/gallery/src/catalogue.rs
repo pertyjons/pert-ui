@@ -517,7 +517,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Debug overlay",
                 purpose: "Find layout mistakes by drawing them on the screen.",
                 components: "DebugOverlay",
-                help: "Enable validation issues in Settings and arrange the sample wrongly to see the affected bounds.",
+                help: "Choose Validation issues and arrange the sample wrongly to see the affected bounds.",
             },
             Entry {
                 page: Page::Live,

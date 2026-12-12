@@ -307,10 +307,10 @@ impl Gallery {
                     Page::Files => file_browser(ui)?,
                     Page::FileDialog => page([crate::pages::data::files::file_dialog(ui)?]),
                     Page::Dragdrop => drag_and_drop(ui)?,
-                    Page::Virtual => virtual_list(ui, &status)?,
+                    Page::Virtual => virtual_list(ui)?,
                     Page::Text => typography(ui)?,
                     Page::Fonts => fonts_and_icons(ui)?,
-                    Page::Theme => themes(),
+                    Page::Theme => themes()?,
                     Page::SurfaceEditor => {
                         wide_page([crate::pages::tools::gradient_editor::editor(ui, &desk)?])
                     }
@@ -331,8 +331,8 @@ impl Gallery {
                     }
                     Page::Meters => workload.widgets_element()?,
                     Page::Workspace => workspace_page(ui),
-                    Page::Profiling => profiling(ui),
-                    Page::Overlay => debug_overlay(ui),
+                    Page::Profiling => profiling(ui, &places),
+                    Page::Overlay => debug_overlay(ui)?,
                     Page::Live => workload.element()?,
                     Page::TextRendering => text_rendering_page(ui)?,
                 };
@@ -348,8 +348,8 @@ impl Gallery {
             categories.push(places.category(category.key, category.title, pages));
         }
         let top_places = places.clone();
-        let pages = PageStack::new(categories, move |_, change| {
-            top_places.category_selected(change)
+        let pages = PageStack::new(categories, move |cx, change| {
+            top_places.category_selected(cx, change)
         });
         // The gallery's own menu bar holds the appearance settings and the
         // project information, with the pert-ui mark leading its title row;
@@ -571,6 +571,39 @@ fn setting_rows<T: Clone + PartialEq + 'static>(
             )
         })
         .collect()
+}
+/// Joined segments that show a runtime setting and write it when one is
+/// chosen. The control describes the setting, so it follows changes made
+/// elsewhere, such as in the Settings menu.
+pub(crate) fn setting_segments<T: Clone + Eq + 'static>(
+    ui: &Runtime,
+    key: &str,
+    name: &str,
+    current: &ReadSignal<T>,
+    options: &[(T, &str)],
+    apply: impl Fn(T) -> Result<bool, RuntimeError> + 'static,
+) -> Element {
+    let anchor = ui.signal(());
+    let apply = Rc::new(apply);
+    let choices: Vec<(T, String)> = options
+        .iter()
+        .map(|(value, title)| (value.clone(), (*title).to_owned()))
+        .collect();
+    let name = name.to_owned();
+    Dynamic::new(current, move |_, value| {
+        let choices = choices
+            .iter()
+            .map(|(value, title)| Choice::new(value.clone(), title.as_str()));
+        let apply = apply.clone();
+        match SegmentedControl::new(anchor.sibling(value.clone()), choices) {
+            Ok(control) => control
+                .on_change(move |_, chosen| apply(chosen.clone()).map(|_| ()))
+                .key("segments")
+                .with_label(name.as_str()),
+            Err(error) => Label::new(error.to_string()).key("segments"),
+        }
+    })
+    .key(key)
 }
 /// Zoom out, zoom in, reset and the current percentage, for the status bar.
 fn zoom_controls(ui: &Runtime) -> Result<Vec<Element>, RuntimeError> {

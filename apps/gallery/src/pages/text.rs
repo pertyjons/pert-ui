@@ -1,12 +1,11 @@
 //! Text editing, number entry, fonts and icon examples.
-use crate::gallery::{intro, label, page, section, stage};
+use crate::gallery::{intro, label, page, section, setting_segments, stage};
 use pert_ui::prelude::*;
 use pert_ui::{FontData, FontRole, GeometryError, RegionLayout, TextRenderingMode};
 
 pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
     let settings = ui.ui_settings();
     let active = settings.text_rendering_binding()?;
-    let anchor = ui.signal(());
     let scrolling = Column::new((0..24).map(|index| {
         Element::new(
             format!("sample-{index}"),
@@ -21,28 +20,16 @@ pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
                 "live-help",
                 "Switch between the default and phase-aware text masks. Edit and scroll the sample, then compare at different zoom levels and themes. Settings > Text rendering changes the same runtime setting.",
             ),
-            // The control describes the runtime setting, so the Settings menu
-            // and this page show the same mode; choosing a segment writes it.
-            Element::new(
+            setting_segments(
+                ui,
                 "live-mode-controls",
-                Dynamic::new(&active, move |_, mode| {
-                    let settings = settings.clone();
-                    match SegmentedControl::new(
-                        anchor.sibling(*mode),
-                        [
-                            Choice::new(TextRenderingMode::LineMask, "Original line mask"),
-                            Choice::new(TextRenderingMode::PhaseLine, "Phase-aware line mask"),
-                        ],
-                    ) {
-                        Ok(control) => control
-                            .on_change(move |_, mode| {
-                                settings.set_text_rendering(*mode).map(|_| ())
-                            })
-                            .key("mode")
-                            .with_label("Text rendering"),
-                        Err(error) => Label::new(error.to_string()).key("mode"),
-                    }
-                }),
+                "Text rendering",
+                &active,
+                &[
+                    (TextRenderingMode::LineMask, "Original line mask"),
+                    (TextRenderingMode::PhaseLine, "Phase-aware line mask"),
+                ],
+                move |mode| settings.set_text_rendering(mode),
             ),
             Element::new(
                 "live-input",
@@ -91,6 +78,7 @@ fn percent() -> NumberFormat<f64> {
 }
 
 fn number_input_fields(ui: &Runtime) -> Result<Element, RuntimeError> {
+    const THREE: std::num::NonZeroU16 = std::num::NonZeroU16::new(3).unwrap();
     let count = ui.signal(12_i64);
     let amount = ui.signal(1.234567_f64);
     let voices = ui.signal(8_i64);
@@ -98,6 +86,89 @@ fn number_input_fields(ui: &Runtime) -> Result<Element, RuntimeError> {
     let mix = ui.signal(0.35_f64);
     let external_count = count.clone();
     let external_amount = amount.clone();
+    let heading = |key: &str, text: &str| {
+        Label::new(text)
+            .style(TextStyle::Caption)
+            .color_role(ColorRole::Muted)
+            .key(key)
+    };
+    // One row per configuration: what the field accepts, the field and the
+    // value the application holds, so that each rule sits beside its effect.
+    let rows = [
+        heading("rule-heading", "What it accepts"),
+        heading("field-heading", "Field"),
+        heading("saved-heading", "Saved value"),
+        label("integer-label", "Integers from −100 to 100, step 1"),
+        Element::new(
+            "integer-input",
+            IntegerInput::new(count.clone()).range(-100, 100)?,
+        )
+        .with_label("Integer"),
+        Element::new("integer-saved", Label::new(count.map(|v| format!("{v}"))?)),
+        label(
+            "decimal-label",
+            "Decimals from −10 to 10, step 0.1; shown with two decimals, saved at full precision",
+        ),
+        Element::new(
+            "decimal-input",
+            DecimalInput::new(amount.clone())
+                .range(-10.0, 10.0)?
+                .decimal_places(2)?,
+        )
+        .with_label("Decimal"),
+        Element::new("decimal-saved", Label::new(amount.map(|v| format!("{v}"))?)),
+        label(
+            "stepper-label",
+            "1 to 16 with step buttons; a press saves one step, holding repeats",
+        ),
+        Element::new(
+            "stepper-input",
+            IntegerInput::new(voices.clone())
+                .range(1, 16)?
+                .stepper(true),
+        )
+        .with_label("Voices"),
+        Element::new("stepper-saved", Label::new(voices.map(|v| format!("{v}"))?)),
+        label(
+            "normalized-label",
+            "±24 dB, rounded to tenths when saved and shown with its unit at rest",
+        ),
+        Element::new(
+            "normalized-input",
+            DecimalInput::new(level.clone())
+                .range(-24.0, 24.0)?
+                .unit("dB")
+                .normalize(|value| Ok((value * 10.0).round() / 10.0))?,
+        )
+        .with_label("Level"),
+        Element::new(
+            "normalized-saved",
+            Label::new(level.map(|v| format!("{v}"))?),
+        ),
+        label(
+            "formatted-label",
+            "A fraction from 0 to 1 shown and edited as a percentage through a NumberFormat, steps of 1 %",
+        ),
+        Element::new(
+            "formatted-input",
+            DecimalInput::new(mix.clone())
+                .range(0.0, 1.0)?
+                .step(0.01)?
+                .unit("%")
+                .stepper(true)
+                .format(percent()),
+        )
+        .with_label("Mix"),
+        Element::new("formatted-saved", Label::new(mix.map(|v| format!("{v}"))?)),
+        label("readonly-label", "A read-only mirror of the decimal"),
+        Element::new("decimal-readonly", DecimalInput::new(amount).read_only())
+            .with_label("Saved decimal"),
+        label("readonly-saved", ""),
+        label("disabled-label", "A disabled mirror of the integer"),
+        Element::new("integer-disabled", IntegerInput::new(count).disabled())
+            .with_label("Disabled integer"),
+        label("disabled-saved", ""),
+    ];
     Ok(section(
         "number-input-page",
         "Integer and decimal fields",
@@ -108,86 +179,14 @@ fn number_input_fields(ui: &Runtime) -> Result<Element, RuntimeError> {
                     "number-help",
                     "Enter or leaving the field saves. Escape restores the saved value. Up/Down or the wheel over a focused field changes the draft. Shift: finer steps.",
                 ),
-                label("integer-label", "Integer: −100 to 100, step 1"),
                 Element::new(
-                    "integer-input",
-                    IntegerInput::new(count.clone()).range(-100, 100)?,
-                )
-                .with_label("Integer"),
-                Element::new(
-                    "integer-saved",
-                    Label::new(count.map(|v| format!("Saved integer: {v}"))?),
-                ),
-                label(
-                    "decimal-label",
-                    "Decimal: −10 to 10, step 0.1, Shift for finer steps; shown with two decimals but saved and stepped at full precision",
-                ),
-                Element::new(
-                    "decimal-input",
-                    DecimalInput::new(amount.clone())
-                        .range(-10.0, 10.0)?
-                        .decimal_places(2)?,
-                )
-                .with_label("Decimal"),
-                Element::new(
-                    "decimal-saved",
-                    Label::new(amount.map(|v| format!("Saved decimal (full precision): {v}"))?),
-                ),
-                label(
-                    "stepper-label",
-                    "Step buttons: 1 to 16. A press saves one step; holding repeats.",
-                ),
-                Element::new(
-                    "stepper-input",
-                    IntegerInput::new(voices).range(1, 16)?.stepper(true),
-                )
-                .with_label("Voices"),
-                label(
-                    "normalized-label",
-                    "Rounded to tenths when saved, shown with its unit at rest; ±24 dB",
-                ),
-                Element::new(
-                    "normalized-input",
-                    DecimalInput::new(level.clone())
-                        .range(-24.0, 24.0)?
-                        .unit("dB")
-                        .normalize(|value| Ok((value * 10.0).round() / 10.0))?,
-                )
-                .with_label("Level"),
-                Element::new(
-                    "normalized-saved",
-                    Label::new(level.map(|v| format!("Saved level: {v}"))?),
-                ),
-                label(
-                    "formatted-label",
-                    "A NumberFormat on an ordinary field: the value is a fraction from 0 to 1, shown as a percentage at rest and edited as a plain percentage while focused; steps of 1 %",
-                ),
-                Element::new(
-                    "formatted-input",
-                    DecimalInput::new(mix.clone())
-                        .range(0.0, 1.0)?
-                        .step(0.01)?
-                        .unit("%")
-                        .stepper(true)
-                        .format(percent()),
-                )
-                .with_label("Mix"),
-                Element::new(
-                    "formatted-saved",
-                    Label::new(mix.map(|v| format!("Saved fraction: {v}"))?),
+                    "number-grid",
+                    Grid::equal(THREE, Length::from(200), rows)?.row_gap(MetricRole::ItemGap),
                 ),
                 intro(
                     "number-invalid-help",
                     "Try an empty field, a lone minus or a value outside the range. The outline marks invalid drafts; saved values stay unchanged. Both . and , work as decimal separators.",
                 ),
-                label(
-                    "number-readonly-label",
-                    "Read-only mirror and disabled integer",
-                ),
-                Element::new("decimal-readonly", DecimalInput::new(amount).read_only())
-                    .with_label("Saved decimal"),
-                Element::new("integer-disabled", IntegerInput::new(count).disabled())
-                    .with_label("Disabled integer"),
                 Element::new(
                     "number-external",
                     Button::new("Replace numeric values", move |_| {
@@ -421,11 +420,11 @@ pub(crate) fn sign_in_example(ui: &Runtime) -> Result<Element, RuntimeError> {
     let summary = form.summary();
     Ok(section(
         "sign-in-example",
-        "Input states",
+        "Sign in",
         [
             intro(
                 "sign-in-help",
-                "Fill in both fields and press Sign in; a refused field says why. Both are required (*). The user name keeps 3–20 characters and the password at least 8, counted as you see them and checked when the field saves on Enter or focus loss. The password shows dots: press the eye or Alt+F8 to reveal it; it hides again when focus leaves. Check the name to see a pending status, then finish the check (the name \"admin\" is taken). The × button clears a field; a dot in a field's corner marks an edit not saved yet, and the summary counts them. A refused entry keeps its draft for correction (focus leaving saves only a valid one), and Revert discards the unsaved drafts, keeping what was saved, and clears the error and pending marks. The delay field shows an icon and its unit around the text.",
+                "Fill in both fields and press Sign in; a refused field says why, and Revert clears the refused draft. The server check is simulated: Ask the server marks the name pending, and the server refuses the name \"admin\". Both fields are required (*), and their lengths are counted as you see them and checked when the field saves on Enter or focus loss. The password shows dots: press the eye or Alt+F8 to reveal it; it hides again when focus leaves. The × button clears a field; a dot in a field's corner marks an edit not saved yet, and the summary counts them. A refused entry keeps its draft for correction (focus leaving saves only a valid one), and Revert discards the unsaved drafts, keeping what was saved, and clears the error and pending marks. The delay field shows an icon and its unit around the text.",
             ),
             Element::new(
                 "user-field",
@@ -488,14 +487,14 @@ pub(crate) fn sign_in_example(ui: &Runtime) -> Result<Element, RuntimeError> {
                 Wrap::new([
                     Element::new(
                         "check-name",
-                        Button::new("Check the name", move |_| {
+                        Button::new("Ask the server", move |_| {
                             check_user
                                 .set(FieldStatus::pending("Checking whether the name is free"))
                         }),
                     ),
                     Element::new(
                         "finish-check",
-                        Button::new("Finish the check", move |_| {
+                        Button::new("Server answers", move |_| {
                             let next = if finish_name.get()? == "admin" {
                                 FieldStatus::error("That name is taken")
                             } else {

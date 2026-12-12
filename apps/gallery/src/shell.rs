@@ -586,14 +586,15 @@ pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory) -> Element 
             Wrap::new(std::iter::once(see_also).chain(links)),
         )
     });
-    // A page that fills its window keeps the room for its content.
-    let compact = entry.page == Page::Live;
-    let purpose = (!compact).then(|| label("page-purpose", entry.purpose));
-    let lead: Vec<Element> = purpose.into_iter().chain(related).collect();
-    if !lead.is_empty() {
-        rows.push(Wrap::new(lead).gap(MetricRole::SectionGap).key("page-lead"));
-    }
-    if !compact {
+    let purpose = label("page-purpose", entry.purpose);
+    rows.push(
+        Wrap::new(std::iter::once(purpose).chain(related))
+            .gap(MetricRole::SectionGap)
+            .key("page-lead"),
+    );
+    // A page that fills its window keeps the room for its content and says
+    // what to try in its own header.
+    if entry.page != Page::Live {
         rows.push(
             Container::new(
                 Label::new(

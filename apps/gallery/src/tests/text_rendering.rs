@@ -462,7 +462,7 @@ fn gallery_switches_live_text_modes() -> TestResult<()> {
     open(&mut ui, &root, "text-rendering");
     settle(&mut ui);
     let control = find(&ui, &root, "live-mode-controls");
-    let control = find(&ui, &control, "mode");
+    let control = find(&ui, &control, "segments");
     ui.focus(&control)?;
     settle(&mut ui);
     press(&mut ui, KeyCode::ArrowLeft);
@@ -480,7 +480,7 @@ fn gallery_switches_live_text_modes() -> TestResult<()> {
     ui.ui_settings()
         .set_text_rendering(TextRenderingMode::LineMask)?;
     settle(&mut ui);
-    let control = find(&ui, &find(&ui, &root, "live-mode-controls"), "mode");
+    let control = find(&ui, &find(&ui, &root, "live-mode-controls"), "segments");
     ui.focus(&control)?;
     settle(&mut ui);
     press(&mut ui, KeyCode::ArrowRight);

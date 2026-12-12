@@ -59,11 +59,13 @@ fn describe_row_reveal(status: &ListRevealStatus) -> String {
     }
 }
 
-pub(crate) fn virtual_list(ui: &Runtime, status: &Signal<String>) -> Result<Element, RuntimeError> {
+pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
     const ROWS: usize = 100_000;
+    // Pick reports beside the list rather than in the window's status bar.
+    let picked = ui.signal("No entry picked yet.".to_owned());
     let catalog = ui.signal(ListSource::new(Catalog {
         count: ROWS,
-        status: status.clone(),
+        status: picked.clone(),
     }));
     let controller = ListController::new(ui);
     let receipt = ui.signal(None::<ListRevealReceipt>);
@@ -121,6 +123,7 @@ pub(crate) fn virtual_list(ui: &Runtime, status: &Signal<String>) -> Result<Elem
                 )
                 .with_label("Catalog"),
             ),
+            label("picked", picked.read_only()),
         ],
     )]))
 }

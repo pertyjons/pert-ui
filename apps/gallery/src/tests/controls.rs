@@ -140,16 +140,13 @@ fn inline_top_row_uses_real_bindings_and_resets_values() {
     press(&mut ui, KeyCode::F2);
     ui.text_input("250").unwrap();
     press(&mut ui, KeyCode::Enter);
-    assert_eq!(
-        text(&ui, "inline-time-saved"),
-        vec!["Saved canonical time: 0.25 seconds"]
-    );
+    assert_eq!(text(&ui, "inline-time-saved"), vec!["Saved time: 0.25 s"]);
     let slider = find(&ui, &root, "inline-glide");
     ui.focus(&slider).unwrap();
     press(&mut ui, KeyCode::F2);
     ui.text_input("1.25").unwrap();
     press(&mut ui, KeyCode::Enter);
-    assert!(text(&ui, "inline-glide-saved")[0].contains("base 1.25"));
+    assert!(text(&ui, "inline-glide-saved")[0].contains("saved 1.25"));
     let reset = find(&ui, &root, "inline-reset");
     click(&mut ui, &reset);
     assert_eq!(text(&ui, "inline-count-saved"), vec!["Saved integer: 8"]);

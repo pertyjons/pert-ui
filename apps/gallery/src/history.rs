@@ -34,7 +34,12 @@ struct Inner {
     shown: RefCell<HashMap<String, String>>,
     /// The stacks, resolved after mount.
     strips: RefCell<Option<Strips>>,
+    /// What a page does each time it is shown, by page key.
+    on_shown: RefCell<HashMap<String, ShownHook>>,
 }
+
+/// Work a page does when it is shown, such as reading the runtime's state.
+type ShownHook = Rc<dyn Fn(&mut EventContext) -> Result<(), RuntimeError>>;
 
 struct Strips {
     top: WidgetId,
@@ -57,11 +62,30 @@ impl GalleryHistory {
             category: RefCell::default(),
             shown: RefCell::default(),
             strips: RefCell::default(),
+            on_shown: RefCell::default(),
         })))
     }
 
     pub(crate) fn history(&self) -> NavigationHistory<Place> {
         self.0.history.clone()
+    }
+
+    /// Runs `hook` each time the page keyed `page` is shown, after the page
+    /// list follows it.
+    pub(crate) fn on_shown(
+        &self,
+        page: &str,
+        hook: impl Fn(&mut EventContext) -> Result<(), RuntimeError> + 'static,
+    ) {
+        self.0
+            .on_shown
+            .borrow_mut()
+            .insert(page.to_owned(), Rc::new(hook));
+    }
+
+    fn shown_hook(&self, cx: &mut EventContext, page: &str) -> Result<(), RuntimeError> {
+        let hook = self.0.on_shown.borrow().get(page).cloned();
+        hook.map_or(Ok(()), |hook| hook(cx))
     }
 
     /// A page whose title the history labels its visits with.
@@ -99,15 +123,20 @@ impl GalleryHistory {
             .insert(key.to_owned(), title.to_owned());
         let history = self.clone();
         let category = key.to_owned();
-        let stack = PageStack::new(pages, move |_, change| {
-            history.page_selected(&category, change)
+        let stack = PageStack::new(pages, move |cx, change| {
+            history.page_selected(cx, &category, change)
         });
         Tab::new(key, title, Element::new("category-pages", stack)).fixed()
     }
 
     /// Follows a page change in `category`'s stack. Visits are recorded where
     /// they are asked for, so a change made any other way only moves the mark.
-    fn page_selected(&self, category: &str, change: &SelectionChange) -> Result<(), RuntimeError> {
+    fn page_selected(
+        &self,
+        cx: &mut EventContext,
+        category: &str,
+        change: &SelectionChange,
+    ) -> Result<(), RuntimeError> {
         let Some(page) = change.selected.clone() else {
             return Ok(());
         };
@@ -117,20 +146,28 @@ impl GalleryHistory {
             .insert(category.to_owned(), page.clone());
         if *self.0.category.borrow() == category {
             self.0.list.follow(category, &page)?;
+            self.shown_hook(cx, &page)?;
         }
         Ok(())
     }
 
     /// Follows a category change: the page shown is the one that category
     /// showed last.
-    pub(crate) fn category_selected(&self, change: &SelectionChange) -> Result<(), RuntimeError> {
+    pub(crate) fn category_selected(
+        &self,
+        cx: &mut EventContext,
+        change: &SelectionChange,
+    ) -> Result<(), RuntimeError> {
         let Some(category) = change.selected.clone() else {
             return Ok(());
         };
         let page = self.0.shown.borrow().get(&category).cloned();
         self.0.category.borrow_mut().clone_from(&category);
         match page {
-            Some(page) => self.0.list.follow(&category, &page),
+            Some(page) => {
+                self.0.list.follow(&category, &page)?;
+                self.shown_hook(cx, &page)
+            }
             None => Ok(()),
         }
     }

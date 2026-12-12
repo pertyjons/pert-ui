@@ -259,7 +259,7 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
                     Label::new(
                         dialog
                             .status()
-                            .map(|status| format!("Dialog: {status:?}"))?,
+                            .map(|status| dialog_state("Task dialog", status))?,
                     ),
                 ),
                 Element::new(
@@ -274,7 +274,11 @@ pub(crate) fn transient_surfaces(ui: &Runtime) -> Result<Element, RuntimeError> 
                 ),
                 Element::new(
                     "alert-result",
-                    Label::new(alert.status().map(|status| format!("Dialog: {status:?}"))?),
+                    Label::new(
+                        alert
+                            .status()
+                            .map(|status| dialog_state("Confirmation", status))?,
+                    ),
                 ),
             ],
         ),
@@ -796,4 +800,17 @@ pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element
         ))
         .padding(MetricRole::ContentMargin),
     ))
+}
+
+/// What a dialog's status means to the person trying the example.
+fn dialog_state(name: &str, status: &DialogStatus) -> String {
+    let state = match status {
+        DialogStatus::Idle => "not opened yet",
+        DialogStatus::Open => "open",
+        DialogStatus::Finished(DialogOutcome::Accepted) => "accepted",
+        DialogStatus::Finished(DialogOutcome::Cancelled) => "cancelled",
+        DialogStatus::Finished(DialogOutcome::Dismissed(_)) => "closed without a choice",
+        DialogStatus::Finished(DialogOutcome::Failed(_)) => "could not stay open",
+    };
+    format!("{name}: {state}")
 }

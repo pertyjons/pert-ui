@@ -451,6 +451,17 @@ pub(crate) fn state(
     let guarded_invocation = invocation.clone();
     Ok(page([
         section(
+            "tabs",
+            "Nested Tabs with independent state",
+            [
+                intro(
+                    "help",
+                    "Each tab has its own counter. Switch and return. Arrow keys select focused tabs; Ctrl+Tab switches from their content. Narrow titles scroll with arrows or the wheel. Drag a title along the strip, or press Alt with Left or Right, to reorder; drag it off the strip to detach it.",
+                ),
+                stage("tabs-stage", 200, nested_tabs(ui)?),
+            ],
+        ),
+        section(
             "visibility",
             "Retained View visibility",
             [
@@ -543,17 +554,6 @@ pub(crate) fn state(
                 .with_detachable(false),
             ],
         ),
-        section(
-            "tabs",
-            "Nested Tabs with independent state",
-            [
-                intro(
-                    "help",
-                    "Each tab has its own counter. Switch and return. Arrow keys select focused tabs; Ctrl+Tab switches from their content. Narrow titles scroll with arrows or the wheel. Drag a title along the strip, or press Alt with Left or Right, to reorder; drag it off the strip to detach it.",
-                ),
-                stage("tabs-stage", 200, nested_tabs(ui)?),
-            ],
-        ),
     ]))
 }
 /// Six retained views in a strip that is both detachable and reorderable. The
@@ -616,33 +616,6 @@ fn nested_tabs(ui: &Runtime) -> Result<Element, RuntimeError> {
 }
 pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError> {
     Ok(page([
-        section(
-            "fixed",
-            "Fixed View",
-            [
-                intro(
-                    "help",
-                    "This viewport stays at local zero and clips overflow. It does not scroll; place a ScrollArea inside a fixed frame when content should scroll independently.",
-                ),
-                stage(
-                    "fixed-stage",
-                    80,
-                    Element::new(
-                        "fixed-view",
-                        View::new(Element::new(
-                            "items",
-                            Column::new((0..6).map(|i| {
-                                label(
-                                    &format!("fixed-{i}"),
-                                    format!("Fixed content line {}", i + 1),
-                                )
-                            })),
-                        ))
-                        .fixed(),
-                    ),
-                ),
-            ],
-        ),
         section(
             "vertical",
             "Vertical ScrollArea (default)",
@@ -716,6 +689,33 @@ pub(crate) fn scrolling(status: &Signal<String>) -> Result<Element, RuntimeError
                     .axes(ScrollAxes::Both),
                 ),
             )],
+        ),
+        section(
+            "fixed",
+            "Fixed View",
+            [
+                intro(
+                    "help",
+                    "This viewport stays at local zero and clips overflow. It does not scroll; place a ScrollArea inside a fixed frame when content should scroll independently.",
+                ),
+                stage(
+                    "fixed-stage",
+                    80,
+                    Element::new(
+                        "fixed-view",
+                        View::new(Element::new(
+                            "items",
+                            Column::new((0..6).map(|i| {
+                                label(
+                                    &format!("fixed-{i}"),
+                                    format!("Fixed content line {}", i + 1),
+                                )
+                            })),
+                        ))
+                        .fixed(),
+                    ),
+                ),
+            ],
         ),
     ]))
 }
