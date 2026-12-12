@@ -13,6 +13,11 @@ history (this file at commit f5fde76).
     text-rendering page chooses its mode with a segmented control that
     follows the Settings menu; the sign-in form states its length rules
     below the fields; the guide's "What to try" lines match the pages.
+  - Example stages are framed and as wide as their card, layout tiles stand
+    out from them, the page header puts the related pages beside the
+    purpose, introductions show as many whole sentences as fit, and the
+    gallery's own "How it works" and "Code" disclosures are small and muted
+    so they are not mistaken for the examples' sections.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.

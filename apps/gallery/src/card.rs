@@ -190,7 +190,18 @@ fn source_code(place: &'static Location<'static>) -> Element {
     #[cfg(test)]
     places::add(place);
     let panel = CodePanel::new(move || listing(place).unwrap_or_default());
-    Collapsible::new("Code", panel.key("listing"))
+    let title = RichText::new()
+        .span(
+            TextSpan::new("</>")
+                .style(TextStyle::MonospaceCaption)
+                .color_role(ColorRole::Muted),
+        )
+        .span(
+            TextSpan::new(" Code")
+                .style(TextStyle::Caption)
+                .color_role(ColorRole::Muted),
+        );
+    Collapsible::new(title, panel.key("listing"))
         .persist(false)
         .key("source-code")
         .with_searchable(false)
@@ -250,22 +261,96 @@ pub(crate) fn page(children: impl IntoIterator<Item = Element>) -> Element {
         .key("page")
 }
 
-/// What an example shows, in one or two sentences. Anything longer continues
-/// behind a header, so that the example itself stays in view.
+/// The title of a disclosure the gallery adds beside an example, small and
+/// muted so that it is not mistaken for one of the example's own sections.
+pub(crate) fn aside_title(text: &str) -> RichText {
+    RichText::new().span(
+        TextSpan::new(text)
+            .style(TextStyle::Caption)
+            .color_role(ColorRole::Muted),
+    )
+}
+
+/// What an example shows: as many whole sentences as fit in a short
+/// paragraph, at least the first. Anything longer continues behind a header,
+/// so that the example itself stays in view.
 pub(crate) fn intro(key: &str, text: &str) -> Element {
     const SHORT: usize = 180;
     let split = (text.len() > SHORT)
-        .then(|| text.find(". ").map(|at| text.split_at(at + 1)))
-        .flatten();
+        .then(|| {
+            let ends = text.match_indices(". ").map(|(at, _)| at + 1);
+            let fitting = ends.clone().take_while(|&at| at <= SHORT).last();
+            fitting.or_else(|| ends.clone().next())
+        })
+        .flatten()
+        .map(|at| text.split_at(at));
     match split {
         None => label(key, text),
         Some((first, rest)) => Column::new([
             label("lead", first),
-            Collapsible::new("How it works", label("details", rest.trim_start()))
-                .persist(false)
-                .key("more"),
+            Collapsible::new(
+                aside_title("How it works"),
+                label("details", rest.trim_start()),
+            )
+            .leading_icon(Icon::Info)
+            .persist(false)
+            .key("more"),
         ])
         .key(key),
+    }
+}
+
+/// A framed area as wide as its card and `height` logical pixels tall
+/// inside the frame, where an example shows how it uses the space it gets.
+/// The frame adds nothing to the addresses of what it holds.
+pub(crate) fn stage(key: &str, height: u16, child: Element) -> Element {
+    let framed = Container::new(child)
+        .padding(STAGE_PADDING)
+        .background_role(ColorRole::SurfaceContainer)
+        .border_role(ColorRole::PanelBorder)
+        .key("stage-frame")
+        .structural();
+    Element::new(
+        key,
+        FixedHeight {
+            children: vec![framed],
+            height: f32::from(height),
+        },
+    )
+}
+const STAGE_PADDING: MetricRole = MetricRole::ItemGap;
+
+/// Its one child as wide as the space and a fixed height plus the stage's
+/// padding.
+struct FixedHeight {
+    children: Vec<Element>,
+    height: f32,
+}
+impl FixedHeight {
+    fn outer(&self, cx: &MeasureContext<'_>) -> f32 {
+        self.height + 2.0 * cx.metric(STAGE_PADDING)
+    }
+}
+impl Component for FixedHeight {
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.children)
+    }
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        let least = cx.limits(0)?.minimum().width();
+        Ok(SizeLimits::at_least(Size::new(least, self.outer(cx))?))
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        const UNBOUNDED: f32 = 640.0;
+        Ok(Size::new(
+            space.width().unwrap_or(UNBOUNDED),
+            self.outer(cx),
+        )?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        cx.place(0, Rect::from_size(size))
     }
 }
 
@@ -443,8 +528,11 @@ mod tests {
     }
 
     #[test]
-    fn a_long_introduction_continues_behind_a_header() {
-        let long = format!("First sentence. {}", "More about it. ".repeat(20));
+    fn a_long_introduction_shows_whole_sentences_and_continues_behind_a_header() {
+        let long = format!(
+            "First sentence. Second one. {}",
+            "More about it. ".repeat(20)
+        );
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
             .unwrap();
@@ -453,20 +541,22 @@ mod tests {
         )
         .unwrap();
         ui.flush(Duration::ZERO).unwrap();
-        let shown: Vec<_> = ui
+        let shown: Vec<String> = ui
             .inspect()
             .components
             .into_iter()
             .filter(|component| component.visible)
-            .filter_map(|component| component.details.properties.get("text").cloned())
+            .filter_map(|component| match component.details.properties.get("text") {
+                Some(InspectValue::Text(text)) => Some(text.to_string()),
+                _ => None,
+            })
             .collect();
-        let holds = |text: &str| shown.contains(&InspectValue::Text(text.into()));
-        assert!(holds("First sentence."), "{shown:?}");
-        assert!(holds("Only this."), "{shown:?}");
-        assert!(
-            !shown
-                .iter()
-                .any(|text| format!("{text:?}").contains("More about"))
-        );
+        assert!(shown.iter().any(|text| text == "Only this."), "{shown:?}");
+        let lead = shown
+            .iter()
+            .find(|text| text.starts_with("First sentence. Second one."))
+            .expect("the lead");
+        assert!(lead.len() <= 180 && lead.ends_with('.'), "{lead}");
+        assert!(lead.len() < long.trim_end().len(), "the rest is folded");
     }
 }

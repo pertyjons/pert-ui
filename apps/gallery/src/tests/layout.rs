@@ -154,7 +154,8 @@ fn content_split_drag_then_pointer_switch_to_input_settles_and_preserves_state()
         ui.flush(Duration::ZERO).unwrap();
         let children = ui.children(&split).unwrap();
         let [x, y, width, height] = ui.bounds(&children[0]).unwrap().unwrap().values();
-        assert!(width > 0.0 && width < 632.0);
+        let whole = ui.bounds(&split).unwrap().unwrap().width();
+        assert!(width > 0.0 && width < whole - 8.0, "{width} of {whole}");
         let start = Point::new(x + width + 4.0, y + height / 2.0).unwrap();
         // Nearly collapse the first pane, then release before clicking in the page list.
         let end = Point::new(x + 5.0, start.y()).unwrap();
@@ -1206,9 +1207,9 @@ fn the_layout_page_grows_justifies_and_stretches_its_flex_samples() {
     open(&mut ui, &root, "layout");
     let page = page(&ui, &root, "layout");
     // The growing tile takes the spare width and the spacer pushes Help to the
-    // stage's end.
+    // end of the row, which fills the stage.
     let grow = find(&ui, &page, "grow-row");
-    let [sx, _, sw, _] = ui.bounds(&grow).unwrap().unwrap().values();
+    let [sx, _, sw, _] = border(&ui, &grow, "row");
     let [_, _, name_w, _] = border(&ui, &grow, "name");
     let [_, _, grows_w, _] = border(&ui, &grow, "grows");
     let [hx, _, hw, _] = border(&ui, &grow, "help");
@@ -1219,7 +1220,7 @@ fn the_layout_page_grows_justifies_and_stretches_its_flex_samples() {
     );
     // SpaceBetween puts the last tile at the end.
     let spread = find(&ui, &page, "spread-row");
-    let [px, _, pw, _] = ui.bounds(&spread).unwrap().unwrap().values();
+    let [px, _, pw, _] = border(&ui, &spread, "row");
     let [cx, _, cw, _] = border(&ui, &spread, "c");
     assert!((cx + cw - (px + pw)).abs() < 1.0);
     // Stretch gives both tiles the row's height.

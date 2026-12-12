@@ -1,7 +1,7 @@
 //! The gallery: its menu bar, page list, pages and status bar, and the small
 //! helpers the pages in `crate::pages` share.
 use crate::brand::BrandMark;
-pub(crate) use crate::card::{frame, intro, page, panel, section, wide_page};
+pub(crate) use crate::card::{aside_title, frame, intro, page, panel, section, stage, wide_page};
 use crate::history::GalleryHistory;
 use crate::pages::{
     chips::chips_and_choices,
@@ -660,28 +660,27 @@ const GUIDE: &[&str] = &[
 
 /// Optional keyboard-accessible detail beside an example.
 pub(crate) fn help(key: &str, title: &str, body: &str) -> Element {
-    Element::new(key, Collapsible::new(title, label("explanation", body)))
+    Element::new(
+        key,
+        Collapsible::new(aside_title(title), label("explanation", body)).leading_icon(Icon::Info),
+    )
 }
 
 pub(crate) fn label(key: &str, text: impl Into<TextSource>) -> Element {
     Element::new(key, Label::new(text))
 }
-pub(crate) fn stage(key: &str, height: u16, child: Element) -> Element {
-    Element::new(
-        key,
-        Container::new(child).preferred_size(Size::from([640, height])),
-    )
-}
+/// A block an example arranges, in a color that stands out from the stage
+/// around it, so that the space between and beside blocks can be seen.
 pub(crate) fn tile(key: &str, title: impl Into<TextSource>) -> Element {
     Element::new(
         key,
         Container::new(Element::new(
             "label",
-            Label::new(title).color_role(ColorRole::OnSurfaceContainer),
+            Label::new(title).color_role(ColorRole::OnPrimaryContainer),
         ))
         .padding(Length::from(12))
         .size_limits(SizeLimits::at_least(Size::from([24, 24])))
-        .background_role(ColorRole::SurfaceContainer),
+        .background_role(ColorRole::PrimaryContainer),
     )
 }
 pub(crate) fn action(key: &str, text: impl Into<String>, status: &Signal<String>) -> Element {

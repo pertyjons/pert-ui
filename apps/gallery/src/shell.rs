@@ -563,29 +563,13 @@ pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory) -> Element 
         ])
         .key("page-titles"),
     );
-    // A page that fills its window keeps the room for its content.
-    let compact = entry.page == Page::Live;
-    if !compact {
-        rows.push(label("page-purpose", entry.purpose));
-        rows.push(
-            Container::new(
-                Label::new(
-                    RichText::new()
-                        .icon(Icon::PlayArrow)
-                        .gap()
-                        .text(format!("Try it: {}", entry.help)),
-                )
-                .color_role(ColorRole::OnInfoContainer)
-                .key("page-introduction"),
-            )
-            .padding(MetricRole::ItemGap)
-            .background_role(ColorRole::InfoContainer)
-            .key("page-try"),
-        );
-    }
+    // What the page is for, with the related pages on the same line when
+    // there is room, so that the first example starts high on the page.
     let links = crate::catalogue::related(entry.page);
-    if !links.is_empty() {
-        let see_also = label("see-also", "See also:");
+    let related = (!links.is_empty()).then(|| {
+        let see_also = Label::new("See also:")
+            .color_role(ColorRole::Muted)
+            .key("see-also");
         let links = links.iter().map(|&(title, target, part)| {
             let places = places.clone();
             Element::new(
@@ -597,10 +581,34 @@ pub(crate) fn header(entry: &'static Entry, places: &GalleryHistory) -> Element 
                 }),
             )
         });
-        rows.push(Element::new(
+        Element::new(
             "related-examples",
             Wrap::new(std::iter::once(see_also).chain(links)),
-        ));
+        )
+    });
+    // A page that fills its window keeps the room for its content.
+    let compact = entry.page == Page::Live;
+    let purpose = (!compact).then(|| label("page-purpose", entry.purpose));
+    let lead: Vec<Element> = purpose.into_iter().chain(related).collect();
+    if !lead.is_empty() {
+        rows.push(Wrap::new(lead).gap(MetricRole::SectionGap).key("page-lead"));
+    }
+    if !compact {
+        rows.push(
+            Container::new(
+                Label::new(
+                    RichText::new()
+                        .icon(Icon::Tune)
+                        .gap()
+                        .text(format!("Try it: {}", entry.help)),
+                )
+                .color_role(ColorRole::OnInfoContainer)
+                .key("page-introduction"),
+            )
+            .padding(MetricRole::ItemGap)
+            .background_role(ColorRole::InfoContainer)
+            .key("page-try"),
+        );
     }
     Container::new(Column::new(rows).key("page-header-rows"))
         .padding(MetricRole::ContentMargin)
