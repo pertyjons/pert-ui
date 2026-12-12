@@ -1,0 +1,251 @@
+# Gallery presentation review
+
+Reviewed on 2026-12-12 at 0.3.167. The
+[earlier gallery review](gallery-review.md) settled the navigation, the page
+structure and the workbench pattern. This plan keeps those and addresses what
+a visitor sees: whether each page *shows* its concept, looks finished and
+leads with what matters. It changes the gallery app only. A finding that
+turns out to need a library change is reported and recorded separately, not
+folded into a slice.
+
+## Method and evidence
+
+The top 1280 × 800 of every page was captured headlessly in the dark theme
+with `pert-ui-gallery --screenshot PAGE window PATH`. Further sections were
+captured by key, and each page's source was read. Four reviewers each took a
+category group. The shared-helper findings, the Floating windows overlap and
+the Parameter families toggle were rechecked against source and images. The
+captures were not kept. No native session, light theme or narrow width was
+reviewed; slice verification below covers them.
+
+The gallery's strengths stay: workbenches whose code follows the options,
+code listings cut from the running source, the goal cards on Welcome, the
+Floating windows and Transforms canvases, the Shadow editor, the theme
+thumbnails on Presets, and the Horizon, brushed-metal and stripe gradient
+samples.
+
+## Shared findings
+
+These recur across pages and are cheapest to fix where they originate.
+
+1. **Unframed, fixed-width stages.** `gallery::stage` is a 640-pixel
+   `Container` with no border or fill inside a card about 960 pixels wide.
+   Free space, clipping and stage edges are invisible, a third of the card is
+   dead, and on Collections the table's Note and Progress columns sit outside
+   the view at rest. Affects layout, splits, shells, scroll, breadcrumbs,
+   state, collections, files, virtual and workspace.
+2. **Tiles blend into their card.** `gallery::tile` paints `SurfaceContainer`
+   on a card of nearly the same color, weakest in the dark theme, so Justify,
+   Align and Grow on Rows, columns & grids are hard to read.
+3. **Empty workbench stages.** `card.rs` centres the preview in a stage at
+   least 96 pixels tall and as wide as the column. A single small control
+   floats in an empty box on buttons, controls, editing, numbers and input.
+4. **The most telling content comes last or below the fold.** Horizon follows
+   four single-swatch cards on gradients, Color roles the last on theme, the picker
+   the third card on colors, the tabs the third card on state (the Try it
+   points at them), and scroll opens with a Fixed View that does not scroll.
+   The Live sample on Surfaces & gradients sits below the fold.
+5. **Empty until the visitor acts.** meters and live show empty grids and
+   grey bars while stopped. profiling shows no snapshot although profiling
+   is on from startup (`gallery.rs`). overlay needs the Settings menu
+   although `debug_overlay_binding` could drive an on-page switch.
+   file-dialog shows only buttons. virtual shows nothing of what makes it
+   virtual.
+6. **Readouts that look like debug output.** `{:?}` and similar text:
+   `Dialog: Idle` for two different dialogs on surfaces,
+   `Active mode: PhaseLine` on text-rendering, `Held: [KeyA, …]` on keyboard,
+   `Preview: None` on input, an unlabelled `pert-ui-file-dialog-memory 2` on
+   file-dialog, and "Saved canonical time: 0.0009 seconds" on toolbar.
+7. **States shown only after interaction.** Normal, warning, error and
+   pending appear one at a time on fields, sign-in and numbers. Only matrix
+   shows states side by side.
+8. **Gallery chrome looks like demo content.** The "How it works" and "Code"
+   disclosures look exactly like the Collapsibles on sections, and the
+   play-arrow in the Try it banner reads as a disclosure that can be
+   clicked.
+9. **Tall header.** Title, purpose, Try it and See also take roughly 140 to
+   225 pixels before the first card; the component list wraps on matrix.
+10. **`intro` hides essential facts.** It shows text up to the first ". " and
+    folds the rest, which hides facts the Try it depends on on sign-in
+    (the taken name `admin`), chips, colors, toolbar and properties.
+11. **Placeholder data.** "Item 1", "folder-3", "Entry N" and "Control 0001"
+    on collections, virtual and matrix, while dragdrop and files already use
+    a coherent sample-library domain.
+12. **Prose written for implementers.** API paths and terms such as
+    "drained", "analytically" and "premultiplied" in intros on shapes,
+    images and meters. Keep API names in the code listing and the reason in
+    plain words.
+13. **Inconsistent structure.** Floating windows and Static & live have no
+    card or code listing, and live has no purpose line or Try it.
+    tool-windows uses `wide_page`, which makes its card wider than every
+    other page's. The three lessons use three different steppers.
+
+## Defects
+
+Visible errors, each small and independent:
+
+- **windows**: the undecorated Quick controls palette covers the
+  Properties window's "Open local dialog" button at load, and Out-1 is half
+  hidden. Place the windows so that they overlap on purpose
+  (`pages/surfaces.rs`).
+- **families**: `InlineToggle::for_parameter` shows the parameter name's
+  first glyph by design, so the Boolean card shows a lone "B". Give the
+  example a caption or glyph that reads as a control.
+- **sign-in**: the counters 0/20 and 0/8 are red before anything is typed,
+  and the password placeholder is cut to "At least 8 characte". Check
+  whether the red is the library's counter policy before changing it.
+- **workspace**: the status says "Arrange the sample below" with the sample
+  above it.
+- **profiling**: the Try it says "Enable profiling" although it is enabled.
+- **text-rendering**: the two mode buttons do not show which mode is active.
+  Use a SegmentedControl bound to the setting. The edit field cuts off its
+  own text.
+- **build**: the Next button puts its chevron before the text.
+- **README**: the "What to try" line for shapes omits the shadows the
+  catalogue lists.
+
+## Page changes
+
+Grouped by category; H marks the changes with the largest effect.
+
+**Start here.**
+compose (H): highlight the lines the current step adds instead of showing
+the whole function each time, and frame the Result like a workbench preview.
+build: overlay what the current part contributes (the measured box for
+Measure, the hover preview for Pointer, the focus ring for Keyboard).
+remember: turn "Which one do I use?" into a table of API, in a code font,
+and when to use it. welcome: give each goal card a small glyph, and show
+what the whole-program listing opens. Use one stepper style in all three
+lessons.
+
+**Layout & navigation.**
+layout (H): contrasting tiles of different heights, with the free space and
+the gap marked, so Justify, Align and Grow are visible; keep only the static
+sections the workbench cannot express (Grid, spans, Container).
+splits (H): fill each pane and show where spare space remains; split the
+single large card into titled cards and drop rules the workbench covers.
+shells: put the five lock toggles in one row. scroll (H): lead with the
+vertical ScrollArea and make clipped edges visible. sections (H): depends on
+shared finding 8. state (H): lead with the tabs or rewrite the Try it, and
+fold the status lines into one outcome next to the button. navigation:
+group each reveal action with where its target hides and flash the revealed
+target. breadcrumbs: frame the narrow breadcrumb and list the current
+folder below it. keyboard (H): draw held keys as keycaps that light up, with
+repeat and release as badges. transforms: mute the grid lines.
+
+**Controls & forms.**
+buttons (H): show the variants in a row (framed, frameless, disabled,
+icon-only) and mark the current one; explain that the "icons on the right"
+card is about semantic color on a tinted icon; show the press count beside
+Standard action. controls: drop or merge the two cards that repeat the
+workbenches, and align checkboxes and toggles with the card title. chips:
+put the two MultiSelect commit modes side by side and move the Each/Show
+explanation to the state pages. editing (H): split "Text fields and areas"
+into titled cards, move the tall-field alignment check to matrix, and make
+the workbench label visible as its text promises. numbers (H): lay the
+seven field configurations out as a grid of configuration, field and saved
+value. input (H): show a larger knob or all three variants, put the vertical
+slider beside the knobs, and recast "One parameter, multiple editing views"
+as one picture of base, preview and effective values. families (H): add
+intros and visible labels, show what a logarithmic or power mapping does
+with ticks, and move Undo next to the Try it with a visible log. fields (H):
+show the four statuses side by side. sign-in (H): title the card "Sign-in
+form", surface the facts the Try it needs, and name the simulated server
+check. properties (H): show the grid as an inspector about 420 pixels wide
+beside a preview of what it edits, which also stops the swatch stretching
+into a 790-pixel bar, and make the column handle visible. colors (H): lead
+with the picker, hex field and swatch in one card. toolbar: add a width
+control so the visitor can narrow it. matrix (H): replace the five theme and
+density buttons with two SegmentedControls, match the 960-pixel card width,
+centre row labels, use the same MultiSelect value in every column, and add
+hover, focus and error columns.
+
+**Menus, windows & feedback.**
+menus (H): draw a small canvas whose grid and zoom follow the View menu.
+popups (H): draw the nine compass zones in the tooltip area and put each
+action in a labelled row. surfaces (H): name the two dialog readouts and put
+a mock document behind the view-modal card. windows: add a card and code
+listing like other pages. tool-windows: show stripe names by default or give
+the icons tooltips. progress (H): move "Every status" up after the bench as
+a two-column grid, widen the bench bar and show its label, and move the
+interval clock elsewhere.
+
+**Lists, tables & files.**
+collections (H): lead with the table with a row selected, and use the
+sample-library data. files: widen the stage so names are not cut, align the
+filter with the list, and split the help text by feature. file-dialog (H):
+show the dialog inline or as a still, and label the memory document as what
+the host stores. dragdrop: name the copy modifier (Ctrl, Option on macOS)
+and show a grab cue. virtual (H): show "Mounted: N of 100,000 rows" and
+report Pick beside the list.
+
+**Text, graphics & appearance.**
+text (H): outline the 230-pixel box the Wrap and ellipsis options act on,
+show the type styles as a specimen ladder with sizes, and replace the
+Painter square-and-stripes with a composed drawing. fonts: open with mixed
+fonts and colors, move Truncation to text, add before/after samples for the
+alternate font, and name the icons. theme (H): lead with Color roles and
+pair each accent with its container. images (H): use a sample with straight
+edges and a box outline so contain, cover and fill differ, show the SVG
+larger, and shorten the worker-thread card. shapes (H): caption every shape
+(fill rule, cap, join) and move shadow variety to the Shadow editor.
+shadow-editor: keep the controls beside the preview, right-align the values
+and mark the active preset. gradients (H): open with Horizon, and put
+linear, radial, sweep and fixed into one captioned grid with stop markers
+and a line on extend. meters (H): show a seeded frame while stopped, and
+label and scale both meters.
+
+**Theme editor.**
+theme-presets: color the seed buttons. theme-palette (H): show each pair as
+"Aa" on its background with a hint of where it is used. theme-editor (H):
+put the Live sample next to the fill. theme-metrics (H): a small diagram per
+group showing what each measurement changes. theme-type (H): an icon tile
+grid with a large glyph above its name and a highlighted selection, and a
+browsable list of Material icon names.
+
+**Tools & runtime.**
+workspace: capture once on open so the document format is visible, and
+frame the split sample. profiling (H): show the snapshot on open as a table.
+overlay (H): an on-page overlay switch, and show the explanation only when
+the sample is wrong. live (H): show evidence of the page's point, such as a
+repaint count for the static checkboxes, and give the page a purpose line,
+a Try it and a margin.
+
+## Delivery
+
+Each slice is a reviewable change with its own version bump.
+
+1. **Defects.** The list above.
+2. **Shared helpers.** Frame `stage` and let it fill the card, strengthen
+   `tile`, distinguish the gallery's disclosures from demo Collapsibles,
+   change the Try it marker, compact the header, and stop `intro` from
+   hiding facts the Try it needs. Review every page afterwards, since all of
+   them move.
+3. **Workbench stage.** A content-sized stage, or a strip showing the
+   variants with the current one marked.
+4. **First views and readouts.** Reorder the pages in shared finding 4, fill
+   the empty first views in shared finding 5, and replace debug readouts.
+5. **States side by side.** fields, sign-in, numbers and families.
+6. **Graphics showcase.** gradients, shapes, images, text, meters.
+7. **Theme editor.** palette, metrics, type, surfaces, presets.
+8. **Remaining page changes**, in category-sized changes.
+
+Verification per slice: `cargo test -p pert-ui-gallery`, regenerating and
+reviewing the compiled workbench recipes with
+`GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes` when a
+workbench's code changes, and CPU captures of the affected pages in the dark
+and light themes at 1280 × 800 and below 720 pixels wide. Refresh the
+[screenshots](../docs/screenshots/README.md) whose pages changed, update the
+gallery README where a Try it or page order changes, and run the native
+interaction check after slices 2 and 4.
+
+## Decisions
+
+Taken when implementation started on 2026-12-12:
+
+- Gradients leads with Horizon, with the captioned swatch grid directly after
+  it. This replaces the earlier review's "a basic shape or swatch first".
+- Physical keys stays under Layout & navigation; moving it would change its
+  workspace address for no visual gain.
+- The sample-library domain replaces placeholder data on the first view of
+  a page; large generated datasets keep generated names.
