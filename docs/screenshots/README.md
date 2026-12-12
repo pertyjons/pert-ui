@@ -37,23 +37,23 @@ Each view is the whole window on the page with the given key.
 | [Collections](collections.png) | Lists, tables & files › Collections (`collections`) | A selectable list followed by a virtual grid. Tree and table examples continue below. |
 | [Text input](text-input.png) | Controls & forms › Text input (`editing`) | A workbench for text fields, followed by single-line and multiline editors. |
 | [Adaptive forms](adaptive-forms.png) | Controls & forms › Adaptive forms (`forms`) | A responsive form beside a resizable preview pane. |
-| [Images](images.png) | Text, graphics & appearance › Images (`images`) | PNG fitting, pixel sampling and a worker-decoding example. |
-| [Vector shapes](vector-shapes.png) | Text, graphics & appearance › Vector shapes (`shapes`) | Filled and stroked paths drawn through the public `Painter` API, followed by analytic box shadows. |
-| [Themes](themes.png) | Text, graphics & appearance › Themes (`theme`) | Framed and frameless groups and fixed and draggable boundaries in the default palette. |
-| [Typography](typography.png) | Text, graphics & appearance › Typography & drawing (`text`) | A workbench for label styles, colors and overflow, above the bundled Noto Sans and Noto Sans Mono with accented, Greek and Cyrillic text. |
+| [Images](images.png) | Text, graphics & appearance › Images (`images`) | A test card in three fits, pixel sampling and a worker-decoding example. |
+| [Vector shapes](vector-shapes.png) | Text, graphics & appearance › Vector shapes (`shapes`) | Named fill rules, caps, joins and outlines drawn through the public `Painter` API, followed by analytic box shadows. |
+| [Themes](themes.png) | Text, graphics & appearance › Themes (`theme`) | The palette's color roles, each accent above its container, then framed and frameless groups. |
+| [Typography](typography.png) | Text, graphics & appearance › Typography & drawing (`text`) | A workbench for label styles, colors and overflow, above every text style with its size in the bundled Noto Sans and Noto Sans Mono. |
 | [Fonts & icons](fonts-icons.png) | Text, graphics & appearance › Fonts & icons (`fonts`) | Labels cut at the end or in the middle, mixed fonts and colors, and icons inside running text. |
-| [Gradients](gradients.png) | Text, graphics & appearance › Gradients (`gradients`) | Linear, radial and sweep gradient fills. |
+| [Gradients](gradients.png) | Text, graphics & appearance › Gradients (`gradients`) | The Horizon scene composed from gradients, then the four kinds of gradient over shared stops. |
 | [Color controls](color-controls.png) | Controls & forms › Color controls (`colors`) | Translucent swatches over a checkerboard, hexadecimal entry and a color picker with alpha. |
 | [Chips](chips.png) | Controls & forms › Chips & multiple choice (`chips`) | Static and removable chips, the same tags as a list, and the start of the multi-select examples. |
 | [Property grid](property-grid.png) | Controls & forms › Property grid (`properties`) | Two sections of aligned property rows with text, check, select, number, knob, color and toggle editors. |
 | [Control matrix](control-matrix.png) | Controls & forms › Control matrix (`matrix`) | Framed and inline controls in one row, then each control's default, read-only and disabled presentation. |
 | [Nested regions](nested-regions.png) | Layout & navigation › Nested regions (`shells`) | A region layout inside another, with switches for which edges can be dragged. |
 | [Drag & drop](drag-drop.png) | Lists, tables & files › Drag & drop (`dragdrop`) | Two reorderable lists that rows can be dragged between. |
-| [Progress](progress.png) | Menus, windows & feedback › Progress (`progress`) | A workbench for a progress bar's status, and a task the application starts, steps and cancels. |
-| [Theme presets](theme-presets.png) | Theme editor › Presets (`theme-presets`) | Ready-made themes as previews, and a theme made from one or two colors. |
-| [Theme palette](theme-palette.png) | Theme editor › Palette (`theme-palette`) | The palette's color roles in groups, with a color editor that reports text contrast. |
+| [Progress](progress.png) | Menus, windows & feedback › Progress (`progress`) | A workbench for a progress bar's status, every resting status, and a task the application starts, steps and cancels. |
+| [Theme presets](theme-presets.png) | Theme editor › Presets (`theme-presets`) | Ready-made themes as previews, and seed swatches that make a theme from one or two colors. |
+| [Theme palette](theme-palette.png) | Theme editor › Palette (`theme-palette`) | The palette's color roles in groups, each fill showing its text color, with a color editor that reports text contrast. |
 | [Theme surfaces](theme-surfaces.png) | Theme editor › Surfaces & gradients (`theme-editor`) | Button, panel and title bar surfaces by state, and the looks and gradient fills they can take. |
-| [Typeface & glyphs](typeface-glyphs.png) | Theme editor › Typeface & glyphs (`theme-type`) | The body, heading and monospace typefaces, and every icon role with the glyph it shows. |
+| [Typeface & glyphs](typeface-glyphs.png) | Theme editor › Typeface & glyphs (`theme-type`) | The body, heading and monospace typefaces, and every icon role as a tile with the glyph it shows. |
 
 ## Themes
 
@@ -79,9 +79,9 @@ Each component was captured at scale 2 with the given page and target.
 | Screenshot | Page and target | What it shows |
 |---|---|---|
 | [Checkbox and toggle](checkbox-toggle.png) | `controls key:boolean` | Two controls sharing one Boolean value, beside a disabled checkbox. |
-| [Image fits](image-fits.png) | `images key:fits-section` | Contain, cover and fill for one transparent PNG in equal display boxes. |
+| [Image fits](image-fits.png) | `images key:fits-section` | Contain, cover and fill for one square test card in equal display boxes. |
 | [Virtual grid](virtual-grid.png) | `collections key:collections-grid` | A cropped `GridList` viewport on the Collections page. |
-| [Painter shapes](painter-shapes.png) | `shapes key:vector-shapes` | A close view of path fills, caps, joins, ellipses and a trace. |
+| [Painter shapes](painter-shapes.png) | `shapes key:vector-shapes` | A close view of named path fills, caps, joins, ellipses and a trace. |
 
 ## Recreating a capture
 

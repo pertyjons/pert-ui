@@ -776,11 +776,11 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
     Ok(page([
         section(
             "fits-section",
-            "A decoded PNG with transparency, in three fits",
+            "One image in three fits",
             [
                 intro(
                     "fits-help",
-                    "The same 96x64 image in a 160x96 box. Its soft edge is premultiplied, so it blends without a dark fringe in both themes.",
+                    "The same square 64x64 test card in a wider 200x120 box: Contain keeps all of it, Cover crops the top and bottom, Fill stretches the ring into an ellipse.",
                 ),
                 fits,
             ],
@@ -796,7 +796,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
             [
                 intro(
                     "worker-help",
-                    "The button decodes the same PNG with Runtime::spawn, which runs the work on a thread of its own and delivers the image on the UI thread, where it sets the binding this image follows. A result overtaken by a later press is dropped.",
+                    "The button decodes a PNG with soft, premultiplied edges with Runtime::spawn, which runs the work on a thread of its own and delivers the image on the UI thread, where it sets the binding this image follows. A result overtaken by a later press is dropped.",
                 ),
                 Element::new("decode-on-worker", decode),
                 Element::new("worker-status", Label::new(decode_status.read_only())),

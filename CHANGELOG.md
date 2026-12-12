@@ -45,6 +45,8 @@ history (this file at commit f5fde76).
     segmented controls, Buttons counts its presses beside the button, the
     region layout locks share one row, Progress shows every status in two
     columns right after its workbench, and Drag & drop names the copy key.
+  - The screenshots and tours under `docs/screenshots` show the reworked
+    pages.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.

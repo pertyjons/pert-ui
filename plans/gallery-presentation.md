@@ -269,5 +269,4 @@ Left open, for a later round:
   breadcrumbs, keyboard keycaps, the transforms grid (drawn by the
   library's canvas), chips, editing, input, properties, toolbar, menus,
   popups, windows, tool-windows, collections, files and the file dialog.
-- The screenshots under `docs/screenshots` and the native interaction
-  check after slices 2 and 4.
+- The native interaction check after slices 2 and 4.
