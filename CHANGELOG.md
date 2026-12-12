@@ -18,6 +18,9 @@ history (this file at commit f5fde76).
     purpose, introductions show as many whole sentences as fit, and the
     gallery's own "How it works" and "Code" disclosures are small and muted
     so they are not mistaken for the examples' sections.
+  - Workbench previews sit on a faint dot grid that shows the space a
+    control is given, and the layout and split workbenches' tiles stand out
+    from it.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.

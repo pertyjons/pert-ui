@@ -466,13 +466,17 @@ impl Bench {
     }
 }
 
-/// The surface a workbench shows its control on, centered unless it fills.
+/// The surface a workbench shows its control on, centered unless it fills,
+/// over a faint grid of dots that marks the space the control is given.
 struct Stage {
     children: Vec<Element>,
     fill: bool,
 }
 impl Stage {
-    const HEIGHT: f32 = 96.0;
+    const HEIGHT: f32 = 80.0;
+    /// The distance between dots and the side of one dot, in logical pixels.
+    const PITCH: f32 = 16.0;
+    const DOT: f32 = 2.0;
 }
 impl Component for Stage {
     fn take_children(&mut self) -> Vec<Element> {
@@ -499,6 +503,25 @@ impl Component for Stage {
         let x = ((size.width() - width) / 2.0).round();
         let y = ((size.height() - height) / 2.0).round();
         cx.place(0, Rect::new(x, y, width, height)?)
+    }
+    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let bounds = painter.size();
+        let dot = painter.color(ColorRole::Outline).scale_alpha(0.35)?;
+        let (columns, rows) = (
+            (bounds.width() / Self::PITCH).floor() as u32,
+            (bounds.height() / Self::PITCH).floor() as u32,
+        );
+        // The grid is centred, so the dots keep an even margin at each edge.
+        let left = (bounds.width() - columns as f32 * Self::PITCH + Self::PITCH - Self::DOT) / 2.0;
+        let top = (bounds.height() - rows as f32 * Self::PITCH + Self::PITCH - Self::DOT) / 2.0;
+        for row in 0..rows {
+            for column in 0..columns {
+                let x = left + column as f32 * Self::PITCH;
+                let y = top + row as f32 * Self::PITCH;
+                painter.fill_rect(Rect::new(x, y, Self::DOT, Self::DOT)?, dot);
+            }
+        }
+        Ok(())
     }
 }
 

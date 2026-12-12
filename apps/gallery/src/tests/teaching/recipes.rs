@@ -3436,9 +3436,10 @@ Ok(element)
 fn flow_0(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3456,9 +3457,10 @@ Ok(element)
 fn flow_1(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3477,9 +3479,10 @@ Ok(element)
 fn flow_2(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3498,9 +3501,10 @@ Ok(element)
 fn flow_3(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3518,9 +3522,10 @@ Ok(element)
 fn flow_4(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3539,9 +3544,10 @@ Ok(element)
 fn flow_5(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3560,9 +3566,10 @@ Ok(element)
 fn flow_6(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3581,9 +3588,10 @@ Ok(element)
 fn flow_7(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3602,9 +3610,10 @@ Ok(element)
 fn flow_8(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3623,9 +3632,10 @@ Ok(element)
 fn flow_9(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3644,9 +3654,10 @@ Ok(element)
 fn flow_10(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3665,9 +3676,10 @@ Ok(element)
 fn flow_11(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3686,9 +3698,10 @@ Ok(element)
 fn flow_12(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3707,9 +3720,10 @@ Ok(element)
 fn flow_13(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3728,9 +3742,10 @@ Ok(element)
 fn flow_14(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3750,9 +3765,10 @@ Ok(element)
 fn flow_15(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3772,9 +3788,10 @@ Ok(element)
 fn flow_16(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3794,9 +3811,10 @@ Ok(element)
 fn flow_17(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3816,9 +3834,10 @@ Ok(element)
 fn flow_18(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3838,9 +3857,10 @@ Ok(element)
 fn flow_19(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3860,9 +3880,10 @@ Ok(element)
 fn flow_20(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3882,9 +3903,10 @@ Ok(element)
 fn flow_21(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3904,9 +3926,10 @@ Ok(element)
 fn flow_22(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3925,9 +3948,10 @@ Ok(element)
 fn flow_23(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3946,9 +3970,10 @@ Ok(element)
 fn flow_24(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3968,9 +3993,10 @@ Ok(element)
 fn flow_25(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -3990,9 +4016,10 @@ Ok(element)
 fn flow_26(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4012,9 +4039,10 @@ Ok(element)
 fn flow_27(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4034,9 +4062,10 @@ Ok(element)
 fn flow_28(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4056,9 +4085,10 @@ Ok(element)
 fn flow_29(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4078,9 +4108,10 @@ Ok(element)
 fn flow_30(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4100,9 +4131,10 @@ Ok(element)
 fn flow_31(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4122,9 +4154,10 @@ Ok(element)
 fn flow_32(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4143,9 +4176,10 @@ Ok(element)
 fn flow_33(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4164,9 +4198,10 @@ Ok(element)
 fn flow_34(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4186,9 +4221,10 @@ Ok(element)
 fn flow_35(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4208,9 +4244,10 @@ Ok(element)
 fn flow_36(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4230,9 +4267,10 @@ Ok(element)
 fn flow_37(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4252,9 +4290,10 @@ Ok(element)
 fn flow_38(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4274,9 +4313,10 @@ Ok(element)
 fn flow_39(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4296,9 +4336,10 @@ Ok(element)
 fn flow_40(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4318,9 +4359,10 @@ Ok(element)
 fn flow_41(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Row::new([
@@ -4340,9 +4382,10 @@ Ok(element)
 fn flow_42(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4360,9 +4403,10 @@ Ok(element)
 fn flow_43(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4381,9 +4425,10 @@ Ok(element)
 fn flow_44(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4402,9 +4447,10 @@ Ok(element)
 fn flow_45(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4422,9 +4468,10 @@ Ok(element)
 fn flow_46(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4443,9 +4490,10 @@ Ok(element)
 fn flow_47(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4464,9 +4512,10 @@ Ok(element)
 fn flow_48(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4485,9 +4534,10 @@ Ok(element)
 fn flow_49(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4506,9 +4556,10 @@ Ok(element)
 fn flow_50(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4527,9 +4578,10 @@ Ok(element)
 fn flow_51(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4548,9 +4600,10 @@ Ok(element)
 fn flow_52(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4569,9 +4622,10 @@ Ok(element)
 fn flow_53(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4590,9 +4644,10 @@ Ok(element)
 fn flow_54(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4611,9 +4666,10 @@ Ok(element)
 fn flow_55(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4632,9 +4688,10 @@ Ok(element)
 fn flow_56(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4654,9 +4711,10 @@ Ok(element)
 fn flow_57(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4676,9 +4734,10 @@ Ok(element)
 fn flow_58(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4698,9 +4757,10 @@ Ok(element)
 fn flow_59(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4720,9 +4780,10 @@ Ok(element)
 fn flow_60(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4742,9 +4803,10 @@ Ok(element)
 fn flow_61(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4764,9 +4826,10 @@ Ok(element)
 fn flow_62(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4786,9 +4849,10 @@ Ok(element)
 fn flow_63(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4808,9 +4872,10 @@ Ok(element)
 fn flow_64(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4829,9 +4894,10 @@ Ok(element)
 fn flow_65(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4850,9 +4916,10 @@ Ok(element)
 fn flow_66(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4872,9 +4939,10 @@ Ok(element)
 fn flow_67(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4894,9 +4962,10 @@ Ok(element)
 fn flow_68(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4916,9 +4985,10 @@ Ok(element)
 fn flow_69(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4938,9 +5008,10 @@ Ok(element)
 fn flow_70(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4960,9 +5031,10 @@ Ok(element)
 fn flow_71(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -4982,9 +5054,10 @@ Ok(element)
 fn flow_72(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5004,9 +5077,10 @@ Ok(element)
 fn flow_73(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5026,9 +5100,10 @@ Ok(element)
 fn flow_74(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5047,9 +5122,10 @@ Ok(element)
 fn flow_75(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5068,9 +5144,10 @@ Ok(element)
 fn flow_76(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5090,9 +5167,10 @@ Ok(element)
 fn flow_77(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5112,9 +5190,10 @@ Ok(element)
 fn flow_78(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5134,9 +5213,10 @@ Ok(element)
 fn flow_79(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5156,9 +5236,10 @@ Ok(element)
 fn flow_80(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5178,9 +5259,10 @@ Ok(element)
 fn flow_81(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5200,9 +5282,10 @@ Ok(element)
 fn flow_82(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5222,9 +5305,10 @@ Ok(element)
 fn flow_83(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Column::new([
@@ -5244,9 +5328,10 @@ Ok(element)
 fn flow_84(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Wrap::new([
@@ -5268,9 +5353,10 @@ Ok(element)
 fn flow_85(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Wrap::new([
@@ -5293,9 +5379,10 @@ Ok(element)
 fn flow_86(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let items = Wrap::new([
@@ -5318,9 +5405,10 @@ Ok(element)
 fn split_0(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5338,9 +5426,10 @@ Ok(element)
 fn split_1(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5359,9 +5448,10 @@ Ok(element)
 fn split_2(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5380,9 +5470,10 @@ Ok(element)
 fn split_3(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5402,9 +5493,10 @@ Ok(element)
 fn split_4(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5423,9 +5515,10 @@ Ok(element)
 fn split_5(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5445,9 +5538,10 @@ Ok(element)
 fn split_6(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5466,9 +5560,10 @@ Ok(element)
 fn split_7(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5488,9 +5583,10 @@ Ok(element)
 fn split_8(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5509,9 +5605,10 @@ Ok(element)
 fn split_9(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5531,9 +5628,10 @@ Ok(element)
 fn split_10(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5551,9 +5649,10 @@ Ok(element)
 fn split_11(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5572,9 +5671,10 @@ Ok(element)
 fn split_12(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5593,9 +5693,10 @@ Ok(element)
 fn split_13(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5615,9 +5716,10 @@ Ok(element)
 fn split_14(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5636,9 +5738,10 @@ Ok(element)
 fn split_15(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5658,9 +5761,10 @@ Ok(element)
 fn split_16(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5679,9 +5783,10 @@ Ok(element)
 fn split_17(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5701,9 +5806,10 @@ Ok(element)
 fn split_18(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(
@@ -5722,9 +5828,10 @@ Ok(element)
 fn split_19(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };
 let panes = SplitPane::new(

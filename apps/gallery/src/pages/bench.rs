@@ -34,15 +34,17 @@ const SWITCHES: [[bool; 2]; 4] = [[false, false], [false, true], [true, false], 
 
 /// The tile that the layouts arrange, as the listings make it.
 const TILE: &str = "let tile = |key: &str, text: &str| {
-    Container::new(Label::new(text).key(\"label\"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key(\"label\"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 };";
 fn tile(key: &str, text: &str) -> Element {
-    Container::new(Label::new(text).key("label"))
+    let text = Label::new(text).color_role(ColorRole::OnPrimaryContainer);
+    Container::new(text.key("label"))
         .padding(Length::from(12))
-        .background_role(ColorRole::SurfaceContainer)
+        .background_role(ColorRole::PrimaryContainer)
         .key(key)
 }
 
