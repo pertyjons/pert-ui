@@ -380,14 +380,25 @@ pub(crate) fn region_layouts(ui: &Runtime) -> Result<Element, RuntimeError> {
         "help",
         "Drag an edge to resize its region. All five regions are present and the center contains another RegionLayout. Each outer edge can be locked independently, and the layout-wide switch locks every edge at once: the stricter setting wins, so an edge resizes only while both allow it. Each region scrolls overflow.",
     )];
-    examples.push(toggle("lock-all", "Edges can be dragged", &whole));
-    for (i, name) in ["top", "bottom", "left", "right"].into_iter().enumerate() {
-        examples.push(toggle(
-            &format!("lock-{name}"),
-            &format!("The {name} edge can be dragged"),
-            &permissions[i],
-        ));
+    // The layout-wide switch and the four edges side by side, in one row.
+    let mut locks = vec![
+        Label::new("Can be dragged:")
+            .color_role(ColorRole::Muted)
+            .key("locks-title"),
+        toggle("lock-all", "All edges", &whole),
+    ];
+    for (i, (name, title)) in [
+        ("top", "Top"),
+        ("bottom", "Bottom"),
+        ("left", "Left"),
+        ("right", "Right"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        locks.push(toggle(&format!("lock-{name}"), title, &permissions[i]));
     }
+    examples.push(Wrap::new(locks).gap(MetricRole::SectionGap).key("locks"));
     examples.push(stage(
         "shell-stage",
         420,

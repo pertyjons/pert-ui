@@ -41,6 +41,10 @@ history (this file at commit f5fde76).
     every palette fill shows "Aa" in its text color, the live sample sits
     above the fill it previews, and icon roles are a grid of tiles with
     the chosen one highlighted.
+  - Smaller page changes: Control matrix switches theme and density with
+    segmented controls, Buttons counts its presses beside the button, the
+    region layout locks share one row, Progress shows every status in two
+    columns right after its workbench, and Drag & drop names the copy key.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.

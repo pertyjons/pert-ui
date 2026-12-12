@@ -1,5 +1,5 @@
 //! Side-by-side control matrix across states, densities and narrow widths.
-use crate::gallery::{intro, label, section, wide_page};
+use crate::gallery::{intro, section, setting_segments, wide_page};
 use pert_ui::Density;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
@@ -8,36 +8,30 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
     let theme = ui.theme();
     let mode_binding = theme.mode_binding()?;
     let density_binding = theme.density_binding()?;
-    let status = ReadSignal::combine((&mode_binding, &density_binding), |(mode, density)| {
-        format!("{mode:?} theme · {density:?} density")
-    })?;
-
-    let mode_button = |key: &str, name: &str, target: ThemeMode| {
-        let theme = theme.clone();
-        Button::new(name, move |_| {
-            theme.set_mode(target)?;
-            Ok(())
-        })
-        .key(key)
-    };
-    let density_button = |key: &str, name: &str, target: Density| {
-        let theme = theme.clone();
-        Button::new(name, move |_| {
-            theme.set_density(target)?;
-            Ok(())
-        })
-        .key(key)
-    };
-    let switcher = Wrap::new([
-        mode_button("matrix-dark-mode", "Dark", ThemeMode::Dark),
-        mode_button("matrix-light-mode", "Light", ThemeMode::Light),
-        density_button("matrix-compact", "Compact", Density::Compact),
-        density_button("matrix-standard", "Standard", Density::Standard),
-        density_button("matrix-comfortable", "Comfortable", Density::Comfortable),
-        label("matrix-status", status),
-    ])
-    .gap(MetricRole::ItemGap)
-    .key("matrix-switcher");
+    // The theme's own mode and density, so the Settings menu moves them too.
+    let (for_mode, for_density) = (theme.clone(), theme.clone());
+    let [mode_segments, density_segments] = [
+        setting_segments(
+            ui,
+            "matrix-mode",
+            "Theme mode",
+            &mode_binding,
+            &[(ThemeMode::Dark, "Dark"), (ThemeMode::Light, "Light")],
+            move |mode| for_mode.set_mode(mode),
+        ),
+        setting_segments(
+            ui,
+            "matrix-density",
+            "Density",
+            &density_binding,
+            &[
+                (Density::Compact, "Compact"),
+                (Density::Standard, "Standard"),
+                (Density::Comfortable, "Comfortable"),
+            ],
+            move |density| for_density.set_density(density),
+        ),
+    ];
 
     let choices = || [Choice::new(0_u8, "Alpha"), Choice::new(1, "Beta")];
     let one_row = section(
@@ -48,7 +42,8 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
                 "matrix-row-help",
                 "Framed and inline controls share one height at every density (beside compact Chip and Link tokens). Switch theme or density to compare alignment and contrast.",
             ),
-            switcher,
+            mode_segments,
+            density_segments,
             Wrap::new([
                 Button::new("Save", |_| Ok(())).key("row-button"),
                 Select::new(ui, ui.signal(0_u8), choices())?

@@ -825,23 +825,26 @@ fn control_matrix_page_switches_density_and_mode_and_aligns_one_row() {
         }
     };
     heights_match(&ui);
-    let compact = find(&ui, &page, "matrix-compact");
-    click(&mut ui, &compact);
+    // The segments step through the theme's own density and mode.
+    let step = |ui: &mut Runtime, group: &str, key: KeyCode| {
+        let control = find(ui, &find(ui, &page, group), "segments");
+        ui.focus(&control).unwrap();
+        settle(ui);
+        press(ui, key);
+    };
+    step(&mut ui, "matrix-density", KeyCode::ArrowLeft);
     assert_eq!(ui.theme().density().unwrap(), pert_ui::Density::Compact);
     heights_match(&ui);
-    let comfortable = find(&ui, &page, "matrix-comfortable");
-    click(&mut ui, &comfortable);
+    step(&mut ui, "matrix-density", KeyCode::ArrowRight);
+    step(&mut ui, "matrix-density", KeyCode::ArrowRight);
     assert_eq!(ui.theme().density().unwrap(), pert_ui::Density::Comfortable);
     heights_match(&ui);
-    let light = find(&ui, &page, "matrix-light-mode");
-    click(&mut ui, &light);
+    step(&mut ui, "matrix-mode", KeyCode::ArrowRight);
     assert_eq!(ui.theme().mode().unwrap(), ThemeMode::Light);
-    let standard = find(&ui, &page, "matrix-standard");
-    click(&mut ui, &standard);
+    step(&mut ui, "matrix-density", KeyCode::ArrowLeft);
     assert_eq!(ui.theme().density().unwrap(), pert_ui::Density::Standard);
     heights_match(&ui);
-    let dark = find(&ui, &page, "matrix-dark-mode");
-    click(&mut ui, &dark);
+    step(&mut ui, "matrix-mode", KeyCode::ArrowLeft);
     assert_eq!(ui.theme().mode().unwrap(), ThemeMode::Dark);
     // Parameter-backed rows stay alive with distinct default, read-only and
     // disabled semantics.

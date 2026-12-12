@@ -249,3 +249,25 @@ Taken when implementation started on 2026-12-12:
   workspace address for no visual gain.
 - The sample-library domain replaces placeholder data on the first view of
   a page; large generated datasets keep generated names.
+
+## Progress
+
+Slices 1 to 7 are done as 0.3.168 to 0.3.173 on the
+`gallery-presentation` branch. Slice 8 started with control matrix
+segments, the Buttons press count, the region layout locks in one row,
+the progress statuses in two columns after the bench, and named copy
+modifiers on Drag & drop.
+
+Left open, for a later round:
+
+- Slices 4 to 7: a seeded Level & trace frame while stopped (the meters
+  read nothing while stopped by design), a larger SVG and a shorter
+  worker card on Images, the Shadow editor layout, a diagram per metric
+  group and a browsable list of Material icon names.
+- Slice 8: everything in Page changes not named above, including the
+  Start here lessons, layout, splits, scroll edges, navigation,
+  breadcrumbs, keyboard keycaps, the transforms grid (drawn by the
+  library's canvas), chips, editing, input, properties, toolbar, menus,
+  popups, windows, tool-windows, collections, files and the file dialog.
+- The screenshots under `docs/screenshots` and the native interaction
+  check after slices 2 and 4.

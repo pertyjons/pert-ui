@@ -1,5 +1,5 @@
 //! Controls, parameter bindings, toolbar and form examples.
-use crate::gallery::{action, counter, frame, intro, label, page, section, stage};
+use crate::gallery::{counter, frame, intro, label, page, section, stage};
 use crate::samples::{Canvas, KeyPad};
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
@@ -575,6 +575,21 @@ pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
 }
 pub(crate) fn buttons(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
     let message = ui.signal("This label follows a signal.".to_owned());
+    // Each completed press counts beside the button; a cancelled one does not.
+    let presses = ui.signal(0_u32);
+    let standard = {
+        let (presses, status) = (presses.clone(), status.clone());
+        Button::new("Standard action", move |_| {
+            presses.set(presses.get()? + 1)?;
+            status.set("Standard action activated".to_owned())
+        })
+        .key("standard")
+    };
+    let pressed = presses.map(|count| match count {
+        0 => "Not pressed yet".to_owned(),
+        1 => "Pressed once".to_owned(),
+        count => format!("Pressed {count} times"),
+    })?;
     Ok(page([
         crate::pages::bench::button(ui)?,
         section(
@@ -588,7 +603,10 @@ pub(crate) fn buttons(ui: &Runtime, status: &Signal<String>) -> Result<Element, 
                 Element::new(
                     "actions",
                     Wrap::new([
-                        action("standard", "Standard action", status),
+                        standard,
+                        Label::new(pressed)
+                            .color_role(ColorRole::Muted)
+                            .key("standard-count"),
                         Element::new("disabled", Button::new("Disabled", |_| Ok(())).disabled()),
                         Element::new(
                             "change",
@@ -1341,6 +1359,65 @@ pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
     Ok(page([
         crate::pages::bench::progress(ui)?,
         section(
+            "progress-states",
+            "Every status that does not animate",
+            [
+                Element::new(
+                    "progress-grid",
+                    Grid::equal(
+                        std::num::NonZeroU16::new(2).unwrap_or(std::num::NonZeroU16::MIN),
+                        Length::from(240),
+                        [
+                fixed(
+                    "progress-idle",
+                    "Idle",
+                    "An empty track.",
+                    ProgressStatus::Idle,
+                ),
+                fixed(
+                    "progress-partial",
+                    "Determinate",
+                    "Three of eight steps, drawn where it is.",
+                    ProgressStatus::of(3, 8),
+                ),
+                fixed(
+                    "progress-succeeded",
+                    "Succeeded",
+                    "A full track in the Success role.",
+                    ProgressStatus::Succeeded,
+                ),
+                fixed(
+                    "progress-failed",
+                    "Failed",
+                    "A full track in the Error role, for a fraction nobody knows. The reason is the application's to present.",
+                    ProgressStatus::Failed(None),
+                ),
+                fixed(
+                    "progress-failed-partial",
+                    "Failed at three of eight",
+                    "The track filled to the fraction the task reached, in the Error role.",
+                    ProgressStatus::Failed(ProgressStatus::of(3, 8).fraction()),
+                ),
+                fixed(
+                    "progress-cancelled",
+                    "Cancelled",
+                    "A full track in the Muted role.",
+                    ProgressStatus::Cancelled(None),
+                ),
+                fixed(
+                    "progress-cancelled-partial",
+                    "Cancelled at three of eight",
+                    "The track filled to the fraction the task reached, in the Muted role.",
+                    ProgressStatus::Cancelled(ProgressStatus::of(3, 8).fraction()),
+                ),
+                        ],
+                    )?
+                    .column_gap(MetricRole::SectionGap)
+                    .row_gap(MetricRole::ItemGap),
+                ),
+            ],
+        ),
+        section(
             "progress-live",
             "A task the application drives",
             [
@@ -1405,54 +1482,6 @@ pub(crate) fn progress(ui: &Runtime) -> Result<Element, RuntimeError> {
                 Element::new(
                     "spinner-caption",
                     Label::new(spinner_caption).style(TextStyle::Caption),
-                ),
-            ],
-        ),
-        section(
-            "progress-states",
-            "Every status that does not animate",
-            [
-                fixed(
-                    "progress-idle",
-                    "Idle",
-                    "An empty track.",
-                    ProgressStatus::Idle,
-                ),
-                fixed(
-                    "progress-partial",
-                    "Determinate",
-                    "Three of eight steps, drawn where it is.",
-                    ProgressStatus::of(3, 8),
-                ),
-                fixed(
-                    "progress-succeeded",
-                    "Succeeded",
-                    "A full track in the Success role.",
-                    ProgressStatus::Succeeded,
-                ),
-                fixed(
-                    "progress-failed",
-                    "Failed",
-                    "A full track in the Error role, for a fraction nobody knows. The reason is the application's to present.",
-                    ProgressStatus::Failed(None),
-                ),
-                fixed(
-                    "progress-failed-partial",
-                    "Failed at three of eight",
-                    "The track filled to the fraction the task reached, in the Error role.",
-                    ProgressStatus::Failed(ProgressStatus::of(3, 8).fraction()),
-                ),
-                fixed(
-                    "progress-cancelled",
-                    "Cancelled",
-                    "A full track in the Muted role.",
-                    ProgressStatus::Cancelled(None),
-                ),
-                fixed(
-                    "progress-cancelled-partial",
-                    "Cancelled at three of eight",
-                    "The track filled to the fraction the task reached, in the Muted role.",
-                    ProgressStatus::Cancelled(ProgressStatus::of(3, 8).fraction()),
                 ),
             ],
         ),

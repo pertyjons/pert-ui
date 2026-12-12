@@ -449,7 +449,7 @@ pub(crate) fn drag_and_drop(ui: &Runtime) -> Result<Element, RuntimeError> {
             [
                 intro(
                     "help",
-                    "Drag rows within a list or between the two. Shift or Control selects several rows, which are dragged together. Hold the copy modifier to copy instead of move. Resting near an edge scrolls, Escape cancels, and the wheel still scrolls under a drag.",
+                    "Drag rows within a list or between the two. Shift or Control selects several rows, which are dragged together. Hold Control (Option on macOS) to copy instead of move. Resting near an edge scrolls, Escape cancels, and the wheel still scrolls under a drag.",
                 ),
                 track_lists(ui, &status)?,
                 Element::new("drop-status", Label::new(status.read_only())),
@@ -461,7 +461,7 @@ pub(crate) fn drag_and_drop(ui: &Runtime) -> Result<Element, RuntimeError> {
             [
                 intro(
                     "help",
-                    "The chips start a session with their own payload type. One bin accepts it, the other claims the drag to refuse it, and the lists above do not recognize it at all. Over the open bin the copy modifier asks for a copy and adding Shift (Command on macOS) for a link, each with its own cursor.",
+                    "The chips start a session with their own payload type. One bin accepts it, the other claims the drag to refuse it, and the lists above do not recognize it at all. Over the open bin Control (Option on macOS) asks for a copy and adding Shift (Command on macOS) for a link, each with its own cursor.",
                 ),
                 Element::new(
                     "chips",
