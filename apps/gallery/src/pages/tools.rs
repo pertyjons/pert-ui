@@ -146,7 +146,7 @@ pub(crate) fn workspace_page(ui: &Runtime) -> Element {
     // hand-written document wins over the last capture.
     let document = ui.signal(String::new());
     let editor = ui.signal(String::new());
-    let status = ui.signal("Arrange the sample below, then capture.".to_owned());
+    let status = ui.signal("Arrange the sample above, then capture.".to_owned());
     let capture = {
         let (document, editor, status) = (document.clone(), editor.clone(), status.clone());
         Element::new(

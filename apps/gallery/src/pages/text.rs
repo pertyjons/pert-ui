@@ -5,9 +5,8 @@ use pert_ui::{FontData, FontRole, GeometryError, RegionLayout, TextRenderingMode
 
 pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
     let settings = ui.ui_settings();
-    let line = settings.clone();
-    let recomposed = settings.clone();
     let active = settings.text_rendering_binding()?;
+    let anchor = ui.signal(());
     let scrolling = Column::new((0..24).map(|index| {
         Element::new(
             format!("sample-{index}"),
@@ -22,34 +21,32 @@ pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
                 "live-help",
                 "Switch between the default and phase-aware text masks. Edit and scroll the sample, then compare at different zoom levels and themes. Settings > Text rendering changes the same runtime setting.",
             ),
+            // The control describes the runtime setting, so the Settings menu
+            // and this page show the same mode; choosing a segment writes it.
             Element::new(
                 "live-mode-controls",
-                Wrap::new([
-                    Element::new(
-                        "live-line-mask",
-                        Button::new("Original line mask", move |_| {
-                            line.set_text_rendering(TextRenderingMode::LineMask)
-                                .map(|_| ())
-                        }),
-                    ),
-                    Element::new(
-                        "live-phase-line",
-                        Button::new("Phase-aware line mask", move |_| {
-                            recomposed
-                                .set_text_rendering(TextRenderingMode::PhaseLine)
-                                .map(|_| ())
-                        }),
-                    ),
-                ])
-                .gap(MetricRole::ItemGap),
-            ),
-            Element::new(
-                "live-current-mode",
-                Label::new(active.map(|mode| format!("Active mode: {mode:?}"))?),
+                Dynamic::new(&active, move |_, mode| {
+                    let settings = settings.clone();
+                    match SegmentedControl::new(
+                        anchor.sibling(*mode),
+                        [
+                            Choice::new(TextRenderingMode::LineMask, "Original line mask"),
+                            Choice::new(TextRenderingMode::PhaseLine, "Phase-aware line mask"),
+                        ],
+                    ) {
+                        Ok(control) => control
+                            .on_change(move |_, mode| {
+                                settings.set_text_rendering(*mode).map(|_| ())
+                            })
+                            .key("mode")
+                            .with_label("Text rendering"),
+                        Err(error) => Label::new(error.to_string()).key("mode"),
+                    }
+                }),
             ),
             Element::new(
                 "live-input",
-                TextField::new(ui.signal("Edit this text to compare caret and glyphs".to_owned())),
+                TextField::new(ui.signal("Type here and watch the caret".to_owned())),
             )
             .with_label("Text rendering comparison"),
             stage(
@@ -447,6 +444,7 @@ pub(crate) fn sign_in_example(ui: &Runtime) -> Result<Element, RuntimeError> {
                         .on_modified(unsaved(&user)),
                 ))
                 .label("User name")
+                .help("3 to 20 characters.")
                 .required(true)
                 .form(&user),
             ),
@@ -458,7 +456,7 @@ pub(crate) fn sign_in_example(ui: &Runtime) -> Result<Element, RuntimeError> {
                         .concealed(true)
                         .revealable(true)
                         .clearable(true)
-                        .placeholder("At least 8 characters")
+                        .placeholder("Your password")
                         .required(true)
                         .min_length(Some(8))
                         .counter(true)
@@ -467,6 +465,7 @@ pub(crate) fn sign_in_example(ui: &Runtime) -> Result<Element, RuntimeError> {
                         .on_modified(unsaved(&password)),
                 ))
                 .label("Password")
+                .help("At least 8 characters.")
                 .required(true)
                 .form(&password),
             ),

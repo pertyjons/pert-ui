@@ -670,7 +670,13 @@ pub(crate) fn build(ui: &Runtime) -> Result<Element, RuntimeError> {
         let button = Button::new(title, move |_| {
             part_of.update(|at| *at = if forward { *at + 1 } else { *at - 1 })
         });
-        Ok::<_, RuntimeError>(button.leading_icon(icon).enabled(more).key(key))
+        // The arrow points the way the button moves: before Previous, after Next.
+        let button = if forward {
+            button.trailing_icon(icon)
+        } else {
+            button.leading_icon(icon)
+        };
+        Ok::<_, RuntimeError>(button.enabled(more).key(key))
     };
     let controls = Wrap::new([
         step("build-back", "Previous", Icon::ChevronLeft, false)?,

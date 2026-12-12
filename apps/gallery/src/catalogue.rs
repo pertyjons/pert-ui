@@ -509,7 +509,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Profiler",
                 purpose: "Find out where the interface spends its time.",
                 components: "Profiler",
-                help: "Enable profiling, interact with a page and refresh the snapshot to see which work ran.",
+                help: "Interact with another page, come back and refresh the snapshot to see which work ran.",
             },
             Entry {
                 page: Page::Overlay,

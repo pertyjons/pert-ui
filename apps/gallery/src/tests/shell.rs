@@ -631,14 +631,17 @@ fn the_command_palette_opens_from_its_command_and_goes_to_a_page() {
 }
 
 #[test]
-fn guide_lists_each_catalogue_destination_and_its_launch_key() {
+fn guide_lists_each_catalogue_destination_its_launch_key_and_what_to_try() {
     let guide = include_str!("../../README.md");
     let mut keys = std::collections::BTreeSet::new();
     for category in crate::catalogue::CATEGORIES {
         for entry in category.pages {
             assert!(keys.insert(entry.key), "duplicate launch key {}", entry.key);
-            let row = format!("| {} › {} | `{}` |", category.title, entry.title, entry.key);
-            assert!(guide.lines().any(|line| line.starts_with(&row)), "{row}");
+            let row = format!(
+                "| {} › {} | `{}` | {} |",
+                category.title, entry.title, entry.key, entry.help
+            );
+            assert!(guide.lines().any(|line| line == row), "{row}");
         }
     }
 }

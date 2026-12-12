@@ -1,10 +1,10 @@
 //! Regression checks for selectable text rendering and retained scrolling text.
-use super::support::{click, find, mounted, open, settle};
+use super::support::{find, mounted, open, press, settle};
 use pert_ui::{
     Color, Column, Component, Container, DisplayList, DrawCommand, DrawError, Element, FrameImage,
-    Icon, Label, MaskImage, Painter, Point, PointerEvent, PointerKind, Rect, RichText, Runtime,
-    RuntimeError, ScrollArea, Size, TextColor, TextRenderingMode, TextStyle, UpdateContext,
-    Viewport, cpu::CpuRenderer,
+    Icon, KeyCode, Label, MaskImage, Painter, Point, PointerEvent, PointerKind, Rect, RichText,
+    Runtime, RuntimeError, ScrollArea, Size, TextColor, TextRenderingMode, TextStyle,
+    UpdateContext, Viewport, cpu::CpuRenderer,
 };
 use std::time::Duration;
 use std::{cell::Cell, rc::Rc};
@@ -461,14 +461,33 @@ fn gallery_switches_live_text_modes() -> TestResult<()> {
     ui.set_viewport(Viewport::new(1280.0, 800.0, 1.0)?)?;
     open(&mut ui, &root, "text-rendering");
     settle(&mut ui);
-    for (key, mode) in [
-        ("live-phase-line", TextRenderingMode::PhaseLine),
-        ("live-line-mask", TextRenderingMode::LineMask),
-    ] {
-        let button = find(&ui, &root, key);
-        click(&mut ui, &button);
-        assert_eq!(ui.ui_settings().text_rendering()?, mode);
-    }
+    let control = find(&ui, &root, "live-mode-controls");
+    let control = find(&ui, &control, "mode");
+    ui.focus(&control)?;
+    settle(&mut ui);
+    press(&mut ui, KeyCode::ArrowLeft);
+    assert_eq!(
+        ui.ui_settings().text_rendering()?,
+        TextRenderingMode::LineMask
+    );
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(
+        ui.ui_settings().text_rendering()?,
+        TextRenderingMode::PhaseLine
+    );
+    // A change from elsewhere, such as the Settings menu, moves the
+    // selection, so the next step starts from the setting's mode.
+    ui.ui_settings()
+        .set_text_rendering(TextRenderingMode::LineMask)?;
+    settle(&mut ui);
+    let control = find(&ui, &find(&ui, &root, "live-mode-controls"), "mode");
+    ui.focus(&control)?;
+    settle(&mut ui);
+    press(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(
+        ui.ui_settings().text_rendering()?,
+        TextRenderingMode::PhaseLine
+    );
     Ok(())
 }
 

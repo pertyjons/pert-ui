@@ -38,6 +38,14 @@ GNOME/Wayland).
   with a deterministic ordered dither, or store derived coverage in a
   perceptual encoding both renderers decode, and tighten that test's
   light-on-dark bound to encoded bytes.
+- [ ] 2026-12-12 `crates/pert-ui-runtime/src/text_fields.rs`
+  `TextField::counter` — Usability improvement: the counter is in the Error
+  role whenever the draft is below a nonzero minimum, including an empty
+  field nobody has typed in, so the gallery's Sign-in form opens with "0/20"
+  and "0/8" in red. A required field already reports emptiness through its
+  own status when it saves. Keep the counter Muted while the draft is empty
+  and before the first edit, turning it to Error once a draft below the
+  minimum exists, and test both states.
 
 ## Needs another platform
 

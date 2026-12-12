@@ -80,7 +80,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Controls & forms › Toolbar | `toolbar` | Narrow the toolbar to move groups into More. The actions and their values remain available. |
 | Controls & forms › Control matrix | `matrix` | Switch density or Light mode and compare heights, contrast and read-only states across the matrix. |
 | Menus, windows & feedback › Menu bar | `menus` | Activate New sketch in File and observe Save become available. F10 focuses the menu bar. |
-| Menus, windows & feedback › Popups & help | `popups` | Open the popover, then press Escape. Focus returns to its opener. |
+| Menus, windows & feedback › Popups & help | `popups` | Open the popover, then press Escape. Focus returns to its opener. Rest the pointer on different parts of the large area to move its help. |
 | Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the nested confirmation and cancel it. The parent form remains open. |
 | Menus, windows & feedback › Floating windows | `windows` | Drag the Out-1 title and resize its frame. Its controls keep their values. |
 | Menus, windows & feedback › Tool windows | `tool-windows` | Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again. |
@@ -94,12 +94,12 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Fonts & icons | `fonts` | Change the default font, inspect a truncated label and compare icons inside rich text. |
 | Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |
 | Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
-| Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins and caps, then zoom to inspect their edges. |
+| Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins, caps and shadows, then zoom to inspect their edges. |
 | Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
 | Text, graphics & appearance › Gradients | `gradients` | Compare the linear and radial swatches, then move the sun in Horizon to change the composed scene. |
 | Text, graphics & appearance › Level & trace | `meters` | Start the producer. Both meters read the same signal and the trace shows the recent samples. |
 | Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
-| Tools & runtime › Profiler | `profiling` | Enable profiling, interact with a page and refresh the snapshot to see which work ran. |
+| Tools & runtime › Profiler | `profiling` | Interact with another page, come back and refresh the snapshot to see which work ran. |
 | Tools & runtime › Debug overlay | `overlay` | Enable validation issues in Settings and arrange the sample wrongly to see the affected bounds. |
 | Tools & runtime › Static & live | `live` | Start the producer beside the static checkboxes. Stop it to let the page go idle. |
 | Tools & runtime › Text rendering | `text-rendering` | Change text rendering mode, scroll the sample and compare letter edges at the same zoom. |

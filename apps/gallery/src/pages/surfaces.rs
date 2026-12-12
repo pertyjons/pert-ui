@@ -682,7 +682,7 @@ pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element
             .detachable(true),
         ),
     )
-    .position(Point::new(280.0, 110.0)?)?
+    .position(Point::new(320.0, 140.0)?)?
     .initial_size(Size::from([400, 300]))?
     .size_limits(SizeLimits::at_least(Size::from([300, 220])))
     .minimizable(true);
@@ -706,7 +706,7 @@ pub(crate) fn floating_windows(ui: &Runtime, desk: &ThemeDesk) -> Result<Element
             )),
         ),
     )
-    .position(Point::new(60.0, 290.0)?)?
+    .position(Point::new(20.0, 300.0)?)?
     .decorated(false)
     .drag_area(Element::new(
         "palette-drag",

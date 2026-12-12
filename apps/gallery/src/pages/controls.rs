@@ -1837,7 +1837,9 @@ fn boolean_card(parameter: &Parameter<bool>) -> Element {
         [
             Toggle::for_parameter(parameter.clone()).key("toggle"),
             Checkbox::for_parameter(parameter.clone()).key("checkbox"),
-            InlineToggle::for_parameter(parameter.clone()).key("inline"),
+            InlineToggle::for_parameter(parameter.clone())
+                .icon(Icon::Power)
+                .key("inline"),
         ],
     )
 }

@@ -7,6 +7,12 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The gallery's presentation is being reworked page by page
+  (`plans/gallery-presentation.md`):
+  - Floating windows no longer start covering each other's controls; the
+    text-rendering page chooses its mode with a segmented control that
+    follows the Settings menu; the sign-in form states its length rules
+    below the fields; the guide's "What to try" lines match the pages.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.
