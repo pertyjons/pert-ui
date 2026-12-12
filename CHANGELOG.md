@@ -30,6 +30,13 @@ history (this file at commit f5fde76).
     fields as a grid of rule, field and saved value, and the parameter
     families with each control's name, what its mapping does along the
     track and an undo log beside the Undo button.
+  - The graphics pages explain by picture: Gradients opens with Horizon
+    and compares the four gradient kinds in one captioned grid with their
+    stops marked; every vector shape is named; images fit a straight-edged
+    test card in outlined boxes; the type styles form a ladder with their
+    sizes; the Painter sample is three named panels; the label workbench
+    outlines the box its overflow acts on; Level & trace titles its meters
+    and says what stopping does.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.

@@ -2218,10 +2218,11 @@ let element = {
 let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 );
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2233,10 +2234,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2248,10 +2250,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2263,10 +2266,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .color_role(ColorRole::Muted);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2279,10 +2283,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2295,10 +2300,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2310,10 +2316,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .color_role(ColorRole::Success);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2326,10 +2333,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2342,10 +2350,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2357,10 +2366,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .color_role(ColorRole::Warning);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2373,10 +2383,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2389,10 +2400,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2404,10 +2416,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .color_role(ColorRole::Error);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2420,10 +2433,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2436,10 +2450,11 @@ let text = Label::new(
 )
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2451,10 +2466,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .style(TextStyle::Heading);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2467,10 +2483,11 @@ let text = Label::new(
 )
 .style(TextStyle::Heading)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2483,10 +2500,11 @@ let text = Label::new(
 )
 .style(TextStyle::Heading)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2499,10 +2517,11 @@ let text = Label::new(
 )
 .style(TextStyle::Heading)
 .color_role(ColorRole::Muted);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2516,10 +2535,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2533,10 +2553,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2549,10 +2570,11 @@ let text = Label::new(
 )
 .style(TextStyle::Heading)
 .color_role(ColorRole::Success);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2566,10 +2588,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2583,10 +2606,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2599,10 +2623,11 @@ let text = Label::new(
 )
 .style(TextStyle::Heading)
 .color_role(ColorRole::Warning);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2616,10 +2641,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2633,10 +2659,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2649,10 +2676,11 @@ let text = Label::new(
 )
 .style(TextStyle::Heading)
 .color_role(ColorRole::Error);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2666,10 +2694,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2683,10 +2712,11 @@ let text = Label::new(
 .style(TextStyle::Heading)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2698,10 +2728,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .style(TextStyle::Caption);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2714,10 +2745,11 @@ let text = Label::new(
 )
 .style(TextStyle::Caption)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2730,10 +2762,11 @@ let text = Label::new(
 )
 .style(TextStyle::Caption)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2746,10 +2779,11 @@ let text = Label::new(
 )
 .style(TextStyle::Caption)
 .color_role(ColorRole::Muted);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2763,10 +2797,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2780,10 +2815,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2796,10 +2832,11 @@ let text = Label::new(
 )
 .style(TextStyle::Caption)
 .color_role(ColorRole::Success);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2813,10 +2850,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2830,10 +2868,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2846,10 +2885,11 @@ let text = Label::new(
 )
 .style(TextStyle::Caption)
 .color_role(ColorRole::Warning);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2863,10 +2903,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2880,10 +2921,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2896,10 +2938,11 @@ let text = Label::new(
 )
 .style(TextStyle::Caption)
 .color_role(ColorRole::Error);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2913,10 +2956,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2930,10 +2974,11 @@ let text = Label::new(
 .style(TextStyle::Caption)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2945,10 +2990,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .style(TextStyle::Monospace);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2961,10 +3007,11 @@ let text = Label::new(
 )
 .style(TextStyle::Monospace)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2977,10 +3024,11 @@ let text = Label::new(
 )
 .style(TextStyle::Monospace)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -2993,10 +3041,11 @@ let text = Label::new(
 )
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Muted);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3010,10 +3059,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3027,10 +3077,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3043,10 +3094,11 @@ let text = Label::new(
 )
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Success);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3060,10 +3112,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3077,10 +3130,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3093,10 +3147,11 @@ let text = Label::new(
 )
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Warning);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3110,10 +3165,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3127,10 +3183,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3143,10 +3200,11 @@ let text = Label::new(
 )
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Error);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3160,10 +3218,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3177,10 +3236,11 @@ let text = Label::new(
 .style(TextStyle::Monospace)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3192,10 +3252,11 @@ let text = Label::new(
     "The quick brown fox jumps over the lazy dog and keeps running.",
 )
 .style(TextStyle::Micro);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3208,10 +3269,11 @@ let text = Label::new(
 )
 .style(TextStyle::Micro)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3224,10 +3286,11 @@ let text = Label::new(
 )
 .style(TextStyle::Micro)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3240,10 +3303,11 @@ let text = Label::new(
 )
 .style(TextStyle::Micro)
 .color_role(ColorRole::Muted);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3257,10 +3321,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3274,10 +3339,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Muted)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3290,10 +3356,11 @@ let text = Label::new(
 )
 .style(TextStyle::Micro)
 .color_role(ColorRole::Success);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3307,10 +3374,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3324,10 +3392,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Success)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3340,10 +3409,11 @@ let text = Label::new(
 )
 .style(TextStyle::Micro)
 .color_role(ColorRole::Warning);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3357,10 +3427,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3374,10 +3445,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Warning)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3390,10 +3462,11 @@ let text = Label::new(
 )
 .style(TextStyle::Micro)
 .color_role(ColorRole::Error);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3407,10 +3480,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::Ellipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)
@@ -3424,10 +3498,11 @@ let text = Label::new(
 .style(TextStyle::Micro)
 .color_role(ColorRole::Error)
 .overflow(TextOverflow::MiddleEllipsis);
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key("message"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key("narrow")
 };
 Ok(element)

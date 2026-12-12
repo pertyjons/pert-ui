@@ -367,14 +367,29 @@ impl Workload {
                 Column::new([frame("widgets-example", "A trace and two meters", [Element::new(
                         "widgets-help",
                         Label::new(
-                            "The library's Trace and LevelMeter on the producer thread's two series. Each takes a source and a ParameterSpec as its scale; no unit is assumed. The horizontal meter holds its peak for a second; the vertical one reads the same source. Stopped, neither reads, so nothing is drained.",
+                            "A producer thread writes a waveform and its level. The library's Trace draws the recent waveform and LevelMeter the level, each scaled by a ParameterSpec, so no unit is assumed. While stopped, nothing is read and the plots stay empty.",
                         ),
+                    ), Element::new(
+                        "widgets-state",
+                        Label::new(running.map(|&running| {
+                            if running {
+                                "Running: the trace and both meters read the same two series."
+                            } else {
+                                "Stopped: the producer waits. Turn on Run to fill the plots."
+                            }
+                            .to_owned()
+                        })?)
+                        .color_role(ColorRole::Muted),
                     ), self.gate(
                         Page::Widgets,
                         Element::new(
                             "widgets-run",
                             Toggle::new(self.widgets_running.clone(), "Run"),
                         ),
+                    ), Element::new(
+                        "widgets-row-title",
+                        Label::new("Trace of the waveform, with a vertical LevelMeter of its level")
+                            .style(TextStyle::Caption),
                     ), ScrollArea::new(Element::new(
                         "widgets-row",
                         Row::new([
@@ -390,8 +405,13 @@ impl Workload {
                                     .color(ColorRole::Secondary)
                                     .running_signal(running.clone()),
                             ),
-                        ]),
+                        ])
+                        .gap(MetricRole::SectionGap),
                     )).axes(ScrollAxes::Horizontal).key("widgets-scroll").structural(), Element::new(
+                        "widgets-meter-title",
+                        Label::new("A LevelMeter that holds its peak for one second")
+                            .style(TextStyle::Caption),
+                    ), Element::new(
                         "widgets-meter",
                         LevelMeter::new(self.level.clone(), level)
                             .peak_hold(Duration::from_secs(1))

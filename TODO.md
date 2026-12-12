@@ -46,6 +46,12 @@ GNOME/Wayland).
   own status when it saves. Keep the counter Muted while the draft is empty
   and before the first edit, turning it to Error once a draft below the
   minimum exists, and test both states.
+- [ ] 2026-12-12 `crates/pert-ui-runtime/src/text.rs` `TextStyle::metric` —
+  Custom widgets through the public contract: the mapping from a text style
+  to its size metric is `pub(crate)`, so a custom component that sizes or
+  annotates text by style (the gallery's type specimen ladder) must repeat
+  the match and drifts when a style is added. Make it a documented public
+  `const fn` and use it in the gallery's `StyleSize`.
 
 ## Needs another platform
 

@@ -432,6 +432,92 @@ fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, App
     ))
 }
 
+/// The size, in logical pixels, of a text style's metric, read when painted
+/// so that it follows the theme.
+struct StyleSize(MetricRole);
+impl pert_ui::component::Component for StyleSize {
+    fn update(&mut self, _: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(
+        &self,
+        cx: &pert_ui::component::MeasureContext<'_>,
+        _: Constraints,
+    ) -> Result<Size, RuntimeError> {
+        Ok(cx.text("00 px", None, TextStyle::MonospaceCaption)?.size())
+    }
+    fn paint(
+        &self,
+        p: &mut pert_ui::component::Painter,
+    ) -> Result<(), pert_ui::component::DrawError> {
+        let text = format!("{} px", p.metric(self.0).round());
+        let layout = p.text(&text, None, TextStyle::MonospaceCaption)?;
+        let muted = p.color(ColorRole::Muted);
+        layout.paint(p, Point::new(0.0, 0.0)?, muted)
+    }
+}
+
+/// Every text style, largest first, with its name, its size and a sample.
+fn specimen_ladder() -> Result<Element, RuntimeError> {
+    let styles = [
+        (
+            "Heading",
+            TextStyle::Heading,
+            MetricRole::HeadingSize,
+            "Heading — Noto Sans",
+        ),
+        (
+            "Body",
+            TextStyle::Body,
+            MetricRole::BodySize,
+            "Body — Åäö, café, Ελληνικά, Кириллица",
+        ),
+        (
+            "Monospace",
+            TextStyle::Monospace,
+            MetricRole::MonospaceSize,
+            "Monospace — 0123456789",
+        ),
+        (
+            "Caption",
+            TextStyle::Caption,
+            MetricRole::CaptionSize,
+            "Caption — supporting text",
+        ),
+        (
+            "MonospaceCaption",
+            TextStyle::MonospaceCaption,
+            MetricRole::CaptionSize,
+            "MonospaceCaption — 0123456789",
+        ),
+        (
+            "Micro",
+            TextStyle::Micro,
+            MetricRole::MicroSize,
+            "Micro — a small badge or tick label",
+        ),
+    ];
+    let cells = styles.into_iter().flat_map(|(name, style, size, sample)| {
+        [
+            Label::new(name)
+                .style(TextStyle::MonospaceCaption)
+                .color_role(ColorRole::Muted)
+                .key(format!("{name}-name")),
+            StyleSize(size).key(format!("{name}-size")),
+            Label::new(sample)
+                .style(style)
+                .key(format!("{name}-sample")),
+        ]
+    });
+    Ok(Grid::new(
+        [Track::CONTENT, Track::CONTENT, Track::weighted(1.0)?],
+        cells,
+    )?
+    .column_gap(MetricRole::SectionGap)
+    .row_gap(MetricRole::ItemGap)
+    .key("ladder"))
+}
+
 pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
     Ok(page([
         crate::pages::bench::text_label(ui)?,
@@ -439,20 +525,11 @@ pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
             "typography",
             "Bundled typography",
             [
-                Element::new(
-                    "heading",
-                    Label::new("Heading — Noto Sans").style(TextStyle::Heading),
+                intro(
+                    "ladder-help",
+                    "Each text style is a theme role with its own size metric; the size shown follows the theme and the zoom.",
                 ),
-                label("body", "Body — Noto Sans. Åäö, café, Ελληνικά, Кириллица."),
-                Element::new(
-                    "caption",
-                    Label::new("Caption — supporting text").style(TextStyle::Caption),
-                ),
-                Element::new(
-                    "mono",
-                    Label::new("Monospace — Noto Sans Mono: 0123456789")
-                        .style(TextStyle::Monospace),
-                ),
+                specimen_ladder()?,
                 label(
                     "wrapping",
                     "Long labels wrap automatically. Resize this window to see text reflow while controls preserve their state.",
@@ -489,7 +566,7 @@ pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
             [
                 intro(
                     "help",
-                    "Solid fill, a clipped rectangle and a tinted coverage mask. This static example uses the public custom-component API.",
+                    "A custom component paints through Painter. Each panel uses one operation: solid rectangles, a clip that cuts a sun to its window, and a coverage mask tinted with a theme color. The colors are theme roles, so the drawing follows the theme.",
                 ),
                 Element::new("canvas", Canvas::new()?),
             ],

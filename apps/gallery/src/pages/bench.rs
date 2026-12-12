@@ -859,10 +859,11 @@ impl LabelOptions {
             .0;
         format!(
             "{text};
-// Narrower than the text, so that its overflow shows.
+// Narrower than the text, so that its overflow shows, and outlined.
 let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
 Container::new(text.key(\"message\"))
     .size_limits(narrow)
+    .border_role(ColorRole::Outline)
     .key(\"narrow\")"
         )
     }
@@ -891,9 +892,12 @@ Container::new(text.key(\"message\"))
             .color_role(color)
             .overflow(overflow)
             .key("message");
-        // Narrower than the text, so that its overflow shows.
+        // Narrower than the text, so that its overflow shows, and outlined.
         let narrow = SizeLimits::new(Size::ZERO, Constraints::new(Some(230.0), None)?)?;
-        Ok(Container::new(text).size_limits(narrow).key("narrow"))
+        Ok(Container::new(text)
+            .size_limits(narrow)
+            .border_role(ColorRole::Outline)
+            .key("narrow"))
     }
     #[cfg(test)]
     fn all() -> Vec<Self> {

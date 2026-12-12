@@ -176,11 +176,15 @@ impl Component for KeyPad {
     }
 }
 
+/// Three small panels, each drawn with one `Painter` operation and named
+/// under it: a bar chart of solid fills, a sun clipped to its window and a
+/// tinted coverage mask used as a texture.
 pub(super) struct Canvas {
     mask: MaskImage,
 }
 impl Canvas {
     pub(super) fn new() -> Result<Self, DrawError> {
+        // Diagonal stripes, fully covered and faint in turn.
         let pixels = (0..256)
             .map(|i| if (i / 16 + i % 16) % 4 < 2 { 255 } else { 70 })
             .collect();
@@ -188,35 +192,60 @@ impl Canvas {
             mask: MaskImage::new(16, 16, pixels)?,
         })
     }
+    const PANEL: f32 = 104.0;
+    const GAP: f32 = 16.0;
+    const HEIGHT: f32 = 96.0;
 }
 impl Component for Canvas {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::from([320, 112]))
+        Ok(Size::new(
+            3.0 * Self::PANEL + 2.0 * Self::GAP,
+            Self::HEIGHT + 22.0,
+        )?)
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        painter.fill_rect(
-            Rect::new(0.0, 0.0, 320.0, 112.0)?,
-            painter.color(ColorRole::Surface),
-        );
-        painter.fill_rect(
-            Rect::new(8.0, 8.0, 88.0, 96.0)?,
-            painter.color(ColorRole::Primary),
-        );
-        painter.with_clip(Rect::new(112.0, 8.0, 88.0, 96.0)?, |painter| {
+        let (panel, height) = (Self::PANEL, Self::HEIGHT);
+        let left = |index: f32| index * (panel + Self::GAP);
+        let ground = painter.color(ColorRole::SurfaceContainer);
+        let primary = painter.color(ColorRole::Primary);
+        let secondary = painter.color(ColorRole::Secondary);
+        let muted = painter.color(ColorRole::Muted);
+        for index in 0..3 {
+            painter.fill_rect(Rect::new(left(index as f32), 0.0, panel, height)?, ground);
+        }
+        // Solid fills: a bar chart, one rectangle per bar.
+        for (bar, value) in [0.45_f32, 0.8, 0.6, 0.95].into_iter().enumerate() {
+            let tall = (height - 16.0) * value;
+            let color = if bar == 3 { secondary } else { primary };
             painter.fill_rect(
-                Rect::new(96.0, 24.0, 128.0, 64.0)?,
-                painter.color(ColorRole::OnSurface),
+                Rect::new(12.0 + 22.0 * bar as f32, height - 8.0 - tall, 14.0, tall)?,
+                color,
             );
+        }
+        // A clip: a large sun and its horizon, cut to the panel's window.
+        let window = Rect::new(left(1.0), 0.0, panel, height)?;
+        painter.with_clip(window, |painter| {
+            painter.fill_ellipse(Rect::new(left(1.0) + 22.0, 34.0, 96.0, 96.0)?, secondary)?;
+            painter.fill_rect(Rect::new(left(1.0), 70.0, panel, 26.0)?, primary);
             Ok::<(), DrawError>(())
         })?;
+        // A coverage mask: one 16 by 16 alpha pattern stretched and tinted.
         painter.draw_mask(
             &self.mask,
-            Rect::new(232.0, 8.0, 80.0, 96.0)?,
-            painter.color(ColorRole::Primary),
+            Rect::new(left(2.0) + 8.0, 8.0, panel - 16.0, height - 16.0)?,
+            primary,
         );
+        for (index, name) in ["fill_rect", "with_clip", "draw_mask"]
+            .into_iter()
+            .enumerate()
+        {
+            let caption = painter.text(name, None, TextStyle::MonospaceCaption)?;
+            let x = left(index as f32) + (panel - caption.size().width()) / 2.0;
+            caption.paint(painter, Point::new(x, height + 4.0)?, muted)?;
+        }
         Ok(())
     }
 }
@@ -299,7 +328,7 @@ impl Component for VectorShapes {
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(640.0, 180.0)?)
+        Ok(Size::new(700.0, 196.0)?)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let point = |x: f32, y: f32| Point::new(x, y);
@@ -307,32 +336,55 @@ impl Component for VectorShapes {
         let primary = p.color(ColorRole::Primary);
         let secondary = p.color(ColorRole::Secondary);
         let outline = p.color(ColorRole::Outline);
+        let muted = p.color(ColorRole::Muted);
+        // Each shape is named below it, or beside it for the caps, so that
+        // the picture says which rule, cap or join it shows.
+        let caption = |p: &mut Painter, text: &str, x: f32, y: f32, centered: bool| {
+            let layout = p.text(text, None, TextStyle::Caption)?;
+            let left = if centered {
+                x - layout.size().width() / 2.0
+            } else {
+                x
+            };
+            layout.paint(p, Point::new(left, y)?, muted)
+        };
         // Fill rules: the same self-overlapping star, nonzero and even-odd.
         p.fill_path(&Self::star(40.0, 44.0, 34.0)?, FillRule::NonZero, primary)?;
         p.fill_path(&Self::star(120.0, 44.0, 34.0)?, FillRule::EvenOdd, primary)?;
-        // Caps, left to right: butt, square and round, over a guide at the endpoints.
-        for (row, cap) in [LineCap::Butt, LineCap::Square, LineCap::Round]
-            .into_iter()
-            .enumerate()
+        caption(p, "nonzero", 40.0, 76.0, true)?;
+        caption(p, "even-odd", 120.0, 76.0, true)?;
+        // Caps, top to bottom: butt, square and round, over a guide at the endpoints.
+        for (row, (cap, name)) in [
+            (LineCap::Butt, "butt cap"),
+            (LineCap::Square, "square cap"),
+            (LineCap::Round, "round cap"),
+        ]
+        .into_iter()
+        .enumerate()
         {
-            let y = 100.0 + 22.0 * row as f32;
+            let y = 116.0 + 26.0 * row as f32;
             p.stroke_polyline(
-                &[point(20.0, y)?, point(140.0, y)?],
+                &[point(20.0, y)?, point(120.0, y)?],
                 StrokeStyle::new(length(10.0)?).with_cap(cap),
                 secondary,
             )?;
             p.stroke_polyline(
-                &[point(20.0, y)?, point(140.0, y)?],
+                &[point(20.0, y)?, point(120.0, y)?],
                 StrokeStyle::new(length(1.0)?),
                 outline,
             )?;
+            caption(p, name, 134.0, y - 8.0, false)?;
         }
         // Joins, left to right: miter, bevel and round.
-        for (column, join) in [LineJoin::Miter, LineJoin::Bevel, LineJoin::Round]
-            .into_iter()
-            .enumerate()
+        for (column, (join, name)) in [
+            (LineJoin::Miter, "miter join"),
+            (LineJoin::Bevel, "bevel join"),
+            (LineJoin::Round, "round join"),
+        ]
+        .into_iter()
+        .enumerate()
         {
-            let x = 180.0 + 60.0 * column as f32;
+            let x = 230.0 + 76.0 * column as f32;
             p.stroke_polyline(
                 &[
                     point(x, 70.0)?,
@@ -342,26 +394,30 @@ impl Component for VectorShapes {
                 StrokeStyle::new(length(10.0)?).with_join(join),
                 secondary,
             )?;
+            caption(p, name, x + 20.0, 76.0, true)?;
         }
         // Ellipses and a rounded rectangle, stroked on their outlines.
-        p.fill_ellipse(Rect::new(180.0, 100.0, 70.0, 50.0)?, primary)?;
+        p.fill_ellipse(Rect::new(230.0, 112.0, 70.0, 50.0)?, primary)?;
         p.stroke_ellipse(
-            Rect::new(270.0, 100.0, 70.0, 50.0)?,
+            Rect::new(320.0, 112.0, 70.0, 50.0)?,
             StrokeStyle::new(length(3.0)?),
             secondary,
         )?;
+        caption(p, "filled ellipse", 265.0, 170.0, true)?;
+        caption(p, "stroked ellipse", 355.0, 170.0, true)?;
         p.stroke_path(
-            &Path::rounded_rect(Rect::new(360.0, 20.0, 80.0, 50.0)?, length(12.0)?)?,
+            &Path::rounded_rect(Rect::new(480.0, 20.0, 80.0, 50.0)?, length(12.0)?)?,
             StrokeStyle::new(length(2.0)?),
             outline,
         )?;
+        caption(p, "rounded rectangle", 520.0, 76.0, true)?;
         // A sampled trace, the shape of a scope or graph: one mask for all points.
         let trace = (0..=160)
             .map(|i| {
                 let t = i as f32 / 160.0;
                 point(
-                    360.0 + 260.0 * t,
-                    125.0 + 35.0 * (t * 18.0).sin() * (1.0 - t),
+                    420.0 + 260.0 * t,
+                    137.0 + 30.0 * (t * 18.0).sin() * (1.0 - t),
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -369,7 +425,8 @@ impl Component for VectorShapes {
             &trace,
             StrokeStyle::new(length(1.5)?).with_join(LineJoin::Round),
             primary,
-        )
+        )?;
+        caption(p, "sampled trace", 550.0, 170.0, true)
     }
     fn inspect(&self) -> ComponentDetails {
         ComponentDetails {

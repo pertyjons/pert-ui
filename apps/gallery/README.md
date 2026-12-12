@@ -96,7 +96,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins, caps and shadows, then zoom to inspect their edges. |
 | Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
-| Text, graphics & appearance › Gradients | `gradients` | Compare the linear and radial swatches, then move the sun in Horizon to change the composed scene. |
+| Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare the four kinds of gradient below it. |
 | Text, graphics & appearance › Level & trace | `meters` | Start the producer. Both meters read the same signal and the trace shows the recent samples. |
 | Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
 | Tools & runtime › Profiler | `profiling` | Interact with another page, come back and refresh the snapshot to see which work ran. |

@@ -72,6 +72,8 @@ fn gradient_gallery_controls_change_the_rendered_landscape() {
     let slider = find(&ui, &root, "sun-position");
     let landscape = find(&ui, &root, "landscape");
     ui.focus(&slider).unwrap();
+    // The control-surface card sits below the scene, so bring the scene back.
+    assert!(ui.reveal(&landscape).unwrap().is_revealed());
     settle(&mut ui);
     let sample = |ui: &mut Runtime, x: f32, y: f32| {
         let frame = pert_ui::cpu::CpuRenderer::new()

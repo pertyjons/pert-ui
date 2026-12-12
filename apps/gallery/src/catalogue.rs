@@ -479,7 +479,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Gradients",
                 purpose: "Fill shapes with colors that change across them.",
                 components: "Gradient Paint GradientExtend",
-                help: "Compare the linear and radial swatches, then move the sun in Horizon to change the composed scene.",
+                help: "Move the sun and change the sky in Horizon, then compare the four kinds of gradient below it.",
             },
             Entry {
                 page: Page::Meters,

@@ -288,13 +288,13 @@ fn the_collections_table_fits_a_bar_beside_its_percentage_in_the_progress_column
 }
 
 #[test]
-fn the_images_page_decodes_its_png_and_shares_one_upload_per_image() {
+fn the_images_page_shares_one_upload_per_image() {
     let (mut ui, root) = mounted();
     ui.set_viewport(Viewport::new(1208.0, 1800.0, 1.0).unwrap())
         .unwrap();
     open(&mut ui, &root, "images");
     let scene = ui.paint().unwrap();
-    // One decoded badge drawn three times, one checker drawn twice and the
+    // One test card drawn three times, one checker drawn twice and the
     // rasterized SVG dial once, plus the pert-ui mark in the menu bar: four
     // entries in the scene, seven commands. The page's monochrome marks are
     // coverage masks instead, so they add none.
@@ -322,7 +322,7 @@ fn the_images_page_decodes_its_png_and_shares_one_upload_per_image() {
         .unwrap();
     assert_eq!(
         contain.details.properties.get("pixels"),
-        Some(&InspectValue::Text("96x64".into()))
+        Some(&InspectValue::Text("64x64".into()))
     );
     assert!(ui.validation_report().issues.is_empty());
     assert!(ui.next_deadline().is_none(), "images schedule nothing");
@@ -397,10 +397,9 @@ fn the_images_page_decodes_with_background_work_and_delivers_on_the_ui_thread() 
         settle(&mut ui);
     }
     let scene = ui.paint().unwrap();
-    // The worker's image has the same content as the badge, so the scene still
-    // holds the same four images (three on the page, the menu bar's mark)
-    // while drawing one more.
-    assert_eq!(scene.images().len(), 4);
+    // The worker's decoded badge is a fifth image beside the test card, the
+    // checker, the dial and the menu bar's mark, drawn once more.
+    assert_eq!(scene.images().len(), 5);
     let draws = scene
         .commands()
         .iter()
@@ -423,7 +422,7 @@ fn the_vector_shapes_page_preserves_geometry_and_supports_mask_fallback() {
         .find(|component| component.key == "vector-shapes" && component.visible)
         .and_then(|component| component.details.box_model.border_box)
         .unwrap();
-    assert_eq!([bounds[2], bounds[3]], [640.0, 180.0]);
+    assert_eq!([bounds[2], bounds[3]], [700.0, 196.0]);
     let scene = ui.paint().unwrap();
     assert!(scene.vectors().len() >= 15);
     let scene = scene.rasterized().unwrap();

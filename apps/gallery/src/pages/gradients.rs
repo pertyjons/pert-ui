@@ -1,5 +1,5 @@
 //! Interactive gradient controls, a layered landscape and material samples.
-use crate::gallery::{page, section};
+use crate::gallery::{intro, page, section};
 use crate::pages::tools::desk::ThemeDesk;
 use pert_ui::{AppError, Gradient, GradientExtend, component::*, parameter::*, prelude::*};
 
@@ -26,21 +26,102 @@ const STOPS: [(f32, [u8; 3]); 4] = [
 fn stops() -> [(f32, Color); 4] {
     STOPS.map(|(at, color)| (at, rgb(color)))
 }
-fn swatches() -> Result<Vec<Element>, DrawError> {
-    let across = Gradient::linear(Point::default(), Point::new(480., 0.)?, stops())?;
-    let round = Gradient::radial(Point::new(155., 44.)?, Size::from([250, 92]), 0., stops())?;
-    let sweep = Gradient::sweep(Point::new(240., 44.)?, -90., 360., stops())?;
-    let fixed = Gradient::linear(Point::default(), Point::new(40., 0.)?, stops())?;
-    Ok(vec![
-        section("linear", "Linear", [Swatch(across).key("swatch")]),
-        section("radial", "Radial", [Swatch(round).key("swatch")]),
-        section("sweep", "Sweep", [Swatch(sweep).key("swatch")]),
-        section(
-            "fixed",
-            "Fixed 40 px transition",
-            [Swatch(fixed).key("swatch")],
-        ),
-    ])
+/// The color stops as marks below a swatch as wide as the gradient's line,
+/// each at its offset and in its color.
+struct StopMarks;
+impl Component for StopMarks {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(space.width().unwrap_or(480.).min(480.), 14.)?)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        const MARK: f32 = 10.;
+        let width = p.size().width().min(480.);
+        let edge = p.color(ColorRole::OnSurface);
+        for (at, color) in stops() {
+            let x = (at * width - MARK / 2.).clamp(0., width - MARK);
+            let mark = Rect::new(x, 2., MARK, MARK)?;
+            p.fill_shape(mark, Shape::rounded(Length::new(2.)?), edge)?;
+            let inner = Rect::new(x + 1.5, 3.5, MARK - 3., MARK - 3.)?;
+            p.fill_shape(inner, Shape::rounded(Length::new(1.)?), color)?;
+        }
+        Ok(())
+    }
+}
+/// The four kinds of gradient over the same stops, side by side, each named
+/// and with a line on what decides its colors.
+fn kinds() -> Result<Element, AppError> {
+    const TWO: std::num::NonZeroU16 = std::num::NonZeroU16::new(2).unwrap();
+    let across = Gradient::linear(Point::default(), Point::new(480., 0.)?, stops())
+        .map_err(DrawError::from)?;
+    let round = Gradient::radial(Point::new(155., 44.)?, Size::from([250, 92]), 0., stops())
+        .map_err(DrawError::from)?;
+    let sweep =
+        Gradient::sweep(Point::new(240., 44.)?, -90., 360., stops()).map_err(DrawError::from)?;
+    let fixed = Gradient::linear(Point::default(), Point::new(40., 0.)?, stops())
+        .map_err(DrawError::from)?;
+    let kind = |key: &str, title: &str, about: &str, paint: Gradient, marks: bool| {
+        let mut parts = vec![Label::new(title).key("name"), Swatch(paint).key("swatch")];
+        if marks {
+            parts.push(StopMarks.key("stops"));
+        }
+        parts.push(
+            Label::new(about)
+                .style(TextStyle::Caption)
+                .color_role(ColorRole::Muted)
+                .key("kind-about"),
+        );
+        Column::new(parts).key(key)
+    };
+    Ok(section(
+        "kinds",
+        "Four kinds of gradient",
+        [
+            intro(
+                "kinds-help",
+                "All four use the same four color stops, marked under the linear one. Where a gradient's geometry ends, its extend mode decides the color: Pad, the default, keeps the end colors.",
+            ),
+            Element::new(
+                "kinds-grid",
+                Grid::equal(
+                    TWO,
+                    Length::from(240),
+                    [
+                        kind(
+                            "linear",
+                            "Linear",
+                            "Along a line from the left edge to the right.",
+                            across,
+                            true,
+                        ),
+                        kind(
+                            "radial",
+                            "Radial",
+                            "Outward from a centre, here in a flattened ellipse.",
+                            round,
+                            false,
+                        ),
+                        kind(
+                            "sweep",
+                            "Sweep",
+                            "Around a centre, starting straight up; the seam is where the turn ends and begins.",
+                            sweep,
+                            false,
+                        ),
+                        kind(
+                            "fixed",
+                            "Fixed 40 px",
+                            "A linear gradient only 40 px long: Pad keeps its last color for the rest.",
+                            fixed,
+                            false,
+                        ),
+                    ],
+                )?,
+            ),
+        ],
+    ))
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -383,7 +464,18 @@ pub(crate) fn gradients(
             finish: Finish::SpectrumRail,
         },
     );
-    let mut sections = swatches()?;
+    let mut sections = Vec::new();
+    sections.push(section(
+        "landscape-demo",
+        "Horizon",
+        [
+            landscape,
+            controls,
+            Element::new("sun-label", Label::new("Sun position")),
+            slider,
+        ],
+    ));
+    sections.push(kinds()?);
     let raised = pert_ui::ThemePaint::linear(
         pert_ui::ThemePoint::fraction(0., 0.)?,
         pert_ui::ThemePoint::fraction(0., 1.)?,
@@ -413,16 +505,6 @@ pub(crate) fn gradients(
                 })
             })
             .key("reset-control-theme"),
-        ],
-    ));
-    sections.push(section(
-        "landscape-demo",
-        "Horizon",
-        [
-            landscape,
-            controls,
-            Element::new("sun-label", Label::new("Sun position")),
-            slider,
         ],
     ));
 

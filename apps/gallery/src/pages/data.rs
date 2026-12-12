@@ -625,41 +625,60 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
                 Element::new(
                     "frame",
                     Container::new(Element::new("image", image))
-                        .background_role(ColorRole::SurfaceContainer),
+                        .background_role(ColorRole::SurfaceContainer)
+                        .border_role(ColorRole::PanelBorder),
                 ),
                 label("caption", caption),
             ])
             .gap(MetricRole::ItemGap),
         )
     };
-    let box_size = Size::from([160, 96]);
-    let fits = match images::decode(BADGE) {
-        Ok(badge) => Element::new(
+    let box_size = Size::from([200, 120]);
+    // A square test card with straight edges, built in code: four colored
+    // quadrants, a light border and a ring, so that what each fit keeps, cuts
+    // or stretches can be seen.
+    let card: Vec<u8> = (0..64 * 64)
+        .flat_map(|i| {
+            let (x, y) = ((i % 64) as f32 + 0.5, (i / 64) as f32 + 0.5);
+            let radius = (x - 32.0).hypot(y - 32.0);
+            let edge = x < 3.0 || y < 3.0 || x > 61.0 || y > 61.0;
+            if edge || (17.0..20.0).contains(&radius) {
+                [240, 240, 235, 255]
+            } else {
+                match (x < 32.0, y < 32.0) {
+                    (true, true) => [230, 120, 20, 255],
+                    (false, true) => [30, 110, 210, 255],
+                    (true, false) => [40, 160, 90, 255],
+                    (false, false) => [150, 70, 200, 255],
+                }
+            }
+        })
+        .collect();
+    let fits = match RasterImage::from_srgba8(64, 64, card) {
+        Ok(card) => Element::new(
             "fits",
             Wrap::new([
                 framed(
                     "contain",
                     "Contain: all of it, centered",
-                    Image::new(badge.clone())
+                    Image::new(card.clone())
                         .size(box_size)
-                        .description("A soft-edged color disc"),
+                        .description("A square test card with four quadrants and a ring"),
                 ),
                 framed(
                     "cover",
                     "Cover: fills the box, clipped",
-                    Image::new(badge.clone())
-                        .size(box_size)
-                        .fit(ImageFit::Cover),
+                    Image::new(card.clone()).size(box_size).fit(ImageFit::Cover),
                 ),
                 framed(
                     "fill",
                     "Fill: stretched",
-                    Image::new(badge).size(box_size).fit(ImageFit::Fill),
+                    Image::new(card).size(box_size).fit(ImageFit::Fill),
                 ),
             ])
             .gap(MetricRole::SectionGap),
         ),
-        Err(error) => label("fits", format!("The gallery's PNG did not decode: {error}")),
+        Err(error) => label("fits", format!("The test card is invalid: {error}")),
     };
     // Pixel art built in code, which needs no decoder feature at all.
     let checker: Vec<u8> = (0..64)
@@ -825,7 +844,7 @@ pub(crate) fn vector_shapes() -> Result<Element, AppError> {
             [
                 intro(
                     "shapes-help",
-                    "Stars filled with the nonzero and even-odd rules; butt, square and round caps over their endpoints; miter, bevel and round joins; a filled and a stroked ellipse, a rounded rectangle and a sampled trace. Every shape is recorded as its path; the renderer covers the strokes from their segments and the fills from a coverage mask.",
+                    "The same star filled by two rules, the three caps over a thin line marking where each stroke ends, the three joins, and the outlines an application draws most. Every shape is recorded as its path; the renderer covers the strokes from their segments and the fills from a coverage mask.",
                 ),
                 Element::new("vector-shapes", VectorShapes),
             ],
@@ -836,7 +855,7 @@ pub(crate) fn vector_shapes() -> Result<Element, AppError> {
             [
                 intro(
                     "shadows-help",
-                    "Outer drop shadows evaluated analytically in both renderers through Painter::shadow_shape and Container::shadow_role: rounded elevation, cut-corner negative spread, crisp zero-blur offset and an accent glow. Built-in popovers, dialogs, toasts and floating windows follow ColorRole::Shadow.",
+                    "A shadow under a box is computed exactly rather than drawn from pixels: a soft rounded elevation, a smaller cut-corner shadow from a negative spread, a crisp offset without blur and an accent glow. Popovers, dialogs, toasts and floating windows use the theme's shadow color. The Shadow editor tries every setting on text, a box and a path.",
                 ),
                 Element::new("box-shadows", BoxShadows),
             ],
