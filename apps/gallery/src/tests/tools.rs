@@ -151,6 +151,24 @@ fn profiler_controls_capture_pause_clear_and_do_not_poll() {
 }
 
 #[test]
+fn the_profiler_refreshes_only_when_it_is_the_page_shown() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "profiling");
+    assert!(text(&ui, "profile-report")[0].contains("Total ms"));
+    let clear = find(&ui, &root, "clear-profile");
+    click(&mut ui, &clear);
+    let cleared = text(&ui, "profile-report");
+    // Leaving the category and opening another page in it selects the
+    // category, which remembers the profiler, before the page.
+    open(&mut ui, &root, "buttons");
+    open(&mut ui, &root, "overlay");
+    assert_eq!(text(&ui, "profile-report"), cleared);
+    // Coming back reads a fresh snapshot of the work done meanwhile.
+    open(&mut ui, &root, "profiling");
+    assert_ne!(text(&ui, "profile-report"), cleared);
+}
+
+#[test]
 fn gallery_theme_controls_switch_modes_and_preserve_overrides() {
     let (mut ui, root) = mounted();
     // Start focused: choosing a setting returns focus to where it was, and with

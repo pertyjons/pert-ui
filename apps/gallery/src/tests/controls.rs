@@ -411,6 +411,8 @@ fn the_colors_page_picker_edits_the_chosen_color_and_opens_from_a_swatch() {
     key(&mut ui, KeyCode::End);
     // The picker writes the same color the hex entry and swatch present.
     assert!(text(&ui, "hex-channels")[0].contains("alpha 255"));
+    // The text field beside it shows the code of the same saved color.
+    assert_eq!(text(&ui, "hex-field"), ["#2090a0"]);
     let accent = find(&ui, &root, "accent");
     let swatch = ui.find_descendant(&accent, "swatch").unwrap().unwrap();
     click(&mut ui, &swatch);

@@ -528,7 +528,7 @@ impl Component for Stage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pert_ui::{InspectValue, Viewport};
+    use pert_ui::{InspectValue, KeyAction, KeyCode, Viewport};
     use std::time::Duration;
 
     #[test]
@@ -553,33 +553,51 @@ mod tests {
     #[test]
     fn a_long_introduction_shows_whole_sentences_and_continues_behind_a_header() {
         let long = format!(
-            "First sentence. Second one. {}",
+            "First sentence. Second one. {}Final remark.",
             "More about it. ".repeat(20)
         );
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
             .unwrap();
-        ui.mount_tree(
-            Column::new([intro("long", &long), intro("short", "Only this.")]).key("root"),
-        )
-        .unwrap();
+        let root = ui
+            .mount_tree(
+                Column::new([intro("long", &long), intro("short", "Only this.")]).key("root"),
+            )
+            .unwrap();
         ui.flush(Duration::ZERO).unwrap();
-        let shown: Vec<String> = ui
-            .inspect()
-            .components
-            .into_iter()
-            .filter(|component| component.visible)
-            .filter_map(|component| match component.details.properties.get("text") {
-                Some(InspectValue::Text(text)) => Some(text.to_string()),
-                _ => None,
-            })
-            .collect();
-        assert!(shown.iter().any(|text| text == "Only this."), "{shown:?}");
-        let lead = shown
+        let shown = |ui: &Runtime| -> Vec<String> {
+            ui.inspect()
+                .components
+                .into_iter()
+                .filter(|component| component.visible)
+                .filter_map(|component| match component.details.properties.get("text") {
+                    Some(InspectValue::Text(text)) => Some(text.to_string()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let before = shown(&ui);
+        assert!(before.iter().any(|text| text == "Only this."), "{before:?}");
+        let lead = before
             .iter()
             .find(|text| text.starts_with("First sentence. Second one."))
             .expect("the lead");
         assert!(lead.len() <= 180 && lead.ends_with('.'), "{lead}");
-        assert!(lead.len() < long.trim_end().len(), "the rest is folded");
+        // The rest is behind the header until it is opened, and none is lost.
+        let hidden = |texts: &[String]| !texts.iter().any(|text| text.contains("Final remark."));
+        assert!(hidden(&before), "{before:?}");
+        let more = ui.find(&root, &["long", "more"]).unwrap().unwrap();
+        ui.focus(&more).unwrap();
+        for action in [KeyAction::Press, KeyAction::Release] {
+            ui.key_input(KeyCode::Enter, action).unwrap();
+        }
+        ui.flush(Duration::ZERO).unwrap();
+        let after = shown(&ui);
+        assert!(!hidden(&after), "{after:?}");
+        let rest = after
+            .iter()
+            .find(|text| text.ends_with("Final remark."))
+            .expect("the rest");
+        assert_eq!(format!("{lead} {rest}"), long);
     }
 }

@@ -4,12 +4,33 @@ use crate::pages::tools::desk::ThemeDesk;
 use pert_ui::{AppError, Gradient, GradientExtend, component::*, parameter::*, prelude::*};
 
 struct Swatch(Gradient);
+/// The shared stops along a line across the whole painted width, so that
+/// the stop marks below it sit where each color is.
+struct Across;
+impl Component for Across {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Swatch::measure_swatch(cx, space)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let width = p.size().width().min(480.);
+        let across = Gradient::linear(Point::default(), Point::new(width, 0.)?, stops())?;
+        Swatch(across).paint(p)
+    }
+}
+impl Swatch {
+    fn measure_swatch(_: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(space.width().unwrap_or(480.).min(480.), 88.)?)
+    }
+}
 impl Component for Swatch {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
-    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
-        Ok(Size::new(space.width().unwrap_or(480.).min(480.), 88.)?)
+    fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Self::measure_swatch(cx, space)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
@@ -50,20 +71,23 @@ impl Component for StopMarks {
         Ok(())
     }
 }
-/// The four kinds of gradient over the same stops, side by side, each named
-/// and with a line on what decides its colors.
+/// Linear, radial and sweep gradients over the same stops, and a short
+/// linear one, side by side, each named and with a line on its colors.
 fn kinds() -> Result<Element, AppError> {
     const TWO: std::num::NonZeroU16 = std::num::NonZeroU16::new(2).unwrap();
-    let across = Gradient::linear(Point::default(), Point::new(480., 0.)?, stops())
-        .map_err(DrawError::from)?;
     let round = Gradient::radial(Point::new(155., 44.)?, Size::from([250, 92]), 0., stops())
         .map_err(DrawError::from)?;
     let sweep =
         Gradient::sweep(Point::new(240., 44.)?, -90., 360., stops()).map_err(DrawError::from)?;
     let fixed = Gradient::linear(Point::default(), Point::new(40., 0.)?, stops())
         .map_err(DrawError::from)?;
-    let kind = |key: &str, title: &str, about: &str, paint: Gradient, marks: bool| {
-        let mut parts = vec![Label::new(title).key("name"), Swatch(paint).key("swatch")];
+    // `None` draws the shared stops across the swatch's own width.
+    let kind = |key: &str, title: &str, about: &str, paint: Option<Gradient>, marks: bool| {
+        let swatch = match paint {
+            Some(paint) => Swatch(paint).key("swatch"),
+            None => Across.key("swatch"),
+        };
+        let mut parts = vec![Label::new(title).key("name"), swatch];
         if marks {
             parts.push(StopMarks.key("stops"));
         }
@@ -77,11 +101,11 @@ fn kinds() -> Result<Element, AppError> {
     };
     Ok(section(
         "kinds",
-        "Four kinds of gradient",
+        "Linear, radial and sweep",
         [
             intro(
                 "kinds-help",
-                "All four use the same four color stops, marked under the linear one. Where a gradient's geometry ends, its extend mode decides the color: Pad, the default, keeps the end colors.",
+                "Three geometries over the same four color stops, which are marked under the linear one; it spans its whole width. Where a gradient's geometry ends, its extend mode decides the color: Pad, the default, keeps the end colors, as the short linear ramp shows.",
             ),
             Element::new(
                 "kinds-grid",
@@ -93,28 +117,28 @@ fn kinds() -> Result<Element, AppError> {
                             "linear",
                             "Linear",
                             "Along a line from the left edge to the right.",
-                            across,
+                            None,
                             true,
                         ),
                         kind(
                             "radial",
                             "Radial",
                             "Outward from a centre, here in a flattened ellipse.",
-                            round,
+                            Some(round),
                             false,
                         ),
                         kind(
                             "sweep",
                             "Sweep",
                             "Around a centre, starting straight up; the seam is where the turn ends and begins.",
-                            sweep,
+                            Some(sweep),
                             false,
                         ),
                         kind(
                             "fixed",
-                            "Fixed 40 px",
+                            "Linear, only 40 px long",
                             "A linear gradient only 40 px long: Pad keeps its last color for the rest.",
-                            fixed,
+                            Some(fixed),
                             false,
                         ),
                     ],

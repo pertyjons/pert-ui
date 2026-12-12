@@ -42,7 +42,7 @@ Each view is the whole window on the page with the given key.
 | [Themes](themes.png) | Text, graphics & appearance › Themes (`theme`) | The palette's color roles, each accent above its container, then framed and frameless groups. |
 | [Typography](typography.png) | Text, graphics & appearance › Typography & drawing (`text`) | A workbench for label styles, colors and overflow, above every text style with its size in the bundled Noto Sans and Noto Sans Mono. |
 | [Fonts & icons](fonts-icons.png) | Text, graphics & appearance › Fonts & icons (`fonts`) | Labels cut at the end or in the middle, mixed fonts and colors, and icons inside running text. |
-| [Gradients](gradients.png) | Text, graphics & appearance › Gradients (`gradients`) | The Horizon scene composed from gradients, then the four kinds of gradient over shared stops. |
+| [Gradients](gradients.png) | Text, graphics & appearance › Gradients (`gradients`) | The Horizon scene composed from gradients, then linear, radial and sweep gradients over shared stops. |
 | [Color controls](color-controls.png) | Controls & forms › Color controls (`colors`) | Translucent swatches over a checkerboard, hexadecimal entry and a color picker with alpha. |
 | [Chips](chips.png) | Controls & forms › Chips & multiple choice (`chips`) | Static and removable chips, the same tags as a list, and the start of the multi-select examples. |
 | [Property grid](property-grid.png) | Controls & forms › Property grid (`properties`) | Two sections of aligned property rows with text, check, select, number, knob, color and toggle editors. |

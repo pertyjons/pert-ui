@@ -96,10 +96,10 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins, caps and shadows, then zoom to inspect their edges. |
 | Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
-| Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare the four kinds of gradient below it. |
+| Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare linear, radial and sweep gradients below it. |
 | Text, graphics & appearance › Level & trace | `meters` | Start the producer. Both meters read the same signal and the trace shows the recent samples. |
 | Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
-| Tools & runtime › Profiler | `profiling` | Interact with another page, come back and refresh the snapshot to see which work ran. |
+| Tools & runtime › Profiler | `profiling` | Interact with another page, then come back: the snapshot shows which work ran. |
 | Tools & runtime › Debug overlay | `overlay` | Choose Validation issues and arrange the sample wrongly to see the affected bounds. |
 | Tools & runtime › Static & live | `live` | Start the producer beside the static checkboxes. Stop it to let the page go idle. |
 | Tools & runtime › Text rendering | `text-rendering` | Change text rendering mode, scroll the sample and compare letter edges at the same zoom. |
@@ -480,6 +480,6 @@ around a solid button face. Tab to it to see the fill shift from teal through
 blue to plum. Tab away to restore the solid fill. Moving the pointer over the button adds an amber-to-turquoise wash. Moving it
 away restores the focused or resting fill. The focus ring stays visible.
 The material samples use reflected stops for brushed silver and repeating
-hard stops for a two-ink print. The introductory swatches show a linear gradient, a concentric radial gradient and a
-40-logical-pixel transition. Under **Menus, windows & feedback → Floating windows**, the
+hard stops for a two-ink print. The swatches after Horizon show a linear gradient with its stops marked, a
+flattened radial gradient, a sweep and a 40-logical-pixel linear ramp. Under **Menus, windows & feedback → Floating windows**, the
 Out-1 title gradient ends at the center of its Information icon as the window resizes.

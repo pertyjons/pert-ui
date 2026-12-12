@@ -18,7 +18,7 @@ pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
         [
             intro(
                 "live-help",
-                "Switch between the default and phase-aware text masks. Edit and scroll the sample, then compare at different zoom levels and themes. Settings > Text rendering changes the same runtime setting.",
+                "Switch between the original line mask and the phase-aware one, which is the default. Edit and scroll the sample, then compare at different zoom levels and themes. Settings > Text rendering changes the same runtime setting.",
             ),
             setting_segments(
                 ui,
@@ -27,7 +27,10 @@ pub(crate) fn text_rendering_page(ui: &Runtime) -> Result<Element, AppError> {
                 &active,
                 &[
                     (TextRenderingMode::LineMask, "Original line mask"),
-                    (TextRenderingMode::PhaseLine, "Phase-aware line mask"),
+                    (
+                        TextRenderingMode::PhaseLine,
+                        "Phase-aware line mask (default)",
+                    ),
                 ],
                 move |mode| settings.set_text_rendering(mode),
             ),
@@ -424,7 +427,7 @@ pub(crate) fn sign_in_example(ui: &Runtime) -> Result<Element, RuntimeError> {
         [
             intro(
                 "sign-in-help",
-                "Fill in both fields and press Sign in; a refused field says why, and Revert clears the refused draft. The server check is simulated: Ask the server marks the name pending, and the server refuses the name \"admin\". Both fields are required (*), and their lengths are counted as you see them and checked when the field saves on Enter or focus loss. The password shows dots: press the eye or Alt+F8 to reveal it; it hides again when focus leaves. The × button clears a field; a dot in a field's corner marks an edit not saved yet, and the summary counts them. A refused entry keeps its draft for correction (focus leaving saves only a valid one), and Revert discards the unsaved drafts, keeping what was saved, and clears the error and pending marks. The delay field shows an icon and its unit around the text.",
+                "Fill in both fields and press Sign in; a refused field says why, and Revert clears the refused draft. The server check is simulated: Ask the server marks the name pending, and Server answers settles it. Both fields are required (*), and their lengths are counted as you see them and checked when the field saves on Enter or focus loss. The password shows dots: press the eye or Alt+F8 to reveal it; it hides again when focus leaves. The × button clears a field; a dot in a field's corner marks an edit not saved yet, and the summary counts them. A refused entry keeps its draft for correction (focus leaving saves only a valid one), and Revert discards the unsaved drafts, keeping what was saved, and clears the error and pending marks. The delay field shows an icon and its unit around the text.",
             ),
             Element::new(
                 "user-field",
@@ -503,6 +506,10 @@ pub(crate) fn sign_in_example(ui: &Runtime) -> Result<Element, RuntimeError> {
                             finish_user.set(next)
                         }),
                     ),
+                    Label::new("The simulated server refuses \"admin\".")
+                        .style(TextStyle::Caption)
+                        .color_role(ColorRole::Muted)
+                        .key("server-hint"),
                     Element::new(
                         "sign-in",
                         Button::new("Sign in", move |cx| {

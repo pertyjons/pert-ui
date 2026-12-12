@@ -72,6 +72,8 @@ type Press = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 /// while it is the chosen one and a dot while it has a value of its own.
 pub(super) struct Tile {
     face: Face,
+    /// The text color shown on a palette fill, found once.
+    ink: Option<ColorRole>,
     name: String,
     caption: bool,
     size: Size,
@@ -95,8 +97,13 @@ impl Tile {
         palette: ReadSignal<Palette>,
         press: impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static,
     ) -> Self {
+        let ink = match face {
+            Face::Color(role) => super::appearance::text_on(role),
+            _ => None,
+        };
         Self {
             face,
+            ink,
             name: name.into(),
             caption: false,
             size,
@@ -142,7 +149,7 @@ impl Tile {
             Face::Color(role) => {
                 paint_color(p, face, self.shown.color(*role))?;
                 // A fill with a text color of its own shows that text on it.
-                if let Some(ink) = super::appearance::text_on(*role) {
+                if let Some(ink) = self.ink {
                     let sample = p.text("Aa", None, TextStyle::Body)?;
                     let size = sample.size();
                     let at = Point::new(

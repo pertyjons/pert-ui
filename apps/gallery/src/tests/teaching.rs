@@ -310,7 +310,7 @@ fn a_listing_holds_what_connects_the_example() {
     }
     let gradients = listing("gradients", "kinds");
     for part in [
-        "Gradient::linear(Point::default(), Point::new(480., 0.)?",
+        "Gradient::linear(Point::default(), Point::new(width, 0.)?",
         "Gradient::radial(",
         "Gradient::sweep(",
         "Gradient::linear(Point::default(), Point::new(40., 0.)?",

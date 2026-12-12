@@ -479,7 +479,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Gradients",
                 purpose: "Fill shapes with colors that change across them.",
                 components: "Gradient Paint GradientExtend",
-                help: "Move the sun and change the sky in Horizon, then compare the four kinds of gradient below it.",
+                help: "Move the sun and change the sky in Horizon, then compare linear, radial and sweep gradients below it.",
             },
             Entry {
                 page: Page::Meters,
@@ -509,7 +509,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Profiler",
                 purpose: "Find out where the interface spends its time.",
                 components: "Profiler",
-                help: "Interact with another page, come back and refresh the snapshot to see which work ran.",
+                help: "Interact with another page, then come back: the snapshot shows which work ran.",
             },
             Entry {
                 page: Page::Overlay,

@@ -36,10 +36,12 @@ struct Inner {
     strips: RefCell<Option<Strips>>,
     /// What a page does each time it is shown, by page key.
     on_shown: RefCell<HashMap<String, ShownHook>>,
+    /// Whether a hook is queued to run once the selection has settled.
+    hook_queued: std::cell::Cell<bool>,
 }
 
 /// Work a page does when it is shown, such as reading the runtime's state.
-type ShownHook = Rc<dyn Fn(&mut EventContext) -> Result<(), RuntimeError>>;
+type ShownHook = Rc<dyn Fn(&Runtime) -> Result<(), RuntimeError>>;
 
 struct Strips {
     top: WidgetId,
@@ -63,6 +65,7 @@ impl GalleryHistory {
             shown: RefCell::default(),
             strips: RefCell::default(),
             on_shown: RefCell::default(),
+            hook_queued: std::cell::Cell::new(false),
         })))
     }
 
@@ -70,12 +73,14 @@ impl GalleryHistory {
         self.0.history.clone()
     }
 
-    /// Runs `hook` each time the page keyed `page` is shown, after the page
-    /// list follows it.
+    /// Runs `hook` each time the page keyed `page` is shown, after the event
+    /// that showed it. Opening a page in another category selects that
+    /// category before the page, so the hook waits until both have settled
+    /// and runs for the page shown then, once.
     pub(crate) fn on_shown(
         &self,
         page: &str,
-        hook: impl Fn(&mut EventContext) -> Result<(), RuntimeError> + 'static,
+        hook: impl Fn(&Runtime) -> Result<(), RuntimeError> + 'static,
     ) {
         self.0
             .on_shown
@@ -83,9 +88,22 @@ impl GalleryHistory {
             .insert(page.to_owned(), Rc::new(hook));
     }
 
-    fn shown_hook(&self, cx: &mut EventContext, page: &str) -> Result<(), RuntimeError> {
-        let hook = self.0.on_shown.borrow().get(page).cloned();
-        hook.map_or(Ok(()), |hook| hook(cx))
+    /// Queues the hook of the page shown once the current event is over.
+    fn shown_hook(&self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if self.0.hook_queued.replace(true) {
+            return Ok(());
+        }
+        let history = self.clone();
+        cx.defer(move |ui| {
+            history.0.hook_queued.set(false);
+            let page = {
+                let category = history.0.category.borrow();
+                history.0.shown.borrow().get(&*category).cloned()
+            };
+            let hook = page.and_then(|page| history.0.on_shown.borrow().get(&page).cloned());
+            hook.map_or(Ok(()), |hook| hook(ui))
+        })
+        .map(|_| ())
     }
 
     /// A page whose title the history labels its visits with.
@@ -146,7 +164,7 @@ impl GalleryHistory {
             .insert(category.to_owned(), page.clone());
         if *self.0.category.borrow() == category {
             self.0.list.follow(category, &page)?;
-            self.shown_hook(cx, &page)?;
+            self.shown_hook(cx)?;
         }
         Ok(())
     }
@@ -166,7 +184,7 @@ impl GalleryHistory {
         match page {
             Some(page) => {
                 self.0.list.follow(&category, &page)?;
-                self.shown_hook(cx, &page)
+                self.shown_hook(cx)
             }
             None => Ok(()),
         }

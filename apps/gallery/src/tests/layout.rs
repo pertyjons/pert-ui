@@ -1221,7 +1221,14 @@ fn the_layout_page_grows_justifies_and_stretches_its_flex_samples() {
     assert!(grows_w > 2.0 * name_w, "{grows_w} vs {name_w}");
     assert!(
         (hx + hw - (sx + sw)).abs() < 1.0,
-        "Help ends at the stage's end"
+        "Help ends at the row's end"
+    );
+    // The row fills the framed stage inside its equal padding.
+    let [fx, _, fw, _] = border(&ui, &grow, "stage-frame");
+    let (left, right) = (sx - fx, fx + fw - (sx + sw));
+    assert!(
+        (left - right).abs() < 1.0 && left < 16.0,
+        "the row fills the stage: {left} and {right} of padding"
     );
     // SpaceBetween puts the last tile at the end.
     let spread = find(&ui, &page, "spread-row");

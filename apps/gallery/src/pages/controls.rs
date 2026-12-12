@@ -432,9 +432,18 @@ fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, App
     ))
 }
 
-/// The size, in logical pixels, of a text style's metric, read when painted
-/// so that it follows the theme.
+/// The size, in logical pixels, of a text style's metric, read when measured
+/// and painted so that it follows the theme.
 struct StyleSize(MetricRole);
+impl StyleSize {
+    fn text(size: f32) -> String {
+        if size.fract() == 0.0 {
+            format!("{size} px")
+        } else {
+            format!("{size:.1} px")
+        }
+    }
+}
 impl pert_ui::component::Component for StyleSize {
     fn update(&mut self, _: &mut pert_ui::component::UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -444,13 +453,14 @@ impl pert_ui::component::Component for StyleSize {
         cx: &pert_ui::component::MeasureContext<'_>,
         _: Constraints,
     ) -> Result<Size, RuntimeError> {
-        Ok(cx.text("00 px", None, TextStyle::MonospaceCaption)?.size())
+        let text = Self::text(cx.metric(self.0));
+        Ok(cx.text(&text, None, TextStyle::MonospaceCaption)?.size())
     }
     fn paint(
         &self,
         p: &mut pert_ui::component::Painter,
     ) -> Result<(), pert_ui::component::DrawError> {
-        let text = format!("{} px", p.metric(self.0).round());
+        let text = Self::text(p.metric(self.0));
         let layout = p.text(&text, None, TextStyle::MonospaceCaption)?;
         let muted = p.color(ColorRole::Muted);
         layout.paint(p, Point::new(0.0, 0.0)?, muted)
@@ -496,6 +506,12 @@ fn specimen_ladder() -> Result<Element, RuntimeError> {
             MetricRole::MicroSize,
             "Micro — a small badge or tick label",
         ),
+        (
+            "MonospaceMicro",
+            TextStyle::MonospaceMicro,
+            MetricRole::MicroSize,
+            "MonospaceMicro — 0123456789",
+        ),
     ];
     let cells = styles.into_iter().flat_map(|(name, style, size, sample)| {
         [
@@ -527,7 +543,7 @@ pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
             [
                 intro(
                     "ladder-help",
-                    "Each text style is a theme role with its own size metric; the size shown follows the theme and the zoom.",
+                    "Each text style is a theme role with its own size metric, shown here in logical pixels; Shape & measurements changes them.",
                 ),
                 specimen_ladder()?,
                 label(
@@ -580,7 +596,7 @@ pub(crate) fn buttons(ui: &Runtime, status: &Signal<String>) -> Result<Element, 
     let standard = {
         let (presses, status) = (presses.clone(), status.clone());
         Button::new("Standard action", move |_| {
-            presses.set(presses.get()? + 1)?;
+            presses.set(presses.get()?.saturating_add(1))?;
             status.set("Standard action activated".to_owned())
         })
         .key("standard")
@@ -1703,9 +1719,10 @@ pub(crate) fn field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
 /// The four statuses side by side at rest, each as an application would
 /// publish it for the value its field holds.
 fn every_field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
-    const FOUR: std::num::NonZeroU16 = std::num::NonZeroU16::new(4).unwrap();
+    // A fixed width each, so the four line up and reflow in a narrow window.
+    let width = SizeLimits::new(Size::new(208., 0.)?, Constraints::new(Some(208.), None)?)?;
     let field = |key: &str, title: &str, value: &str, status: FieldStatus| {
-        Element::new(
+        Container::new(Element::new(
             key,
             Field::new(Element::new(
                 "input",
@@ -1714,7 +1731,9 @@ fn every_field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
             .label(title)
             .help("Help says what belongs here.")
             .status(status),
-        )
+        ))
+        .size_limits(width)
+        .key(format!("{key}-cell"))
     };
     Ok(section(
         "every-status",
@@ -1722,35 +1741,32 @@ fn every_field_status(ui: &Runtime) -> Result<Element, RuntimeError> {
         [
             intro(
                 "every-status-help",
-                "A warning lets the value be saved, an error does not, and pending says that a check is still running. The status message takes the help line's place.",
+                "The application sets a field's status, typically from its own validation: a warning for a value it saves anyway, an error for one it will not save, and pending while a check runs. The message takes the help line's place. These fields keep a fixed status whatever is typed.",
             ),
             Element::new(
                 "statuses",
-                Grid::equal(
-                    FOUR,
-                    Length::from(200),
-                    [
-                        field("normal", "Normal", "Ada", FieldStatus::Normal),
-                        field(
-                            "warning",
-                            "Warning",
-                            "A rather long note",
-                            FieldStatus::warning("Long notes are cut in lists"),
-                        ),
-                        field(
-                            "error",
-                            "Error",
-                            "",
-                            FieldStatus::error("A name is required"),
-                        ),
-                        field(
-                            "pending",
-                            "Pending",
-                            "admin",
-                            FieldStatus::pending("Checking the name"),
-                        ),
-                    ],
-                )?,
+                Wrap::new([
+                    field("normal", "Normal", "Ada", FieldStatus::Normal),
+                    field(
+                        "warning",
+                        "Warning",
+                        "A rather long note",
+                        FieldStatus::warning("Long notes are cut in lists"),
+                    ),
+                    field(
+                        "error",
+                        "Error",
+                        "",
+                        FieldStatus::error("A name is required"),
+                    ),
+                    field(
+                        "pending",
+                        "Pending",
+                        "admin",
+                        FieldStatus::pending("Checking the name"),
+                    ),
+                ])
+                .gap(MetricRole::SectionGap),
             ),
         ],
     ))
@@ -1780,6 +1796,7 @@ pub(crate) fn colors(ui: &Runtime) -> Result<Element, RuntimeError> {
     };
     let accent = ui.signal(Color::from_srgb8(0xe0, 0x60, 0x20, 0xff));
     let named = named_colors(ui, &color, &hex)?;
+    let picked_hex = hex.clone();
     Ok(page([
         section(
             "picker",
@@ -1796,6 +1813,8 @@ pub(crate) fn colors(ui: &Runtime) -> Result<Element, RuntimeError> {
                         .name("Chosen color")
                         .on_change(move |_, written| {
                             committed += 1;
+                            // The field shows the code of what the picker saved.
+                            picked_hex.set(written.to_hex())?;
                             reported.set(format!(
                                 "Committed edit {committed}: {}",
                                 written.to_hex()
@@ -1987,18 +2006,15 @@ fn named(kind: &str, control: Element) -> Element {
 /// what the parameter's mapping does.
 fn travel(parameter: &Parameter<f32>, unit: &str) -> Result<Element, RuntimeError> {
     let spec = parameter.spec()?;
-    let at: Vec<String> = [0.25_f32, 0.5, 0.75]
-        .into_iter()
-        .filter_map(|position| NormalizedValue::try_from(position).ok())
-        .map(|position| {
-            let value = spec.denormalize(position);
-            if value >= 100.0 {
-                format!("{value:.0}{unit}")
-            } else {
-                format!("{value:.1}{unit}")
-            }
-        })
-        .collect();
+    let mut at = Vec::new();
+    for position in [0.25_f32, 0.5, 0.75] {
+        let value = spec.denormalize(NormalizedValue::try_from(position)?);
+        at.push(if value >= 100.0 {
+            format!("{value:.0}{unit}")
+        } else {
+            format!("{value:.1}{unit}")
+        });
+    }
     Ok(label(
         "travel",
         format!(

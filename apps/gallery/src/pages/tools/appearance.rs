@@ -602,13 +602,17 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
     let name = ui.signal("settings".to_owned());
     let mut glyphs = Vec::new();
     // A tile per icon: its glyph above its name, the chosen one highlighted.
+    // A fixed width, so the tiles line up and reflow in a narrow window.
+    let width = SizeLimits::new(Size::new(112., 0.)?, Constraints::new(Some(112.), None)?)?;
     for &role in Icon::ALL {
         let icon = icon.clone();
         let title = words(&format!("{role:?}"));
+        // Only the tiles whose selection changes describe themselves again.
+        let picked = icon.map(move |chosen| *chosen == role)?;
         glyphs.push(
-            Dynamic::new(icon.read_only(), move |_, chosen| {
+            Dynamic::new(picked, move |_, picked| {
                 let set = icon.clone();
-                let picked = *chosen == role;
+                let picked = *picked;
                 let tile = Column::new([
                     Button::icon(role, title.as_str(), move |_| set.set(role))
                         .frameless()
@@ -624,7 +628,9 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
                         .key("name"),
                 ])
                 .align(Align::Center);
-                let tile = Container::new(tile.key("glyph-tile")).padding(MetricRole::ItemGap);
+                let tile = Container::new(tile.key("glyph-tile"))
+                    .padding(MetricRole::ItemGap)
+                    .size_limits(width);
                 if picked {
                     tile.background_role(ColorRole::PrimaryContainer)
                 } else {
@@ -698,14 +704,7 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
                     "icon-help",
                     "Choose an icon, then name the Material glyph to show in its place.",
                 ),
-                Element::new(
-                    "icon-roles",
-                    Grid::equal(
-                        std::num::NonZeroU16::new(8).unwrap_or(std::num::NonZeroU16::MIN),
-                        Length::from(96),
-                        glyphs,
-                    )?,
-                ),
+                Element::new("icon-roles", Wrap::new(glyphs)),
                 Label::new(chosen).key("icon-sample"),
                 Field::new(TextField::new(name).key("name"))
                     .label("Material icon name")

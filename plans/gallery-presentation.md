@@ -270,3 +270,11 @@ Left open, for a later round:
   library's canvas), chips, editing, input, properties, toolbar, menus,
   popups, windows, tool-windows, collections, files and the file dialog.
 - The native interaction check after slices 2 and 4.
+
+A read-only Codex review of 2c97c8f..5373507 on 2026-12-12 found no
+blocker. Its seven defects and nine nits were fixed in 0.3.176: the hex
+field now follows picker edits, the linear swatch spans the width its stop
+marks assume, page hooks run once for the page finally shown, and the
+texts on Level & trace, Field status, the type ladder, Sign in, Profiler,
+Gradients and text rendering match what the pages do. Each fix that
+changes behavior has a regression test.

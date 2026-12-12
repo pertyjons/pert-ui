@@ -7,44 +7,20 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
-- The gallery's presentation is being reworked page by page
-  (`plans/gallery-presentation.md`):
-  - Floating windows no longer start covering each other's controls; the
-    text-rendering page chooses its mode with a segmented control that
-    follows the Settings menu; the sign-in form states its length rules
-    below the fields; the guide's "What to try" lines match the pages.
-  - Example stages are framed and as wide as their card, layout tiles stand
-    out from them, the page header puts the related pages beside the
-    purpose, introductions show as many whole sentences as fit, and the
-    gallery's own "How it works" and "Code" disclosures are small and muted
-    so they are not mistaken for the examples' sections.
-  - Workbench previews sit on a faint dot grid that shows the space a
-    control is given, and the layout and split workbenches' tiles stand out
-    from it.
-  - Pages lead with what they teach: the tabs on State & tabs, a scrolling
-    area on Scrolling, the color roles (each accent above its container) on
-    Themes and the picker on Color controls. The profiler shows a snapshot
-    when its page opens, the debug overlay page has its own overlay switch,
-    and dialog, parameter and file-dialog readouts are plain sentences.
-  - States are shown side by side: every field status at rest, number
-    fields as a grid of rule, field and saved value, and the parameter
-    families with each control's name, what its mapping does along the
-    track and an undo log beside the Undo button.
-  - The graphics pages explain by picture: Gradients opens with Horizon
-    and compares the four gradient kinds in one captioned grid with their
-    stops marked; every vector shape is named; images fit a straight-edged
-    test card in outlined boxes; the type styles form a ladder with their
-    sizes; the Painter sample is three named panels; the label workbench
-    outlines the box its overflow acts on; Level & trace titles its meters
-    and says what stopping does.
-  - The theme editor shows its choices: the one-color seeds are swatches,
-    every palette fill shows "Aa" in its text color, the live sample sits
-    above the fill it previews, and icon roles are a grid of tiles with
-    the chosen one highlighted.
-  - Smaller page changes: Control matrix switches theme and density with
-    segmented controls, Buttons counts its presses beside the button, the
-    region layout locks share one row, Progress shows every status in two
-    columns right after its workbench, and Drag & drop names the copy key.
+- The gallery's pages show and explain more by picture:
+  - Example stages are framed and as wide as their card, workbench
+    previews sit on a dot grid, and the gallery's own "How it works" and
+    "Code" disclosures are muted so they read as gallery chrome.
+  - Pages lead with what they teach and show states side by side: field
+    statuses, number entry, parameter families, progress statuses, the
+    four gradient samples, named vector shapes, image fits on a test card
+    and a ladder of the text styles.
+  - The theme editor shows its seeds as swatches, each palette fill with
+    "Aa" in its text color, the live sample beside the fill and icon roles
+    as tiles.
+  - Setting switches such as text rendering, the debug overlay and the
+    control matrix's theme and density follow the Settings menu, and
+    readouts are plain sentences.
   - The screenshots and tours under `docs/screenshots` show the reworked
     pages.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,

@@ -19,13 +19,13 @@ pub(crate) const VIOLET_SEED: [f32; 3] = [0.35, 0.06, 0.60];
 
 pub(crate) fn profiling(ui: &Runtime, places: &crate::history::GalleryHistory) -> Element {
     let report = ui.signal(
-        "Profiling is enabled. Use another page, then return and refresh the snapshot.".to_owned(),
+        "Profiling is enabled. Use another page, then return to see what it did.".to_owned(),
     );
     // Opening the page reads a fresh snapshot, so it shows the work done
     // since the last visit without a press.
     let shown = report.clone();
-    places.on_shown("profiling", move |cx| {
-        shown.set(profile_report(&cx.profile()))
+    places.on_shown("profiling", move |ui| {
+        shown.set(profile_report(&ui.profile()))
     });
     let mut controls = [
         ("refresh-profile", "Refresh snapshot", None),
@@ -60,7 +60,7 @@ pub(crate) fn profiling(ui: &Runtime, places: &crate::history::GalleryHistory) -
         [
             intro(
                 "help",
-                "Use another page, come back and refresh to see what took time. Times are elapsed UI-thread milliseconds, including waiting/preemption. Total includes nested work; Self excludes measured descendants. These are not CPU percentages or GPU timings. Profiling is optional and snapshots refresh only on request.",
+                "Use another page and come back: opening this page reads a fresh snapshot, and Refresh reads another while it stays open. Times are elapsed UI-thread milliseconds, including waiting/preemption. Total includes nested work; Self excludes measured descendants. These are not CPU percentages or GPU timings. Profiling is optional, and nothing is read on a timer.",
             ),
             Element::new("controls", Wrap::new(controls)),
             Element::new(

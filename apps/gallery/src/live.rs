@@ -367,15 +367,15 @@ impl Workload {
                 Column::new([frame("widgets-example", "A trace and two meters", [Element::new(
                         "widgets-help",
                         Label::new(
-                            "A producer thread writes a waveform and its level. The library's Trace draws the recent waveform and LevelMeter the level, each scaled by a ParameterSpec, so no unit is assumed. While stopped, nothing is read and the plots stay empty.",
+                            "A producer thread writes a waveform and its level. The library's Trace draws the recent waveform and both LevelMeters the level, each scaled by a ParameterSpec, so no unit is assumed. Stopped, nothing is read: the plots are empty before the first run and keep their last reading after one.",
                         ),
                     ), Element::new(
                         "widgets-state",
                         Label::new(running.map(|&running| {
                             if running {
-                                "Running: the trace and both meters read the same two series."
+                                "Running: the trace reads the waveform and both meters read the level."
                             } else {
-                                "Stopped: the producer waits. Turn on Run to fill the plots."
+                                "Stopped: the producer waits and the plots hold still. Turn on Run to read."
                             }
                             .to_owned()
                         })?)
