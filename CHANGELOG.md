@@ -37,6 +37,10 @@ history (this file at commit f5fde76).
     sizes; the Painter sample is three named panels; the label workbench
     outlines the box its overflow acts on; Level & trace titles its meters
     and says what stopping does.
+  - The theme editor shows its choices: the one-color seeds are swatches,
+    every palette fill shows "Aa" in its text color, the live sample sits
+    above the fill it previews, and icon roles are a grid of tiles with
+    the chosen one highlighted.
 - Shadows can be cast by text, paths and coverage masks as well as boxes,
   with the same offset, blur radius and spread:
   - Breaking: `BoxShadow` is now `Shadow`; rename it where it is used.

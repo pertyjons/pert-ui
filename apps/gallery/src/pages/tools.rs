@@ -302,7 +302,7 @@ pub(crate) fn workspace_page(ui: &Runtime) -> Element {
         ],
     )])
 }
-pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
+pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
     // The controls' own values, which follow the seeds the desk undoes.
     let start = Seeds::built_in();
     let primary = ui.signal(start.primary);
@@ -317,11 +317,20 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
         ("seed-violet", "Violet", Some(VIOLET_SEED)),
         ("seed-gray", "Gray", Some([0.20, 0.20, 0.20])),
     ]
-    .map(|(key, name, seed)| {
+    .map(|(key, name, seed)| -> Result<Element, AppError> {
         let desk = desk.clone();
-        Element::new(
+        // The tile shows the seed itself, so the choice is seen before it is made.
+        let shown = match seed {
+            Some([red, green, blue]) => Color::from_linear(red, green, blue, 1.0)?,
+            None => start.primary,
+        };
+        let tile = SizeLimits::new(
+            Size::new(64.0, 36.0)?,
+            Constraints::new(Some(64.0), Some(36.0))?,
+        )?;
+        let swatch = Element::new(
             key,
-            Button::new(name, move |cx| {
+            ColorSwatch::new(shown).name(name).on_activate(move |cx| {
                 let seed = seed
                     .map(|[red, green, blue]| Color::from_linear(red, green, blue, 1.0))
                     .transpose()
@@ -344,8 +353,17 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
                     }
                 })
             }),
-        )
-    });
+        );
+        Ok(Column::new([
+            Container::new(swatch).size_limits(tile).key("tile"),
+            Label::new(name).style(TextStyle::Caption).key("name"),
+        ])
+        .gap(MetricRole::ItemGap)
+        .align(Align::Center)
+        .key(format!("{key}-choice")))
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()?;
     // Every change of the seeds applies them, so there is nothing to confirm.
     let apply = {
         let (desk, primary, secondary, use_secondary) = (
@@ -402,7 +420,7 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
                 .into_popover(),
         ),
     ];
-    panel(
+    Ok(panel(
         "palette-seeds",
         "Make a theme from one color",
         [
@@ -410,7 +428,7 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
                 "seeds-help",
                 "Both palettes take their hues from the color and keep the built-in contrast. Start from one of these or pick your own; a second color is optional.",
             ),
-            Element::new("seeds", Wrap::new(seeds)),
+            Element::new("seeds", Wrap::new(seeds).gap(MetricRole::SectionGap)),
             Follow::new(
                 desk.seeds().read_only(),
                 Element::new("custom-seeds", Wrap::new(custom)),
@@ -418,7 +436,7 @@ pub(crate) fn palette_seeds(ui: &Runtime, desk: &ThemeDesk) -> Element {
             )
             .key("seed-controls"),
         ],
-    )
+    ))
 }
 
 pub(crate) fn themes() -> Result<Element, RuntimeError> {

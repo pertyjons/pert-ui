@@ -317,7 +317,7 @@ impl Gallery {
                     Page::Presets => wide_page([
                         desk.toolbar(ui)?,
                         crate::pages::tools::theme_studio::studio(&desk)?,
-                        crate::pages::tools::palette_seeds(ui, &desk),
+                        crate::pages::tools::palette_seeds(ui, &desk)?,
                     ]),
                     Page::PaletteEditor => crate::pages::tools::appearance::palette(ui, &desk)?,
                     Page::MetricEditor => crate::pages::tools::appearance::metrics(ui, &desk)?,

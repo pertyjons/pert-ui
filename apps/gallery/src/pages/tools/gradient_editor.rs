@@ -1327,14 +1327,19 @@ fn readability(recipe: &Recipe, target: Target, palette: &Palette) -> String {
 
 pub(crate) fn editor(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppError> {
     let editor = Editor::new(ui, desk)?;
+    // The live sample sits above the fill, so an edit shows where it is made.
     let columns = Beside::new(
-        Column::new([surfaces(&editor)?, samples(ui)?])
+        Column::new([surfaces(&editor)?])
             .gap(MetricRole::SectionGap)
             .align(Align::Stretch)
             .key("surface-column")
             .structural(),
         LIST_WIDTH,
-        fill_editor(ui, &editor)?,
+        Column::new([samples(ui)?, fill_editor(ui, &editor)?])
+            .gap(MetricRole::SectionGap)
+            .align(Align::Stretch)
+            .key("fill-column")
+            .structural(),
         480.,
     );
     let external = ReadSignal::combine(

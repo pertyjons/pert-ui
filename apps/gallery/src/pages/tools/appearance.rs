@@ -118,7 +118,7 @@ fn read_on(role: ColorRole) -> Option<ColorRole> {
         .find(|candidate| format!("{candidate:?}") == fill)
 }
 /// The text color read on a fill.
-fn text_on(role: ColorRole) -> Option<ColorRole> {
+pub(super) fn text_on(role: ColorRole) -> Option<ColorRole> {
     ColorRole::ALL
         .iter()
         .copied()
@@ -601,24 +601,38 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
     let icon = ui.signal(Icon::Settings);
     let name = ui.signal("settings".to_owned());
     let mut glyphs = Vec::new();
+    // A tile per icon: its glyph above its name, the chosen one highlighted.
     for &role in Icon::ALL {
         let icon = icon.clone();
         let title = words(&format!("{role:?}"));
-        let caption = icon.map({
-            let title = title.clone();
-            move |chosen| {
-                let text = RichText::new().icon(role).gap().text(title.clone());
-                if *chosen == role {
-                    text.gap().icon(Icon::Check)
-                } else {
-                    text
-                }
-            }
-        })?;
         glyphs.push(
-            Button::new(caption, move |_| icon.set(role))
-                .frameless()
-                .key(format!("choose-{role:?}")),
+            Dynamic::new(icon.read_only(), move |_, chosen| {
+                let set = icon.clone();
+                let picked = *chosen == role;
+                let tile = Column::new([
+                    Button::icon(role, title.as_str(), move |_| set.set(role))
+                        .frameless()
+                        .key(format!("choose-{role:?}")),
+                    Label::new(title.as_str())
+                        .style(TextStyle::Caption)
+                        .overflow(TextOverflow::Ellipsis)
+                        .color_role(if picked {
+                            ColorRole::OnPrimaryContainer
+                        } else {
+                            ColorRole::Muted
+                        })
+                        .key("name"),
+                ])
+                .align(Align::Center);
+                let tile = Container::new(tile.key("glyph-tile")).padding(MetricRole::ItemGap);
+                if picked {
+                    tile.background_role(ColorRole::PrimaryContainer)
+                } else {
+                    tile
+                }
+                .key("glyph-frame")
+            })
+            .key(format!("glyph-{role:?}")),
         );
     }
     let apply = {
@@ -684,7 +698,14 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
                     "icon-help",
                     "Choose an icon, then name the Material glyph to show in its place.",
                 ),
-                Wrap::new(glyphs).key("icon-roles"),
+                Element::new(
+                    "icon-roles",
+                    Grid::equal(
+                        std::num::NonZeroU16::new(8).unwrap_or(std::num::NonZeroU16::MIN),
+                        Length::from(96),
+                        glyphs,
+                    )?,
+                ),
                 Label::new(chosen).key("icon-sample"),
                 Field::new(TextField::new(name).key("name"))
                     .label("Material icon name")

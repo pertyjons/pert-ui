@@ -141,6 +141,16 @@ impl Tile {
             }
             Face::Color(role) => {
                 paint_color(p, face, self.shown.color(*role))?;
+                // A fill with a text color of its own shows that text on it.
+                if let Some(ink) = super::appearance::text_on(*role) {
+                    let sample = p.text("Aa", None, TextStyle::Body)?;
+                    let size = sample.size();
+                    let at = Point::new(
+                        face.x() + (face.width() - size.width()) / 2.,
+                        face.y() + (face.height() - size.height()) / 2.,
+                    )?;
+                    sample.paint(p, at, self.shown.color(ink))?;
+                }
             }
             Face::Theme(palette, finish) => {
                 let color = |role| palette.color(role);
