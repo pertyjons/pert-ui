@@ -3,7 +3,7 @@ use super::*;
 
 /// A UI-thread viewport for a custom component over a fixed snapshot.
 /// The owner schedules layout after changing the selection or scroll offset
-/// and creates a new layout when replacing the snapshot. Preparation is
+/// and uses [`Self::replace_selection`] for local edits. Preparation is
 /// limited to the viewport, overscan and the requested caret. Heights for
 /// unseen paragraphs are estimates. The component owns events and editing.
 ///
@@ -49,6 +49,38 @@ impl DocumentLayout {
         c.doc = Some(document);
         Self(c)
     }
+    /// Replaces the selected bytes, retains unaffected cached heights and
+    /// requests a caret reveal on the next arrangement. Returns the new
+    /// snapshot and change for the owner to publish. The layout itself has
+    /// no signal, callback or undo history. A matching replacement only
+    /// collapses the selection. Schedule layout after success.
+    ///
+    /// # Errors
+    /// Propagates [`TextDocument::replace`] errors without changing the layout.
+    pub fn replace_selection(
+        &mut self,
+        text: &str,
+    ) -> Result<(TextDocument, Option<TextChange>), super::super::TextDocumentError> {
+        let DocumentSource::Fixed(doc) = &mut self.0.source else {
+            unreachable!("layout has a fixed source")
+        };
+        let range = self.0.selection.range();
+        let (next, change) = doc.replace(range.clone(), text)?;
+        if let Some(c) = &change {
+            let (i, n) = extent(doc, &c.removed);
+            self.0
+                .view
+                .get_mut()
+                .heights
+                .splice(i, n, extent(&next, &c.inserted).1);
+        }
+        self.0.selection = Selection::caret(snap(&next, range.start + text.len()));
+        self.0.preferred_x = None;
+        self.0.view.get_mut().reveal = true;
+        self.0.doc = Some(next.clone());
+        *doc = next.clone();
+        Ok((next, change))
+    }
     /// Sets the typography used during preparation.
     pub fn style(mut self, style: TextStyle) -> Self {
         self.0.style = style;
@@ -86,6 +118,7 @@ impl DocumentLayout {
                 focus_byte: focus,
             });
         }
+        self.0.preferred_x = None;
         self.0.selection = Selection {
             anchor,
             focus,
@@ -117,6 +150,7 @@ impl DocumentLayout {
             .layout
             .at_point(Point::new(p.x() + v.left, p.y() - row.y)?);
         let at = row.start + hit.focus_byte();
+        self.0.preferred_x = None;
         let s = &mut self.0.selection;
         s.focus = at;
         s.local = Some(hit);
@@ -145,6 +179,36 @@ impl DocumentLayout {
     pub fn caret(&self) -> Option<Rect> {
         self.0.view.borrow().caret
     }
+    /// Last arranged width for text in logical pixels, excluding the scrollbar lane.
+    pub fn text_width(&self) -> f32 {
+        let v = self.0.view.borrow();
+        (v.size.width() - v.lane).max(0.)
+    }
+    /// Last arranged scrollbar thumb for pointer hit testing, if needed.
+    ///
+    /// # Errors
+    /// Returns a geometry error for an unrepresentable thumb.
+    pub fn scrollbar_thumb(&self) -> Result<Option<Rect>, GeometryError> {
+        self.0.view.borrow().thumb()
+    }
+    /// Current horizontal offset in logical pixels.
+    pub fn horizontal_offset(&self) -> f32 {
+        self.0.view.borrow().left
+    }
+    /// Scrolls right by a signed logical distance, limited by the widest
+    /// prepared line. The owner schedules a new arrangement.
+    ///
+    /// # Errors
+    /// Returns [`GeometryError::NonFinite`] for a non-finite delta.
+    pub fn scroll_horizontal_by(&mut self, delta: f32) -> Result<(), GeometryError> {
+        if !delta.is_finite() {
+            return Err(GeometryError::NonFinite);
+        }
+        let v = self.0.view.get_mut();
+        v.left = (v.left + delta).clamp(0., v.horizontal_limit());
+        v.reveal = false;
+        Ok(())
+    }
     /// Last vertical scroll offset in logical pixels.
     pub fn scroll_offset(&self) -> f64 {
         self.0.view.borrow().scroll
@@ -160,7 +224,12 @@ impl DocumentLayout {
         }
         let v = self.0.view.get_mut();
         v.reveal = false;
-        v.scroll = (v.scroll + delta).clamp(0., (v.total - f64::from(v.size.height())).max(0.));
+        let limit = if v.rows.is_empty() {
+            f64::MAX
+        } else {
+            (v.total - f64::from(v.size.height())).max(0.)
+        };
+        v.scroll = (v.scroll + delta).clamp(0., limit);
         Ok(())
     }
     /// Draws prepared text, selection and scrollbar. The owner can draw its

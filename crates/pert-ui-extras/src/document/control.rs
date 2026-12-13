@@ -33,7 +33,9 @@ impl From<ReadSignal<TextDocument>> for DocumentSource {
 /// local history and composition. Changing sources also resets selection
 /// and scroll position.
 ///
-/// Edits replace the selected UTF-8 bytes. Exceeding document limits refuses the edit. Local
+/// Edits replace the selected UTF-8 bytes. Paste and committed input normalize
+/// CRLF, CR, NEL and Unicode line and paragraph separators to LF. An edit
+/// exceeding the document limits leaves the selection and text intact. Local
 /// undo and redo retain at most 100 transitions with an 8 MiB accounting
 /// budget. A larger edit clears history. An external replacement resets
 /// selection, composition and history. Inspection omits document content.
@@ -68,7 +70,8 @@ impl Document {
         self
     }
     /// Replaces the user-write callback. Runs on the UI thread after
-    /// publication and history updates, including undo and redo. An error
+    /// publication and history updates, including undo and redo. It never
+    /// runs on a view or for external replacements. An error
     /// propagates without rolling back or replaying the accepted edit.
     pub fn on_change(
         mut self,
@@ -151,6 +154,7 @@ struct ViewportState {
     caret: Option<Rect>,
     reveal: bool,
     width: Option<f32>,
+    style: Option<TextStyle>,
     total: f64,
     lane: f32,
     bar: f32,
@@ -195,6 +199,11 @@ struct Control {
     redo: Vec<Entry>,
     projection: Option<Projection>,
     composing: bool,
+    committed: Option<ViewportState>,
+    cancel_pending: bool,
+    dismiss_pending: bool,
+    preferred_x: Option<f32>,
+    drag_unit: Option<(bool, Range<usize>)>,
     session: Option<u64>,
     view: RefCell<ViewportState>,
 }
@@ -233,11 +242,33 @@ impl Control {
             redo: Vec::new(),
             projection: None,
             composing: false,
+            committed: None,
+            cancel_pending: false,
+            dismiss_pending: false,
+            preferred_x: None,
+            drag_unit: None,
             session: Some(1),
             view: RefCell::default(),
         }
     }
+    fn stop_input(&mut self, cx: &EventContext) {
+        if self.dragging || self.thumb.is_some() {
+            cx.release_pointer();
+            cx.cancel_timer();
+        }
+        self.reset();
+    }
+    fn can_write(&self) -> Result<bool, RuntimeError> {
+        let (Some(signal), Some(doc)) = (&self.writer, &self.doc) else {
+            return Ok(false);
+        };
+        Ok(self.writable
+            && self.enable.get()?
+            && self.edit.get()?
+            && signal.get()?.revision == doc.revision)
+    }
     fn reset(&mut self) {
+        self.drag_unit = None;
         self.dragging = false;
         self.drag_point = None;
         self.clicks.reset();
@@ -245,7 +276,9 @@ impl Control {
         if std::mem::take(&mut self.composing) {
             self.projection = None;
             self.session = self.session.and_then(|n| n.checked_add(1));
-            self.view.get_mut().heights = Heights::default();
+            if let Some(view) = self.committed.take() {
+                *self.view.get_mut() = view;
+            }
         }
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -260,13 +293,23 @@ impl Control {
             .doc
             .as_ref()
             .is_none_or(|old| old.revision != doc.revision);
-        if changed || (!enabled && self.enabled) || (!writable && self.writable) {
+        if std::mem::take(&mut self.cancel_pending)
+            || changed
+            || (!enabled && self.enabled)
+            || (!writable && self.writable)
+        {
+            if self.menu.visible() {
+                self.dismiss_pending = true;
+                cx.notifier().request();
+            }
             if self.dragging || self.thumb.is_some() {
+                cx.cancel_timer();
                 cx.cancel_input()
             }
             self.reset();
         }
         if changed {
+            self.preferred_x = None;
             self.selection = Selection::default();
             self.undo.clear();
             self.redo.clear();
@@ -306,8 +349,14 @@ impl Control {
             .size()
             .height()
             .max(1.);
-        let reflow =
-            wrap != v.width || v.heights.estimate != f64::from(unit) || v.space != old_space;
+        let reflow = wrap != v.width
+            || v.heights.estimate != f64::from(unit)
+            || v.space != old_space
+            || v.style != Some(self.style);
+        if wrap.is_some() && v.width.is_none() {
+            v.left = 0.;
+        }
+        v.style = Some(self.style);
         let (focus, byte) = doc.tree.locate(selection.focus);
         let build = |i: usize| cx.paragraph(doc.tree.line(i), wrap, self.style, direction(doc, i));
         // A reflow or jump can land below many unmeasured wrapped paragraphs.
@@ -376,6 +425,11 @@ impl Control {
                 None => layout.selection(byte, byte)?,
             };
             let caret = layout.caret(local)?;
+            if let Some(base) = &self.committed
+                && let Some(old) = base.caret.filter(|c| c.y() >= 0. && c.y() < size.height())
+            {
+                v.scroll = anchored(&mut v.heights, focus, f64::from(old.y() - caret.y()))?.max(0.);
+            }
             let y = v.heights.top(focus) + f64::from(caret.y());
             let bottom = y + f64::from(caret.height());
             if bottom > v.scroll + height {
@@ -453,7 +507,7 @@ impl Control {
     }
 
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let Some((_, sel)) = self.shown() else {
+        let Some((doc, sel)) = self.shown() else {
             return Ok(());
         };
         let v = self.view.borrow();
@@ -480,17 +534,25 @@ impl Control {
                             .selection(row.len, row.len)
                             .map_err(RuntimeError::from)?,
                     )?;
-                    boxes.push(Rect::new(end.x(), end.y(), v.space, end.height())?);
+                    let x = if direction(doc, row.index) == ParagraphDirection::RightToLeft {
+                        end.x() - v.space
+                    } else {
+                        end.x()
+                    };
+                    boxes.push(Rect::new(x, end.y(), v.space, end.height())?);
                 }
                 for b in &boxes {
                     p.fill_rect(shifted(*b, -v.left, row.y)?, highlight)
                 }
                 row.layout.paint(p, origin, viewport, fg)?;
                 for b in boxes {
-                    let rect = shifted(b, -v.left, row.y)?;
+                    let rect = shifted(b, -v.left, row.y)?.intersection(viewport);
+                    if rect.width() == 0. || rect.height() == 0. {
+                        continue;
+                    }
                     p.with_clip(rect, |p| {
                         row.layout
-                            .paint(p, origin, viewport, p.color(ColorRole::OnTextSelection))
+                            .paint(p, origin, rect, p.color(ColorRole::OnTextSelection))
                     })?;
                 }
                 if let Some(projection) = &self.projection {
@@ -536,13 +598,21 @@ impl Control {
     }
 }
 impl ViewportState {
+    fn horizontal_limit(&self) -> f32 {
+        let widest = self
+            .rows
+            .iter()
+            .map(|r| r.layout.size().width())
+            .fold(0., f32::max);
+        (widest - self.size.width() + self.lane).max(0.)
+    }
     fn thumb(&self) -> Result<Option<Rect>, GeometryError> {
         let h = self.size.height();
         if self.total <= f64::from(h) || h <= 0. {
             return Ok(None);
         }
         let height = (h * h / self.total as f32).max(self.min_thumb).min(h);
-        let y = (h - height) * (self.scroll / (self.total - f64::from(h))) as f32;
+        let y = (h - height) * (self.scroll / (self.total - f64::from(h))).clamp(0., 1.) as f32;
         Ok(Some(Rect::new(
             (self.size.width() - (self.lane + self.bar) * 0.5).max(0.),
             y,
@@ -552,6 +622,30 @@ impl ViewportState {
     }
 }
 
+fn normalize(raw: &str) -> Option<std::borrow::Cow<'_, str>> {
+    if raw.len() > 3 * TextDocument::MAX_BYTES {
+        return None;
+    }
+    if !raw.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}']) {
+        return Some(raw.into());
+    }
+    let mut result = String::with_capacity(raw.len().min(TextDocument::MAX_BYTES));
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' {
+            chars.next_if_eq(&'\n');
+        }
+        let c = match c {
+            '\r' | '\u{85}' | '\u{2028}' | '\u{2029}' => '\n',
+            _ => c,
+        };
+        if result.len() + c.len_utf8() > TextDocument::MAX_BYTES {
+            return None;
+        }
+        result.push(c);
+    }
+    Some(result.into())
+}
 fn adjacent(doc: &TextDocument, at: usize, forward: bool) -> usize {
     let (i, k) = doc.tree.locate(at);
     let s = doc.tree.line(i);
@@ -586,7 +680,8 @@ impl Control {
         sel: Selection,
         change: TextChange,
     ) -> Result<(), RuntimeError> {
-        self.reset();
+        self.stop_input(cx);
+        self.preferred_x = None;
         if let Some(old) = &self.doc {
             let (i, count) = extent(old, &change.removed);
             self.view
@@ -635,6 +730,9 @@ impl Control {
         range: Range<usize>,
         text: &str,
     ) -> Result<bool, RuntimeError> {
+        if !self.can_write()? {
+            return Ok(false);
+        }
         let Some(doc) = self.doc.as_ref() else {
             return Ok(false);
         };
@@ -650,7 +748,10 @@ impl Control {
                 }),
         ));
         let Some(change) = change else {
+            self.stop_input(cx);
+            self.preferred_x = None;
             self.selection = to;
+            self.view.get_mut().reveal = true;
             cx.invalidate(Invalidation::Layout);
             return Ok(true);
         };
@@ -731,7 +832,8 @@ impl Control {
         match cmd {
             TextCommand::SelectAll if !doc.is_empty() => {
                 let end = doc.len();
-                self.reset();
+                self.stop_input(cx);
+                self.preferred_x = None;
                 self.selection = Selection {
                     anchor: 0,
                     focus: end,
@@ -749,16 +851,25 @@ impl Control {
                             anchor_byte: range.start,
                             focus_byte: range.end,
                         })?;
+                // Validate before touching the clipboard. A failed clipboard
+                // write must also leave the selected text in the document.
+                if cmd == TextCommand::Cut && doc.replace(range.clone(), "").is_err() {
+                    return Ok(Unavailable);
+                }
                 cx.set_clipboard_text(&text)?;
                 if cmd == TextCommand::Cut && !self.replace(cx, range, "")? {
                     return Ok(Unavailable);
                 }
             }
-            TextCommand::Paste if self.writable => {
-                let s = cx
-                    .clipboard_text()?
-                    .replace("\r\n", "\n")
-                    .replace(['\r', '\u{85}', '\u{2028}', '\u{2029}'], "\n");
+            TextCommand::Paste if self.can_write()? => {
+                let raw = match cx.clipboard_text() {
+                    Ok(text) => text,
+                    Err(RuntimeError::Clipboard(ClipboardError::NoText)) => return Ok(Unavailable),
+                    Err(error) => return Err(error),
+                };
+                let Some(s) = normalize(&raw) else {
+                    return Ok(Unavailable);
+                };
                 if s.is_empty() || !self.replace(cx, range, &s)? {
                     return Ok(Unavailable);
                 }
@@ -768,13 +879,29 @@ impl Control {
         Ok(Handled)
     }
     fn compose(&mut self, cx: &EventContext, pre: &TextPreedit) -> Result<(), RuntimeError> {
+        if pre.text().is_empty() || !self.can_write()? {
+            if self.composing {
+                self.stop_input(cx);
+                cx.invalidate(Invalidation::Layout);
+            }
+            return Ok(());
+        }
+        if !self.composing {
+            self.stop_input(cx);
+            let v = self.view.get_mut();
+            let projected = ViewportState {
+                size: v.size,
+                width: v.width,
+                left: v.left,
+                ..Default::default()
+            };
+            self.committed = Some(std::mem::replace(v, projected));
+        }
+        // Projection measurements are temporary. Keep the committed index
+        // and rows intact for cancellation and committed hit testing.
         self.projection = None;
         self.view.get_mut().heights = Heights::default();
         cx.invalidate(Invalidation::Layout);
-        if !self.writable || pre.text().is_empty() {
-            self.reset();
-            return Ok(());
-        }
         self.composing = true;
         self.view.get_mut().reveal = true;
         let Some(doc) = &self.doc else { return Ok(()) };
@@ -808,7 +935,7 @@ impl Control {
     // Walk measured paragraphs so an estimated height above the caret cannot
     // change the destination. Only shape the intervening viewport.
     fn page(&mut self, cx: &EventContext, up: bool, extend: bool) -> Result<(), RuntimeError> {
-        self.reset();
+        self.stop_input(cx);
         let Some(doc) = &self.doc else { return Ok(()) };
         let (mut index, byte) = doc.tree.locate(self.selection.focus);
         let v = self.view.get_mut();
@@ -836,7 +963,7 @@ impl Control {
                 break;
             }
         }
-        let local = layout.at_point(Point::new(caret.x(), y)?);
+        let local = layout.at_point(Point::new(*self.preferred_x.get_or_insert(caret.x()), y)?);
         self.selection.focus = doc.tree.start(index) + local.focus_byte();
         self.selection.local = Some(local);
         if !extend {
@@ -853,7 +980,7 @@ impl Control {
         m: TextMovement,
         shift: bool,
     ) -> Result<(), RuntimeError> {
-        self.reset();
+        self.stop_input(cx);
         let Some(doc) = &self.doc else { return Ok(()) };
         let (i, k) = doc.tree.locate(self.selection.focus);
         let width = self.view.borrow().width;
@@ -863,6 +990,10 @@ impl Control {
             Some(s) => s,
             None => layout.selection(k, k)?,
         };
+        let vertical = matches!(m, TextMovement::Up | TextMovement::Down);
+        if !vertical {
+            self.preferred_x = None;
+        }
         let mut local = layout.moved(current, m, SelectionExtension::Collapse);
         let mut at = doc.tree.start(i) + local.focus_byte();
         let backward = matches!(
@@ -878,7 +1009,20 @@ impl Control {
         );
         if !shift && horizontal && self.selection.anchor != self.selection.focus {
             let range = self.selection.range();
-            at = if backward { range.start } else { range.end };
+            let (start, a) = doc.tree.locate(range.start);
+            let (end, b) = doc.tree.locate(range.end);
+            let reversed = if start == end {
+                let x = layout.caret(layout.selection(a, a)?)?;
+                let y = layout.caret(layout.selection(b, b)?)?;
+                (x.y(), x.x()) > (y.y(), y.x())
+            } else {
+                false
+            };
+            at = if backward ^ reversed {
+                range.start
+            } else {
+                range.end
+            };
             self.selection = Selection::caret(at);
         } else if matches!(m, TextMovement::Start | TextMovement::End) {
             at = if m == TextMovement::Start {
@@ -888,7 +1032,14 @@ impl Control {
             };
             self.selection.local = None;
         } else {
-            let vertical = matches!(m, TextMovement::Up | TextMovement::Down);
+            if vertical {
+                let x = *self.preferred_x.get_or_insert(layout.caret(current)?.x());
+                let target = layout.caret(local)?;
+                if target.y() != layout.caret(current)?.y() {
+                    local = layout.at_point(Point::new(x, target.y() + target.height() * 0.5)?);
+                    at = doc.tree.start(i) + local.focus_byte();
+                }
+            }
             let crossing = if vertical {
                 layout.caret(local)?.y() == layout.caret(current)?.y()
             } else {
@@ -901,7 +1052,7 @@ impl Control {
                 let other = build(j)?;
                 local = if vertical {
                     other.at_point(Point::new(
-                        layout.caret(current)?.x(),
+                        self.preferred_x.unwrap_or(layout.caret(current)?.x()),
                         if previous {
                             other.size().height() - 0.5
                         } else {
@@ -926,10 +1077,11 @@ impl Control {
     }
     fn menu(&self, cx: &EventContext, p: Option<Point>) -> Result<(), RuntimeError> {
         let selected = self.selection.anchor != self.selection.focus;
+        let writable = self.can_write()?;
         self.menu.open(cx, p, |c| match c {
             TextCommand::Copy => selected,
-            TextCommand::Cut => self.writable && selected,
-            TextCommand::Paste => self.writable,
+            TextCommand::Cut => writable && selected,
+            TextCommand::Paste => writable,
             TextCommand::SelectAll => self.doc.as_ref().is_some_and(|d| !d.is_empty()),
             _ => false,
         })
@@ -948,7 +1100,8 @@ impl Control {
             self.menu(cx, None)?;
             return Ok(true);
         }
-        let primary = m.primary() && !m.alt;
+        let primary = m.primary() && !m.alt && !(m.super_key && m.control);
+        let option = cfg!(target_os = "macos") && m.alt && !m.control && !m.super_key;
         use KeyCode::*;
         if primary {
             let cmd = match e.code {
@@ -958,18 +1111,36 @@ impl Control {
                 KeyV => Some(TextCommand::Paste),
                 _ => None,
             };
-            if let Some(cmd) = cmd {
+            if let Some(cmd) = cmd
+                && !m.shift
+            {
                 self.command(cx, cmd)?;
                 return Ok(true);
             }
-            if self.writable && matches!(e.code, KeyZ | KeyY) {
+            if self.can_write()?
+                && (e.code == KeyZ || (!cfg!(target_os = "macos") && e.code == KeyY && !m.shift))
+            {
                 self.restore(cx, m.shift || e.code == KeyY)?;
                 return Ok(true);
             }
         }
+        if (m.alt || m.control || m.super_key)
+            && !(primary
+                && matches!(
+                    e.code,
+                    ArrowLeft | ArrowRight | ArrowUp | ArrowDown | Home | End
+                )
+                || option && matches!(e.code, ArrowLeft | ArrowRight))
+        {
+            return Ok(false);
+        }
         let movement = match e.code {
-            ArrowLeft if primary => TextMovement::WordLeft,
-            ArrowRight if primary => TextMovement::WordRight,
+            ArrowLeft if primary && cfg!(target_os = "macos") => TextMovement::LineStart,
+            ArrowRight if primary && cfg!(target_os = "macos") => TextMovement::LineEnd,
+            ArrowUp if primary => TextMovement::Start,
+            ArrowDown if primary => TextMovement::End,
+            ArrowLeft if primary || option => TextMovement::WordLeft,
+            ArrowRight if primary || option => TextMovement::WordRight,
             ArrowLeft => TextMovement::Left,
             ArrowRight => TextMovement::Right,
             ArrowUp => TextMovement::Up,
@@ -994,7 +1165,11 @@ impl Control {
                 cx.invalidate(Invalidation::Layout);
                 return Ok(true);
             }
-            Enter | Backspace | Delete if self.writable => {
+            Enter | Backspace | Delete if self.can_write()? => {
+                if self.composing {
+                    self.stop_input(cx);
+                    cx.invalidate(Invalidation::Layout);
+                }
                 let Some(doc) = &self.doc else {
                     return Ok(false);
                 };
@@ -1030,10 +1205,16 @@ impl Control {
         let Some(p) = cx.to_local(e.position()) else {
             return Ok(Ignored);
         };
+        if self.composing && matches!(e.kind(), PointerKind::Press(_)) {
+            self.stop_input(cx);
+            cx.invalidate(Invalidation::Layout);
+        }
         let v = self.view.get_mut();
         let limit = (v.total - f64::from(v.size.height())).max(0.);
         match e.kind() {
-            PointerKind::Press(PointerButton::Secondary) => {
+            PointerKind::Press(PointerButton::Secondary)
+                if !e.is_outside() && !self.dragging && self.thumb.is_none() =>
+            {
                 self.menu(cx, Some(p))?;
                 return Ok(Handled);
             }
@@ -1041,12 +1222,7 @@ impl Control {
                 let d = cx.to_local_delta(delta);
                 let old = (v.scroll, v.left);
                 v.scroll = (v.scroll + f64::from(d.y())).clamp(0., limit);
-                let max = v
-                    .rows
-                    .iter()
-                    .map(|r| r.layout.size().width())
-                    .fold(0., f32::max);
-                v.left = (v.left + d.x()).clamp(0., (max - v.size.width() + v.lane).max(0.));
+                v.left = (v.left + d.x()).clamp(0., v.horizontal_limit());
                 if old == (v.scroll, v.left) {
                     return Ok(Ignored);
                 }
@@ -1055,6 +1231,7 @@ impl Control {
                 if self.dragging || self.thumb.is_some() =>
             {
                 self.dragging = false;
+                self.drag_unit = None;
                 self.drag_point = None;
                 cx.cancel_timer();
                 self.thumb = None;
@@ -1062,10 +1239,11 @@ impl Control {
                 return Ok(Handled);
             }
             PointerKind::Press(PointerButton::Primary) if !e.is_outside() => {
+                self.preferred_x = None;
                 cx.request_focus();
                 cx.capture_pointer()?;
                 if let Some(t) = v.thumb()?
-                    && p.x() >= t.x()
+                    && p.x() >= v.size.width() - v.lane
                 {
                     self.thumb = Some((p.y() - t.y()).clamp(0., t.height()));
                 } else {
@@ -1096,20 +1274,40 @@ impl Control {
             {
                 let at = Point::new(p.x() + v.left, p.y() - row.y)?;
                 let clicks = self.clicks.press_event(cx, e).unwrap_or(1);
-                let local = match (clicks - 1) % 3 {
+                let unit = match &self.drag_unit {
+                    Some((true, _)) => 2,
+                    Some((false, _)) => 1,
+                    None => clicks.saturating_sub(1) % 3,
+                };
+                let local = match unit {
                     1 => row.layout.word_at_point(at),
                     2 => row.layout.selection(0, row.len)?,
                     _ => row.layout.at_point(at),
                 };
-                self.selection.focus = row.start + local.focus_byte();
-                self.selection.local =
-                    Some(row.layout.at_byte(local.focus_byte(), local.affinity())?);
+                let span =
+                    (row.start + local.byte_range().start)..(row.start + local.byte_range().end);
                 if matches!(e.kind(), PointerKind::Press(_)) && !cx.modifiers().shift {
-                    self.selection.anchor = row.start + local.anchor_byte()
+                    self.selection.anchor = row.start + local.anchor_byte();
+                    if unit > 0 {
+                        self.drag_unit = Some((unit == 2, span.clone()));
+                    }
+                }
+                if let Some((_, base)) = &self.drag_unit {
+                    let before = span.start < base.start;
+                    self.selection.anchor = if before { base.end } else { base.start };
+                    self.selection.focus = if before { span.start } else { span.end };
+                    self.selection.local = None;
+                } else {
+                    self.selection.focus = row.start + local.focus_byte();
+                    self.selection.local =
+                        Some(row.layout.at_byte(local.focus_byte(), local.affinity())?);
                 }
                 self.drag_point = Some(p);
                 v.reveal = true;
-                if p.y() < 0. || p.y() > v.size.height() {
+                if p.y() < 0.
+                    || p.y() > v.size.height()
+                    || (!self.wrap && (p.x() < 0. || p.x() > v.size.width() - v.lane))
+                {
                     cx.set_timer(std::time::Duration::from_millis(16))?
                 } else {
                     cx.cancel_timer()
@@ -1126,13 +1324,13 @@ impl Control {
             _ => false,
         };
         if self.writer.is_some() != next.writer.is_some() {
+            self.cancel_pending = true;
             self.undo.clear();
             self.redo.clear();
-            self.reset();
             self.writable = false;
         }
         if !same {
-            self.reset();
+            self.cancel_pending = true;
             self.doc = None;
             self.view = RefCell::default()
         }
@@ -1227,8 +1425,15 @@ impl Component for Document {
     fn focusable(&self) -> bool {
         self.0.enabled
     }
-    fn cursor(&self, _: Point) -> Option<CursorIcon> {
-        self.0.enabled.then_some(CursorIcon::Text)
+    fn cursor(&self, point: Point) -> Option<CursorIcon> {
+        let v = self.0.view.borrow();
+        self.0.enabled.then_some(
+            if point.x() >= v.size.width() - v.lane && v.total > f64::from(v.size.height()) {
+                CursorIcon::Default
+            } else {
+                CursorIcon::Text
+            },
+        )
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.0.update(cx)
@@ -1248,6 +1453,12 @@ impl Component for Document {
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
         (key == "menu").then_some(SurfaceKind::ContextMenu)
+    }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        if std::mem::take(&mut self.0.dismiss_pending) {
+            self.0.menu.dismiss()?;
+        }
+        Ok(())
     }
     fn dismiss_surface(
         &mut self,
@@ -1270,10 +1481,14 @@ impl Component for Document {
         self.0.command(cx, cmd)
     }
     fn text_input(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
-        if self.0.writable {
-            self.0.reset();
+        if self.0.can_write()? {
+            self.0.stop_input(cx);
             cx.invalidate(Invalidation::Layout);
-            self.0.replace(cx, self.0.selection.range(), text)?;
+            if !text.is_empty()
+                && let Some(text) = normalize(text)
+            {
+                self.0.replace(cx, self.0.selection.range(), &text)?;
+            }
         }
         Ok(())
     }
@@ -1351,7 +1566,15 @@ impl Component for Document {
         let delta = p.y() - p.y().clamp(0., h);
         let next = (v.scroll + f64::from(delta.clamp(-48., 48.)))
             .clamp(0., (v.total - f64::from(h)).max(0.));
-        if next != v.scroll {
+        let w = (v.size.width() - v.lane).max(0.);
+        let dx = if c.wrap {
+            0.
+        } else {
+            p.x() - p.x().clamp(0., w)
+        };
+        let left = (v.left + dx.clamp(-48., 48.)).clamp(0., v.horizontal_limit());
+        if next != v.scroll || left != v.left {
+            v.left = left;
             let dy = (next - v.scroll) as f32;
             v.scroll = next;
             v.reveal = false;
@@ -1372,7 +1595,8 @@ impl Component for Document {
         Ok(())
     }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        self.0.reset();
+        self.0.focused = false;
+        self.0.stop_input(cx);
         cx.invalidate(Invalidation::Layout);
         Ok(())
     }

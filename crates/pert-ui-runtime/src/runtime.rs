@@ -4221,6 +4221,10 @@ impl Runtime {
         request: crate::text::TextRequest<'_>,
         direction: crate::ParagraphDirection,
     ) -> Result<crate::ParagraphLayout, RuntimeError> {
+        let _timing = self
+            .shared
+            .profiler
+            .span(crate::ProfileOperation::Text, None, "");
         self.text
             .with_service(|s| s.paragraph(text, request.scale(node.raster_scale()), direction))
     }

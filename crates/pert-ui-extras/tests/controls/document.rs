@@ -304,3 +304,167 @@ fn replacing_many_packed_lines_preserves_undo_within_budget() -> Result {
     assert_eq!(doc.get()?.revision(), original.revision());
     Ok(())
 }
+
+fn prop(ui: &Runtime, name: &str) -> InspectValue {
+    ui.inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "editor")
+        .unwrap()
+        .details
+        .properties[name]
+        .clone()
+}
+
+#[test]
+fn refused_lf_cut_preserves_clipboard_and_normalizes_commits() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    ui.set_clipboard(Memory("keep".into()))?;
+    let original = TextDocument::new(&format!("{}\n{}", "a".repeat(10_000), "b".repeat(10_000)))?;
+    let doc = ui.signal(original.clone());
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone()).wrap(false),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    key(&mut ui, KeyCode::End);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+    key(&mut ui, KeyCode::ArrowRight);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+    assert_eq!(
+        prop(&ui, "selection"),
+        InspectValue::Text("10000..10001".into())
+    );
+    assert_eq!(
+        ui.text_command(&id, TextCommand::Cut)?,
+        TextCommandOutcome::Unavailable
+    );
+    assert_eq!(ui.clipboard_text()?, "keep");
+    assert_eq!(doc.get()?.revision(), original.revision());
+    ui.text_command(&id, TextCommand::SelectAll)?;
+    ui.text_input("x\r\ny\rz\u{85}å\u{2028}b\u{2029}")?;
+    assert_eq!(doc.get()?.to_string(), "x\ny\nz\nå\nb\n");
+    Ok(())
+}
+
+#[test]
+fn revoked_paste_cannot_collapse_a_matching_selection() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    ui.set_clipboard(Memory("word".into()))?;
+    let allowed = ui.signal(true);
+    let doc = ui.signal(TextDocument::new("word")?);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone()).editable(allowed.read_only()),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    ui.text_command(&id, TextCommand::SelectAll)?;
+    allowed.set(false)?;
+    assert_eq!(
+        ui.text_command(&id, TextCommand::Paste)?,
+        TextCommandOutcome::Unavailable
+    );
+    frame(&mut ui);
+    assert_eq!(prop(&ui, "selection"), InspectValue::Text("0..4".into()));
+    Ok(())
+}
+
+#[test]
+fn cancel_preedit_restores_wrapped_scroll_and_navigation_preserves_column() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new(&format!(
+        "abc\n\ndef\n{}",
+        ("text ".repeat(120) + "\n").repeat(300)
+    ))?);
+    let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::ArrowDown);
+    key(&mut ui, KeyCode::ArrowDown);
+    assert_eq!(prop(&ui, "selection"), InspectValue::Text("8..8".into()));
+    for _ in 0..15 {
+        key(&mut ui, KeyCode::PageDown);
+    }
+    frame(&mut ui);
+    let before = prop(&ui, "scroll");
+    ui.text_preedit(&TextPreedit::new("x", Some(1..1))?)?;
+    frame(&mut ui);
+    ui.text_preedit(&TextPreedit::new("", None)?)?;
+    frame(&mut ui);
+    assert_eq!(prop(&ui, "scroll"), before);
+    Ok(())
+}
+
+#[test]
+fn rtl_collapse_follows_visual_edges_and_modified_enter_is_not_an_edit() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("אבג")?);
+    let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    ui.text_command(&id, TextCommand::SelectAll)?;
+    key(&mut ui, KeyCode::ArrowLeft);
+    assert_eq!(prop(&ui, "selection"), InspectValue::Text("6..6".into()));
+    chord(&mut ui, KeyCode::Enter);
+    assert_eq!(doc.get()?.to_string(), "אבג");
+    Ok(())
+}
+
+#[test]
+fn layout_edits_validate_graphemes_and_retain_the_selection_on_error() -> Result {
+    let source = TextDocument::new("e\u{301}\ntwo")?;
+    let mut layout = DocumentLayout::new(source.clone());
+    assert!(layout.select(1, 1).is_err());
+    assert!(layout.select(2, 2).is_err());
+    assert!(layout.select(0, source.len() + 1).is_err());
+    layout.select(5, 3)?;
+    assert!(layout.replace_selection("\r").is_err());
+    assert_eq!(layout.selection().range(), 3..5);
+    let (edited, change) = layout.replace_selection("T")?;
+    assert_eq!(edited.to_string(), "e\u{301}Two");
+    assert_eq!(change.unwrap().base, source.revision());
+    assert_eq!(layout.selection().range(), 4..4);
+    assert!(layout.scroll_by(f64::NAN).is_err());
+    assert!(layout.scroll_horizontal_by(f32::INFINITY).is_err());
+    Ok(())
+}
+
+#[test]
+fn revoking_writes_dismisses_the_open_clipboard_menu() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400., 280., 1.)?)?;
+    ui.set_clipboard(Memory("example".into()))?;
+    let allowed = ui.signal(true);
+    let doc = ui.signal(TextDocument::new("one")?);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc).editable(allowed.read_only()),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    key(&mut ui, KeyCode::ContextMenu);
+    frame(&mut ui);
+    let visible = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .iter()
+            .any(|c| c.key == "menu" && c.visible)
+    };
+    assert!(visible(&ui));
+    allowed.set(false)?;
+    frame(&mut ui);
+    assert!(!visible(&ui));
+    Ok(())
+}

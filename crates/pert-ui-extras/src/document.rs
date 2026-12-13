@@ -213,6 +213,21 @@ impl TextDocument {
     pub fn revision(&self) -> DocumentRevision {
         self.revision.clone()
     }
+    /// Returns the absolute UTF-8 start of a zero-based paragraph, or
+    /// `None` if it is absent. Lookup descends the balanced tree.
+    pub fn paragraph_start(&self, index: usize) -> Option<usize> {
+        (index < self.paragraph_count()).then(|| self.tree.start(index))
+    }
+    /// Maps a UTF-8 boundary to a zero-based paragraph and local byte
+    /// offset. LF belongs to the preceding paragraph. The byte after LF
+    /// starts the next paragraph. Invalid offsets return `None`.
+    pub fn paragraph_at(&self, byte: usize) -> Option<(usize, usize)> {
+        if byte > self.len() {
+            return None;
+        }
+        let (i, k) = self.tree.locate(byte);
+        self.tree.line(i).is_char_boundary(k).then_some((i, k))
+    }
     fn check(&self, range: &Range<usize>) -> Result<(), TextDocumentError> {
         if range.start > range.end
             || range.end > self.len()
@@ -315,6 +330,11 @@ mod tests {
             for i in 0..=text.len() {
                 let (p, b) = doc.tree.locate(i);
                 assert_eq!(doc.tree.start(p) + b, i);
+                assert_eq!(
+                    doc.paragraph_at(i),
+                    text.is_char_boundary(i).then_some((p, b))
+                );
+                assert_eq!(doc.paragraph_start(p), Some(i - b));
                 assert_eq!(doc.slice(0..i).ok().as_deref(), text.get(..i));
             }
         }

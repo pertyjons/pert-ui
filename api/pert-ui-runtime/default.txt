@@ -40169,6 +40169,7 @@ pub fn pert_ui_runtime::ParagraphLayout::paint(&self, &mut pert_ui_runtime::Pain
 pub fn pert_ui_runtime::ParagraphLayout::raster_markers(&self) -> usize
 pub fn pert_ui_runtime::ParagraphLayout::rectangles(&self, pert_ui_runtime::TextSelection) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::Rect>, pert_ui_runtime::GeometryError>
 pub fn pert_ui_runtime::ParagraphLayout::selection(&self, usize, usize) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
+pub fn pert_ui_runtime::ParagraphLayout::selection_with_affinity(&self, (usize, pert_ui_runtime::CaretAffinity), (usize, pert_ui_runtime::CaretAffinity)) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::ParagraphLayout::size(&self) -> pert_ui_runtime::Size
 pub fn pert_ui_runtime::ParagraphLayout::word_at_point(&self, pert_ui_runtime::Point) -> pert_ui_runtime::TextSelection
 impl core::clone::Clone for pert_ui_runtime::ParagraphLayout
@@ -43768,6 +43769,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextPreedit
 pub struct pert_ui_runtime::TextSelection(_)
 impl pert_ui_runtime::TextSelection
 pub fn pert_ui_runtime::TextSelection::affinity(self) -> pert_ui_runtime::CaretAffinity
+pub fn pert_ui_runtime::TextSelection::anchor_affinity(self) -> pert_ui_runtime::CaretAffinity
 pub fn pert_ui_runtime::TextSelection::anchor_byte(self) -> usize
 pub fn pert_ui_runtime::TextSelection::at_point(self, &pert_ui_runtime::TextLayout, pert_ui_runtime::Point, pert_ui_runtime::SelectionExtension) -> Self
 pub fn pert_ui_runtime::TextSelection::byte_range(self) -> core::ops::range::Range<usize>

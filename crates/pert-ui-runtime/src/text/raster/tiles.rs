@@ -78,7 +78,11 @@ impl Outline {
                     .saturating_add(2)
                     .min(SIDE as u64)
             };
-            self.crossings += span(a.y, b.y) * (2 + span(a.x, b.x));
+            // The x spans of a straight segment's successive scanline
+            // fragments do not overlap except for rounding at row edges.
+            let rows = span(a.y, b.y);
+            let columns = (f64::from(a.x) - f64::from(b.x)).abs().ceil() as u64;
+            self.crossings += columns.min(rows * SIDE as u64) + 4 * rows;
             self.edges.push([a, b]);
         }
         Some(())
@@ -403,19 +407,21 @@ fn marker(ink: Bounds, line: Bounds, center: [i32; 2], em: i32) -> Bounds {
         let end = line[axis + 2];
         let min = (em / 4).max(1);
         let clipped = ink[axis].max(start);
-        let extent = (ink[axis + 2].min(end) - clipped).max(0);
+        let extent = ink[axis + 2].min(end).saturating_sub(clipped).max(0);
         let size = if axis == 0 {
             extent.max(min)
         } else {
-            extent.max(min).min(end - start)
+            extent.max(min).min(end.saturating_sub(start).max(1))
         };
         let origin = if extent >= size {
             clipped
         } else {
-            (center[axis] - size / 2).clamp(start, (end - size).max(start))
+            center[axis]
+                .saturating_sub(size / 2)
+                .clamp(start, end.saturating_sub(size).max(start))
         };
         result[axis] = origin;
-        result[axis + 2] = origin + size;
+        result[axis + 2] = origin.saturating_add(size);
     }
     result
 }

@@ -84,6 +84,7 @@ pub fn pert_ui_extras::document::Document::cancel_input(&mut self, &mut pert_ui_
 pub fn pert_ui_extras::document::Document::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::popover::SurfaceKind>
 pub fn pert_ui_extras::document::Document::child_visible(&self, &str) -> bool
 pub fn pert_ui_extras::document::Document::cursor(&self, pert_ui_runtime::pointer::Point) -> core::option::Option<pert_ui_runtime::pointer::CursorIcon>
+pub fn pert_ui_extras::document::Document::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::Document::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::popover::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::Document::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::Document::focusable(&self) -> bool
@@ -113,15 +114,20 @@ pub struct pert_ui_extras::document::DocumentLayout(_)
 impl pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::arrange(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::DocumentLayout::caret(&self) -> core::option::Option<pert_ui_runtime::drawing::Rect>
+pub fn pert_ui_extras::document::DocumentLayout::horizontal_offset(&self) -> f32
 pub fn pert_ui_extras::document::DocumentLayout::move_focus(&mut self, &pert_ui_runtime::runtime::EventContext, pert_ui_runtime::text_selection::TextMovement, pert_ui_runtime::text_selection::SelectionExtension) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::DocumentLayout::new(pert_ui_extras::document::TextDocument) -> Self
 pub fn pert_ui_extras::document::DocumentLayout::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
 pub fn pert_ui_extras::document::DocumentLayout::place(&mut self, pert_ui_runtime::pointer::Point, pert_ui_runtime::text_selection::SelectionExtension) -> core::result::Result<bool, pert_ui_runtime::layout::GeometryError>
+pub fn pert_ui_extras::document::DocumentLayout::replace_selection(&mut self, &str) -> core::result::Result<(pert_ui_extras::document::TextDocument, core::option::Option<pert_ui_extras::document::TextChange>), pert_ui_extras::document::TextDocumentError>
 pub fn pert_ui_extras::document::DocumentLayout::scroll_by(&mut self, f64) -> core::result::Result<(), pert_ui_runtime::layout::GeometryError>
+pub fn pert_ui_extras::document::DocumentLayout::scroll_horizontal_by(&mut self, f32) -> core::result::Result<(), pert_ui_runtime::layout::GeometryError>
 pub fn pert_ui_extras::document::DocumentLayout::scroll_offset(&self) -> f64
+pub fn pert_ui_extras::document::DocumentLayout::scrollbar_thumb(&self) -> core::result::Result<core::option::Option<pert_ui_runtime::drawing::Rect>, pert_ui_runtime::layout::GeometryError>
 pub fn pert_ui_extras::document::DocumentLayout::select(&mut self, usize, usize) -> core::result::Result<(), pert_ui_runtime::text_input::TextEditError>
 pub fn pert_ui_extras::document::DocumentLayout::selection(&self) -> pert_ui_extras::document::DocumentSelection
 pub fn pert_ui_extras::document::DocumentLayout::style(self, pert_ui_runtime::text::TextStyle) -> Self
+pub fn pert_ui_extras::document::DocumentLayout::text_width(&self) -> f32
 pub fn pert_ui_extras::document::DocumentLayout::wrap(self, bool) -> Self
 impl core::fmt::Debug for pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -199,7 +205,9 @@ pub fn pert_ui_extras::document::TextDocument::is_empty(&self) -> bool
 pub fn pert_ui_extras::document::TextDocument::len(&self) -> usize
 pub fn pert_ui_extras::document::TextDocument::new(&str) -> core::result::Result<Self, pert_ui_extras::document::TextDocumentError>
 pub fn pert_ui_extras::document::TextDocument::paragraph(&self, usize) -> core::option::Option<&str>
+pub fn pert_ui_extras::document::TextDocument::paragraph_at(&self, usize) -> core::option::Option<(usize, usize)>
 pub fn pert_ui_extras::document::TextDocument::paragraph_count(&self) -> usize
+pub fn pert_ui_extras::document::TextDocument::paragraph_start(&self, usize) -> core::option::Option<usize>
 pub fn pert_ui_extras::document::TextDocument::paragraphs(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = &str>
 pub fn pert_ui_extras::document::TextDocument::replace(&self, core::ops::range::Range<usize>, &str) -> core::result::Result<(Self, core::option::Option<pert_ui_extras::document::TextChange>), pert_ui_extras::document::TextDocumentError>
 pub fn pert_ui_extras::document::TextDocument::revision(&self) -> pert_ui_extras::document::DocumentRevision

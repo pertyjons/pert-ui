@@ -8,7 +8,8 @@ history (this file at commit f5fde76).
 ## Unreleased
 
 - Added `ParagraphDirection`, `ParagraphLayout`, `CaretAffinity`,
-  `TextSelection::affinity`, `MeasureContext::paragraph`,
+  `TextSelection::affinity`, `TextSelection::anchor_affinity`,
+  `ParagraphLayout::selection_with_affinity`, `MeasureContext::paragraph`,
   `EventContext::paragraph` and `TextClipboardMenu` for custom text surfaces.
 - Added the optional `document` feature to `pert-ui-extras` with
   `TextDocument`, `TextDocumentError`, `DocumentRevision`, `TextChange`,

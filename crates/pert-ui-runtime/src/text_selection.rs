@@ -123,6 +123,16 @@ impl TextSelection {
             Cursor::from_byte_index(&layout.shaped, focus_byte, parley::Affinity::Downstream),
         ))
     }
+    pub(crate) fn with_focus(self, focus: Self) -> Self {
+        Self(Selection::new(self.0.anchor(), focus.0.focus()))
+    }
+    /// Side of the fixed endpoint at a soft wrap or change of direction.
+    pub fn anchor_affinity(self) -> CaretAffinity {
+        match self.0.anchor().affinity() {
+            parley::Affinity::Upstream => CaretAffinity::Upstream,
+            parley::Affinity::Downstream => CaretAffinity::Downstream,
+        }
+    }
     /// Side of the moving endpoint, preserved across visual movement.
     #[must_use]
     pub fn affinity(self) -> CaretAffinity {

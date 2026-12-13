@@ -23,6 +23,7 @@ pub enum ParagraphDirection {
 #[derive(Clone, Hash, PartialEq, Eq)]
 struct ShapeKey {
     font: usize,
+    style: crate::TextStyle,
     size: u32,
     scale: u64,
     width: Option<u32>,
@@ -38,7 +39,13 @@ struct Glyph {
 }
 
 #[derive(Debug)]
+struct CellInk {
+    bounds: Bounds,
+    indices: Vec<usize>,
+}
+#[derive(Debug)]
 struct Ink {
+    cells: std::collections::BTreeMap<(i32, i32), CellInk>,
     glyphs: Vec<Glyph>,
     markers: Vec<Bounds>,
     identity: Arc<()>,
@@ -119,6 +126,9 @@ impl TextService {
         {
             return Err(TextEditError::InvalidText.into());
         }
+        if !request.font_size.is_finite() {
+            return Err(TextError::Geometry.into());
+        }
         let scale = effective_scale(request.scale, [request.font_size]);
         let px = scale as f32;
         if !px.is_finite()
@@ -132,6 +142,7 @@ impl TextService {
         request.reads.set(request.reads.get() | role.mask());
         let cache_key = ShapeKey {
             font: self.registry.default_index(role),
+            style: request.style,
             size: request.font_size.to_bits(),
             scale: scale.to_bits(),
             width: request.width.map(f32::to_bits),
@@ -157,6 +168,7 @@ impl TextService {
         )?;
         let size = Size::new(layout.full_width() / px, layout.height() / px)?;
         let mut ink = Ink {
+            cells: Default::default(),
             glyphs: Vec::new(),
             markers: Vec::new(),
             identity: Arc::new(()),
@@ -172,7 +184,7 @@ impl TextService {
                 m.inline_max_coord.into(),
                 m.block_max_coord.into(),
             ]);
-            let halo = 2 * (line_box[3] - line_box[1]);
+            let halo = line_box[3].saturating_sub(line_box[1]).saturating_mul(2);
             let mut items = Vec::new();
             for item in line.items() {
                 let parley::PositionedLayoutItem::GlyphRun(gr) = item else {
@@ -227,8 +239,8 @@ impl TextService {
                         }
                         let [l, t, r, b] = outline.bounds(pen);
                         bounds = [l, b.saturating_neg(), r, t.saturating_neg()];
-                        if bounds[1] >= line_box[1] - halo
-                            && bounds[3] <= line_box[3] + halo
+                        if bounds[1] >= line_box[1].saturating_sub(halo)
+                            && bounds[3] <= line_box[3].saturating_add(halo)
                             && grid.admit(bounds, &outline)
                         {
                             ink.glyphs.push(Glyph {
@@ -249,9 +261,46 @@ impl TextService {
                 ));
             }
         }
+        // Index coverage once. Painting visits just the cells that intersect
+        // the viewport, including overhang from another line. Keep clipped
+        // edge tiles so a tiny viewport never allocates a full cell.
+        for (index, glyph) in ink.glyphs.iter().enumerate() {
+            let [l, t, r, b] = glyph.bounds;
+            for cy in t.div_euclid(SIDE)..=(b - 1).div_euclid(SIDE) {
+                for cx in l.div_euclid(SIDE)..=(r - 1).div_euclid(SIDE) {
+                    let rect = [
+                        l.max(cx * SIDE),
+                        t.max(cy * SIDE),
+                        r.min((cx + 1).saturating_mul(SIDE)),
+                        b.min((cy + 1).saturating_mul(SIDE)),
+                    ];
+                    let cell = ink.cells.entry((cx, cy)).or_insert_with(|| CellInk {
+                        bounds: rect,
+                        indices: Vec::new(),
+                    });
+                    let a = &mut cell.bounds;
+                    *a = [
+                        a[0].min(rect[0]),
+                        a[1].min(rect[1]),
+                        a[2].max(rect[2]),
+                        a[3].max(rect[3]),
+                    ];
+                    cell.indices.push(index);
+                }
+            }
+        }
+        let cells: usize = ink
+            .cells
+            .values()
+            .map(|c| 128 + c.indices.capacity() * size_of::<usize>())
+            .sum();
+        // Include estimated shaping storage for clusters, runs and lines.
+        // Parley does not expose the capacities of all its allocations.
         let bytes = 512
+            + cells
+            + layout.len() * 256
             + stored
-            + text.len() * 4
+            + text.len() * 96
             + ink.glyphs.capacity() * size_of::<Glyph>()
             + ink.markers.capacity() * size_of::<Bounds>();
         let layout = ParagraphLayout {
@@ -318,6 +367,20 @@ impl ParagraphLayout {
         let _valid = self.selection(byte, byte)?;
         Ok(TextSelection::at_stop(&self.geometry, byte, affinity))
     }
+    /// Restores both visual endpoints, including their side at a wrap or
+    /// direction change. The offsets are local UTF-8 bytes.
+    ///
+    /// # Errors
+    /// Returns [`TextEditError::InvalidSelection`] for an invalid endpoint.
+    pub fn selection_with_affinity(
+        &self,
+        anchor: (usize, crate::CaretAffinity),
+        focus: (usize, crate::CaretAffinity),
+    ) -> Result<TextSelection, TextEditError> {
+        let a = self.at_byte(anchor.0, anchor.1)?;
+        let b = self.at_byte(focus.0, focus.1)?;
+        Ok(a.with_focus(b))
+    }
     /// Moves a selection belonging to this paragraph in visual order.
     pub fn moved(
         &self,
@@ -359,7 +422,12 @@ impl ParagraphLayout {
         let [left, top, right, bottom] = rect;
         let width = (right - left) as usize;
         let mut pixels = vec![0; width * (bottom - top) as usize];
-        for glyph in &self.ink.glyphs {
+        let cell = self
+            .ink
+            .cells
+            .get(&(left.div_euclid(SIDE), top.div_euclid(SIDE)));
+        for &index in cell.into_iter().flat_map(|cell| &cell.indices) {
+            let glyph = &self.ink.glyphs[index];
             let Some([l, t, r, b]) = intersect(rect, glyph.bounds) else {
                 continue;
             };
@@ -370,7 +438,12 @@ impl ParagraphLayout {
             }
             let x = pen.x.floor() as i32;
             let y = pen.y.floor() as i32;
-            let area = [l - x, -b - y, r - x, -t - y];
+            let area = [
+                l.saturating_sub(x),
+                b.saturating_neg().saturating_sub(y),
+                r.saturating_sub(x),
+                t.saturating_neg().saturating_sub(y),
+            ];
             let sub = Vector::new(pen.x - x as f32, pen.y - y as f32);
             let key = (
                 Arc::as_ptr(&glyph.outline) as usize,
@@ -436,35 +509,14 @@ impl ParagraphLayout {
             ((vx + w - x) * s).into(),
             ((vy + h - y) * s).into(),
         ]);
-        let mut tiles = std::collections::BTreeMap::new();
-        for glyph in &self.ink.glyphs {
-            let Some([l, t, r, b]) = intersect(glyph.bounds, crop) else {
-                continue;
-            };
-            for cy in t.div_euclid(SIDE)..=(b - 1).div_euclid(SIDE) {
-                for cx in l.div_euclid(SIDE)..=(r - 1).div_euclid(SIDE) {
-                    let rect = [
-                        l.max(cx * SIDE),
-                        t.max(cy * SIDE),
-                        r.min((cx + 1) * SIDE),
-                        b.min((cy + 1) * SIDE),
-                    ];
-                    tiles
-                        .entry((cx, cy))
-                        .and_modify(|a: &mut Bounds| {
-                            *a = [
-                                a[0].min(rect[0]),
-                                a[1].min(rect[1]),
-                                a[2].max(rect[2]),
-                                a[3].max(rect[3]),
-                            ]
-                        })
-                        .or_insert(rect);
-                }
-            }
+        if viewport.is_empty() {
+            return Ok(());
         }
         p.with_clip(viewport, |p| -> Result<(), DrawError> {
-            for rect in tiles.into_values() {
+            for cell in self.ink.cells.values() {
+                let Some(rect) = intersect(cell.bounds, crop) else {
+                    continue;
+                };
                 let key = TileKey(self.ink.identity.clone(), rect, phase);
                 let image = p.text.with_service(|service| {
                     let cache = &mut service.paragraphs.tiles;
@@ -494,12 +546,20 @@ impl ParagraphLayout {
                 );
             }
             for &[l, t, r, b] in &self.ink.markers {
+                if intersect([l, t, r, b], crop).is_none() {
+                    continue;
+                }
+                let w = r.saturating_sub(l);
+                let h = b.saturating_sub(t);
                 for [i, j, w, h] in [
-                    [l, t, r - l, 1],
-                    [l, b - 1, r - l, 1],
-                    [l, t, 1, b - t],
-                    [r - 1, t, 1, b - t],
+                    [l, t, w, 1],
+                    [l, b - 1, w, i32::from(h > 1)],
+                    [l, t + 1, 1, h - 2],
+                    [r - 1, t + 1, i32::from(w > 1), h - 2],
                 ] {
+                    if w <= 0 || h <= 0 {
+                        continue;
+                    }
                     p.fill_rect(
                         Rect::new(
                             x + i as f32 / s,
@@ -534,6 +594,13 @@ mod tests {
             )?;
             assert!(line.size().width() > 8192.);
             assert_eq!(line.raster_markers(), 0);
+            let saved = line.selection_with_affinity(
+                (1, crate::CaretAffinity::Downstream),
+                (5, crate::CaretAffinity::Upstream),
+            )?;
+            assert_eq!(saved.byte_range(), 1..5);
+            assert_eq!(saved.anchor_affinity(), crate::CaretAffinity::Downstream);
+            assert_eq!(saved.affinity(), crate::CaretAffinity::Upstream);
             let end = line.selection(content.len(), content.len())?;
             assert!(line.caret(end)?.x() > 8192.);
             assert_eq!(
