@@ -180,15 +180,6 @@ pub enum MetricRole {
     /// Thickness of a level meter across its axis, and the preferred height of a
     /// trace in multiples of it.
     MeterThickness,
-    /// Preferred diameter of a knob's dial.
-    KnobDiameter,
-    /// Base stroke weight for knob pointers, tracks and marks. The face scales
-    /// individual details and limits the weight to fit the available radius.
-    /// Zero omits the face decoration.
-    KnobStroke,
-    /// Vertical pointer travel that moves a knob across its full range, before
-    /// Shift's fine adjustment divides the sensitivity by ten.
-    KnobTravel,
     /// Preferred side of a color picker's square saturation/value area.
     ColorAreaSize,
     /// Thickness of a color picker's hue and alpha strips across their axis.
@@ -236,9 +227,6 @@ crate::tables::variant_list! {
         ScrollbarMinimumThumb,
         ProgressHeight,
         MeterThickness,
-        KnobDiameter,
-        KnobStroke,
-        KnobTravel,
         ColorAreaSize,
         ColorStripThickness,
         TooltipPadding,
@@ -252,10 +240,12 @@ crate::tables::variant_list! {
     ];
 }
 const METRIC_ROLE_COUNT: usize = METRIC_ROLES.len();
+pub(crate) const DENSITY_MASK: u64 = 1 << METRIC_ROLE_COUNT;
+// The density subscription reserves one additional bit.
 // Metric dependencies are `u64` masks with one bit per role; past 64 roles the
 // shift would panic in debug builds and alias another role in release builds.
 const _: () = assert!(
-    METRIC_ROLE_COUNT <= u64::BITS as usize,
+    METRIC_ROLE_COUNT < u64::BITS as usize,
     "metric roles no longer fit one u64 dependency mask"
 );
 impl MetricRole {
@@ -294,9 +284,6 @@ const METRIC_DEFAULTS: [(MetricRole, [f32; 3]); METRIC_ROLE_COUNT] = [
     (MetricRole::ScrollbarMinimumThumb, [10.0, 12.0, 16.0]),
     (MetricRole::ProgressHeight, [4.0, 6.0, 8.0]),
     (MetricRole::MeterThickness, [8.0, 12.0, 16.0]),
-    (MetricRole::KnobDiameter, [32.0, 40.0, 48.0]),
-    (MetricRole::KnobStroke, [3.0, 3.0, 4.0]),
-    (MetricRole::KnobTravel, [200.0, 200.0, 200.0]),
     (MetricRole::ColorAreaSize, [160.0, 192.0, 224.0]),
     (MetricRole::ColorStripThickness, [12.0, 16.0, 20.0]),
     (MetricRole::TooltipPadding, [3.0, 4.0, 6.0]),
@@ -410,9 +397,6 @@ impl ThemeMetrics {
             | MetricRole::ScrollbarMinimumThumb
             | MetricRole::ProgressHeight
             | MetricRole::MeterThickness
-            | MetricRole::KnobDiameter
-            | MetricRole::KnobStroke
-            | MetricRole::KnobTravel
             | MetricRole::ColorAreaSize
             | MetricRole::ColorStripThickness
             | MetricRole::TooltipPadding
@@ -1099,7 +1083,7 @@ const fn ca(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
 }
 
 pub(super) struct State {
-    density: Density,
+    pub(super) density: Density,
     metrics: PerDensity<ThemeMetrics>,
     pub(super) metric_subscribers: BTreeMap<u64, Weak<Node>>,
     mode: ThemeMode,
@@ -1132,12 +1116,15 @@ impl State {
         self.metric_subscribers
             .insert(node.serial, Rc::downgrade(node));
     }
-    fn notify_metrics(&mut self, before: ThemeMetrics) {
+    fn notify_metrics(&mut self, before: ThemeMetrics, density_changed: bool) {
         let after = self.active_metrics();
         let changed = METRIC_ROLES
             .iter()
             .filter(|role| before.metric(**role) != after.metric(**role))
-            .fold(0, |mask, role| mask | role.mask());
+            .fold(
+                if density_changed { DENSITY_MASK } else { 0 },
+                |mask, role| mask | role.mask(),
+            );
         if changed == 0 {
             return;
         }
@@ -1294,7 +1281,7 @@ impl ThemeManager {
         }
         let before = state.active_metrics();
         state.density = density;
-        state.notify_metrics(before);
+        state.notify_metrics(before, true);
         let metrics = state.active_metrics();
         drop(state);
         self.shared.settings_signals.density.publish(density);
@@ -1359,7 +1346,7 @@ impl ThemeManager {
         }
         let before = state.active_metrics();
         *state.metrics.get_mut(density) = metrics;
-        state.notify_metrics(before);
+        state.notify_metrics(before, false);
         let active = state.density == density;
         drop(state);
         if active {

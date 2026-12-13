@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="980" viewBox="0 0 960 980" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1050" viewBox="0 0 960 1050" role="img" aria-labelledby="title desc">
   <title id="title">pert-ui packages and their dependencies</title>
-  <desc id="desc">Applications depend on the pert-ui facade. The facade depends on pert-ui-runtime and, through optional features, on the pert-ui-wgpu and pert-ui-cpu renderers, which consume the runtime's DisplayList. The runtime depends on pert-ui-core.</desc>
+  <desc id="desc">Applications may add pert-ui-extras, which depends on the public facade. The facade depends on pert-ui-runtime and, through optional dependencies, on the pert-ui-wgpu and pert-ui-cpu renderers, which consume the runtime's DisplayList. The runtime depends on pert-ui-core.</desc>
   <style>
     .bg { fill: #f8fafc; }
     .text { fill: #0f172a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -55,10 +55,10 @@
     </marker>
   </defs>
 
-  <rect class="bg" width="960" height="980" rx="16"/>
+  <rect class="bg" width="960" height="1050" rx="16"/>
 
   <text class="text h1" x="40" y="46">pert-ui packages</text>
-  <text class="text muted sub" x="40" y="70">Arrows point from a package to its dependency. Dependencies point toward the core; dashed arrows are optional Cargo features.</text>
+  <text class="text muted sub" x="40" y="70">Arrows point to dependencies. Dashed arrows show application choices or feature flags.</text>
 
   <!-- Applications -->
   <rect class="app" x="40" y="96" width="400" height="80" rx="10"/>
@@ -76,13 +76,20 @@
   <text class="text muted body" x="718" y="146">Opt-in native checks; also</text>
   <text class="text muted body" x="718" y="163">uses the wgpu interop API</text>
 
-  <path class="edge" d="M240 176 V214" marker-end="url(#arrow)"/>
-  <path class="edge" d="M570 176 V214" marker-end="url(#arrow)"/>
-  <path class="edge" d="M810 176 V214" marker-end="url(#arrow)"/>
+  <path class="edge" d="M120 176 V284" marker-end="url(#arrow)"/>
+  <path class="edge" d="M642 176 V284" marker-end="url(#arrow)"/>
+  <path class="edge" d="M810 176 V284" marker-end="url(#arrow)"/>
 
+  <path class="edge optional" d="M260 176 V203" marker-end="url(#arrow)"/>
+  <path class="edge" d="M520 176 V203" marker-end="url(#arrow)"/>
+  <rect class="app" x="195" y="205" width="395" height="52" rx="8"/>
+  <text class="text name mono" x="215" y="226">pert-ui-extras</text>
+  <text class="text muted body" x="215" y="244">Public facade with default features disabled</text>
+  <path class="edge" d="M390 257 V284" marker-end="url(#arrow)"/>
+  <g transform="translate(0 70)">
   <!-- Facade -->
   <rect class="facade" x="40" y="216" width="880" height="166" rx="12"/>
-  <text class="text" x="60" y="244"><tspan class="name mono accent-facade">pert-ui</tspan><tspan class="muted body" dx="12">public facade: the only package an ordinary application imports</tspan></text>
+  <text class="text" x="60" y="244"><tspan class="name mono accent-facade">pert-ui</tspan><tspan class="muted body" dx="12">public facade: general controls and application integration</tspan></text>
 
   <rect class="card" x="60" y="258" width="201" height="62" rx="8"/>
   <text class="text label" x="74" y="280">App</text>
@@ -107,7 +114,7 @@
   <rect class="chip" x="60" y="336" width="304" height="26" rx="13"/>
   <text class="text small chip-text" x="74" y="353">desktop (default): winit, pert-ui-wgpu, arboard</text>
   <rect class="chip" x="372" y="336" width="186" height="26" rx="13"/>
-  <text class="text small chip-text" x="386" y="353">cpu: pert-ui-cpu, softbuffer</text>
+  <text class="text small chip-text" x="386" y="353">cpu: pert-ui-cpu</text>
   <rect class="chip" x="566" y="336" width="150" height="26" rx="13"/>
   <text class="text small chip-text" x="580" y="353">images, png, …: image</text>
   <rect class="chip" x="724" y="336" width="84" height="26" rx="13"/>
@@ -188,5 +195,6 @@
   <path class="edge" d="M600 962 H640" marker-end="url(#arrow)"/>
   <text class="text muted small" x="648" y="966">depends on</text>
   <path class="edge optional" d="M730 962 H770" marker-end="url(#arrow)"/>
-  <text class="text muted small" x="778" y="966">optional feature</text>
+  <text class="text muted small" x="778" y="966">optional dependency</text>
+  </g>
 </svg>

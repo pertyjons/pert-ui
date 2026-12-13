@@ -5,6 +5,7 @@ use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 use pert_ui::{IntervalTimer, MotionPreference};
+use pert_ui_extras::{ArcOrigin, Knob, KnobVariant};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError> {
@@ -940,7 +941,7 @@ pub(crate) fn input(
         crate::pages::bench::dial(ui)?,
         section(
             "parameter-controls",
-            "Knobs and sliders",
+            "Knob (pert-ui-extras) and Slider",
             [
                 label("try-knobs", "Drag a knob up. Both sliders and the other knobs follow the same value. Double-click a knob to restore the default."),
                 knobs,

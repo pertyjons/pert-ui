@@ -266,3 +266,32 @@ pub fn press(ui: &mut Runtime, code: KeyCode) {
     key(ui, code);
     settle(ui);
 }
+
+/// A third-party face for exercising relative controls through the facade.
+#[derive(PartialEq)]
+pub struct Fill;
+impl pert_ui::DragFace for Fill {
+    fn side(&self, _: pert_ui::Density) -> pert_ui::Length {
+        40.into()
+    }
+    fn travel(&self, _: pert_ui::Density) -> pert_ui::Length {
+        200.into()
+    }
+    fn paint(
+        &self,
+        p: &mut pert_ui::Painter,
+        state: pert_ui::DragFaceState,
+    ) -> Result<(), pert_ui::DrawError> {
+        let r = state.bounds;
+        p.fill_rect(r, p.color(pert_ui::ColorRole::SurfaceContainer));
+        p.fill_rect(
+            Rect::new(r.x(), r.y(), r.width() * state.position, r.height())?,
+            p.color(state.accent),
+        );
+        Ok(())
+    }
+}
+
+pub fn drag(parameter: pert_ui::Parameter<f32>) -> pert_ui::DragControl<f32, Fill> {
+    pert_ui::DragControl::new(parameter, Fill)
+}

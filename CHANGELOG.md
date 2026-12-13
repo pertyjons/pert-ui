@@ -7,6 +7,13 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- **Breaking:** add `pert-ui-extras` and import `Knob`, `KnobVariant` and
+  `ArcOrigin` from `pert_ui_extras`. Replace `KnobValue` with `pert_ui::DragValue`.
+  Replace global `MetricRole::KnobDiameter`, `KnobStroke` and `KnobTravel`
+  overrides with `Knob::diameter`, `stroke` and `travel` on each dial.
+- Added `DragControl`, `DragFace`, `DragFaceState` and `MeasureContext::density`
+  for custom controls that share the slider edit protocol.
+
 - Labels with leading or trailing icon slots now fit plain text between the
   icons in both ellipsis modes, including file names and errors in the file
   browser. Empty required fields keep their length counters muted.

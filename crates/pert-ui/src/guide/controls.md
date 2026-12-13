@@ -268,7 +268,7 @@ and noneditable controls preserve normal scrolling.
 Sliders have slim thumbs with the button theme's corner radius and optional
 `show_value(true)` readouts: right of a horizontal track, centered below a
 vertical track.
-`decimal_places` defaults to 2. Slider and Knob right-align the value and unit
+`decimal_places` defaults to 2. Slider and DragControl right-align the value and unit
 together in a slot wide enough for the longer formatted endpoint, including
 a sign and rounding carry. At a fixed precision, the bundled monospace font
 keeps the decimal point and unit aligned as values change. With a proportional
@@ -287,16 +287,13 @@ count of the default presentation requests layout through
 Sliders append it to the enabled readout, and inline rows show it after the value.
 An empty unit reserves no extra space.
 
-[`Knob`] edits a `Parameter<f32>` or a stepped `Parameter<i64>`; with an
-integer parameter, it moves through whole values and keeps large integers
-exact, so a voice count can sit among continuous dials. It offers Bakelite, Orbit and Diode faces with the same hit area and
-gestures. Bakelite is the default. Compose a separate label for a heading.
-Enable the value below the dial with `show_value(true)`. Knob and Slider
-accept `style` for their readouts. The defaults are MonospaceMicro and
-MonospaceCaption respectively. InlineSlider accepts `style` for its value,
-unit and editable draft. A custom rotary control can use the same public
-parameter binding and draw with [`Painter::stroke_arc`] and
-[`Painter::fill_triangle`].
+[`DragControl`] edits a continuous or stepped parameter through a custom
+[`DragFace`]. Its readout uses MonospaceMicro by default. Slider uses
+MonospaceCaption. InlineSlider accepts `style` for its value, unit and draft.
+
+For a rotary control, add the separate `pert-ui-extras` package and import
+`pert_ui_extras::{Knob, KnobVariant, ArcOrigin}`. It uses this same parameter
+and edit contract. Its package documentation includes runnable examples.
 
 ```rust
 use pert_ui::{parameter::*, prelude::*};
@@ -308,8 +305,6 @@ let (amount, host) = ui.parameter(
 ui.mount_tree(Element::new("controls", Row::new([
     Element::new("slider", Slider::new(amount.clone()).show_value(true)
         .style(pert_ui::TextStyle::MonospaceMicro).decimal_places(1)?.unit("%")),
-    Element::new("knob", Knob::new(amount.clone()).variant(KnobVariant::Orbit)
-        .show_value(true).style(pert_ui::TextStyle::Micro)),
     Element::new("vertical", Slider::new(amount.clone()).orientation(Orientation::Vertical).show_value(true)),
 ])))?;
 // Retain the authoritative owner while these controls should remain available.

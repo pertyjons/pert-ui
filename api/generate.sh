@@ -59,6 +59,7 @@ listing pert-ui-runtime default
 listing pert-ui-runtime serde --features serde
 listing pert-ui-cpu default
 listing pert-ui-wgpu default
+listing pert-ui-extras default
 listing pert-ui default
 listing pert-ui no-default --no-default-features
 listing pert-ui images --features images

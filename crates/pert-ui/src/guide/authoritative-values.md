@@ -8,7 +8,7 @@ that a control simply writes is UI-local state, a signal, which the
 The names this chapter uses beyond the prelude are in
 [`parameter`](crate::parameter): specifications, identities, hosts, gestures,
 delivery and authority records, and the parameter-only controls [`Slider`],
-[`Knob`] and [`InlineSlider`]. Its examples glob both, and add
+[`DragControl`] and [`InlineSlider`]. Its examples glob both, and add
 [`component`](crate::component) where they implement a component and
 [`testing`](crate::testing) where they drive input by hand.
 

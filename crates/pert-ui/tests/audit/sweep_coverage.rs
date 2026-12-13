@@ -82,7 +82,7 @@ fn numeric_and_draft_controls_present_a_new_description_like_a_fresh_mount() {
     let builds: [Build; 3] = [
         |p| Element::new("c", Slider::new(p)),
         |p| Element::new("c", InlineSlider::new(p)),
-        |p| Element::new("c", Knob::new(p)),
+        |p| Element::new("c", crate::support::drag(p)),
     ];
     for build in builds {
         let checked = check_redescription(

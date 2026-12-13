@@ -14,7 +14,7 @@ default-run = "pert-ui-native-checks"
 # The runner reads Cargo's JSON build messages to find the test binaries it runs.
 serde_json.workspace = true
 # The rest serves `pert-ui-focus-probe`, which opens native windows itself.
-pert-ui.workspace = true
+pert-ui = { workspace = true, default-features = true }
 pert-ui-wgpu.workspace = true
 winit = { workspace = true, features = ["rwh_06"] }
 

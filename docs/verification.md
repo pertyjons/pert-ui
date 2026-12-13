@@ -620,6 +620,11 @@ presets) against `crates/pert-ui-runtime/src`.
 
 ## Package and consumer checks
 
+The headless job also builds, tests and documents `pert-ui-extras` alone
+so that the gallery cannot supply desktop features through feature unification.
+Check `cargo tree --locked -p pert-ui-extras -e normal` for unwanted desktop
+dependencies and check that the facade has no reverse edge to extras.
+
 For each library package, inspect `cargo package --list`, verify packaging, and
 run `cargo publish --dry-run` when its dependency versions are
 registry-resolvable; never use `--no-verify` to claim success. Before the first

@@ -966,6 +966,15 @@ impl MeasureContext<'_> {
         self.node.raster_scale()
     }
 
+    /// Active theme density for component-specific measurements. Subscribes
+    /// this layout callback even when the presets have identical metrics.
+    #[must_use]
+    pub fn density(&self) -> crate::Density {
+        self.reads
+            .set(self.reads.get() | crate::runtime::theme::DENSITY_MASK);
+        self.runtime.layout_density(self.node)
+    }
+
     /// Resolves a theme measurement and subscribes this component's current layout
     /// callback. Changes invalidate layout and paint; hidden components defer work.
     /// Limits, measure and arrange collect separate dependencies, including text

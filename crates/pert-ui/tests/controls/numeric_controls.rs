@@ -339,8 +339,8 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
                             .unit("%"),
                     ),
                     Element::new(
-                        "knob",
-                        Knob::new(parameter.clone())
+                        "drag",
+                        crate::support::drag(parameter.clone())
                             .show_value(true)
                             .style(TextStyle::MonospaceMicro)
                             .unit("%"),
@@ -886,7 +886,10 @@ fn bundled_monospace_keeps_the_decimal_and_unit_at_the_same_pixels() {
                     .show_value(true)
                     .unit("V"),
             ),
-            Element::new("knob", Knob::new(parameter).show_value(true).unit("V")),
+            Element::new(
+                "drag",
+                crate::support::drag(parameter).show_value(true).unit("V"),
+            ),
         ]),
     ))
     .unwrap();

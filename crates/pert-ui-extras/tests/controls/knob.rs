@@ -1,5 +1,6 @@
 //! The knob shares the slider's edit protocol with a rotary presentation.
 use pert_ui::*;
+use pert_ui_extras::*;
 use std::time::Duration;
 
 struct Setup {
@@ -66,13 +67,13 @@ fn assert_near(actual: f32, expected: f32) {
 }
 
 fn travel() -> f32 {
-    ThemeMetrics::default().metric(MetricRole::KnobTravel)
+    200.0
 }
 
 #[test]
 fn default_size_is_the_themed_diameter_and_grows_for_the_readout() {
     let plain = setup(Knob::new);
-    let diameter = ThemeMetrics::default().metric(MetricRole::KnobDiameter);
+    let diameter = 40.0;
     let bounds = plain.ui.bounds(&plain.knob).unwrap().unwrap();
     assert_eq!((bounds.width(), bounds.height()), (diameter, diameter));
     let readout = setup(|p| Knob::new(p).show_value(true));
@@ -631,7 +632,6 @@ fn changing_the_face_preserves_the_drag() {
     assert_eq!(Some(base(&parameter)), before.preview);
 }
 
-#[cfg(feature = "cpu")]
 #[test]
 fn compact_faces_show_the_active_extent_on_both_sides_of_default() {
     let mut pictures = Vec::new();
@@ -755,7 +755,15 @@ fn each_face_uses_live_theme_roles_for_hover_focus_conflict_and_disabled_state()
                     paint: pert_ui::Paint::Solid(paint),
                     ..
                 } => *paint == color,
-                _ => crate::support::paints_with(command, color),
+                DrawCommand::DrawShape { fill, border, .. } => {
+                    let solid = |paint| matches!(paint, Paint::Solid(c) if c == color);
+                    fill.is_some_and(solid) || border.is_some_and(|b| solid(b.paint()))
+                }
+                DrawCommand::DrawMask { paint, .. } => {
+                    matches!(paint, Paint::Solid(c) if *c == color)
+                }
+                DrawCommand::FillRect { color: fill, .. } => *fill == color,
+                _ => false,
             })
         };
         ui.flush(Duration::ZERO).unwrap();
@@ -891,4 +899,96 @@ fn page_keys_step_continuous_controls_by_the_same_bits_as_before() {
     ui.key_input(KeyCode::PageUp, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::PageUp, KeyAction::Release).unwrap();
     assert_eq!(base(&parameter).to_bits(), (0.01_f32 * 10.0).to_bits());
+}
+
+#[test]
+fn a_knob_turned_through_many_values_adds_no_coverage_resource()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(120.0, 120.0, 1.25)?)?;
+    let (level, _host) = ui.parameter(
+        ParameterId::new(1, 1, "level")?,
+        ParameterSpec::new("Level", 0.0, 1.0, 0.0)?,
+    )?;
+    let knob = ui.mount_tree(Element::new("level", Knob::new(level.clone())))?;
+    ui.flush(Duration::ZERO)?;
+    ui.focus(&knob)?;
+    let mut values = Vec::new();
+    for _ in 0..200 {
+        ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
+        ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
+        ui.flush(Duration::ZERO)?;
+        let scene = ui.paint()?;
+        assert!(scene.masks().is_empty() && scene.images().is_empty());
+        assert!(
+            scene
+                .commands()
+                .iter()
+                .any(|c| matches!(c, DrawCommand::DrawShape { .. }))
+        );
+        values.push(level.snapshot().get()?.base);
+    }
+    values.dedup();
+    assert!(values.len() > 50, "{} distinct values", values.len());
+    Ok(())
+}
+
+#[test]
+fn density_tracks_identical_metric_presets_and_diameter_can_be_overridden() {
+    let Setup { mut ui, knob, .. } = setup(Knob::new);
+    let theme = ui.theme();
+    theme
+        .set_metrics(Density::Compact, ThemeMetrics::default())
+        .unwrap();
+    theme.set_density(Density::Compact).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(ui.bounds(&knob).unwrap().unwrap().width(), 32.0);
+    let custom = setup(|p| Knob::new(p).diameter(Length::from(64)));
+    assert_eq!(
+        custom.ui.bounds(&custom.knob).unwrap().unwrap().width(),
+        64.0
+    );
+}
+
+#[test]
+fn the_dial_never_enters_inline_text_editing() {
+    let mut setup = setup(Knob::new);
+    assert_eq!(
+        setup
+            .ui
+            .text_command(&setup.knob, TextCommand::BeginEdit)
+            .unwrap(),
+        TextCommandOutcome::NotAnEditor
+    );
+}
+
+#[test]
+fn travel_changes_on_redescription_and_zero_stroke_omits_the_face() {
+    let Setup {
+        mut ui,
+        parameter,
+        root,
+        center,
+        host: _host,
+        ..
+    } = setup(Knob::new);
+    let describe = |travel| {
+        Knob::new(parameter.clone())
+            .travel(Length::from(travel))
+            .stroke(Length::from(0))
+    };
+    ui.reconcile_children(&root, vec![Element::new("knob", describe(100_u16))])
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert!(!ui.paint().unwrap().commands().iter().any(|c| matches!(
+        c,
+        DrawCommand::DrawShape { .. } | DrawCommand::DrawVector { .. }
+    )));
+    pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
+    pointer(
+        &mut ui,
+        offset(center, -25.0),
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_near(base(&parameter), 50.0);
 }

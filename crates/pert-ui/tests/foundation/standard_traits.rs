@@ -326,7 +326,8 @@ fn descriptions_implement_debug() {
     debug::<ToastHost>();
     debug::<Slider>();
     debug::<InlineSlider>();
-    debug::<Knob>();
+    debug::<DragControl<f32, crate::support::Fill>>();
+    debug::<DragFaceState>();
     debug::<Popover>();
     debug::<Tooltip>();
     debug::<ProgressBar>();

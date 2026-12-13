@@ -3,6 +3,7 @@
 use crate::gallery::{intro, page, section};
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
+use pert_ui_extras::Knob;
 
 /// The sample object's rendering modes, shown by the mode chooser.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

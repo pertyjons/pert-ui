@@ -57,13 +57,13 @@ fn parameter_panel_keeps_the_host_alive_and_shares_one_value() -> TestResult {
         "panel",
         Row::new([
             Element::new("slider", Slider::new(amount.clone())),
-            Element::new("knob", Knob::new(amount.clone())),
+            Element::new("drag", crate::support::drag(amount.clone())),
         ]),
     ))?;
     host.write_base(0.75)?;
     ui.flush(Duration::ZERO)?;
     assert_eq!(amount.snapshot().get()?.base, 0.75);
-    for key in ["slider", "knob"] {
+    for key in ["slider", "drag"] {
         let snapshot = ui.inspect();
         let entry = snapshot
             .components

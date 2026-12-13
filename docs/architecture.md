@@ -35,14 +35,25 @@ still needs execution evidence.
 | `pert-ui-wgpu` | GPU interpretation of the public display list and an explicit backend interop boundary. |
 | `pert-ui-cpu` | CPU interpretation of the public display list into `FrameImage` pixels, for rendering and serving captures without a window or GPU. The facade's optional `cpu` feature exposes it headlessly; the `desktop-cpu` feature adds native window presentation through softbuffer (`App::software_rendering` when `desktop` is also enabled, or building `App` without wgpu when `default-features = false`). |
 | `pert-ui` | Public facade, native startup, platform event translation and optional image loaders. |
+| `pert-ui-extras` | Optional specialized, domain-independent controls such as `Knob`. |
+
+Keep broadly useful desktop widgets in the base library. A specialized control
+belongs in extras when unrelated applications can share its behavior and supply
+their own meaning. Domain-specific editors belong in the host. Applications add
+extras as a direct dependency. No base package depends on it or re-exports it.
+Extras uses only the public facade with default features disabled, leaving
+presentation to the application. It shares the workspace version, theme,
+interaction contracts and verification requirements. Extras owns its specific
+measurements and defaults outside the base theme roles. Any missing extension
+point must be useful to third-party components too.
 
 Dependencies point toward the core. Renderer and platform types stay behind
 their boundaries; widgets draw through `Painter`. Public facade APIs use
 pert-ui-owned types except the renderer crate's explicit interop boundary.
-The gallery consumes the facade and includes a custom widget to exercise public
+The gallery consumes both the facade and extras and includes a custom widget to exercise public
 extension points.
 
-![The pert-ui packages: applications depend on the pert-ui facade, which depends
+![The pert-ui packages: applications can add pert-ui-extras alongside the pert-ui facade, which depends
 on pert-ui-runtime and, through optional features, on the pert-ui-wgpu and
 pert-ui-cpu renderers; the renderers consume the runtime's DisplayList, and the
 runtime depends on pert-ui-core.](diagrams/packages.svg)

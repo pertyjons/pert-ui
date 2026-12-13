@@ -10,6 +10,27 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
+- [ ] 2026-12-13 `Cargo.lock` `owned_ttf_parser` — Package verification warns
+  that version 0.25.1 is yanked. It enters through `winit`, `sctk-adwaita`
+  and `ab_glyph`. Resolve a non-yanked compatible version and rerun the
+  dependency checks to keep fresh package resolution reproducible.
+
+- [ ] 2026-12-13 Release test builds — `crates/pert-ui-runtime/tests/debug_overlay.rs`
+  and `validation.rs` import debug-only helpers, and `apps/gallery/src/tests/tools.rs` imports
+  `DebugOverlay` and `ValidationCode` only for debug checks. The facade's
+  `tests/foundation/{fixed_height,fixed_slots,unbounded_collections}.rs`
+  and `tests/collections/table_items.rs` build helpers such as `Band`,
+  `Tall`, `table` and `Built` without their debug
+  tests. Match the imports and fixtures to their callers' conditional
+  compilation to remove unused warnings from the release verification log.
+
+- [ ] 2026-12-13 `apps/gallery/src/interaction_check.rs` content search —
+  On Fedora 45 GNOME/Wayland the CPU interaction check once reported no
+  focus after Enter on “output level”, before the dial step. The isolated
+  CPU retry and the GPU run passed. Capture window focus and search status
+  around this step on repeated runs to distinguish external focus loss
+  from a failed reveal and improve the reliability of native evidence.
+
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each

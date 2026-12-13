@@ -23,6 +23,8 @@ the checkout's `rust-toolchain.toml`:
 ```toml
 [dependencies]
 pert-ui = { path = "../pert-ui/crates/pert-ui" }
+# Optional for rotary controls such as pert_ui_extras::Knob
+# pert-ui-extras = { path = "../pert-ui/crates/pert-ui-extras" }
 ```
 
 The guide's getting-started chapter is the complete first program, kept as

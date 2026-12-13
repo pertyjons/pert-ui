@@ -1,0 +1,23 @@
+[package]
+name = "pert-ui-extras"
+description = "Optional specialized controls for pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/pert-ui-extras"
+readme = "README.md"
+keywords = ["gui", "widgets", "desktop"]
+categories = ["gui"]
+include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[dependencies]
+pert-ui.workspace = true
+
+[dev-dependencies]
+# Pixel assertions in headless tests only.
+pert-ui = { workspace = true, features = ["cpu"] }
+
+[lints]
+workspace = true

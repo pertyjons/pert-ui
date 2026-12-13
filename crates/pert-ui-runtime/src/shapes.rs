@@ -1118,34 +1118,6 @@ mod tests {
     }
 
     #[test]
-    fn a_knob_turned_through_many_values_adds_no_coverage_resource()
-    -> Result<(), Box<dyn std::error::Error>> {
-        use crate::{KeyAction, KeyCode, Knob, ParameterId, ParameterSpec};
-        let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(120.0, 120.0, 1.25)?)?;
-        let (level, _host) = ui.parameter(
-            ParameterId::new(1, 1, "level")?,
-            ParameterSpec::new("Level", 0.0, 1.0, 0.0)?,
-        )?;
-        let knob = ui.mount_tree(crate::Element::new("level", Knob::new(level.clone())))?;
-        ui.flush(Duration::ZERO)?;
-        ui.focus(&knob)?;
-        let mut values = Vec::new();
-        for _ in 0..200 {
-            ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
-            ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
-            ui.flush(Duration::ZERO)?;
-            let scene = ui.paint()?;
-            assert!(scene.masks().is_empty() && scene.images().is_empty());
-            assert!(shape_commands(&scene) > 0);
-            values.push(level.snapshot().get()?.base);
-        }
-        values.dedup();
-        assert!(values.len() > 50, "{} distinct values", values.len());
-        Ok(())
-    }
-
-    #[test]
     fn composition_places_and_scales_a_shape() -> Result<(), Box<dyn std::error::Error>> {
         let length = |value: f32| Length::new(value);
         let rect = ShapeGeometry::Rect {

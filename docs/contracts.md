@@ -445,7 +445,7 @@ offer no action. A dropdown in that state does not open. A dropped host, a
 faulted delivery, a remote authority that is not ready and revoked enablement
 make the control unavailable instead: muted, not focusable and `disabled`.
 Checkbox, Toggle, InlineToggle, RadioGroup, SegmentedControl, InlineChoice,
-Select, InlineSelect, Slider, Knob and InlineSlider follow this, and report
+Select, InlineSelect, Slider, DragControl, Knob and InlineSlider follow this, and report
 `enabled` and `read_only` properties as editors do.
 
 The choice controls (Checkbox, Toggle, InlineToggle, RadioGroup,
@@ -466,16 +466,24 @@ search still filters, its rows are disabled and its chips show values
 without removal, and closing it while denied discards an `OnClose` draft.
 Its rows and chips are a composite's parts: they observe a changed
 permission at update, not in the redescription itself.
-Slider and Knob bind parameters, whose specification carries read-only.
+Slider, DragControl and Knob bind parameters, whose specification carries read-only.
 Parameter-bound number
 inputs are the exception: they are text editors, stay focusable for selection
 and copying, and present an unreachable parameter as read-only too.
 
-Slider, Knob,
+Slider, DragControl, Knob,
 InlineSlider, ColorSwatch, ColorPicker, Collapsible and Accordion take an
 `enabled` Permission: revocation cancels a gesture without committing, an armed
 activation or an armed header press without toggling; ColorPicker's permission
 follows same-key redescription although its binding and options stay retained.
+
+The optional `pert-ui-extras` package implements Knob through the same
+public DragControl and DragFace contracts as a custom control. The face
+draws the snapped position and chooses its size, travel and double-click
+policy. The shared control owns vertical relative dragging, focus, editing,
+inspection and the readout. A face change preserves the edit and requests
+layout if the preferred size or travel changes. MeasureContext::density
+tracks the active preset even if all its built-in metrics are unchanged.
 
 On a retained Knob, the dial variant changes only paint. A visible Knob or
 Slider readout remeasures when its style changes. An InlineSlider passes its

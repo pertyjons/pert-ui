@@ -128,7 +128,7 @@ pub use svg_images::component::Svg;
 /// | Implementing [`Component`]: contexts, drawing, input events, drag and drop, receipts, editor sessions and the embedded draft editor | `use pert_ui::component::*` ([`component`]) |
 /// | A headless test: the driver, the viewport, key and pointer input, semantics, query results and validation, queries, captures, the CPU renderer and the headless application | `use pert_ui::testing::*` ([`testing`]) |
 /// | A custom host that drives the runtime in place of `App`: [`HostIntegration`](host::HostIntegration) and the names a host writes | `use pert_ui::host::*` ([`host`]) |
-/// | Authoritative values: parameters, edit gestures, hosts, external authority, and [`Slider`], [`Knob`] and [`InlineSlider`] | `use pert_ui::parameter::*` ([`parameter`]) |
+/// | Authoritative values: parameters, edit gestures, hosts, external authority, and [`Slider`], [`DragControl`] and [`InlineSlider`] | `use pert_ui::parameter::*` ([`parameter`]) |
 /// | Commands beyond a shortcut's chord and scope, held input and the command palette | `use pert_ui::commands::*` ([`commands`]) |
 /// | Windows inside a view, native windows, regions, splits and tool windows | `use pert_ui::windowing::*` ([`windowing`]) |
 /// | Inspection, capture, profiling and validation | `use pert_ui::inspection::*` ([`inspection`]) |
@@ -639,7 +639,7 @@ pub mod host {
 ///
 /// An application whose values a host validates, revisions and observes,
 /// rather than UI-local [`Signal`]s, globs this module beside the
-/// [`prelude`]. The [`Slider`], [`Knob`] and [`InlineSlider`] controls are
+/// [`prelude`]. The [`Slider`], [`DragControl`] and [`InlineSlider`] controls are
 /// here because their only constructors take a [`Parameter`].
 ///
 /// # Membership

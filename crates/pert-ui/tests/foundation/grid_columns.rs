@@ -516,23 +516,23 @@ fn redescribing_a_row_gap_lays_the_grid_out_again() {
     assert_eq!(step(&ui), 17.0);
 }
 
-/// A dial's diameter from the theme plus room for its readout.
-fn dial_cell() -> ColumnMinimum {
-    ColumnMinimum::metric_plus(MetricRole::KnobDiameter, Length::from(46))
+/// A control width from the theme plus room for its readout.
+fn control_cell() -> ColumnMinimum {
+    ColumnMinimum::metric_plus(MetricRole::ControlWidth, Length::from(46))
 }
 
-fn diameter(ui: &Runtime) -> f32 {
+fn control_width(ui: &Runtime) -> f32 {
     let theme = ui.theme();
     theme
         .metrics(theme.density().unwrap())
         .unwrap()
-        .metric(MetricRole::KnobDiameter)
+        .metric(MetricRole::ControlWidth)
 }
 
 #[test]
 fn a_theme_cell_minimum_follows_density_and_metric_changes_without_redescription() {
     let grid = |key: &str| {
-        Grid::equal(n(4), dial_cell(), [block(&format!("{key}-a"), 10.0)])
+        Grid::equal(n(4), control_cell(), [block(&format!("{key}-a"), 10.0)])
             .unwrap()
             .gap(Length::from(2))
             .key(key)
@@ -555,7 +555,7 @@ fn a_theme_cell_minimum_follows_density_and_metric_changes_without_redescription
         .key("root"),
     );
     let check = |ui: &Runtime| {
-        let floor = 4.0 * (diameter(ui) + 46.0) + 3.0 * 2.0;
+        let floor = 4.0 * (control_width(ui) + 46.0) + 3.0 * 2.0;
         assert_eq!(bounds(ui, &root, "natural").width(), floor);
         assert_eq!(seen.get().unwrap().width(), floor);
         // A grid given more than its floor keeps sharing that width.
@@ -567,16 +567,16 @@ fn a_theme_cell_minimum_follows_density_and_metric_changes_without_redescription
     let theme = ui.theme();
     assert!(theme.set_density(Density::Compact).unwrap());
     ui.flush(Duration::ZERO).unwrap();
-    assert_eq!(diameter(&ui), 32.0);
+    assert_eq!(control_width(&ui), 56.0);
     check(&ui);
     let larger = theme
         .metrics(Density::Compact)
         .unwrap()
-        .with_metric(MetricRole::KnobDiameter, Length::from(60))
+        .with_metric(MetricRole::ControlWidth, Length::from(60))
         .unwrap();
     assert!(theme.set_metrics(Density::Compact, larger).unwrap());
     ui.flush(Duration::ZERO).unwrap();
-    assert_eq!(diameter(&ui), 60.0);
+    assert_eq!(control_width(&ui), 60.0);
     check(&ui);
 }
 
@@ -587,7 +587,7 @@ fn a_grid_of_spans_is_as_wide_as_a_grid_of_single_cells() {
         Row::new([Column::new([
             Grid::equal(
                 n(4),
-                dial_cell(),
+                control_cell(),
                 [
                     block("a", 10.0),
                     block("b", 10.0),
@@ -597,10 +597,10 @@ fn a_grid_of_spans_is_as_wide_as_a_grid_of_single_cells() {
             )
             .unwrap()
             .gap(Length::from(3))
-            .key("dials"),
+            .key("controls"),
             Grid::equal(
                 n(4),
-                dial_cell(),
+                control_cell(),
                 [
                     block("shape", 10.0).with_column_span(n(2)),
                     block("mode", 10.0).with_column_span(n(2)),
@@ -613,9 +613,9 @@ fn a_grid_of_spans_is_as_wide_as_a_grid_of_single_cells() {
         .key("card")])
         .key("row"),
     );
-    let cell = diameter(&ui) + 46.0;
+    let cell = control_width(&ui) + 46.0;
     let floor = 4.0 * cell + 3.0 * 3.0;
-    assert_eq!(bounds(&ui, &root, "dials").width(), floor);
+    assert_eq!(bounds(&ui, &root, "controls").width(), floor);
     assert_eq!(bounds(&ui, &root, "menus").width(), floor);
     assert_eq!(bounds(&ui, &root, "shape").x(), bounds(&ui, &root, "a").x());
     assert_eq!(bounds(&ui, &root, "mode").x(), bounds(&ui, &root, "c").x());
@@ -628,7 +628,7 @@ fn a_wider_span_still_raises_a_theme_floor() {
         1000.0,
         Row::new([Grid::equal(
             n(2),
-            dial_cell(),
+            control_cell(),
             [Element::new(
                 "wide",
                 Block {
@@ -645,18 +645,18 @@ fn a_wider_span_still_raises_a_theme_floor() {
     );
     // Two columns of 200 and the gap between hold the 410-wide minimum,
     // which is more than the theme floor.
-    assert!(diameter(&ui) + 46.0 < 200.0);
+    assert!(control_width(&ui) + 46.0 < 200.0);
     assert_eq!(bounds(&ui, &root, "grid").width(), 410.0);
 }
 
 #[test]
-fn closing_the_only_dial_section_keeps_the_card_width() {
+fn closing_the_only_control_section_keeps_the_card_width() {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(1000.0, 400.0, 1.0).unwrap())
         .unwrap();
     let open = ui.signal(true);
     let section = |key: &str, children: Vec<Element>| {
-        Grid::equal(n(4), dial_cell(), children)
+        Grid::equal(n(4), control_cell(), children)
             .unwrap()
             .gap(Length::from(0))
             .key(key)
@@ -667,7 +667,7 @@ fn closing_the_only_dial_section_keeps_the_card_width() {
                 section("menus", vec![block("shape", 10.0).with_column_span(n(2))]),
                 Collapsible::new(
                     "Advanced",
-                    section("dials", vec![block("rate", 10.0), block("depth", 10.0)]),
+                    section("controls", vec![block("rate", 10.0), block("depth", 10.0)]),
                 )
                 .bind_expanded(open.clone())
                 .key("advanced"),
@@ -677,7 +677,7 @@ fn closing_the_only_dial_section_keeps_the_card_width() {
         )
         .unwrap();
     ui.flush(Duration::ZERO).unwrap();
-    let floor = 4.0 * (diameter(&ui) + 46.0);
+    let floor = 4.0 * (control_width(&ui) + 46.0);
     assert_eq!(bounds(&ui, &root, "menus").width(), floor);
     let open_card = bounds(&ui, &root, "card").width();
     let rate = bounds(&ui, &root, "rate");
@@ -699,10 +699,10 @@ fn redescribing_the_cell_minimum_keeps_the_children_and_drops_the_old_role() {
             .key("grid")
     };
     // The probe reports the grid's hard minimum each time it is laid out.
-    let (mut ui, root, seen) = probed(describe(dial_cell()));
+    let (mut ui, root, seen) = probed(describe(control_cell()));
     let a = ui.find_descendant(&root, "a").unwrap().unwrap();
     let width = || seen.get().unwrap().width();
-    let standard = diameter(&ui);
+    let standard = control_width(&ui);
     assert_eq!(width(), 2.0 * (standard + 46.0));
     let redescribe = |ui: &mut Runtime, minimum: ColumnMinimum| {
         ui.reconcile_children(&root, vec![describe(minimum)])
@@ -712,11 +712,11 @@ fn redescribing_the_cell_minimum_keeps_the_children_and_drops_the_old_role() {
     };
     redescribe(
         &mut ui,
-        ColumnMinimum::metric_plus(MetricRole::KnobDiameter, Length::from(10)),
+        ColumnMinimum::metric_plus(MetricRole::ControlWidth, Length::from(10)),
     );
     assert_eq!(width(), 2.0 * (standard + 10.0));
     redescribe(&mut ui, ColumnMinimum::metric(MetricRole::ControlHeight));
-    let control = diameter_of(&ui, MetricRole::ControlHeight);
+    let control = metric_of(&ui, MetricRole::ControlHeight);
     assert!(control > 10.0);
     assert_eq!(width(), 2.0 * control);
     let set_control = |ui: &Runtime, value: u16| {
@@ -742,7 +742,7 @@ fn redescribing_the_cell_minimum_keeps_the_children_and_drops_the_old_role() {
     assert_eq!(seen.get(), None, "the grid was laid out again");
 }
 
-fn diameter_of(ui: &Runtime, role: MetricRole) -> f32 {
+fn metric_of(ui: &Runtime, role: MetricRole) -> f32 {
     let theme = ui.theme();
     theme
         .metrics(theme.density().unwrap())
@@ -753,13 +753,13 @@ fn diameter_of(ui: &Runtime, role: MetricRole) -> f32 {
 #[test]
 fn an_empty_grid_keeps_a_live_minimum_through_a_density_change() {
     let grid = || {
-        Grid::equal(n(3), dial_cell(), [])
+        Grid::equal(n(3), control_cell(), [])
             .unwrap()
             .gap(Length::from(5))
             .key("grid")
     };
     let (mut ui, root, seen) = probed(grid());
-    let floor = |ui: &Runtime| 3.0 * (diameter(ui) + 46.0) + 2.0 * 5.0;
+    let floor = |ui: &Runtime| 3.0 * (control_width(ui) + 46.0) + 2.0 * 5.0;
     assert_eq!(seen.get().unwrap(), Size::new(floor(&ui), 0.0).unwrap());
     ui.theme().set_density(Density::Comfortable).unwrap();
     ui.flush(Duration::ZERO).unwrap();
@@ -775,7 +775,7 @@ fn a_cell_minimum_that_overflows_fails_layout() {
         // The metric plus the offset overflows in a single column.
         (
             1,
-            ColumnMinimum::metric_plus(MetricRole::KnobDiameter, huge),
+            ColumnMinimum::metric_plus(MetricRole::ControlWidth, huge),
             vec![block("a", 10.0)],
         ),
         // The columns together overflow, with and without visible children.
@@ -789,7 +789,7 @@ fn a_cell_minimum_that_overflows_fails_layout() {
         let metrics = theme
             .metrics(Density::Standard)
             .unwrap()
-            .with_metric(MetricRole::KnobDiameter, huge)
+            .with_metric(MetricRole::ControlWidth, huge)
             .unwrap();
         theme.set_metrics(Density::Standard, metrics).unwrap();
         ui.mount_tree(

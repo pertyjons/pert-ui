@@ -67,6 +67,12 @@ build() {
   cp -r "$co/apps/gallery/src/." "$out/src/"
   rm -rf "$out/src/tests" "$out/src/tests.rs"
   cp "$here/probe.rs" "$out/src/probe.rs"
+  # Older checkouts exported Knob from the facade.
+  extras=""
+  if [ -d "$co/crates/pert-ui-extras" ]; then
+    extras="pert-ui-extras = { path = \"$co/crates/pert-ui-extras\" }"
+    printf '\nuse pert_ui_extras::Knob;\n' >> "$out/src/probe.rs"
+  fi
   cat "$here/gallery_adapter.rs" >> "$out/src/pages/layout/transforms.rs"
   echo 'pub(crate) use transforms::probe_zoom_canvas;' >> "$out/src/pages/layout.rs"
   examples=$co/crates/pert-ui/examples
@@ -95,6 +101,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+$extras
 pert-ui = { path = "$co/crates/pert-ui", features = ["png", "svg", "cpu"] }
 pert-ui-wgpu = { path = "$co/crates/pert-ui-wgpu" }
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "wayland", "wayland-dlopen", "wayland-csd-adwaita", "x11"] }

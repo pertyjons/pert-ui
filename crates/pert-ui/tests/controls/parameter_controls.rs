@@ -681,9 +681,12 @@ fn remote_continuous_controls_display_proposals_and_disable_pending_edits() -> T
     remote_pending_control(spec()?, Slider::new, &[KeyCode::ArrowRight], |s, v| {
         numeric_presented(s, f64::from(*v))
     })?;
-    remote_pending_control(spec()?, Knob::new, &[KeyCode::ArrowUp], |s, v| {
-        numeric_presented(s, f64::from(*v))
-    })?;
+    remote_pending_control(
+        spec()?,
+        crate::support::drag,
+        &[KeyCode::ArrowUp],
+        |s, v| numeric_presented(s, f64::from(*v)),
+    )?;
     remote_pending_control(
         spec()?,
         InlineSlider::new,
@@ -1106,14 +1109,14 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
         Some(InspectValue::Bool(false))
     );
 
-    // Read-only Slider and Knob report enabled/read_only and ignore primary press
+    // Read-only Slider and DragControl report enabled/read_only and ignore primary press
     // (still taking focus through the runtime's press-to-focus rule).
     let mut ui = Runtime::new();
     let (gain, _host) = ui.parameter(
         ParameterId::new(1, 2, "gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?.read_only(),
     )?;
-    let knob = mount(&mut ui, Knob::new(gain.clone()))?;
+    let drag = mount(&mut ui, crate::support::drag(gain.clone()))?;
     assert_eq!(
         prop(&ui, "control", "enabled"),
         Some(InspectValue::Bool(true))
@@ -1122,7 +1125,7 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
         prop(&ui, "control", "read_only"),
         Some(InspectValue::Bool(true))
     );
-    let bounds = ui.bounds(&knob)?.ok_or("arranged")?;
+    let bounds = ui.bounds(&drag)?.ok_or("arranged")?;
     let center = Point::new(
         bounds.x() + bounds.width() / 2.0,
         bounds.y() + bounds.height() / 2.0,
@@ -1132,7 +1135,7 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
         PointerKind::Press(PointerButton::Primary),
     ))?;
     assert_eq!(outcome, InputOutcome::Ignored);
-    assert_eq!(ui.focused().as_ref(), Some(&knob));
+    assert_eq!(ui.focused().as_ref(), Some(&drag));
     assert_eq!(gain.snapshot().get()?.base, 0.25);
     Ok(())
 }

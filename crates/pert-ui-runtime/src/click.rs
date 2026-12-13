@@ -11,7 +11,7 @@ struct Press {
 }
 
 /// Counts successive presses as single, double, triple and longer clicks,
-/// for a component that reacts to them, as the built-in text editors, knobs
+/// for a component that reacts to them, as the built-in text editors, relative controls
 /// and file browser rows do.
 ///
 /// A component owns one counter and feeds it the presses it accepts with

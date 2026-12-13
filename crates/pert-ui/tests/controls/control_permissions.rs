@@ -70,7 +70,7 @@ fn mount(
 
 #[test]
 fn revoking_a_slider_mid_gesture_cancels_without_commit_and_releases_focus() -> TestResult {
-    for kind in ["slider", "knob", "inline"] {
+    for kind in ["slider", "drag", "inline"] {
         let mut ui = runtime()?;
         let (parameter, _host) = gain(&mut ui)?;
         let allowed = ui.signal(true);
@@ -79,9 +79,9 @@ fn revoking_a_slider_mid_gesture_cancels_without_commit_and_releases_focus() -> 
                 "control",
                 Slider::new(parameter.clone()).enabled(allowed.read_only()),
             ),
-            "knob" => Element::new(
+            "drag" => Element::new(
                 "control",
-                Knob::new(parameter.clone()).enabled(allowed.read_only()),
+                crate::support::drag(parameter.clone()).enabled(allowed.read_only()),
             ),
             _ => Element::new(
                 "control",

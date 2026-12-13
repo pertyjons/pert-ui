@@ -6,6 +6,7 @@ use crate::gallery::label;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
+use pert_ui_extras::{Knob, KnobVariant};
 use std::rc::Rc;
 
 type Choices = &'static [(&'static str, &'static str)];
@@ -619,6 +620,11 @@ impl DialOptions {
         matches!(self.control, "Horizontal" | "Vertical")
     }
     fn code(&self) -> String {
+        let imports = match self.control {
+            "Horizontal" | "Vertical" => "",
+            "Bakelite" => "use pert_ui_extras::Knob;\n",
+            _ => "use pert_ui_extras::{Knob, KnobVariant};\n",
+        };
         let component = if self.slider() { "Slider" } else { "Knob" };
         let variant = match self.control {
             "Bakelite" | "Horizontal" => String::new(),
@@ -626,7 +632,7 @@ impl DialOptions {
             face => format!("    .variant(KnobVariant::{face})"),
         };
         Source::new(format!(
-            "let (level, host) = ui.parameter(
+            "{imports}let (level, host) = ui.parameter(
     ParameterId::new(1, 1, \"level\")?,
     ParameterSpec::new(\"Level\", 0.0, 100.0, 50.0)?,
 )?;

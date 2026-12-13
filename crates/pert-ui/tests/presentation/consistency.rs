@@ -699,7 +699,10 @@ fn narrow_and_long_text_matrix_clips_every_control_within_its_bounds() -> TestRe
                         "c-slider",
                         Slider::new(param.clone()).show_value(true).key("slider"),
                     )?,
-                    narrow("c-knob", Knob::new(param).show_value(true).key("knob"))?,
+                    narrow(
+                        "c-drag",
+                        crate::support::drag(param).show_value(true).key("drag"),
+                    )?,
                     narrow("c-chip", Chip::new(long).key("chip"))?,
                     narrow("c-link", Link::new(long, |_| Ok(())).key("link"))?,
                     narrow(
@@ -912,11 +915,11 @@ fn state_matrix_paints_cleanly_across_controls_modes_and_densities() -> TestResu
                     ])
                     .key("row-slider"),
                     Row::new([
-                        Knob::new(p_rw.clone()).key("k-def"),
-                        Knob::new(p_ro).key("k-ro"),
-                        Knob::new(p_rw).disabled().key("k-dis"),
+                        crate::support::drag(p_rw.clone()).key("k-def"),
+                        crate::support::drag(p_ro).key("k-ro"),
+                        crate::support::drag(p_rw).disabled().key("k-dis"),
                     ])
-                    .key("row-knob"),
+                    .key("row-drag"),
                 ])
                 .key("root"),
             )?;
@@ -1511,7 +1514,7 @@ fn control_state_mappings_and_mounted_advisory_validation() -> TestResult {
                 TextField::new(ui.signal(String::from("hello"))).key("tf"),
                 Link::new("Docs", |_| Ok(())).key("lnk"),
                 Slider::new(param.clone()).key("sl"),
-                Knob::new(param).key("kn"),
+                crate::support::drag(param).key("kn"),
             ])
             .key("col"),
         )?;

@@ -1,4 +1,4 @@
-//! Slider and knob readouts formatted by an application `NumberFormat`.
+//! Slider and drag readouts formatted by an application `NumberFormat`.
 use pert_ui::*;
 use std::time::Duration;
 
@@ -90,8 +90,8 @@ fn formatted_readouts_show_the_display_text_and_unit() -> TestResult {
                     .format(decibels()),
             ),
             Element::new(
-                "knob",
-                Knob::new(parameter.clone())
+                "drag",
+                crate::support::drag(parameter.clone())
                     .show_value(true)
                     .format(decibels()),
             ),
@@ -115,7 +115,7 @@ fn formatted_readouts_show_the_display_text_and_unit() -> TestResult {
     let text = |s: &str| Some(InspectValue::Text(s.into()));
     // The unit callback wins over the literal unit; the literal applies without one.
     assert_eq!(readout(&ui, "slider"), text("-6.0 dB"));
-    assert_eq!(readout(&ui, "knob"), text("-6.0 dB"));
+    assert_eq!(readout(&ui, "drag"), text("-6.0 dB"));
     assert_eq!(readout(&ui, "literal-unit"), text("50.0 %"));
     assert_eq!(readout(&ui, "hidden"), None);
     assert_eq!(readout(&ui, "default"), text("0.5"));
@@ -196,8 +196,8 @@ fn unchanged_cloned_formats_retain_layout_and_changed_ones_remeasure() -> TestRe
                     .format(format.clone()),
             ),
             Element::new(
-                "knob",
-                Knob::new(parameter.clone())
+                "drag",
+                crate::support::drag(parameter.clone())
                     .show_value(true)
                     .format(format.clone()),
             ),

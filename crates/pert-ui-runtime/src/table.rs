@@ -1625,7 +1625,7 @@ impl Table {
     /// [editable](TableColumn::editable) column, is at least ControlHeight
     /// tall; text-only rows fit one line of body text with
     /// [`TextOverflow::Ellipsis`](crate::TextOverflow::Ellipsis); a larger
-    /// control, such as a [`Knob`](crate::Knob), needs its own height.
+    /// control, such as a [`DragControl`](crate::DragControl), needs its own height.
     /// Development validation reports content taller than the row as
     /// [`ValidationCode::ExceedsFixedHeight`](crate::ValidationCode::ExceedsFixedHeight).
     ///

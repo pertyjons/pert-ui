@@ -3,6 +3,7 @@ use crate::gallery::{intro, section, setting_segments, wide_page};
 use pert_ui::Density;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
+use pert_ui_extras::Knob;
 
 pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
     let theme = ui.theme();

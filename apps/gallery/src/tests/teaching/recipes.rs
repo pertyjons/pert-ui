@@ -1231,6 +1231,7 @@ Ok(element)
 
 fn dial_0(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1246,6 +1247,7 @@ Ok(element)
 
 fn dial_1(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1262,6 +1264,7 @@ Ok(element)
 
 fn dial_2(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1278,6 +1281,7 @@ Ok(element)
 
 fn dial_3(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1295,6 +1299,7 @@ Ok(element)
 
 fn dial_4(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1311,6 +1316,7 @@ Ok(element)
 
 fn dial_5(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1328,6 +1334,7 @@ Ok(element)
 
 fn dial_6(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1345,6 +1352,7 @@ Ok(element)
 
 fn dial_7(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::Knob;
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1363,6 +1371,7 @@ Ok(element)
 
 fn dial_8(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1379,6 +1388,7 @@ Ok(element)
 
 fn dial_9(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1396,6 +1406,7 @@ Ok(element)
 
 fn dial_10(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1413,6 +1424,7 @@ Ok(element)
 
 fn dial_11(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1431,6 +1443,7 @@ Ok(element)
 
 fn dial_12(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1448,6 +1461,7 @@ Ok(element)
 
 fn dial_13(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1466,6 +1480,7 @@ Ok(element)
 
 fn dial_14(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1484,6 +1499,7 @@ Ok(element)
 
 fn dial_15(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1503,6 +1519,7 @@ Ok(element)
 
 fn dial_16(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1519,6 +1536,7 @@ Ok(element)
 
 fn dial_17(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1536,6 +1554,7 @@ Ok(element)
 
 fn dial_18(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1553,6 +1572,7 @@ Ok(element)
 
 fn dial_19(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1571,6 +1591,7 @@ Ok(element)
 
 fn dial_20(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1588,6 +1609,7 @@ Ok(element)
 
 fn dial_21(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1606,6 +1628,7 @@ Ok(element)
 
 fn dial_22(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
@@ -1624,6 +1647,7 @@ Ok(element)
 
 fn dial_23(ui: &mut Runtime) -> Result<Element, AppError> {
 let (element, host) = {
+use pert_ui_extras::{Knob, KnobVariant};
 let (level, host) = ui.parameter(
     ParameterId::new(1, 1, "level")?,
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,

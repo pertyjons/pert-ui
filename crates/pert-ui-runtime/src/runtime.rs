@@ -4162,6 +4162,11 @@ impl Runtime {
     pub fn now(&self) -> Duration {
         self.shared.now.get()
     }
+    pub(crate) fn layout_density(&self, node: &Rc<Node>) -> crate::Density {
+        let mut theme = self.shared.theme.borrow_mut();
+        theme.track_metrics(node);
+        theme.density
+    }
     pub(crate) fn metric(&self, node: &Rc<Node>, role: crate::MetricRole) -> f32 {
         let mut theme = self.shared.theme.borrow_mut();
         theme.track_metrics(node);

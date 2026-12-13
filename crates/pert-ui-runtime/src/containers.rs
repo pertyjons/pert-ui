@@ -1446,12 +1446,12 @@ impl Track {
 /// ui.set_viewport(Viewport::new(800.0, 200.0, 1.0)?)?;
 /// let four = NonZeroU16::new(4).ok_or("nonzero")?;
 /// let two = NonZeroU16::new(2).ok_or("nonzero")?;
-/// // A dial's diameter from the theme plus room for its readout.
-/// let dial_cell = ColumnMinimum::metric_plus(MetricRole::KnobDiameter, Length::from(46));
+/// // A control width from the theme plus room for its readout.
+/// let control_cell = ColumnMinimum::metric_plus(MetricRole::ControlWidth, Length::from(46));
 /// // A row gives the grid its natural width. It holds two-column menus and
-/// // no dial, yet keeps four dial-wide columns.
+/// // no buttons, yet keeps four button-wide columns.
 /// let root = ui.mount_tree(
-///     Row::new([Grid::equal(four, dial_cell, [
+///     Row::new([Grid::equal(four, control_cell, [
 ///         Label::new("Shape").key("shape").with_column_span(two),
 ///         Label::new("Mode").key("mode").with_column_span(two),
 ///     ])?
@@ -1464,15 +1464,15 @@ impl Track {
 ///     let id = ui.find_descendant(&root, "menus")?.ok_or("mounted")?;
 ///     Ok(ui.bounds(&id)?.ok_or("laid out")?.width())
 /// };
-/// let diameter = |ui: &Runtime| -> Result<f32, Box<dyn std::error::Error>> {
+/// let control_width = |ui: &Runtime| -> Result<f32, Box<dyn std::error::Error>> {
 ///     let theme = ui.theme();
-///     Ok(theme.metrics(theme.density()?)?.metric(MetricRole::KnobDiameter))
+///     Ok(theme.metrics(theme.density()?)?.metric(MetricRole::ControlWidth))
 /// };
-/// assert_eq!(width(&ui)?, 4.0 * (diameter(&ui)? + 46.0));
+/// assert_eq!(width(&ui)?, 4.0 * (control_width(&ui)? + 46.0));
 /// // A density change reaches the grid without describing it again.
 /// ui.theme().set_density(Density::Compact)?;
 /// ui.flush(Duration::ZERO)?;
-/// assert_eq!(width(&ui)?, 4.0 * (diameter(&ui)? + 46.0));
+/// assert_eq!(width(&ui)?, 4.0 * (control_width(&ui)? + 46.0));
 /// assert_eq!(ColumnMinimum::from(48), ColumnMinimum::fixed(Length::from(48)));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```

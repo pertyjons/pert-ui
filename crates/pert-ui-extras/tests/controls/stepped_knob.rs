@@ -1,5 +1,6 @@
 //! A knob over a stepped `Parameter<i64>`: whole steps, exact integers.
 use pert_ui::*;
+use pert_ui_extras::*;
 use std::num::NonZeroU64;
 use std::time::Duration;
 
@@ -58,7 +59,7 @@ fn base(parameter: &Parameter<i64>) -> i64 {
 }
 
 fn travel() -> f32 {
-    ThemeMetrics::default().metric(MetricRole::KnobTravel)
+    200.0
 }
 
 fn property(ui: &Runtime, name: &str) -> InspectValue {

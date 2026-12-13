@@ -1,29 +1,9 @@
-//! General parameter gestures shared by the linear and inline sliders and
-//! the knob.
+//! Numeric parameter controls with shared edit sessions and readouts.
 use crate::choice_controls::{focus_ring, rounded};
 use crate::layout::rect;
 use crate::text_fields::InlineField;
 use crate::*;
 use std::cell::Cell;
-
-/// Angle of a knob's minimum, in degrees clockwise from the rightward radius:
-/// the lower left, so the arc opens at the bottom.
-const KNOB_START_DEGREES: f32 = 135.0;
-/// Angular travel of a knob from minimum to maximum. An angle rather than a
-/// length, so it is not a theme metric, which zoom and DPI would scale.
-const KNOB_SWEEP_DEGREES: f32 = 270.0;
-/// Dial appearance, independent of the parameter's mapping and edit gestures.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum KnobVariant {
-    /// A rimmed face with major and minor scale marks and a radial pointer.
-    #[default]
-    Bakelite,
-    /// A continuous value arc with a moving endpoint.
-    Orbit,
-    /// A dotted scale with a short pointer between the discrete marks.
-    Diode,
-}
 
 /// Direction of a linear control or line: a slider, a level meter, a
 /// virtual list's scroll axis or a divider. Positions increase rightward or
@@ -38,50 +18,79 @@ pub enum Orientation {
     /// vertical line.
     Vertical,
 }
-/// Where a knob's value arc starts filling.
-///
-/// The arc always runs between this origin and the current value, so a
-/// parameter whose rest position is inside its range, such as a balance or an
-/// offset, can show its deviation in either direction. The knob attaches no
-/// meaning to the origin: it is presentation only and never changes the value
-/// or the edit protocol.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum ArcOrigin {
-    /// The parameter's minimum; the default. The arc grows clockwise with the value.
-    #[default]
-    Minimum,
-    /// The normalized position of the parameter's
-    /// [`ParameterSpec::default_value`]. The arc is empty at the default and
-    /// grows toward either end.
-    Default,
-}
-/// The presentation that maps pointer movement and paint for the shared control.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Shape {
-    Linear,
-    Rotary,
+/// A square presentation for a [`DragControl`]. Implementations are local to
+/// the UI thread. Keep configuration immutable and compare all visual inputs
+/// in `PartialEq`. A changed face repaints, and a change to size or travel
+/// also requests layout. Neither interrupts an edit. Side and travel use the
+/// active density preset and face configuration only. Built-in metric
+/// overrides do not affect them. Use [`Painter::metric`] for details that
+/// follow the application's individual theme overrides.
+pub trait DragFace: PartialEq + 'static {
+    /// Preferred side in logical pixels for this density. A larger allocation
+    /// uses the largest square above the optional centered readout.
+    fn side(&self, density: Density) -> Length;
+    /// Vertical distance in logical pixels for full travel. Values below one
+    /// use one pixel. Up increases the value.
+    fn travel(&self, density: Density) -> Length;
+    /// Whether a second primary click restores the default using
+    /// [`ClickCounter`]. Off by default. A drag clears the click sequence.
+    fn reset_on_double_click(&self) -> bool {
+        false
+    }
+    /// Draw within the supplied bounds. The control adds the focus ring,
+    /// readout and error border. Use the painter's theme and propagate errors.
+    ///
+    /// # Errors
+    /// Return any geometry or drawing error encountered while painting.
+    fn paint(&self, painter: &mut Painter, state: DragFaceState) -> Result<(), DrawError>;
 }
 
-/// A canonical value family a [`Knob`] edits: `f32` for a continuous
-/// parameter and `i64` for a stepped one.
-///
-/// [`Knob::new`] takes a [`Parameter`] of either family, so a stepped value
-/// such as a voice count can sit in the same row of dials as its continuous
-/// neighbours. The trait is sealed: the two families are the ones whose
-/// mapping, keyboard steps and readout the knob defines, and no other type
-/// can implement it.
-pub trait KnobValue: dial::Dial {}
-impl KnobValue for f32 {}
-impl KnobValue for i64 {}
+/// Presentation snapshot for [`DragFace::paint`], valid for the current frame.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct DragFaceState {
+    /// Allocated square in component-local logical pixels.
+    pub bounds: Rect,
+    /// Density used during arrangement.
+    pub density: Density,
+    /// Current position in 0..=1, snapped for stepped parameters.
+    pub position: f32,
+    /// Normalized default position, or zero before a specification is available.
+    pub default_position: f32,
+    /// Theme role for the current edit and availability state.
+    pub accent: ColorRole,
+    /// Whether the editable face is under the pointer.
+    pub hovered: bool,
+}
+
+// Linear controls have no relative face.
+#[derive(PartialEq)]
+enum Linear {}
+impl DragFace for Linear {
+    fn side(&self, _: Density) -> Length {
+        match *self {}
+    }
+    fn travel(&self, _: Density) -> Length {
+        match *self {}
+    }
+    fn paint(&self, _: &mut Painter, _: DragFaceState) -> Result<(), DrawError> {
+        match *self {}
+    }
+}
+
+/// Supported numeric parameter values for [`DragControl`]. Sealed to
+/// `f32` (continuous) and `i64` (whole lattice steps).
+pub trait DragValue: numeric::Numeric {}
+impl DragValue for f32 {}
+impl DragValue for i64 {}
 
 /// What the numeric controls need from a value family. Private, which seals
-/// [`KnobValue`].
-mod dial {
+/// [`DragValue`].
+mod numeric {
     use crate::*;
     use std::fmt::Display;
 
-    pub trait Dial: ParameterValue + Copy + Default + PartialEq + Display + 'static {
+    pub trait Numeric: ParameterValue + Copy + Default + PartialEq + Display + 'static {
         /// Whether values lie on a lattice, so the control paints the
         /// position of the value it reached rather than the pointer's.
         const STEPPED: bool;
@@ -110,7 +119,7 @@ mod dial {
         ) -> Result<(Self, f32), RuntimeError>;
     }
 
-    impl Dial for f32 {
+    impl Numeric for f32 {
         const STEPPED: bool = false;
         fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self) {
             (spec.minimum(), spec.maximum())
@@ -155,7 +164,7 @@ mod dial {
         }
     }
 
-    impl Dial for i64 {
+    impl Numeric for i64 {
         const STEPPED: bool = true;
         fn bounds(spec: &ParameterSpec<Self>) -> (Self, Self) {
             (spec.minimum(), spec.maximum())
@@ -214,7 +223,7 @@ struct Drag {
     /// Whether the drag has changed the value since the press.
     changed: bool,
 }
-struct NumericControl<T: KnobValue = f32> {
+struct NumericControl<T: DragValue = f32, F: DragFace = Linear> {
     field: InlineField<T>,
     parameter: Parameter<T>,
     spec: Option<ParameterSpec<T>>,
@@ -233,11 +242,10 @@ struct NumericControl<T: KnobValue = f32> {
     focused: bool,
     hovered: bool,
     orientation: Orientation,
-    shape: Shape,
-    arc_origin: ArcOrigin,
-    variant: KnobVariant,
+    face: Option<F>,
+    density: Cell<Density>,
     value_style: TextStyle,
-    /// A knob's primary presses, for double-click reset.
+    /// Primary presses, for double-click reset.
     clicks: crate::ClickCounter,
     show_value: bool,
     decimal_places: u8,
@@ -255,8 +263,8 @@ struct NumericControl<T: KnobValue = f32> {
     error: Option<String>,
     outcome: Option<EditOutcome<T>>,
 }
-impl<T: KnobValue> NumericControl<T> {
-    fn new(parameter: Parameter<T>, inline: bool, shape: Shape) -> Self {
+impl<T: DragValue, F: DragFace> NumericControl<T, F> {
+    fn new(parameter: Parameter<T>, inline: bool, face: Option<F>) -> Self {
         Self {
             field: InlineField::new(inline),
             parameter,
@@ -272,16 +280,15 @@ impl<T: KnobValue> NumericControl<T> {
             focused: false,
             hovered: false,
             orientation: Orientation::Horizontal,
-            shape,
-            arc_origin: ArcOrigin::Minimum,
-            variant: KnobVariant::default(),
+            density: Cell::new(Density::Standard),
             value_style: if inline {
                 TextStyle::Monospace
-            } else if shape == Shape::Rotary {
+            } else if face.is_some() {
                 TextStyle::MonospaceMicro
             } else {
                 TextStyle::MonospaceCaption
             },
+            face,
             clicks: crate::ClickCounter::new(),
             show_value: false,
             decimal_places: 2,
@@ -395,7 +402,7 @@ impl<T: KnobValue> NumericControl<T> {
         })
     }
     /// The position the control paints and reports: a stepped value's own
-    /// position, so the dial moves in whole steps while the pointer's
+    /// position, so the indicator moves in whole steps while the pointer's
     /// unsnapped position accumulates.
     fn position(&self) -> f32 {
         if T::STEPPED
@@ -504,7 +511,7 @@ impl<T: KnobValue> NumericControl<T> {
             && !self.authority_blocked
             && self.spec.as_ref().is_some_and(|spec| !spec.is_editable())
     }
-    /// The role of the filled track, the thumb and the knob's value arc: the
+    /// The role of the filled track, the thumb and the relative control: the
     /// accent only while the value can be edited.
     fn accent(&self) -> ColorRole {
         if self.editable() {
@@ -634,9 +641,7 @@ impl<T: KnobValue> NumericControl<T> {
         }
     }
     fn coordinate(&self, point: Point) -> f32 {
-        if self.shape == Shape::Rotary
-            || !self.field.inline && self.orientation == Orientation::Vertical
-        {
+        if self.face.is_some() || !self.field.inline && self.orientation == Orientation::Vertical {
             -point.y()
         } else {
             point.x()
@@ -687,7 +692,7 @@ impl<T: KnobValue> NumericControl<T> {
         Ok(())
     }
 }
-impl<T: KnobValue> NumericControl<T> {
+impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     /// Ends every pending gesture, edit and typed draft without committing.
     ///
     /// Dropping the session cancels unfinished work through the parameter's
@@ -707,106 +712,29 @@ impl<T: KnobValue> NumericControl<T> {
         Ok(())
     }
     /// Paints the selected face, its readout and interaction outlines.
-    fn paint_knob(
+    fn paint_face(
         &self,
         p: &mut Painter,
         size: Size,
         control: Rect,
         enabled: bool,
     ) -> Result<(), DrawError> {
-        let active = p.color(self.accent());
-        let [x, y, side, _] = control.values();
-        let radius = side * 0.5 - p.metric(MetricRole::FocusWidth);
-        let stroke = p.metric(MetricRole::KnobStroke).min(radius * 0.22);
-        if stroke > 0.0 {
-            let center = Point::new(x + side * 0.5, y + side * 0.5)?;
-            let origin = match self.arc_origin {
-                ArcOrigin::Minimum => 0.0,
-                ArcOrigin::Default => self
-                    .spec
-                    .as_ref()
-                    .and_then(|s| s.normalize(&s.default_value()).ok())
-                    .map_or(0.0, NormalizedValue::get),
-            };
-            let n = self.position();
-            let at = |position: f32, fraction: f32| {
-                let angle = (KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * position).to_radians();
-                Point::new(
-                    center.x() + radius * fraction * angle.cos(),
-                    center.y() + radius * fraction * angle.sin(),
-                )
-            };
-            let disc = |p: &mut Painter, point: Point, r: f32, color| {
-                p.fill_ellipse(
-                    Rect::new(point.x() - r, point.y() - r, 2.0 * r, 2.0 * r)?,
-                    color,
-                )
-            };
-            let outline = p.color(ColorRole::Outline);
-            let rim = p.color(ColorRole::Muted);
-            let face = p.color(if enabled && self.hovered {
-                ColorRole::SurfaceHover
-            } else {
-                ColorRole::SurfaceContainer
-            });
-            let face_radius = radius
-                * if self.variant == KnobVariant::Bakelite {
-                    0.74
-                } else {
-                    0.67
-                };
-            disc(p, center, face_radius, rim)?;
-            disc(p, center, face_radius - stroke * 0.55, face)?;
-            match self.variant {
-                KnobVariant::Orbit => {
-                    let r = Length::new(radius * 0.82)?;
-                    p.stroke_arc(
-                        center,
-                        r,
-                        KNOB_START_DEGREES,
-                        KNOB_SWEEP_DEGREES,
-                        Length::new(stroke * 0.45)?,
-                        outline,
-                    )?;
-                    p.stroke_arc(
-                        center,
-                        r,
-                        KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * n.min(origin),
-                        KNOB_SWEEP_DEGREES * (n - origin).abs(),
-                        Length::new(stroke)?,
-                        active,
-                    )?;
-                    disc(p, at(n, 0.82)?, stroke.min(radius * 0.17), active)?;
-                }
-                KnobVariant::Diode | KnobVariant::Bakelite => {
-                    let dotted = self.variant == KnobVariant::Diode;
-                    let intervals = if dotted { 18 } else { 20 };
-                    for i in 0..=intervals {
-                        let t = i as f32 / intervals as f32;
-                        let lit = n != origin && (origin.min(n)..=origin.max(n)).contains(&t);
-                        let color = if lit { active } else { outline };
-                        if dotted {
-                            let r = if lit { stroke * 0.52 } else { stroke * 0.35 };
-                            disc(p, at(t, 0.86)?, r.min(radius * 0.082), color)?;
-                        } else {
-                            let outer = if i % 5 == 0 { 0.98 } else { 0.92 };
-                            p.stroke_polyline(
-                                &[at(t, 0.81)?, at(t, outer)?],
-                                StrokeStyle::new(Length::new(
-                                    stroke * if lit { 0.66 } else { 0.40 },
-                                )?),
-                                color,
-                            )?;
-                        }
-                    }
-                    let inner = if dotted { 0.20 } else { 0.08 };
-                    p.stroke_polyline(
-                        &[at(n, inner)?, at(n, 0.57)?],
-                        StrokeStyle::new(Length::new(stroke)?).with_cap(LineCap::Round),
-                        active,
-                    )?;
-                }
-            }
+        if let Some(face) = &self.face {
+            face.paint(
+                p,
+                DragFaceState {
+                    bounds: control,
+                    density: self.density.get(),
+                    position: self.position(),
+                    default_position: self
+                        .spec
+                        .as_ref()
+                        .and_then(|s| s.normalize(&s.default_value()).ok())
+                        .map_or(0.0, NormalizedValue::get),
+                    accent: self.accent(),
+                    hovered: enabled && self.hovered,
+                },
+            )?;
         }
         self.paint_value(p, enabled || self.shows_read_only())?;
         if self.focused {
@@ -875,7 +803,7 @@ impl<T: KnobValue> NumericControl<T> {
         })
     }
 }
-impl<T: KnobValue> Component for NumericControl<T> {
+impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         let Self {
             field,
@@ -886,10 +814,9 @@ impl<T: KnobValue> Component for NumericControl<T> {
             show_value,
             decimal_places,
             unit,
-            arc_origin,
-            variant,
+            face,
+            density: _,
             value_style,
-            shape: _,
             clicks: _,
             spec: _,
             value: _,
@@ -953,10 +880,21 @@ impl<T: KnobValue> Component for NumericControl<T> {
                 invalidation = Some(Invalidation::Layout);
             }
         }
-        if arc_origin != self.arc_origin || variant != self.variant {
-            self.variant = variant;
-            self.arc_origin = arc_origin;
-            invalidation = invalidation.max(Some(Invalidation::Paint));
+        if self.face != face {
+            let density = self.density.get();
+            let geometry = |f: &F| (f.side(density), f.travel(density));
+            let kind = if self.face.as_ref().map(geometry) != face.as_ref().map(geometry) {
+                Invalidation::Layout
+            } else {
+                Invalidation::Paint
+            };
+            if self.face.as_ref().is_some_and(F::reset_on_double_click)
+                != face.as_ref().is_some_and(F::reset_on_double_click)
+            {
+                self.clicks.reset();
+            }
+            self.face = face;
+            invalidation = invalidation.max(Some(kind));
         }
         let caption_changed = self.field.caption.reconcile(field.caption);
         if caption_changed
@@ -1051,8 +989,8 @@ impl<T: KnobValue> Component for NumericControl<T> {
         let long = cx.metric(MetricRole::ControlWidth) * 3.0;
         let gap = cx.metric(MetricRole::IconGap);
         let value = self.value_size(cx)?;
-        if self.shape == Shape::Rotary {
-            let diameter = cx.metric(MetricRole::KnobDiameter);
+        if let Some(face) = &self.face {
+            let diameter = face.side(cx.density()).get();
             return Ok(Size::new(
                 diameter.max(value.width()),
                 diameter
@@ -1106,8 +1044,9 @@ impl<T: KnobValue> Component for NumericControl<T> {
         let value_size = self.value_size(cx)?;
         let gap = cx.metric(MetricRole::IconGap);
         let (w, h) = (size.width(), size.height());
-        if self.shape == Shape::Rotary {
-            // The dial is the largest square above the readout, centered.
+        if let Some(face) = &self.face {
+            self.density.set(cx.density());
+            // The face is the largest square above the readout, centered.
             let remaining = (h - if self.show_value {
                 value_size.height() + gap
             } else {
@@ -1129,7 +1068,8 @@ impl<T: KnobValue> Component for NumericControl<T> {
                 self.reserved_columns.set(self.columns());
             }
             self.inset.set(0.0);
-            self.extent.set(cx.metric(MetricRole::KnobTravel).max(1.0));
+            self.extent
+                .set(face.travel(self.density.get()).get().max(1.0));
             return Ok(());
         }
         let (control, value_rect) = if self.orientation == Orientation::Vertical {
@@ -1255,7 +1195,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
                 if !self.editable() || !self.hit_control(cx, e.position()) {
                     return Ok(InputOutcome::Ignored);
                 }
-                if self.shape == Shape::Rotary {
+                if self.face.as_ref().is_some_and(F::reset_on_double_click) {
                     let double = self
                         .clicks
                         .press(cx.now(), e.position(), PointerButton::Primary)
@@ -1276,8 +1216,8 @@ impl<T: KnobValue> Component for NumericControl<T> {
                     return Ok(InputOutcome::Handled);
                 }
                 cx.capture_pointer()?;
-                // A knob moves relative to the press; only a slider jumps to it.
-                if self.shape == Shape::Linear
+                // A relative control moves relative to the press; only a slider jumps to it.
+                if self.face.is_none()
                     && !cx.modifiers().shift
                     && let Some(local) = cx.to_local(e.position())
                     && let Some(control) = self.control.get()
@@ -1321,13 +1261,13 @@ impl<T: KnobValue> Component for NumericControl<T> {
                 if !e.is_outside() {
                     self.apply_pointer(cx, e.position())?;
                 }
-                if self.shape == Shape::Rotary
+                if self.face.is_some()
                     && self
                         .drag
                         .as_ref()
                         .is_some_and(|d| !if T::STEPPED { d.changed } else { d.moved })
                 {
-                    // A knob press that did not move a continuous value, or
+                    // A relative control press that did not move a continuous value, or
                     // did not change a stepped one, records no edit: the
                     // edit is cancelled, so a click alone, a stepped drag
                     // that stayed within one step and a double-click's first
@@ -1496,8 +1436,8 @@ impl<T: KnobValue> Component for NumericControl<T> {
         let Some(control) = self.control.get() else {
             return Ok(());
         };
-        if self.shape == Shape::Rotary {
-            return self.paint_knob(p, size, control, enabled);
+        if self.face.is_some() {
+            return self.paint_face(p, size, control, enabled);
         }
         let [x, y, width, height] = control.values();
         let vertical = !self.field.inline && self.orientation == Orientation::Vertical;
@@ -1654,7 +1594,7 @@ impl<T: KnobValue> Component for NumericControl<T> {
     }
 }
 macro_rules! numeric_widget {
-    ($name:ident $(<$t:ident>)?, $value:ty, $inline:expr, $shape:expr, $doc:literal) => {
+    ($name:ident $(<$t:ident,$f:ident>)?, $value:ty, $inline:expr, $shape:expr $(; $face:ident)?, $doc:literal) => {
         #[doc=$doc]
         ///
         /// Uses the parameter's linear/logarithmic mapping without domain-specific
@@ -1663,12 +1603,10 @@ macro_rules! numeric_widget {
         /// cancel. External base writes/metadata changes win over an active edit.
         /// Arrows step 1% of normalized travel; Page keys step 10%; Shift reduces
         /// either by ten. Home/End reach endpoints; Backspace restores the exact typed default for every mapping.
-        /// A [`Knob`] over a stepped parameter steps by whole lattice steps
-        /// instead, as its own documentation describes.
         /// Control, Alt and Super chords of these keys, including Up/Down while
         /// a typed value is edited, are left to command bindings.
         /// While focused, each nonzero vertical wheel event over the control steps
-        /// 1% (0.1% with Shift; one lattice step on a stepped knob), upward
+        /// 1% (0.1% with Shift; one lattice step on a stepped control), upward
         /// increasing, clamped to endpoints. Magnitude
         /// is not a multiplier. Each wheel event begins, previews and commits one
         /// edit immediately; a step that would not change the value, as at an
@@ -1689,8 +1627,8 @@ macro_rules! numeric_widget {
         /// cancels a pending edit of the old one, which reports its terminal
         /// outcome, before binding the new one; other properties apply in place.
         #[must_use]
-        pub struct $name $(<$t: KnobValue = f32>)? (NumericControl<$value>);
-        impl $(<$t: KnobValue>)? ::std::fmt::Debug for $name $(<$t>)? {
+        pub struct $name $(<$t: DragValue, $f: DragFace>)? (NumericControl<$value $(,$f)?>);
+        impl $(<$t: DragValue,$f:DragFace>)? ::std::fmt::Debug for $name $(<$t,$f>)? {
             /// Shows only the type. A description's content, bindings and
             /// callbacks are not formatted; where the description is mounted as an
             /// [`Element`](crate::Element), that element's `Debug` shows its key.
@@ -1698,19 +1636,19 @@ macro_rules! numeric_widget {
                 f.debug_struct(stringify!($name)).finish_non_exhaustive()
             }
         }
-        impl $(<$t: KnobValue>)? $name $(<$t>)? {
+        impl $(<$t: DragValue,$f:DragFace>)? $name $(<$t,$f>)? {
             /// Creates an enabled control sharing the parameter and its edit protocol.
             /// Keep the separate host alive for as long as editing is available.
             /// Displays editable preview/base; remote proposals remain visible with
             /// input disabled while authority is pending, unknown or disconnected.
             /// Effective overlays are separate read-only data for custom displays.
-            pub fn new(parameter: Parameter<$value>) -> Self {
+            pub fn new(parameter: Parameter<$value> $(, $face:$f)?) -> Self {
                 Self(NumericControl::new(parameter, $inline, $shape))
             }
             /// Sets an optional literal unit, empty by default, without changing
             /// canonical values or the parameter mapping. Sliders append it to an
             /// enabled readout; inline rows show it after the value.
-            /// This does not enable a slider readout; use `show_value(true)`.
+            /// For a separate readout use `show_value(true)`.
             pub fn unit(mut self, unit: impl Into<String>) -> Self {
                 let unit = unit.into();
                 self.0.field.unit = unit.clone();
@@ -1744,7 +1682,7 @@ macro_rules! numeric_widget {
                 self
             }
         }
-        impl $(<$t: KnobValue>)? Component for $name $(<$t>)? {
+        impl $(<$t: DragValue,$f:DragFace>)? Component for $name $(<$t,$f>)? {
             fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
                 self.0.reconcile(next.0)
             }
@@ -1752,7 +1690,7 @@ macro_rules! numeric_widget {
                 if self.0.field.drafting() {
                     return None;
                 }
-                if self.0.shape == Shape::Rotary
+                if self.0.face.is_some()
                     && self.0.editable()
                     && self.0.control.get().is_none_or(|c| c.contains(point))
                 {
@@ -1899,13 +1837,13 @@ macro_rules! numeric_widget {
     };
 }
 macro_rules! decimal_api {
-    ($ty:ty) => {
-        impl $ty {
+    ($ty:ty $(,$f:ident)?) => {
+        impl $(<$f:DragFace>)? $ty {
             /// Sets fixed fractional digits, from 0 through
             /// [`NumberInputError::MAX_PRECISION`](crate::NumberInputError::MAX_PRECISION);
             /// the default is 2. Rounding affects presentation only; negative zero
             /// displays as zero. The number inputs take the same setting under
-            /// the same name and limit. A stepped knob shows whole numbers and
+            /// the same name and limit. A stepped control shows whole numbers and
             /// has no such setting.
             ///
             /// # Errors
@@ -1922,10 +1860,10 @@ macro_rules! decimal_api {
     };
 }
 macro_rules! readout_api {
-    ($name:ident $(<$t:ident>)?, $value:ty) => {
-        impl $(<$t: KnobValue>)? $name $(<$t>)? {
+    ($name:ident $(<$t:ident,$f:ident>)?, $value:ty) => {
+        impl $(<$t: DragValue,$f:DragFace>)? $name $(<$t,$f>)? {
             /// Selects the optional readout typography without enabling it.
-            /// Knob defaults to MonospaceMicro and Slider to MonospaceCaption.
+            /// DragControl defaults to MonospaceMicro and Slider to MonospaceCaption.
             pub fn style(mut self, style: TextStyle) -> Self {
                 self.0.value_style = style;
                 self
@@ -1959,6 +1897,8 @@ macro_rules! readout_api {
             /// or changed metadata remeasures. The readout stays hidden until
             /// [`show_value`](Self::show_value) enables it.
             ///
+            /// A slider using this readout contract
+            ///
             /// ```
             /// # use pert_ui_runtime as pert_ui;
             /// use pert_ui::prelude::*;
@@ -1977,7 +1917,7 @@ macro_rules! readout_api {
             ///     |s| s.parse().map_err(|_| NumberInputError::InvalidNumber),
             /// )
             /// .unit(|_| "%".into());
-            #[doc = concat!("let control = ", stringify!($name), "::new(amount).show_value(true).format(percentage);")]
+            /// let control = Slider::new(amount).show_value(true).format(percentage);
             /// ui.mount_tree(Element::new("amount", control))?;
             /// ui.flush(std::time::Duration::ZERO)?;
             /// let readout = &ui.inspect().components[0].details.properties["readout"];
@@ -1995,44 +1935,22 @@ numeric_widget!(
     Slider,
     f32,
     false,
-    Shape::Linear,
+    None,
     "A linear parameter slider, horizontal by default. Primary press sets a position; Shift-drag makes relative fine adjustments. The track and slim thumb use the button theme's corner radius; the thumb spans 65% of IconSize across its travel, within the full control hit area. An editable track shows SurfaceHover under the pointer without changing its size."
 );
 numeric_widget!(
     InlineSlider,
     f32,
     true,
-    Shape::Linear,
+    None,
     "A one-line parameter row with a caption, a short track, an editable value and a unit, sharing one Tab stop. Inline controls fit toolbars, channel strips and status bars at ControlHeight and follow the ordinary theme metrics for density and zoom. The secondary caption uses `TextStyle::Caption`; the value and unit default to `TextStyle::Monospace` on one baseline. Click the value or press Enter/F2 to type; horizontal value dragging begins after four logical pixels and uses 160 logical pixels for full travel, with Shift dividing sensitivity by ten. Track, key and wheel gestures keep the normal parameter edit protocol. Enter confirms typed values; Escape or loss of context cancels, and invalid text stays editable without changing the base. While typing, keys reach the value before application key commands, as in `TextField`, and `Runtime::text_command` acts on the typed text as the clipboard chords do; outside text mode the row is not a text editor, except that `TextCommand::BeginEdit` begins text mode as Enter/F2 does, requesting focus for it, and answers `Handled`. `BeginEdit` answers `Unavailable` where Enter/F2 does nothing: while the parameter takes no edit (disabled, unavailable, without edit authority or not editable), during a gesture that holds the row's edit (a pressed value, a track drag or a held step key, which then ends on its release as before), and in text mode. Inspection reports text mode as the `text_editing` property. Resting focus schedules no caret work. The caption and unit are literal presentation text outside selection, clipboard text and IME composition. Editable track and value hover uses SurfaceHover without changing row geometry."
 );
-numeric_widget!(
-    Knob<T>,
-    T,
-    false,
-    Shape::Rotary,
-    "A rotary parameter control: the slider's edit protocol, keyboard and wheel behavior in a round dial.\n\nThe knob edits a continuous `Parameter<f32>` or a stepped `Parameter<i64>`; the parameter [`Knob::new`] receives selects the family ([`KnobValue`]), so a stepped value such as a voice count sits in a row of dials beside its continuous neighbours. Over a stepped parameter, dragging moves through whole steps: the pointer's travel accumulates across events, so slow movement still reaches the next step, and the dial shows the value's own position. Arrows and the wheel move one step, Page keys a tenth of the steps (at least one), and Shift has no effect, since nothing is finer than a step. The readout shows the integer exactly and has no decimal places. Inspection reports the `value` property as exact text; the semantic value is an `f64`, exact up to 2^53. The pointer resolves about one part in 2^24 of the travel, so dragging across a very large domain cannot reach every value: type exact values into an [`InlineInteger`](crate::InlineInteger) bound to the same parameter.\n\nThe dial is [`MetricRole::KnobDiameter`] across by default, with a 270-degree scale open at the bottom. [`KnobVariant`] selects the face, Bakelite by default. Primary marks show the extent from [`ArcOrigin`] to the current value. [`MetricRole::KnobStroke`] controls stroke weight. A larger allocation centers the largest square that fits; the optional readout (`show_value`) sits centered below. A primary press on the dial begins one edit without changing the value; vertical dragging moves it, upward increasing, by the full range over [`MetricRole::KnobTravel`] logical pixels, and Shift divides the sensitivity by ten at any point in the drag. The matched release commits a drag that moved the value; a release without movement cancels the edit, so a click alone records no edit for the host. On a stepped knob, movement means a change of value: a drag that stays within one step is cancelled like a click. A second primary press within 500 ms and four logical pixels of a press that began an edit and did not move the value is a double-click (counted by [`ClickCounter`]): it begins, previews and commits one edit to the parameter's default, as Backspace does. Hover shows `SurfaceHover` inside the face, and the focus ring surrounds the dial.\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{ArcOrigin, Element, KeyAction, KeyCode, Knob, ParameterId, ParameterSpec, Runtime, Viewport};\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;\nlet (balance, _host) = ui.parameter(\n    ParameterId::new(1, 1, \"balance\")?,\n    ParameterSpec::new(\"Balance\", -1.0, 1.0, 0.0)?,\n)?;\nlet knob = ui.mount_tree(Element::new(\"balance\", Knob::new(balance.clone()).arc_origin(ArcOrigin::Default).show_value(true)))?;\nui.flush(std::time::Duration::ZERO)?;\nassert!(ui.bounds(&knob)?.is_some_and(|dial| dial.width() > 0.0));\nui.focus(&knob)?;\nui.key_input(KeyCode::End, KeyAction::Press)?;\nui.key_input(KeyCode::End, KeyAction::Release)?;\nassert_eq!(balance.snapshot().get()?.base, 1.0);\nui.key_input(KeyCode::Backspace, KeyAction::Press)?;\nui.key_input(KeyCode::Backspace, KeyAction::Release)?;\nassert_eq!(balance.snapshot().get()?.base, 0.0);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n\nA stepped parameter moves in whole steps and keeps large integers exact:\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{Element, KeyAction, KeyCode, Knob, ParameterId, ParameterSpec, Runtime, Viewport};\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;\nlet (voices, _host) = ui.parameter(\n    ParameterId::new(1, 2, \"voices\")?,\n    ParameterSpec::stepped(\"Voices\", 1, 7, 4)?,\n)?;\nlet knob = ui.mount_tree(Element::new(\"voices\", Knob::new(voices.clone()).show_value(true)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.focus(&knob)?;\nui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;\nui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;\nassert_eq!(voices.snapshot().get()?.base, 5);\n# Ok::<(), Box<dyn std::error::Error>>(())\n```"
-);
+numeric_widget!(DragControl<T,F>,T,false,Some(face); face,"A parameter edited by relative vertical dragging on a custom square face.\nA primary press starts an edit without jumping. An unmoved release cancels\nit. Shift divides continuous drag sensitivity by ten. For stepped integers\nmovement accumulates across events, and release cancels if the value never\nchanged. Arrows and wheel move one step, Page keys a tenth of the steps\n(at least one), and Shift has no effect on integers. Double-click reset is\nopt-in through [`DragFace::reset_on_double_click`].\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{ColorRole, Density, DragControl, DragFace, DragFaceState,\n    DrawError, Element, Length, Painter, ParameterId, ParameterSpec, Rect,\n    Runtime, Viewport};\n\n#[derive(PartialEq)]\nstruct Fill;\nimpl DragFace for Fill {\n    fn side(&self, _: Density) -> Length { Length::from(32) }\n    fn travel(&self, _: Density) -> Length { Length::from(150) }\n    fn paint(&self, p: &mut Painter, s: DragFaceState) -> Result<(), DrawError> {\n        let r = s.bounds;\n        p.fill_rect(r, p.color(ColorRole::SurfaceContainer));\n        p.fill_rect(Rect::new(r.x(), r.y(), r.width() * s.position, r.height())?,\n                    p.color(s.accent));\n        Ok(())\n    }\n}\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 100.0, 1.0)?)?;\nlet (amount, _host) = ui.parameter(ParameterId::new(1, 1, \"amount\")?,\n    ParameterSpec::new(\"Amount\", 0.0, 1.0, 0.5)?)?;\nui.mount_tree(Element::new(\"amount\", DragControl::new(amount, Fill)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.paint()?;\nassert_eq!(ui.inspect().components[0].key, \"amount\");\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n");
 readout_api!(Slider, f32);
-readout_api!(Knob<T>, T);
+readout_api!(DragControl<T,F>, T);
 decimal_api!(Slider);
 decimal_api!(InlineSlider);
-decimal_api!(Knob<f32>);
-impl<T: KnobValue> Knob<T> {
-    /// Selects the dial face. Bakelite is the default. Changing the face
-    /// preserves the dial geometry and any active parameter gesture.
-    pub fn variant(mut self, variant: KnobVariant) -> Self {
-        self.0.variant = variant;
-        self
-    }
-
-    /// Selects where the value arc starts, [`ArcOrigin::Minimum`] by default.
-    /// Presentation only: the origin never changes the value, the mapping or
-    /// the edit protocol, and changing it in place repaints without layout.
-    pub fn arc_origin(mut self, origin: ArcOrigin) -> Self {
-        self.0.arc_origin = origin;
-        self
-    }
-}
+decimal_api!(DragControl<f32,F>,F);
 impl Slider {
     /// Selects travel direction; vertical values increase upward. Preferred long
     /// extent is three themed ControlWidths, with one ControlHeight across it.
@@ -2073,6 +1991,16 @@ impl InlineSlider {
     /// the current parameter domain; formatting never quantizes the parameter.
     pub fn format(mut self, format: NumberFormat<f32>) -> Self {
         self.0.field.format = Some(format);
+        self
+    }
+}
+impl<T: DragValue, F: DragFace> DragControl<T, F> {
+    /// Edits the face of this description before mounting or redescription.
+    /// The new face is compared with the mounted one during reconciliation.
+    pub fn map_face(mut self, change: impl FnOnce(&mut F)) -> Self {
+        if let Some(face) = &mut self.0.face {
+            change(face);
+        }
         self
     }
 }

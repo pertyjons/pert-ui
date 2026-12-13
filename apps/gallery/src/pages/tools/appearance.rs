@@ -331,11 +331,8 @@ const METRIC_SECTIONS: &[(&str, &[MetricRole])] = {
             &[ScrollbarLane, ScrollbarThumb, ScrollbarMinimumThumb],
         ),
         (
-            "Knobs, meters & pickers",
+            "Meters & pickers",
             &[
-                KnobDiameter,
-                KnobStroke,
-                KnobTravel,
                 MeterThickness,
                 ProgressHeight,
                 ColorAreaSize,

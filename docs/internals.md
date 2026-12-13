@@ -51,3 +51,28 @@ cannot retarget a later event. Nested input calls share
 request lineage, and each call classifies errors against its own part of it.
 Queued reveals carry their request's weak provenance while they invoke container
 reveal hooks.
+
+## Extending numeric controls
+
+The shared numeric control owns the edit session, accumulated movement,
+keyboard and wheel handling, permission changes, cancellation, readout,
+focus and inspection. Keeping them together prevents a custom presentation
+from committing a cancelled gesture or losing a stepped value to rounding.
+The extension point is a relative vertical drag control with a replaceable
+square face. The face supplies its preferred size, full-range travel and
+drawing, including the visual mapping from normalized value and default.
+It selects whether double-click resets the parameter. Linear sliders keep
+their absolute press mapping and the inline editor stays private.
+
+A face can select its own defaults by density. Layout must track that read
+even when the two density presets have identical built-in metrics. A face
+change that affects only paint must preserve layout and the current edit.
+The facade exposes the same contracts to the extras package and to hosts.
+Extras owns the dial's angles, marks, variants, origin and dimensions.
+
+`MeasureContext::density` records a separate layout dependency. Arrangement
+retains that density for paint. `DragFaceState` supplies the allocated square,
+snapped position, default, accent and editable hover. Redescription compares
+the face's side and travel at the arranged density separately from visual
+equality. The extras package supplies density defaults and per-control
+overrides in place of global dial-specific theme roles.

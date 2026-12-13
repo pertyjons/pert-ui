@@ -103,7 +103,7 @@ mod strings;
 pub use strings::{StringRole, UiMessage, UiStringError, UiStrings};
 mod numeric_controls;
 pub use numeric_controls::{
-    ArcOrigin, InlineSlider, Knob, KnobValue, KnobVariant, Orientation, Slider,
+    DragControl, DragFace, DragFaceState, DragValue, InlineSlider, Orientation, Slider,
 };
 mod breadcrumb;
 mod chip;
@@ -437,7 +437,7 @@ pub use pert_ui_core::{
 /// | Implementing [`Component`]: contexts, drawing, input events, drag and drop, receipts, editor sessions and the embedded draft editor | `use pert_ui_runtime::component::*` ([`component`]) |
 /// | A headless test: the driver, the viewport, key and pointer input, semantics, query results and validation, queries and captures | `use pert_ui_runtime::testing::*` ([`testing`]) |
 /// | A custom host that drives the runtime in place of the facade's `App`: [`HostIntegration`](host::HostIntegration) and the names a host writes | `use pert_ui_runtime::host::*` ([`host`]) |
-/// | Authoritative values: parameters, edit gestures, hosts, external authority, and [`Slider`], [`Knob`] and [`InlineSlider`] | `use pert_ui_runtime::parameter::*` ([`parameter`]) |
+/// | Authoritative values: parameters, edit gestures, hosts, external authority, and [`Slider`], [`DragControl`] and [`InlineSlider`] | `use pert_ui_runtime::parameter::*` ([`parameter`]) |
 /// | Commands beyond a shortcut's chord and scope, held input and the command palette | `use pert_ui_runtime::commands::*` ([`commands`]) |
 /// | Windows inside a view, native windows, regions, splits and tool windows | `use pert_ui_runtime::windowing::*` ([`windowing`]) |
 /// | Inspection, capture, profiling and validation | `use pert_ui_runtime::inspection::*` ([`inspection`]) |
@@ -717,7 +717,7 @@ pub mod component {
 ///
 /// An application whose values a host validates, revisions and observes,
 /// rather than UI-local [`Signal`]s, globs this module beside the
-/// [`prelude`]. The [`Slider`], [`Knob`] and [`InlineSlider`] controls are
+/// [`prelude`]. The [`Slider`], [`DragControl`] and [`InlineSlider`] controls are
 /// here because their only constructors take a [`Parameter`].
 ///
 /// # Membership
@@ -762,15 +762,15 @@ pub mod parameter {
     #[doc(no_inline)]
     pub use crate::{
         AnyDeliveryMonitor, AnyParameter, AnyParameterHost, AnyParameterSnapshot, AnyPreviewEvent,
-        AnySpec, AnyTerminalEvent, AnyValue, ArcOrigin, AuthorityReceipt, AuthorityResponse,
-        AuthorityStatus, BindingError, ChoiceId, ChoiceOption, ChoiceOptionGroup, DeliveryError,
-        DeliveryMonitor, DeliveryResolution, DeliverySnapshot, DeliveryStatus, EditError,
-        EditOutcome, EditSequence, EditSession, EditSource, EditToken, HostValue, InlineSlider,
-        Knob, KnobValue, KnobVariant, NormalizedValue, NormalizedValueError, Parameter,
-        ParameterError, ParameterFamily, ParameterHost, ParameterId, ParameterIdError,
-        ParameterMapping, ParameterSnapshot, ParameterSpec, ParameterState, ParameterValue,
-        PowerExponent, PreviewEvent, PreviewOutcome, RemoteCommit, RemoteHost, ResponseDisposition,
-        Revision, SinkError, SinkErrorKind, Slider, SubmissionDelivery, TerminalEvent,
+        AnySpec, AnyTerminalEvent, AnyValue, AuthorityReceipt, AuthorityResponse, AuthorityStatus,
+        BindingError, ChoiceId, ChoiceOption, ChoiceOptionGroup, DeliveryError, DeliveryMonitor,
+        DeliveryResolution, DeliverySnapshot, DeliveryStatus, DragControl, DragFace, DragFaceState,
+        DragValue, EditError, EditOutcome, EditSequence, EditSession, EditSource, EditToken,
+        HostValue, InlineSlider, NormalizedValue, NormalizedValueError, Parameter, ParameterError,
+        ParameterFamily, ParameterHost, ParameterId, ParameterIdError, ParameterMapping,
+        ParameterSnapshot, ParameterSpec, ParameterState, ParameterValue, PowerExponent,
+        PreviewEvent, PreviewOutcome, RemoteCommit, RemoteHost, ResponseDisposition, Revision,
+        SinkError, SinkErrorKind, Slider, SubmissionDelivery, TerminalEvent,
     };
 }
 
