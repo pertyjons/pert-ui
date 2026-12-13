@@ -1491,6 +1491,35 @@ Proposals, with the values decided at the checkpoint:
   only once slice 1 settles the open raster items and is implemented and
   tested; until then the plan makes no such claim.
 
+### Candidate raster experiment for slice 1
+
+The [test-only prototype](../crates/pert-ui-runtime/src/text/raster/tiles.rs)
+exercises an alternative to replaying zeno's linked cell lists for every
+band. It uses the existing hinted outline extractor. A descriptor includes
+the resolved font data identity and face, variation coordinates, size and
+glyph. The LRU retains flattened non-horizontal edges. A cubic splits at
+its midpoint until both control points are within a quarter pixel of the
+equivalent chord controls. A quadratic is elevated to a cubic first.
+Exhausting depth 12 or the edge limit yields an excessive glyph.
+
+For each clipped physical row, signed edge contributions accumulate in a
+fixed array of 1,025 doubles. Edges entirely to the left contribute their
+full winding to the first column. The scan applies the fractional offset
+before clipping. Each touched cell is charged for its glyph rectangle,
+row visits to all edges, and a conservative rectangle of possible column
+updates per edge. A rejected glyph debits no cells. The marker prototype
+confines height to the line and permits horizontal overflow for a line
+narrower than the minimum marker. Frame area must use integer differences
+of the independently rounded edges for both old and new frames.
+
+The tests compare cropped coverage with the same flattened path rendered
+whole. They also exercise counters enclosing a crop, cache separation,
+phase margins, marker geometry and refusal across cells. This experiment
+does not yet establish visual equivalence to the current zeno path, a bound
+on total retained outline storage, paragraph-level admission order, tile
+cache behavior or frame memory. It does not change application rendering.
+Keep the open items below until those checks and integration are complete.
+
 ## Open design items (from the fourth review)
 
 Codex's fourth recheck (`plans/todo-repairs-review/design-s7-r4.md`)
