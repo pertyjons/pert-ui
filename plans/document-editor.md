@@ -51,15 +51,17 @@ The feature contains a persistent UTF-8 model, a shared viewport, a
 read-only view and a signal-backed editor. The prototype keeps `TextArea`
 unchanged. Its narrow-width raster failure is tracked in [TODO](../TODO.md).
 
-The maintainer proposed a separate document component. Agy advised keeping
-the form controls separate, distinguishing read and write ownership and
-packing short paragraphs together. This was design advice on supplied
-excerpts and measurements. The final code review is pending. The candidate
-uses `DocumentView` and `DocumentEditor` over `TextDocument`, content-free
-inspection, local history and reset on external replacement. Whether to
-expose one component or two, change-aware adoption, extension points and
-final capacities remain checkpoint decisions. Slice 6 below records the
-original migration proposal and is on hold.
+The maintainer chose one component with separate constructors on
+2026-12-13. `Document::edit` requires a writable signal. `Document::view`
+accepts an owned snapshot or read signal. Agy advised keeping form
+controls separate, distinguishing read and write ownership and packing
+short paragraphs together. The constructor choice supersedes the earlier
+two-type proposal. Both modes use `TextDocument`, content-free inspection
+and independent viewport state. Only the editor can accept changes,
+compose text and keep local history. External replacements reset local
+state. Final capacities remain provisional pending verification. The
+original slice 6 form-control migration is outside this change. Older
+discussion of that migration below is retained as design history.
 
 The private prototype now packs complete paragraphs into AVL leaves of up
 to 2048 bytes, with a larger paragraph stored alone. A leaf indexes byte
@@ -444,25 +446,14 @@ current-path figures:
 The paint figures cover recording the display list only, not rasterizing
 it on a GPU or CPU backend.
 
-## Decision: a separate document editor (and read-only document view)
+## Decision: one opt-in Document component
 
-**Recommendation:** a dedicated large-text stack over a library-defined,
-application-owned paragraph buffer, proposed as `TextDocument`:
-- **`DocumentEditor`** (proposal) for editable documents (and editors whose
-  editability toggles dynamically through `Permission`);
-- **`DocumentView`** (proposal, open question 11) for read-only large-text
-  display with cross-paragraph selection, copy and scrolling, taking a
-  `ReadSignal<TextDocument>` (or owned `TextDocument`) without requiring a
-  writable `Signal<TextDocument>`, undo stacks or IME. It is the large-text
-  counterpart to `SelectableText`, and can also serve as an earlier,
-  lower-risk proving ground on the shared engine before IME and undo land;
-- **`TextArea`** stays the multiline form field.
-
-All three use the same paragraph operations. `TextArea` keeps its
-`Signal<String>` contract and supplies paragraph slices from the field's
-string. The document controls obtain those slices from `TextDocument`.
-The engine accepts paragraph text, direction and layout inputs without
-requiring a document, revision, height index or undo history.
+Use `Document::edit(signal)` for editing with optional dynamic permission.
+Use `Document::view(snapshot_or_read_signal)` for read-only display with
+cross-paragraph selection, copying and scrolling. Switching modes at the
+same key drops composition and local history. Both constructors share
+paragraph operations with custom components. `TextArea` remains a
+`Signal<String>` multiline form field on its existing path.
 
 Reasons:
 
@@ -497,19 +488,14 @@ Reasons:
    help documents and logs with cross-paragraph copy, without forcing
    read-only callers to allocate a writable signal or carry editor state.
 
-**What it makes advanced or retires** (the AGENTS.md rule for a new way to do
-something already possible): `DocumentEditor` takes over long editable
-multiline text (`TextArea`'s rustdoc will say that its capacity is for
-form-sized text and point to `DocumentEditor`), and `DocumentView` (if
-adopted) takes over long read-only selectable text (`SelectableText`'s
-rustdoc will point to it, and to `VirtualList` for row-oriented logs without
-cross-row text selection). Nothing is retired.
+Use `Document` for large editable and selectable content. Keep `TextArea`
+for forms, `SelectableText` for small fragments and `VirtualList` for
+row-oriented logs where selection need not cross rows.
 
 ### Package boundary and opt-in use
 
 Applications that need large documents add `pert-ui-extras` alongside
-`pert-ui` and enable `document` on extras. This Cargo fragment is a design
-sketch for a local checkout, pending implementation.
+`pert-ui` and enable `document` on extras. This example uses a local checkout.
 
 ```toml
 [dependencies]
@@ -517,8 +503,8 @@ pert-ui = { path = "../pert-ui/crates/pert-ui" }
 pert-ui-extras = { path = "../pert-ui/crates/pert-ui-extras", features = ["document"] }
 ```
 
-The proposed Rust import is
-`use pert_ui_extras::document::{DocumentEditor, TextDocument};`.
+The Rust import is
+`use pert_ui_extras::document::{Document, TextDocument};`.
 A headless application sets `default-features = false` on its own `pert-ui`
 dependency. Extras continues to depend only on the public facade for UI
 services, with facade defaults disabled. The application chooses presentation.
@@ -870,7 +856,7 @@ beyond 16 KiB are not a v1 target):
   above the document capacity), so a `Signal<TextDocument>` or
   `ReadSignal<TextDocument>` can never hold an invalid document and needs no
   binding-refusal channel for content limits;
-- `DocumentEditor` refuses a typed edit or paste that would exceed the
+- `Document::edit` refuses a typed edit or paste that would exceed the
   per-paragraph or document limit silently, like `TextArea` at its byte limit.
 
 The per-paragraph limit is the prepared-text limit, today 16 KiB, which
@@ -1684,25 +1670,12 @@ the [package boundary](#package-boundary-and-opt-in-use).
   view combines shaped paragraphs and the height index over a `TextDocument`.
   `DocumentSelection` uses that view for movement, hit testing and geometry
   and uses the facade's affinity type. Include a custom-component doctest.
-- **Slice 8, `pert_ui_extras::document` controls.** Build `DocumentEditor`
-  and, if adopted in slice 5, `DocumentView` on slice 7's public APIs.
-  - `DocumentView::new(document)` (proposal, accepting a `TextDocument` or
-    `ReadSignal<TextDocument>`): read-only scrollable large-text display with
-    cross-paragraph selection, copy, `style`, `wrap(bool)`, scrollbar,
-    clipboard menu and summary inspection (no writable signal, undo stacks or
-    IME);
-  - `DocumentEditor::new(document: Signal<TextDocument>)`, with the required
-    state owner leading;
-  - builders: `style`, `editable(Permission)`, `read_only`,
-    `enabled(Permission)` and `disabled`, composing as the editors' do;
-    `wrap(bool)`; `on_change` (a user-write callback taking `&TextChange`
-    and `&TextDocument`); later `local_undo(bool)`. Unlike `TextArea`, it
-    needs no `on_binding_refusal` for content limits because `TextDocument`
-    enforces its invariants at construction and `replace`;
-  - `DocumentEditor` owns a clipboard menu, local undo and a scrollbar;
-  - inspection reports the length, paragraph count, selection, scroll, the
-    visible paragraph range and `raster_markers`. It does not include the
-    text by default (open question 7).
+- **Slice 8, `pert_ui_extras::document::Document`.** The constructors
+  are `Document::view` and `Document::edit`. Both have style, wrapping and
+  availability builders. Edit permission only narrows write authority.
+  The user-write callback runs after successful publication. Inspection
+  reports sizes, selection, scroll, visible paragraphs and marker count.
+
 - **Page movement**, a `TextMovement` variant or a document movement (open
   question 5).
 - **`TextField::MAX_BYTES` and `TextArea::MAX_BYTES`** (slice 6), and the
@@ -1981,35 +1954,20 @@ Gates follow the AGENTS.md table:
    - the capacities;
    - the direction contract and whether `TextArea` adopts it;
    - the marker policy for `TextArea` (open question 10);
-   - whether read-only large text ships as a dedicated `DocumentView`
-     beside `DocumentEditor` (open question 11);
-   - the extension-point shapes, using the prototype and a plain-string
-     field to check that no document type is required by the facade;
-   - the names;
-   - change-aware adoption;
-   - whether to continue.
-
-   The plan is revised before slice 6.
-6. **Capacity separation and `TextArea` on the engine:**
-   - `TextField::MAX_BYTES` and `TextArea::MAX_BYTES`, and the relocated
-     prepared-text limit if chosen;
-   - `TextArea` prepared per paragraph with admitted tiles, so that raster
-     limits no longer fail `Editor::arrange` on valid bound values;
-   - the behavior changes the checkpoint adopted;
-   - consumer migration.
-
-   Merge slice 7a before or together with slice 6. Run `TextArea` tests
-   with the facade alone, including paragraph boundaries, IME, markers
-   and capacity refusal. Neither slice 7b nor extras is required.
+   - the constructor split for reading and editing, chosen above;
+   - extension points and names, including a plain-string consumer;
+   - whether to continue and how to adopt external updates.
+6. **Form controls deferred.** The maintainer chose a separate component.
+   Preserve existing capacities, direction, raster behavior and bindings.
+   Track the existing raster refusal problem separately in TODO.md.
 7. **Public extension points and document model.**
    - **7a, base library.** Finalize the paragraph and tile API, with
-     independent doctests and the facade-only custom editor. Run this
-     part first even though slice 6 describes its first built-in use.
+     independent doctests and the facade-only custom editor.
    - **7b, extras.** Behind `document`, expose the validated buffer,
      revisions, changes, errors, document layout and selection. Verify
      them without the editor and test serialization separately.
-8. **Public controls in extras.** Build `DocumentEditor` and, if adopted
-   in slice 5, `DocumentView` using the public operations of 7a and 7b.
+8. **Public component in extras.** Implement `Document::view` and
+   `Document::edit` over the same layout and interaction code.
    - Run the [independent acceptance paths](#extension-points-no-privileged-built-in)
      and [feature checks](#feature-and-package-checks).
    - Test edit and paste refusal, external replacement during composition,
@@ -2086,9 +2044,7 @@ disabled. Keep the facade's feature set independent of the extras features.
 
 ## Open questions for the maintainer
 
-1. **Names:** `DocumentEditor`, `DocumentView`, `TextDocument`,
-   `TextDocumentError`, `TextChange`, `DocumentRevision`, `ChangeKind`,
-   `DocumentSelection` and `CaretAffinity`, or others?
+1. **Names decided.** `Document` has separate constructors over `TextDocument`.
 2. **Extension points:** which paragraph-local operations and cache
    information must the facade expose? What shape should the extras
    document layout view take? Should extras expose its balanced-tree
@@ -2120,10 +2076,7 @@ disabled. Keep the facade's feature set independent of the extras features.
     fail `Editor::arrange`. Should `TextArea` draw markers, or refuse such
     a binding through binding refusal instead, keeping its form-field
     strictness?
-11. **Dedicated read-only `DocumentView`:** should read-only large-text
-    display ship as a dedicated `DocumentView` (taking `TextDocument` or
-    `ReadSignal<TextDocument>`, analogous to `SelectableText` without undo
-    or IME), or rely solely on `DocumentEditor::read_only()`?
+11. **Read-only ownership decided.** `Document::view` requires no write authority.
 
 ## Findings outside this plan's scope
 
@@ -2133,8 +2086,7 @@ disposition on commit `260b202`:
 1. **A value that passes `TextArea::check` can fail the flush:** still true
    in `Editor::arrange` (`text_fields.rs:2734`) when a valid `<= 16 KiB`
    bound text exceeds `MAX_RASTER_SIDE` at a narrow width or scale 2.
-   Moving `TextArea` onto the paragraph/tile engine in slice 6 removes this
-   failure mode (or turns it into binding refusal, per open question 10).
+   The separate form-control fix is recorded in TODO.md.
 2. **An edit that crosses the raster limit returns an error from the input
    call:** resolved in 0.3.122 (`CHANGELOG.md:345-350`) by `Editor::fitting`
    (`text_fields.rs:1630`, called at `:2511`, `:3339` and `:3367`), which

@@ -313,6 +313,9 @@ description_debug!(TextField);
 /// scrollbar, by caret reveal and the wheel alike, up to one caret width past
 /// the measured text.
 ///
+/// For large documents outside form-sized input, enable `document` on
+/// `pert-ui-extras` and use `pert_ui_extras::document::Document::edit`.
+///
 /// Binding ownership and refused bindings, [`TextEditError::MAX_TEXT_BYTES`]/preparation limits,
 /// selection, clipboard, undo, cancellation and scheduling follow `TextField`,
 /// and so do the [chords it claims](TextField#keys), except that a text area

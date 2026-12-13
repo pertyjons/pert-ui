@@ -19,6 +19,7 @@ pub(crate) enum Page {
     Controls,
     Chips,
     Editing,
+    Documents,
     Numbers,
     Input,
     Families,
@@ -238,6 +239,14 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 purpose: "Let the user write one line or many.",
                 components: "TextField TextArea SearchField DraftEditor",
                 help: "Choose Password, write something and show it. Then limit the length and write past the limit.",
+            },
+            Entry {
+                page: Page::Documents,
+                key: "documents",
+                title: "Large documents",
+                purpose: "Edit and read a shared document in independent viewports.",
+                components: "Document TextDocument",
+                help: "Type in the editor and watch the preview. Select across paragraphs, copy and undo.",
             },
             Entry {
                 page: Page::Numbers,
@@ -622,7 +631,11 @@ pub(crate) fn related(page: Page) -> &'static [(&'static str, Page, Option<&'sta
         ShadowEditor => &[("Vector shapes", Shapes, None)],
         Files => &[("File dialog", FileDialog, None)],
         FileDialog => &[("File browser", Files, None)],
-        Editing => &[("Sign-in form", SignIn, None)],
+        Editing => &[
+            ("Sign-in form", SignIn, None),
+            ("Large documents", Documents, None),
+        ],
+        Documents => &[("Text input", Editing, None)],
         SignIn => &[
             ("Text input", Editing, None),
             ("Field status", Fields, None),

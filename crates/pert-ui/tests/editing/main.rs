@@ -25,6 +25,7 @@ mod input_notifications;
 mod input_states;
 mod narrow_fields;
 mod open_selected;
+mod paragraph_editor;
 mod search_field;
 mod selectable_text;
 mod text_fields;

@@ -25,33 +25,26 @@ impl From<ReadSignal<TextDocument>> for DocumentSource {
     }
 }
 
-/// A scrollable, selectable document. Supports copying across paragraph
-/// boundaries without a writable signal, edit history or IME ownership.
+/// A scrollable, selectable text document. Use [`Self::view`] for a fixed
+/// snapshot or a read signal and [`Self::edit`] for a writable signal.
+/// Both modes support pointer selection, Shift navigation, page movement,
+/// Select All and copying across paragraph boundaries. The view never
+/// requests IME input. Switching constructors at the same key discards
+/// local history and composition. Changing sources also resets selection
+/// and scroll position.
 ///
-/// ```
-/// use pert_ui::{Element,Runtime};
-/// use pert_ui_extras::document::{DocumentView,TextDocument};
-/// let mut ui=Runtime::new();
-/// let doc=TextDocument::new("one\ntwo")?;
-/// ui.mount_tree(Element::new("read", DocumentView::new(doc)))?;
-/// # Ok::<(),Box<dyn std::error::Error>>(())
-/// ```
-#[must_use]
-pub struct DocumentView(Control);
-
-/// A multiline editor over an application-owned signal. Edits replace the
-/// selected UTF-8 bytes. Exceeding document limits refuses the edit. Local
+/// Edits replace the selected UTF-8 bytes. Exceeding document limits refuses the edit. Local
 /// undo and redo retain at most 100 transitions with an 8 MiB accounting
 /// budget. A larger edit clears history. An external replacement resets
 /// selection, composition and history. Inspection omits document content.
 ///
 /// ```
 /// use pert_ui::{Element,Runtime,Viewport};
-/// use pert_ui_extras::document::{DocumentEditor,TextDocument};
+/// use pert_ui_extras::document::{Document,TextDocument};
 /// let mut ui=Runtime::new();
 /// ui.set_viewport(Viewport::new(400.,200.,1.)?)?;
 /// let doc=ui.signal(TextDocument::new("")?);
-/// let id=ui.mount_tree(Element::new("editor",DocumentEditor::new(doc.clone())))?;
+/// let id=ui.mount_tree(Element::new("editor",Document::edit(doc.clone())))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// ui.focus(&id)?;
 /// ui.text_input("Hello")?;
@@ -59,11 +52,11 @@ pub struct DocumentView(Control);
 /// # Ok::<(),Box<dyn std::error::Error>>(())
 /// ```
 #[must_use]
-pub struct DocumentEditor(Control);
+pub struct Document(Control);
 
-impl DocumentEditor {
+impl Document {
     /// Edits `document` immediately on each accepted user change.
-    pub fn new(document: Signal<TextDocument>) -> Self {
+    pub fn edit(document: Signal<TextDocument>) -> Self {
         let mut c = Control::new(DocumentSource::Bound(document.read_only()));
         c.writer = Some(document);
         Self(c)
@@ -73,10 +66,6 @@ impl DocumentEditor {
     pub fn editable(mut self, p: impl Into<Permission>) -> Self {
         self.0.edit = self.0.edit.and(p);
         self
-    }
-    /// Disables editing while keeping navigation and copying available.
-    pub fn read_only(self) -> Self {
-        self.editable(false)
     }
     /// Replaces the user-write callback. Runs on the UI thread after
     /// publication and history updates, including undo and redo. An error
@@ -89,21 +78,52 @@ impl DocumentEditor {
         self
     }
 }
-impl DocumentView {
-    /// Displays an owned value or a read-only signal.
-    pub fn new(document: impl Into<DocumentSource>) -> Self {
+impl Document {
+    /// Displays an owned value or a read-only signal. The `editable`
+    /// builder cannot grant write authority to this constructor.
+    ///
+    /// ```
+    /// use pert_ui::{Element, Runtime};
+    /// use pert_ui_extras::document::{Document, TextDocument};
+    /// let mut ui = Runtime::new();
+    /// let doc = TextDocument::new("one\ntwo")?;
+    /// ui.mount_tree(Element::new("read", Document::view(doc)))?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn view(document: impl Into<DocumentSource>) -> Self {
         Self(Control::new(document.into()))
     }
 }
 
-#[derive(Clone, Copy, Default)]
-struct Selection {
+mod layout;
+use DocumentSelection as Selection;
+pub use layout::DocumentLayout;
+
+/// A directed selection in a single document snapshot. Both endpoints
+/// are UTF-8 byte offsets, including LF separators. Obtain a selection
+/// from [`DocumentLayout`]. The default is a caret at byte zero.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct DocumentSelection {
     anchor: usize,
     focus: usize,
     local: Option<TextSelection>,
 }
 impl Selection {
-    fn range(self) -> Range<usize> {
+    /// Fixed end of the selection.
+    pub fn anchor_byte(self) -> usize {
+        self.anchor
+    }
+    /// Moving end of the selection.
+    pub fn focus_byte(self) -> usize {
+        self.focus
+    }
+    /// Side of the focus at an ambiguous visual stop.
+    pub fn affinity(self) -> CaretAffinity {
+        self.local
+            .map_or(CaretAffinity::Downstream, |s| s.affinity())
+    }
+    /// Ordered, half-open range for copying or replacement.
+    pub fn range(self) -> Range<usize> {
         self.anchor.min(self.focus)..self.anchor.max(self.focus)
     }
     fn caret(at: usize) -> Self {
@@ -1105,6 +1125,12 @@ impl Control {
             (DocumentSource::Fixed(a), DocumentSource::Fixed(b)) => a.revision == b.revision,
             _ => false,
         };
+        if self.writer.is_some() != next.writer.is_some() {
+            self.undo.clear();
+            self.redo.clear();
+            self.reset();
+            self.writable = false;
+        }
         if !same {
             self.reset();
             self.doc = None;
@@ -1165,215 +1191,202 @@ impl Control {
         d
     }
 }
-macro_rules! widget {
-    ($name:ident) => {
-        impl fmt::Debug for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.debug_struct(stringify!($name)).finish_non_exhaustive()
-            }
-        }
-        impl $name {
-            /// Replaces the typography. Defaults to monospace.
-            pub fn style(mut self, style: TextStyle) -> Self {
-                self.0.style = style;
-                self
-            }
-            /// Wraps at the viewport by default. False keeps natural line widths.
-            pub fn wrap(mut self, wrap: bool) -> Self {
-                self.0.wrap = wrap;
-                self
-            }
-            /// Restricts interaction and focus. Permissions compose by AND.
-            /// Losing permission cancels active input.
-            pub fn enabled(mut self, p: impl Into<Permission>) -> Self {
-                self.0.enable = self.0.enable.and(p);
-                self
-            }
-            /// Disables interaction and focus.
-            pub fn disabled(self) -> Self {
-                self.enabled(false)
-            }
-        }
-        impl Component for $name {
-            fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-                self.0.reconcile(next.0);
-                Some(Invalidation::Layout)
-            }
-            fn focusable(&self) -> bool {
-                self.0.enabled
-            }
-            fn cursor(&self, _: Point) -> Option<CursorIcon> {
-                self.0.enabled.then_some(CursorIcon::Text)
-            }
-            fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-                self.0.update(cx)
-            }
-            fn measure(
-                &self,
-                _: &MeasureContext<'_>,
-                c: Constraints,
-            ) -> Result<Size, RuntimeError> {
-                Ok(Size::new(
-                    c.width().unwrap_or(400.),
-                    c.height().unwrap_or(240.),
-                )?)
-            }
-            fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-                self.0.arrange(cx.measurement(), size)?;
-                self.0.menu.arrange(cx, size)
-            }
-            fn child_visible(&self, key: &str) -> bool {
-                key == "menu" && self.0.menu.visible()
-            }
-            fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
-                (key == "menu").then_some(SurfaceKind::ContextMenu)
-            }
-            fn dismiss_surface(
-                &mut self,
-                _: &mut EventContext,
-                _: SurfaceDismissal,
-            ) -> Result<(), RuntimeError> {
-                self.0.menu.dismiss()
-            }
-            fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-                self.0.paint(p)
-            }
-            fn inspect(&self) -> ComponentDetails {
-                self.0.inspect()
-            }
-            fn text_command(
-                &mut self,
-                cx: &mut EventContext,
-                cmd: TextCommand,
-            ) -> Result<TextCommandOutcome, RuntimeError> {
-                self.0.command(cx, cmd)
-            }
-            fn text_input(
-                &mut self,
-                cx: &mut EventContext,
-                text: &str,
-            ) -> Result<(), RuntimeError> {
-                if self.0.writable {
-                    self.0.reset();
-                    cx.invalidate(Invalidation::Layout);
-                    self.0.replace(cx, self.0.selection.range(), text)?;
-                }
-                Ok(())
-            }
-            fn text_preedit(
-                &mut self,
-                cx: &mut EventContext,
-                pre: &TextPreedit,
-            ) -> Result<(), RuntimeError> {
-                self.0.compose(cx, pre)
-            }
-            fn text_input_state(&self) -> Option<TextInputState> {
-                if !self.0.writable {
-                    return None;
-                }
-                Some(TextInputState {
-                    session: self.0.session?,
-                    caret: self.0.view.borrow().ime?,
-                })
-            }
-            fn text_key_event(
-                &mut self,
-                cx: &mut EventContext,
-                input: CommandKeyInput,
-                t: KeyTransition,
-                _: &KeyboardState,
-            ) -> Result<TextKeyOutcome, RuntimeError> {
-                if self.0.key(cx, input.editing_event(t))? {
-                    return Ok(TextKeyOutcome::Handled);
-                }
-                let m = cx.modifiers();
-                if self.0.writable
-                    && input.has_text
-                    && !m.super_key
-                    && (!m.control || m.alt)
-                    && matches!(t, KeyTransition::Pressed | KeyTransition::Repeated)
-                {
-                    return Ok(TextKeyOutcome::InsertText);
-                }
-                Ok(TextKeyOutcome::Ignored)
-            }
-            fn keyboard_event(
-                &mut self,
-                cx: &mut EventContext,
-                e: KeyEvent,
-                keys: &KeyboardState,
-            ) -> Result<InputOutcome, RuntimeError> {
-                Ok(
-                    if self.0.key(
-                        cx,
-                        KeyEvent {
-                            code: keys.control_key(e),
-                            ..e
-                        },
-                    )? {
-                        InputOutcome::Handled
-                    } else {
-                        InputOutcome::Ignored
-                    },
-                )
-            }
-            fn pointer_input(
-                &mut self,
-                cx: &mut EventContext,
-                e: PointerEvent,
-            ) -> Result<InputOutcome, RuntimeError> {
-                self.0.pointer(cx, e)
-            }
-            fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-                let c = &mut self.0;
-                let Some(p) = c.drag_point.filter(|_| c.dragging && c.enabled) else {
-                    return Ok(());
-                };
-                let v = c.view.get_mut();
-                let h = v.size.height();
-                let delta = p.y() - p.y().clamp(0., h);
-                let next = (v.scroll + f64::from(delta.clamp(-48., 48.)))
-                    .clamp(0., (v.total - f64::from(h)).max(0.));
-                if next != v.scroll {
-                    let dy = (next - v.scroll) as f32;
-                    v.scroll = next;
-                    v.reveal = false;
-                    let y = p.y().clamp(0., h) + dy;
-                    if let Some(row) = v
-                        .rows
-                        .iter()
-                        .find(|r| r.y + r.layout.size().height() > y)
-                        .or_else(|| v.rows.last())
-                    {
-                        let hit = row.layout.at_point(Point::new(p.x() + v.left, y - row.y)?);
-                        c.selection.focus = row.start + hit.focus_byte();
-                        c.selection.local = Some(hit);
-                    }
-                    cx.invalidate(Invalidation::Layout);
-                    cx.set_timer(std::time::Duration::from_millis(16))?;
-                }
-                Ok(())
-            }
-            fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-                self.0.reset();
-                cx.invalidate(Invalidation::Layout);
-                Ok(())
-            }
-            fn visibility_changed(&mut self, visible: bool) {
-                if !visible {
-                    self.0.reset();
-                    self.0.view.get_mut().rows.clear()
-                }
-            }
-            fn cancel_input(&mut self, cx: &mut EventContext) {
-                self.0.reset();
-                cx.invalidate(Invalidation::Layout)
-            }
-            fn input_reset(&mut self) {
-                self.0.reset()
-            }
-        }
-    };
+
+impl fmt::Debug for Document {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Document").finish_non_exhaustive()
+    }
 }
-widget!(DocumentEditor);
-widget!(DocumentView);
+impl Document {
+    /// Replaces the typography. Defaults to monospace.
+    pub fn style(mut self, style: TextStyle) -> Self {
+        self.0.style = style;
+        self
+    }
+    /// Wraps at the viewport by default. False keeps natural line widths.
+    pub fn wrap(mut self, wrap: bool) -> Self {
+        self.0.wrap = wrap;
+        self
+    }
+    /// Restricts interaction and focus. Permissions compose by AND.
+    /// Losing permission cancels active input.
+    pub fn enabled(mut self, p: impl Into<Permission>) -> Self {
+        self.0.enable = self.0.enable.and(p);
+        self
+    }
+    /// Disables interaction and focus.
+    pub fn disabled(self) -> Self {
+        self.enabled(false)
+    }
+}
+impl Component for Document {
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+        self.0.reconcile(next.0);
+        Some(Invalidation::Layout)
+    }
+    fn focusable(&self) -> bool {
+        self.0.enabled
+    }
+    fn cursor(&self, _: Point) -> Option<CursorIcon> {
+        self.0.enabled.then_some(CursorIcon::Text)
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.0.update(cx)
+    }
+    fn measure(&self, _: &MeasureContext<'_>, c: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(
+            c.width().unwrap_or(400.),
+            c.height().unwrap_or(240.),
+        )?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        self.0.arrange(cx.measurement(), size)?;
+        self.0.menu.arrange(cx, size)
+    }
+    fn child_visible(&self, key: &str) -> bool {
+        key == "menu" && self.0.menu.visible()
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "menu").then_some(SurfaceKind::ContextMenu)
+    }
+    fn dismiss_surface(
+        &mut self,
+        _: &mut EventContext,
+        _: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        self.0.menu.dismiss()
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        self.0.paint(p)
+    }
+    fn inspect(&self) -> ComponentDetails {
+        self.0.inspect()
+    }
+    fn text_command(
+        &mut self,
+        cx: &mut EventContext,
+        cmd: TextCommand,
+    ) -> Result<TextCommandOutcome, RuntimeError> {
+        self.0.command(cx, cmd)
+    }
+    fn text_input(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+        if self.0.writable {
+            self.0.reset();
+            cx.invalidate(Invalidation::Layout);
+            self.0.replace(cx, self.0.selection.range(), text)?;
+        }
+        Ok(())
+    }
+    fn text_preedit(
+        &mut self,
+        cx: &mut EventContext,
+        pre: &TextPreedit,
+    ) -> Result<(), RuntimeError> {
+        self.0.compose(cx, pre)
+    }
+    fn text_input_state(&self) -> Option<TextInputState> {
+        if !self.0.writable {
+            return None;
+        }
+        Some(TextInputState {
+            session: self.0.session?,
+            caret: self.0.view.borrow().ime?,
+        })
+    }
+    fn text_key_event(
+        &mut self,
+        cx: &mut EventContext,
+        input: CommandKeyInput,
+        t: KeyTransition,
+        _: &KeyboardState,
+    ) -> Result<TextKeyOutcome, RuntimeError> {
+        if self.0.key(cx, input.editing_event(t))? {
+            return Ok(TextKeyOutcome::Handled);
+        }
+        let m = cx.modifiers();
+        if self.0.writable
+            && input.has_text
+            && !m.super_key
+            && (!m.control || m.alt)
+            && matches!(t, KeyTransition::Pressed | KeyTransition::Repeated)
+        {
+            return Ok(TextKeyOutcome::InsertText);
+        }
+        Ok(TextKeyOutcome::Ignored)
+    }
+    fn keyboard_event(
+        &mut self,
+        cx: &mut EventContext,
+        e: KeyEvent,
+        keys: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        Ok(
+            if self.0.key(
+                cx,
+                KeyEvent {
+                    code: keys.control_key(e),
+                    ..e
+                },
+            )? {
+                InputOutcome::Handled
+            } else {
+                InputOutcome::Ignored
+            },
+        )
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        self.0.pointer(cx, e)
+    }
+    fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        let c = &mut self.0;
+        let Some(p) = c.drag_point.filter(|_| c.dragging && c.enabled) else {
+            return Ok(());
+        };
+        let v = c.view.get_mut();
+        let h = v.size.height();
+        let delta = p.y() - p.y().clamp(0., h);
+        let next = (v.scroll + f64::from(delta.clamp(-48., 48.)))
+            .clamp(0., (v.total - f64::from(h)).max(0.));
+        if next != v.scroll {
+            let dy = (next - v.scroll) as f32;
+            v.scroll = next;
+            v.reveal = false;
+            let y = p.y().clamp(0., h) + dy;
+            if let Some(row) = v
+                .rows
+                .iter()
+                .find(|r| r.y + r.layout.size().height() > y)
+                .or_else(|| v.rows.last())
+            {
+                let hit = row.layout.at_point(Point::new(p.x() + v.left, y - row.y)?);
+                c.selection.focus = row.start + hit.focus_byte();
+                c.selection.local = Some(hit);
+            }
+            cx.invalidate(Invalidation::Layout);
+            cx.set_timer(std::time::Duration::from_millis(16))?;
+        }
+        Ok(())
+    }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.0.reset();
+        cx.invalidate(Invalidation::Layout);
+        Ok(())
+    }
+    fn visibility_changed(&mut self, visible: bool) {
+        if !visible {
+            self.0.reset();
+            self.0.view.get_mut().rows.clear()
+        }
+    }
+    fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.0.reset();
+        cx.invalidate(Invalidation::Layout)
+    }
+    fn input_reset(&mut self) {
+        self.0.reset()
+    }
+}

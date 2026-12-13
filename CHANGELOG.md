@@ -12,7 +12,8 @@ history (this file at commit f5fde76).
   `EventContext::paragraph` and `TextClipboardMenu` for custom text surfaces.
 - Added the optional `document` feature to `pert-ui-extras` with
   `TextDocument`, `TextDocumentError`, `DocumentRevision`, `TextChange`,
-  `ChangeKind`, `DocumentSource`, `DocumentView` and `DocumentEditor`.
+  `ChangeKind`, `DocumentSource`, `DocumentLayout`, `DocumentSelection` and
+  `Document`. Use `Document::view` for reading or `Document::edit` for writing.
   Enable `serde` as well for document string serialization.
 
 - Added `Fader` and `FaderOrigin` in `pert-ui-extras` for vertical relative

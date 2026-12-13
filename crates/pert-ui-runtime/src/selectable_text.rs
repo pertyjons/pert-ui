@@ -67,6 +67,9 @@ const MENU: [(TextCommand, &str, StringRole); 2] = [
 /// focus loss, hiding) ends a
 /// drag and keeps the selection.
 ///
+/// For long selectable text use `pert_ui_extras::document::Document::view`
+/// with the optional `document` feature, or `VirtualList` for individual rows.
+///
 /// Text that cannot be prepared, longer than
 /// [`TextEditError::MAX_TEXT_BYTES`] or beyond a raster limit at the current
 /// width, style or scale ([`TextLimit`]), is refused without failing the

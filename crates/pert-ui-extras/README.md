@@ -19,19 +19,19 @@ Enable the numeric readout with `show_value(true)`.
 ## Large documents
 
 Enable `document` on this package. The application owns the text and file
-I/O. Use a fixed snapshot or a read signal for `DocumentView` and a writable
-signal for `DocumentEditor`. Bind both to the same signal for a live preview.
+I/O. Use a fixed snapshot or a read signal for `Document::view` and a writable
+signal for `Document::edit`. Bind both to the same signal for a live preview.
 
 ```rust
 use pert_ui::{Element, Row, Runtime};
-use pert_ui_extras::document::{DocumentEditor, DocumentView, TextDocument};
+use pert_ui_extras::document::{Document, TextDocument};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     let text = ui.signal(TextDocument::new("Draft\nSecond paragraph")?);
     ui.mount_tree(Element::new("documents", Row::new([
-        Element::new("edit", DocumentEditor::new(text.clone())),
-        Element::new("preview", DocumentView::new(text.read_only())),
+        Element::new("edit", Document::edit(text.clone())),
+        Element::new("preview", Document::view(text.read_only())),
     ])))?;
     Ok(())
 }

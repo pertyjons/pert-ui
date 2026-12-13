@@ -80,6 +80,7 @@ pub(crate) struct Scene {
     root: WidgetId,
     /// The knob's parameter base before the knob drag.
     knob_before: f32,
+    document_scroll: f64,
     /// The floating Search panel's origin before its header drag.
     frame_before: Option<(f32, f32)>,
     /// The category and page shown before the run navigates, where Back
@@ -91,6 +92,7 @@ impl Scene {
         Self {
             root,
             knob_before: 0.0,
+            document_scroll: 0.,
             frame_before: None,
             start: None,
         }
@@ -573,6 +575,100 @@ pub(crate) fn steps() -> Vec<Step> {
                 ensure(shown == ("controls-forms".into(), "chips".into()), || {
                     format!("forward showed {shown:?}")
                 })
+            },
+        },
+        Step {
+            name: "document: preedit across paragraphs keeps the original text",
+            act: |ui, scene| {
+                show(ui, scene, "documents")?;
+                let id = find(ui, &scene.root, "document-edit")?;
+                revealed(ui, &id)?;
+                ui.focus(&id).map_err(failed)?;
+                ui.flush(ui.now()).map_err(failed)?;
+                ui.text_command(&id, pert_ui::TextCommand::SelectAll)
+                    .map_err(failed)?;
+                ui.text_preedit(&pert_ui::TextPreedit::new("漢", Some(3..3)).map_err(failed)?)
+                    .map_err(failed)
+            },
+            check: |ui, _| {
+                let bytes = property(ui, "document-edit", "bytes")?;
+                ensure(
+                    matches!(bytes,Some(InspectValue::Number(n)) if n>1048576.)
+                        && ui.text_input_state().is_some(),
+                    || format!("preedit changed the binding or lost IME ownership: {bytes:?}"),
+                )
+            },
+        },
+        Step {
+            name: "document: commit replaces the selection",
+            act: |ui, _| type_text(ui, "漢"),
+            check: |ui, _| {
+                let bytes = property(ui, "document-edit", "bytes")?;
+                ensure(bytes == Some(InspectValue::Number(3.)), || {
+                    format!("expected three UTF-8 bytes after commit, got {bytes:?}")
+                })
+            },
+        },
+        Step {
+            name: "document: undo restores the large value and Page Down scrolls it",
+            act: |ui, _| {
+                chord(
+                    ui,
+                    &[KeyCode::primary()],
+                    KeyCode::KeyZ,
+                    CommandKey::Character('z'),
+                )?;
+                chord(
+                    ui,
+                    &[KeyCode::primary()],
+                    KeyCode::Home,
+                    CommandKey::Named(KeyCode::Home),
+                )?;
+                key(ui, KeyCode::PageDown)
+            },
+            check: |ui, _| {
+                let y = property(ui, "document-edit", "scroll")?;
+                ensure(matches!(y,Some(InspectValue::Number(n)) if n>0.), || {
+                    format!("expected a scrolled document, got {y:?}")
+                })
+            },
+        },
+        Step {
+            name: "document: dragging past the viewport extends selection and autoscrolls",
+            act: |ui, scene| {
+                let id = find(ui, &scene.root, "document-edit")?;
+                let [x, y, w, h] = ui
+                    .bounds(&id)
+                    .map_err(failed)?
+                    .ok_or("missing editor")?
+                    .values();
+                let start = Point::new(x + w * 0.25, y + 24.).map_err(failed)?;
+                let Some(InspectValue::Number(offset)) = property(ui, "document-edit", "scroll")?
+                else {
+                    return Err("missing document offset".into());
+                };
+                scene.document_scroll = offset;
+                pointer(ui, start, PointerKind::Press(PointerButton::Primary))?;
+                pointer(
+                    ui,
+                    Point::new(x + w * 0.5, y + h + 24.).map_err(failed)?,
+                    PointerKind::Move,
+                )
+            },
+            check: |ui, scene| {
+                let id = find(ui, &scene.root, "document-edit")?;
+                let at = center(ui, &id)?;
+                pointer(ui, at, PointerKind::Release(PointerButton::Primary))?;
+                let offset = property(ui, "document-edit", "scroll")?;
+                ensure(
+                    matches!(offset,Some(InspectValue::Number(y)) if y>scene.document_scroll),
+                    || format!("document drag did not scroll: {offset:?}"),
+                )?;
+                let selection = property(ui, "document-edit", "selection")?;
+                ensure(
+                    matches!(&selection,Some(InspectValue::Text(s)) if s.split_once("..").is_some_and(|(a,b)|a!=b)),
+                    || format!("expected a drag selection, got {selection:?}"),
+                )
             },
         },
         Step {

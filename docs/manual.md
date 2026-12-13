@@ -59,6 +59,26 @@ their item links resolve only in the generated documentation.
 | Testing an application | A headless driver: reading what the runtime shows, clicks, text, in-place editors, keys, settling, list rows, tables, background work, the close policy and a CPU capture. |
 | Custom widgets | A component that follows a binding, phases and writes, pointer gestures, a control that edits a value, clicks, held keys, described children, inspection and an inspector over an application document. |
 
+## Editing large documents
+
+Enable `document` on `pert-ui-extras` alongside the facade. Import
+`pert_ui_extras::document::{Document, TextDocument}`. Create a validated
+UTF-8 snapshot with `TextDocument::new` and put it in a signal owned by
+the application. Normalize line endings to LF before loading. Keep file
+I/O and saving in the host.
+
+Use `Document::edit(signal.clone())` for the writer and
+`Document::view(signal.read_only())` for a live preview. The reader also
+accepts a fixed snapshot. Each mount has independent scrolling and
+selection. `editable` restricts the writer and cannot grant write access to
+a reader. Changing constructors drops composition and local history.
+External replacements reset selection, scroll and history. Use `on_change`
+for successful user writes, including local undo and redo.
+
+See the [complete example](../crates/pert-ui-extras/README.md#large-documents)
+and **Controls & forms › Large documents** in the gallery. Use `TextArea`
+for multiline forms backed by a string.
+
 ## Example applications
 
 The packaged examples are applications with headless sessions, run from the

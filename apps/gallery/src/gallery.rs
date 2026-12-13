@@ -285,6 +285,7 @@ impl Gallery {
                     Page::Controls => controls(ui)?,
                     Page::Chips => chips_and_choices(ui, &status)?,
                     Page::Editing => text_editing(ui)?,
+                    Page::Documents => crate::pages::text::documents(ui)?,
                     Page::Numbers => number_inputs(ui)?,
                     Page::Input => input(ui, self.id.clone(), self.spec.clone(), &status)?,
                     Page::Families => parameter_families(ui, &status)?,

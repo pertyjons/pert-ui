@@ -38,6 +38,13 @@ GNOME/Wayland).
   limit as a binding refusal with the last valid presentation retained or
   adopt tiled rendering after a separate form-control decision.
 
+- [ ] 2026-12-13 `crates/pert-ui/tests/presentation/images_bomb.rs` —
+  The decoder memory test reads process-wide Linux VmHWM and documents
+  an isolated process, but `presentation/main.rs` runs it with other
+  tests. The release workspace run reported 547,078,144 bytes, while the
+  same binary passed with the exact test alone. Run the measurement in a
+  child process to exclude unrelated allocations without raising its limit.
+
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each

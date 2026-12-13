@@ -1155,3 +1155,36 @@ pub(crate) fn button_adornments(status: &Signal<String>) -> Element {
         [Element::new("colored-actions", Wrap::new(trailing_buttons))],
     )
 }
+
+pub(crate) fn documents(ui: &Runtime) -> Result<Element, AppError> {
+    use pert_ui_extras::document::{Document, TextDocument};
+    let text = (1..=6_000)
+        .map(|n| format!(
+            "Field journal  /  Survey {n:04}\n\n06:15    A low bank of fog drifted over the north shore.\n07:40    Two herons landed beside the old wooden pier.\n09:05    The wind shifted west. We moved the recorder to the shelter.\n\n"
+        ))
+        .collect::<String>();
+    let value = ui.signal(TextDocument::new(&text).map_err(pert_ui::ApplicationError::new)?);
+    Ok(page([section(
+        "document-pair",
+        "One document, two views",
+        [
+            intro(
+                "document-help",
+                "Edit the first view. Both share the text, and each keeps its own selection. Try Page Down, then undo an edit.",
+            ),
+            stage(
+                "document-edit-stage",
+                220,
+                Element::new("document-edit", Document::edit(value.clone()))
+                    .with_label("Document editor"),
+            ),
+            label("document-preview-label", "Read-only preview"),
+            stage(
+                "document-view-stage",
+                145,
+                Element::new("document-view", Document::view(value.read_only()))
+                    .with_label("Document preview"),
+            ),
+        ],
+    )]))
+}

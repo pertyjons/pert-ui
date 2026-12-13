@@ -31,7 +31,7 @@ fn edit_undo_and_external_conflict() -> Result {
     let changes = events.clone();
     let id = ui.mount_tree(Element::new(
         "editor",
-        DocumentEditor::new(signal.clone()).on_change(move |c, d| {
+        Document::edit(signal.clone()).on_change(move |c, d| {
             assert_eq!(c.result, d.revision());
             changes.borrow_mut().push(c.kind);
             Ok(())
@@ -72,7 +72,7 @@ fn preedit_crosses_paragraphs_and_revocation_cancels() -> Result {
     let allowed = ui.signal(true);
     let id = ui.mount_tree(Element::new(
         "editor",
-        DocumentEditor::new(doc.clone()).editable(allowed.read_only()),
+        Document::edit(doc.clone()).editable(allowed.read_only()),
     ))?;
     frame(&mut ui);
     ui.focus(&id)?;
@@ -113,10 +113,7 @@ fn viewer_copies_large_text_without_exposing_it_in_inspection() -> Result {
     ui.set_viewport(Viewport::new(300., 140., 2.)?)?;
     let text = "private אבג\na\u{301}\t🦀\n".repeat(5000);
     let signal = ui.signal(TextDocument::new(&text)?);
-    let id = ui.mount_tree(Element::new(
-        "viewer",
-        DocumentView::new(signal.read_only()),
-    ))?;
+    let id = ui.mount_tree(Element::new("viewer", Document::view(signal.read_only())))?;
     frame(&mut ui);
     ui.focus(&id)?;
     frame(&mut ui);
@@ -144,7 +141,7 @@ fn horizontal_navigation_crosses_empty_paragraphs_and_graphemes() -> Result {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
     let doc = ui.signal(TextDocument::new("a\n\ne\u{301}b")?);
-    let id = ui.mount_tree(Element::new("editor", DocumentEditor::new(doc.clone())))?;
+    let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
     frame(&mut ui);
     ui.focus(&id)?;
     frame(&mut ui);
@@ -168,7 +165,7 @@ fn page_extends_selection_and_stale_cut_preserves_clipboard() -> Result {
     ui.set_clipboard(Memory("initial".into()))?;
     let text = "word\n".repeat(100);
     let doc = ui.signal(TextDocument::new(&text)?);
-    let id = ui.mount_tree(Element::new("editor", DocumentEditor::new(doc.clone())))?;
+    let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
     frame(&mut ui);
     ui.focus(&id)?;
     frame(&mut ui);
@@ -202,7 +199,7 @@ fn at_capacity_refuses_without_history_or_notification() -> Result {
     let changes = events.clone();
     let id = ui.mount_tree(Element::new(
         "editor",
-        DocumentEditor::new(doc.clone()).on_change(move |change, _| {
+        Document::edit(doc.clone()).on_change(move |change, _| {
             changes.borrow_mut().push(change.kind);
             Ok(())
         }),
@@ -231,7 +228,7 @@ fn wrapped_jump_and_reflow_keep_the_caret_in_view() -> Result {
         ("abcd ".repeat(60) + "\n").repeat(500)
     ))?);
     ui.set_viewport(Viewport::new(240., 140., 1.)?)?;
-    let id = ui.mount_tree(Element::new("editor", DocumentEditor::new(doc.clone())))?;
+    let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
     frame(&mut ui);
     ui.focus(&id)?;
     frame(&mut ui);
@@ -253,5 +250,39 @@ fn wrapped_jump_and_reflow_keep_the_caret_in_view() -> Result {
     }
     ui.text_input("!")?;
     assert_eq!(doc.get()?.paragraph(500), Some("end!"));
+    Ok(())
+}
+
+#[test]
+fn same_key_mode_switch_revokes_ime_and_forgets_undo() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("start")?);
+    let edit = || Element::new("document", Document::edit(doc.clone()));
+    let root = ui.mount_tree(Element::new("row", Row::new([edit()])))?;
+    frame(&mut ui);
+    let id = ui.children(&root)?[0].clone();
+    ui.focus(&id)?;
+    frame(&mut ui);
+    ui.text_input("x")?;
+    ui.text_preedit(&TextPreedit::new("漢", Some(3..3))?)?;
+    frame(&mut ui);
+    ui.reconcile_children(
+        &root,
+        vec![Element::new(
+            "document",
+            Document::view(doc.read_only()).editable(true),
+        )],
+    )?;
+    frame(&mut ui);
+    assert_eq!(ui.children(&root)?[0], id);
+    assert!(ui.text_input_state().is_none());
+    ui.text_input("no")?;
+    assert_eq!(doc.get()?.to_string(), "xstart");
+    ui.reconcile_children(&root, vec![edit()])?;
+    frame(&mut ui);
+    assert!(ui.text_input_state().is_some());
+    chord(&mut ui, KeyCode::KeyZ);
+    assert_eq!(doc.get()?.to_string(), "xstart");
     Ok(())
 }

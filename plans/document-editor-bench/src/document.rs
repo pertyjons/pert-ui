@@ -1,7 +1,7 @@
 //! Candidate editor path using the facade and optional controls.
 use super::{PEAK, Relaxed, Result, live, ms, prose, reset_peak, summary};
 use pert_ui::{Element, KeyAction, KeyCode, RegionLayout, Runtime, TextRenderingMode, Viewport};
-use pert_ui_extras::document::{DocumentEditor, TextDocument};
+use pert_ui_extras::document::{Document, TextDocument};
 use std::time::{Duration, Instant};
 
 fn key(ui: &mut Runtime, op: KeyCode) -> Result<()> {
@@ -36,7 +36,7 @@ fn measure(
     let value = TextDocument::new(text)?;
     let storage = live() - before;
     let doc = ui.signal(value);
-    let editor = Element::new("editor", DocumentEditor::new(doc.clone()));
+    let editor = Element::new("editor", Document::edit(doc.clone()));
     let root = ui.mount_tree(Element::new("root", RegionLayout::new().center(editor)))?;
     let id = ui
         .find_descendant(&root, "editor")?
@@ -212,7 +212,7 @@ fn memory(text: &str, scale: f64) -> Result<()> {
     ui.ui_settings().set_text_rendering(mode)?;
     ui.set_viewport(Viewport::new(800., 600., scale)?)?;
     let doc = ui.signal(TextDocument::new(text)?);
-    let editor = Element::new("editor", DocumentEditor::new(doc.clone()));
+    let editor = Element::new("editor", Document::edit(doc.clone()));
     let root = ui.mount_tree(Element::new("root", RegionLayout::new().center(editor)))?;
     let id = ui
         .find_descendant(&root, "editor")?
