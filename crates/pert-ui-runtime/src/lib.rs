@@ -176,13 +176,13 @@ pub use text::{
 pub use text_fields::{
     DecimalInput, DraftAlign, DraftEditor, DraftEditorController, DraftSelection, InlineDecimal,
     InlineInteger, InlineText, InputRejection, IntegerInput, NumberInputError, SearchField,
-    SearchKey, TextArea, TextField,
+    SearchKey, TextArea, TextClipboardMenu, TextField,
 };
 pub use text_input::{
     Clipboard, ClipboardError, TextCommand, TextCommandOutcome, TextEditError, TextInputState,
     TextPreedit,
 };
-pub use text_selection::{SelectionExtension, TextMovement, TextSelection};
+pub use text_selection::{CaretAffinity, SelectionExtension, TextMovement, TextSelection};
 mod form;
 mod layout;
 pub use containers::{

@@ -4007,3 +4007,6 @@ mod tests {
         assert!(Editor::<()>::new(Some(value), false).menu.is_some());
     }
 }
+
+mod clipboard_menu;
+pub use clipboard_menu::TextClipboardMenu;

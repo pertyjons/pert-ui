@@ -3566,6 +3566,7 @@ pub fn pert_ui_runtime::EventContext::invalidate(&self, pert_ui_runtime::Invalid
 pub fn pert_ui_runtime::EventContext::modifiers(&self) -> pert_ui_runtime::Modifiers
 pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifier
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
+pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_runtime::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_runtime::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
@@ -3844,6 +3845,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::len(&self) -> usize
 pub fn pert_ui_runtime::MeasureContext<'_>::limits(&self, usize) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::measure(&self, usize, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
+pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::result::Result<pert_ui_runtime::Point, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
 pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
@@ -18550,6 +18552,7 @@ pub fn pert_ui_runtime::EventContext::invalidate(&self, pert_ui_runtime::Invalid
 pub fn pert_ui_runtime::EventContext::modifiers(&self) -> pert_ui_runtime::Modifiers
 pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifier
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
+pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_runtime::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_runtime::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
@@ -27220,6 +27223,27 @@ impl core::marker::Unpin for pert_ui_runtime::CaptureTarget
 impl core::marker::UnsafeUnpin for pert_ui_runtime::CaptureTarget
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CaptureTarget
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CaptureTarget
+pub enum pert_ui_runtime::CaretAffinity
+pub pert_ui_runtime::CaretAffinity::Downstream
+pub pert_ui_runtime::CaretAffinity::Upstream
+impl core::clone::Clone for pert_ui_runtime::CaretAffinity
+pub fn pert_ui_runtime::CaretAffinity::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::CaretAffinity
+impl core::cmp::PartialEq for pert_ui_runtime::CaretAffinity
+pub fn pert_ui_runtime::CaretAffinity::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::CaretAffinity
+pub fn pert_ui_runtime::CaretAffinity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::CaretAffinity
+pub fn pert_ui_runtime::CaretAffinity::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::CaretAffinity
+impl core::marker::StructuralPartialEq for pert_ui_runtime::CaretAffinity
+impl core::marker::Freeze for pert_ui_runtime::CaretAffinity
+impl core::marker::Send for pert_ui_runtime::CaretAffinity
+impl core::marker::Sync for pert_ui_runtime::CaretAffinity
+impl core::marker::Unpin for pert_ui_runtime::CaretAffinity
+impl core::marker::UnsafeUnpin for pert_ui_runtime::CaretAffinity
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CaretAffinity
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CaretAffinity
 #[non_exhaustive] pub enum pert_ui_runtime::CellEditEndReason
 pub pert_ui_runtime::CellEditEndReason::Cancelled
 pub pert_ui_runtime::CellEditEndReason::Completed(pert_ui_runtime::EditorCompletion)
@@ -30439,6 +30463,30 @@ impl core::marker::Unpin for pert_ui_runtime::PaintRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::PaintRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::PaintRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::PaintRole
+pub enum pert_ui_runtime::ParagraphDirection
+pub pert_ui_runtime::ParagraphDirection::Auto
+pub pert_ui_runtime::ParagraphDirection::LeftToRight
+pub pert_ui_runtime::ParagraphDirection::RightToLeft
+impl core::clone::Clone for pert_ui_runtime::ParagraphDirection
+pub fn pert_ui_runtime::ParagraphDirection::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::ParagraphDirection
+impl core::cmp::PartialEq for pert_ui_runtime::ParagraphDirection
+pub fn pert_ui_runtime::ParagraphDirection::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::ParagraphDirection
+pub fn pert_ui_runtime::ParagraphDirection::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::ParagraphDirection
+pub fn pert_ui_runtime::ParagraphDirection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::ParagraphDirection
+pub fn pert_ui_runtime::ParagraphDirection::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::ParagraphDirection
+impl core::marker::StructuralPartialEq for pert_ui_runtime::ParagraphDirection
+impl core::marker::Freeze for pert_ui_runtime::ParagraphDirection
+impl core::marker::Send for pert_ui_runtime::ParagraphDirection
+impl core::marker::Sync for pert_ui_runtime::ParagraphDirection
+impl core::marker::Unpin for pert_ui_runtime::ParagraphDirection
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ParagraphDirection
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ParagraphDirection
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ParagraphDirection
 pub enum pert_ui_runtime::PathElement
 pub pert_ui_runtime::PathElement::Close
 pub pert_ui_runtime::PathElement::Cubic(pert_ui_runtime::Point, pert_ui_runtime::Point, pert_ui_runtime::Point)
@@ -36176,6 +36224,7 @@ pub fn pert_ui_runtime::EventContext::invalidate(&self, pert_ui_runtime::Invalid
 pub fn pert_ui_runtime::EventContext::modifiers(&self) -> pert_ui_runtime::Modifiers
 pub fn pert_ui_runtime::EventContext::notifier(&self) -> pert_ui_runtime::Notifier
 pub fn pert_ui_runtime::EventContext::now(&self) -> core::time::Duration
+pub fn pert_ui_runtime::EventContext::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::EventContext::parent_bounds(&self) -> core::option::Option<pert_ui_runtime::Rect>
 pub fn pert_ui_runtime::EventContext::parent_size(&self) -> core::option::Option<pert_ui_runtime::Size>
 pub fn pert_ui_runtime::EventContext::pointer_inside(&self) -> bool
@@ -39521,6 +39570,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::len(&self) -> usize
 pub fn pert_ui_runtime::MeasureContext<'_>::limits(&self, usize) -> core::result::Result<pert_ui_runtime::SizeLimits, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::measure(&self, usize, pert_ui_runtime::Constraints) -> core::result::Result<pert_ui_runtime::Size, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::metric(&self, pert_ui_runtime::MetricRole) -> f32
+pub fn pert_ui_runtime::MeasureContext<'_>::paragraph(&self, &str, core::option::Option<f32>, pert_ui_runtime::TextStyle, pert_ui_runtime::ParagraphDirection) -> core::result::Result<pert_ui_runtime::ParagraphLayout, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::position(&self, usize) -> core::result::Result<pert_ui_runtime::Point, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::raster_scale(&self) -> f64
 pub fn pert_ui_runtime::MeasureContext<'_>::rich_text(&self, &pert_ui_runtime::RichText, core::option::Option<f32>, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::TextLayout, pert_ui_runtime::RuntimeError>
@@ -40109,6 +40159,29 @@ impl core::marker::Unpin for pert_ui_runtime::Palette
 impl core::marker::UnsafeUnpin for pert_ui_runtime::Palette
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Palette
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Palette
+pub struct pert_ui_runtime::ParagraphLayout
+impl pert_ui_runtime::ParagraphLayout
+pub fn pert_ui_runtime::ParagraphLayout::at_byte(&self, usize, pert_ui_runtime::CaretAffinity) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
+pub fn pert_ui_runtime::ParagraphLayout::at_point(&self, pert_ui_runtime::Point) -> pert_ui_runtime::TextSelection
+pub fn pert_ui_runtime::ParagraphLayout::caret(&self, pert_ui_runtime::TextSelection) -> core::result::Result<pert_ui_runtime::Rect, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::ParagraphLayout::moved(&self, pert_ui_runtime::TextSelection, pert_ui_runtime::TextMovement, pert_ui_runtime::SelectionExtension) -> pert_ui_runtime::TextSelection
+pub fn pert_ui_runtime::ParagraphLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_runtime::Point, pert_ui_runtime::Rect, pert_ui_runtime::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::ParagraphLayout::raster_markers(&self) -> usize
+pub fn pert_ui_runtime::ParagraphLayout::rectangles(&self, pert_ui_runtime::TextSelection) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::Rect>, pert_ui_runtime::GeometryError>
+pub fn pert_ui_runtime::ParagraphLayout::selection(&self, usize, usize) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
+pub fn pert_ui_runtime::ParagraphLayout::size(&self) -> pert_ui_runtime::Size
+pub fn pert_ui_runtime::ParagraphLayout::word_at_point(&self, pert_ui_runtime::Point) -> pert_ui_runtime::TextSelection
+impl core::clone::Clone for pert_ui_runtime::ParagraphLayout
+pub fn pert_ui_runtime::ParagraphLayout::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_runtime::ParagraphLayout
+pub fn pert_ui_runtime::ParagraphLayout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::ParagraphLayout
+impl core::marker::Send for pert_ui_runtime::ParagraphLayout
+impl core::marker::Sync for pert_ui_runtime::ParagraphLayout
+impl core::marker::Unpin for pert_ui_runtime::ParagraphLayout
+impl core::marker::UnsafeUnpin for pert_ui_runtime::ParagraphLayout
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ParagraphLayout
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ParagraphLayout
 pub struct pert_ui_runtime::Parameter<T: pert_ui_core::family::ParameterValue>
 impl<T: pert_ui_core::family::ParameterValue> pert_ui_runtime::Parameter<T>
 pub fn pert_ui_runtime::Parameter<T>::authority_status(&self) -> core::option::Option<pert_ui_runtime::ReadSignal<pert_ui_runtime::AuthorityStatus<T>>>
@@ -43514,6 +43587,24 @@ impl core::marker::Unpin for pert_ui_runtime::TextArea
 impl core::marker::UnsafeUnpin for pert_ui_runtime::TextArea
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextArea
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextArea
+pub struct pert_ui_runtime::TextClipboardMenu(_)
+impl pert_ui_runtime::TextClipboardMenu
+pub fn pert_ui_runtime::TextClipboardMenu::arrange(&self, &mut pert_ui_runtime::ArrangeContext<'_>, pert_ui_runtime::Size) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::TextClipboardMenu::dismiss(&self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::TextClipboardMenu::open(&self, &pert_ui_runtime::EventContext, core::option::Option<pert_ui_runtime::Point>, impl core::ops::function::Fn(pert_ui_runtime::TextCommand) -> bool) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::TextClipboardMenu::update(&mut self, &mut pert_ui_runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::TextClipboardMenu::visible(&self) -> bool
+impl core::default::Default for pert_ui_runtime::TextClipboardMenu
+pub fn pert_ui_runtime::TextClipboardMenu::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::TextClipboardMenu
+pub fn pert_ui_runtime::TextClipboardMenu::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl !core::marker::Freeze for pert_ui_runtime::TextClipboardMenu
+impl !core::marker::Send for pert_ui_runtime::TextClipboardMenu
+impl !core::marker::Sync for pert_ui_runtime::TextClipboardMenu
+impl core::marker::Unpin for pert_ui_runtime::TextClipboardMenu
+impl core::marker::UnsafeUnpin for pert_ui_runtime::TextClipboardMenu
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextClipboardMenu
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextClipboardMenu
 pub struct pert_ui_runtime::TextField(_)
 impl pert_ui_runtime::TextField
 pub fn pert_ui_runtime::TextField::check(&str) -> core::result::Result<(), pert_ui_runtime::TextEditError>
@@ -43676,6 +43767,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextPreedit
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextPreedit
 pub struct pert_ui_runtime::TextSelection(_)
 impl pert_ui_runtime::TextSelection
+pub fn pert_ui_runtime::TextSelection::affinity(self) -> pert_ui_runtime::CaretAffinity
 pub fn pert_ui_runtime::TextSelection::anchor_byte(self) -> usize
 pub fn pert_ui_runtime::TextSelection::at_point(self, &pert_ui_runtime::TextLayout, pert_ui_runtime::Point, pert_ui_runtime::SelectionExtension) -> Self
 pub fn pert_ui_runtime::TextSelection::byte_range(self) -> core::ops::range::Range<usize>

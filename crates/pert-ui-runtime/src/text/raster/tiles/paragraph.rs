@@ -60,7 +60,13 @@ impl std::hash::Hash for TileKey {
     }
 }
 
+// Retain the allocation identity with a weak reference. Cache entries
+// cannot alias a newly allocated outline even after an LRU eviction.
+type MaskKey = (usize, Bounds, [u32; 2]);
+type Masks = LruCache<MaskKey, (std::sync::Weak<Outline>, Arc<[u8]>)>;
+
 pub(in crate::text) struct ParagraphCache {
+    masks: Masks,
     outlines: Outlines,
     layouts: LruCache<ShapeKey, ParagraphLayout>,
     tiles: LruCache<TileKey, MaskImage>,
@@ -68,6 +74,7 @@ pub(in crate::text) struct ParagraphCache {
 impl Default for ParagraphCache {
     fn default() -> Self {
         Self {
+            masks: LruCache::new(4096, 4 << 20),
             outlines: Outlines(LruCache::new(4096, 8 << 20)),
             layouts: LruCache::new(1024, 16 << 20),
             tiles: LruCache::new(2048, 32 << 20),
@@ -155,6 +162,8 @@ impl TextService {
             identity: Arc::new(()),
         };
         let mut grid = Admission::default();
+        let mut used = std::collections::HashSet::new();
+        let mut stored = 0usize;
         for line in layout.lines() {
             let m = line.metrics();
             let line_box = rounded([
@@ -179,20 +188,28 @@ impl TextService {
                     .iter()
                     .map(|c| c.to_bits())
                     .collect();
+                let mut last = None;
                 for (i, g) in gr.positioned_glyphs().enumerate() {
                     let id = u16::try_from(g.id).map_err(|_| TextError::Font)?;
-                    let shape = self
-                        .paragraphs
-                        .outlines
-                        .get(
-                            &mut self.rasterizer,
-                            &font.data,
-                            font.index,
-                            run.font_size(),
-                            &coords,
-                            id,
-                        )
-                        .ok_or(TextError::Font)?;
+                    let shape = match &last {
+                        Some((old, shape)) if *old == id => Shape::clone(shape),
+                        _ => {
+                            let shape = self
+                                .paragraphs
+                                .outlines
+                                .get(
+                                    &mut self.rasterizer,
+                                    &font.data,
+                                    font.index,
+                                    run.font_size(),
+                                    &coords,
+                                    id,
+                                )
+                                .ok_or(TextError::Font)?;
+                            last = Some((id, shape.clone()));
+                            shape
+                        }
+                    };
                     let order = if run.is_rtl() { usize::MAX - i } else { i };
                     items.push(((run.text_range().start, order), shape, g, run.font_size()));
                 }
@@ -204,11 +221,15 @@ impl TextService {
                 match shape {
                     Shape::Empty => continue,
                     Shape::Ink(outline) => {
+                        if used.insert(Arc::as_ptr(&outline)) {
+                            stored += size_of::<Outline>()
+                                + outline.edges.capacity() * size_of::<super::Edge>();
+                        }
                         let [l, t, r, b] = outline.bounds(pen);
                         bounds = [l, b.saturating_neg(), r, t.saturating_neg()];
                         if bounds[1] >= line_box[1] - halo
                             && bounds[3] <= line_box[3] + halo
-                            && grid.admit(bounds, &outline.0)
+                            && grid.admit(bounds, &outline)
                         {
                             ink.glyphs.push(Glyph {
                                 outline,
@@ -229,6 +250,7 @@ impl TextService {
             }
         }
         let bytes = 512
+            + stored
             + text.len() * 4
             + ink.glyphs.capacity() * size_of::<Glyph>()
             + ink.markers.capacity() * size_of::<Bounds>();
@@ -283,6 +305,19 @@ impl ParagraphLayout {
     pub fn selection(&self, anchor: usize, focus: usize) -> Result<TextSelection, TextEditError> {
         TextSelection::new(&self.geometry, anchor, focus)
     }
+    /// Places a collapsed caret at an explicit grapheme boundary. At either
+    /// end the only available side takes precedence over the requested one.
+    ///
+    /// # Errors
+    /// Returns [`TextEditError::InvalidSelection`] for an invalid stop.
+    pub fn at_byte(
+        &self,
+        byte: usize,
+        affinity: crate::CaretAffinity,
+    ) -> Result<TextSelection, TextEditError> {
+        let _valid = self.selection(byte, byte)?;
+        Ok(TextSelection::at_stop(&self.geometry, byte, affinity))
+    }
     /// Moves a selection belonging to this paragraph in visual order.
     pub fn moved(
         &self,
@@ -315,7 +350,12 @@ impl ParagraphLayout {
         s.rectangles(&self.geometry)
     }
 
-    fn tile(&self, rect: Bounds, phase: Option<u8>) -> Result<MaskImage, RuntimeError> {
+    fn tile(
+        &self,
+        rect: Bounds,
+        phase: Option<u8>,
+        masks: &mut Masks,
+    ) -> Result<MaskImage, RuntimeError> {
         let [left, top, right, bottom] = rect;
         let width = (right - left) as usize;
         let mut pixels = vec![0; width * (bottom - top) as usize];
@@ -328,7 +368,28 @@ impl ParagraphLayout {
                 pen.x = (pen.x * 4. + f32::from(phase)).round() * 0.25;
                 pen.y = (pen.y * 4.).round() * 0.25;
             }
-            let data = glyph.outline.render([l, -b, r, -t], pen);
+            let x = pen.x.floor() as i32;
+            let y = pen.y.floor() as i32;
+            let area = [l - x, -b - y, r - x, -t - y];
+            let sub = Vector::new(pen.x - x as f32, pen.y - y as f32);
+            let key = (
+                Arc::as_ptr(&glyph.outline) as usize,
+                area,
+                [sub.x.to_bits(), sub.y.to_bits()],
+            );
+            let data = if let Some((_, data)) = masks.get(&key) {
+                data
+            } else {
+                let data: Arc<[u8]> = glyph.outline.render(area, sub).into();
+                if data.len() <= 4096 {
+                    masks.insert(
+                        key,
+                        (Arc::downgrade(&glyph.outline), data.clone()),
+                        data.len() + 128,
+                    );
+                }
+                data
+            };
             for (dy, line) in data.chunks((r - l) as usize).rev().enumerate() {
                 let start = ((t - top) as usize + dy) * width + (l - left) as usize;
                 for (out, &v) in pixels[start..].iter_mut().zip(line) {
@@ -410,7 +471,7 @@ impl ParagraphLayout {
                     if let Some(hit) = cache.get(&key) {
                         return Ok(hit);
                     }
-                    let image = self.tile(rect, phase)?;
+                    let image = self.tile(rect, phase, &mut service.paragraphs.masks)?;
                     cache.insert(
                         key,
                         image.clone(),
@@ -475,7 +536,11 @@ mod tests {
             assert_eq!(line.raster_markers(), 0);
             let end = line.selection(content.len(), content.len())?;
             assert!(line.caret(end)?.x() > 8192.);
-            assert_eq!(line.tile([0, 0, 320, 24], Some(0))?.width(), 320);
+            assert_eq!(
+                line.tile([0, 0, 320, 24], Some(0), &mut Masks::new(64, 1 << 20))?
+                    .width(),
+                320
+            );
             let empty = cx.paragraph(
                 "",
                 Some(10.),

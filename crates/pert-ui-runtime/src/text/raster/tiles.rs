@@ -17,7 +17,7 @@ struct Admission(BTreeMap<(i32, i32), u64>);
 
 impl Admission {
     // All touched cells commit together, including cells outside the viewport.
-    fn admit(&mut self, bounds: Bounds, edges: &[Edge]) -> bool {
+    fn admit(&mut self, bounds: Bounds, outline: &Outline) -> bool {
         let [l, t, r, b] = bounds;
         let width = i64::from(r) - i64::from(l);
         let height = i64::from(b) - i64::from(t);
@@ -32,12 +32,7 @@ impl Admission {
         // differences plus one fractional contribution per crossed column.
         let w = width.min(i64::from(SIDE)) as u64;
         let h = height.min(i64::from(SIDE)) as u64;
-        let mut cost = w * h + h * (1 + edges.len() as u64);
-        for [a, b] in edges {
-            let rows = ((b.y - a.y).abs().ceil() as u64).saturating_add(2).min(h);
-            let cols = ((b.x - a.x).abs().ceil() as u64).saturating_add(2).min(w);
-            cost += rows * (2 + cols);
-        }
+        let cost = w * h + h * (1 + outline.edges.len() as u64) + outline.crossings;
         let cells = || ys.clone().flat_map(|y| xs.clone().map(move |x| (x, y)));
         if cost > BUDGET
             || cells().any(|key| self.0.get(&key).copied().unwrap_or_default() > BUDGET - cost)
@@ -52,15 +47,39 @@ impl Admission {
 }
 
 #[derive(Debug, Default)]
-struct Outline(Vec<Edge>);
+struct Outline {
+    edges: Vec<Edge>,
+    limits: [f64; 4],
+    crossings: u64,
+}
 
 impl Outline {
     fn push(&mut self, a: Vector, b: Vector) -> Option<()> {
-        if self.0.len() >= 65536 || ![a.x, a.y, b.x, b.y].into_iter().all(f32::is_finite) {
+        if self.edges.len() >= 65536 || ![a.x, a.y, b.x, b.y].into_iter().all(f32::is_finite) {
             return None;
         }
         if a.y != b.y {
-            self.0.push([a, b]);
+            if self.edges.is_empty() {
+                self.limits = [
+                    f64::INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::NEG_INFINITY,
+                ]
+            }
+            for v in [a, b] {
+                self.limits[0] = self.limits[0].min(v.x.into());
+                self.limits[1] = self.limits[1].min(v.y.into());
+                self.limits[2] = self.limits[2].max(v.x.into());
+                self.limits[3] = self.limits[3].max(v.y.into());
+            }
+            let span = |a: f32, b: f32| {
+                ((f64::from(a) - f64::from(b)).abs().ceil() as u64)
+                    .saturating_add(2)
+                    .min(SIDE as u64)
+            };
+            self.crossings += span(a.y, b.y) * (2 + span(a.x, b.x));
+            self.edges.push([a, b]);
         }
         Some(())
     }
@@ -128,7 +147,7 @@ impl Outline {
         let mut row = [0.0f64; SIDE as usize + 1];
         for y in t..b {
             row[..=width].fill(0.);
-            for &[a, b] in &self.0 {
+            for &[a, b] in &self.edges {
                 let (a, b, sign) = if a.y < b.y { (a, b, 1.) } else { (b, a, -1.) };
                 let top = f64::from(a.y) + f64::from(offset.y);
                 let bottom = f64::from(b.y) + f64::from(offset.y);
@@ -213,9 +232,9 @@ impl Outlines {
         let mut bytes = 2 * size_of::<Descriptor>() + size_of_val(coords) + size_of::<Shape>();
         let shape = if run.extract_outline(glyph) {
             match Outline::flatten(&run.pen.commands) {
-                Some(path) if path.0.is_empty() => Shape::Empty,
+                Some(path) if path.edges.is_empty() => Shape::Empty,
                 Some(path) => {
-                    bytes += size_of::<Outline>() + path.0.capacity() * size_of::<Edge>();
+                    bytes += size_of::<Outline>() + path.edges.capacity() * size_of::<Edge>();
                     Shape::Ink(Arc::new(path))
                 }
                 None => Shape::Excessive,
@@ -230,19 +249,9 @@ impl Outlines {
 
 impl Outline {
     fn bounds(&self, pen: Vector) -> Bounds {
-        let mut l = f64::INFINITY;
-        let mut r = f64::NEG_INFINITY;
-        let mut t = l;
-        let mut b = r;
-        for v in self.0.iter().flatten() {
-            let x = f64::from(v.x) + f64::from(pen.x);
-            let y = f64::from(v.y) + f64::from(pen.y);
-            l = l.min(x);
-            r = r.max(x);
-            t = t.min(y);
-            b = b.max(y);
-        }
-        rounded([l - 1., t - 1., r + 1., b + 1.])
+        let [l, t, r, b] = self.limits;
+        let (x, y) = (f64::from(pen.x), f64::from(pen.y));
+        rounded([l + x - 1., t + y - 1., r + x + 1., b + y + 1.])
     }
 }
 
@@ -277,7 +286,7 @@ fn cache_identity_and_phase_independent_admission() {
             let pen = Vector::new(1018.3, 1.2);
             let bounds = outline.bounds(pen);
             let mut grid = Admission::default();
-            assert!(grid.admit(bounds, &outline.0));
+            assert!(grid.admit(bounds, &outline));
             for phase in [0., 0.25, 0.5, 0.75] {
                 let [l, t, r, b] = bounds;
                 let image =
@@ -370,12 +379,14 @@ fn hinted_curves_have_no_tile_seams() {
 fn over_budget_glyph_does_not_consume_adjacent_cells() {
     let mut cells = Admission::default();
     let edge = [Vector::ZERO, Vector::new(1., 10.)];
-    assert!(cells.admit([-1, 0, 1, 10], &[edge]));
+    let mut outline = Outline::default();
+    outline.push(edge[0], edge[1]).unwrap();
+    assert!(cells.admit([-1, 0, 1, 10], &outline));
     cells.0.insert((0, 0), BUDGET);
     let before = cells.0.clone();
-    assert!(!cells.admit([-1, 0, 1, 10], &[edge]));
+    assert!(!cells.admit([-1, 0, 1, 10], &outline));
     assert_eq!(before, cells.0);
-    assert!(!cells.admit([0, 0, 8193, 10], &[]));
+    assert!(!cells.admit([0, 0, 8193, 10], &outline));
     assert!(
         Outline::default()
             .cubic([Vector::ZERO, edge[1], edge[1], Vector::ZERO], 0)

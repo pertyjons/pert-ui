@@ -47,6 +47,15 @@ impl SelectionExtension {
     }
 }
 
+/// The side of a caret stop used at a soft wrap or a change of text direction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum CaretAffinity {
+    /// Attach to the preceding logical cluster.
+    Upstream,
+    /// Attach to the following logical cluster.
+    Downstream,
+}
+
 /// Retained selection with UTF-8 byte offsets and visual caret affinity.
 ///
 /// Create and operate on this with the layout for the current text. Recreate it
@@ -113,6 +122,27 @@ impl TextSelection {
             Cursor::from_byte_index(&layout.shaped, anchor_byte, parley::Affinity::Downstream),
             Cursor::from_byte_index(&layout.shaped, focus_byte, parley::Affinity::Downstream),
         ))
+    }
+    /// Side of the moving endpoint, preserved across visual movement.
+    #[must_use]
+    pub fn affinity(self) -> CaretAffinity {
+        match self.0.focus().affinity() {
+            parley::Affinity::Upstream => CaretAffinity::Upstream,
+            parley::Affinity::Downstream => CaretAffinity::Downstream,
+        }
+    }
+    pub(crate) fn at_stop(layout: &TextLayout, byte: usize, affinity: CaretAffinity) -> Self {
+        Self(
+            Cursor::from_byte_index(
+                &layout.shaped,
+                byte,
+                match affinity {
+                    CaretAffinity::Upstream => parley::Affinity::Upstream,
+                    CaretAffinity::Downstream => parley::Affinity::Downstream,
+                },
+            )
+            .into(),
+        )
     }
     /// UTF-8 byte offset of the fixed end of this selection.
     pub fn anchor_byte(self) -> usize {
