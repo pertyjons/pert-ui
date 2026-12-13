@@ -31,6 +31,13 @@ GNOME/Wayland).
   around this step on repeated runs to distinguish external focus loss
   from a failed reveal and improve the reliability of native evidence.
 
+- [ ] 2026-12-13 `crates/pert-ui-runtime/src/text_fields.rs` `Editor::arrange` —
+  A 16 KiB bound `TextArea` can pass byte validation and fail the first
+  flush at the 8192 physical pixel limit. The [baseline](plans/document-editor-bench/results/7ca6d3e.txt)
+  reproduces this at 320 × 600 scale 1 and 800 × 600 scale 2. Handle the
+  limit as a binding refusal with the last valid presentation retained or
+  adopt tiled rendering after a separate form-control decision.
+
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each

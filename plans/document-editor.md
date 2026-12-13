@@ -2,7 +2,7 @@
 
 Status: design plan, accepted by the maintainer as direction (2026-11-04;
 refreshed 2026-12-08 to match commit `260b202` / 0.3.141+ and confirmed scope);
-not scheduled. On 2026-12-08 the maintainer removed the TEXT-01 entry from
+prototype under development. On 2026-12-08 the maintainer removed the TEXT-01 entry from
 `TODO.md`; this plan is its record. The raster admission and memory guarantees
 are still unresolved open items (see "Open design items (from the fourth
 review)"), so the plan makes no guarantee there yet.
@@ -42,6 +42,77 @@ commit `260b202` (0.3.141+); dependency versions are `parley` 0.14.0
 Baseline measurements below were taken earlier on commit `9aaacca` (0.3.95)
 and must be refreshed in slice 0 before comparing prototype numbers against
 them.
+
+## Prototype checkpoint, 2026-12-13
+
+The stacked development branches contain candidate paragraph operations,
+a tiled rasterizer and an opt-in `pert-ui-extras/document` prototype.
+The feature contains a persistent UTF-8 model, a shared viewport, a
+read-only view and a signal-backed editor. The prototype keeps `TextArea`
+unchanged. Its narrow-width raster failure is tracked in [TODO](../TODO.md).
+
+The maintainer proposed a separate document component. Agy advised keeping
+the form controls separate, distinguishing read and write ownership and
+packing short paragraphs together. This was design advice on supplied
+excerpts and measurements. The final code review is pending. The candidate
+uses `DocumentView` and `DocumentEditor` over `TextDocument`, content-free
+inspection, local history and reset on external replacement. Whether to
+expose one component or two, change-aware adoption, extension points and
+final capacities remain checkpoint decisions. Slice 6 below records the
+original migration proposal and is on hold.
+
+The private prototype now packs complete paragraphs into AVL leaves of up
+to 2048 bytes, with a larger paragraph stored alone. A leaf indexes byte
+starts and the preceding strong direction including the current paragraph.
+A branch stores byte and paragraph counts and the last strong direction.
+Wrapping and sparse measured heights belong to each control. No Ropey
+dependency enters the library. The earlier microbenchmark below compares
+the original one-paragraph leaves with Ropey, so its space figures do not
+describe the packed prototype.
+
+### Preliminary editor measurements
+
+Run the standalone bench as in the appendix with
+`cargo +1.100.0 build --offline --release --features document` after copying
+both the facade and extras into the exported workspace alongside runtime.
+Use `taskset -c 2 target/release/document-editor-bench document`. Set
+`VARY_SPLITS=1` for changing splits and merges, or `DOCUMENT_MEMORY=1` for
+a memory probe (recorded on CPU 4). Results cover input, flush and display
+list recording. Measurements predate the final reflow anchor correction.
+Other builds were active on this machine. These are exploratory runs.
+
+- The [first run](document-editor-bench/results/prototype-before-mask-cache.txt),
+  [mask cache](document-editor-bench/results/prototype-mask-cache.txt) and
+  [outline metrics](document-editor-bench/results/prototype-outline-metrics.txt)
+  started at byte zero. PageDown only scrolled. Avoid using these for
+  split, merge or page movement acceptance.
+- The [packed run](document-editor-bench/results/prototype-packed.txt)
+  uses pointer placement near the middle of prose and logs and keyboard
+  positioning at byte 8192 in 16,319 bytes of ASCII. It checks actual
+  caret movement on PageDown. Steady deltas subtract the mounted empty
+  editor. The tree alone retained 1,180,454 bytes for 1 MiB prose,
+  6,846,800 for a 6,050,000-byte log and 1,512,424 for 1,200,000 bytes
+  of short lines. PhaseLine PageDown p95 on prose was 3.16 and 3.76 ms
+  at scales 1 and 2. Split and merge reuse identical layouts in this run.
+- The [varying run](document-editor-bench/results/prototype-vary.txt)
+  inserts a byte before each split or into the second half before each
+  merge, outside the timed span. This changes history and defeats reuse
+  of the whole result. The long paragraph reached 16,384 bytes. PhaseLine
+  split p95 was 3.99 and 6.92 ms, merge p95 was 8.36 and 8.63 ms.
+- The [memory probe](document-editor-bench/results/prototype-memory.txt)
+  adds 100 one-byte edits to 1 MiB of prose. The retained increment at
+  scale 2 was 33,178,892 bytes, including caches. Peak increases for the
+  next insert, 100 KiB paste and select-all plus copy were 1,051,088,
+  1,935,091 and 2,302,154 bytes. Clipboard clones are included and listed
+  separately. The prototype has service-wide cache charges of 16 MiB for
+  layouts, 32 MiB for tiles, 8 MiB for outlines and 4 MiB for small masks.
+  Charges are estimates. Retained shaping allocations, shared outlines
+  and old frames still need independent accounting.
+
+Remaining evidence includes raster admission and memory bounds, mixed
+direction and IME boundary cases, full-contract comparison with Ropey,
+independent consumers and native verification. Keep the candidate off
+the main branch pending the checkpoint.
 
 ## Background
 

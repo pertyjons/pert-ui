@@ -1,0 +1,2 @@
+scale 1 PhaseLine, input 1048576, empty 93587, warm delta after 100 inserts 13469324, extra peaks: insert 444883, paste 1099076 (read clone 102400), select-all and copy 2302154 (write clone 1151077)
+scale 2 PhaseLine, input 1048576, empty 93587, warm delta after 100 inserts 33178892, extra peaks: insert 1051088, paste 1935091 (read clone 102400), select-all and copy 2302154 (write clone 1151077)

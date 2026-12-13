@@ -15,3 +15,16 @@ pert-ui-runtime = { path = "../head/crates/pert-ui-runtime" }
 
 # Its own workspace root, so Cargo never attaches it to another workspace.
 [workspace]
+
+[features]
+document = ["dep:pert-ui", "dep:pert-ui-extras"]
+
+[dependencies.pert-ui]
+path = "../head/crates/pert-ui"
+default-features = false
+optional = true
+
+[dependencies.pert-ui-extras]
+path = "../head/crates/pert-ui-extras"
+features = ["document"]
+optional = true

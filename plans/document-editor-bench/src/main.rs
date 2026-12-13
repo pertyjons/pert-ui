@@ -440,6 +440,10 @@ fn limits() -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    #[cfg(feature = "document")]
+    if std::env::args().nth(1).as_deref() == Some("document") {
+        return document::run();
+    }
     for mode in [TextRenderingMode::PhaseLine, TextRenderingMode::LineMask] {
         for scale in [1.0, 2.0] {
             println!(
@@ -452,3 +456,6 @@ fn main() -> Result<()> {
     }
     limits()
 }
+
+#[cfg(feature = "document")]
+mod document;
