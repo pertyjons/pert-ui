@@ -286,3 +286,21 @@ fn same_key_mode_switch_revokes_ime_and_forgets_undo() -> Result {
     assert_eq!(doc.get()?.to_string(), "xstart");
     Ok(())
 }
+
+#[test]
+fn replacing_many_packed_lines_preserves_undo_within_budget() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let original = TextDocument::new(&"log line\n".repeat(60_000))?;
+    let doc = ui.signal(original.clone());
+    let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    ui.text_command(&id, TextCommand::SelectAll)?;
+    ui.text_input("x")?;
+    assert_eq!(doc.get()?.len(), 1);
+    chord(&mut ui, KeyCode::KeyZ);
+    assert_eq!(doc.get()?.revision(), original.revision());
+    Ok(())
+}

@@ -28,7 +28,8 @@ pub(super) struct Tree {
     pub(super) bytes: usize,
     pub(super) last: Option<ParagraphDirection>,
     pub(super) lines: usize,
-    height: usize,
+    height: u32,
+    blocks: u32,
     node: Arc<Node>,
 }
 
@@ -65,6 +66,7 @@ impl Tree {
                     last,
                     lines: index.len(),
                     height: 1,
+                    blocks: 1,
                     node: Arc::new(Node::Leaf(Block {
                         text: Box::from(*s),
                         index,
@@ -95,6 +97,7 @@ impl Tree {
             last: b.last.or(a.last),
             lines: a.lines + b.lines,
             height: 1 + a.height.max(b.height),
+            blocks: a.blocks + b.blocks,
             node: Arc::new(Node::Branch(a, b)),
         }
     }
@@ -132,6 +135,15 @@ impl Tree {
         }
     }
 
+    // Count packed leaves without walking all the text in a large selection.
+    fn block_at(&self, line: usize) -> usize {
+        match self.node.as_ref() {
+            Node::Leaf(_) => 0,
+            Node::Branch(a, _) if line < a.lines => a.block_at(line),
+            Node::Branch(a, b) => a.blocks as usize + b.block_at(line - a.lines),
+        }
+    }
+
     // Only the two split paths, their rotation siblings and the removed
     // paragraphs can remain live exclusively through a snapshot.
     pub(super) fn charge(&self, first: usize, last: usize) -> usize {
@@ -143,7 +155,8 @@ impl Tree {
         };
         let bytes = end - self.start(first);
         let header = 2 * size_of::<usize>();
-        let nodes = 2 * lines + 16 * self.height + 1;
+        let blocks = self.block_at(last) - self.block_at(first) + 1;
+        let nodes = 2 * blocks + 16 * self.height as usize + 1;
         // Two partially retained boundary blocks can also hold unrelated lines.
         let boundary = 2 * PACK;
         nodes * (size_of::<Node>() + header)
