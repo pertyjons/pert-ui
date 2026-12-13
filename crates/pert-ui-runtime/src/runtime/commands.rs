@@ -1356,7 +1356,10 @@ impl Runtime {
     ///    way the key is consumed.
     /// 10. Ordinary bubbling
     ///     ([`Component::keyboard_event`](crate::Component::keyboard_event)),
-    ///     from the component that ended the text phase upward.
+    ///     from the component that ended the text phase upward. Without focus,
+    ///     non-Tab keys start at the first visible, modal-admitted component
+    ///     opting into [`Component::receives_unfocused_keys`](crate::Component::receives_unfocused_keys).
+    ///     This does not change the command target or start a text phase.
     /// 11. On a fresh press, command bindings of the command target's views,
     ///     outward, then of the window, then of the application.
     ///
@@ -1611,6 +1614,18 @@ impl Runtime {
             }
             result.handled = true;
             return Ok(result);
+        }
+        // An editor can have exhausted its ancestor chain. That is different
+        // from starting without focus, where a menu bar may own the key.
+        if self.window.focus.is_none() && self.keyboard.control_key(event) != KeyCode::Tab {
+            ordinary = self.window.unfocused_keys.iter().copied().find(|serial| {
+                self.entries.get(serial).is_some_and(|entry| {
+                    entry.node.visible.get()
+                        && Rc::ptr_eq(&entry.node.window(), &self.window.shared)
+                        && entry.component.receives_unfocused_keys()
+                        && self.modal_navigation_allows(*serial)
+                })
+            });
         }
         if let Some(serial) = ordinary
             && self.dispatch_keyboard(serial, event)? == InputOutcome::Handled

@@ -54,6 +54,8 @@ pub(super) struct WindowData {
     /// Diffed in `update_hover_path` so hiding, unmounting or reparenting a
     /// hovered leaf still clears surviving former ancestors.
     pub(super) hover_within: Vec<u64>,
+    /// Visible opt-ins in navigation order at the last surface synchronization.
+    pub(super) unfocused_keys: Vec<u64>,
     pub(super) surfaces: Vec<surfaces::ActiveSurface>,
     pub(super) surface_error: Option<RuntimeError>,
     pub(super) deferred_surface_dismissals: BTreeMap<u64, crate::SurfaceDismissal>,
@@ -123,6 +125,7 @@ impl WindowData {
             focus_errors: std::collections::VecDeque::new(),
             focus_within: Vec::new(),
             hover_within: Vec::new(),
+            unfocused_keys: Vec::new(),
             surfaces: Vec::new(),
             surface_error: None,
             deferred_surface_dismissals: BTreeMap::new(),
@@ -710,13 +713,45 @@ impl Runtime {
     pub(crate) fn redock(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
         self.shared.writable()?;
         let previous = self.current_window();
-        let result = self.redock_selected(window);
+        let result = self.redock_selected(window, false);
         if result.is_err() {
             self.restore_selection(&previous);
         }
         result
     }
-    fn redock_selected(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
+    // Returns whether the destination is visible and may regain focus.
+    fn admit_return(
+        &self,
+        view: &WidgetId,
+        destination: &NativeWindowId,
+        closing: bool,
+    ) -> Result<bool, RuntimeError> {
+        if !self.contains_window(destination) {
+            return Err(RuntimeError::Unmounted);
+        }
+        let parent = view.0.logical_parent();
+        if let Some(owner) = &parent {
+            self.check(&WidgetId(owner.clone()))?;
+        }
+        if destination.0.visible.get() && parent.as_ref().is_none_or(|p| p.visible.get()) {
+            return Ok(true);
+        }
+        if closing
+            && let Some(owner) = parent
+            && self.entries[&owner.serial]
+                .component
+                .accepts_hidden_redock(view)
+        {
+            return Ok(false);
+        }
+        Err(RuntimeError::Hidden)
+    }
+
+    fn redock_selected(
+        &mut self,
+        window: &NativeWindowId,
+        closing: bool,
+    ) -> Result<(), RuntimeError> {
         self.select_window(window)?;
         let view = self
             .window
@@ -724,38 +759,14 @@ impl Runtime {
             .clone()
             .ok_or(RuntimeError::NotDetached)?;
         self.validate_move(&view)?;
-        let destination = if let Some(parent) = view.0.logical_parent() {
-            self.check(&WidgetId(parent.clone()))?;
-            NativeWindowId(parent.window())
-        } else {
-            self.primary_window()
-        };
-        if !destination.0.visible.get() {
-            return Err(RuntimeError::Hidden);
-        }
-        if let Some(parent) = view.0.logical_parent()
-            && !parent.visible.get()
-        {
-            return Err(RuntimeError::Hidden);
-        }
+        let destination = view.0.logical_parent().map_or_else(
+            || self.primary_window(),
+            |parent| NativeWindowId(parent.window()),
+        );
+        self.admit_return(&view, &destination, closing)?;
         self.movement_cleanup(&view)?;
-        // Cleanup callbacks may have retired the destination window or hidden
-        // the logical parent; revalidate before mutating ownership so a
-        // failure leaves the detached root intact.
-        if !self.contains_window(&destination) {
-            return Err(RuntimeError::Unmounted);
-        }
-        if !destination.0.visible.get() {
-            return Err(RuntimeError::Hidden);
-        }
-        if let Some(parent) = view.0.logical_parent() {
-            if !parent.mounted.get() {
-                return Err(RuntimeError::Unmounted);
-            }
-            if !parent.visible.get() {
-                return Err(RuntimeError::Hidden);
-            }
-        }
+        // Cleanup callbacks can hide or retire the destination.
+        let visible = self.admit_return(&view, &destination, closing)?;
         // The detached window is retired below; a session in it ends first.
         if self.drag_in_window() {
             self.cancel_drag_infallibly();
@@ -780,7 +791,7 @@ impl Runtime {
         } else {
             self.refresh_visibility(view.0.serial, self.window.shared.visible.get());
         }
-        if let Some(focus) = focus.filter(|f| f.0.mounted.get() && f.0.visible.get()) {
+        if visible && let Some(focus) = focus.filter(|f| f.0.mounted.get() && f.0.visible.get()) {
             *self.window.shared.requested_focus.borrow_mut() = Some(Rc::downgrade(&focus.0));
             self.window.shared.requested_within.set(false);
         }
@@ -1255,7 +1266,7 @@ impl Runtime {
             .closing_policy();
         match policy {
             DetachedClosePolicy::Redock => {
-                self.redock(&self.current_window())?;
+                self.redock_selected(&self.current_window(), true)?;
             }
             DetachedClosePolicy::RemoveView => {
                 let view = self.detached_view().ok_or(RuntimeError::NotDetached)?;

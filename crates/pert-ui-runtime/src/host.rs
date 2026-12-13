@@ -424,7 +424,11 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     ///
     /// # Errors
     /// Returns `NotDetached` when the selected window is the main window. The `Redock`
-    /// policy forwards the errors of [`Self::redock`] and the `RemoveView` policy those of
+    /// policy forwards the errors of [`Self::redock`], except that a hidden owner
+    /// or destination window is allowed when the parent opts in through
+    /// [`Component::accepts_hidden_redock`](crate::Component::accepts_hidden_redock).
+    /// Such a return leaves focus in the destination alone. The detached view
+    /// itself must still be visible. The `RemoveView` policy forwards errors of
     /// [`Runtime::unmount`].
     fn close_detached_window(&mut self) -> Result<PresentationStatus, RuntimeError>;
     /// Options of the selected detached window; the main window uses App defaults.

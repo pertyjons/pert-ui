@@ -10,13 +10,6 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
-- [ ] 2026-12-13 `crates/pert-ui-runtime/src/runtime/commands.rs`
-  `Runtime::command_key_input_inner` — `MenuBar` documents F10 before first
-  focus. With no focus, `Driver::key` skips the bar while `Runtime::key_input`
-  reaches it. Use `unfocused_key_recipient` for ordinary dispatch when focus
-  was absent. Preserve modal and capture priority and test F10 then ArrowDown
-  through both paths on a fresh mount.
-
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each

@@ -7,6 +7,15 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Runtime::replace_root` to replace an attached root after validating
+  its identity and the new tree. `RuntimeError::NotReplaceableRoot` reports
+  an ineligible target.
+- Closing a detached tool panel now returns it to its stripe even when its
+  layout is hidden. Custom parents can opt in with
+  `Component::accepts_hidden_redock`. Explicit redock still needs a visible owner.
+- F10 reaches a visible menu bar before the first focus through native
+  command routing and `Driver::key`.
+
 - Breaking change in `pert-ui-extras` only. Replace `document,serde` with
   `document-serde` for document controls and string serialization. Remove
   standalone `serde` from feature lists. It provided no API on its own.

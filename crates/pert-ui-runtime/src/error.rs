@@ -221,6 +221,7 @@ mod tests {
             | RuntimeError::RevealQueueFull
             | RuntimeError::CommandQueueFull
             | RuntimeError::AlreadyDetached
+            | RuntimeError::NotReplaceableRoot
             | RuntimeError::NotDetached
             | RuntimeError::StalePresentation
             | RuntimeError::EmptyWindowTitle

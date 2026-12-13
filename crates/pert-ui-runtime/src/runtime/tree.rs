@@ -121,6 +121,62 @@ impl Runtime {
     /// [`RuntimeError::Exhausted`] when the tree needs more identities than
     /// remain.
     pub fn mount_tree(&mut self, element: Element) -> Result<WidgetId, RuntimeError> {
+        self.mount_root(element, None)
+    }
+
+    /// Replaces one attached root in the selected primary window on the UI
+    /// thread. Use this to start a fresh session even with the same root key.
+    /// Use [`Self::reconcile_children`] to retain compatible children instead.
+    ///
+    /// Checks the incumbent identity before validating the entire description.
+    /// Mount callbacks run before old-tree teardown. A rejected mount leaves
+    /// the old tree and focus intact. On success the old IDs are stale, focus
+    /// in that tree is released, and the fresh root comes last in mount order.
+    /// Other roots survive. Cleanup errors follow [`Self::unmount`].
+    ///
+    /// The transaction covers mounted structure, not application side effects
+    /// or the first update and layout. Switch application ownership only after
+    /// success. Reactive data is checked on update as for [`Self::mount_tree`].
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Element, Label, Runtime, RuntimeError};
+    /// let mut ui = Runtime::new();
+    /// let mut active = ui.mount_tree(Element::new("document", Label::new("Draft")))?;
+    /// active = ui.replace_root(&active, Element::new("document", Label::new("New")))?;
+    /// assert_eq!(ui.key(&active)?, "document");
+    /// # Ok::<(), RuntimeError>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::ForeignRuntime`] or [`RuntimeError::Unmounted`]
+    /// for an invalid incumbent, [`RuntimeError::NotReplaceableRoot`] for a
+    /// child, drag preview, detached root or a different selected window,
+    /// and the errors of [`Self::mount_tree`] for the phase and candidate.
+    /// Only the incumbent's own root key may be reused.
+    pub fn replace_root(
+        &mut self,
+        incumbent: &WidgetId,
+        element: Element,
+    ) -> Result<WidgetId, RuntimeError> {
+        self.shared.writable()?;
+        self.check(incumbent)?;
+        if incumbent.0.logical_parent_serial().is_some()
+            || incumbent.0.detached.get()
+            || self.current_window() != self.primary_window()
+            || self.window_of(incumbent)? != self.current_window()
+            || self.drag_preview_root() == Some(incumbent.0.serial)
+        {
+            return Err(RuntimeError::NotReplaceableRoot);
+        }
+        self.mount_root(element, Some(incumbent.0.serial))
+    }
+
+    fn mount_root(
+        &mut self,
+        element: Element,
+        incumbent: Option<u64>,
+    ) -> Result<WidgetId, RuntimeError> {
         let _timing = self
             .shared
             .profiler
@@ -130,23 +186,37 @@ impl Runtime {
         self.serial
             .checked_add(count)
             .ok_or(RuntimeError::Exhausted)?;
+        // Lend a reused key to the candidate during preparation. Teardown
+        // removes keys by scope, so publish the survivor's mapping last.
+        let reused = incumbent
+            .filter(|old| self.entries[old].key == element.key)
+            .map(|old| ((None, element.key.clone()), old));
+        if let Some((key, _)) = &reused {
+            self.keys.remove(key);
+        }
         let start = self.serial;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.mount_description(element, None)
         }));
+        if let Ok(Ok(id)) = result {
+            if let Some(old) = incumbent {
+                self.remove_subtree(old);
+                if let Some((key, _)) = reused {
+                    self.keys.insert(key, id.0.serial);
+                }
+                #[cfg(debug_assertions)]
+                self.refresh_validation();
+            }
+            self.apply_pending_workspace();
+            return Ok(id);
+        }
+        self.rollback_new(start);
+        if let Some((key, old)) = reused {
+            self.keys.insert(key, old);
+        }
         match result {
-            Ok(Ok(id)) => {
-                self.apply_pending_workspace();
-                Ok(id)
-            }
-            Ok(Err(error)) => {
-                self.rollback_new(start);
-                Err(error)
-            }
-            Err(panic) => {
-                self.rollback_new(start);
-                std::panic::resume_unwind(panic)
-            }
+            Ok(error) => error,
+            Err(panic) => std::panic::resume_unwind(panic),
         }
     }
 

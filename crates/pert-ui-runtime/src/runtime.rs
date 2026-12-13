@@ -263,6 +263,10 @@ pub enum RuntimeError {
     /// The view already occupies its own native presentation root.
     #[error("view is already detached")]
     AlreadyDetached,
+    /// Root replacement requires an ordinary, attached root in the selected
+    /// primary window. A child or a drag preview cannot be replaced this way.
+    #[error("component is not a replaceable root in the selected primary window")]
+    NotReplaceableRoot,
     /// The requested root is not a detached view.
     #[error("window is not detached")]
     NotDetached,
@@ -1167,7 +1171,7 @@ impl Node {
 /// | Text editing | [`text_key_event`](Self::text_key_event), [`text_input`](Self::text_input), [`text_preedit`](Self::text_preedit), [`text_input_state`](Self::text_input_state), [`text_command`](Self::text_command) |
 /// | Drag and drop | [`drag_event`](Self::drag_event), [`drag_finished`](Self::drag_finished) |
 /// | Layout | [`measure`](Self::measure), [`arrange`](Self::arrange), [`size_limits`](Self::size_limits), [`measure_limits`](Self::measure_limits), [`fills_row_height`](Self::fills_row_height), [`layout_position`](Self::layout_position), [`clips_children`](Self::clips_children), [`child_transform`](Self::child_transform) |
-/// | Children and surfaces | [`child_visible`](Self::child_visible), [`child_surface`](Self::child_surface), [`dismiss_surface`](Self::dismiss_surface), [`stacks_children`](Self::stacks_children), [`child_stacking_priority`](Self::child_stacking_priority), [`child_redocked`](Self::child_redocked), [`can_reveal`](Self::can_reveal), [`reveal`](Self::reveal), [`reveal_child`](Self::reveal_child) |
+/// | Children and surfaces | [`child_visible`](Self::child_visible), [`child_surface`](Self::child_surface), [`dismiss_surface`](Self::dismiss_surface), [`stacks_children`](Self::stacks_children), [`child_stacking_priority`](Self::child_stacking_priority), [`accepts_hidden_redock`](Self::accepts_hidden_redock), [`child_redocked`](Self::child_redocked), [`can_reveal`](Self::can_reveal), [`reveal`](Self::reveal), [`reveal_child`](Self::reveal_child) |
 /// | Painting | [`paint`](Self::paint), [`paint_foreground`](Self::paint_foreground) |
 /// | Notifications | [`deliver_notifications`](Self::deliver_notifications) |
 /// | Inspection and search | [`inspect`](Self::inspect), [`conceals_input`](Self::conceals_input), [`content_rows`](Self::content_rows), [`try_content_rows`](Self::try_content_rows) |
@@ -1297,6 +1301,45 @@ pub trait Component: std::any::Any {
         _command: crate::TextCommand,
     ) -> Result<crate::TextCommandOutcome, RuntimeError> {
         Ok(crate::TextCommandOutcome::NotAnEditor)
+    }
+
+    /// Whether an accepted native close may return this detached child while
+    /// this owner or its window is hidden. Defaults to false, keeping the
+    /// window available until its owner is shown. Explicit redock requests
+    /// always require a visible owner.
+    ///
+    /// Answer from local state without side effects. Admission can be checked
+    /// again after input cleanup. Opt in only for children that can return
+    /// without revealing a view or requesting focus. [`Self::child_redocked`]
+    /// must then account for the return even while hidden. The runtime skips
+    /// focus restoration and retains layout work until the owner is shown.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::host::HostIntegration;
+    /// use pert_ui::{Component, Element, Label, NativeWindowOptions, PresentationStatus,
+    ///     Runtime, RuntimeError, UpdateContext, WidgetId};
+    /// struct PanelHost;
+    /// impl Component for PanelHost {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn accepts_hidden_redock(&self, _: &WidgetId) -> bool { true }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// let owner = ui.mount_tree(Element::new("host", PanelHost)
+    ///     .children([Element::new("panel", Label::new("Tools"))]))?;
+    /// let panel = ui.children(&owner)?[0].clone();
+    /// let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Tools")?)?;
+    /// let window = ui.commit_detach(prepared)?;
+    /// ui.set_visible(&owner, false)?;
+    /// ui.select_window(&window)?;
+    /// assert_eq!(ui.close_detached_window()?, PresentationStatus::Closed);
+    /// assert_eq!(ui.window_of(&panel)?, ui.primary_window());
+    /// # Ok::<(), RuntimeError>(())
+    /// ```
+    fn accepts_hidden_redock(&self, _child: &WidgetId) -> bool {
+        false
     }
 
     /// A retained child returned from a native window. Containers may select the
@@ -1604,12 +1647,17 @@ pub trait Component: std::any::Any {
     /// Whether this component receives keys while nothing in its window has focus.
     ///
     /// Default is false. Keys normally reach only the focused component and bubble
-    /// from it through its ancestors. With no focus, [`Runtime::key_input`] offers a
-    /// key other than Tab to the first visible component, in tree order, that
+    /// from it through its ancestors. With no focus, [`Runtime::key_input`] and
+    /// ordinary bubbling in [`Runtime::command_key_input`] offer a key other
+    /// than Tab to the first visible component, in tree order, that
     /// returns true and is not blocked by a modal surface; the key then bubbles
     /// from there as usual. A component that returns true must ignore keys it does
     /// not own, because it cannot rely on having been focused. `MenuBar` uses this
     /// so F10 works before anything has been focused.
+    ///
+    /// The command path discovers opt-ins at layout and checks them again
+    /// before dispatch. Request [`Invalidation::Layout`] when opting in
+    /// dynamically. This query must be read-only and inexpensive.
     fn receives_unfocused_keys(&self) -> bool {
         false
     }

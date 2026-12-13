@@ -216,6 +216,10 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// the window to return the panel; the user closing the native window returns
 /// it as well and collapses the tool window to its stripe, reported with
 /// [`ChangeOrigin::Presentation`], keeping window mode for the next expansion.
+/// Closing also works while this layout or its native window is hidden.
+/// The panel stays mounted, its containing tab stays inactive and no focus
+/// is requested. The hidden layout settles when shown again. An explicit
+/// redock still requires a visible destination.
 /// A detach the host refuses returns the tool window to docking, also reported
 /// with [`ChangeOrigin::Presentation`]. Native window placement and
 /// decorations are the platform's.
@@ -813,6 +817,9 @@ impl Component for ToolWindowLayout {
                 if over { 2 } else { 0 }
             }
         }
+    }
+    fn accepts_hidden_redock(&self, child: &WidgetId) -> bool {
+        self.model().borrow().panels.values().any(|id| id == child)
     }
     fn child_redocked(&mut self, cx: &mut EventContext, child: &WidgetId) {
         let model = self.model();

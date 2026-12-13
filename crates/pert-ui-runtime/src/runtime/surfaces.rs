@@ -514,15 +514,35 @@ impl Runtime {
         if retried && !self.window.shared.pending.borrow().is_empty() {
             return Ok(());
         } // Reevaluate visible child changes before admission; retire removed owners now.
+        // Reuse the visible walk so an idle command key need not rediscover
+        // every child's surface kind. Stacking can differ from navigation
+        // order, which matters only if more than one component opts in.
+        let mut opt_ins = std::mem::take(&mut self.window.unfocused_keys);
+        opt_ins.clear();
         let candidates: Vec<_> = self
             .paint_order()
             .into_iter()
             .filter_map(|root| {
+                if self.entries[&root].component.receives_unfocused_keys()
+                    && !self.in_drag_preview(root)
+                {
+                    opt_ins.push(root);
+                }
                 let kind = self.surface_kind(root)?;
                 let owner = self.entries[&root].node.presentation_parent_serial()?;
                 Some((root, owner, kind))
             })
             .collect();
+        if opt_ins.len() > 1 {
+            opt_ins.sort_unstable();
+            self.window.unfocused_keys = self
+                .navigation_order()
+                .into_iter()
+                .filter(|id| opt_ins.binary_search(id).is_ok())
+                .collect();
+        } else {
+            self.window.unfocused_keys = opt_ins;
+        }
         let old = std::mem::take(&mut self.window.surfaces);
         // Keep surviving blockers in force during opener restoration.
         self.window.surfaces = old

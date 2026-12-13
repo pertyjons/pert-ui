@@ -1447,3 +1447,121 @@ fn a_failed_layout_pass_leaves_no_placement_to_reuse() {
     ui.flush(Duration::ZERO).unwrap();
     assert_eq!(ui.bounds(&label).unwrap().unwrap().width(), 180.0);
 }
+
+#[test]
+fn replace_root_commits_one_fresh_session_only_after_admission() -> Result<(), RuntimeError> {
+    let mut ui = runtime();
+    let document = |key| {
+        Element::new(
+            key,
+            Column::new([Element::new("edit", Button::new("Edit", |_| Ok(())))]),
+        )
+    };
+    let roots = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .filter(|c| c.parent.is_none())
+            .map(|c| c.id)
+            .collect::<Vec<_>>()
+    };
+    let old = ui.mount_tree(document("doc"))?;
+    let mut endpoint = old.clone();
+    ui.flush(Duration::ZERO)?;
+    let edit = ui.children(&old)?[0].clone();
+    ui.focus(&edit)?;
+    let invalid = Element::new("doc", Column::new([leaf("x"), leaf("x")]));
+    assert_eq!(
+        ui.replace_root(&old, invalid),
+        Err(RuntimeError::DuplicateKey("x".into()))
+    );
+    assert_eq!(
+        ui.replace_root(&edit, document("new")),
+        Err(RuntimeError::NotReplaceableRoot)
+    );
+    assert_eq!(roots(&ui), [ui.inspection_id(&endpoint)?]);
+    assert_eq!(ui.focused(), Some(edit.clone()));
+
+    let next = ui.replace_root(&old, document("doc"))?;
+    assert_eq!(roots(&ui), [ui.inspection_id(&next)?]);
+    assert_eq!(ui.key(&endpoint), Err(RuntimeError::Unmounted));
+    assert_eq!(ui.key(&edit), Err(RuntimeError::Unmounted));
+    assert_eq!(ui.focused(), None);
+    endpoint = next;
+    ui.flush(Duration::ZERO)?;
+    let current = ui.children(&endpoint)?[0].clone();
+    ui.focus(&current)?;
+    assert_eq!(
+        ui.replace_root(&old, document("another")),
+        Err(RuntimeError::Unmounted)
+    );
+    assert_eq!(roots(&ui), [ui.inspection_id(&endpoint)?]);
+    assert_eq!(ui.focused(), Some(current));
+
+    let other = ui.mount_tree(leaf("other"))?;
+    assert_eq!(
+        ui.replace_root(&other, document("doc")),
+        Err(RuntimeError::DuplicateKey("doc".into()))
+    );
+    let fresh = ui.replace_root(&endpoint, document("next"))?;
+    assert_eq!(
+        roots(&ui),
+        [ui.inspection_id(&other)?, ui.inspection_id(&fresh)?]
+    );
+    ui.mount_tree(leaf("doc"))?;
+    Ok(())
+}
+
+#[test]
+fn replace_root_restores_the_original_key_after_a_mount_panic() {
+    let mut ui = runtime();
+    let old = ui.mount_tree(leaf("root")).unwrap();
+    let bad = Element::new(
+        "root",
+        Column::new([Element::new(
+            "bad",
+            Lifecycle {
+                name: "bad",
+                log: Rc::default(),
+                panic_mount: true,
+            },
+        )]),
+    );
+    let result =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| ui.replace_root(&old, bad)));
+    assert!(result.is_err());
+    assert_eq!(
+        ui.mount_tree(leaf("root")),
+        Err(RuntimeError::DuplicateKey("root".into()))
+    );
+    assert_eq!(ui.key(&old).unwrap(), "root");
+    ui.replace_root(&old, leaf("root")).unwrap();
+}
+
+#[test]
+fn replace_root_rejects_foreign_and_detached_targets() -> Result<(), RuntimeError> {
+    let mut ui = runtime();
+    let mut other = runtime();
+    let foreign = other.mount_tree(leaf("doc"))?;
+    let old = ui.mount_tree(leaf("doc"))?;
+    let sibling = ui.mount_tree(leaf("sibling"))?;
+    assert_eq!(
+        ui.replace_root(&foreign, leaf("doc")),
+        Err(RuntimeError::ForeignRuntime)
+    );
+    let prepared = ui.prepare_detach(&old, NativeWindowOptions::new("Editor")?)?;
+    let detached = ui.commit_detach(prepared)?;
+    assert_eq!(
+        ui.replace_root(&sibling, leaf("doc")),
+        Err(RuntimeError::NotReplaceableRoot)
+    );
+    ui.select_window(&ui.primary_window())?;
+    assert_eq!(
+        ui.replace_root(&old, leaf("doc")),
+        Err(RuntimeError::NotReplaceableRoot)
+    );
+    assert_eq!(ui.window_of(&old)?, detached);
+    ui.redock(&detached)?;
+    ui.replace_root(&old, leaf("doc"))?;
+    Ok(())
+}

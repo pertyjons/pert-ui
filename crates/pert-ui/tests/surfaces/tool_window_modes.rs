@@ -1839,3 +1839,75 @@ fn the_options_help_follows_its_button_when_the_tool_window_floats() -> TestResu
     assert!(!visible, "the help is gone");
     Ok(())
 }
+
+#[test]
+fn close_panel_with_hidden_owner_preserves_focus_and_identity() -> TestResult {
+    for window_hidden in [false, true] {
+        let mut ui = ui();
+        let controller = ToolWindowController::new();
+        let log = Log::default();
+        let frame = Element::new("frame", logged(layout(), &log).controller(&controller));
+        let root = ui.mount_tree(Element::new(
+            "tabs",
+            Tabs::new([
+                Tab::new("editor", "Editor", frame),
+                Tab::new("mixer", "Mixer", button("mix")),
+            ]),
+        ))?;
+        flush(&mut ui);
+        controller.expand("files")?;
+        flush(&mut ui);
+        let owner = find(&ui, &root, "frame");
+        let panel = child(&ui, &owner, "files");
+        let body = find(&ui, &root, "files-body");
+        open_options(&mut ui, &owner, "files");
+        choose(&mut ui, "Open in window");
+        let detached = host_detach(&mut ui, &panel);
+        let mixer = find(&ui, &root, "mix");
+        if window_hidden {
+            ui.set_window_visible(false)?;
+        } else {
+            ui.reveal_and_focus(&mixer)?;
+            assert_eq!(ui.focused(), Some(mixer.clone()));
+        }
+        let before = ui.focused();
+        assert_eq!(ui.redock(&detached), Err(RuntimeError::Hidden));
+        ui.select_window(&detached)?;
+        log.borrow_mut().clear();
+        ui.focus(&body)?;
+        flush(&mut ui);
+        assert_eq!(ui.close_detached_window()?, PresentationStatus::Closed);
+        assert!(!ui.contains_window(&detached));
+        assert_eq!(ui.select_window(&detached), Err(RuntimeError::Unmounted));
+        assert_eq!(ui.focused(), before);
+        if window_hidden {
+            ui.set_window_visible(true)?;
+        } else {
+            flush(&mut ui);
+            assert_eq!(ui.focused(), before);
+            ui.reveal_child(&root, "editor")?;
+        }
+        flush(&mut ui);
+        assert_eq!(ui.window_of(&body)?, ui.primary_window());
+        assert_eq!(find(&ui, &root, "files-body"), body);
+        assert!(!controller.is_expanded("files")?);
+        assert_eq!(controller.mode("files")?, ToolWindowMode::Window);
+        assert!(ui.take_presentation_requests()?.is_empty());
+        assert_eq!(
+            log.borrow()
+                .iter()
+                .filter(|change| change.key == "files"
+                    && !change.expanded
+                    && change.kind == ToolWindowChangeKind::Expansion
+                    && change.origin == ChangeOrigin::Presentation)
+                .count(),
+            1
+        );
+        controller.expand("files")?;
+        flush(&mut ui);
+        let reopened = host_detach(&mut ui, &panel);
+        assert_ne!(reopened, detached);
+        assert_eq!(ui.window_of(&body)?, reopened);
+    }
+    Ok(())
+}

@@ -380,6 +380,12 @@ button, a command or its own gesture for a panel that is not a tab. The view kee
 its incarnation, local state, bindings and scheduling; closing the window re-docks
 it under the default [`DetachedClosePolicy`].
 
+A detached panel of [`ToolWindowLayout`] can close while another tab is
+selected or the original window is hidden. The panel returns collapsed
+and keeps its state. This leaves the active tab and focus alone. Other
+containers require a visible destination unless they opt in through
+[`Component::accepts_hidden_redock`].
+
 Detachment is permitted per item, and nothing is detachable by accident: a strip
 offers the gesture only after `Tabs::detachable(true)`, and `Tab::detachable(false)`
 excludes one title from a strip that does. Both are [`Element::with_detachable`],

@@ -299,6 +299,22 @@ fail every flush in which a collection describes its rows. A controlled
 control described again with the same value keeps its draft and pending
 input; see [Controlled controls](#controlled-controls).
 
+#### Replacing a root
+
+For a fresh session with its own lifetime, `Runtime::replace_root` checks
+the incumbent incarnation and validates the incoming tree before retirement.
+It replaces one attached logical root in the selected primary window. Other
+roots keep their identities. The replacement gets fresh IDs even when its
+key is unchanged. This avoids a fallible mount followed by a separate
+unmount. A stable container with `reconcile_children` remains appropriate
+when compatible descendants should keep their state.
+
+Rejection preserves the old tree and focus. Mount callbacks complete before
+child-first teardown, whose errors follow the usual cleanup queue. Application
+effects of callbacks cannot be rolled back. The application switches its own
+session or inspection endpoint after success. The first update still checks
+reactive inputs, and layout still runs at flush.
+
 #### Value-driven children
 
 `Dynamic`, `Show` and `Each` describe their children from a binding's value
@@ -1149,6 +1165,15 @@ cancellation. Pointer capture permits a gesture to finish outside its original
 hit rectangle. Escape and context loss cancel temporary interaction according
 to the component's contract.
 
+With no focus, ordinary key dispatch starts at the first visible component
+in navigation order that opts into `Component::receives_unfocused_keys`
+and passes modal admission. This lets F10 enter a menu bar on a fresh
+window. Command routing retains opt-ins at layout and rechecks them at
+delivery, so an idle key need not rediscover every child surface. A component
+that starts opting in requests layout. Ordinary dispatch follows composition, capture, held
+input and Tab routing, without changing the text or command target. An
+unhandled key still reaches the usual command bindings.
+
 ### Stacking and hit testing
 
 Overlapping content draws and takes pointer input in one order, which hover,
@@ -1408,6 +1433,17 @@ application still owns its collection order. Dragging to another
 application is not part of this contract.
 
 ### Closing a window
+
+Explicit redock requires a visible destination. An accepted close with
+`DetachedClosePolicy::Redock` may return a visible detached child to a
+hidden destination only when its logical parent opts in through
+`Component::accepts_hidden_redock`. The runtime checks admission before
+and after input cleanup. It retires the detached window once, calls
+`child_redocked` and skips focus restoration for a hidden return. Owners
+must handle that return without revealing a view or claiming focus.
+`ToolWindowLayout` accepts its panels and collapses them to the stripe.
+The containing tab stays inactive and retained state survives. Other
+parents, including `Tabs`, keep the default refusal.
 
 A close request, from the window system or `Runtime::request_close`, is
 admitted before `App::on_close` runs, so the close policy sees what the user

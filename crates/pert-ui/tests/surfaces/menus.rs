@@ -2174,3 +2174,98 @@ fn a_context_menu_with_dynamically_disabled_items_stays_open_across_pointer_moti
     assert!(!open(&ui));
     assert_eq!(ui.focused(), Some(outside));
 }
+
+#[test]
+fn unfocused_menu_respects_modals_and_capture_on_the_command_path()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui::testing::Driver;
+    for driver in [true, false] {
+        for modal in [false, true] {
+            let mut ui = ui();
+            let menus = MenuBar::new(
+                &ui,
+                vec![MenuItem::submenu(
+                    "file",
+                    "File",
+                    vec![MenuItem::new("open", "Open", |_| Ok(()))],
+                )],
+            )?
+            .content(Element::new("content", Label::new("Document")));
+            let bar = Element::new("bar", menus);
+            if modal {
+                let controller = DialogController::new(&ui);
+                ui.mount_tree(Element::new(
+                    "dialog",
+                    Dialog::new(
+                        controller.clone(),
+                        bar,
+                        Element::new("message", Label::new("Modal")),
+                    ),
+                ))?;
+                controller.open()?;
+            } else {
+                ui.mount_tree(bar)?;
+            }
+            ui.flush(Duration::ZERO)?;
+            if modal {
+                ui.clear_focus();
+            }
+            assert_eq!(ui.focused(), None);
+            for (key, expected) in [(KeyCode::F10, "title/file"), (KeyCode::ArrowDown, "items")] {
+                if driver {
+                    Driver::new(&mut ui).key(key)?;
+                } else {
+                    press(&mut ui, key);
+                }
+                assert_eq!(focused_key(&ui).as_deref(), (!modal).then_some(expected));
+            }
+            assert_eq!(expanded(&ui, "file"), Some(!modal));
+        }
+    }
+    let mut ui = ui();
+    let count = ui.signal(0);
+    let writes = count.clone();
+    ui.register_command(
+        "Capture",
+        CommandScope::Capture,
+        vec![KeyChord::new(
+            CommandKey::Named(KeyCode::F10),
+            Modifiers::default(),
+        )],
+        move |_, _| writes.set(writes.get()? + 1),
+    )?;
+    let menus = MenuBar::new(&ui, vec![MenuItem::new("file", "File", |_| Ok(()))])?;
+    ui.mount_tree(Element::new("bar", menus))?;
+    Driver::new(&mut ui).key(KeyCode::F10)?;
+    assert_eq!(count.get()?, 1);
+    assert_eq!(ui.focused(), None);
+    Ok(())
+}
+
+#[test]
+fn command_keys_follow_visible_menu_bars_across_removal() -> Result<(), Box<dyn std::error::Error>>
+{
+    use pert_ui::testing::Driver;
+    let mut ui = ui();
+    let bar = |ui: &Runtime, key: &'static str| {
+        let items = vec![MenuItem::submenu(
+            key,
+            key,
+            vec![MenuItem::new("open", "Open", |_| Ok(()))],
+        )];
+        Ok::<_, RuntimeError>(Element::new(key, MenuBar::new(ui, items)?))
+    };
+    let first = ui.mount_tree(bar(&ui, "one")?)?;
+    ui.mount_tree(bar(&ui, "two")?)?;
+    ui.set_visible(&first, false)?;
+    Driver::new(&mut ui).key(KeyCode::F10)?;
+    assert_eq!(focused_key(&ui).as_deref(), Some("title/two"));
+    ui.clear_focus();
+    ui.set_visible(&first, true)?;
+    Driver::new(&mut ui).key(KeyCode::F10)?;
+    assert_eq!(focused_key(&ui).as_deref(), Some("title/one"));
+    ui.unmount(&first)?;
+    Driver::new(&mut ui).key(KeyCode::F10)?;
+    assert_eq!(focused_key(&ui).as_deref(), Some("title/two"));
+    Ok(())
+}
