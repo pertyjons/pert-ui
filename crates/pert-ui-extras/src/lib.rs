@@ -3,6 +3,18 @@
 //! Add this package directly alongside the facade. The application chooses
 //! desktop features. See [`Knob`] and [`Fader`] for continuous and stepped examples.
 
+#![cfg_attr(
+    not(feature = "document"),
+    doc = r#"
+Enable the optional `document` feature to import document controls.
+With this feature disabled the module is absent.
+
+```compile_fail,E0432
+use pert_ui_extras::document::TextDocument;
+```
+"#
+)]
+
 // Keep parameter builders and lifecycle forwarding identical for both faces.
 macro_rules! drag_widget {
     ($name:ident, $readout:literal) => {
@@ -106,3 +118,6 @@ mod fader;
 mod knob;
 pub use fader::{Fader, FaderOrigin};
 pub use knob::{ArcOrigin, Knob, KnobVariant};
+
+#[cfg(feature = "document")]
+pub mod document;

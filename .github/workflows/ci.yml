@@ -65,6 +65,14 @@ jobs:
         run: cargo test --locked -p pert-ui-extras
       - run: cargo clippy --locked -p pert-ui-extras --all-targets -- -D warnings
       - run: cargo doc --locked -p pert-ui-extras --no-deps
+      - run: cargo test --locked -p pert-ui-extras --no-default-features
+      - run: cargo test --locked -p pert-ui-extras --features serde
+      - run: cargo test --locked -p pert-ui-extras --features document
+      - run: cargo clippy --locked -p pert-ui-extras --features document --all-targets -- -D warnings
+      - run: cargo doc --locked -p pert-ui-extras --features document --no-deps
+      - run: cargo test --locked -p pert-ui-extras --features document,serde
+      - run: cargo clippy --locked -p pert-ui-extras --features document,serde --all-targets -- -D warnings
+      - run: cargo doc --locked -p pert-ui-extras --features document,serde --no-deps
       - name: Reclaim build artifacts before image and SVG checks
         run: cargo clean
       - run: cargo clippy --locked -p pert-ui --features image-formats --all-targets -- -D warnings

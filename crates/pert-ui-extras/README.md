@@ -15,3 +15,28 @@ Enable the numeric readout with `show_value(true)`.
 - `Fader` draws a vertical track below the readout. Choose a `FaderOrigin`,
   add normalized reference positions with `markers` and override the preferred
   `width` and `height`. Compose a bank with a row of keyed faders and labels.
+
+## Large documents
+
+Enable `document` on this package. The application owns the text and file
+I/O. Use a fixed snapshot or a read signal for `DocumentView` and a writable
+signal for `DocumentEditor`. Bind both to the same signal for a live preview.
+
+```rust
+use pert_ui::{Element, Row, Runtime};
+use pert_ui_extras::document::{DocumentEditor, DocumentView, TextDocument};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    let text = ui.signal(TextDocument::new("Draft\nSecond paragraph")?);
+    ui.mount_tree(Element::new("documents", Row::new([
+        Element::new("edit", DocumentEditor::new(text.clone())),
+        Element::new("preview", DocumentView::new(text.read_only())),
+    ])))?;
+    Ok(())
+}
+```
+
+Input uses LF line endings. Validation rejects oversized documents and
+paragraphs before adoption. Enabling `serde` together with `document` stores
+the text as a string. Loading creates a fresh revision without undo history.

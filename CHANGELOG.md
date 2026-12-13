@@ -7,6 +7,14 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `ParagraphDirection`, `ParagraphLayout`, `CaretAffinity`,
+  `TextSelection::affinity`, `MeasureContext::paragraph`,
+  `EventContext::paragraph` and `TextClipboardMenu` for custom text surfaces.
+- Added the optional `document` feature to `pert-ui-extras` with
+  `TextDocument`, `TextDocumentError`, `DocumentRevision`, `TextChange`,
+  `ChangeKind`, `DocumentSource`, `DocumentView` and `DocumentEditor`.
+  Enable `serde` as well for document string serialization.
+
 - Added `Fader` and `FaderOrigin` in `pert-ui-extras` for vertical relative
   dragging with reference marks and an optional readout above the handle.
   Custom faces can use `DragFace::rectangular_height`, `DragFace::readout_above`

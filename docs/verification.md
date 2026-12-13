@@ -622,7 +622,11 @@ presets) against `crates/pert-ui-runtime/src`.
 
 The headless job also builds, tests and documents `pert-ui-extras` alone
 so that the gallery cannot supply desktop features through feature unification.
-Check `cargo tree --locked -p pert-ui-extras -e normal` for unwanted desktop
+Test extras with defaults disabled, with `serde` alone and with `document`
+both alone and alongside `serde`. Run Clippy and warning-free rustdoc for
+both document configurations. The disabled module has an import rejection
+doctest. Check `cargo tree --locked -p pert-ui-extras -e normal` with and
+without `--features document` for unwanted desktop
 dependencies and check that the facade has no reverse edge to extras.
 
 For each library package, inspect `cargo package --list`, verify packaging, and

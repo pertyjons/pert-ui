@@ -12,10 +12,19 @@ keywords = ["gui", "widgets", "desktop"]
 categories = ["gui"]
 include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
+[features]
+document = ["dep:thiserror", "dep:icu_properties", "dep:unicode-segmentation"]
+serde = ["dep:serde"]
+
 [dependencies]
+thiserror = { workspace = true, optional = true }
+icu_properties = { workspace = true, optional = true }
+unicode-segmentation = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
 pert-ui.workspace = true
 
 [dev-dependencies]
+serde_json.workspace = true
 # Pixel assertions in headless tests only.
 pert-ui = { workspace = true, features = ["cpu"] }
 

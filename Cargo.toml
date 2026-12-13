@@ -24,6 +24,7 @@ parley = { version = "0.14.0", default-features = false, features = ["std", "com
 skrifa = { version = "0.50.0", default-features = false, features = ["std"] }
 swash = "0.2.10"
 unicode-segmentation = "1.14.0"
+icu_properties = "2.4.0"
 # Compresses captured frames encoded as PNG; pure Rust, no unsafe code, and
 # already in the graph through the image decoders.
 miniz_oxide = { version = "0.9.1", default-features = false, features = ["with-alloc"] }

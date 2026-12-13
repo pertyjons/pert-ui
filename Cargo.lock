@@ -1813,7 +1813,12 @@ dependencies = [
 name = "pert-ui-extras"
 version = "0.3.176"
 dependencies = [
+ "icu_properties",
  "pert-ui",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -1,0 +1,1379 @@
+//! Shared document viewport and editor event handling.
+use super::{ChangeKind, TextChange, TextDocument, heights::Heights};
+use pert_ui::*;
+use std::{cell::RefCell, collections::VecDeque, fmt, ops::Range};
+use unicode_segmentation::UnicodeSegmentation;
+
+type Callback = Box<dyn FnMut(&TextChange, &TextDocument) -> Result<(), RuntimeError>>;
+
+/// Read-only document input. A fixed value needs no runtime binding.
+#[derive(Clone, Debug)]
+pub enum DocumentSource {
+    /// A snapshot replaced by redescription.
+    Fixed(TextDocument),
+    /// A live value observed during update.
+    Bound(ReadSignal<TextDocument>),
+}
+impl From<TextDocument> for DocumentSource {
+    fn from(v: TextDocument) -> Self {
+        Self::Fixed(v)
+    }
+}
+impl From<ReadSignal<TextDocument>> for DocumentSource {
+    fn from(v: ReadSignal<TextDocument>) -> Self {
+        Self::Bound(v)
+    }
+}
+
+/// A scrollable, selectable document. Supports copying across paragraph
+/// boundaries without a writable signal, edit history or IME ownership.
+///
+/// ```
+/// use pert_ui::{Element,Runtime};
+/// use pert_ui_extras::document::{DocumentView,TextDocument};
+/// let mut ui=Runtime::new();
+/// let doc=TextDocument::new("one\ntwo")?;
+/// ui.mount_tree(Element::new("read", DocumentView::new(doc)))?;
+/// # Ok::<(),Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub struct DocumentView(Control);
+
+/// A multiline editor over an application-owned signal. Edits replace the
+/// selected UTF-8 bytes. Exceeding document limits refuses the edit. Local
+/// undo and redo retain at most 100 transitions with an 8 MiB accounting
+/// budget. A larger edit clears history. An external replacement resets
+/// selection, composition and history. Inspection omits document content.
+///
+/// ```
+/// use pert_ui::{Element,Runtime,Viewport};
+/// use pert_ui_extras::document::{DocumentEditor,TextDocument};
+/// let mut ui=Runtime::new();
+/// ui.set_viewport(Viewport::new(400.,200.,1.)?)?;
+/// let doc=ui.signal(TextDocument::new("")?);
+/// let id=ui.mount_tree(Element::new("editor",DocumentEditor::new(doc.clone())))?;
+/// ui.flush(std::time::Duration::ZERO)?;
+/// ui.focus(&id)?;
+/// ui.text_input("Hello")?;
+/// assert_eq!(doc.get()?.to_string(),"Hello");
+/// # Ok::<(),Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub struct DocumentEditor(Control);
+
+impl DocumentEditor {
+    /// Edits `document` immediately on each accepted user change.
+    pub fn new(document: Signal<TextDocument>) -> Self {
+        let mut c = Control::new(DocumentSource::Bound(document.read_only()));
+        c.writer = Some(document);
+        Self(c)
+    }
+    /// Restricts writes. Revocation cancels composition and drag.
+    /// Permissions compose by AND. Selection and copying remain available.
+    pub fn editable(mut self, p: impl Into<Permission>) -> Self {
+        self.0.edit = self.0.edit.and(p);
+        self
+    }
+    /// Disables editing while keeping navigation and copying available.
+    pub fn read_only(self) -> Self {
+        self.editable(false)
+    }
+    /// Replaces the user-write callback. Runs on the UI thread after
+    /// publication and history updates, including undo and redo. An error
+    /// propagates without rolling back or replaying the accepted edit.
+    pub fn on_change(
+        mut self,
+        f: impl FnMut(&TextChange, &TextDocument) -> Result<(), RuntimeError> + 'static,
+    ) -> Self {
+        self.0.callback = Some(Box::new(f));
+        self
+    }
+}
+impl DocumentView {
+    /// Displays an owned value or a read-only signal.
+    pub fn new(document: impl Into<DocumentSource>) -> Self {
+        Self(Control::new(document.into()))
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct Selection {
+    anchor: usize,
+    focus: usize,
+    local: Option<TextSelection>,
+}
+impl Selection {
+    fn range(self) -> Range<usize> {
+        self.anchor.min(self.focus)..self.anchor.max(self.focus)
+    }
+    fn caret(at: usize) -> Self {
+        Self {
+            anchor: at,
+            focus: at,
+            local: None,
+        }
+    }
+}
+struct Row {
+    index: usize,
+    start: usize,
+    len: usize,
+    y: f32,
+    layout: ParagraphLayout,
+}
+#[derive(Default)]
+struct ViewportState {
+    rows: Vec<Row>,
+    size: Size,
+    scroll: f64,
+    left: f32,
+    heights: Heights,
+    caret: Option<Rect>,
+    reveal: bool,
+    width: Option<f32>,
+    total: f64,
+    lane: f32,
+    bar: f32,
+    min_thumb: f32,
+    space: f32,
+    ime: Option<Rect>,
+}
+struct Entry {
+    before: TextDocument,
+    after: TextDocument,
+    from: Selection,
+    to: Selection,
+    change: TextChange,
+    bytes: usize,
+}
+
+struct Projection {
+    doc: TextDocument,
+    selection: Selection,
+    range: Range<usize>,
+    hide: bool,
+}
+struct Control {
+    menu: TextClipboardMenu,
+    source: DocumentSource,
+    writer: Option<Signal<TextDocument>>,
+    style: TextStyle,
+    wrap: bool,
+    enable: Permission,
+    edit: Permission,
+    enabled: bool,
+    writable: bool,
+    focused: bool,
+    dragging: bool,
+    clicks: ClickCounter,
+    drag_point: Option<Point>,
+    thumb: Option<f32>,
+    callback: Option<Callback>,
+    doc: Option<TextDocument>,
+    selection: Selection,
+    undo: VecDeque<Entry>,
+    redo: Vec<Entry>,
+    projection: Option<Projection>,
+    composing: bool,
+    session: Option<u64>,
+    view: RefCell<ViewportState>,
+}
+
+fn direction(doc: &TextDocument, i: usize) -> ParagraphDirection {
+    doc.tree
+        .direction(i)
+        .unwrap_or(ParagraphDirection::LeftToRight)
+}
+fn shifted(rect: Rect, x: f32, y: f32) -> Result<Rect, GeometryError> {
+    let [a, b, w, h] = rect.values();
+    Rect::new(a + x, b + y, w, h)
+}
+
+impl Control {
+    fn new(source: DocumentSource) -> Self {
+        Self {
+            menu: TextClipboardMenu::default(),
+            source,
+            writer: None,
+            style: TextStyle::Monospace,
+            wrap: true,
+            enable: Permission::allowed(),
+            edit: Permission::allowed(),
+            enabled: true,
+            writable: false,
+            focused: false,
+            dragging: false,
+            drag_point: None,
+            clicks: ClickCounter::default(),
+            thumb: None,
+            callback: None,
+            doc: None,
+            selection: Selection::default(),
+            undo: VecDeque::new(),
+            redo: Vec::new(),
+            projection: None,
+            composing: false,
+            session: Some(1),
+            view: RefCell::default(),
+        }
+    }
+    fn reset(&mut self) {
+        self.dragging = false;
+        self.drag_point = None;
+        self.clicks.reset();
+        self.thumb = None;
+        if std::mem::take(&mut self.composing) {
+            self.projection = None;
+            self.session = self.session.and_then(|n| n.checked_add(1));
+            self.view.get_mut().heights = Heights::default();
+        }
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.menu.update(cx)?;
+        let doc = match &self.source {
+            DocumentSource::Fixed(doc) => doc.clone(),
+            DocumentSource::Bound(s) => cx.read(s)?,
+        };
+        let enabled = self.enable.read(cx)?;
+        let writable = enabled && self.writer.is_some() && self.edit.read(cx)?;
+        let changed = self
+            .doc
+            .as_ref()
+            .is_none_or(|old| old.revision != doc.revision);
+        if changed || (!enabled && self.enabled) || (!writable && self.writable) {
+            if self.dragging || self.thumb.is_some() {
+                cx.cancel_input()
+            }
+            self.reset();
+        }
+        if changed {
+            self.selection = Selection::default();
+            self.undo.clear();
+            self.redo.clear();
+            self.view = RefCell::default();
+            self.doc = Some(doc)
+        }
+        self.enabled = enabled;
+        self.writable = writable;
+        self.focused = cx.focused();
+        Ok(())
+    }
+    fn shown(&self) -> Option<(&TextDocument, Selection)> {
+        if let Some(p) = &self.projection {
+            Some((&p.doc, p.selection))
+        } else {
+            Some((self.doc.as_ref()?, self.selection))
+        }
+    }
+    fn arrange(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let Some((doc, selection)) = self.shown() else {
+            return Ok(());
+        };
+        let mut state = self.view.borrow_mut();
+        let v = &mut *state;
+        let old_space = v.space;
+        v.lane = cx.metric(MetricRole::ScrollbarLane);
+        v.bar = cx.metric(MetricRole::ScrollbarThumb);
+        v.min_thumb = cx.metric(MetricRole::ScrollbarMinimumThumb);
+        v.space = cx
+            .paragraph(" ", None, self.style, ParagraphDirection::LeftToRight)?
+            .size()
+            .width();
+        let width = (size.width() - v.lane).max(1.);
+        let wrap = self.wrap.then_some(width);
+        let unit = cx
+            .paragraph("", wrap, self.style, ParagraphDirection::LeftToRight)?
+            .size()
+            .height()
+            .max(1.);
+        let reflow =
+            wrap != v.width || v.heights.estimate != f64::from(unit) || v.space != old_space;
+        let (focus, byte) = doc.tree.locate(selection.focus);
+        let build = |i: usize| cx.paragraph(doc.tree.line(i), wrap, self.style, direction(doc, i));
+        // A reflow or jump can land below many unmeasured wrapped paragraphs.
+        // Measure backwards to preserve the anchor's screen position.
+        let anchored =
+            |heights: &mut Heights, index: usize, offset: f64| -> Result<f64, RuntimeError> {
+                let mut needed = offset;
+                let mut i = index;
+                while needed > 0. && i > 0 {
+                    i -= 1;
+                    let h = f64::from(build(i)?.size().height().max(1.));
+                    heights.set(i, h);
+                    needed -= h;
+                }
+                Ok(heights.top(index) - offset)
+            };
+        if reflow {
+            // Keep the visual line containing the old anchor at its screen
+            // position. An offscreen selection must not pull the view back.
+            let anchor = if v.reveal || v.heights.estimate == 0. {
+                None
+            } else if let Some(caret) = v
+                .caret
+                .filter(|c| c.y() < v.size.height() && c.y() + c.height() > 0.)
+            {
+                Some((focus, byte, caret.y()))
+            } else if let Some(row) = v.rows.iter().find(|r| r.y + r.layout.size().height() > 0.) {
+                let hit = row.layout.at_point(Point::new(v.left, (-row.y).max(0.))?);
+                let local =
+                    row.layout
+                        .moved(hit, TextMovement::LineStart, SelectionExtension::Collapse);
+                Some((
+                    row.index,
+                    local.focus_byte(),
+                    row.y + row.layout.caret(local)?.y(),
+                ))
+            } else {
+                None
+            };
+            v.heights = Heights::default();
+            v.heights.estimate = unit.into();
+            v.width = wrap;
+            if let Some((i, at, screen_y)) = anchor {
+                let layout = cx.paragraph(doc.tree.line(i), wrap, self.style, direction(doc, i))?;
+                v.heights.set(i, layout.size().height().into());
+                let caret = layout.caret(layout.at_byte(at, CaretAffinity::Downstream)?)?;
+                v.scroll = anchored(&mut v.heights, i, f64::from(screen_y - caret.y()))?;
+            }
+        }
+        v.size = size;
+        v.rows.clear();
+        v.caret = None;
+        let count = doc.paragraph_count();
+        let height = f64::from(size.height());
+        let selection = if self.composing && self.projection.is_none() {
+            Selection::caret(selection.range().start)
+        } else {
+            selection
+        };
+        let (focus, byte) = doc.tree.locate(selection.focus);
+        if v.reveal {
+            let layout = build(focus)?;
+            v.heights.set(focus, layout.size().height().into());
+            let local = match selection.local {
+                Some(s) => s,
+                None => layout.selection(byte, byte)?,
+            };
+            let caret = layout.caret(local)?;
+            let y = v.heights.top(focus) + f64::from(caret.y());
+            let bottom = y + f64::from(caret.height());
+            if bottom > v.scroll + height {
+                v.scroll = anchored(
+                    &mut v.heights,
+                    focus,
+                    height - f64::from(caret.y() + caret.height()),
+                )?;
+            } else {
+                v.scroll = v.scroll.min(y);
+            }
+            v.left = v.left.min(caret.x()).max(caret.x() + 1. - width).max(0.);
+            v.reveal = false;
+        }
+        let limit = (v.heights.top(count) - height).max(0.);
+        v.scroll = v.scroll.clamp(0., limit);
+        let anchor = v.heights.at(v.scroll, count);
+        let mut y = (v.heights.top(anchor) - v.scroll) as f32;
+        let pad = size.height() * 0.5 + 2. * unit;
+        let mut first = anchor;
+        let mut above = Vec::new();
+        while first > 0 && y > -pad {
+            first -= 1;
+            let layout = build(first)?;
+            y -= layout.size().height();
+            above.push(layout);
+        }
+        let top = y;
+        for i in first..count {
+            if y >= size.height() + pad {
+                break;
+            }
+            let layout = match above.pop() {
+                Some(l) => l,
+                None => build(i)?,
+            };
+            let h = layout.size().height().max(1.);
+            v.heights.set(i, h.into());
+            if i == focus {
+                let caret = match selection.local {
+                    Some(s) => s,
+                    None => layout.selection(byte, byte)?,
+                };
+                v.caret = Some(shifted(layout.caret(caret)?, -v.left, y)?);
+            }
+            v.rows.push(Row {
+                index: i,
+                start: doc.tree.start(i),
+                len: doc.tree.line(i).len(),
+                y,
+                layout,
+            });
+            y += h;
+        }
+        v.ime = if let Some(c) = v.caret {
+            let w = c.width().min(width);
+            let h = c.height().min(size.height());
+            Some(Rect::new(
+                c.x().clamp(0., width - w),
+                c.y().clamp(0., size.height() - h),
+                w,
+                h,
+            )?)
+        } else {
+            let y = if focus < first {
+                0.
+            } else {
+                (size.height() - unit).max(0.)
+            };
+            Some(Rect::new(0., y, width.min(1.), unit.min(size.height()))?)
+        };
+        v.total = v.heights.top(count);
+        v.scroll = (v.heights.top(first) - f64::from(top)).max(0.);
+        Ok(())
+    }
+
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let Some((_, sel)) = self.shown() else {
+            return Ok(());
+        };
+        let v = self.view.borrow();
+        let viewport = Rect::new(0., 0., (v.size.width() - v.lane).max(0.), v.size.height())?;
+        let fg = p.color(ColorRole::OnSurface);
+        let highlight = p.color(ColorRole::TextSelection);
+        p.with_clip(viewport, |p| -> Result<(), DrawError> {
+            for row in &v.rows {
+                let local = |at: usize| at.saturating_sub(row.start).min(row.len);
+                let r = sel.range();
+                let selected = row
+                    .layout
+                    .selection(local(r.start), local(r.end))
+                    .map_err(RuntimeError::from)?;
+                let origin = Point::new(-v.left, row.y)?;
+                let mut boxes = if selected.byte_range().is_empty() {
+                    Vec::new()
+                } else {
+                    row.layout.rectangles(selected)?
+                };
+                if r.start <= row.start + row.len && r.end > row.start + row.len {
+                    let end = row.layout.caret(
+                        row.layout
+                            .selection(row.len, row.len)
+                            .map_err(RuntimeError::from)?,
+                    )?;
+                    boxes.push(Rect::new(end.x(), end.y(), v.space, end.height())?);
+                }
+                for b in &boxes {
+                    p.fill_rect(shifted(*b, -v.left, row.y)?, highlight)
+                }
+                row.layout.paint(p, origin, viewport, fg)?;
+                for b in boxes {
+                    let rect = shifted(b, -v.left, row.y)?;
+                    p.with_clip(rect, |p| {
+                        row.layout
+                            .paint(p, origin, viewport, p.color(ColorRole::OnTextSelection))
+                    })?;
+                }
+                if let Some(projection) = &self.projection {
+                    let pre = row
+                        .layout
+                        .selection(local(projection.range.start), local(projection.range.end))
+                        .map_err(RuntimeError::from)?;
+                    for b in row.layout.rectangles(pre)? {
+                        p.fill_rect(
+                            Rect::new(
+                                b.x() - v.left,
+                                row.y + b.y() + b.height() - 1.,
+                                b.width(),
+                                1.,
+                            )?,
+                            fg,
+                        );
+                    }
+                }
+            }
+            if self.focused
+                && self.writable
+                && self.projection.as_ref().is_none_or(|p| !p.hide)
+                && let Some(c) = v.caret
+            {
+                p.fill_rect(c, fg)
+            }
+            Ok(())
+        })?;
+        if self.enabled
+            && let Some(rect) = v.thumb()?
+        {
+            p.fill_rect(
+                rect,
+                p.color(if self.thumb.is_some() {
+                    ColorRole::ScrollbarThumbHover
+                } else {
+                    ColorRole::ScrollbarThumb
+                }),
+            )
+        }
+        Ok(())
+    }
+}
+impl ViewportState {
+    fn thumb(&self) -> Result<Option<Rect>, GeometryError> {
+        let h = self.size.height();
+        if self.total <= f64::from(h) || h <= 0. {
+            return Ok(None);
+        }
+        let height = (h * h / self.total as f32).max(self.min_thumb).min(h);
+        let y = (h - height) * (self.scroll / (self.total - f64::from(h))) as f32;
+        Ok(Some(Rect::new(
+            (self.size.width() - (self.lane + self.bar) * 0.5).max(0.),
+            y,
+            self.bar,
+            height,
+        )?))
+    }
+}
+
+fn adjacent(doc: &TextDocument, at: usize, forward: bool) -> usize {
+    let (i, k) = doc.tree.locate(at);
+    let s = doc.tree.line(i);
+    if forward {
+        (at + s[k..].graphemes(true).next().map_or(1, str::len)).min(doc.len())
+    } else {
+        at.saturating_sub(s[..k].graphemes(true).next_back().map_or(1, str::len))
+    }
+}
+fn snap(doc: &TextDocument, at: usize) -> usize {
+    let (i, k) = doc.tree.locate(at);
+    let s = doc.tree.line(i);
+    if k == s.len() {
+        return at;
+    }
+    doc.tree.start(i)
+        + s.grapheme_indices(true)
+            .map(|(n, _)| n)
+            .take_while(|&n| n <= k)
+            .last()
+            .unwrap_or(0)
+}
+fn extent(doc: &TextDocument, range: &Range<usize>) -> (usize, usize) {
+    let first = doc.tree.locate(range.start).0;
+    (first, doc.tree.locate(range.end).0 - first + 1)
+}
+impl Control {
+    fn accepted(
+        &mut self,
+        cx: &EventContext,
+        doc: TextDocument,
+        sel: Selection,
+        change: TextChange,
+    ) -> Result<(), RuntimeError> {
+        self.reset();
+        if let Some(old) = &self.doc {
+            let (i, count) = extent(old, &change.removed);
+            self.view
+                .get_mut()
+                .heights
+                .splice(i, count, extent(&doc, &change.inserted).1);
+        }
+        self.selection = sel;
+        self.doc = Some(doc.clone());
+        self.view.get_mut().reveal = true;
+        cx.invalidate(Invalidation::Layout);
+        if let Some(f) = &mut self.callback {
+            f(&change, &doc)?
+        }
+        Ok(())
+    }
+    fn publish(
+        &self,
+        cx: &EventContext,
+        next: &TextDocument,
+        change: &TextChange,
+    ) -> Result<bool, RuntimeError> {
+        let Some(signal) = &self.writer else {
+            return Ok(false);
+        };
+        if !self.writable || !self.enable.get()? || !self.edit.get()? {
+            return Ok(false);
+        }
+        let (first, n) = extent(next, &change.inserted);
+        for i in std::iter::once(first).chain((n > 1).then_some(first + n - 1)) {
+            let _prepared = cx.paragraph(
+                next.tree.line(i),
+                self.view.borrow().width,
+                self.style,
+                direction(next, i),
+            )?;
+        }
+        if signal.get()?.revision != change.base {
+            return Ok(false);
+        }
+        signal.set_changed(next.clone())
+    }
+    fn replace(
+        &mut self,
+        cx: &EventContext,
+        range: Range<usize>,
+        text: &str,
+    ) -> Result<bool, RuntimeError> {
+        let Some(doc) = self.doc.as_ref() else {
+            return Ok(false);
+        };
+        let Ok((next, change)) = doc.replace(range, text) else {
+            return Ok(false);
+        };
+        let to = Selection::caret(snap(
+            &next,
+            change
+                .as_ref()
+                .map_or(self.selection.range().start + text.len(), |c| {
+                    c.inserted.end
+                }),
+        ));
+        let Some(change) = change else {
+            self.selection = to;
+            cx.invalidate(Invalidation::Layout);
+            return Ok(true);
+        };
+        if !self.publish(cx, &next, &change)? {
+            return Ok(false);
+        }
+        let charge = |d: &TextDocument, r: &Range<usize>| {
+            let (i, n) = extent(d, r);
+            d.tree.charge(i, i + n - 1)
+        };
+        let bytes = charge(doc, &change.removed)
+            + charge(&next, &change.inserted)
+            + size_of::<Entry>() * 4
+            + 128;
+        self.redo.clear();
+        self.undo.push_back(Entry {
+            before: doc.clone(),
+            after: next.clone(),
+            change: change.clone(),
+            from: self.selection,
+            to,
+            bytes,
+        });
+        while self.undo.len() > 100 || self.undo.iter().map(|e| e.bytes).sum::<usize>() > 8 << 20 {
+            self.undo.pop_front();
+        }
+        self.accepted(cx, next, to, change)?;
+        Ok(true)
+    }
+    fn restore(&mut self, cx: &EventContext, redo: bool) -> Result<(), RuntimeError> {
+        let Some(entry) = (if redo {
+            self.redo.last()
+        } else {
+            self.undo.back()
+        }) else {
+            return Ok(());
+        };
+        let mut change = entry.change.clone();
+        let (next, sel) = if redo {
+            change.kind = ChangeKind::Redo;
+            (entry.after.clone(), entry.to)
+        } else {
+            change.kind = ChangeKind::Undo;
+            std::mem::swap(&mut change.base, &mut change.result);
+            std::mem::swap(&mut change.removed, &mut change.inserted);
+            (entry.before.clone(), entry.from)
+        };
+        if self.publish(cx, &next, &change)? {
+            if redo {
+                if let Some(e) = self.redo.pop() {
+                    self.undo.push_back(e)
+                }
+            } else if let Some(e) = self.undo.pop_back() {
+                self.redo.push(e)
+            }
+            self.accepted(cx, next, sel, change)?;
+        }
+        Ok(())
+    }
+    fn command(
+        &mut self,
+        cx: &EventContext,
+        cmd: TextCommand,
+    ) -> Result<TextCommandOutcome, RuntimeError> {
+        use TextCommandOutcome::{Handled, Unavailable};
+        let Some(doc) = &self.doc else {
+            return Ok(Unavailable);
+        };
+        if !self.enabled || !self.enable.get()? {
+            return Ok(Unavailable);
+        }
+        if let DocumentSource::Bound(source) = &self.source
+            && source.get()?.revision != doc.revision
+        {
+            return Ok(Unavailable);
+        }
+        let range = self.selection.range();
+        match cmd {
+            TextCommand::SelectAll if !doc.is_empty() => {
+                let end = doc.len();
+                self.reset();
+                self.selection = Selection {
+                    anchor: 0,
+                    focus: end,
+                    local: None,
+                };
+                cx.invalidate(Invalidation::Layout);
+            }
+            TextCommand::Copy | TextCommand::Cut if !range.is_empty() => {
+                if cmd == TextCommand::Cut && (!self.writable || !self.edit.get()?) {
+                    return Ok(Unavailable);
+                }
+                let text =
+                    doc.slice(range.clone())
+                        .map_err(|_| TextEditError::InvalidSelection {
+                            anchor_byte: range.start,
+                            focus_byte: range.end,
+                        })?;
+                cx.set_clipboard_text(&text)?;
+                if cmd == TextCommand::Cut && !self.replace(cx, range, "")? {
+                    return Ok(Unavailable);
+                }
+            }
+            TextCommand::Paste if self.writable => {
+                let s = cx
+                    .clipboard_text()?
+                    .replace("\r\n", "\n")
+                    .replace(['\r', '\u{85}', '\u{2028}', '\u{2029}'], "\n");
+                if s.is_empty() || !self.replace(cx, range, &s)? {
+                    return Ok(Unavailable);
+                }
+            }
+            _ => return Ok(Unavailable),
+        }
+        Ok(Handled)
+    }
+    fn compose(&mut self, cx: &EventContext, pre: &TextPreedit) -> Result<(), RuntimeError> {
+        self.projection = None;
+        self.view.get_mut().heights = Heights::default();
+        cx.invalidate(Invalidation::Layout);
+        if !self.writable || pre.text().is_empty() {
+            self.reset();
+            return Ok(());
+        }
+        self.composing = true;
+        self.view.get_mut().reveal = true;
+        let Some(doc) = &self.doc else { return Ok(()) };
+        let r = self.selection.range();
+        if let Ok((doc, _)) = doc.replace(r.clone(), pre.text()) {
+            let cursor = pre.cursor_byte_range();
+            let hide = cursor.is_none();
+            let end = r.start + pre.text().len();
+            let last = snap(&doc, end);
+            let range = snap(&doc, r.start)..if last == end {
+                end
+            } else {
+                adjacent(&doc, last, true)
+            };
+            let cursor = cursor.unwrap_or(pre.text().len()..pre.text().len());
+            let selection = Selection {
+                anchor: snap(&doc, r.start + cursor.start),
+                focus: snap(&doc, r.start + cursor.end),
+                local: None,
+            };
+            self.projection = Some(Projection {
+                doc,
+                selection,
+                range,
+                hide,
+            });
+            self.view.get_mut().reveal = true;
+        }
+        Ok(())
+    }
+    // Walk measured paragraphs so an estimated height above the caret cannot
+    // change the destination. Only shape the intervening viewport.
+    fn page(&mut self, cx: &EventContext, up: bool, extend: bool) -> Result<(), RuntimeError> {
+        self.reset();
+        let Some(doc) = &self.doc else { return Ok(()) };
+        let (mut index, byte) = doc.tree.locate(self.selection.focus);
+        let v = self.view.get_mut();
+        let build = |i| cx.paragraph(doc.tree.line(i), v.width, self.style, direction(doc, i));
+        let mut layout = build(index)?;
+        let current = match self.selection.local {
+            Some(s) => s,
+            None => layout.selection(byte, byte)?,
+        };
+        let caret = layout.caret(current)?;
+        let distance = v.size.height().max(caret.height());
+        let mut y = caret.y() + caret.height() * 0.5 + if up { -distance } else { distance };
+        loop {
+            let h = layout.size().height().max(1.);
+            v.heights.set(index, h.into());
+            if y < 0. && index > 0 {
+                index -= 1;
+                layout = build(index)?;
+                y += layout.size().height().max(1.);
+            } else if y >= h && index + 1 < doc.paragraph_count() {
+                y -= h;
+                index += 1;
+                layout = build(index)?;
+            } else {
+                break;
+            }
+        }
+        let local = layout.at_point(Point::new(caret.x(), y)?);
+        self.selection.focus = doc.tree.start(index) + local.focus_byte();
+        self.selection.local = Some(local);
+        if !extend {
+            self.selection.anchor = self.selection.focus;
+        }
+        v.scroll = (v.scroll + f64::from(if up { -distance } else { distance })).max(0.);
+        v.reveal = true;
+        cx.invalidate(Invalidation::Layout);
+        Ok(())
+    }
+    fn navigate(
+        &mut self,
+        cx: &EventContext,
+        m: TextMovement,
+        shift: bool,
+    ) -> Result<(), RuntimeError> {
+        self.reset();
+        let Some(doc) = &self.doc else { return Ok(()) };
+        let (i, k) = doc.tree.locate(self.selection.focus);
+        let width = self.view.borrow().width;
+        let build = |i: usize| cx.paragraph(doc.tree.line(i), width, self.style, direction(doc, i));
+        let layout = build(i)?;
+        let current = match self.selection.local {
+            Some(s) => s,
+            None => layout.selection(k, k)?,
+        };
+        let mut local = layout.moved(current, m, SelectionExtension::Collapse);
+        let mut at = doc.tree.start(i) + local.focus_byte();
+        let backward = matches!(
+            m,
+            TextMovement::Left | TextMovement::WordLeft | TextMovement::Up
+        );
+        let horizontal = matches!(
+            m,
+            TextMovement::Left
+                | TextMovement::WordLeft
+                | TextMovement::Right
+                | TextMovement::WordRight
+        );
+        if !shift && horizontal && self.selection.anchor != self.selection.focus {
+            let range = self.selection.range();
+            at = if backward { range.start } else { range.end };
+            self.selection = Selection::caret(at);
+        } else if matches!(m, TextMovement::Start | TextMovement::End) {
+            at = if m == TextMovement::Start {
+                0
+            } else {
+                doc.len()
+            };
+            self.selection.local = None;
+        } else {
+            let vertical = matches!(m, TextMovement::Up | TextMovement::Down);
+            let crossing = if vertical {
+                layout.caret(local)?.y() == layout.caret(current)?.y()
+            } else {
+                horizontal && local == current
+            };
+            let previous =
+                backward ^ (horizontal && direction(doc, i) == ParagraphDirection::RightToLeft);
+            if crossing && ((previous && i > 0) || (!previous && i + 1 < doc.paragraph_count())) {
+                let j = if previous { i - 1 } else { i + 1 };
+                let other = build(j)?;
+                local = if vertical {
+                    other.at_point(Point::new(
+                        layout.caret(current)?.x(),
+                        if previous {
+                            other.size().height() - 0.5
+                        } else {
+                            0.
+                        },
+                    )?)
+                } else {
+                    let n = if previous { doc.tree.line(j).len() } else { 0 };
+                    other.selection(n, n)?
+                };
+                at = doc.tree.start(j) + local.focus_byte();
+            }
+            self.selection.local = Some(local);
+        }
+        self.selection.focus = at;
+        if !shift {
+            self.selection.anchor = at
+        }
+        self.view.get_mut().reveal = true;
+        cx.invalidate(Invalidation::Layout);
+        Ok(())
+    }
+    fn menu(&self, cx: &EventContext, p: Option<Point>) -> Result<(), RuntimeError> {
+        let selected = self.selection.anchor != self.selection.focus;
+        self.menu.open(cx, p, |c| match c {
+            TextCommand::Copy => selected,
+            TextCommand::Cut => self.writable && selected,
+            TextCommand::Paste => self.writable,
+            TextCommand::SelectAll => self.doc.as_ref().is_some_and(|d| !d.is_empty()),
+            _ => false,
+        })
+    }
+    fn key(&mut self, cx: &EventContext, e: KeyEvent) -> Result<bool, RuntimeError> {
+        if !self.enabled
+            || !matches!(
+                e.transition,
+                KeyTransition::Pressed | KeyTransition::Repeated
+            )
+        {
+            return Ok(false);
+        }
+        let m = cx.modifiers();
+        if e.requests_context_menu(m) {
+            self.menu(cx, None)?;
+            return Ok(true);
+        }
+        let primary = m.primary() && !m.alt;
+        use KeyCode::*;
+        if primary {
+            let cmd = match e.code {
+                KeyA => Some(TextCommand::SelectAll),
+                KeyC => Some(TextCommand::Copy),
+                KeyX => Some(TextCommand::Cut),
+                KeyV => Some(TextCommand::Paste),
+                _ => None,
+            };
+            if let Some(cmd) = cmd {
+                self.command(cx, cmd)?;
+                return Ok(true);
+            }
+            if self.writable && matches!(e.code, KeyZ | KeyY) {
+                self.restore(cx, m.shift || e.code == KeyY)?;
+                return Ok(true);
+            }
+        }
+        let movement = match e.code {
+            ArrowLeft if primary => TextMovement::WordLeft,
+            ArrowRight if primary => TextMovement::WordRight,
+            ArrowLeft => TextMovement::Left,
+            ArrowRight => TextMovement::Right,
+            ArrowUp => TextMovement::Up,
+            ArrowDown => TextMovement::Down,
+            Home if primary => TextMovement::Start,
+            End if primary => TextMovement::End,
+            Home => TextMovement::LineStart,
+            End => TextMovement::LineEnd,
+            PageUp | PageDown => {
+                self.page(cx, e.code == PageUp, m.shift)?;
+                return Ok(true);
+            }
+            Escape
+                if self.composing
+                    || self.dragging
+                    || self.thumb.is_some()
+                    || self.selection.anchor != self.selection.focus =>
+            {
+                self.reset();
+                cx.release_pointer();
+                self.selection.anchor = self.selection.focus;
+                cx.invalidate(Invalidation::Layout);
+                return Ok(true);
+            }
+            Enter | Backspace | Delete if self.writable => {
+                let Some(doc) = &self.doc else {
+                    return Ok(false);
+                };
+                let mut range = self.selection.range();
+                if range.is_empty() {
+                    if e.code == Backspace {
+                        range.start = adjacent(doc, range.start, false)
+                    }
+                    if e.code == Delete {
+                        range.end = adjacent(doc, range.end, true)
+                    }
+                }
+                self.replace(cx, range, if e.code == Enter { "\n" } else { "" })?;
+                return Ok(true);
+            }
+            _ => return Ok(false),
+        };
+        self.navigate(cx, movement, m.shift)?;
+        Ok(true)
+    }
+}
+
+impl Control {
+    fn pointer(
+        &mut self,
+        cx: &EventContext,
+        e: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        use InputOutcome::{Handled, Ignored};
+        if !self.enabled || e.is_refresh() {
+            return Ok(Ignored);
+        }
+        let Some(p) = cx.to_local(e.position()) else {
+            return Ok(Ignored);
+        };
+        let v = self.view.get_mut();
+        let limit = (v.total - f64::from(v.size.height())).max(0.);
+        match e.kind() {
+            PointerKind::Press(PointerButton::Secondary) => {
+                self.menu(cx, Some(p))?;
+                return Ok(Handled);
+            }
+            PointerKind::Scroll(delta) => {
+                let d = cx.to_local_delta(delta);
+                let old = (v.scroll, v.left);
+                v.scroll = (v.scroll + f64::from(d.y())).clamp(0., limit);
+                let max = v
+                    .rows
+                    .iter()
+                    .map(|r| r.layout.size().width())
+                    .fold(0., f32::max);
+                v.left = (v.left + d.x()).clamp(0., (max - v.size.width() + v.lane).max(0.));
+                if old == (v.scroll, v.left) {
+                    return Ok(Ignored);
+                }
+            }
+            PointerKind::Release(PointerButton::Primary)
+                if self.dragging || self.thumb.is_some() =>
+            {
+                self.dragging = false;
+                self.drag_point = None;
+                cx.cancel_timer();
+                self.thumb = None;
+                cx.release_pointer();
+                return Ok(Handled);
+            }
+            PointerKind::Press(PointerButton::Primary) if !e.is_outside() => {
+                cx.request_focus();
+                cx.capture_pointer()?;
+                if let Some(t) = v.thumb()?
+                    && p.x() >= t.x()
+                {
+                    self.thumb = Some((p.y() - t.y()).clamp(0., t.height()));
+                } else {
+                    self.dragging = true
+                }
+            }
+            PointerKind::Move if self.dragging || self.thumb.is_some() => {}
+            _ => return Ok(Ignored),
+        }
+        if let Some(grab) = self.thumb
+            && let Some(t) = v.thumb()?
+        {
+            v.scroll =
+                f64::from(((p.y() - grab) / (v.size.height() - t.height()).max(1.)).clamp(0., 1.))
+                    * limit;
+        } else if self.dragging {
+            if self.composing {
+                self.reset();
+                cx.release_pointer();
+                cx.invalidate(Invalidation::Layout);
+                return Ok(Handled);
+            }
+            if let Some(row) = v
+                .rows
+                .iter()
+                .find(|r| r.y + r.layout.size().height() > p.y())
+                .or_else(|| v.rows.last())
+            {
+                let at = Point::new(p.x() + v.left, p.y() - row.y)?;
+                let clicks = self.clicks.press_event(cx, e).unwrap_or(1);
+                let local = match (clicks - 1) % 3 {
+                    1 => row.layout.word_at_point(at),
+                    2 => row.layout.selection(0, row.len)?,
+                    _ => row.layout.at_point(at),
+                };
+                self.selection.focus = row.start + local.focus_byte();
+                self.selection.local =
+                    Some(row.layout.at_byte(local.focus_byte(), local.affinity())?);
+                if matches!(e.kind(), PointerKind::Press(_)) && !cx.modifiers().shift {
+                    self.selection.anchor = row.start + local.anchor_byte()
+                }
+                self.drag_point = Some(p);
+                v.reveal = true;
+                if p.y() < 0. || p.y() > v.size.height() {
+                    cx.set_timer(std::time::Duration::from_millis(16))?
+                } else {
+                    cx.cancel_timer()
+                }
+            }
+        }
+        cx.invalidate(Invalidation::Layout);
+        Ok(Handled)
+    }
+    fn reconcile(&mut self, next: Self) {
+        let same = match (&self.source, &next.source) {
+            (DocumentSource::Bound(a), DocumentSource::Bound(b)) => a.same_source(b),
+            (DocumentSource::Fixed(a), DocumentSource::Fixed(b)) => a.revision == b.revision,
+            _ => false,
+        };
+        if !same {
+            self.reset();
+            self.doc = None;
+            self.view = RefCell::default()
+        }
+        self.source = next.source;
+        self.writer = next.writer;
+        self.edit = next.edit;
+        self.enable = next.enable;
+        self.style = next.style;
+        self.wrap = next.wrap;
+        self.callback = next.callback;
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let mut d = ComponentDetails::default();
+        let v = self.view.borrow();
+        if let Some(doc) = &self.doc {
+            for (name, n) in [
+                ("bytes", doc.len()),
+                ("paragraphs", doc.paragraph_count()),
+                (
+                    "raster_markers",
+                    v.rows.iter().map(|r| r.layout.raster_markers()).sum(),
+                ),
+            ] {
+                d.properties
+                    .insert(name.into(), InspectValue::Number(n as f64));
+            }
+            d.properties.insert(
+                "selection".into(),
+                InspectValue::Text(format!(
+                    "{}..{}",
+                    self.selection.anchor, self.selection.focus
+                )),
+            );
+            d.properties
+                .insert("scroll".into(), InspectValue::Number(v.scroll));
+            let mut rows = v
+                .rows
+                .iter()
+                .filter(|r| r.y < v.size.height() && r.y + r.layout.size().height() > 0.);
+            if let Some(first) = rows.next() {
+                let end = rows.next_back().unwrap_or(first).index + 1;
+                d.properties.insert(
+                    "visible_paragraphs".into(),
+                    InspectValue::Text(format!("{}..{end}", first.index)),
+                );
+            }
+        }
+        d.semantics = Some(
+            Semantics::new(if self.writer.is_some() {
+                SemanticRole::MultilineTextInput
+            } else {
+                SemanticRole::Label
+            })
+            .read_only(!self.writable),
+        );
+        d
+    }
+}
+macro_rules! widget {
+    ($name:ident) => {
+        impl fmt::Debug for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.debug_struct(stringify!($name)).finish_non_exhaustive()
+            }
+        }
+        impl $name {
+            /// Replaces the typography. Defaults to monospace.
+            pub fn style(mut self, style: TextStyle) -> Self {
+                self.0.style = style;
+                self
+            }
+            /// Wraps at the viewport by default. False keeps natural line widths.
+            pub fn wrap(mut self, wrap: bool) -> Self {
+                self.0.wrap = wrap;
+                self
+            }
+            /// Restricts interaction and focus. Permissions compose by AND.
+            /// Losing permission cancels active input.
+            pub fn enabled(mut self, p: impl Into<Permission>) -> Self {
+                self.0.enable = self.0.enable.and(p);
+                self
+            }
+            /// Disables interaction and focus.
+            pub fn disabled(self) -> Self {
+                self.enabled(false)
+            }
+        }
+        impl Component for $name {
+            fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+                self.0.reconcile(next.0);
+                Some(Invalidation::Layout)
+            }
+            fn focusable(&self) -> bool {
+                self.0.enabled
+            }
+            fn cursor(&self, _: Point) -> Option<CursorIcon> {
+                self.0.enabled.then_some(CursorIcon::Text)
+            }
+            fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+                self.0.update(cx)
+            }
+            fn measure(
+                &self,
+                _: &MeasureContext<'_>,
+                c: Constraints,
+            ) -> Result<Size, RuntimeError> {
+                Ok(Size::new(
+                    c.width().unwrap_or(400.),
+                    c.height().unwrap_or(240.),
+                )?)
+            }
+            fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+                self.0.arrange(cx.measurement(), size)?;
+                self.0.menu.arrange(cx, size)
+            }
+            fn child_visible(&self, key: &str) -> bool {
+                key == "menu" && self.0.menu.visible()
+            }
+            fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+                (key == "menu").then_some(SurfaceKind::ContextMenu)
+            }
+            fn dismiss_surface(
+                &mut self,
+                _: &mut EventContext,
+                _: SurfaceDismissal,
+            ) -> Result<(), RuntimeError> {
+                self.0.menu.dismiss()
+            }
+            fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+                self.0.paint(p)
+            }
+            fn inspect(&self) -> ComponentDetails {
+                self.0.inspect()
+            }
+            fn text_command(
+                &mut self,
+                cx: &mut EventContext,
+                cmd: TextCommand,
+            ) -> Result<TextCommandOutcome, RuntimeError> {
+                self.0.command(cx, cmd)
+            }
+            fn text_input(
+                &mut self,
+                cx: &mut EventContext,
+                text: &str,
+            ) -> Result<(), RuntimeError> {
+                if self.0.writable {
+                    self.0.reset();
+                    cx.invalidate(Invalidation::Layout);
+                    self.0.replace(cx, self.0.selection.range(), text)?;
+                }
+                Ok(())
+            }
+            fn text_preedit(
+                &mut self,
+                cx: &mut EventContext,
+                pre: &TextPreedit,
+            ) -> Result<(), RuntimeError> {
+                self.0.compose(cx, pre)
+            }
+            fn text_input_state(&self) -> Option<TextInputState> {
+                if !self.0.writable {
+                    return None;
+                }
+                Some(TextInputState {
+                    session: self.0.session?,
+                    caret: self.0.view.borrow().ime?,
+                })
+            }
+            fn text_key_event(
+                &mut self,
+                cx: &mut EventContext,
+                input: CommandKeyInput,
+                t: KeyTransition,
+                _: &KeyboardState,
+            ) -> Result<TextKeyOutcome, RuntimeError> {
+                if self.0.key(cx, input.editing_event(t))? {
+                    return Ok(TextKeyOutcome::Handled);
+                }
+                let m = cx.modifiers();
+                if self.0.writable
+                    && input.has_text
+                    && !m.super_key
+                    && (!m.control || m.alt)
+                    && matches!(t, KeyTransition::Pressed | KeyTransition::Repeated)
+                {
+                    return Ok(TextKeyOutcome::InsertText);
+                }
+                Ok(TextKeyOutcome::Ignored)
+            }
+            fn keyboard_event(
+                &mut self,
+                cx: &mut EventContext,
+                e: KeyEvent,
+                keys: &KeyboardState,
+            ) -> Result<InputOutcome, RuntimeError> {
+                Ok(
+                    if self.0.key(
+                        cx,
+                        KeyEvent {
+                            code: keys.control_key(e),
+                            ..e
+                        },
+                    )? {
+                        InputOutcome::Handled
+                    } else {
+                        InputOutcome::Ignored
+                    },
+                )
+            }
+            fn pointer_input(
+                &mut self,
+                cx: &mut EventContext,
+                e: PointerEvent,
+            ) -> Result<InputOutcome, RuntimeError> {
+                self.0.pointer(cx, e)
+            }
+            fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+                let c = &mut self.0;
+                let Some(p) = c.drag_point.filter(|_| c.dragging && c.enabled) else {
+                    return Ok(());
+                };
+                let v = c.view.get_mut();
+                let h = v.size.height();
+                let delta = p.y() - p.y().clamp(0., h);
+                let next = (v.scroll + f64::from(delta.clamp(-48., 48.)))
+                    .clamp(0., (v.total - f64::from(h)).max(0.));
+                if next != v.scroll {
+                    let dy = (next - v.scroll) as f32;
+                    v.scroll = next;
+                    v.reveal = false;
+                    let y = p.y().clamp(0., h) + dy;
+                    if let Some(row) = v
+                        .rows
+                        .iter()
+                        .find(|r| r.y + r.layout.size().height() > y)
+                        .or_else(|| v.rows.last())
+                    {
+                        let hit = row.layout.at_point(Point::new(p.x() + v.left, y - row.y)?);
+                        c.selection.focus = row.start + hit.focus_byte();
+                        c.selection.local = Some(hit);
+                    }
+                    cx.invalidate(Invalidation::Layout);
+                    cx.set_timer(std::time::Duration::from_millis(16))?;
+                }
+                Ok(())
+            }
+            fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+                self.0.reset();
+                cx.invalidate(Invalidation::Layout);
+                Ok(())
+            }
+            fn visibility_changed(&mut self, visible: bool) {
+                if !visible {
+                    self.0.reset();
+                    self.0.view.get_mut().rows.clear()
+                }
+            }
+            fn cancel_input(&mut self, cx: &mut EventContext) {
+                self.0.reset();
+                cx.invalidate(Invalidation::Layout)
+            }
+            fn input_reset(&mut self) {
+                self.0.reset()
+            }
+        }
+    };
+}
+widget!(DocumentEditor);
+widget!(DocumentView);
