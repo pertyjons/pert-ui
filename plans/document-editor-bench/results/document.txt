@@ -1,0 +1,76 @@
+prose 1048576 bytes, scale 1 PhaseLine
+KeyX at 507621 median   0.495  p95   3.407  max   3.585 ms, storage 1180454, empty 93811, warm delta 3247252, extra peak 179666
+Enter at 507621 median   0.084  p95   0.127  max   2.299 ms, storage 1180454, empty 93811, warm delta 3019779, extra peak 30340
+Backspace at 507621 median   0.082  p95   0.122  max   2.339 ms, storage 1180454, empty 93811, warm delta 3022754, extra peak 7511
+PageDown at 507621 median   3.014  p95   5.262  max   6.237 ms, storage 1180454, empty 93811, warm delta 5509584, extra peak 722492
+prose 1048576 bytes, scale 2 PhaseLine
+KeyX at 507621 median   0.503  p95   0.558  max   0.742 ms, storage 1180454, empty 93811, warm delta 5726875, extra peak 469748
+Enter at 507621 median   0.096  p95   0.105  max   0.115 ms, storage 1180454, empty 93811, warm delta 5184762, extra peak 35396
+Backspace at 507621 median   0.097  p95   0.106  max   0.112 ms, storage 1180454, empty 93811, warm delta 5185561, extra peak 8887
+PageDown at 507621 median   3.558  p95   4.260  max   4.726 ms, storage 1180454, empty 93811, warm delta 11361887, extra peak 1802458
+prose 1048576 bytes, scale 1 LineMask
+KeyX at 507621 median   0.463  p95   0.539  max   0.934 ms, storage 1180454, empty 93811, warm delta 3616044, extra peak 381466
+Enter at 507621 median   0.086  p95   0.093  max   0.099 ms, storage 1180454, empty 93811, warm delta 3384643, extra peak 30340
+Backspace at 507621 median   0.083  p95   0.090  max   0.097 ms, storage 1180454, empty 93811, warm delta 3387618, extra peak 7511
+PageDown at 507621 median   3.343  p95   6.277  max   8.796 ms, storage 1180454, empty 93811, warm delta 6158432, extra peak 1242185
+prose 1048576 bytes, scale 2 LineMask
+KeyX at 507621 median   0.555  p95   0.709  max   0.940 ms, storage 1180454, empty 93811, warm delta 6356131, extra peak 478236
+Enter at 507621 median   0.094  p95   0.104  max   0.113 ms, storage 1180454, empty 93811, warm delta 5811626, extra peak 35396
+Backspace at 507621 median   0.092  p95   0.100  max   2.951 ms, storage 1180454, empty 93811, warm delta 5812425, extra peak 8887
+PageDown at 507621 median   8.720  p95  11.015  max  13.429 ms, storage 1180454, empty 93811, warm delta 12316695, extra peak 1829354
+log 6050000 bytes, scale 1 PhaseLine
+KeyX at 2960985 median   0.330  p95   3.150  max   3.535 ms, storage 6846800, empty 93811, warm delta 8746577, extra peak 104613
+Enter at 2960985 median   0.112  p95   0.118  max   0.123 ms, storage 6846800, empty 93811, warm delta 8642647, extra peak 33668
+Backspace at 2960985 median   0.116  p95   0.122  max   0.135 ms, storage 6846800, empty 93811, warm delta 8646542, extra peak 11943
+PageDown at 2960985 median   2.612  p95   3.866  max   4.730 ms, storage 6846800, empty 93811, warm delta 11200492, extra peak 722064
+log 6050000 bytes, scale 2 PhaseLine
+KeyX at 2960864 median   0.392  p95   3.327  max   3.415 ms, storage 6846800, empty 93811, warm delta 10539545, extra peak 184349
+Enter at 2960864 median   0.131  p95   0.140  max   0.151 ms, storage 6846800, empty 93811, warm delta 10270415, extra peak 38140
+Backspace at 2960864 median   0.138  p95   0.149  max   0.151 ms, storage 6846800, empty 93811, warm delta 10274310, extra peak 16871
+PageDown at 2960864 median   2.894  p95   6.317  max   7.629 ms, storage 6846800, empty 93811, warm delta 15881092, extra peak 1516408
+log 6050000 bytes, scale 1 LineMask
+KeyX at 2960985 median   0.342  p95   0.399  max   0.682 ms, storage 6846800, empty 93811, warm delta 8805417, extra peak 129027
+Enter at 2960985 median   0.109  p95   0.122  max   0.124 ms, storage 6846800, empty 93811, warm delta 8699679, extra peak 33668
+Backspace at 2960985 median   0.114  p95   0.121  max   0.123 ms, storage 6846800, empty 93811, warm delta 8703574, extra peak 11943
+PageDown at 2960985 median   2.304  p95   2.391  max   2.471 ms, storage 6846800, empty 93811, warm delta 11254996, extra peak 721056
+log 6050000 bytes, scale 2 LineMask
+KeyX at 2960864 median   0.387  p95   0.455  max   0.479 ms, storage 6846800, empty 93811, warm delta 10630625, extra peak 198133
+Enter at 2960864 median   0.126  p95   0.135  max   0.147 ms, storage 6846800, empty 93811, warm delta 10356375, extra peak 38140
+Backspace at 2960864 median   0.131  p95   0.142  max   0.164 ms, storage 6846800, empty 93811, warm delta 10360270, extra peak 16871
+PageDown at 2960864 median   2.829  p95   3.388  max   8.954 ms, storage 6846800, empty 93811, warm delta 15953404, extra peak 1515856
+short 1200000 bytes, scale 1 PhaseLine
+KeyX at 587783 median   0.183  p95   0.217  max   0.245 ms, storage 1512424, empty 93811, warm delta 1659411, extra peak 63320
+Enter at 587783 median   0.099  p95   0.104  max   0.107 ms, storage 1512424, empty 93811, warm delta 1619077, extra peak 32308
+Backspace at 587783 median   0.101  p95   0.110  max   0.111 ms, storage 1512424, empty 93811, warm delta 1626880, extra peak 17983
+PageDown at 587783 median   0.109  p95   0.118  max   0.126 ms, storage 1512424, empty 93811, warm delta 1586713, extra peak 10676
+short 1200000 bytes, scale 2 PhaseLine
+KeyX at 587783 median   0.193  p95   0.225  max   0.238 ms, storage 1512424, empty 93811, warm delta 1709547, extra peak 91772
+Enter at 587783 median   0.099  p95   0.106  max   0.124 ms, storage 1512424, empty 93811, warm delta 1633821, extra peak 32244
+Backspace at 587783 median   0.103  p95   0.110  max   0.119 ms, storage 1512424, empty 93811, warm delta 1641624, extra peak 17887
+PageDown at 587783 median   0.111  p95   0.214  max   0.271 ms, storage 1512424, empty 93811, warm delta 1666565, extra peak 43753
+short 1200000 bytes, scale 1 LineMask
+KeyX at 587783 median   0.186  p95   0.233  max   0.238 ms, storage 1512424, empty 93811, warm delta 1659531, extra peak 63896
+Enter at 587783 median   0.099  p95   0.105  max   0.107 ms, storage 1512424, empty 93811, warm delta 1619077, extra peak 32308
+Backspace at 587783 median   0.101  p95   0.107  max   0.115 ms, storage 1512424, empty 93811, warm delta 1626880, extra peak 17983
+PageDown at 587783 median   0.109  p95   0.115  max   0.119 ms, storage 1512424, empty 93811, warm delta 1586713, extra peak 10676
+short 1200000 bytes, scale 2 LineMask
+KeyX at 587783 median   0.200  p95   0.233  max   0.246 ms, storage 1512424, empty 93811, warm delta 1710603, extra peak 91772
+Enter at 587783 median   0.097  p95   0.104  max   0.108 ms, storage 1512424, empty 93811, warm delta 1634421, extra peak 32244
+Backspace at 587783 median   0.102  p95   0.107  max   0.111 ms, storage 1512424, empty 93811, warm delta 1642224, extra peak 17887
+PageDown at 587783 median   0.110  p95   0.232  max   0.257 ms, storage 1512424, empty 93811, warm delta 1667821, extra peak 42788
+long 16319 bytes, scale 1 PhaseLine
+KeyX at 8192 median   8.691  p95  17.037  max  19.816 ms, storage 16435, empty 93811, warm delta 11111762, extra peak 2755337
+Enter at 8192 median   0.144  p95   0.169  max   0.219 ms, storage 16435, empty 93811, warm delta 4116698, extra peak 48723
+Backspace at 8192 median   0.886  p95   0.917  max   0.947 ms, storage 16435, empty 93811, warm delta 4133133, extra peak 34127
+long 16319 bytes, scale 2 PhaseLine
+KeyX at 8192 median   9.759  p95  12.657  max  12.794 ms, storage 16435, empty 93811, warm delta 11303938, extra peak 2755337
+Enter at 8192 median   0.140  p95   0.160  max   0.220 ms, storage 16435, empty 93811, warm delta 4220362, extra peak 48723
+Backspace at 8192 median   0.928  p95   1.003  max   1.143 ms, storage 16435, empty 93811, warm delta 4236253, extra peak 34127
+long 16319 bytes, scale 1 LineMask
+KeyX at 8192 median   9.260  p95   9.417  max   9.485 ms, storage 16435, empty 93811, warm delta 11159962, extra peak 2755337
+Enter at 8192 median   0.139  p95   0.159  max   0.205 ms, storage 16435, empty 93811, warm delta 4164226, extra peak 48723
+Backspace at 8192 median   0.916  p95   0.959  max   0.991 ms, storage 16435, empty 93811, warm delta 4180661, extra peak 34127
+long 16319 bytes, scale 2 LineMask
+KeyX at 8192 median  22.651  p95  58.707  max  77.291 ms, storage 16435, empty 93811, warm delta 11368634, extra peak 2755337
+Enter at 8192 median   0.171  p95   0.235  max   3.071 ms, storage 16435, empty 93811, warm delta 4284818, extra peak 48723
+Backspace at 8192 median   0.883  p95   0.928  max   0.951 ms, storage 16435, empty 93811, warm delta 4300709, extra peak 34127

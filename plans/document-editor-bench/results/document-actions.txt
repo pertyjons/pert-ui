@@ -1,0 +1,51 @@
+64 KiB line refused median   0.007  p95   0.009  max   0.015 ms
+prose 1048576 bytes, scale 1 PhaseLine
+Paste median   0.548  p95   0.579  max   1.580 ms, extra peak 325280
+CopyAll median   0.594  p95   0.634  max   0.698 ms, extra peak 2097156
+Down median   0.051  p95   0.056  max   0.058 ms, extra peak 3448
+End median   0.065  p95   0.069  max   0.073 ms, extra peak 1592
+External median   0.038  p95   0.040  max   0.044 ms, extra peak 3448
+Compose median   0.102  p95   0.106  max   0.120 ms, extra peak 12075
+prose 1048576 bytes, scale 2 PhaseLine
+Paste median   0.560  p95   0.587  max   0.682 ms, extra peak 325280
+CopyAll median   0.637  p95   0.660  max   0.676 ms, extra peak 2097156
+Down median   0.056  p95   0.059  max   0.065 ms, extra peak 4160
+End median   0.068  p95   0.074  max   0.085 ms, extra peak 3952
+External median   0.043  p95   0.045  max   0.052 ms, extra peak 4160
+Compose median   0.117  p95   0.124  max   0.127 ms, extra peak 17203
+log 6050000 bytes, scale 1 PhaseLine
+Paste median   0.553  p95   0.581  max   0.592 ms, extra peak 325270
+CopyAll median   2.885  p95   2.973  max   2.997 ms, extra peak 12100004
+Down median   0.072  p95   0.077  max   0.085 ms, extra peak 7592
+End median   0.087  p95   0.094  max   0.095 ms, extra peak 6928
+External median   0.055  p95   0.058  max   0.061 ms, extra peak 7592
+Compose median   0.151  p95   0.162  max   0.168 ms, extra peak 17270
+log 6050000 bytes, scale 2 PhaseLine
+Paste median   0.583  p95   0.606  max   0.616 ms, extra peak 325270
+CopyAll median   2.964  p95   3.055  max   3.144 ms, extra peak 12100004
+Down median   0.087  p95   0.091  max   0.095 ms, extra peak 12488
+End median   0.103  p95   0.111  max   0.118 ms, extra peak 6880
+External median   0.069  p95   0.073  max   0.081 ms, extra peak 12488
+Compose median   0.188  p95   0.199  max   0.202 ms, extra peak 22246
+mixed 1000000 bytes, scale 1 PhaseLine
+KeyX at 489819 median   0.218  p95   0.257  max   0.281 ms, storage 1175425, empty 93811, warm delta 1349542, extra peak 70238
+Enter at 489819 median   0.103  p95   0.111  max   0.121 ms, storage 1175425, empty 93811, warm delta 1308148, extra peak 36668
+Backspace at 489819 median   0.103  p95   0.107  max   0.112 ms, storage 1175425, empty 93811, warm delta 1311155, extra peak 13811
+PageDown at 489819 median   0.110  p95   0.116  max   0.117 ms, storage 1175425, empty 93811, warm delta 1254545, extra peak 10676
+Paste median   0.547  p95   0.577  max   0.580 ms, extra peak 325494
+CopyAll median   0.857  p95   0.882  max   0.893 ms, extra peak 2000004
+Down median   0.069  p95   0.072  max   0.075 ms, extra peak 5204
+End median   0.079  p95   0.083  max   0.085 ms, extra peak 5172
+External median   0.065  p95   0.068  max   0.078 ms, extra peak 5204
+Compose median   0.158  p95   0.168  max   0.172 ms, extra peak 22842
+mixed 1000000 bytes, scale 2 PhaseLine
+KeyX at 489819 median   0.232  p95   0.274  max   0.301 ms, storage 1175425, empty 93811, warm delta 1433366, extra peak 99422
+Enter at 489819 median   0.103  p95   0.109  max   0.113 ms, storage 1175425, empty 93811, warm delta 1357868, extra peak 36508
+Backspace at 489819 median   0.103  p95   0.110  max   0.118 ms, storage 1175425, empty 93811, warm delta 1361003, extra peak 13779
+PageDown at 489819 median   0.111  p95   0.216  max   0.236 ms, storage 1175425, empty 93811, warm delta 1316765, extra peak 34459
+Paste median   0.566  p95   0.596  max   0.662 ms, extra peak 325494
+CopyAll median   0.845  p95   0.877  max   0.883 ms, extra peak 2000004
+Down median   0.072  p95   0.078  max   0.079 ms, extra peak 9588
+End median   0.081  p95   0.085  max   0.092 ms, extra peak 4820
+External median   0.067  p95   0.070  max   0.077 ms, extra peak 9588
+Compose median   0.163  p95   0.171  max   0.174 ms, extra peak 22874

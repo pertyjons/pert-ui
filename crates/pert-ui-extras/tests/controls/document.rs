@@ -468,3 +468,45 @@ fn revoking_writes_dismisses_the_open_clipboard_menu() -> Result {
     assert!(!visible(&ui));
     Ok(())
 }
+
+#[test]
+fn composition_ends_on_focus_loss_hiding_replacement_and_unmount() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("one\ntwo")?);
+    let id = ui.mount_tree(Element::new("editor", Document::edit(doc.clone())))?;
+    frame(&mut ui);
+    let compose = |ui: &mut Runtime| -> std::result::Result<_, Box<dyn std::error::Error>> {
+        ui.focus(&id)?;
+        frame(ui);
+        ui.text_command(&id, TextCommand::SelectAll)?;
+        ui.text_preedit(&TextPreedit::new("漢", Some(3..3))?)?;
+        frame(ui);
+        Ok(ui.text_input_state().unwrap().1.session)
+    };
+    let before_blur = compose(&mut ui)?;
+    ui.clear_focus();
+    frame(&mut ui);
+    assert!(ui.text_input_state().is_none());
+    let before_hide = compose(&mut ui)?;
+    assert_ne!(before_blur, before_hide);
+    ui.set_visible(&id, false)?;
+    frame(&mut ui);
+    assert!(ui.text_input_state().is_none());
+    ui.set_visible(&id, true)?;
+    frame(&mut ui);
+    let before_replace = compose(&mut ui)?;
+    assert_ne!(before_hide, before_replace);
+    assert_eq!(doc.get()?.to_string(), "one\ntwo");
+    doc.set(TextDocument::new("host")?)?;
+    frame(&mut ui);
+    assert_ne!(ui.text_input_state().unwrap().1.session, before_replace);
+    assert_eq!(prop(&ui, "selection"), InspectValue::Text("0..0".into()));
+    compose(&mut ui)?;
+    ui.unmount(&id)?;
+    frame(&mut ui);
+    assert!(ui.text_input_state().is_none());
+    assert!(ui.next_deadline().is_none());
+    assert_eq!(doc.get()?.to_string(), "host");
+    Ok(())
+}

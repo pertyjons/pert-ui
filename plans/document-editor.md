@@ -2,7 +2,7 @@
 
 Status: design plan, accepted by the maintainer as direction (2026-11-04;
 refreshed 2026-12-08 to match commit `260b202` / 0.3.141+ and confirmed scope);
-prototype under development. On 2026-12-08 the maintainer removed the TEXT-01 entry from
+candidate implemented on the development branch. On 2026-12-08 the maintainer removed the TEXT-01 entry from
 `TODO.md`; this plan is its record. The raster admission and memory guarantees
 are still unresolved open items (see "Open design items (from the fourth
 review)"), so the plan makes no guarantee there yet.
@@ -11,6 +11,12 @@ Completed plans, design checkpoints, review reports and run records under
 `plans/` were removed on 2026-11-05. A `plans/` path cited in backticks that
 no longer exists is in Git history up to commit f5fde76 (`git show
 f5fde76:<path>`).
+
+Revision 8, 2026-12-13. The [checkpoint](#prototype-checkpoint-2026-12-13)
+records the implemented candidate, the maintainer's constructor decision,
+review dispositions and measurements. Earlier revisions and the original
+proposal below preserve the design history. The current API is documented
+in the [manual](../docs/manual.md#editing-large-documents).
 
 Revision 7, 2026-12-13. Adds a [storage comparison](#storage-comparison-with-ropey-20-beta)
 and a repeatable prototype. The document API remains a proposal.
@@ -111,10 +117,84 @@ Other builds were active on this machine. These are exploratory runs.
   Charges are estimates. Retained shaping allocations, shared outlines
   and old frames still need independent accounting.
 
-Remaining evidence includes raster admission and memory bounds, mixed
-direction and IME boundary cases, full-contract comparison with Ropey,
-independent consumers and native verification. Keep the candidate off
-the main branch pending the checkpoint.
+### Measurements after review
+
+The [ordinary run](document-editor-bench/results/document.txt),
+[wheel run](document-editor-bench/results/document-wheel.txt),
+[changing splits and merges](document-editor-bench/results/document-vary.txt)
+and [memory probe](document-editor-bench/results/document-memory.txt)
+use the same harness on CPU 2, at 800 × 600, with other builds running.
+After five warm-ups each series takes 60 samples. The caret is placed
+near the middle using the scrollbar and hit testing, or at byte 8192
+by keyboard in the single long paragraph. Set `DOCUMENT_WHEEL=1` for
+a scroll event of 600 logical pixels per sample. The harness checks that
+scroll advances while the caret stays put. The table gives the worst
+PhaseLine p95 in milliseconds across the indicated inputs for each scale.
+
+| Operation | Scale 1 | Scale 2 | Target |
+|---|---:|---:|---:|
+| Insert, split or merge in prose and log | 3.407 | 3.327 | 8 |
+| Page Down in prose and log | 5.262 | 6.317 | 8 |
+| Wheel in prose and log | 5.327 | 7.380 | 8 |
+| Insert in the long paragraph | 17.037 | 12.657 | 33 |
+| Changing split in the long paragraph | 6.150 | 10.370 | 33 |
+| Changing merge in the long paragraph | 15.415 | 21.141 | 33 |
+
+The largest heap increment after 100 one-byte edits on 1 MiB of prose
+was 33,708,164 bytes over an empty editor, including caches. Additional
+peaks were 1,084,248 bytes for insertion, 1,988,911 for 100 KiB paste
+and 2,302,154 for select-all and copy, including clipboard clones. The
+samples meet the corresponding provisional thresholds. They do not prove
+a worst-case bound or measure backend presentation. LineMask is
+informational. Its scale 2 wheel p95 was 10.259 ms on prose and
+14.253 ms on the log.
+
+Use `DOCUMENT_ACTIONS=1` for the [additional operations](document-editor-bench/results/document-actions.txt).
+The mixed corpus includes right-to-left text, combining marks, tabs and
+a ZWJ emoji sequence. Repeated lines favor cache reuse. A short first
+line makes Down and preedit cross the same LF on all three inputs. The
+script restores the original revision outside the timed span after edits.
+Worst p95 across corpora and scales was 0.606 ms for 100 KiB paste,
+3.055 ms for select-all and copy, 0.091 ms for Down, 0.111 ms for Ctrl+End,
+0.073 ms for adopting an already built snapshot and 0.199 ms for preedit
+plus commit with two frames. The 64 KiB single line was refused. These
+tests exercise text operations independently of font coverage or OS input.
+
+The headless editor tests also cover hiding, unmount, focus loss and
+external replacement during preedit. A local registry built from the
+verified packages supplied two isolated consumers. The facade-only
+string editor passed, as did the optional document tests and the extras
+README program. See [native evidence](../docs/verification.md) for the
+gallery runs.
+
+### Independent review and disposition
+
+Agy reviewed the editor and the paragraph primitives separately before
+the corrections described here. The review identified a lost scroll
+anchor during composition, capture surviving a mode switch, clipboard
+writes on rejected cuts, stale menu permissions, line-ending handling
+and loss of caret affinity. The editor now keeps a separate preedit
+viewport, cancels input on reconfiguration, validates cuts before copying,
+dismisses stale menus in the notification phase and normalizes committed
+text. Both selection endpoints can carry affinity. Tests cover preedit
+cancellation, denied cuts, clipboard access, external replacements,
+permission revocation and wrapped selections.
+
+The raster review also identified repeated glyph scans, marker overflow,
+overlapping marker edges and optimistic cache charges. Paragraph layouts
+now index glyphs by cell, cull markers and estimate layout storage more
+conservatively. Cropped edge tiles retain their crop in the cache key
+because painting whole cells would include offscreen allocation. This
+still permits misses on fractional scrolling. Empty clipboard text is a
+no-op and actual platform failures propagate, consistent with the form
+controls. Read-only menus disable editing actions. These dispositions
+are the author's decisions. Agy has not signed off on the revised code.
+
+Remaining evidence includes a general raster admission and memory bound,
+a full-contract comparison
+with Ropey, real OS IME input, native HiDPI marker checks and Windows and
+macOS runs. The capacities enforced on this branch remain provisional.
+Keep the candidate off the main branch pending the checkpoint.
 
 ## Background
 
@@ -1568,8 +1648,8 @@ For each clipped physical row, signed edge contributions accumulate in a
 fixed array of 1,025 doubles. Edges entirely to the left contribute their
 full winding to the first column. The scan applies the fractional offset
 before clipping. Each touched cell is charged for its glyph rectangle,
-row visits to all edges, and a conservative rectangle of possible column
-updates per edge. A rejected glyph debits no cells. The marker prototype
+row visits to all edges, and the horizontal span of each straight edge
+plus rounding and difference updates for each clipped row. A rejected glyph debits no cells. The marker prototype
 confines height to the line and permits horizontal overflow for a line
 narrower than the minimum marker. Frame area must use integer differences
 of the independently rounded edges for both old and new frames.
