@@ -12,6 +12,14 @@ Completed plans, design checkpoints, review reports and run records under
 no longer exists is in Git history up to commit f5fde76 (`git show
 f5fde76:<path>`).
 
+Revision 6, 2026-12-13. Applies the [optional package boundary](../docs/architecture.md#package-boundaries)
+introduced in `4835e72`. The base library supplies reusable paragraph operations.
+The proposed `pert-ui-extras` feature `document` owns the document model and
+controls. This revision changes the implementation and acceptance paths.
+It preserves the product scope, baseline, provisional targets, open raster
+and memory items and the slice 5 checkpoint. No document feature or API
+described here ships yet.
+
 Revision 5, 2026-12-08. Refreshes revision 4 (2026-11-04, written for slice 7
 of the TODO repair plan `plans/todo-repairs.md` under its decision D6) against
 the current text pipeline (`skrifa` + `zeno` hinting, lazy `TextLayout`
@@ -359,11 +367,11 @@ application-owned paragraph buffer, proposed as `TextDocument`:
   lower-risk proving ground on the shared engine before IME and undo land;
 - **`TextArea`** stays the multiline form field.
 
-All three build on one new paragraph-layout engine:
-- it starts crate-internal;
-- it becomes public extension points before any public component uses it
-  (see "Extension points");
-- `TextArea` adopts it in slice 6.
+All three use the same paragraph operations. `TextArea` keeps its
+`Signal<String>` contract and supplies paragraph slices from the field's
+string. The document controls obtain those slices from `TextDocument`.
+The engine accepts paragraph text, direction and layout inputs without
+requiring a document, revision, height index or undo history.
 
 Reasons:
 
@@ -406,12 +414,44 @@ adopted) takes over long read-only selectable text (`SelectableText`'s
 rustdoc will point to it, and to `VirtualList` for row-oriented logs without
 cross-row text selection). Nothing is retired.
 
+### Package boundary and opt-in use
+
+Applications that need large documents add `pert-ui-extras` alongside
+`pert-ui` and enable `document` on extras. This Cargo fragment is a design
+sketch for a local checkout, pending implementation.
+
+```toml
+[dependencies]
+pert-ui = { path = "../pert-ui/crates/pert-ui" }
+pert-ui-extras = { path = "../pert-ui/crates/pert-ui-extras", features = ["document"] }
+```
+
+The proposed Rust import is
+`use pert_ui_extras::document::{DocumentEditor, TextDocument};`.
+A headless application sets `default-features = false` on its own `pert-ui`
+dependency. Extras continues to depend only on the public facade for UI
+services, with facade defaults disabled. The application chooses presentation.
+
+| Owner | Responsibility |
+|---|---|
+| `pert-ui-runtime`, exposed through `pert-ui` | Paragraph shaping, local caret affinity and movement, hit testing, selection geometry within a paragraph, raster admission and tiled drawing through `Painter`. The existing form controls and `SelectableText` stay here. |
+| `pert_ui_extras::document` | The persistent buffer, revisions, changes and errors, document offsets and cross-paragraph selection, direction context, height index, visible fill, scroll anchors, document cache budgets, IME projection, local history and the document controls. |
+| Application | Owns the document value or signal, file I/O, saving, domain-specific editing commands and any host history. |
+
+Keep the default feature set empty. Gate the entire `document` module,
+its tests, examples and document-only dependencies together. A build using only
+`Knob` leaves document code out unless another dependency enables it.
+No base package depends on extras,
+re-exports its types or enables it through a facade feature. Keep the module
+self-contained within extras. Reconsider a separate package only if an
+independent use or dependency requirement emerges.
+
 ### Alternatives considered
 
 | Alternative | Why not recommended |
 |---|---|
 | **A. Extend `TextArea` in place**, keeping `Signal<String>` and switching to paragraph layout internally | Addresses preparation cost and, with tiling, the raster failure. It keeps O(n) binding writes and comparisons per keystroke, whole-text undo snapshots and whole-text inspection. Still worth doing for `TextArea`'s own capacity, in slice 6. |
-| **B. `TextArea` with a second constructor taking a `TextDocument`** | One public name, but every form builder is meaningless on one path, and `Editor<M>` must still be split. |
+| **B. `TextArea` with a second constructor taking a `TextDocument`** | This couples a base control to an optional package. The form builders would also be meaningless on the document path. |
 | **C. Generalize `TextSelection` and `TextLayout` so one editor works over either** | A large breaking change to a public type used by labels, `SelectableText` and custom editors, for a capability only the document components need. |
 | **D. `VirtualList` (as in `log_explorer`) for large read-only text, and no document view or editor** | Right for row-oriented read-only logs (and rustdoc will say so). It does not edit, compose with an IME, or select and copy continuously across paragraphs. |
 
@@ -1371,32 +1411,39 @@ the same engine. There is no separate large prepared unit.
 AGENTS.md requires that a consumer can reproduce built-in widgets through
 documented public extension points, with no exemption for experimental ones.
 
-- **Internal until public.** The engine and the editor stay crate-internal
-  until the extension points they use are public. No Parley, Swash, zeno or
-  other dependency type appears in those signatures. The extension points
-  are:
-  - `TextDocument` and its revisions, changes and errors;
-  - a pert-ui-owned shaped-paragraph type;
-  - tile painting through `Painter`;
-  - `DocumentSelection` with `CaretAffinity` and its geometry operations;
-  - the balanced-tree height index (distinct from `VirtualAxis`'s fixed-size
-    Fenwick tree; see open question 2).
-- **The prototype is never exported.** The internal prototype (slice 4) is
-  not public, and it is not hidden behind `#[doc(hidden)]` either.
-- **Acceptance requirement for the public editor (slice 8).** A custom
-  document editor written with only `pert_ui` facade imports must do all of
-  the following. It lives in the facade's editing tests and in the isolated
-  consumer check. If any part needs a private API, the public editor waits.
-  - shape and tile paragraphs;
-  - place and move a cross-paragraph selection;
-  - hit test;
-  - provide `TextInputState`;
-  - paint, scroll and edit.
+The following are proposed responsibilities. The public boundary must be
+sufficient for an independent editor and keep Parley, Swash, zeno and
+backend types private.
 
-`TextSelection` stays as it is: a selection in one prepared text, used by
-`TextArea`, `TextField`, `SelectableText`, `DraftEditor` and custom editors.
-Its rustdoc gains a sentence pointing to `DocumentSelection` for
-paragraph-partitioned text. No breaking change is proposed.
+- **Facade primitives.** Shape a borrowed paragraph into a pert-ui-owned
+  layout. Resolve local grapheme boundaries, caret affinity, visual moves,
+  hit tests and selection rectangles. Report the information needed for
+  cache invalidation, residency accounting and markers. Draw a cropped
+  tile through `Painter`. The text service owns raster details and exposes
+  no mutable cache or renderer handles.
+- **Document composition.** Extras maps local results to validated document
+  offsets, handles LF boundaries and movement between paragraphs, and
+  supplies its own indexed layout over `TextDocument`. The height index
+  stays in extras whether or not its API becomes public. Document controls
+  use public component lifecycle, text input, clipboard, scrolling, signal,
+  scheduling and inspection contracts. A missing capability must be
+  demonstrated with a generic example before extending the facade.
+- **Prototype boundary.** Slice 4's prototype stays private. Exercise the
+  proposed facade signatures on the prototype branches before adopting
+  them. No hidden exports, shared source includes or direct imports of
+  runtime internals cross the package boundary.
+- **Independent acceptance in slice 8.** Keep a small custom editor in the
+  facade's editing tests using only `pert_ui` imports and a test-owned
+  string buffer. It must shape and tile paragraphs, place and move a
+  cross-paragraph selection, hit test, provide `TextInputState`, paint,
+  scroll and edit. Run it in an isolated consumer without extras too.
+  Separately, exercise the actual document controls through the public
+  APIs of both packages in extras tests and an isolated consumer. If
+  either path requires private access, defer the public controls.
+
+`TextSelection` keeps its single-layout contract. Its documentation can
+name `pert_ui_extras::document::DocumentSelection` for cross-paragraph text
+without a reverse dependency or an intra-doc link into an optional package.
 
 ### Capacity separation and the raster limit
 
@@ -1496,29 +1543,29 @@ affect are marked *provisional* in place.
 
 ## Public API proposals
 
-All are proposals, and the names are open (open question 1). Slice 7
-publishes the data and extension-point types; slice 8 publishes the
-component.
+All names are proposals (open question 1). The public API divides along
+the [package boundary](#package-boundary-and-opt-in-use).
 
-- **Slice 7, data types.** Each is usable on its own, with a doctest that
-  needs no editor:
+- **Slice 7a, `pert_ui` extension points.** Expose shaped paragraphs,
+  paragraph-local caret and selection operations including `CaretAffinity`,
+  and tile painting through `Painter`. Examples use plain strings. These
+  operations work without extras.
+- **Slice 7b, `pert_ui_extras::document` data types.** Each is usable
+  independently of an editor and has a runnable doctest.
   - `TextDocument`: `new(&str)` (fallible), `len`, `is_empty`,
     `paragraph_count`, `paragraph(index)`, a paragraph iterator,
     `slice(range)` (fallible), `replace(range, text)` (fallible,
     persistent, returning an optional change), `revision`, `Display`, and
-    serde under the `serde` feature;
+    serialization with both `document` and `serde` enabled on extras;
   - `DocumentRevision`, `TextChange` and `ChangeKind`;
   - `TextDocumentError` (`InvalidRange`, `InvalidText`, `TooLarge`,
     `ParagraphTooLong`).
-- **Slice 7, extension points**, built on the data types and usable from a
-  custom component, with doctests:
-  - a document layout view, made of shaped paragraphs and the height index,
-    over a `TextDocument`;
-  - tile painting through `Painter`;
-  - `DocumentSelection` and `CaretAffinity`, whose movement, hit-test and
-    geometry operations take that layout view.
-- **Slice 8, `DocumentView` (proposal, open question 11) and `DocumentEditor`**,
-  built only on slice 7:
+- **Slice 7b, document extension points in extras.** A document layout
+  view combines shaped paragraphs and the height index over a `TextDocument`.
+  `DocumentSelection` uses that view for movement, hit testing and geometry
+  and uses the facade's affinity type. Include a custom-component doctest.
+- **Slice 8, `pert_ui_extras::document` controls.** Build `DocumentEditor`
+  and, if adopted in slice 5, `DocumentView` on slice 7's public APIs.
   - `DocumentView::new(document)` (proposal, accepting a `TextDocument` or
     `ReadSignal<TextDocument>`): read-only scrollable large-text display with
     cross-paragraph selection, copy, `style`, `wrap(bool)`, scrollbar,
@@ -1558,8 +1605,12 @@ the CHANGELOG and documents every item.
   - rejection, not clamping, of out-of-range or non-boundary offsets;
   - round-trip and rejection tests
     ([workspace persistence](../docs/contracts.md#workspace-persistence)).
-- **Serde.** `TextDocument` serializes as one string and validates on
-  deserialization like `new`, documented in a `# Serialization` section.
+- **Serde.** The proposed extras `serde` feature enables the optional
+  serialization dependency independently of `document`. Only their
+  combination provides document serialization. Enabling `serde` on the
+  facade alone does not opt into extras. `TextDocument` serializes as one
+  string and validates on deserialization like `new`. Document this in a
+  `# Serialization` section.
   Revisions are not serialized: a deserialized document is a fresh state
   with a fresh revision.
 - **Breaking changes.** While the library is unpublished, breaking changes
@@ -1609,8 +1660,11 @@ The measurement conditions are frozen with the targets:
 **Two groups of measurements:**
 
 - **Pre-checkpoint primitive and prototype measurements** (slices 1-4).
-  These run as ignored release-profile tests inside `pert-ui-runtime`, which
-  print figures and do not gate CI. They measure:
+  Run ignored release-profile measurements in the owning package, with
+  `document` enabled for extras. Runtime measures paragraph primitives.
+  Extras measures document storage and the end-to-end prototype through
+  the candidate facade. Print figures separately from CI pass/fail checks.
+  Measure:
   - tile admission and rasterization time and memory per tile, including
     an exhausted cell and the flattening charge;
   - shaping time for paragraphs of 1, 2, 8 and 16 KiB, with and without
@@ -1622,8 +1676,10 @@ The measurement conditions are frozen with the targets:
   - the internal prototype's edit, paste, copy, external replacement and
     scripted composition on the target corpora, under the frozen
     conditions.
-- **Acceptance measurements** (slice 8), through the public facade, with
-  the [bench](document-editor-bench/) extended:
+- **Acceptance measurements** (slice 8). Extend the
+  [bench](document-editor-bench/) with a separate opt-in path using
+  `pert_ui` and `pert_ui_extras::document`. Keep the facade-only `TextArea`
+  baseline runnable without extras. Measure:
   - *corpus:* 1 MiB of prose; 50,000 log lines of 60 to 200 bytes;
     mixed-direction paragraphs with combining marks, emoji ZWJ sequences and
     tabs; the 64 KiB line as a refusal case;
@@ -1637,13 +1693,21 @@ presented as a current-path figure.
 
 ## Slices
 
-Each slice is one branch with its own version bump and CHANGELOG entry.
+Keep one branch, version bump and CHANGELOG entry per slice as planned.
+Stack the branches for slices 1–4 so extras can compile against candidate
+public paragraph operations.
+Keep provisional exports off the main branch until the checkpoint accepts
+them. Document and test candidate signatures even on the prototype branches.
+Rework or discard rejected experiments before merging production changes.
 Gates follow the AGENTS.md table:
 - slices 1-4 change the text service's coverage partition, which the
   renderers consume through the display list, and add scheduling-relevant
   layout behavior. They run the **workspace gate with focused contract
   tests and semantic review**, not only package-local checks;
-- public slices (6-8) add the API listing gate and a Codex review.
+- public slices (6–8) add the API listing gate and a Codex review.
+  Feature and dependency changes also run the dependency, packaging and
+  consumer checks in [verification](../docs/verification.md#package-and-consumer-checks).
+  Apply these gates whenever the corresponding change first occurs.
 
 0. **Targets, conditions and refreshed baseline.** The maintainer confirms
    the provisional targets and the frozen conditions (including `PhaseLine`
@@ -1654,7 +1718,7 @@ Gates follow the AGENTS.md table:
    reflects lazy coverage, `skrifa` autohinting, 4-phase `PhaseLine`,
    whole-pixel line heights, `rustc` 1.100.0 and the 4096-entry
    `PreparedCache` rather than 0.3.95 alone.
-1. **Tiled rasterization of shaped text** (internal):
+1. **Tiled rasterization of shaped text** in runtime, with a candidate facade:
    - raster descriptors and cached outlines;
    - the overhang limit;
    - per-paragraph admission with the flattening charge;
@@ -1682,7 +1746,8 @@ Gates follow the AGENTS.md table:
    - both rendering modes (`LineMask`, and `PhaseLine` across its 4
      horizontal phases).
 2. **Document store, revisions, edit and undo contract, direction context,
-   height index, caches, visible fill and anchors** (internal). It settles
+   height index, caches, visible fill and anchors** in the private prototype
+   of the feature-gated extras module. It settles
    open item OD4 first. Tests:
    - sibling branches from one document have distinct revisions;
    - a same-text replacement is a no-op, with the same revision, no
@@ -1699,13 +1764,13 @@ Gates follow the AGENTS.md table:
    - direction-run invalidation;
    - the fill bound;
    - the anchor and offset rules.
-3. **Selection, movement, hit testing and boundary mapping** (internal):
-   - the normative table as tests;
-   - the required mixed-direction, neutral and empty-paragraph cases, both
-     across paragraphs and within one line;
-   - first, characterization tests that record today's `TextArea` behavior
-     on the same cases.
-4. **Internal end-to-end prototype** (not exported): first the read-only
+3. **Selection, movement, hit testing and boundary mapping.** Runtime
+   handles paragraph-local operations. Extras maps between paragraphs.
+   First characterize today's `TextArea` behavior. Turn the normative
+   table into tests and cover mixed-direction, neutral and empty paragraphs,
+   both across paragraphs and within one line.
+4. **Private end-to-end prototype in extras.** Use only the candidate
+   facade API and the private extras document model. Build the read-only
    viewer path (scrolling, visible fill, cross-paragraph selection, copy and
    inspection) as a lower-risk proving ground, then editing, local undo,
    clipboard, IME projection with its tests, scrollbar and inspection. The
@@ -1717,7 +1782,8 @@ Gates follow the AGENTS.md table:
    - the marker policy for `TextArea` (open question 10);
    - whether read-only large text ships as a dedicated `DocumentView`
      beside `DocumentEditor` (open question 11);
-   - the extension-point shapes;
+   - the extension-point shapes, using the prototype and a plain-string
+     field to check that no document type is required by the facade;
    - the names;
    - change-aware adoption;
    - whether to continue.
@@ -1731,21 +1797,25 @@ Gates follow the AGENTS.md table:
    - the behavior changes the checkpoint adopted;
    - consumer migration.
 
-   It merges only together with slice 7, or after it, so no release has a
-   built-in editor on non-public internals.
-7. **Public data types and extension points:** `TextDocument`,
-   `DocumentRevision`, `TextChange`, `ChangeKind` and `TextDocumentError`,
-   then the layout view, tile painting, `DocumentSelection` and
-   `CaretAffinity`. Each comes with examples, run as doctests, that use
-   only what this slice publishes.
-8. **Public `DocumentEditor` (and `DocumentView` if adopted in slice 5)**,
-   built only on slice 7:
-   - the facade-only custom-editor acceptance test and the isolated
-     consumer check;
-   - headless contract tests for edit/paste refusal, external replacement
-     during composition, hiding, unmount and focus loss;
-   - the acceptance measurements;
-   - a gallery page and a guide section.
+   Merge slice 7a before or together with slice 6. Run `TextArea` tests
+   with the facade alone, including paragraph boundaries, IME, markers
+   and capacity refusal. Neither slice 7b nor extras is required.
+7. **Public extension points and document model.**
+   - **7a, base library.** Finalize the paragraph and tile API, with
+     independent doctests and the facade-only custom editor. Run this
+     part first even though slice 6 describes its first built-in use.
+   - **7b, extras.** Behind `document`, expose the validated buffer,
+     revisions, changes, errors, document layout and selection. Verify
+     them without the editor and test serialization separately.
+8. **Public controls in extras.** Build `DocumentEditor` and, if adopted
+   in slice 5, `DocumentView` using the public operations of 7a and 7b.
+   - Run the [independent acceptance paths](#extension-points-no-privileged-built-in)
+     and [feature checks](#feature-and-package-checks).
+   - Test edit and paste refusal, external replacement during composition,
+     hiding, unmount and focus loss headlessly.
+   - Run the acceptance measurements.
+   - Add a gallery page and a guide section showing the explicit dependency,
+     feature and imports. The gallery opts in directly.
 9. **Native evidence** on Fedora GNOME/Wayland:
    - IME composition across a paragraph boundary;
    - pointer selection with drag autoscroll;
@@ -1757,12 +1827,32 @@ Gates follow the AGENTS.md table:
 Host-owned undo with change-aware adoption follows as its own slice after
 the checkpoint decides open question 6.
 
+### Feature and package checks
+
+Add the library configurations below to CI and the API listing script
+when implementing the features. Keep the gallery and consumer checks in CI.
+Run each package separately so workspace feature
+unification cannot mask a dependency.
+
+| Configuration | Evidence required |
+|---|---|
+| `pert-ui` alone, default and headless | Run form and custom editor tests. No dependency on extras in either graph. |
+| `pert-ui-extras` alone, defaults and defaults disabled | Existing controls work. The document module is absent and document-only dependencies are inactive. |
+| Extras with `document` | Run document tests, doctests, Clippy and warning-free rustdoc headlessly. Verify the normal dependency graph contains no window or renderer dependency. |
+| Extras with `serde` alone and with `document,serde` | Verify serialization alone leaves documents disabled. Test document round trips, fresh revisions and invalid input with both features. |
+| Gallery and isolated consumers | Run the gallery headlessly and exercise the native paths in slice 9. Build the separate consumers from verified packages, including the facade-only case. |
+
+Check the absent module with the feature-off API listing and an import
+test that succeeds when enabled and fails for the missing module when
+disabled. Keep the facade's feature set independent of the extras features.
+
 ## Risks
 
-- **Divergence between two editors.** Mitigated by shared crate-internal
-  key mapping (`key_movement`, `text_fields.rs:1308`), clipboard command
-  handling and menu code. The mixed-direction differences from `TextArea`
-  are deliberate and recorded.
+- **Divergence between two editors.** Compare movement, clipboard, command
+  and IME behavior with shared cases exercised through public APIs. Extras
+  cannot call the private `key_movement` or form editor helpers. Expose a
+  shared operation only when the two implementations demonstrate a need.
+  Record deliberate mixed-direction differences from `TextArea`.
 - **Outline and charge cost.** Scaling outlines and counting the flattening
   charge add work per glyph before rasterization. Slice 1 measures it, with
   outline caching as the mitigation.
@@ -1797,10 +1887,10 @@ the checkpoint decides open question 6.
 1. **Names:** `DocumentEditor`, `DocumentView`, `TextDocument`,
    `TextDocumentError`, `TextChange`, `DocumentRevision`, `ChangeKind`,
    `DocumentSelection` and `CaretAffinity`, or others?
-2. **Extension points:** what shape should the public layout view and tile
-   API take? Should the balanced-tree height index be published as its own
-   public type (separate from `VirtualAxis`'s Fenwick tree), or stay
-   encapsulated inside the public document layout view?
+2. **Extension points:** which paragraph-local operations and cache
+   information must the facade expose? What shape should the extras
+   document layout view take? Should extras expose its balanced-tree
+   height index separately or encapsulate it in that view?
 3. **Direction contract:** are the per-paragraph resolved direction, the
    inheritance rule for neutral paragraphs and per-paragraph alignment
    corrections that `TextArea` also adopts in slice 6? Or must `TextArea`
