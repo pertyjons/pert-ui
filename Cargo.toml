@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/pert-ui-core", "crates/pert-ui-runtime", "crates/pert-ui-cpu", "crates/pert-ui-wgpu", "crates/pert-ui", "crates/pert-ui-extras", "apps/gallery", "apps/native-checks", "tests/diagnostics"]
+members = ["crates/pert-ui-core", "crates/pert-ui-runtime", "crates/pert-ui-cpu", "crates/pert-ui-wgpu", "crates/pert-ui", "crates/pert-ui-extras", "apps/gallery", "apps/native-checks", "tests/diagnostics", "examples/text-editor"]
 resolver = "3"
 
 [workspace.package]

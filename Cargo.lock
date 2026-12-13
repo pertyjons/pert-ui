@@ -1810,6 +1810,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-example-text-editor"
+version = "0.3.176"
+dependencies = [
+ "pert-ui",
+ "pert-ui-extras",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "pert-ui-extras"
 version = "0.3.176"
 dependencies = [

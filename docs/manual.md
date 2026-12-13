@@ -81,6 +81,11 @@ for multiline forms backed by a string.
 
 ## Example applications
 
+The [standalone examples](../examples/README.md) each have their own Cargo package.
+Run `cargo run -p pert-ui-example-text-editor` for a plain text editor with
+file dialogs, unsaved change protection and a status line. It uses
+`Document::on_selection_change` to follow the caret after layout settles.
+
 The packaged examples are applications with headless sessions, run from the
 checkout:
 

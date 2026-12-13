@@ -50,6 +50,7 @@ jobs:
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_editor
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
+          cargo run --locked -p pert-ui-example-text-editor -- --headless
       - run: cargo test --locked --workspace --doc
       - run: cargo test --locked --release --workspace
       - name: Model-check the live-data protocols with loom
@@ -112,9 +113,9 @@ jobs:
       - name: Reclaim build artifacts before packaging
         run: cargo clean
       - name: Inspect library contents
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --list
+        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --list
       - name: Verify library packages
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics
+        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor
 
   diagnostics:
     # Snapshots of the compiler messages pert-ui shapes with diagnostic

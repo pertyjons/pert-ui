@@ -13,7 +13,7 @@ Git history (this file at commit f5fde76).
 Run the smallest gate covering the change. The verification table and the
 workspace gate commands are in [AGENTS.md](../AGENTS.md) under
 "Verification and review", and `.github/workflows/ci.yml` is authoritative:
-it runs formatting, Clippy, the workspace tests, the packaged examples'
+it runs formatting, Clippy, the workspace tests, the packaged and standalone examples'
 headless sessions, the doctests, strict rustdoc, the diagnostics snapshots and
 the API listing gate. This page explains those checks rather than repeating
 the command list, so the list is kept in step in one place beside the

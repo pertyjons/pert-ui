@@ -1,0 +1,17 @@
+[package]
+name = "pert-ui-example-text-editor"
+description = "A single-document plain text editor built with pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+pert-ui = { workspace = true, features = ["desktop-cpu"] }
+pert-ui-extras = { workspace = true, features = ["document"] }
+unicode-segmentation.workspace = true
+
+[lints]
+workspace = true

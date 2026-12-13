@@ -251,12 +251,13 @@ cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_d
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_editor
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
+cargo run --locked -p pert-ui-example-text-editor -- --headless
 cargo test --locked --workspace --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo test --locked -p pert-ui-diagnostics -- --ignored
 ```
 
-The `cargo run` lines are the packaged examples' headless sessions, with the
+The `cargo run` lines run the headless sessions in the facade and `examples/`. The facade uses the
 features the workspace build unifies so its examples are reused; a new
 headless example joins them here and in the workflow. The last line checks the
 `trybuild` snapshots of the compiler messages pert-ui shapes; a changed message

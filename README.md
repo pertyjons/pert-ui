@@ -9,8 +9,8 @@ Its default path brings windows, layout, text, controls, input and rendering
 together. You provide the content and data; pert-ui handles presentation, retains
 unchanged layout and drawing work, and lets an idle interface sleep.
 
-For dials and vertical faders, add [pert-ui-extras](crates/pert-ui-extras/) alongside
-the facade. Its `Knob` and `Fader` use the public parameter and custom control APIs.
+For large documents, dials and vertical faders, add [pert-ui-extras](crates/pert-ui-extras/) alongside
+the facade. Enable its `document` feature for the [standalone text editor](examples/text-editor/).
 The base packages work independently of extras.
 
 ## What makes pert-ui stand out?
@@ -94,8 +94,8 @@ cargo test --locked --workspace
 cargo test --locked --workspace --doc
 cargo test --locked --release --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
-cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --list
-cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics
+cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --list
+cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor
 ```
 
 The gallery is the place to learn the library by using it. A searchable list holds
