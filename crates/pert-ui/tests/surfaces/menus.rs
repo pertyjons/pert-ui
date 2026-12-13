@@ -2269,3 +2269,56 @@ fn command_keys_follow_visible_menu_bars_across_removal() -> Result<(), Box<dyn 
     assert_eq!(focused_key(&ui).as_deref(), Some("title/two"));
     Ok(())
 }
+
+#[test]
+fn a_dynamic_unfocused_recipient_can_leave_keys_to_application_bindings()
+-> Result<(), Box<dyn std::error::Error>> {
+    use pert_ui::testing::Driver;
+    use std::{cell::Cell, rc::Rc};
+    struct Listener(Rc<Cell<bool>>);
+    impl Component for Listener {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn receives_unfocused_keys(&self) -> bool {
+            self.0.get()
+        }
+        fn keyboard_event(
+            &mut self,
+            _: &mut EventContext,
+            event: KeyEvent,
+            _: &KeyboardState,
+        ) -> Result<InputOutcome, RuntimeError> {
+            Ok(if event.code == KeyCode::F10 {
+                InputOutcome::Handled
+            } else {
+                InputOutcome::Ignored
+            })
+        }
+    }
+    let mut ui = ui();
+    let enabled = Rc::new(Cell::new(false));
+    let listener = ui.mount_tree(Element::new("listener", Listener(enabled.clone())))?;
+    let runs = ui.signal(0);
+    let writes = runs.clone();
+    let chords = [KeyCode::F10, KeyCode::F11]
+        .map(|key| KeyChord::new(CommandKey::Named(key), Modifiers::default()));
+    ui.register_command(
+        "Run",
+        CommandScope::Application,
+        chords.to_vec(),
+        move |_, _| writes.update(|n| *n += 1),
+    )?;
+    Driver::new(&mut ui).key(KeyCode::F10)?;
+    assert_eq!(runs.get()?, 1);
+    enabled.set(true);
+    ui.invalidate(&listener, Invalidation::Layout)?;
+    Driver::new(&mut ui).key(KeyCode::F10)?;
+    assert_eq!(runs.get()?, 1);
+    Driver::new(&mut ui).key(KeyCode::F11)?;
+    assert_eq!(runs.get()?, 2);
+    enabled.set(false);
+    Driver::new(&mut ui).key(KeyCode::F10)?;
+    assert_eq!(runs.get()?, 3);
+    Ok(())
+}

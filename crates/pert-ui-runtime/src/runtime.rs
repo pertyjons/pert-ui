@@ -1336,6 +1336,9 @@ pub trait Component: std::any::Any {
     /// ui.select_window(&window)?;
     /// assert_eq!(ui.close_detached_window()?, PresentationStatus::Closed);
     /// assert_eq!(ui.window_of(&panel)?, ui.primary_window());
+    /// assert_eq!(ui.focus(&panel), Err(RuntimeError::Hidden));
+    /// ui.set_visible(&owner, true)?;
+    /// ui.focus(&panel)?;
     /// # Ok::<(), RuntimeError>(())
     /// ```
     fn accepts_hidden_redock(&self, _child: &WidgetId) -> bool {

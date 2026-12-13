@@ -132,7 +132,9 @@ impl Runtime {
     /// Mount callbacks run before old-tree teardown. A rejected mount leaves
     /// the old tree and focus intact. On success the old IDs are stale, focus
     /// in that tree is released, and the fresh root comes last in mount order.
-    /// Other roots survive. Cleanup errors follow [`Self::unmount`].
+    /// Other roots survive. The next flush uses normal focus fallback.
+    /// Cleanup errors follow [`Self::unmount`]. As with [`Self::mount_tree`],
+    /// teardown callbacks must not panic.
     ///
     /// The transaction covers mounted structure, not application side effects
     /// or the first update and layout. Switch application ownership only after
@@ -186,8 +188,8 @@ impl Runtime {
         self.serial
             .checked_add(count)
             .ok_or(RuntimeError::Exhausted)?;
-        // Lend a reused key to the candidate during preparation. Teardown
-        // removes keys by scope, so publish the survivor's mapping last.
+        // The candidate may claim the incumbent's key. Restore the old
+        // mapping only on rollback. Teardown checks the mapped incarnation.
         let reused = incumbent
             .filter(|old| self.entries[old].key == element.key)
             .map(|old| ((None, element.key.clone()), old));
@@ -201,9 +203,6 @@ impl Runtime {
         if let Ok(Ok(id)) = result {
             if let Some(old) = incumbent {
                 self.remove_subtree(old);
-                if let Some((key, _)) = reused {
-                    self.keys.insert(key, id.0.serial);
-                }
                 #[cfg(debug_assertions)]
                 self.refresh_validation();
             }
@@ -1900,8 +1899,14 @@ impl Runtime {
         {
             self.homes.remove(&(home, entry.key.clone()));
         }
-        self.keys
-            .remove(&(entry.node.logical_parent_serial(), entry.key));
+        // A same-key replacement already owns the mapping at teardown.
+        if let std::collections::btree_map::Entry::Occupied(key) = self
+            .keys
+            .entry((entry.node.logical_parent_serial(), entry.key))
+            && *key.get() == serial
+        {
+            key.remove();
+        }
         if self
             .window
             .focus

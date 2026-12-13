@@ -1565,3 +1565,18 @@ fn replace_root_rejects_foreign_and_detached_targets() -> Result<(), RuntimeErro
     ui.replace_root(&old, leaf("doc"))?;
     Ok(())
 }
+
+#[test]
+fn replace_root_retires_detached_descendants() -> Result<(), RuntimeError> {
+    let mut ui = runtime();
+    let old = ui.mount_tree(Element::new("root", Column::new([leaf("panel")])))?;
+    let panel = ui.children(&old)?[0].clone();
+    let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
+    let detached = ui.commit_detach(prepared)?;
+    ui.select_window(&ui.primary_window())?;
+    let new = ui.replace_root(&old, leaf("root"))?;
+    assert!(!ui.contains_window(&detached));
+    assert_eq!(ui.key(&panel), Err(RuntimeError::Unmounted));
+    assert_eq!(ui.window_of(&new)?, ui.primary_window());
+    Ok(())
+}

@@ -129,6 +129,13 @@ out: Fedora 45, kernel 7.3.3-300.fc45.x86_64, GNOME on Wayland, Intel UHD
 Graphics 770 (ADL-S GT1) with Mesa 26.2.6 on Vulkan, rustc 1.100.0, winit
 0.30.13 and wgpu 30.0.1.
 
+On 2026-12-13 the filtered native run on Fedora 45, kernel
+7.3.8-300.fc45.x86_64, GNOME Shell 51.2 on Wayland, passed
+`multi_window_smoke`, `workspace_restart` and both `interaction` checks
+with rustc 1.100.0, winit 0.30.13 and wgpu 31.0.1. The checks did not
+report the adapter. The specific close into a hidden tool layout and F10
+before first focus have headless regression tests.
+
 The latest full run passed **all 19 checks** of `cargo run --locked -p
 pert-ui-native-checks` on 2026-11-05 at 9655e56 (0.3.101): Fedora 44, kernel
 7.2.15-200.fc44.x86_64, GNOME Shell and Mutter 50.6 on Wayland, Intel UHD

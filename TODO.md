@@ -57,7 +57,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
 
 - [ ] **NATIVE-01** 2026-09-20 `docs/verification.md` — Verification and
   review: the native gallery save/restart/restore passes on Fedora
-  GNOME/Wayland (last on 2026-12-08, 0.3.152), but Windows, macOS, Fedora KDE
+  GNOME/Wayland (last on 2026-12-13, Fedora 45), but Windows, macOS, Fedora KDE
   and Ubuntu 26.04 GNOME/KDE from the [native
   evidence](docs/verification.md#native-evidence) matrix have no restart
   check. Run `cargo run --locked -p pert-ui-native-checks --

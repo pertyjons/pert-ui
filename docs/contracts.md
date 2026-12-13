@@ -1170,8 +1170,8 @@ in navigation order that opts into `Component::receives_unfocused_keys`
 and passes modal admission. This lets F10 enter a menu bar on a fresh
 window. Command routing retains opt-ins at layout and rechecks them at
 delivery, so an idle key need not rediscover every child surface. A component
-that starts opting in requests layout. Ordinary dispatch follows composition, capture, held
-input and Tab routing, without changing the text or command target. An
+that starts opting in requests layout. Ordinary dispatch follows composition,
+capture, held input and Tab routing, without changing the command target. An
 unhandled key still reaches the usual command bindings.
 
 ### Stacking and hit testing

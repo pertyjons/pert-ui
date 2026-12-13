@@ -711,9 +711,13 @@ impl Runtime {
     }
     // Documented on `crate::host::HostIntegration::redock`.
     pub(crate) fn redock(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
+        self.return_view(window, false)
+    }
+
+    fn return_view(&mut self, window: &NativeWindowId, closing: bool) -> Result<(), RuntimeError> {
         self.shared.writable()?;
         let previous = self.current_window();
-        let result = self.redock_selected(window, false);
+        let result = self.redock_selected(window, closing);
         if result.is_err() {
             self.restore_selection(&previous);
         }
@@ -1266,7 +1270,7 @@ impl Runtime {
             .closing_policy();
         match policy {
             DetachedClosePolicy::Redock => {
-                self.redock_selected(&self.current_window(), true)?;
+                self.return_view(&self.current_window(), true)?;
             }
             DetachedClosePolicy::RemoveView => {
                 let view = self.detached_view().ok_or(RuntimeError::NotDetached)?;

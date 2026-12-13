@@ -1880,6 +1880,9 @@ fn close_panel_with_hidden_owner_preserves_focus_and_identity() -> TestResult {
         assert!(!ui.contains_window(&detached));
         assert_eq!(ui.select_window(&detached), Err(RuntimeError::Unmounted));
         assert_eq!(ui.focused(), before);
+        assert!(!shown(&ui, "files"));
+        assert!(!shown(&ui, "files-body"));
+        assert_eq!(ui.focus(&body), Err(RuntimeError::Hidden));
         if window_hidden {
             ui.set_window_visible(true)?;
         } else {
