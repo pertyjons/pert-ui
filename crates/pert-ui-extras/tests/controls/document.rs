@@ -575,3 +575,41 @@ fn switching_to_a_view_cancels_drag_autoscroll() -> Result {
     assert!(ui.next_deadline().is_none());
     Ok(())
 }
+
+#[test]
+fn settled_selection_reports_navigation_edits_and_replacements_once() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("abc")?);
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let changes = events.clone();
+    let editor = Document::edit(doc.clone()).on_selection_change(move |s, text, origin| {
+        changes
+            .borrow_mut()
+            .push((origin, s.focus_byte(), text.len()));
+        Ok(())
+    });
+    let id = ui.mount_tree(Element::new("editor", editor))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    key(&mut ui, KeyCode::ArrowRight);
+    frame(&mut ui);
+    ui.text_preedit(&TextPreedit::new("x", Some(1..1))?)?;
+    frame(&mut ui);
+    ui.text_input("x")?;
+    frame(&mut ui);
+    doc.set(TextDocument::new("replacement")?)?;
+    frame(&mut ui);
+    frame(&mut ui);
+    assert_eq!(
+        *events.borrow(),
+        [
+            (ChangeOrigin::Redescription, 0, 3),
+            (ChangeOrigin::User, 1, 3),
+            (ChangeOrigin::User, 2, 4),
+            (ChangeOrigin::Application, 0, 11),
+        ]
+    );
+    Ok(())
+}

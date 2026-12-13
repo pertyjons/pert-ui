@@ -4,6 +4,9 @@ use pert_ui::*;
 use std::{cell::RefCell, collections::VecDeque, fmt, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 
+type SelectionCallback =
+    Box<dyn FnMut(DocumentSelection, &TextDocument, ChangeOrigin) -> Result<(), RuntimeError>>;
+
 type Callback = Box<dyn FnMut(&TextChange, &TextDocument) -> Result<(), RuntimeError>>;
 
 /// Read-only document input. A fixed value needs no runtime binding.
@@ -57,6 +60,43 @@ impl From<ReadSignal<TextDocument>> for DocumentSource {
 pub struct Document(Control);
 
 impl Document {
+    /// Observes the committed selection and its snapshot on the UI thread.
+    /// Both reading and editing support this callback. The last builder wins.
+    /// After layout settles, reports the initial state and source switches
+    /// (`Redescription`), external revisions (`Application`) and user movement
+    /// or edits (`User`). Reports the latest state once per settled change of
+    /// revision, byte endpoints or focus affinity. Preedit is temporary.
+    /// Replacing the callback alone does not replay the current selection.
+    /// Errors propagate once without rolling back the selection.
+    ///
+    /// ```
+    /// use pert_ui::{Element, Runtime, Viewport};
+    /// use pert_ui_extras::document::{Document, TextDocument};
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(300., 100., 1.)?)?;
+    /// let caret = ui.signal(0);
+    /// let output = caret.clone();
+    /// let doc = ui.signal(TextDocument::new("")?);
+    /// let editor = Document::edit(doc).on_selection_change(move |s, _, _| {
+    ///     output.set(s.focus_byte())
+    /// });
+    /// let id = ui.mount_tree(Element::new("editor", editor))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// ui.focus(&id)?;
+    /// ui.text_input("hi")?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert_eq!(caret.get()?, 2);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn on_selection_change(
+        mut self,
+        f: impl FnMut(DocumentSelection, &TextDocument, ChangeOrigin) -> Result<(), RuntimeError>
+        + 'static,
+    ) -> Self {
+        self.0.observer = Some(Box::new(f));
+        self
+    }
+
     /// Edits `document` immediately on each accepted user change.
     pub fn edit(document: Signal<TextDocument>) -> Self {
         let mut c = Control::new(DocumentSource::Bound(document.read_only()));
@@ -193,6 +233,10 @@ struct Control {
     drag_point: Option<Point>,
     thumb: Option<f32>,
     callback: Option<Callback>,
+    observer: Option<SelectionCallback>,
+    notifier: Option<Notifier>,
+    reported: Option<(super::DocumentRevision, usize, usize, CaretAffinity)>,
+    origin: ChangeOrigin,
     doc: Option<TextDocument>,
     selection: Selection,
     undo: VecDeque<Entry>,
@@ -236,6 +280,10 @@ impl Control {
             clicks: ClickCounter::default(),
             thumb: None,
             callback: None,
+            observer: None,
+            notifier: None,
+            reported: None,
+            origin: ChangeOrigin::Redescription,
             doc: None,
             selection: Selection::default(),
             undo: VecDeque::new(),
@@ -283,6 +331,7 @@ impl Control {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.menu.update(cx)?;
+        self.notifier = self.observer.as_ref().map(|_| cx.notifier());
         let doc = match &self.source {
             DocumentSource::Fixed(doc) => doc.clone(),
             DocumentSource::Bound(s) => cx.read(s)?,
@@ -309,6 +358,12 @@ impl Control {
             self.reset();
         }
         if changed {
+            self.origin = if self.doc.is_some() {
+                ChangeOrigin::Application
+            } else {
+                ChangeOrigin::Redescription
+            };
+            self.reported = None;
             self.preferred_x = None;
             self.selection = Selection::default();
             self.undo.clear();
@@ -1341,6 +1396,20 @@ impl Control {
         self.style = next.style;
         self.wrap = next.wrap;
         self.callback = next.callback;
+        if self.observer.is_none() || next.observer.is_none() {
+            self.reported = None;
+            self.origin = ChangeOrigin::Redescription;
+        }
+        self.observer = next.observer;
+    }
+    fn selection_state(&self) -> Option<(super::DocumentRevision, usize, usize, CaretAffinity)> {
+        let s = self.selection;
+        Some((
+            self.doc.as_ref()?.revision(),
+            s.anchor,
+            s.focus,
+            s.affinity(),
+        ))
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
@@ -1446,7 +1515,13 @@ impl Component for Document {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.0.arrange(cx.measurement(), size)?;
-        self.0.menu.arrange(cx, size)
+        self.0.menu.arrange(cx, size)?;
+        if let Some(notifier) = &self.0.notifier
+            && self.0.selection_state() != self.0.reported
+        {
+            notifier.request();
+        }
+        Ok(())
     }
     fn child_visible(&self, key: &str) -> bool {
         key == "menu" && self.0.menu.visible()
@@ -1457,6 +1532,14 @@ impl Component for Document {
     fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
         if std::mem::take(&mut self.0.dismiss_pending) {
             self.0.menu.dismiss()?;
+        }
+        let c = &mut self.0;
+        if c.observer.is_some() && c.reported != c.selection_state() {
+            c.reported = c.selection_state();
+            let origin = std::mem::replace(&mut c.origin, ChangeOrigin::User);
+            if let (Some(callback), Some(doc)) = (&mut c.observer, &c.doc) {
+                callback(c.selection, doc, origin)?;
+            }
         }
         Ok(())
     }

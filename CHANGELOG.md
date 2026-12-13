@@ -16,6 +16,8 @@ history (this file at commit f5fde76).
   `ChangeKind`, `DocumentSource`, `DocumentLayout`, `DocumentSelection` and
   `Document`. Use `Document::view` for reading or `Document::edit` for writing.
   Enable `serde` as well for document string serialization.
+  `Document::on_selection_change` reports the settled selection and its
+  origin in either mode, as shown by the standalone text editor.
 
 - Added `Fader` and `FaderOrigin` in `pert-ui-extras` for vertical relative
   dragging with reference marks and an optional readout above the handle.

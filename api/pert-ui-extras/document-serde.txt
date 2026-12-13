@@ -74,6 +74,7 @@ impl pert_ui_extras::document::Document
 pub fn pert_ui_extras::document::Document::edit(pert_ui_runtime::signal::Signal<pert_ui_extras::document::TextDocument>) -> Self
 pub fn pert_ui_extras::document::Document::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::document::Document::on_change(self, impl core::ops::function::FnMut(&pert_ui_extras::document::TextChange, &pert_ui_extras::document::TextDocument) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_extras::document::Document::on_selection_change(self, impl core::ops::function::FnMut(pert_ui_extras::document::DocumentSelection, &pert_ui_extras::document::TextDocument, pert_ui_runtime::runtime::notify::ChangeOrigin) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 impl pert_ui_extras::document::Document
 pub fn pert_ui_extras::document::Document::view(impl core::convert::Into<pert_ui_extras::document::DocumentSource>) -> Self
 impl core::fmt::Debug for pert_ui_extras::document::Document
