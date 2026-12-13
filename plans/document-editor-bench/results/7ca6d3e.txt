@@ -1,0 +1,75 @@
+-- TextArea 800 x 600 logical px, scale 1, PhaseLine, monospace default
+ 3958 B start,  4023 B end, caret  2036 | insert total median  20.914  p95  21.434  max  21.601 ms
+      input median  17.367  flush median   0.032  paint median   3.374 ms
+      heap: after mount+frame   1554.8 KiB, transient peak above settled during series  20495.2 KiB, retained after series  18407.1 KiB
+ 3958 B start,  4023 B end, caret  2036 | Enter  total median  21.854  p95  22.311  max  22.622 ms
+      input median  17.494  flush median   0.001  paint median   4.336 ms
+      heap: after mount+frame   1554.8 KiB, transient peak above settled during series  21267.8 KiB, retained after series  15722.7 KiB
+ 8054 B start,  8119 B end, caret  4050 | insert total median  42.450  p95  43.071  max  43.432 ms
+      input median  35.513  flush median   0.043  paint median   6.839 ms
+      heap: after mount+frame   2981.6 KiB, transient peak above settled during series  20534.4 KiB, retained after series  16389.6 KiB
+ 8054 B start,  8119 B end, caret  4050 | Enter  total median  43.522  p95  44.660  max  46.145 ms
+      input median  35.382  flush median   0.002  paint median   8.195 ms
+      heap: after mount+frame   2981.6 KiB, transient peak above settled during series  22949.2 KiB, retained after series  14702.2 KiB
+16246 B start, 16311 B end, caret  8165 | insert total median  84.708  p95  86.803  max  87.121 ms
+      input median  70.943  flush median   0.057  paint median  13.760 ms
+      heap: after mount+frame   5938.9 KiB, transient peak above settled during series  22772.0 KiB, retained after series  14332.2 KiB
+16246 B start, 16311 B end, caret  8165 | Enter  total median  89.501  p95  91.559  max  91.806 ms
+      input median  71.201  flush median   0.002  paint median  18.279 ms
+      heap: after mount+frame   5938.9 KiB, transient peak above settled during series  24116.8 KiB, retained after series  13207.6 KiB
+-- TextArea 800 x 600 logical px, scale 2, PhaseLine, monospace default
+ 3958 B start,  4023 B end, caret  2036 | insert total median  24.662  p95  25.208  max  26.234 ms
+      input median  17.705  flush median   0.028  paint median   6.939 ms
+      heap: after mount+frame   4294.1 KiB, transient peak above settled during series  19717.6 KiB, retained after series  12112.6 KiB
+ 3958 B start,  4023 B end, caret  2036 | Enter  total median  31.032  p95  33.241  max  36.428 ms
+      input median  17.709  flush median   0.001  paint median  13.313 ms
+      heap: after mount+frame   4294.1 KiB, transient peak above settled during series  26644.7 KiB, retained after series  11739.4 KiB
+ 8054 B start,  8119 B end, caret  4050 | insert total median  50.190  p95  51.080  max  53.984 ms
+      input median  35.993  flush median   0.040  paint median  14.145 ms
+      heap: after mount+frame   8439.0 KiB, transient peak above settled during series  23685.1 KiB, retained after series   8150.9 KiB
+ 8054 B start,  8119 B end, caret  4050 | Enter  total median  56.722  p95  57.722  max  57.909 ms
+      input median  36.672  flush median   0.002  paint median  19.866 ms
+      heap: after mount+frame   8439.0 KiB, transient peak above settled during series  27456.6 KiB, retained after series   4456.4 KiB
+16246 B mount failed: first frame: flush: text preparation exceeds its limit of 8192 physical pixels per side
+-- TextArea 800 x 600 logical px, scale 1, LineMask, monospace default
+ 3958 B start,  4023 B end, caret  2036 | insert total median  47.138  p95  47.840  max  48.092 ms
+      input median  17.927  flush median   0.031  paint median  29.145 ms
+      heap: after mount+frame   1507.5 KiB, transient peak above settled during series  12871.6 KiB, retained after series  11383.6 KiB
+ 3958 B start,  4023 B end, caret  2036 | Enter  total median  47.170  p95  47.578  max  47.787 ms
+      input median  17.935  flush median   0.001  paint median  29.237 ms
+      heap: after mount+frame   1507.5 KiB, transient peak above settled during series  15692.5 KiB, retained after series  12011.2 KiB
+ 8054 B start,  8119 B end, caret  4050 | insert total median  96.013  p95  96.465  max  96.635 ms
+      input median  36.361  flush median   0.040  paint median  59.624 ms
+      heap: after mount+frame   2930.6 KiB, transient peak above settled during series  13382.7 KiB, retained after series  10414.1 KiB
+ 8054 B start,  8119 B end, caret  4050 | Enter  total median  95.978  p95  96.820  max 104.071 ms
+      input median  36.405  flush median   0.002  paint median  59.600 ms
+      heap: after mount+frame   2930.6 KiB, transient peak above settled during series  15732.5 KiB, retained after series  11809.4 KiB
+16246 B start, 16311 B end, caret  8165 | insert total median 192.490  p95 193.702  max 193.977 ms
+      input median  72.960  flush median   0.060  paint median 119.393 ms
+      heap: after mount+frame   5882.6 KiB, transient peak above settled during series  12230.4 KiB, retained after series   6212.9 KiB
+16246 B start, 16311 B end, caret  8165 | Enter  total median 192.037  p95 193.067  max 193.314 ms
+      input median  72.761  flush median   0.002  paint median 119.196 ms
+      heap: after mount+frame   5882.6 KiB, transient peak above settled during series  15188.9 KiB, retained after series   8212.8 KiB
+-- TextArea 800 x 600 logical px, scale 2, LineMask, monospace default
+ 3958 B start,  4023 B end, caret  2036 | insert total median  58.499  p95  59.068  max  59.285 ms
+      input median  17.854  flush median   0.031  paint median  40.633 ms
+      heap: after mount+frame   4224.2 KiB, transient peak above settled during series  13149.3 KiB, retained after series   8346.2 KiB
+ 3958 B start,  4023 B end, caret  2036 | Enter  total median  59.288  p95  65.411  max 106.163 ms
+      input median  17.753  flush median   0.001  paint median  41.418 ms
+      heap: after mount+frame   4224.2 KiB, transient peak above settled during series  20233.7 KiB, retained after series  11739.2 KiB
+ 8054 B start,  8119 B end, caret  4050 | insert total median 119.098  p95 135.985  max 204.315 ms
+      input median  36.121  flush median   0.042  paint median  82.755 ms
+      heap: after mount+frame   8361.8 KiB, transient peak above settled during series  18159.8 KiB, retained after series    683.8 KiB
+ 8054 B start,  8119 B end, caret  4050 | Enter  total median 118.977  p95 155.483  max 204.245 ms
+      input median  35.641  flush median   0.002  paint median  83.768 ms
+      heap: after mount+frame   8361.8 KiB, transient peak above settled during series  29380.1 KiB, retained after series   4456.4 KiB
+16246 B mount failed: first frame: flush: text preparation exceeds its limit of 8192 physical pixels per side
+-- limits (MAX_TEXT_BYTES = 16384)
+binding of 16385 B at mount: frame Ok; binding_error Some(Text("text exceeds the 16384 byte limit")); shown text length Some(0); heap after mount 128.9 KiB
+  typing into it: text_input Ok(()), frame Ok(()), binding length 16385
+binding of 16384 B, typing one byte: text_input Ok(()), frame Ok(()), binding length 16384, binding_error None
+320 x 600 filled, scale 1, 16384 B at mount: Err(first frame: flush: text preparation exceeds its limit of 8192 physical pixels per side)
+320 x 600 filled, scale 1, 8192 B at mount: Ok(())
+800 x 600 filled, scale 2, 16384 B at mount: Err(first frame: flush: text preparation exceeds its limit of 8192 physical pixels per side)
+800 x 600 filled, scale 2, 8192 B at mount: Ok(())
+Enter repeatedly, 320 x 600 filled, scale 1, from 8192 B: after 128 presses refused (binding unchanged); binding length 8319; next frame Ok(())

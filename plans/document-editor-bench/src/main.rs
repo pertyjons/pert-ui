@@ -5,8 +5,8 @@
 //! Build and run with `cargo run --release` and a target directory outside the
 //! pert-ui repository.
 use pert_ui_runtime::{
-    Element, InspectValue, KeyAction, KeyCode, RegionLayout, Runtime, Signal, TextArea, Viewport,
-    WidgetId,
+    Element, InspectValue, KeyAction, KeyCode, RegionLayout, Runtime, Signal, TextArea,
+    TextRenderingMode, Viewport, WidgetId,
 };
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
@@ -171,7 +171,17 @@ impl Ui {
     /// A TextArea filling a `width` x `height` logical viewport at `scale`,
     /// as the center of a RegionLayout.
     fn new(text: String, width: f32, height: f32, scale: f64) -> Result<Self> {
+        Self::with_mode(text, width, height, scale, TextRenderingMode::PhaseLine)
+    }
+    fn with_mode(
+        text: String,
+        width: f32,
+        height: f32,
+        scale: f64,
+        mode: TextRenderingMode,
+    ) -> Result<Self> {
         let mut ui = Runtime::new();
+        ui.ui_settings().set_text_rendering(mode)?;
         ui.set_viewport(Viewport::new(width, height, scale)?)?;
         let value = ui.signal(text);
         let editor = Element::new("editor", TextArea::new(value.clone()));
@@ -287,13 +297,19 @@ fn edits(ui: &mut Ui, enter: bool) -> Result<Series> {
     Ok(s)
 }
 
-fn measure(target: usize) -> Result<()> {
+fn measure(target: usize, scale: f64, mode: TextRenderingMode) -> Result<()> {
     // Headroom so every timed edit fits under the 16 KiB limit.
     let headroom = 2 * (WARMUP + SAMPLES) + 8;
     let start = target - headroom;
     for enter in [false, true] {
         let before = live();
-        let mut ui = Ui::new(prose(start), 800.0, 600.0, 1.0)?;
+        let mut ui = match Ui::with_mode(prose(start), 800.0, 600.0, scale, mode) {
+            Ok(ui) => ui,
+            Err(e) => {
+                println!("{start} B mount failed: {e}");
+                return Ok(());
+            }
+        };
         let mounted = live() - before;
         let middle = ui.caret_to_middle()?;
         let settled = reset_peak();
@@ -392,18 +408,25 @@ fn limits() -> Result<()> {
     {
         let mut ui = Ui::new(prose(MAX / 2), 320.0, 600.0, 1.0)?;
         ui.caret_to_middle()?;
+        let mut bytes = ui.value.get()?.len();
         let mut presses = 0;
         let result = loop {
-            presses += 1;
-            if presses > 2000 {
+            if presses == 2000 {
                 break "no failure in 2000 presses".to_owned();
             }
+            presses += 1;
             if let Err(e) = ui.key(KeyCode::Enter) {
                 break format!("key_input failed: {e}");
             }
             if let Err(e) = ui.frame() {
                 break format!("frame failed: {e}");
             }
+            let after = ui.value.get()?.len();
+            if after == bytes {
+                break "refused (binding unchanged)".to_owned();
+            }
+            assert_eq!(after, bytes + 1, "Enter must insert one LF");
+            bytes = after;
         };
         let after = ui.frame();
         println!(
@@ -417,12 +440,15 @@ fn limits() -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    println!(
-        "-- edit latency: TextArea filling 800 x 600 logical px at scale 1, monospace default"
-    );
-    for target in [4 * 1024, 8 * 1024, 16 * 1024] {
-        measure(target)?;
+    for mode in [TextRenderingMode::PhaseLine, TextRenderingMode::LineMask] {
+        for scale in [1.0, 2.0] {
+            println!(
+                "-- TextArea 800 x 600 logical px, scale {scale}, {mode:?}, monospace default"
+            );
+            for target in [4 * 1024, 8 * 1024, 16 * 1024] {
+                measure(target, scale, mode)?;
+            }
+        }
     }
-    limits()?;
-    Ok(())
+    limits()
 }

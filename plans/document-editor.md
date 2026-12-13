@@ -179,13 +179,25 @@ bytes without changing how tab hiding uses Parley style runs.
 the longest replacement text one string-table role accepts. It shares nothing
 with editors, labels or toasts, and this plan does not affect it.
 
+## Baseline capture for slice 0
+
+[Raw run on 7ca6d3e](document-editor-bench/results/7ca6d3e.txt), 2026-12-13.
+The exported workspace was built with Rust 1.100.0 in release mode on
+Fedora 45, kernel 7.3.8-300.fc45.x86_64, Intel Core i9-12900, CPU 2
+(performance core, performance governor). Other CPU workloads were active.
+The counting allocator stayed enabled. Both rendering modes and both
+scales use the historical series below. A failed mount is printed and
+skips that size. The repeated Enter probe now checks the bound byte length
+after each frame and stops at the first unchanged value. The legacy caret
+setup and heap reference point differ from the editor acceptance protocol.
+Review against the targets awaits maintainer confirmation.
+
 ## Baseline (0.3.95 historical reference)
 
 The figures in this section were measured on commit `9aaacca` (0.3.95), before
 lazy `TextLayout` coverage, `skrifa` autohinting, the 4-phase `PhaseLine`
-default, the 4096-entry `PreparedCache` and `Editor::fitting`. Slice 0
-re-runs the same benchmark against current HEAD so prototype comparisons use
-matching conditions.
+default, the 4096-entry `PreparedCache` and `Editor::fitting`. The [slice 0 capture](#baseline-capture-for-slice-0) records
+the refreshed comparison path.
 
 ### Method
 
@@ -1799,14 +1811,8 @@ Gates follow the AGENTS.md table:
   Apply these gates whenever the corresponding change first occurs.
 
 0. **Targets, conditions and refreshed baseline.** The maintainer confirms
-   the provisional targets and the frozen conditions (including `PhaseLine`
-   as the default mode). Update [document-editor-bench](document-editor-bench/)
-   so its repeated-Enter probe (`src/main.rs:396-407`) detects silent refusal
-   (an unchanged binding length) rather than waiting for an `Err`, then
-   re-run the benchmark on current HEAD so the before/after comparison
-   reflects lazy coverage, `skrifa` autohinting, 4-phase `PhaseLine`,
-   whole-pixel line heights, `rustc` 1.100.0 and the 4096-entry
-   `PreparedCache` rather than 0.3.95 alone.
+   the provisional targets and frozen conditions before evaluating the
+   [updated run](#baseline-capture-for-slice-0).
 1. **Tiled rasterization of shaped text** in runtime, with a candidate facade:
    - raster descriptors and cached outlines;
    - the overhang limit;
@@ -2255,7 +2261,7 @@ BENCH=$HOME/pert-ui-s7-bench         # any directory outside the repository
 mkdir -p "$BENCH/head" "$BENCH/bench"
 git archive HEAD apps crates tests Cargo.toml Cargo.lock rust-toolchain.toml \
   | tar -x -C "$BENCH/head"          # the measured commit, without local edits
-cp -r "$REPO/plans/document-editor-bench/." "$BENCH/bench/"
+cp -r "$REPO/plans/document-editor-bench/"{Cargo.toml,src} "$BENCH/bench/"
 cp "$REPO/Cargo.lock" "$BENCH/bench/" # the workspace's dependency versions
 cd "$BENCH/bench"
 CARGO_TARGET_DIR="$BENCH/target" cargo build --release
