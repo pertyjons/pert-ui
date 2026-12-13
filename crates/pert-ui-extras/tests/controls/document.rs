@@ -510,3 +510,68 @@ fn composition_ends_on_focus_loss_hiding_replacement_and_unmount() -> Result {
     assert_eq!(doc.get()?.to_string(), "host");
     Ok(())
 }
+
+#[test]
+fn replacing_a_scrolled_source_during_preedit_resets_even_for_the_same_revision() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let snapshot = TextDocument::new(&"old row\n".repeat(300))?;
+    let old = ui.signal(snapshot.clone());
+    let new = ui.signal(snapshot.clone());
+    let editor = |signal| Element::new("editor", Document::edit(signal));
+    let root = ui.mount_tree(Element::new("row", Row::new([editor(old.clone())])))?;
+    frame(&mut ui);
+    let id = ui.children(&root)?[0].clone();
+    ui.focus(&id)?;
+    frame(&mut ui);
+    chord(&mut ui, KeyCode::End);
+    frame(&mut ui);
+    assert!(matches!(prop(&ui, "scroll"), InspectValue::Number(n) if n > 0.));
+    ui.text_preedit(&TextPreedit::new("x", Some(1..1))?)?;
+    frame(&mut ui);
+    let session = ui.text_input_state().unwrap().1.session;
+    ui.reconcile_children(&root, vec![editor(new.clone())])?;
+    frame(&mut ui);
+    assert_eq!(ui.children(&root)?[0], id);
+    assert_ne!(ui.text_input_state().unwrap().1.session, session);
+    assert_eq!(prop(&ui, "scroll"), InspectValue::Number(0.));
+    assert_eq!(prop(&ui, "selection"), InspectValue::Text("0..0".into()));
+    ui.text_input("new ")?;
+    assert_eq!(old.get()?.revision(), snapshot.revision());
+    assert_eq!(new.get()?.paragraph(0), Some("new old row"));
+    Ok(())
+}
+
+#[test]
+fn switching_to_a_view_cancels_drag_autoscroll() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let doc = ui.signal(TextDocument::new(&"old row\n".repeat(300))?);
+    let edit = Element::new("editor", Document::edit(doc.clone()));
+    let root = ui.mount_tree(Element::new("row", Row::new([edit])))?;
+    frame(&mut ui);
+    let id = ui.children(&root)?[0].clone();
+    let [x, y, w, h] = ui.bounds(&id)?.unwrap().values();
+    let outside = Point::new(x + w * 0.5, y + h + 24.)?;
+    ui.pointer_input(PointerEvent::new(
+        Point::new(x + w * 0.25, y + 24.)?,
+        PointerKind::Press(PointerButton::Primary),
+    ))?;
+    ui.pointer_input(PointerEvent::new(outside, PointerKind::Move))?;
+    frame(&mut ui);
+    assert!(ui.next_deadline().is_some());
+    ui.reconcile_children(
+        &root,
+        vec![Element::new("editor", Document::view(doc.read_only()))],
+    )?;
+    frame(&mut ui);
+    let scroll = prop(&ui, "scroll");
+    let selection = prop(&ui, "selection");
+    ui.pointer_input(PointerEvent::new(outside, PointerKind::Move))?;
+    ui.flush(Duration::from_millis(100))?;
+    ui.paint()?;
+    assert_eq!(prop(&ui, "scroll"), scroll);
+    assert_eq!(prop(&ui, "selection"), selection);
+    assert!(ui.next_deadline().is_none());
+    Ok(())
+}

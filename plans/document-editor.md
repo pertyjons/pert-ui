@@ -188,12 +188,20 @@ because painting whole cells would include offscreen allocation. This
 still permits misses on fractional scrolling. Empty clipboard text is a
 no-op and actual platform failures propagate, consistent with the form
 controls. Read-only menus disable editing actions. These dispositions
-are the author's decisions. Agy has not signed off on the revised code.
+are the author's decisions.
+
+Agy's follow-up on the corrective diff raised a possible stale viewport
+when changing sources during composition. The complete update path sets
+`changed` after reconciliation clears the document, then replaces the
+viewport after cancelling composition. A regression test switched to
+another signal carrying the same revision and verified a fresh session,
+zero scroll, reset selection and writes to the new owner only. A second
+test changed to read-only during drag autoscroll and verified the timer
+stopped. Both passed in the workspace and in the isolated consumer.
 
 Remaining evidence includes a general raster admission and memory bound,
-a full-contract comparison
-with Ropey, real OS IME input, native HiDPI marker checks and Windows and
-macOS runs. The capacities enforced on this branch remain provisional.
+a full-contract comparison with Ropey, real OS IME input, native HiDPI
+marker checks and Windows and macOS runs. The capacities enforced on this branch remain provisional.
 Keep the candidate off the main branch pending the checkpoint.
 
 ## Background
