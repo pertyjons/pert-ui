@@ -59,7 +59,7 @@ keyboard and wheel handling, permission changes, cancellation, readout,
 focus and inspection. Keeping them together prevents a custom presentation
 from committing a cancelled gesture or losing a stepped value to rounding.
 The extension point is a relative vertical drag control with a replaceable
-square face. The face supplies its preferred size, full-range travel and
+square or rectangular face. The face supplies its preferred size, full-range travel and
 drawing, including the visual mapping from normalized value and default.
 It selects whether double-click resets the parameter. Linear sliders keep
 their absolute press mapping and the inline editor stays private.
@@ -68,11 +68,14 @@ A face can select its own defaults by density. Layout must track that read
 even when the two density presets have identical built-in metrics. A face
 change that affects only paint must preserve layout and the current edit.
 The facade exposes the same contracts to the extras package and to hosts.
-Extras owns the dial's angles, marks, variants, origin and dimensions.
+Extras owns the geometry and marks of each face. By default a square fits
+above the readout. A rectangular face supplies a preferred height and fills
+the available space. Either face can place the readout above. A collapsed
+rectangle stays distinct from missing geometry and receives no pointer hits.
 
 `MeasureContext::density` records a separate layout dependency. Arrangement
-retains that density for paint. `DragFaceState` supplies the allocated square,
-snapped position, default, accent and editable hover. Redescription compares
-the face's side and travel at the arranged density separately from visual
+retains that density for paint. `DragFaceState` supplies the allocated rectangle,
+snapped position, default, accent, editability, hover and active pointer drag. Redescription compares
+the face's size, fit, readout placement and travel at the arranged density separately from visual
 equality. The extras package supplies density defaults and per-control
 overrides in place of global dial-specific theme roles.

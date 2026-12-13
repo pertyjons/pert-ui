@@ -5,7 +5,7 @@ use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 use pert_ui::{IntervalTimer, MotionPreference};
-use pert_ui_extras::{ArcOrigin, Knob, KnobVariant};
+use pert_ui_extras::{ArcOrigin, Fader, FaderOrigin, Knob, KnobVariant};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 
 fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError> {
@@ -928,6 +928,7 @@ pub(crate) fn input(
             ),
         ]),
     );
+    let faders = fader_row(ui, parameter.clone())?;
     let stepped = stepped_knobs(ui, status)?;
     let reset_status = status.clone();
     editors.push(Element::new(
@@ -954,6 +955,10 @@ pub(crate) fn input(
                     label("details", "Orbit fills its arc from the default. Diode uses a signed percentage and a larger readout. Focus a control and use the arrows to step, hold Shift for finer movement, press Escape during a drag to cancel, or press Backspace to reset."))),
             ],
         ),
+        section("faders", "Vertical faders", [
+            label("try-faders", "Drag A to move the knobs above. The other faders are independent. Double-click to reset each to its own default. The marks indicate zero and 50%."),
+            faders,
+        ]),
         stepped,
         section(
             "parameters",
@@ -961,6 +966,58 @@ pub(crate) fn input(
             std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay to compare what the host reports with the value you edit.")).chain(editors),
         ),
     ]))
+}
+
+fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, AppError> {
+    let mut columns = Vec::new();
+    let format = NumberFormat::new(
+        "-100 %",
+        |value: f32| format!("{value:.0}"),
+        |text| {
+            text.trim()
+                .parse()
+                .map_err(|_| NumberInputError::InvalidNumber)
+        },
+    )
+    .unit(|_| "%".into());
+    let mut add = |name: &str, parameter: Parameter<f32>| -> Result<(), AppError> {
+        let spec = parameter.spec()?;
+        let zero = spec.normalize(&0.0)?;
+        let fader = Fader::new(parameter)
+            .fill_origin(FaderOrigin::Position(zero))
+            .markers([zero, spec.normalize(&50.0)?])
+            .show_value(true)
+            .format(format.clone());
+        columns.push(Element::new(
+            name,
+            Column::new([
+                Element::new("fader", fader),
+                Element::new(
+                    "caption",
+                    Label::new(name.to_owned()).style(TextStyle::Micro),
+                ),
+            ])
+            .align(Align::Center)
+            .gap(MetricRole::IconGap),
+        ));
+        Ok(())
+    };
+    add("A", shared)?;
+    for (id, name, default) in [
+        (101, "B", 75.0),
+        (102, "C", 25.0),
+        (103, "D", -50.0),
+        (104, "E", 100.0),
+        (105, "F", -25.0),
+    ] {
+        let (parameter, host) = ui.parameter(
+            ParameterId::new(2, id, format!("fader-{name}"))?,
+            ParameterSpec::new(format!("Amount {name}"), -100.0, 100.0, default)?,
+        )?;
+        ui.keep_alive(host);
+        add(name, parameter)?;
+    }
+    Ok(Element::new("fader-row", Row::new(columns)))
 }
 
 /// Knobs over whole-number parameters: a voice count beside a field that

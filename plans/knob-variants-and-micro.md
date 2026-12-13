@@ -1,5 +1,9 @@
 # Rotary control variants and Micro typography
 
+Historical record. The original facade imports, builders and metrics below
+precede the move to extras. For current usage see the [Knob examples](../crates/pert-ui-extras/src/knob.rs)
+and use `pert_ui_extras::Knob` with `.style(...)` for the readout.
+
 Public contract implemented on 2026-11-23. The example below illustrates the API. The intended consumer is an application building dense parameter panels with ordinary pert-ui controls. The visual experiment established the desired dial faces and 10-logical-pixel readout. Application routing icons, modulation semantics and panel layout belong to the application.
 
 ## Public surface
@@ -77,7 +81,7 @@ Adding variants to today's exhaustive TextStyle is source-breaking for consumers
 
 1. Implement the theme metric, text styles and span resolution. Extend the typed metric table and completeness checks. Classify positive text metrics exhaustively for validation so a new text role cannot silently accept zero. Exercise both font roles across densities, theme override and zoom, invalid zero size, explicit font/size precedence, inherited tint, mixed spans, empty first span and retained layout after a live metric change.
 2. Add numeric typography builders with public rustdoc and facade doctests. Verify hidden/shown readouts, unit and formatter hints, proportional and monospace styles, vertical slider clipping, caption/value baselines, same-key replacement and editing a styled InlineSlider draft. Changing text style must use the new geometry for measurement and painting together.
-3. Implement rotary variants against the common layout and event handling. Compare CPU-rendered dark and light faces at minimum, intermediate and maximum values, at a non-minimum default and on either side of it. Include dense allocations, custom palette, hover, disabled, focus and rejection states. Confirm a variant switch during dragging neither resets the value nor ends the edit. Reuse existing gesture and parameter tests. Replace the old default-face test that counts one fewer draw command at the default origin with an assertion on the visible active extent, retained identity, bounds and unchanged parameter value. See the [knob contract tests](../crates/pert-ui/tests/controls/knob.rs). Give the gallery a public-facade comparison with separate labels and representative densities.
+3. Implement rotary variants against the common layout and event handling. Compare CPU-rendered dark and light faces at minimum, intermediate and maximum values, at a non-minimum default and on either side of it. Include dense allocations, custom palette, hover, disabled, focus and rejection states. Confirm a variant switch during dragging neither resets the value nor ends the edit. Reuse existing gesture and parameter tests. Replace the old default-face test that counts one fewer draw command at the default origin with an assertion on the visible active extent, retained identity, bounds and unchanged parameter value. See the [knob contract tests](../crates/pert-ui-extras/tests/controls/knob.rs). Give the gallery a public-facade comparison with separate labels and representative densities.
 4. Update the changelog, public API listings, relevant guide/design text and runnable examples with implementation. Run the [public API workspace gate](../AGENTS.md#verification-and-review), targeted behavior and pixel checks, and review the API diff and semantics before merge. Add KnobVariant to the [facade module export checks](../crates/pert-ui/tests/foundation/modules.rs). Treat the disposable experiment as visual reference only; shipped builds, tests and examples must be self-contained.
 
 ## Design review

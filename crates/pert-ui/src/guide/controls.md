@@ -291,9 +291,11 @@ An empty unit reserves no extra space.
 [`DragFace`]. Its readout uses MonospaceMicro by default. Slider uses
 MonospaceCaption. InlineSlider accepts `style` for its value, unit and draft.
 
-For a rotary control, add the separate `pert-ui-extras` package and import
-`pert_ui_extras::{Knob, KnobVariant, ArcOrigin}`. It uses this same parameter
-and edit contract. Its package documentation includes runnable examples.
+For rotary and vertical relative controls, add the separate `pert-ui-extras`
+package and import `pert_ui_extras::{Knob, Fader}`. They share the parameter
+and edit contract. A press starts a relative drag without jumping. Choose
+a vertical Slider to set the position on press. The extras package includes
+runnable examples for dials, faders and normalized reference marks.
 
 ```rust
 use pert_ui::{parameter::*, prelude::*};

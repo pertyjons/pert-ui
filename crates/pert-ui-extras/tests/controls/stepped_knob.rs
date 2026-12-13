@@ -388,3 +388,43 @@ fn a_double_click_at_the_default_still_previews_before_it_commits() {
         outcomes.borrow()
     );
 }
+
+#[test]
+fn shift_does_not_change_stepped_drag_travel() {
+    for shifts in [[false, false], [true, true], [false, true], [true, false]] {
+        let Setup {
+            mut ui,
+            parameter,
+            center,
+            host: _host,
+            ..
+        } = setup(ParameterSpec::stepped("Count", 0, 20, 0).unwrap());
+        if shifts[0] {
+            ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
+        }
+        pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
+        for (i, shift) in shifts.into_iter().enumerate() {
+            if i == 1 && shift != shifts[0] {
+                ui.key_input(
+                    KeyCode::ShiftLeft,
+                    if shift {
+                        KeyAction::Press
+                    } else {
+                        KeyAction::Release
+                    },
+                )
+                .unwrap();
+            }
+            let at = Point::new(center.x(), center.y() - (i + 1) as f32 * 10.0).unwrap();
+            pointer(&mut ui, at, PointerKind::Move);
+            assert_eq!(
+                parameter.snapshot().get().unwrap().preview,
+                Some(i as i64 + 1)
+            );
+            if i == 1 {
+                pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary));
+            }
+        }
+        assert_eq!(base(&parameter), 2);
+    }
+}

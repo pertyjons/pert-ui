@@ -9,8 +9,8 @@ Its default path brings windows, layout, text, controls, input and rendering
 together. You provide the content and data; pert-ui handles presentation, retains
 unchanged layout and drawing work, and lets an idle interface sleep.
 
-For rotary controls, add [pert-ui-extras](crates/pert-ui-extras/) alongside
-the facade. Its `Knob` uses the public parameter and custom control APIs.
+For dials and vertical faders, add [pert-ui-extras](crates/pert-ui-extras/) alongside
+the facade. Its `Knob` and `Fader` use the public parameter and custom control APIs.
 The base packages work independently of extras.
 
 ## What makes pert-ui stand out?

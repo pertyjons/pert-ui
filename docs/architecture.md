@@ -35,7 +35,7 @@ still needs execution evidence.
 | `pert-ui-wgpu` | GPU interpretation of the public display list and an explicit backend interop boundary. |
 | `pert-ui-cpu` | CPU interpretation of the public display list into `FrameImage` pixels, for rendering and serving captures without a window or GPU. The facade's optional `cpu` feature exposes it headlessly; the `desktop-cpu` feature adds native window presentation through softbuffer (`App::software_rendering` when `desktop` is also enabled, or building `App` without wgpu when `default-features = false`). |
 | `pert-ui` | Public facade, native startup, platform event translation and optional image loaders. |
-| `pert-ui-extras` | Optional specialized, domain-independent controls such as `Knob`. |
+| `pert-ui-extras` | Optional specialized, domain-independent controls such as `Knob` and `Fader`. |
 
 Keep broadly useful desktop widgets in the base library. A specialized control
 belongs in extras when unrelated applications can share its behavior and supply

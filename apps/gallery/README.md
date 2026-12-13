@@ -70,7 +70,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Controls & forms › Chips & multiple choice | `chips` | Remove a tag or compare when the two instrument choosers commit their selections. |
 | Controls & forms › Text input | `editing` | Choose Password, write something and show it. Then limit the length and write past the limit. |
 | Controls & forms › Number entry | `numbers` | Type 11 and press Enter: it is outside the range and refused. Press Escape to get the saved value back. |
-| Controls & forms › Knobs & sliders | `input` | Drag a knob up or down. Double-click it to restore the default. |
+| Controls & forms › Knobs & sliders | `input` | Drag fader A and watch the knobs follow. Double-click a fader to restore its default. |
 | Controls & forms › Parameter families | `families` | Edit a value and use Undo. The host records committed changes across control types. |
 | Controls & forms › Field status | `fields` | Leave the name empty and press Check. The editor receives focus and displays the reason. |
 | Controls & forms › Adaptive forms | `forms` | Drag the divider while editing a field. The columns reflow and the draft survives. |

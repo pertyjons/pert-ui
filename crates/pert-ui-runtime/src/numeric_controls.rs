@@ -18,17 +18,28 @@ pub enum Orientation {
     /// vertical line.
     Vertical,
 }
-/// A square presentation for a [`DragControl`]. Implementations are local to
+/// A visual presentation for a [`DragControl`]. Implementations are local to
 /// the UI thread. Keep configuration immutable and compare all visual inputs
 /// in `PartialEq`. A changed face repaints, and a change to size or travel
-/// also requests layout. Neither interrupts an edit. Side and travel use the
+/// also requests layout. Neither interrupts an edit. Dimensions and travel use the
 /// active density preset and face configuration only. Built-in metric
 /// overrides do not affect them. Use [`Painter::metric`] for details that
 /// follow the application's individual theme overrides.
 pub trait DragFace: PartialEq + 'static {
-    /// Preferred side in logical pixels for this density. A larger allocation
-    /// uses the largest square above the optional centered readout.
+    /// Preferred width in logical pixels. By default this is also the height.
     fn side(&self, density: Density) -> Length;
+    /// Return a preferred height in logical pixels to fill the rectangle left
+    /// after the readout. The default `None` fits the largest square there,
+    /// centered horizontally and aligned to the top. Either dimension may
+    /// collapse to zero, in which case the face is neither hit nor painted.
+    fn rectangular_height(&self, _density: Density) -> Option<Length> {
+        None
+    }
+    /// Places a visible readout above the face instead of below it.
+    /// Defaults to false. The readout never starts a pointer edit.
+    fn readout_above(&self) -> bool {
+        false
+    }
     /// Vertical distance in logical pixels for full travel. Values below one
     /// use one pixel. Up increases the value.
     fn travel(&self, density: Density) -> Length;
@@ -49,7 +60,7 @@ pub trait DragFace: PartialEq + 'static {
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
 pub struct DragFaceState {
-    /// Allocated square in component-local logical pixels.
+    /// Allocated nonempty face in component-local logical pixels.
     pub bounds: Rect,
     /// Density used during arrangement.
     pub density: Density,
@@ -59,6 +70,11 @@ pub struct DragFaceState {
     pub default_position: f32,
     /// Theme role for the current edit and availability state.
     pub accent: ColorRole,
+    /// Whether user editing is currently allowed, including parameter authority.
+    pub editable: bool,
+    /// Whether an editable pointer drag is active, even outside the face.
+    /// True from successful capture until release or cancellation.
+    pub dragging: bool,
     /// Whether the editable face is under the pointer.
     pub hovered: bool,
 }
@@ -651,7 +667,11 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         let Some(drag) = &self.drag else {
             return Ok(());
         };
-        let fine = if cx.modifiers().shift { 0.1 } else { 1.0 };
+        let fine = if !T::STEPPED && cx.modifiers().shift {
+            0.1
+        } else {
+            1.0
+        };
         // Pointer positions are in the window; the track extent is local.
         let distance = (self.coordinate(point) - self.coordinate(drag.position)) / cx.view_scale();
         if distance == 0.0 {
@@ -719,7 +739,9 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         control: Rect,
         enabled: bool,
     ) -> Result<(), DrawError> {
-        if let Some(face) = &self.face {
+        if let Some(face) = &self.face
+            && !control.is_empty()
+        {
             face.paint(
                 p,
                 DragFaceState {
@@ -732,12 +754,14 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
                         .and_then(|s| s.normalize(&s.default_value()).ok())
                         .map_or(0.0, NormalizedValue::get),
                     accent: self.accent(),
+                    editable: enabled,
+                    dragging: enabled && self.drag.is_some(),
                     hovered: enabled && self.hovered,
                 },
             )?;
         }
         self.paint_value(p, enabled || self.shows_read_only())?;
-        if self.focused {
+        if self.focused && !control.is_empty() {
             focus_ring(p, control)?;
         }
         if self.error.is_some() || matches!(self.outcome, Some(EditOutcome::Rejected(_))) {
@@ -882,7 +906,14 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         }
         if self.face != face {
             let density = self.density.get();
-            let geometry = |f: &F| (f.side(density), f.travel(density));
+            let geometry = |f: &F| {
+                (
+                    f.side(density),
+                    f.rectangular_height(density),
+                    f.readout_above(),
+                    f.travel(density),
+                )
+            };
             let kind = if self.face.as_ref().map(geometry) != face.as_ref().map(geometry) {
                 Invalidation::Layout
             } else {
@@ -990,10 +1021,11 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let gap = cx.metric(MetricRole::IconGap);
         let value = self.value_size(cx)?;
         if let Some(face) = &self.face {
-            let diameter = face.side(cx.density()).get();
+            let width = face.side(cx.density());
+            let height = face.rectangular_height(cx.density()).unwrap_or(width);
             return Ok(Size::new(
-                diameter.max(value.width()),
-                diameter
+                width.get().max(value.width()),
+                height.get()
                     + if self.show_value {
                         gap + value.height()
                     } else {
@@ -1046,18 +1078,27 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         let (w, h) = (size.width(), size.height());
         if let Some(face) = &self.face {
             self.density.set(cx.density());
-            // The face is the largest square above the readout, centered.
-            let remaining = (h - if self.show_value {
-                value_size.height() + gap
+            let above = face.readout_above();
+            let slot = if self.show_value {
+                (value_size.height() + gap).min(h)
             } else {
                 0.0
-            })
-            .max(0.0);
-            let side = remaining.min(w);
-            let y = (remaining + gap).min(h);
+            };
+            let remaining = h - slot;
+            let (face_width, face_height) = if face.rectangular_height(cx.density()).is_some() {
+                (w, remaining)
+            } else {
+                let side = remaining.min(w);
+                (side, side)
+            };
+            self.control.set(Some(rect(
+                (w - face_width) / 2.0,
+                if above { slot } else { 0.0 },
+                face_width,
+                face_height,
+            )?));
             let width = value_size.width().min(w);
-            self.control
-                .set(Some(rect((w - side) / 2.0, 0.0, side, side)?));
+            let y = if above { 0.0 } else { (remaining + gap).min(h) };
             self.readout.set(self.show_value.then_some(rect(
                 (w - width) / 2.0,
                 y,
@@ -1869,7 +1910,8 @@ macro_rules! readout_api {
                 self
             }
             /// Shows or hides the numeric readout, off by default. It sits at
-            /// the right (horizontal) or centered below (vertical).
+            /// the right for horizontal sliders and centered below vertical controls
+            /// unless a custom face requests placement above.
             /// Fixed decimal places reserve columns for the larger of
             /// both formatted endpoints, including the sign and rounding carry;
             /// an installed [`format`](Self::format) reserves its width hint instead.
@@ -1945,7 +1987,7 @@ numeric_widget!(
     None,
     "A one-line parameter row with a caption, a short track, an editable value and a unit, sharing one Tab stop. Inline controls fit toolbars, channel strips and status bars at ControlHeight and follow the ordinary theme metrics for density and zoom. The secondary caption uses `TextStyle::Caption`; the value and unit default to `TextStyle::Monospace` on one baseline. Click the value or press Enter/F2 to type; horizontal value dragging begins after four logical pixels and uses 160 logical pixels for full travel, with Shift dividing sensitivity by ten. Track, key and wheel gestures keep the normal parameter edit protocol. Enter confirms typed values; Escape or loss of context cancels, and invalid text stays editable without changing the base. While typing, keys reach the value before application key commands, as in `TextField`, and `Runtime::text_command` acts on the typed text as the clipboard chords do; outside text mode the row is not a text editor, except that `TextCommand::BeginEdit` begins text mode as Enter/F2 does, requesting focus for it, and answers `Handled`. `BeginEdit` answers `Unavailable` where Enter/F2 does nothing: while the parameter takes no edit (disabled, unavailable, without edit authority or not editable), during a gesture that holds the row's edit (a pressed value, a track drag or a held step key, which then ends on its release as before), and in text mode. Inspection reports text mode as the `text_editing` property. Resting focus schedules no caret work. The caption and unit are literal presentation text outside selection, clipboard text and IME composition. Editable track and value hover uses SurfaceHover without changing row geometry."
 );
-numeric_widget!(DragControl<T,F>,T,false,Some(face); face,"A parameter edited by relative vertical dragging on a custom square face.\nA primary press starts an edit without jumping. An unmoved release cancels\nit. Shift divides continuous drag sensitivity by ten. For stepped integers\nmovement accumulates across events, and release cancels if the value never\nchanged. Arrows and wheel move one step, Page keys a tenth of the steps\n(at least one), and Shift has no effect on integers. Double-click reset is\nopt-in through [`DragFace::reset_on_double_click`].\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{ColorRole, Density, DragControl, DragFace, DragFaceState,\n    DrawError, Element, Length, Painter, ParameterId, ParameterSpec, Rect,\n    Runtime, Viewport};\n\n#[derive(PartialEq)]\nstruct Fill;\nimpl DragFace for Fill {\n    fn side(&self, _: Density) -> Length { Length::from(32) }\n    fn travel(&self, _: Density) -> Length { Length::from(150) }\n    fn paint(&self, p: &mut Painter, s: DragFaceState) -> Result<(), DrawError> {\n        let r = s.bounds;\n        p.fill_rect(r, p.color(ColorRole::SurfaceContainer));\n        p.fill_rect(Rect::new(r.x(), r.y(), r.width() * s.position, r.height())?,\n                    p.color(s.accent));\n        Ok(())\n    }\n}\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 100.0, 1.0)?)?;\nlet (amount, _host) = ui.parameter(ParameterId::new(1, 1, \"amount\")?,\n    ParameterSpec::new(\"Amount\", 0.0, 1.0, 0.5)?)?;\nui.mount_tree(Element::new(\"amount\", DragControl::new(amount, Fill)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.paint()?;\nassert_eq!(ui.inspect().components[0].key, \"amount\");\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n");
+numeric_widget!(DragControl<T,F>,T,false,Some(face); face,"A parameter edited by relative vertical dragging on a custom face.\nA primary press starts an edit without jumping. An unmoved release cancels\nit. Shift divides continuous drag sensitivity by ten. For stepped integers\nmovement accumulates across events, and release cancels if the value never\nchanged. Arrows and wheel move one step, Page keys a tenth of the steps\n(at least one), and Shift has no effect on integers. Double-click reset is\nopt-in through [`DragFace::reset_on_double_click`].\n\n```\n# use pert_ui_runtime as pert_ui;\nuse pert_ui::{ColorRole, Density, DragControl, DragFace, DragFaceState,\n    DrawError, Element, Length, Painter, ParameterId, ParameterSpec, Rect,\n    Runtime, Viewport};\n\n#[derive(PartialEq)]\nstruct Fill;\nimpl DragFace for Fill {\n    fn side(&self, _: Density) -> Length { Length::from(32) }\n    fn travel(&self, _: Density) -> Length { Length::from(150) }\n    fn paint(&self, p: &mut Painter, s: DragFaceState) -> Result<(), DrawError> {\n        let r = s.bounds;\n        p.fill_rect(r, p.color(ColorRole::SurfaceContainer));\n        p.fill_rect(Rect::new(r.x(), r.y(), r.width() * s.position, r.height())?,\n                    p.color(s.accent));\n        Ok(())\n    }\n}\nlet mut ui = Runtime::new();\nui.set_viewport(Viewport::new(120.0, 100.0, 1.0)?)?;\nlet (amount, _host) = ui.parameter(ParameterId::new(1, 1, \"amount\")?,\n    ParameterSpec::new(\"Amount\", 0.0, 1.0, 0.5)?)?;\nui.mount_tree(Element::new(\"amount\", DragControl::new(amount, Fill)))?;\nui.flush(std::time::Duration::ZERO)?;\nui.paint()?;\nassert_eq!(ui.inspect().components[0].key, \"amount\");\n# Ok::<(), Box<dyn std::error::Error>>(())\n```\n");
 readout_api!(Slider, f32);
 readout_api!(DragControl<T,F>, T);
 decimal_api!(Slider);

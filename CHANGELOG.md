@@ -7,6 +7,12 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Fader` and `FaderOrigin` in `pert-ui-extras` for vertical relative
+  dragging with reference marks and an optional readout above the handle.
+  Custom faces can use `DragFace::rectangular_height`, `DragFace::readout_above`
+  and the `editable` and `dragging` fields of `DragFaceState`.
+  Shift now leaves stepped integer drag sensitivity unchanged.
+
 - **Breaking:** add `pert-ui-extras` and import `Knob`, `KnobVariant` and
   `ArcOrigin` from `pert_ui_extras`. Replace `KnobValue` with `pert_ui::DragValue`.
   Replace global `MetricRole::KnobDiameter`, `KnobStroke` and `KnobTravel`

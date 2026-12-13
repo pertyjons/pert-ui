@@ -23,7 +23,7 @@ the checkout's `rust-toolchain.toml`:
 ```toml
 [dependencies]
 pert-ui = { path = "../pert-ui/crates/pert-ui" }
-# Optional for rotary controls such as pert_ui_extras::Knob
+# Optional for pert_ui_extras::{Knob, Fader}
 # pert-ui-extras = { path = "../pert-ui/crates/pert-ui-extras" }
 ```
 

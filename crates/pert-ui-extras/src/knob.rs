@@ -240,34 +240,6 @@ impl<T: DragValue> Knob<T> {
     pub fn travel(self, distance: Length) -> Self {
         Self(self.0.map_face(|f| f.travel = Some(distance)))
     }
-    /// Appends a literal unit to the visible readout. Empty by default.
-    pub fn unit(self, unit: impl Into<String>) -> Self {
-        Self(self.0.unit(unit))
-    }
-    /// Denies user interaction and focus, cancelling any current gesture.
-    pub fn disabled(self) -> Self {
-        Self(self.0.disabled())
-    }
-    /// Restricts interaction and focus, allowed by default. Permissions
-    /// compose with AND. Revocation cancels the gesture without committing.
-    /// Same-key redescription replaces the permission. A foreign binding
-    /// fails update with [`RuntimeError::ForeignRuntime`].
-    pub fn enabled(self, permission: impl Into<Permission>) -> Self {
-        Self(self.0.enabled(permission))
-    }
-    /// Sets readout typography, [`TextStyle::MonospaceMicro`] by default.
-    pub fn style(self, style: TextStyle) -> Self {
-        Self(self.0.style(style))
-    }
-    /// Shows a centered readout below the face. Hidden by default.
-    pub fn show_value(self, visible: bool) -> Self {
-        Self(self.0.show_value(visible))
-    }
-    /// Sets the display format and width hint as in [`DragControl::format`].
-    /// Overrides decimal places without enabling the readout.
-    pub fn format(self, format: NumberFormat<T>) -> Self {
-        Self(self.0.format(format))
-    }
     /// Selects the dial face. Bakelite is the default. Changing the face
     /// preserves the dial geometry and any active parameter gesture.
     pub fn variant(self, variant: KnobVariant) -> Self {
@@ -282,62 +254,7 @@ impl<T: DragValue> Knob<T> {
     }
 }
 
-impl Knob<f32> {
-    /// Sets fractional digits for the default readout, two by default.
-    ///
-    /// # Errors
-    /// Returns [`NumberInputError::InvalidPrecision`] above [`NumberInputError::MAX_PRECISION`].
-    pub fn decimal_places(self, places: u8) -> Result<Self, NumberInputError> {
-        self.0.decimal_places(places).map(Self)
-    }
-}
-impl<T: DragValue> Component for Knob<T> {
-    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
-        self.0.reconcile(next.0)
-    }
-    fn cursor(&self, point: Point) -> Option<CursorIcon> {
-        self.0.cursor(point)
-    }
-    fn focusable(&self) -> bool {
-        self.0.focusable()
-    }
-    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        self.0.focus_lost(cx)
-    }
-    fn input_reset(&mut self) {
-        self.0.input_reset()
-    }
-    fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
-        self.0.hover_changed(cx, hovered)
-    }
-    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        self.0.paint(p)
-    }
-    fn inspect(&self) -> ComponentDetails {
-        self.0.inspect()
-    }
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        self.0.update(cx)
-    }
-    fn measure(&self, cx: &MeasureContext<'_>, a: Constraints) -> Result<Size, RuntimeError> {
-        self.0.measure(cx, a)
-    }
-    fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {
-        self.0.arrange(cx, s)
-    }
-    fn pointer_input(
-        &mut self,
-        cx: &mut EventContext,
-        e: PointerEvent,
-    ) -> Result<InputOutcome, RuntimeError> {
-        self.0.pointer_input(cx, e)
-    }
-    fn keyboard_event(
-        &mut self,
-        cx: &mut EventContext,
-        e: KeyEvent,
-        k: &KeyboardState,
-    ) -> Result<InputOutcome, RuntimeError> {
-        self.0.keyboard_event(cx, e, k)
-    }
-}
+drag_widget!(
+    Knob,
+    "Shows a centered readout below the face. Hidden by default."
+);

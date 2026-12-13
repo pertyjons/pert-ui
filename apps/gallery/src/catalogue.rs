@@ -252,8 +252,8 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 key: "input",
                 title: "Knobs & sliders",
                 purpose: "Set a value by hand and see it change while dragging.",
-                components: "Knob Slider KnobVariant DragValue ArcOrigin",
-                help: "Drag a knob up or down. Double-click it to restore the default.",
+                components: "Knob Fader FaderOrigin Slider KnobVariant DragValue ArcOrigin",
+                help: "Drag fader A and watch the knobs follow. Double-click a fader to restore its default.",
             },
             Entry {
                 page: Page::Families,

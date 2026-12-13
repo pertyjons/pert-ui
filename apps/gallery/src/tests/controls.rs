@@ -424,7 +424,7 @@ fn the_colors_page_picker_edits_the_chosen_color_and_opens_from_a_swatch() {
 }
 
 #[test]
-fn knobs_edit_the_shared_parameter() {
+fn knobs_and_the_first_fader_edit_the_shared_parameter() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "input");
     let knob = find(&ui, &root, "knob");
@@ -432,7 +432,15 @@ fn knobs_edit_the_shared_parameter() {
     ui.focus(&knob).unwrap();
     press(&mut ui, KeyCode::End);
     assert_eq!(first_parameter(&mut ui).base, 100.0);
-    // Both knobs present the one parameter; the centered one resets it too.
+    let row = find(&ui, &root, "fader-row");
+    let a = find(&ui, &find(&ui, &row, "A"), "fader");
+    let b = find(&ui, &find(&ui, &row, "B"), "fader");
+    ui.focus(&b).unwrap();
+    press(&mut ui, KeyCode::Home);
+    assert_eq!(first_parameter(&mut ui).base, 100.0);
+    ui.focus(&a).unwrap();
+    press(&mut ui, KeyCode::Home);
+    assert_eq!(first_parameter(&mut ui).base, -100.0);
     ui.focus(&centered).unwrap();
     press(&mut ui, KeyCode::Backspace);
     assert_eq!(first_parameter(&mut ui).base, 0.0);

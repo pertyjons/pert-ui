@@ -14250,6 +14250,8 @@ pub pert_ui_runtime::parameter::DragFaceState::accent: pert_ui_runtime::ColorRol
 pub pert_ui_runtime::parameter::DragFaceState::bounds: pert_ui_runtime::Rect
 pub pert_ui_runtime::parameter::DragFaceState::default_position: f32
 pub pert_ui_runtime::parameter::DragFaceState::density: pert_ui_runtime::Density
+pub pert_ui_runtime::parameter::DragFaceState::dragging: bool
+pub pert_ui_runtime::parameter::DragFaceState::editable: bool
 pub pert_ui_runtime::parameter::DragFaceState::hovered: bool
 pub pert_ui_runtime::parameter::DragFaceState::position: f32
 impl core::clone::Clone for pert_ui_runtime::DragFaceState
@@ -14608,6 +14610,8 @@ impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TerminalEve
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TerminalEvent<T> where T: core::panic::unwind_safe::UnwindSafe
 pub trait pert_ui_runtime::parameter::DragFace: core::cmp::PartialEq + 'static
 pub fn pert_ui_runtime::parameter::DragFace::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_runtime::DragFaceState) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::parameter::DragFace::readout_above(&self) -> bool
+pub fn pert_ui_runtime::parameter::DragFace::rectangular_height(&self, pert_ui_runtime::Density) -> core::option::Option<pert_ui_runtime::Length>
 pub fn pert_ui_runtime::parameter::DragFace::reset_on_double_click(&self) -> bool
 pub fn pert_ui_runtime::parameter::DragFace::side(&self, pert_ui_runtime::Density) -> pert_ui_runtime::Length
 pub fn pert_ui_runtime::parameter::DragFace::travel(&self, pert_ui_runtime::Density) -> pert_ui_runtime::Length
@@ -35733,6 +35737,8 @@ pub pert_ui_runtime::DragFaceState::accent: pert_ui_runtime::ColorRole
 pub pert_ui_runtime::DragFaceState::bounds: pert_ui_runtime::Rect
 pub pert_ui_runtime::DragFaceState::default_position: f32
 pub pert_ui_runtime::DragFaceState::density: pert_ui_runtime::Density
+pub pert_ui_runtime::DragFaceState::dragging: bool
+pub pert_ui_runtime::DragFaceState::editable: bool
 pub pert_ui_runtime::DragFaceState::hovered: bool
 pub pert_ui_runtime::DragFaceState::position: f32
 impl core::clone::Clone for pert_ui_runtime::DragFaceState
@@ -51050,6 +51056,8 @@ pub fn pert_ui_runtime::ContentRows::revision(&self) -> u64
 pub fn pert_ui_runtime::ContentRows::text(&self, usize) -> core::option::Option<alloc::string::String>
 pub trait pert_ui_runtime::DragFace: core::cmp::PartialEq + 'static
 pub fn pert_ui_runtime::DragFace::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_runtime::DragFaceState) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::DragFace::readout_above(&self) -> bool
+pub fn pert_ui_runtime::DragFace::rectangular_height(&self, pert_ui_runtime::Density) -> core::option::Option<pert_ui_runtime::Length>
 pub fn pert_ui_runtime::DragFace::reset_on_double_click(&self) -> bool
 pub fn pert_ui_runtime::DragFace::side(&self, pert_ui_runtime::Density) -> pert_ui_runtime::Length
 pub fn pert_ui_runtime::DragFace::travel(&self, pert_ui_runtime::Density) -> pert_ui_runtime::Length
