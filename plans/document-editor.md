@@ -12,6 +12,9 @@ Completed plans, design checkpoints, review reports and run records under
 no longer exists is in Git history up to commit f5fde76 (`git show
 f5fde76:<path>`).
 
+Revision 7, 2026-12-13. Adds a [storage comparison](#storage-comparison-with-ropey-20-beta)
+and a repeatable prototype. The document API remains a proposal.
+
 Revision 6, 2026-12-13. Applies the [optional package boundary](../docs/architecture.md#package-boundaries)
 introduced in `4835e72`. The base library supplies reusable paragraph operations.
 The proposed `pert-ui-extras` feature `document` owns the document model and
@@ -1691,6 +1694,92 @@ The measurement conditions are frozen with the targets:
 Figures are labeled with the slice and path they come from. None is
 presented as a current-path figure.
 
+### Storage comparison with Ropey 2.0 beta
+
+**Decision for slice 2.** Keep the paragraph tree as the reference design
+and Ropey as a private alternative. Defer the production choice and any
+public buffer trait. The [experiment](document-editor-bench/buffer/src/main.rs)
+uses a private adapter for valid inputs only. It adds no library dependency.
+Ropey 2.0.0-beta.1 supports byte edits and explicit LF indexing with
+`metric_lines_lf`. Recheck its release status and API at adoption.
+
+The [prototype](document-editor-bench/buffer/src/tree.rs) stores an
+`Arc<str>` per paragraph in a persistent AVL tree with byte and paragraph
+counts. Branches represent LF separators. Replacement rebuilds boundary
+paragraphs and joins shared subtrees. Equality skips identical nodes,
+compares matching partitions recursively and falls back to indexed
+paragraph comparisons when partitions differ. That fallback can cost
+O(p log p + bytes) for p paragraphs. Ropey uses its own content equality.
+Both preserve the empty final paragraph after LF.
+
+**Results, 2026-12-13.** Each cell gives **tree / Ropey** in microseconds,
+the median of three run-level p95s. Width includes the LF. The first and
+last corpora each contain 1 MiB. The middle one contains 6,000,000 bytes.
+
+| Operation | 4,096 × 256 B | 50,000 × 120 B | 64 × 16 KiB |
+|---|---:|---:|---:|
+| Clone | 0.026 / 0.032 | 0.072 / 0.030 | 0.028 / 0.033 |
+| Insert one byte | 0.486 / 0.842 | 1.679 / 1.336 | 1.512 / 0.889 |
+| Split at byte 6 | 0.379 / 0.474 | 1.116 / 0.567 | 1.102 / 0.454 |
+| Delete LF | 0.560 / 0.593 | 0.915 / 0.722 | 2.829 / 0.713 |
+| Replace two bytes with XY | 0.280 / 0.555 | 0.368 / 0.660 | 1.205 / 0.513 |
+| Compare that result with its base | 0.102 / 36.738 | 0.200 / 232.141 | 0.064 / 36.015 |
+| Get contiguous paragraph without LF | 0.080 / 0.343 | 0.179 / 0.790 | 0.038 / 1.607 |
+| Compare independently built equal values | 78.959 / 53.612 | 1,854.670 / 444.455 | 27.239 / 54.193 |
+
+| Requested heap bytes, tree / Ropey | 4,096 × 256 B | 50,000 × 120 B | 64 × 16 KiB |
+|---|---:|---:|---:|
+| Retained after build | 1,769,568 / 1,128,896 | 14,800,096 / 6,456,448 | 1,059,936 / 1,128,896 |
+| Extra peak for insertion with base retained | 1,312 / 3,704 | 1,416 / 4,240 | 32,928 / 3,704 |
+
+The tree benefits from structural sharing on equal-length local changes
+and lends every paragraph directly to the caller. Ropey can borrow a
+contiguous line but must collect a fragmented one for Parley. Ropey was
+cheaper to edit near the paragraph limit. It also used less than half the
+tree's retained heap for the short log records, where the tree already
+consumed 2.47 times the input before direction summaries and layout.
+Comparing independently loaded copies of that log also favored Ropey.
+A revision-only comparison would break equal-content write suppression.
+
+**Next measurement.** Compare both behind the same private document
+contract in slice 2. Include direction lookup and updates, validation,
+actual signal publication, retained history, varied line lengths, paste
+and repeated edits on evolving documents. Measure a denser tree with
+multiple paragraphs per leaf if node overhead threatens the memory
+budget. For Ropey, test a proven direct parent change as a fast path for
+inequality after no-op detection, with exact content comparison for
+unrelated values. Include the cost of any extra index. Choose at the
+slice 5 checkpoint using the full editor targets.
+
+**Reproduction.** Linux x86_64, Intel Core i9-12900, Rust 1.100.0,
+release profile, single thread pinned to logical CPU 2. From
+[the standalone workspace](document-editor-bench/buffer/), run the timed
+command three times. Adjust CPU affinity to the machine.
+
+```sh
+cargo test --locked
+taskset -c 2 cargo run --release --locked
+taskset -c 2 cargo run --release --locked --features heap
+```
+
+[Run 1](document-editor-bench/buffer/timings.txt),
+[run 2](document-editor-bench/buffer/timings-2.txt) and
+[run 3](document-editor-bench/buffer/timings-3.txt) give median, p95 and
+maximum in nanoseconds after 100 warmups and 1,000 measured iterations.
+Each iteration visits a deterministic varying record of repeated UTF-8
+text in fixed operation order. Each edit starts from the same base and
+includes producing the new snapshot. Ropey replaces via remove and insert.
+Timing excludes dropping the result. Cache warmth, fixed order and timer
+overhead limit small differences. The separate [heap run](document-editor-bench/buffer/heap.txt)
+uses allocation-counter on the fourth record for paragraph access and
+insertion. Build and insert report retained and peak requested bytes,
+excluding the input string, allocator overhead and fragmentation.
+
+These are storage measurements only. The longest LF deletion produces a
+paragraph above the proposed limit and measures only the underlying
+operation. The probe omits admission, direction summaries, history,
+signals, shaping and rendering. No editor acceptance target is verified.
+
 ## Slices
 
 Keep one branch, version bump and CHANGELOG entry per slice as planned.
@@ -1748,7 +1837,8 @@ Gates follow the AGENTS.md table:
 2. **Document store, revisions, edit and undo contract, direction context,
    height index, caches, visible fill and anchors** in the private prototype
    of the feature-gated extras module. It settles
-   open item OD4 first. Tests:
+   open item OD4 first. Repeat the [storage comparison](#storage-comparison-with-ropey-20-beta)
+   with the complete document contract before choosing storage. Tests:
    - sibling branches from one document have distinct revisions;
    - a same-text replacement is a no-op, with the same revision, no
      history entry and no callback;
@@ -1873,8 +1963,9 @@ disabled. Keep the facade's feature set independent of the extras features.
 - **Extension points take time.** Publishing a pert-ui-owned paragraph and
   tile API is a substantial design of its own, and the public editor waits
   for it.
-- **Binding cost.** `Signal<TextDocument>` writes are cheap only if clone and
-  equality are structural, so the persistent tree is required.
+- **Binding cost.** Cheap snapshots alone leave content comparison on the
+  write path. Measure same-length edits and independent equal values
+  separately, preserving equal-content suppression with either store.
 - **External replacement resets the selection** in the first version, which
   serves programmatic appends poorly until change-aware adoption exists.
 - **IME platform differences** for compositions over cross-paragraph

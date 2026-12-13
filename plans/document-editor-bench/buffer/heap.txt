@@ -1,0 +1,24 @@
+4096 x 256 tree
+paragraph_peak 0
+build 1769568 1900640
+insert 1312 1312
+4096 x 256 ropey
+paragraph_peak 0
+build 1128896 1128960
+insert 3704 3704
+50000 x 120 tree
+paragraph_peak 0
+build 14800096 15848672
+insert 1416 1416
+50000 x 120 ropey
+paragraph_peak 0
+build 6456448 6456512
+insert 4240 4240
+64 x 16384 tree
+paragraph_peak 0
+build 1059936 1061984
+insert 16960 32928
+64 x 16384 ropey
+paragraph_peak 24704
+build 1128896 1128960
+insert 3704 3704
