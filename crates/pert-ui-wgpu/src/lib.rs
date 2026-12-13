@@ -41,6 +41,8 @@ enum Source {
     Stroke(u32),
     GradientStroke(u32),
     Mask(usize),
+    SquaredMask(usize),
+    GradientSquaredMask(usize),
     GradientMask(usize),
     TextMask(usize),
     GradientTextMask(usize),
@@ -836,6 +838,18 @@ impl Renderer {
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
                 pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
             }
+            Source::SquaredMask(index) | Source::GradientSquaredMask(index) => {
+                let pipeline = if matches!(batch.source, Source::GradientSquaredMask(_)) {
+                    pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
+                    &pipelines.masks.gradient_squared_pipeline
+                } else {
+                    &pipelines.masks.squared_pipeline
+                };
+                pass.set_pipeline(pipeline.as_ref().ok_or_else(|| {
+                    RenderError::Graphics("missing squared mask pipeline".into())
+                })?);
+                pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+            }
             Source::TextMask(index) => {
                 let pipeline =
                     pipelines.masks.text_pipeline.as_ref().ok_or_else(|| {
@@ -1588,7 +1602,13 @@ fn geometry_commands(
                     (MaskBlend::Text, pert_ui_runtime::Paint::Gradient(_)) => {
                         Source::GradientTextMask(mask.index())
                     }
-                    (MaskBlend::Linear | MaskBlend::Text, _) => {
+                    (MaskBlend::Squared, pert_ui_runtime::Paint::Solid(_)) => {
+                        Source::SquaredMask(mask.index())
+                    }
+                    (MaskBlend::Squared, pert_ui_runtime::Paint::Gradient(_)) => {
+                        Source::GradientSquaredMask(mask.index())
+                    }
+                    (MaskBlend::Linear | MaskBlend::Text | MaskBlend::Squared, _) => {
                         return Err(RenderError::UnsupportedGraphics(
                             "unknown mask paint".into(),
                         ));

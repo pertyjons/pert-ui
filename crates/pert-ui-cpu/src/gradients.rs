@@ -272,6 +272,8 @@ impl Frame {
                         }
                         Err(_) => raw,
                     }
+                } else if blend == pert_ui_runtime::MaskBlend::Squared {
+                    raw * raw
                 } else {
                     raw
                 };

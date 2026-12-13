@@ -266,6 +266,10 @@ impl Caption {
     pub(crate) fn text(&self) -> &str {
         &self.text
     }
+    /// Unstyled text before adding the control's icon slots.
+    pub(crate) fn as_plain(&self) -> Option<&str> {
+        self.content.as_plain()
+    }
     /// The caption with its icon slots.
     pub(crate) fn display(&self) -> std::borrow::Cow<'_, RichText> {
         crate::controls::adorned_content(

@@ -434,7 +434,7 @@ fn channel_strip(ui: &mut Runtime, ids: [ParameterId; 3]) -> Result<Element, App
 
 /// The size, in logical pixels, of a text style's metric, read when measured
 /// and painted so that it follows the theme.
-struct StyleSize(MetricRole);
+struct StyleSize(TextStyle);
 impl StyleSize {
     fn text(size: f32) -> String {
         if size.fract() == 0.0 {
@@ -453,14 +453,14 @@ impl pert_ui::component::Component for StyleSize {
         cx: &pert_ui::component::MeasureContext<'_>,
         _: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let text = Self::text(cx.metric(self.0));
+        let text = Self::text(cx.metric(self.0.metric()));
         Ok(cx.text(&text, None, TextStyle::MonospaceCaption)?.size())
     }
     fn paint(
         &self,
         p: &mut pert_ui::component::Painter,
     ) -> Result<(), pert_ui::component::DrawError> {
-        let text = Self::text(p.metric(self.0));
+        let text = Self::text(p.metric(self.0.metric()));
         let layout = p.text(&text, None, TextStyle::MonospaceCaption)?;
         let muted = p.color(ColorRole::Muted);
         layout.paint(p, Point::new(0.0, 0.0)?, muted)
@@ -470,56 +470,37 @@ impl pert_ui::component::Component for StyleSize {
 /// Every text style, largest first, with its name, its size and a sample.
 fn specimen_ladder() -> Result<Element, RuntimeError> {
     let styles = [
-        (
-            "Heading",
-            TextStyle::Heading,
-            MetricRole::HeadingSize,
-            "Heading — Noto Sans",
-        ),
+        ("Heading", TextStyle::Heading, "Heading — Noto Sans"),
         (
             "Body",
             TextStyle::Body,
-            MetricRole::BodySize,
             "Body — Åäö, café, Ελληνικά, Кириллица",
         ),
-        (
-            "Monospace",
-            TextStyle::Monospace,
-            MetricRole::MonospaceSize,
-            "Monospace — 0123456789",
-        ),
-        (
-            "Caption",
-            TextStyle::Caption,
-            MetricRole::CaptionSize,
-            "Caption — supporting text",
-        ),
+        ("Monospace", TextStyle::Monospace, "Monospace — 0123456789"),
+        ("Caption", TextStyle::Caption, "Caption — supporting text"),
         (
             "MonospaceCaption",
             TextStyle::MonospaceCaption,
-            MetricRole::CaptionSize,
             "MonospaceCaption — 0123456789",
         ),
         (
             "Micro",
             TextStyle::Micro,
-            MetricRole::MicroSize,
             "Micro — a small badge or tick label",
         ),
         (
             "MonospaceMicro",
             TextStyle::MonospaceMicro,
-            MetricRole::MicroSize,
             "MonospaceMicro — 0123456789",
         ),
     ];
-    let cells = styles.into_iter().flat_map(|(name, style, size, sample)| {
+    let cells = styles.into_iter().flat_map(|(name, style, sample)| {
         [
             Label::new(name)
                 .style(TextStyle::MonospaceCaption)
                 .color_role(ColorRole::Muted)
                 .key(format!("{name}-name")),
-            StyleSize(size).key(format!("{name}-size")),
+            StyleSize(style).key(format!("{name}-size")),
             Label::new(sample)
                 .style(style)
                 .key(format!("{name}-sample")),

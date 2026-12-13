@@ -78,6 +78,7 @@ impl Derivation {
 
 /// The shadow coverage `derivation` makes of `source`, with the source
 /// pixels it added on each side along x and y; `None` when nothing is left.
+/// Blurred results require [`crate::MaskBlend::Squared`] after sampling.
 ///
 /// # Errors
 /// [`DrawError::CoverageTooLarge`] when the padded result, or the spread's
@@ -139,6 +140,11 @@ pub(crate) fn derive(
         // Down the columns, all rows at once; then along each row.
         blur_lanes(&mut coverage, width, derivation.sigma / derivation.step[1]);
         blur_rows(&mut coverage, width, derivation.sigma / derivation.step[0]);
+        // Give faint glows more of the byte range. Leave hard edges linear
+        // so their interpolation still agrees with the unblurred source.
+        for value in &mut coverage {
+            *value = value.sqrt();
+        }
     }
     let pixels: Vec<u8> = coverage
         .iter()

@@ -10,49 +10,6 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
-- [ ] 2026-12-09 `crates/pert-ui/src/svg_images.rs` `parse` — Dependency
-  improvement (`resvg 0.51`): `usvg` now supports a custom `FontResolver`
-  trait with `fontdb` kept opt-in. If SVG `<text>` support is added later,
-  implement `usvg::FontResolver` over `pert-ui`'s existing font registry
-  rather than pulling `fontdb` into the dependency graph.
-- [ ] 2026-12-10 `crates/pert-ui-runtime/src/controls.rs` `Label::prepare`
-  and `crates/pert-ui-runtime/src/file_browser/view.rs` `EntryRow` —
-  presentation regression from the file browser's columns (0.3.158): a label
-  with `TextOverflow::Ellipsis`/`MiddleEllipsis` and an icon slot counts as
-  rich content and is clipped at its edge without "…". Every entry row has an
-  icon, and the name column is now narrow, so in the gallery's File browser
-  "Latest project" shows as "Latest proje" with its trailing link icon cut
-  off, and an unreadable entry's failure text loses its ending. Fit plain text
-  with icon slots by measuring the slots, cutting the text to the remaining
-  width and composing the slots around the fitted text, so both ellipsis
-  modes keep the icons; test it on a narrow label with leading and trailing
-  icons and on the file browser's rows. Then add a File browser screenshot to
-  `docs/screenshots`.
-- [ ] 2026-12-11 `crates/pert-ui-runtime/src/shapes/shadow/coverage.rs`
-  `derive` — Rendering improvement: derived shadow coverage is quantized to
-  8-bit linear steps, so over a very dark background the faintest tail of a
-  light glow jumps from 0 to 13/255 in sRGB at its first step, where the
-  analytic box shadow fades smoothly (measured in
-  `crates/pert-ui/tests/presentation/coverage_shadows.rs`
-  `rounded_mask_shadow_agrees_with_the_box_shadow_in_both_tones`). Quantize
-  with a deterministic ordered dither, or store derived coverage in a
-  perceptual encoding both renderers decode, and tighten that test's
-  light-on-dark bound to encoded bytes.
-- [ ] 2026-12-12 `crates/pert-ui-runtime/src/text_fields.rs`
-  `TextField::counter` — Usability improvement: the counter is in the Error
-  role whenever the draft is below a nonzero minimum, including an empty
-  field nobody has typed in, so the gallery's Sign-in form opens with "0/20"
-  and "0/8" in red. A required field already reports emptiness through its
-  own status when it saves. Keep the counter Muted while the draft is empty
-  and before the first edit, turning it to Error once a draft below the
-  minimum exists, and test both states.
-- [ ] 2026-12-12 `crates/pert-ui-runtime/src/text.rs` `TextStyle::metric` —
-  Custom widgets through the public contract: the mapping from a text style
-  to its size metric is `pub(crate)`, so a custom component that sizes or
-  annotates text by style (the gallery's type specimen ladder) must repeat
-  the match and drifts when a style is added. Make it a documented public
-  `const fn` and use it in the gallery's `StyleSize`.
-
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each
@@ -90,8 +47,9 @@ the [native evidence](docs/verification.md#native-evidence) record.
   Phase 4 (isolated layers, rounded/cut clips, group opacity) CPU/GPU parity
   passed on Linux Vulkan (Intel UHD Graphics 770), but Windows (DX12) and macOS
   (Metal) have no native parity evidence yet. Run `native_cpu_gpu_parity` on
-  both platforms and record the results in `docs/verification.md`. The same
-  run covers capture read-back without row padding (0.3.157), which DX12
+  both platforms and record the results in `docs/verification.md`, including
+  the squared coverage fixtures for gradient masks and blurred shadows.
+  The same run covers capture read-back without row padding (0.3.157), which DX12
   offers only with `UnrestrictedBufferTextureCopyPitchSupported`; record
   whether the adapter had the feature.
 

@@ -82,6 +82,53 @@ fn a_truncated_label_keeps_its_full_name_and_fits_its_allocation() {
 }
 
 #[test]
+fn icon_slots_surround_the_fitted_text_in_both_modes() {
+    for mode in [TextOverflow::Ellipsis, TextOverflow::MiddleEllipsis] {
+        let render = |text: &str| {
+            let mut ui = Runtime::new();
+            ui.set_viewport(Viewport::new(140.0, 60.0, 1.25).unwrap())
+                .unwrap();
+            mount(
+                &mut ui,
+                Label::new(text.to_owned())
+                    .leading_icon(Icon::Folder)
+                    .trailing_icon(Icon::Link)
+                    .overflow(mode),
+            );
+            ui
+        };
+        let mut ui = render(PATH);
+        let cut = shown(&ui, "label").unwrap();
+        let (head, tail) = cut.split_once('…').unwrap();
+        assert!(!head.is_empty() && PATH.starts_with(head) && PATH.ends_with(tail));
+        assert_eq!(tail.is_empty(), mode == TextOverflow::Ellipsis);
+        assert_eq!(
+            property(&ui, "label", "text"),
+            Some(InspectValue::Text(PATH.into()))
+        );
+        // A second layout at intrinsic width must not shorten the text again.
+        assert_eq!(shown(&render(&cut), "label"), None);
+        // Compare with explicit inline icons, independently of slot handling.
+        let mut reference = Runtime::new();
+        reference
+            .set_viewport(Viewport::new(140.0, 60.0, 1.25).unwrap())
+            .unwrap();
+        let rich = RichText::new()
+            .icon(Icon::Folder)
+            .gap()
+            .text(cut)
+            .gap()
+            .icon(Icon::Link);
+        mount(&mut reference, Label::new(rich).overflow(mode));
+        assert_eq!(shown(&reference, "label"), None);
+        let actual = ui.paint().unwrap();
+        let expected = reference.paint().unwrap();
+        assert_eq!(actual.masks(), expected.masks());
+        assert_eq!(actual.commands(), expected.commands());
+    }
+}
+
+#[test]
 fn truncation_follows_width_scale_zoom_and_text_but_not_the_theme() {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(160.0, 80.0, 1.0).unwrap())

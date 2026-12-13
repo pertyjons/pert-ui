@@ -662,6 +662,31 @@ fn the_collections_table_moves_a_middle_column_but_not_the_first() {
 }
 
 #[test]
+fn narrow_file_browser_names_keep_the_link_suffix_and_mark_cut_errors() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "files");
+    ui.set_viewport(Viewport::new(1010.0, 800.0, 1.0).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    let snapshot = ui.inspect();
+    let shown = |prefix: &str| {
+        let name = snapshot.components.iter().find(|c| c.key == "name" &&
+            matches!(c.details.properties.get("text"), Some(InspectValue::Text(text)) if text.starts_with(prefix))
+        ).unwrap();
+        let Some(InspectValue::Text(text)) = name.details.properties.get("shown") else {
+            panic!(
+                "expected truncation for {prefix} at {:?}",
+                name.details.box_model.border_box
+            )
+        };
+        text
+    };
+    let (head, tail) = shown("Latest project").split_once('…').unwrap();
+    assert!(!head.is_empty() && !tail.is_empty() && "Latest project".ends_with(tail));
+    assert!(shown("damaged.bin").ends_with('…'));
+}
+
+#[test]
 fn the_file_browser_page_lists_through_a_mailbox_and_shows_failures() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "files");

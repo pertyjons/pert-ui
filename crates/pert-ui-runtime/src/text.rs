@@ -164,7 +164,16 @@ pub enum TextStyle {
     MonospaceCaption,
 }
 impl TextStyle {
-    pub(crate) fn metric(self) -> crate::MetricRole {
+    /// The theme metric that sets this style's default font size in logical
+    /// pixels. Resolve it during measurement or painting to follow theme changes.
+    ///
+    /// ```
+    /// use pert_ui_runtime::{MetricRole, TextStyle};
+    /// const SIZE: MetricRole = TextStyle::MonospaceCaption.metric();
+    /// assert_eq!(SIZE, MetricRole::CaptionSize);
+    /// ```
+    #[must_use]
+    pub const fn metric(self) -> crate::MetricRole {
         match self {
             Self::Micro | Self::MonospaceMicro => crate::MetricRole::MicroSize,
             Self::Body => crate::MetricRole::BodySize,

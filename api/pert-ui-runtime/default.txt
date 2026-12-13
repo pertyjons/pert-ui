@@ -1774,6 +1774,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::LineJoin
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::LineJoin
 #[non_exhaustive] pub enum pert_ui_runtime::component::MaskBlend
 pub pert_ui_runtime::component::MaskBlend::Linear
+pub pert_ui_runtime::component::MaskBlend::Squared
 pub pert_ui_runtime::component::MaskBlend::Text
 impl pert_ui_runtime::MaskBlend
 pub fn pert_ui_runtime::MaskBlend::adjust_coverage(self, f32, pert_ui_runtime::Color) -> f32
@@ -2676,6 +2677,8 @@ pub pert_ui_runtime::component::TextStyle::Micro
 pub pert_ui_runtime::component::TextStyle::Monospace
 pub pert_ui_runtime::component::TextStyle::MonospaceCaption
 pub pert_ui_runtime::component::TextStyle::MonospaceMicro
+impl pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextStyle::metric(self) -> pert_ui_runtime::MetricRole
 impl core::clone::Clone for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextStyle
@@ -16361,6 +16364,8 @@ pub pert_ui_runtime::prelude::TextStyle::Micro
 pub pert_ui_runtime::prelude::TextStyle::Monospace
 pub pert_ui_runtime::prelude::TextStyle::MonospaceCaption
 pub pert_ui_runtime::prelude::TextStyle::MonospaceMicro
+impl pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextStyle::metric(self) -> pert_ui_runtime::MetricRole
 impl core::clone::Clone for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextStyle
@@ -30096,6 +30101,7 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ListingErrorKi
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ListingErrorKind
 #[non_exhaustive] pub enum pert_ui_runtime::MaskBlend
 pub pert_ui_runtime::MaskBlend::Linear
+pub pert_ui_runtime::MaskBlend::Squared
 pub pert_ui_runtime::MaskBlend::Text
 impl pert_ui_runtime::MaskBlend
 pub fn pert_ui_runtime::MaskBlend::adjust_coverage(self, f32, pert_ui_runtime::Color) -> f32
@@ -32254,6 +32260,8 @@ pub pert_ui_runtime::TextStyle::Micro
 pub pert_ui_runtime::TextStyle::Monospace
 pub pert_ui_runtime::TextStyle::MonospaceCaption
 pub pert_ui_runtime::TextStyle::MonospaceMicro
+impl pert_ui_runtime::TextStyle
+pub const fn pert_ui_runtime::TextStyle::metric(self) -> pert_ui_runtime::MetricRole
 impl core::clone::Clone for pert_ui_runtime::TextStyle
 pub fn pert_ui_runtime::TextStyle::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::TextStyle

@@ -1137,13 +1137,18 @@ pub enum MaskBlend {
     /// light-on-dark text avoids over-bright linear halos and dark-on-light
     /// text retains crisp weight on sRGB surfaces.
     Text,
+    /// Square the filtered sample before blending. Blurred shadows store
+    /// square-root coverage to retain faint tails in an eight-bit mask.
+    /// Use this mode only with samples encoded that way.
+    Squared,
 }
 
 impl MaskBlend {
     /// Returns the per-color contrast factor `k` used to shape coverage
     /// `alpha` via `(alpha + alpha * (1.0 - alpha) * k).clamp(0.0, 1.0)`.
     ///
-    /// Always `0.0` for [`Self::Linear`]. For [`Self::Text`], computes the
+    /// Returns `0.0` for [`Self::Linear`] and `-1.0` for [`Self::Squared`],
+    /// reducing the formula to `alpha²`. For [`Self::Text`], computes the
     /// foreground's IEC sRGB lightness `l` from its linear luminance and
     /// returns `0.45 * (1.0 - 2.0 * l)` (negative for light text on dark
     /// surfaces, positive for dark text on light surfaces).
@@ -1151,6 +1156,7 @@ impl MaskBlend {
     pub fn contrast_factor(self, color: Color) -> f32 {
         match self {
             Self::Linear => 0.0,
+            Self::Squared => -1.0,
             Self::Text => {
                 let [r, g, b, _] = color.channels();
                 let y = (0.2126 * r + 0.7152 * g + 0.0722 * b).clamp(0.0, 1.0);
@@ -1176,6 +1182,8 @@ impl MaskBlend {
         let alpha = coverage.clamp(0.0, 1.0);
         if contrast_factor == 0.0 {
             alpha
+        } else if contrast_factor == -1.0 {
+            alpha * alpha
         } else {
             (alpha + alpha * (1.0 - alpha) * contrast_factor).clamp(0.0, 1.0)
         }
@@ -1229,9 +1237,8 @@ pub enum DrawCommand {
     /// Draw an alpha-coverage mask, tinted by a solid color or scene-local gradient.
     ///
     /// Backends sample the mask using `turn`, shape the sampled coverage with
-    /// `blend` (`MaskBlend::Linear` leaves coverage unchanged; `MaskBlend::Text`
-    /// applies [`MaskBlend::adjust_coverage`] using the paint's straight RGB
-    /// luminance at each pixel), multiply `paint`'s premultiplied linear color
+    /// [`MaskBlend::adjust_coverage`] using the paint's straight RGB
+    /// at each pixel, multiply `paint`'s premultiplied linear color
     /// by the result, and blend in linear light.
     DrawMask {
         /// Destination bounds in logical pixels; the full source maps to these bounds.
@@ -1370,9 +1377,11 @@ impl MaskId {
     }
 }
 
-/// Owned immutable row-major 8-bit linear coverage, shared cheaply between scenes.
+/// Owned immutable row-major 8-bit mask, shared cheaply between scenes.
 ///
-/// Each byte is alpha coverage from 0 to 255. No padding or color channels exist.
+/// Each byte is linear coverage from 0 to 255 by default. A draw command's
+/// [`MaskBlend`] determines how the filtered sample becomes alpha coverage.
+/// No padding or color channels exist.
 /// Construction admits at most [`MaskImage::MAX_PIXELS`] pixels, computes a content key once in time linear
 /// in the pixel count, and clones share storage. Two masks are equal when their
 /// dimensions and coverage are, whether or not they share an allocation, and a

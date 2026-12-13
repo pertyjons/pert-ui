@@ -20,3 +20,8 @@ struct VertexOutput {
     let alpha = textureSample(coverage, coverage_sampler, input.uv).r;
     return gradient_color(input.gradient_index, input.position.xy) * alpha;
 }
+
+@fragment fn squared(input: VertexOutput) -> @location(0) vec4<f32> {
+    let alpha = textureSample(coverage, coverage_sampler, input.uv).r;
+    return gradient_color(input.gradient_index, input.position.xy) * (alpha * alpha);
+}

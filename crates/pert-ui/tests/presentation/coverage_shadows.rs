@@ -301,10 +301,12 @@ mod rendered {
         // shortened with an ellipsis and casts its shadow past the edge.
         for rich in [true, false] {
             let grid = |shadowed: bool| -> Result<Element, Box<dyn std::error::Error>> {
-                let mut label = Label::new(text).overflow(TextOverflow::Ellipsis);
-                if rich {
-                    label = label.leading_icon(Icon::Info);
+                let mut label = if rich {
+                    Label::new(RichText::new().icon(Icon::Info).gap().text(text))
+                } else {
+                    Label::new(text).leading_icon(Icon::Info)
                 }
+                .overflow(TextOverflow::Ellipsis);
                 if shadowed {
                     label = label.shadow(outline, black()?);
                 }
@@ -416,16 +418,6 @@ mod rendered {
         Ok(())
     }
 
-    /// Linear light of an sRGB byte.
-    fn linear(byte: u8) -> f64 {
-        let c = f64::from(byte) / 255.0;
-        if c <= 0.04045 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    }
-
     /// The coverage of a rounded rectangle `w × h` frame pixels with corner
     /// `radius`, sampled 16 × 16 times a pixel.
     fn rounded_coverage(w: u32, h: u32, radius: f64) -> Vec<u8> {
@@ -485,26 +477,12 @@ mod rendered {
                     render(&scene_of(canvas((110.0, 90.0), draw(false))?, 110.0, 90.0, scale)?.1)?;
                 let b =
                     render(&scene_of(canvas((110.0, 90.0), draw(true))?, 110.0, 90.0, scale)?.1)?;
-                // In linear light, where coverage is held in 8-bit steps, less
-                // one step of the frames' own sRGB encoding. Over black the
-                // faintest tail of a light shadow shows those linear steps:
-                // up to 13/255 in sRGB where the box fades smoothly.
-                let difference = a
-                    .iter()
-                    .zip(&b)
-                    .map(|(&a, &b)| {
-                        let low = a.min(b);
-                        let step = linear(low.saturating_add(1)) - linear(low);
-                        ((linear(a) - linear(b)).abs() - step).max(0.0) * 255.0
-                    })
-                    .fold(0.0, f64::max);
+                let difference = max_difference(&a, &b);
+                let limit = if background == Color::WHITE { 2 } else { 3 };
                 assert!(
-                    difference <= 2.0,
-                    "scale {scale}, background {background:?}: {difference:.2}/255 linear"
+                    difference <= limit,
+                    "scale {scale}, background {background:?}: {difference}/255 sRGB"
                 );
-                if background == Color::WHITE {
-                    assert!(max_difference(&a, &b) <= 2, "scale {scale}: sRGB");
-                }
             }
         }
         Ok(())

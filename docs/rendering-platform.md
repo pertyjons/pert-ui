@@ -119,9 +119,12 @@ or stroked `Path`, and `TextLayout::paint_shadow` / `paint_shadow_turned` and
 one combined mask. They are recorded as `DrawShadow` with a
 `ShadowCaster::Mask` or `ShadowCaster::Vector` caster, clipped like box
 shadows, and lowered by the `VectorRasterizer` both renderers use into an
-ordinary linear `DrawMask` of the derived coverage in the shadow's color, so
-neither renderer evaluates them itself (wgpu refuses an unlowered one). The
-derivation runs in physical pixels: a Euclidean spread (a 5×5 chamfer
+ordinary `DrawMask` tinted with the shadow's color. Unblurred coverage
+uses `MaskBlend::Linear`. A blurred mask stores the square root of coverage
+in each byte so faint glows fade smoothly over dark backgrounds. Both
+renderers apply `MaskBlend::Squared` after bilinear filtering and before
+multiplying the paint by coverage. wgpu refuses unlowered coverage shadows.
+The derivation runs in physical pixels with a Euclidean spread (a 5×5 chamfer
 distance with coverage-placed edges, so a spread rounds corners a box shadow
 keeps square), then a separable Gaussian blur of the shared
 `σ = hypot(blur_radius · scale · 0.5, 0.35)`, directly up to σ = 4 and on a
@@ -460,7 +463,9 @@ Decoding belongs to optional facade features. Vector paths preserve geometry
 through the display list; the backend prepares their coverage. Optional SVG
 loading parses supported drawing content and reports unsupported or hostile
 input instead of inventing a fallback. SVG text is outside the current parser
-contract. Text, image and vector resources are shared by content where the
+contract. If support is added, implement `usvg::FontResolver` over the
+existing pert-ui font registry and keep the optional `fontdb` dependency
+disabled. Text, image and vector resources are shared by content where the
 scene's ownership permits it.
 
 ## Scheduling and visibility
@@ -522,7 +527,7 @@ do not establish native GUI or GPU behavior on an untested platform.
 
 CPU and wgpu evaluate linear, concentric elliptical radial, and angular sweep
 paints on rectangles, analytic shape fills and borders, arcs, triangles,
-coverage masks (`MaskBlend::Linear` and `MaskBlend::Text`), and vector fills
+coverage masks in every `MaskBlend` mode, and vector fills
 and strokes. Endpoints, centers and radii are in the painting component's
 logical coordinates, and sweep angles are measured clockwise in degrees from
 `+x` in y-down coordinates. Clipping, rounding a shape and resizing its bounds

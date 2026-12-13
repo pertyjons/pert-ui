@@ -195,9 +195,11 @@ impl Label {
     ///
     /// With [`TextOverflow::Ellipsis`] or [`TextOverflow::MiddleEllipsis`] the
     /// label stays on one line: plain text loses the grapheme clusters that do
-    /// not fit, replaced by "…", and rich content with icons or styled spans
-    /// is clipped at the label's edge. Measured without a width limit, the
-    /// label is as wide as its whole first line, or as its cut start when the
+    /// not fit, replaced by "…". Leading and trailing icon slots reserve space
+    /// before fitting. If even the icons and ellipsis do not fit, the line
+    /// clips at the edge. Explicit rich spans and inline icons clip as a unit.
+    /// Measured without a width limit, the label is as wide as its whole
+    /// first line, or as its cut start when the
     /// line is longer than [`TextEditError::MAX_TEXT_BYTES`] (see
     /// [`TextOverflow`]). The full text stays the label's name in inspection,
     /// the `truncated` property says whether text was removed and `shown`
@@ -239,17 +241,54 @@ impl Label {
         cx: &MeasureContext<'_>,
         line: Option<f32>,
     ) -> Result<(TextLayout, Option<String>), RuntimeError> {
-        let content = self.caption.display();
         if self.overflow == TextOverflow::Wrap {
-            return Ok((cx.rich_text(&content, line, self.style)?, None));
+            return Ok((
+                cx.rich_text(&self.caption.display(), line, self.style)?,
+                None,
+            ));
         }
-        if let Some(plain) = content.as_plain() {
-            let fitted =
-                cx.fitted_text(plain, line.unwrap_or(f32::MAX), self.style, self.overflow)?;
-            let shown = fitted.shown().map(str::to_owned);
-            return Ok((fitted.into_layout(), shown));
+        if let Some(plain) = self.caption.as_plain() {
+            let leading = self.caption.leading.as_ref();
+            let trailing = self.caption.trailing.as_ref();
+            let width = line.unwrap_or(f32::MAX);
+            if leading.is_none() && trailing.is_none() {
+                let fitted = cx.fitted_text(plain, width, self.style, self.overflow)?;
+                let shown = fitted.shown().map(str::to_owned);
+                return Ok((fitted.into_layout(), shown));
+            }
+            // Measure actual glyphs (including custom icons) and both gaps.
+            let mut slots = RichText::new();
+            if let Some(icon) = leading {
+                slots = slots.icon(icon.clone()).gap();
+            }
+            if let Some(icon) = trailing {
+                slots = slots.gap().icon(icon.clone());
+            }
+            let reserved = cx.rich_text(&slots, None, self.style)?.advance_width();
+            // The plain layout rounds its own width up to physical pixels.
+            // Allow that rounding before checking the combined line, whose
+            // width rounds only once across the icons and text.
+            let scale = cx.raster_scale();
+            let remaining = f64::from((width - reserved).max(0.0));
+            let mut available =
+                ((remaining * scale).ceil() / scale).min(f64::from(f32::MAX)) as f32;
+            loop {
+                let fitted = cx.fitted_text(plain, available, self.style, self.overflow)?;
+                let text = RichText::new().text(fitted.shown().unwrap_or(plain));
+                let content = adorned_content(&text, leading, trailing);
+                let layout = cx.rich_text(&content, None, self.style)?;
+                let excess = layout.size().width() - width;
+                if excess <= 0.0 || available == 0.0 || fitted.shown() == Some("…") {
+                    return Ok((layout, fitted.shown().map(str::to_owned)));
+                }
+                // Raster overhangs and trailing spaces before an icon can
+                // widen the combined line. Require a shorter fit on retry.
+                available =
+                    (fitted.layout().size().width().min(available) - excess.max(1.0)).max(0.0);
+            }
         }
         // Rich content stays on one line and is clipped rather than cut.
+        let content = self.caption.display();
         let layout = cx.rich_text(&content, None, self.style)?;
         let clipped = line.is_some_and(|line| layout.size().width() > line);
         Ok((layout, clipped.then(|| content.plain_text())))

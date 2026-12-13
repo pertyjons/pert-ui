@@ -569,7 +569,9 @@ fn check(
             scene.mask(*mask).ok_or(CpuRenderError::InvalidReference)?;
             ShapePaint::new(scene, Some(*paint), mapping)?;
             match blend {
-                pert_ui_runtime::MaskBlend::Linear | pert_ui_runtime::MaskBlend::Text => Ok(()),
+                pert_ui_runtime::MaskBlend::Linear
+                | pert_ui_runtime::MaskBlend::Text
+                | pert_ui_runtime::MaskBlend::Squared => Ok(()),
                 _ => Err(CpuRenderError::Unsupported),
             }
         }

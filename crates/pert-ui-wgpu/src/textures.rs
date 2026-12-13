@@ -299,6 +299,8 @@ impl<T: Pixels> Shared<T> {
 // renderer's current scene binds.
 pub(super) struct Textures<T> {
     pub(super) pipeline: wgpu::RenderPipeline,
+    pub(super) gradient_squared_pipeline: Option<wgpu::RenderPipeline>,
+    pub(super) squared_pipeline: Option<wgpu::RenderPipeline>,
     pub(super) text_pipeline: Option<wgpu::RenderPipeline>,
     pub(super) gradient_pipeline: Option<wgpu::RenderPipeline>,
     pub(super) gradient_text_pipeline: Option<wgpu::RenderPipeline>,
@@ -311,6 +313,8 @@ impl<T> Clone for Textures<T> {
     fn clone(&self) -> Self {
         Self {
             pipeline: self.pipeline.clone(),
+            gradient_squared_pipeline: self.gradient_squared_pipeline.clone(),
+            squared_pipeline: self.squared_pipeline.clone(),
             text_pipeline: self.text_pipeline.clone(),
             gradient_pipeline: self.gradient_pipeline.clone(),
             gradient_text_pipeline: self.gradient_text_pipeline.clone(),
@@ -332,7 +336,7 @@ impl<T: Pixels> Textures<T> {
             bind_group_layouts: &[Some(&shared.layout)],
             immediate_size: 0,
         });
-        let build = |label: &str, wgsl: &str| {
+        let build = |label: &str, wgsl: &str, fragment: &str| {
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
                 source: wgpu::ShaderSource::Wgsl(wgsl.into()),
@@ -352,7 +356,7 @@ impl<T: Pixels> Textures<T> {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fragment"),
+                    entry_point: Some(fragment),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format,
@@ -367,62 +371,72 @@ impl<T: Pixels> Textures<T> {
                 cache: None,
             })
         };
-        let pipeline = build(kind.label, kind.shader);
-        let text_pipeline = kind.text_shader.map(|wgsl| build("text-coverage", wgsl));
-        let (gradient_pipeline, gradient_text_pipeline) = match gradient_layout {
-            Some(gradients) => {
-                let grad_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: Some("gradient-coverage"),
-                    bind_group_layouts: &[Some(&shared.layout), Some(gradients)],
-                    immediate_size: 0,
-                });
-                let build_grad = |label: &str, wgsl: &str| {
-                    let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                        label: Some(label),
-                        source: wgpu::ShaderSource::Wgsl(wgsl.into()),
-                    });
-                    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                        label: Some(label),
-                        layout: Some(&grad_layout),
-                        vertex: wgpu::VertexState {
-                            module: &shader,
-                            entry_point: Some("vertex"),
-                            compilation_options: Default::default(),
-                            buffers: &[Some(wgpu::VertexBufferLayout {
-                                array_stride: 32,
-                                step_mode: wgpu::VertexStepMode::Vertex,
-                                attributes: &crate::GRADIENT_QUAD_ATTRIBUTES,
-                            })],
-                        },
-                        fragment: Some(wgpu::FragmentState {
-                            module: &shader,
-                            entry_point: Some("fragment"),
-                            compilation_options: Default::default(),
-                            targets: &[Some(wgpu::ColorTargetState {
-                                format,
-                                blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                                write_mask: wgpu::ColorWrites::ALL,
-                            })],
-                        }),
-                        primitive: Default::default(),
-                        depth_stencil: None,
-                        multisample: Default::default(),
-                        multiview_mask: None,
-                        cache: None,
-                    })
-                };
-                (
-                    kind.gradient_shader
-                        .map(|wgsl| build_grad("gradient-coverage", wgsl)),
-                    kind.gradient_text_shader
-                        .map(|wgsl| build_grad("gradient-text-coverage", wgsl)),
-                )
-            }
-            None => (None, None),
-        };
+        let pipeline = build(kind.label, kind.shader, "fragment");
+        let squared_pipeline = matches!(kind.resource, ResourceKind::Mask)
+            .then(|| build("squared-coverage", kind.shader, "squared"));
+        let text_pipeline = kind
+            .text_shader
+            .map(|wgsl| build("text-coverage", wgsl, "fragment"));
+        let (gradient_pipeline, gradient_text_pipeline, gradient_squared_pipeline) =
+            match gradient_layout {
+                Some(gradients) => {
+                    let grad_layout =
+                        device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                            label: Some("gradient-coverage"),
+                            bind_group_layouts: &[Some(&shared.layout), Some(gradients)],
+                            immediate_size: 0,
+                        });
+                    let build_grad = |label: &str, wgsl: &str, fragment: &str| {
+                        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                            label: Some(label),
+                            source: wgpu::ShaderSource::Wgsl(wgsl.into()),
+                        });
+                        device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                            label: Some(label),
+                            layout: Some(&grad_layout),
+                            vertex: wgpu::VertexState {
+                                module: &shader,
+                                entry_point: Some("vertex"),
+                                compilation_options: Default::default(),
+                                buffers: &[Some(wgpu::VertexBufferLayout {
+                                    array_stride: 32,
+                                    step_mode: wgpu::VertexStepMode::Vertex,
+                                    attributes: &crate::GRADIENT_QUAD_ATTRIBUTES,
+                                })],
+                            },
+                            fragment: Some(wgpu::FragmentState {
+                                module: &shader,
+                                entry_point: Some(fragment),
+                                compilation_options: Default::default(),
+                                targets: &[Some(wgpu::ColorTargetState {
+                                    format,
+                                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                                    write_mask: wgpu::ColorWrites::ALL,
+                                })],
+                            }),
+                            primitive: Default::default(),
+                            depth_stencil: None,
+                            multisample: Default::default(),
+                            multiview_mask: None,
+                            cache: None,
+                        })
+                    };
+                    (
+                        kind.gradient_shader
+                            .map(|wgsl| build_grad("gradient-coverage", wgsl, "fragment")),
+                        kind.gradient_text_shader
+                            .map(|wgsl| build_grad("gradient-text-coverage", wgsl, "fragment")),
+                        kind.gradient_shader
+                            .map(|wgsl| build_grad("gradient-squared-coverage", wgsl, "squared")),
+                    )
+                }
+                None => (None, None, None),
+            };
         Self {
             pipeline,
             text_pipeline,
+            squared_pipeline,
+            gradient_squared_pipeline,
             gradient_pipeline,
             gradient_text_pipeline,
             shared: shared.clone(),

@@ -454,6 +454,39 @@ fn placeholder_is_never_the_value() {
 }
 
 #[test]
+fn required_counter_warns_only_for_a_nonempty_short_draft() {
+    let mut ui = Runtime::new();
+    let value = ui.signal(String::new());
+    mount(
+        &mut ui,
+        TextField::new(value)
+            .required(true)
+            .min_length(Some(2))
+            .counter(true),
+    );
+    let check = |ui: &mut Runtime, role| {
+        let scene = ui.paint().unwrap();
+        let color = Palette::dark().color(role);
+        assert!(
+            scene.commands().iter().any(|cmd| matches!(cmd,
+                DrawCommand::DrawMask { paint: Paint::Solid(tint), .. } if *tint == color
+            )),
+            "{role:?}"
+        );
+    };
+    check(&mut ui, ColorRole::Muted);
+    ui.text_input("a").unwrap();
+    frame(&mut ui);
+    check(&mut ui, ColorRole::Error);
+    ui.text_input("b").unwrap();
+    frame(&mut ui);
+    check(&mut ui, ColorRole::Muted);
+    key(&mut ui, KeyCode::Backspace);
+    key(&mut ui, KeyCode::Backspace);
+    check(&mut ui, ColorRole::Muted);
+}
+
+#[test]
 fn length_limits_count_graphemes_at_save_and_spare_an_empty_optional_field() {
     let mut ui = Runtime::new();
     let value = ui.signal(String::new());

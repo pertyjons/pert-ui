@@ -1268,6 +1268,13 @@ fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                     QuarterTurn::None,
                     pert_ui_runtime::MaskBlend::Text,
                 );
+                p.draw_mask_blended(
+                    &mask,
+                    Rect::new(34.0, 44.0, 16.0, 10.0)?,
+                    horiz.clone(),
+                    QuarterTurn::None,
+                    pert_ui_runtime::MaskBlend::Squared,
+                );
                 p.fill_ellipse(Rect::new(40.0, 2.0, 14.0, 14.0)?, radial.clone())?;
                 p.stroke_polyline(
                     &[

@@ -35,6 +35,7 @@ Each view is the whole window on the page with the given key.
 | [Input & parameters](input-parameters.png) | Controls & forms › Knobs & sliders (`input`) | A workbench for knobs and sliders: the options, the live control and the code that builds it. |
 | [Controls](controls.png) | Controls & forms › Choices & toggles (`controls`) | Workbenches for on/off controls and choices: the same value in different controls, with their code. |
 | [Collections](collections.png) | Lists, tables & files › Collections (`collections`) | A selectable list followed by a virtual grid. Tree and table examples continue below. |
+| [File browser](file-browser.png) | Lists, tables & files › File browser (`files`) | A host-supplied folder tree and sortable entries with link icons and an unreadable file. |
 | [Text input](text-input.png) | Controls & forms › Text input (`editing`) | A workbench for text fields, followed by single-line and multiline editors. |
 | [Adaptive forms](adaptive-forms.png) | Controls & forms › Adaptive forms (`forms`) | A responsive form beside a resizable preview pane. |
 | [Images](images.png) | Text, graphics & appearance › Images (`images`) | A test card in three fits, pixel sampling and a worker-decoding example. |

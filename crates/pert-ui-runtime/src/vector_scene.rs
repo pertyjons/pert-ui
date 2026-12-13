@@ -497,7 +497,8 @@ impl VectorRasterizer {
     /// [`DrawError::CoverageTooLarge`] beyond the limits of
     /// [`Painter::shadow_mask`](crate::Painter::shadow_mask). One cast from a
     /// [`ShadowCaster::Shape`](crate::ShadowCaster::Shape) stays for the
-    /// renderer. Derived coverage is kept, like a fill's, for the scenes that
+    /// renderer. Blurred masks use [`crate::MaskBlend::Squared`].
+    /// Derived coverage is kept, like a fill's, for the scenes that
     /// still use it.
     pub fn prepare(&mut self, scene: &DisplayList) -> Result<DisplayList, DrawError> {
         self.lower(scene, false)
@@ -571,7 +572,11 @@ impl VectorRasterizer {
                             rect,
                             paint: Paint::Solid(color),
                             turn,
-                            blend: crate::MaskBlend::Linear,
+                            blend: if shadow.blur_radius().get() > 0.0 {
+                                crate::MaskBlend::Squared
+                            } else {
+                                crate::MaskBlend::Linear
+                            },
                             clip,
                         });
                         continue;

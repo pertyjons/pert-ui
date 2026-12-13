@@ -32,8 +32,9 @@ pub(crate) const ELLIPSIS: &str = "\u{2026}";
 /// shows the ellipsis. Finding where the line ends still reads the whole
 /// text.
 ///
-/// Truncation applies to plain text. A rich label with icons or styled spans
-/// stays on one line and is clipped at its edge instead.
+/// Truncation applies to plain text, including labels with leading or trailing
+/// icon slots. Icons and gaps take space first. Explicit inline icons or styled
+/// spans in rich text keep the whole line and clip at its edge.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum TextOverflow {

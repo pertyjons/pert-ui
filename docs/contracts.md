@@ -139,8 +139,10 @@ ellipsis truncation (`TextOverflow`, `MeasureContext::fitted_text`) cuts a
 first line longer than `TextEditError::MAX_TEXT_BYTES` before fitting it:
 the start, or as many grapheme clusters from the start as from the end, on
 the line's own cluster boundaries and within the limit together with the
-ellipsis, which then always shows. A `Label` refuses what it still cannot
-prepare (wrapped or rich text over the byte limit, a layout beyond a raster
+ellipsis, which then always shows. For plain text, `Label` reserves the width
+of leading and trailing icon slots and their gaps before fitting the text.
+Explicit rich spans and inline icons clip together. A `Label` refuses what it
+still cannot prepare (wrapped or rich text over the byte limit, a layout beyond a raster
 limit, rich content beyond its segment limit). It keeps its last prepared
 text and size, reports `text_error` with invalid semantics, and recovers
 when a later text, width, style or scale fits. Its `text` property and name

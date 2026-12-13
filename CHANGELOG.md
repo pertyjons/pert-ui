@@ -7,6 +7,14 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Labels with leading or trailing icon slots now fit plain text between the
+  icons in both ellipsis modes, including file names and errors in the file
+  browser. Empty required fields keep their length counters muted.
+- `TextStyle::metric` exposes the theme size role for custom widgets.
+- Faint blurred shadows fade more smoothly over dark backgrounds. Renderers
+  consuming prepared display lists must handle `MaskBlend::Squared` by
+  squaring the filtered sample before blending.
+
 - The gallery's pages show and explain more by picture:
   - Example stages are framed and as wide as their card, workbench
     previews sit on a dot grid, and the gallery's own "How it works" and

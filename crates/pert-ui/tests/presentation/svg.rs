@@ -76,9 +76,8 @@ fn a_drawing_becomes_either_coverage_or_color() {
 
 #[test]
 fn svg_text_is_not_rendered_and_says_so() {
-    // The scope decision: no second font registry, so `<text>` contributes
-    // nothing. It must not fail either, or an asset with a stray label would be
-    // unusable as a whole.
+    // The rasterizer ignores text so a stray label leaves the other
+    // drawing elements usable.
     let mask = svg_images::rasterize_mask(WITH_TEXT, 32, 32).unwrap();
     assert_eq!(coverage(&mask), 0, "text left no coverage");
 }

@@ -24,11 +24,9 @@
 //!
 //! # Unsupported: SVG text
 //!
-//! `<text>` elements are ignored. Rendering them would need a second font
-//! registry beside the one the library already uses for its own text, and then a
-//! choice between the fonts a machine happens to have and the ones we bundle;
-//! that choice is deferred rather than taken. Convert text to paths before
-//! shipping an asset, which every drawing tool can do, or draw the text with a
+//! `<text>` elements are ignored. The rasterizers take no font registry and
+//! do not consult system fonts. Convert text to paths before shipping an
+//! asset or draw the text with a
 //! [`Label`](crate::Label) beside the graphic.
 //!
 //! ```

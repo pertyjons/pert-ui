@@ -626,10 +626,11 @@ macro_rules! editor_api {
             /// Shows the draft's grapheme count against its limit inside the
             /// field, in caption text: "12/50" against the maximum, or against
             /// the minimum when there is no maximum. The count is Muted, or in
-            /// the Error role while it is above the maximum or below a nonzero
-            /// minimum. Without a limit it shows the count alone. Its space is
-            /// reserved for the widest count a draft can reach, so typing never
-            /// reflows the field and no count is clipped. Default: off.
+            /// the Error role for a nonempty draft outside the limits. An empty
+            /// draft stays Muted even when required. Without a limit it shows
+            /// the count alone. Space is reserved for the widest count a draft
+            /// can reach, so typing never reflows the field and no count is
+            /// clipped. Default: off.
             pub fn counter(mut self, shown: bool) -> Self {
                 self.0.counter = shown;
                 self
@@ -2753,13 +2754,11 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             None => count.to_string(),
         }
     }
-    /// Whether the counter shows a count the length limits would refuse.
+    /// Whether a nonempty draft is outside its length limits.
     fn counter_over(&self) -> bool {
         let count = self.text.graphemes(true).count();
         self.max_length.is_some_and(|max| count > max)
-            || self
-                .min_length
-                .is_some_and(|min| count < min && (count > 0 || self.required))
+            || self.min_length.is_some_and(|min| count > 0 && count < min)
     }
     /// The widest counter text the editor can show: the count's digits for
     /// the most graphemes a draft can hold (at most one per byte of
