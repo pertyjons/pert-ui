@@ -5,6 +5,7 @@ mod fonts;
 mod icons;
 mod prepared;
 mod raster;
+pub use raster::tiles::{ParagraphDirection, ParagraphLayout};
 mod registry;
 mod rich;
 mod tabs;
@@ -984,6 +985,7 @@ pub(crate) struct TextService {
     pub(crate) registry: registry::Registry,
     layout: parley::LayoutContext<TextBrush>,
     rasterizer: raster::GlyphRasterizer,
+    paragraphs: raster::tiles::ParagraphCache,
     cache: prepared::PreparedCache,
     /// Renders coverage at preparation, as before it became lazy, so unit
     /// tests can read it; a test of laziness turns it off.
@@ -1051,6 +1053,7 @@ impl TextService {
             registry,
             layout: parley::LayoutContext::new(),
             rasterizer: raster::GlyphRasterizer::new(),
+            paragraphs: Default::default(),
             cache: prepared::PreparedCache::default(),
             #[cfg(test)]
             eager_coverage: true,
@@ -1573,6 +1576,13 @@ impl TextService {
     /// then is the same text built once more with those tabs' original brush,
     /// which cannot change shaping, so the second layout is final.
     fn build_layout(&mut self, key: &Key) -> Result<parley::Layout<TextBrush>, TextError> {
+        self.build_directed(key, parley::BaseDirection::Auto)
+    }
+    fn build_directed(
+        &mut self,
+        key: &Key,
+        direction: parley::BaseDirection,
+    ) -> Result<parley::Layout<TextBrush>, TextError> {
         #[cfg(test)]
         {
             self.shapings.set(self.shapings.get() + 1);
@@ -1599,7 +1609,7 @@ impl TextService {
         let hidden = tabs::hidden_ranges(&resolved.text, &[]);
         #[cfg(test)]
         let hidden = if self.hide_tabs { hidden } else { Vec::new() };
-        let layout = self.build_parley(key, &families, &hidden)?;
+        let layout = self.build_parley(key, &families, &hidden, direction)?;
         if hidden.is_empty() {
             return Ok(layout);
         }
@@ -1608,7 +1618,7 @@ impl TextService {
             return Ok(layout);
         }
         let hidden = tabs::hidden_ranges(&resolved.text, &mixed);
-        self.build_parley(key, &families, &hidden)
+        self.build_parley(key, &families, &hidden, direction)
     }
     /// One Parley build of `key` with its span `families`, whose `hidden`
     /// ascending byte ranges carry [`TextBrush::HiddenTab`].
@@ -1622,6 +1632,7 @@ impl TextService {
         key: &Key,
         families: &[String],
         hidden: &[std::ops::Range<usize>],
+        direction: parley::BaseDirection,
     ) -> Result<parley::Layout<TextBrush>, TextError> {
         #[cfg(test)]
         self.parley_builds.set(self.parley_builds.get() + 1);
@@ -1631,6 +1642,7 @@ impl TextService {
         let mut builder = self
             .layout
             .ranged_builder(&mut self.fonts, text, scale, true);
+        builder.set_base_direction(direction);
         builder.push_default(parley::FontFamily::from(
             self.registry.fonts[resolved.default_font].family.as_str(),
         ));

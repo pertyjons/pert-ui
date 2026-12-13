@@ -3314,6 +3314,35 @@ impl EventContext {
         )
     }
 
+    /// Shapes a paragraph for input handling, without scheduling layout.
+    /// Width is in logical pixels. Use the same settings as during arrangement.
+    ///
+    /// # Errors
+    /// As [`MeasureContext::paragraph`](crate::MeasureContext::paragraph).
+    pub fn paragraph(
+        &self,
+        text: &str,
+        width: Option<f32>,
+        style: crate::TextStyle,
+        direction: crate::ParagraphDirection,
+    ) -> Result<crate::ParagraphLayout, RuntimeError> {
+        let size = self
+            .node
+            .shared
+            .theme
+            .borrow()
+            .active_metrics()
+            .metric(style.metric());
+        self.node.shared.text.with_service(|s| {
+            s.paragraph(
+                text,
+                crate::text::TextRequest::new(style, size, &Cell::new(0))
+                    .width(width)
+                    .scale(self.node.raster_scale()),
+                direction,
+            )
+        })
+    }
     /// Current runtime elapsed time, for deterministic input timing such as
     /// double-click recognition. Native hosts advance this when dispatching events.
     ///
@@ -4184,6 +4213,16 @@ impl Runtime {
             .profiler
             .span(crate::ProfileOperation::Text, None, "");
         self.text.prepare(text, request.scale(node.raster_scale()))
+    }
+    pub(crate) fn prepare_paragraph(
+        &self,
+        node: &Node,
+        text: &str,
+        request: crate::text::TextRequest<'_>,
+        direction: crate::ParagraphDirection,
+    ) -> Result<crate::ParagraphLayout, RuntimeError> {
+        self.text
+            .with_service(|s| s.paragraph(text, request.scale(node.raster_scale()), direction))
     }
     /// Prepares plain text to fit a width at `node`'s raster scale.
     pub(crate) fn prepare_fitted_text(

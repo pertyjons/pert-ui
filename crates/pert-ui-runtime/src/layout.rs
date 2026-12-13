@@ -1022,6 +1022,30 @@ impl MeasureContext<'_> {
                 .width(width),
         )
     }
+    /// Shapes one LF-free paragraph, tracking font and metric dependencies.
+    /// Give a wrapping width in logical pixels or `None` for one line.
+    /// Coverage is generated only for the region requested during painting.
+    ///
+    /// # Errors
+    /// Returns text editing errors for invalid controls or text above
+    /// [`crate::TextEditError::MAX_TEXT_BYTES`], text errors for invalid
+    /// geometry or fonts and a borrow conflict on reentrant preparation.
+    pub fn paragraph(
+        &self,
+        text: &str,
+        width: Option<f32>,
+        style: crate::TextStyle,
+        direction: crate::ParagraphDirection,
+    ) -> Result<crate::ParagraphLayout, RuntimeError> {
+        self.runtime.track_fonts(self.node);
+        self.runtime.prepare_paragraph(
+            self.node,
+            text,
+            crate::text::TextRequest::new(style, self.metric(style.metric()), self.font_reads)
+                .width(width),
+            direction,
+        )
+    }
     /// Prepares plain text to fit `width` logical pixels as `overflow` asks:
     /// wrapped at the width, or kept on one line with an ellipsis replacing the
     /// grapheme clusters that do not fit. This is how [`Label::overflow`](crate::Label::overflow)

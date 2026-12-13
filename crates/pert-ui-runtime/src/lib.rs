@@ -170,7 +170,8 @@ mod text_selection;
 pub use runtime::fonts::{FontManager, IconManager};
 pub use text::{
     FittedText, FontData, FontError, FontId, FontRole, HighlightError, Icon, IconGlyph, IconSource,
-    RichText, TextColor, TextError, TextLayout, TextLimit, TextOverflow, TextSpan, TextStyle,
+    ParagraphDirection, ParagraphLayout, RichText, TextColor, TextError, TextLayout, TextLimit,
+    TextOverflow, TextSpan, TextStyle,
 };
 pub use text_fields::{
     DecimalInput, DraftAlign, DraftEditor, DraftEditorController, DraftSelection, InlineDecimal,

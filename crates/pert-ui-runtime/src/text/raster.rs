@@ -24,8 +24,7 @@
 //! per-font data for every size; scalers are cached per font, size and
 //! variation location.
 
-#[cfg(test)]
-mod tiles;
+pub(super) mod tiles;
 
 use parley::fontique::Blob;
 use skrifa::{

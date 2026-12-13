@@ -1,8 +1,10 @@
-//! Candidate document coverage path. Keep it off the shipping path until
-//! its cost and visual results have been checked against whole glyphs.
+//! Per-paragraph coverage from cached outlines, in physical pixels.
+mod paragraph;
 use super::super::LruCache;
 use super::{Blob, GlyphRasterizer};
 use super::{Command, Vector};
+pub(in crate::text) use paragraph::ParagraphCache;
+pub use paragraph::{ParagraphDirection, ParagraphLayout};
 use std::{collections::BTreeMap, sync::Arc};
 
 const SIDE: i32 = 1024;
@@ -49,7 +51,7 @@ impl Admission {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Outline(Vec<Edge>);
 
 impl Outline {

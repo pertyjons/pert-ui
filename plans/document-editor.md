@@ -190,7 +190,12 @@ scales use the historical series below. A failed mount is printed and
 skips that size. The repeated Enter probe now checks the bound byte length
 after each frame and stops at the first unchanged value. The legacy caret
 setup and heap reference point differ from the editor acceptance protocol.
-Review against the targets awaits maintainer confirmation.
+The maintainer confirmed the targets and conditions on 2026-12-13.
+At scale 1, PhaseLine insertion p95 rose from 21.434 ms at 3,958 bytes to
+86.803 ms at 16,246 bytes. Enter reached 91.559 ms there. At scale 2 the
+largest sample failed at mount in both modes (8,192 physical pixels per
+side). The narrow Enter probe first refused press 128 at 8,319 bytes.
+These are whole-field costs and cannot establish paragraph performance.
 
 ## Baseline (0.3.95 historical reference)
 
@@ -1493,7 +1498,7 @@ Proposals, with the values decided at the checkpoint:
 
 ### Candidate raster experiment for slice 1
 
-The [test-only prototype](../crates/pert-ui-runtime/src/text/raster/tiles.rs)
+The [candidate paragraph path](../crates/pert-ui-runtime/src/text/raster/tiles.rs)
 exercises an alternative to replaying zeno's linked cell lists for every
 band. It uses the existing hinted outline extractor. A descriptor includes
 the resolved font data identity and face, variation coordinates, size and
@@ -1517,7 +1522,7 @@ whole. They also exercise counters enclosing a crop, cache separation,
 phase margins, marker geometry and refusal across cells. This experiment
 does not yet establish visual equivalence to the current zeno path, a bound
 on total retained outline storage, paragraph-level admission order, tile
-cache behavior or frame memory. It does not change application rendering.
+cache behavior or frame memory. Only the opt-in paragraph calls use it. Ordinary text layout is unchanged.
 Keep the open items below until those checks and integration are complete.
 
 ## Open design items (from the fourth review)
