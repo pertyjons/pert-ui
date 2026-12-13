@@ -14,7 +14,7 @@ include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACH
 
 [features]
 document = ["dep:thiserror", "dep:icu_properties", "dep:unicode-segmentation"]
-serde = ["dep:serde"]
+document-serde = ["document", "dep:serde"]
 
 [dependencies]
 thiserror = { workspace = true, optional = true }

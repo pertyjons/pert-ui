@@ -61,7 +61,9 @@ their item links resolve only in the generated documentation.
 
 ## Editing large documents
 
-Enable `document` on `pert-ui-extras` alongside the facade. Import
+Enable `document` on `pert-ui-extras` alongside the facade. Choose
+`document-serde` to include the same controls and Serde support for
+`TextDocument` as a validated string. Import
 `pert_ui_extras::document::{Document, TextDocument}`. Create a validated
 UTF-8 snapshot with `TextDocument::new` and put it in a signal owned by
 the application. Normalize line endings to LF before loading. Keep file

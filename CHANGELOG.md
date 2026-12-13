@@ -7,6 +7,10 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Breaking change in `pert-ui-extras` only. Replace `document,serde` with
+  `document-serde` for document controls and string serialization. Remove
+  standalone `serde` from feature lists. It provided no API on its own.
+
 - A bound `TextArea` now reports `TextEditError::PreparationLimit` through
   `on_binding_refusal` when its text cannot fit the layout limits. It retains
   the last displayable value and retries on layout changes.
@@ -19,7 +23,6 @@ history (this file at commit f5fde76).
   `TextDocument`, `TextDocumentError`, `DocumentRevision`, `TextChange`,
   `ChangeKind`, `DocumentSource`, `DocumentLayout`, `DocumentSelection` and
   `Document`. Use `Document::view` for reading or `Document::edit` for writing.
-  Enable `serde` as well for document string serialization.
   `Document::on_selection_change` reports the settled selection and its
   origin in either mode, as shown by the standalone text editor.
 

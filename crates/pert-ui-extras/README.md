@@ -38,5 +38,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Input uses LF line endings. Validation rejects oversized documents and
-paragraphs before adoption. Enabling `serde` together with `document` stores
-the text as a string. Loading creates a fresh revision without undo history.
+paragraphs before adoption. Enable `document-serde` to include `document`
+and serialize `TextDocument` as a string. Loading validates the text and
+creates a fresh revision without undo history.

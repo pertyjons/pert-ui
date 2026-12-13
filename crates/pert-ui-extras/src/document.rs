@@ -93,7 +93,7 @@ pub enum TextDocumentError {
 /// contents and skips shared subtrees, so use [`Self::revision`] for identity.
 ///
 /// # Serialization
-/// With both `document` and `serde`, the representation is one string.
+/// With `document-serde`, the representation is one string.
 /// Deserializing validates it and assigns a fresh process-local revision.
 #[must_use]
 #[derive(Clone)]
@@ -299,13 +299,13 @@ impl TextDocument {
     }
 }
 
-#[cfg(feature = "serde")]
+#[cfg(feature = "document-serde")]
 impl serde::Serialize for TextDocument {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         s.collect_str(self)
     }
 }
-#[cfg(feature = "serde")]
+#[cfg(feature = "document-serde")]
 impl<'de> serde::Deserialize<'de> for TextDocument {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let text = String::deserialize(d)?;
@@ -364,11 +364,13 @@ mod tests {
             Err(TextDocumentError::ParagraphTooLong)
         );
     }
-    #[cfg(feature = "serde")]
+    #[cfg(feature = "document-serde")]
     #[test]
     fn serialization_revalidates_and_renews() {
         let a = TextDocument::new("x\n").unwrap();
-        let b: TextDocument = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
+        let encoded = serde_json::to_string(&a).unwrap();
+        assert_eq!(encoded, r#""x\n""#);
+        let b: TextDocument = serde_json::from_str(&encoded).unwrap();
         assert_eq!(a, b);
         assert_ne!(a.revision(), b.revision());
         assert!(serde_json::from_str::<TextDocument>(r#""\r""#).is_err());

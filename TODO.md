@@ -10,14 +10,12 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
-- [ ] 2026-12-13 `crates/pert-ui-extras/Cargo.toml` — The standalone
-  `cargo test --locked -p pert-ui-extras --features serde` configuration in
-  [verification](docs/verification.md#package-and-consumer-checks) warns
-  about an unused dependency. Only `src/document.rs` uses `serde`, and
-  that module requires `document`. Review the feature contract before
-  switching to an explicit combined serialization feature. Migrate
-  consumers, documentation, API listings and CI together to avoid pulling
-  in an unused dependency or silently enabling document controls.
+- [ ] 2026-12-13 `crates/pert-ui-runtime/src/runtime/commands.rs`
+  `Runtime::command_key_input_inner` — `MenuBar` documents F10 before first
+  focus. With no focus, `Driver::key` skips the bar while `Runtime::key_input`
+  reaches it. Use `unfocused_key_recipient` for ordinary dispatch when focus
+  was absent. Preserve modal and capture priority and test F10 then ArrowDown
+  through both paths on a fresh mount.
 
 ## Needs another platform
 
