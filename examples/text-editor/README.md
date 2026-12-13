@@ -6,11 +6,15 @@ Open a single plain text document in a CPU-rendered desktop window.
 cargo run --locked -p pert-ui-example-text-editor
 ```
 
-The file dialog starts in the working directory. **Save** asks for a name
-the first time. **Save as** chooses another destination. A dot beside the
-name marks unsaved changes. Cancel the discard prompt to keep editing.
-The status line reports the logical line, grapheme column (both starting
-at one), and UTF-8 bytes. Word wrap changes the view only.
+The **File**, **Edit** and **View** menus sit across the top (press `F10` to
+reach them from the keyboard), with the document name on the right. The file
+dialog starts in the working directory. **Save** asks for a name the first
+time. **Save as** chooses another destination. A dot beside the name marks
+unsaved changes. Cancel the discard prompt to keep editing. The **View** menu
+toggles word wrap and switches between monospace/proportional typography and
+dark/light themes without clearing undo history. The status line reports the
+wrap mode, logical line, grapheme column (both starting at one), and UTF-8
+bytes.
 
 | Action | Shortcut |
 |---|---|
@@ -19,14 +23,16 @@ at one), and UTF-8 bytes. Word wrap changes the view only.
 | Cut, Copy, Paste, Select all | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A |
 
 On macOS use Command in place of Ctrl. The editor also has a clipboard
-context menu.
+context menu. Cut and Copy require a selection. The status line reports
+file command failures and refused Edit menu actions.
 
 ## How it works
 
-- [main.rs](src/main.rs) binds `Document::edit` to a signal. A new file gets
-  a fresh signal so it starts with empty undo history. Changing wrap keeps
-  the signal and widget key. The selection callback updates the status
-  line even when navigation leaves the text unchanged.
+- [main.rs](src/main.rs) builds the `MenuBar` (`File`, `Edit`, `View`) and
+  binds `Document::edit` to a signal. A new file gets a fresh signal so it
+  starts with empty undo history. Changing wrap or font style keeps the
+  signal and widget key. The selection callback updates the status line even
+  when navigation leaves the text unchanged.
 - [files.rs](src/files.rs) lists directories, reads files and writes
   snapshots on a worker. Completion returns through a UI mailbox. Save
   records the revision it actually wrote. Further edits stay dirty.

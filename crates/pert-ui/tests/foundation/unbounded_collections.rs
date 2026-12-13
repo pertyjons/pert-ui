@@ -94,6 +94,7 @@ fn height(ui: &Runtime, root: &WidgetId, key: &str) -> Result<f32, Box<dyn std::
     let id = ui.find_descendant(root, key)?.ok_or(format!("no {key}"))?;
     Ok(ui.bounds(&id)?.ok_or("laid out")?.height())
 }
+#[cfg(debug_assertions)]
 fn table(ui: &Runtime, rows: usize) -> Result<Element, Box<dyn std::error::Error>> {
     let controller = TableController::new(
         ui,

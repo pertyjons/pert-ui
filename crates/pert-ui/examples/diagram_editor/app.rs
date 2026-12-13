@@ -395,18 +395,97 @@ fn register(
     })
 }
 
-/// A command whose failure, which a button or menu cannot show itself, goes
-/// to the status line.
-fn report(
-    editor: &Rc<Editor>,
-) -> impl FnMut(&mut EventContext, CommandReceipt) -> Result<(), RuntimeError> + 'static {
-    let editor = editor.clone();
-    move |_, receipt| {
-        if let CommandStatus::Finished(Err(error)) = receipt.status() {
-            editor.status.set(format!("Command failed: {error}"))?;
+// Menu callbacks run before dispatch. Watch every queued invocation until
+// completion and only write the status line during event delivery.
+struct CommandStatusLine {
+    message: Signal<String>,
+    receipts: Signal<Vec<CommandReceipt>>,
+}
+
+impl CommandStatusLine {
+    fn new(editor: &Editor) -> Self {
+        Self {
+            message: editor.status.clone(),
+            receipts: editor.status.sibling(Vec::new()),
+        }
+    }
+
+    fn report(
+        &self,
+    ) -> impl FnMut(&mut EventContext, CommandReceipt) -> Result<(), RuntimeError> + 'static {
+        let receipts = self.receipts.clone();
+        move |_, receipt| receipts.update(|queue| queue.push(receipt))
+    }
+}
+
+impl Component for CommandStatusLine {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if cx.children().is_empty() {
+            cx.request_children(vec![Element::new(
+                "text",
+                Label::new(self.message.read_only()).overflow(TextOverflow::Ellipsis),
+            )]);
+        }
+        for receipt in cx.read(&self.receipts.read_only())? {
+            if cx.read(&receipt.status_binding())? != CommandStatus::Pending {
+                cx.notifier().request();
+                break;
+            }
         }
         Ok(())
     }
+
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        let mut pending = Vec::new();
+        for receipt in self.receipts.get()? {
+            match receipt.status() {
+                CommandStatus::Pending => pending.push(receipt),
+                CommandStatus::Finished(Ok(CommandOutcome::Invoked)) => (),
+                CommandStatus::Finished(Err(error)) => {
+                    self.message.set(format!("Command failed: {error}"))?
+                }
+                CommandStatus::Finished(Ok(_)) => self.message.set("Command unavailable".into())?,
+                CommandStatus::Cancelled => self.message.set("Command cancelled".into())?,
+            }
+        }
+        self.receipts.set(pending)
+    }
+}
+
+#[test]
+fn queued_failure_reaches_the_status_line() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    let command = ui.register_command("Fail", CommandScope::Application, vec![], |_, _| {
+        Err(RuntimeError::Exhausted)
+    })?;
+    let editor = Editor::new(&ui, sample())?;
+    let line = CommandStatusLine::new(&editor);
+    let receipts = line.receipts.clone();
+    let mut report = line.report();
+    let button = ui.mount_tree(Element::new("target", Button::new("Target", |_| Ok(()))))?;
+    ui.mount_tree(Element::new("line", line))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    ui.event(&button, |cx| {
+        let receipt = cx.invoke_command(&command, cx.command_context(CommandSource::Menu))?;
+        assert_eq!(receipt.status(), CommandStatus::Pending);
+        report(cx, receipt)
+    })??;
+    ui.flush(std::time::Duration::ZERO)?;
+    assert!(receipts.get()?.is_empty());
+    let label = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "text")
+        .unwrap();
+    assert_eq!(
+        label.details.properties.get("text"),
+        Some(&pert_ui::InspectValue::Text(format!(
+            "Command failed: {}",
+            RuntimeError::Exhausted
+        )))
+    );
+    Ok(())
 }
 
 /// The outline's rows: one per node, keyed like the canvas's children, so
@@ -693,7 +772,8 @@ fn mount(
     c: &Commands,
     palette: &CommandPaletteController,
 ) -> Result<WidgetId, Box<dyn std::error::Error>> {
-    let item = |key: &str, id: &CommandId| MenuItem::command(ui, key, id, report(editor));
+    let line = CommandStatusLine::new(editor);
+    let item = |key: &str, id: &CommandId| MenuItem::command(ui, key, id, line.report());
     let tools = |tool: &Signal<Tool>| {
         vec![
             MenuItem::radio("select", tool, Tool::Select, "Select"),
@@ -756,19 +836,19 @@ fn mount(
                 ],
             )?,
         ),
-        Element::new("undo", Button::command(ui, &c.undo, report(editor))?),
-        Element::new("redo", Button::command(ui, &c.redo, report(editor))?),
-        Element::new("delete", Button::command(ui, &c.delete, report(editor))?),
-        Element::new("fit", Button::command(ui, &c.zoom_fit, report(editor))?),
+        Element::new("undo", Button::command(ui, &c.undo, line.report())?),
+        Element::new("redo", Button::command(ui, &c.redo, line.report())?),
+        Element::new("delete", Button::command(ui, &c.delete, line.report())?),
+        Element::new("fit", Button::command(ui, &c.zoom_fit, line.report())?),
     ]);
 
     let canvas = ContextMenu::new(
         ui,
         Element::new("canvas", Canvas::new(editor.clone(), shared.clone())),
         vec![
-            MenuItem::command(ui, "duplicate", &c.duplicate, report(editor))?,
-            MenuItem::command(ui, "front", &c.front, report(editor))?,
-            MenuItem::command(ui, "delete", &c.delete, report(editor))?,
+            MenuItem::command(ui, "duplicate", &c.duplicate, line.report())?,
+            MenuItem::command(ui, "front", &c.front, line.report())?,
+            MenuItem::command(ui, "delete", &c.delete, line.report())?,
         ],
     )?;
 
@@ -811,11 +891,7 @@ fn mount(
     })?;
     let status = Row::new([
         Element::new("file", Label::new(title)),
-        Element::new(
-            "message",
-            Label::new(editor.status.read_only()).overflow(TextOverflow::Ellipsis),
-        )
-        .with_grow(1),
+        Element::new("message", line).with_grow(1),
         Element::new("zoom", Label::new(zoom)),
     ]);
     let body = Column::new([

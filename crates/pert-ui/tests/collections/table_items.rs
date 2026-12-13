@@ -1014,10 +1014,13 @@ fn issues(ui: &Runtime, code: ValidationCode) -> Vec<(Vec<String>, String)> {
 }
 
 /// Builds the content of a row's cell in a column.
+#[cfg(debug_assertions)]
 type CellFn = Rc<dyn Fn(usize, &str) -> Option<Element>>;
 
 /// Rows `r0`, `r1`, `r2` whose cells are built by `cell(row, column)`.
+#[cfg(debug_assertions)]
 struct Built(CellFn);
+#[cfg(debug_assertions)]
 impl TableItems for Built {
     fn len(&self) -> usize {
         3

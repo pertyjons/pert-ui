@@ -1610,6 +1610,12 @@ phase after the flush settles, as `on_modified` reports a draft's state; it is
 never a user-write callback, and refused typing and normalizer rejections do
 not call it.
 
+`TextArea` also validates an external write at its allocated wrap width
+and raster scale. A `TextEditError::PreparationLimit` refusal keeps the
+last accepted value on screen if it fits. The area is empty if even that
+value no longer fits. A later layout retries the binding. This policy
+does not discard a local draft on resize or apply to single-line fields.
+
 ### Draft policy
 
 These rules bind the built-in editors: `TextField`, `TextArea`,

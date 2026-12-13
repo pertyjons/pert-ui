@@ -22,15 +22,64 @@ struct Editor {
     path: Signal<Option<PathBuf>>,
     dirty: Signal<bool>,
     wrap: Signal<bool>,
+    font: Signal<TextStyle>,
     position: Signal<String>,
     message: Signal<String>,
     root: OnceCell<WidgetId>,
+    editor: OnceCell<WidgetId>,
+    selected: Signal<bool>,
+    has_text: Signal<bool>,
+    file_command: Signal<Option<CommandReceipt>>,
     picker: FileDialogController,
     mode: Cell<FileDialogMode>,
     confirm: DialogController,
     pending: RefCell<Option<Incoming>>,
     jobs: Sender<Job>,
     busy: Signal<bool>,
+}
+
+// Menu actions are queued. Observe completion even if the menu has closed.
+struct FileMessage {
+    command: Signal<Option<CommandReceipt>>,
+    message: Signal<String>,
+}
+
+impl Component for FileMessage {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result {
+        if cx.children().is_empty() {
+            cx.request_children(vec![Element::new(
+                "text",
+                Label::new(self.message.read_only())
+                    .style(TextStyle::Caption)
+                    .color_role(ColorRole::Muted)
+                    .overflow(TextOverflow::Ellipsis),
+            )]);
+        }
+        if let Some(receipt) = cx.read(&self.command.read_only())?
+            && cx.read(&receipt.status_binding())? != CommandStatus::Pending
+        {
+            cx.notifier().request();
+        }
+        Ok(())
+    }
+
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result {
+        let Some(receipt) = self.command.get()? else {
+            return Ok(());
+        };
+        let problem = match receipt.status() {
+            CommandStatus::Pending => return Ok(()),
+            CommandStatus::Finished(Ok(CommandOutcome::Invoked)) => None,
+            CommandStatus::Finished(Err(e)) => Some(format!("Command failed: {e}")),
+            CommandStatus::Finished(Ok(_)) => Some("File command unavailable".to_owned()),
+            CommandStatus::Cancelled => Some("File command cancelled".to_owned()),
+        };
+        self.command.set(None)?;
+        if let Some(problem) = problem {
+            self.message.set(problem)?;
+        }
+        Ok(())
+    }
 }
 
 fn error(message: &str) -> RuntimeError {
@@ -45,13 +94,18 @@ impl Editor {
             self.dirty.clone(),
             self.message.clone(),
         );
+        let selected = self.selected.clone();
+        let has_text = self.has_text.clone();
         let editor = Document::edit(self.text.borrow().clone())
+            .style(self.font.get()?)
             .wrap(self.wrap.get()?)
             .on_change(move |_, doc| {
                 dirty.set(doc.revision() != saved.get()?)?;
                 message.set(String::new())
             })
             .on_selection_change(move |selection, doc, _| {
+                selected.set(!selection.range().is_empty())?;
+                has_text.set(!doc.is_empty())?;
                 let (line, byte) = doc
                     .paragraph_at(selection.focus_byte())
                     .ok_or_else(|| error("Invalid caret position"))?;
@@ -80,12 +134,11 @@ impl Editor {
             .find_descendant(root, "page")?
             .ok_or_else(|| error("Missing document page"))?;
         ui.reconcile_children(&page, vec![self.document()?])?;
-        let id = ui
-            .find_descendant(&page, "editor")?
-            .ok_or_else(|| error("Missing editor"))?;
+        // A same-key redescription keeps the mounted editor.
+        let id = self.editor.get().ok_or_else(|| error("Missing editor"))?;
         // An accepting modal still owns focus until its next update.
-        if ui.can_focus(&id)? {
-            ui.focus(&id)?;
+        if ui.can_focus(id)? {
+            ui.focus(id)?;
         }
         Ok(())
     }
@@ -190,15 +243,23 @@ impl Editor {
         }
     }
 
-    fn toolbar(self: &Rc<Self>, ui: &mut Runtime) -> Result<Row> {
+    fn menu_bar(self: &Rc<Self>, ui: &mut Runtime, content: Element) -> Result<MenuBar> {
         let available = self.busy.map(|busy| !busy)?;
-        let mut controls = Vec::new();
-        for (key, title, chord) in [
-            ("new", "New", KeyChord::primary('n')),
-            ("open", "Open…", KeyChord::primary('o')),
-            ("save", "Save", KeyChord::primary('s')),
-            ("save-as", "Save as…", KeyChord::primary('s').shifted()),
+        let mut file_items = Vec::new();
+        for (key, title, icon, chord) in [
+            ("new", "New", Icon::File, KeyChord::primary('n')),
+            ("open", "Open…", Icon::Folder, KeyChord::primary('o')),
+            ("save", "Save", Icon::Save, KeyChord::primary('s')),
+            (
+                "save-as",
+                "Save as…",
+                Icon::Download,
+                KeyChord::primary('s').shifted(),
+            ),
         ] {
+            if key == "save" {
+                file_items.push(MenuItem::separator());
+            }
             let app = self.clone();
             let id = ui.register_command(
                 title,
@@ -217,17 +278,114 @@ impl Editor {
                 },
             )?;
             ui.command_enabled_signal(&id, available.clone())?;
-            let message = self.message.clone();
-            controls.push(Element::new(
-                key,
-                Button::command(ui, &id, move |_, receipt| {
-                    if let CommandStatus::Finished(Err(e)) = receipt.status() {
-                        message.set(format!("Command failed: {e}"))?;
+            let command = self.file_command.clone();
+            file_items.push(
+                MenuItem::command(ui, key, &id, move |_, receipt| command.set(Some(receipt)))?
+                    .leading_icon(icon),
+            );
+        }
+
+        let text_action = |key: &str,
+                           label: &'static str,
+                           command: TextCommand,
+                           chord: KeyChord,
+                           icon: Option<Icon>| {
+            let app = self.clone();
+            let mut item = MenuItem::new(key, label, move |cx| {
+                let id = app
+                    .editor
+                    .get()
+                    .cloned()
+                    .ok_or_else(|| error("Missing editor"))?;
+                let message = app.message.clone();
+                // A queued text request alone does not report a refused paste or cut.
+                cx.defer(move |ui| {
+                    if ui.text_command(&id, command)? != TextCommandOutcome::Handled {
+                        message.set(format!("{label} unavailable"))?;
                     }
                     Ok(())
-                })?,
-            ));
+                })?;
+                Ok(())
+            })
+            .shortcut(chord);
+            item = match command {
+                TextCommand::Cut | TextCommand::Copy => item.enabled(self.selected.read_only()),
+                TextCommand::SelectAll => item.enabled(self.has_text.read_only()),
+                _ => item,
+            };
+            if let Some(icon) = icon {
+                item = item.leading_icon(icon);
+            }
+            item
+        };
+        let edit_items = vec![
+            text_action(
+                "cut",
+                "Cut",
+                TextCommand::Cut,
+                KeyChord::primary('x'),
+                Some(Icon::Cut),
+            ),
+            text_action(
+                "copy",
+                "Copy",
+                TextCommand::Copy,
+                KeyChord::primary('c'),
+                Some(Icon::Copy),
+            ),
+            text_action(
+                "paste",
+                "Paste",
+                TextCommand::Paste,
+                KeyChord::primary('v'),
+                Some(Icon::Paste),
+            ),
+            MenuItem::separator(),
+            text_action(
+                "select-all",
+                "Select all",
+                TextCommand::SelectAll,
+                KeyChord::primary('a'),
+                None,
+            ),
+        ];
+
+        let refresh_on_change = || {
+            let app = self.clone();
+            move |cx: &mut EventContext, _| {
+                let app = app.clone();
+                cx.defer(move |ui| app.refresh(ui))?;
+                Ok(())
+            }
+        };
+        let font_items = vec![
+            MenuItem::radio("monospace", &self.font, TextStyle::Monospace, "Monospace")
+                .on_change(refresh_on_change()),
+            MenuItem::radio("proportional", &self.font, TextStyle::Body, "Proportional")
+                .on_change(refresh_on_change()),
+        ];
+
+        let theme = ui.theme();
+        let mode = theme.mode_binding()?;
+        let mut theme_items = Vec::new();
+        for (key, label, choice) in [
+            ("dark", "Dark", ThemeMode::Dark),
+            ("light", "Light", ThemeMode::Light),
+        ] {
+            let theme = theme.clone();
+            theme_items.push(
+                MenuItem::new(key, label, move |_| theme.set_mode(choice).map(|_| ()))
+                    .selected_signal(mode.map(move |current| *current == choice)?),
+            );
         }
+
+        let view_items = vec![
+            MenuItem::toggle("wrap", &self.wrap, "Word wrap").on_change(refresh_on_change()),
+            MenuItem::separator(),
+            MenuItem::submenu("font", "Font", font_items),
+            MenuItem::submenu("theme", "Theme", theme_items),
+        ];
+
         let name = ReadSignal::combine((&self.path, &self.dirty), |(path, dirty)| {
             let name = path
                 .as_deref()
@@ -240,47 +398,78 @@ impl Editor {
                 name.to_owned()
             }
         })?;
-        controls.push(
-            Element::new("name", Label::new(name).overflow(TextOverflow::Ellipsis)).with_grow(1),
-        );
-        let app = self.clone();
-        controls.push(Element::new(
-            "wrap",
-            Checkbox::new(&self.wrap, "Word wrap").on_change(move |cx, _| {
-                let app = app.clone();
-                cx.defer(move |ui| app.refresh(ui))?;
-                Ok(())
-            }),
-        ));
-        Ok(Row::new(controls).align(Align::Center))
+        let title_badge = Container::new(Element::new(
+            "name",
+            Label::new(name)
+                .style(TextStyle::Caption)
+                .overflow(TextOverflow::Ellipsis),
+        ))
+        .padding(MetricRole::ControlPaddingY)
+        .size_limits(SizeLimits::new(
+            Size::from([0, 0]),
+            Constraints::new(Some(320.0), None)?,
+        )?);
+
+        Ok(MenuBar::new(
+            ui,
+            vec![
+                MenuItem::submenu("file", "File", file_items),
+                MenuItem::submenu("edit", "Edit", edit_items),
+                MenuItem::submenu("view", "View", view_items),
+            ],
+        )?
+        .trailing(Element::new("title", title_badge))
+        .content(content))
     }
 
     fn mount(self: &Rc<Self>, ui: &mut Runtime) -> Result {
-        let bar = self.toolbar(ui)?;
         let page = Column::new([self.document()?]).align(Align::Stretch);
         let paper = Container::new(Element::new("page", page))
-            .background_role(ColorRole::Surface)
+            .background_role(ColorRole::Background)
             .padding(MetricRole::ContentMargin);
-        let status = Row::new([
-            Element::new(
-                "message",
-                Label::new(self.message.read_only()).overflow(TextOverflow::Ellipsis),
-            )
-            .with_grow(1),
-            Element::new(
-                "position",
-                Label::new(self.position.read_only()).style(TextStyle::MonospaceCaption),
-            ),
-        ]);
-        let body = Column::new([
-            Element::new("toolbar", bar),
+        let wrap_status = self
+            .wrap
+            .map(|wrapped| if *wrapped { "Wrap" } else { "No wrap" }.to_owned())?;
+        let status = Container::new(Element::new(
+            "status-row",
+            Row::new([
+                Element::new(
+                    "message",
+                    FileMessage {
+                        command: self.file_command.clone(),
+                        message: self.message.clone(),
+                    },
+                )
+                .with_grow(1),
+                Element::new(
+                    "wrap-status",
+                    Label::new(wrap_status)
+                        .style(TextStyle::MonospaceCaption)
+                        .color_role(ColorRole::Muted),
+                ),
+                Element::new(
+                    "position",
+                    Label::new(self.position.read_only())
+                        .style(TextStyle::MonospaceCaption)
+                        .color_role(ColorRole::Muted),
+                ),
+            ])
+            .align(Align::Center)
+            .gap(MetricRole::SectionGap),
+        ))
+        .background_role(ColorRole::Surface)
+        .padding(MetricRole::ControlPaddingY);
+        let workspace = Column::new([
             Element::new("paper", paper).with_grow(1),
+            Element::new("status-divider", Divider::new().spacing(0)),
             Element::new("status", status),
         ])
-        .align(Align::Stretch);
+        .align(Align::Stretch)
+        .gap(0);
+        let chrome = self.menu_bar(ui, Element::new("workspace", workspace))?;
         let app = self.clone();
-        let files = FileDialog::in_window(ui, &self.picker, Element::new("body", body)).on_outcome(
-            move |_, outcome| match outcome {
+        let files = FileDialog::in_window(ui, &self.picker, Element::new("chrome", chrome))
+            .on_outcome(move |_, outcome| match outcome {
                 FileDialogOutcome::Accepted(selection) => {
                     let path = selection.paths()[0].clone();
                     let job = if app.mode.get() == FileDialogMode::OpenFile {
@@ -292,8 +481,7 @@ impl Editor {
                 }
                 FileDialogOutcome::Cancelled => Ok(()),
                 other => app.message.set(format!("File dialog ended: {other:?}")),
-            },
-        );
+            });
         let (cancel, app) = (self.clone(), self.clone());
         let prompt = Column::new([
             Element::new(
@@ -323,19 +511,17 @@ impl Editor {
                             Ok(())
                         }),
                     ),
-                ]),
+                ])
+                .justify(Justify::End),
             ),
-        ]);
+        ])
+        .align(Align::Stretch);
         let dialogs = Dialog::new(
             self.confirm.clone(),
             Element::new("files", files),
             Element::new("prompt", prompt),
         );
-        let root = ui.mount_tree(
-            Container::new(Element::new("confirm", dialogs))
-                .padding(MetricRole::ContentMargin)
-                .key("app"),
-        )?;
+        let root = ui.mount_tree(Element::new("app", dialogs))?;
         ui.flush(ui.now())?;
         let page = ui
             .find_descendant(&root, "page")?
@@ -343,6 +529,9 @@ impl Editor {
         let id = ui
             .find_descendant(&page, "editor")?
             .ok_or_else(|| error("Missing document editor"))?;
+        self.editor
+            .set(id.clone())
+            .map_err(|_| error("Editor already mounted"))?;
         self.root
             .set(root)
             .map_err(|_| error("Editor already mounted"))?;
@@ -375,9 +564,14 @@ fn build(ui: &mut Runtime, folder: PathBuf) -> std::result::Result<Rc<Editor>, A
         path: ui.signal(None),
         dirty: ui.signal(false),
         wrap: ui.signal(true),
+        font: ui.signal(TextStyle::Monospace),
         message: ui.signal(String::new()),
         position: ui.signal(String::new()),
         root: OnceCell::new(),
+        editor: OnceCell::new(),
+        selected: ui.signal(false),
+        has_text: ui.signal(false),
+        file_command: ui.signal(None),
         picker,
         mode: Cell::new(FileDialogMode::OpenFile),
         confirm: DialogController::new(ui),

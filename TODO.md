@@ -10,40 +10,14 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
-- [ ] 2026-12-13 `Cargo.lock` `owned_ttf_parser` — Package verification warns
-  that version 0.25.1 is yanked. It enters through `winit`, `sctk-adwaita`
-  and `ab_glyph`. Resolve a non-yanked compatible version and rerun the
-  dependency checks to keep fresh package resolution reproducible.
-
-- [ ] 2026-12-13 Release test builds — `crates/pert-ui-runtime/tests/debug_overlay.rs`
-  and `validation.rs` import debug-only helpers, and `apps/gallery/src/tests/tools.rs` imports
-  `DebugOverlay` and `ValidationCode` only for debug checks. The facade's
-  `tests/foundation/{fixed_height,fixed_slots,unbounded_collections}.rs`
-  and `tests/collections/table_items.rs` build helpers such as `Band`,
-  `Tall`, `table` and `Built` without their debug
-  tests. Match the imports and fixtures to their callers' conditional
-  compilation to remove unused warnings from the release verification log.
-
-- [ ] 2026-12-13 `apps/gallery/src/interaction_check.rs` content search —
-  On Fedora 45 GNOME/Wayland the CPU interaction check once reported no
-  focus after Enter on “output level”, before the dial step. The isolated
-  CPU retry and the GPU run passed. Capture window focus and search status
-  around this step on repeated runs to distinguish external focus loss
-  from a failed reveal and improve the reliability of native evidence.
-
-- [ ] 2026-12-13 `crates/pert-ui-runtime/src/text_fields.rs` `Editor::arrange` —
-  A 16 KiB bound `TextArea` can pass byte validation and fail the first
-  flush at the 8192 physical pixel limit. The [baseline](plans/document-editor-bench/results/7ca6d3e.txt)
-  reproduces this at 320 × 600 scale 1 and 800 × 600 scale 2. Handle the
-  limit as a binding refusal with the last valid presentation retained or
-  adopt tiled rendering after a separate form-control decision.
-
-- [ ] 2026-12-13 `crates/pert-ui/tests/presentation/images_bomb.rs` —
-  The decoder memory test reads process-wide Linux VmHWM and documents
-  an isolated process, but `presentation/main.rs` runs it with other
-  tests. The release workspace run reported 547,078,144 bytes, while the
-  same binary passed with the exact test alone. Run the measurement in a
-  child process to exclude unrelated allocations without raising its limit.
+- [ ] 2026-12-13 `crates/pert-ui-extras/Cargo.toml` — The standalone
+  `cargo test --locked -p pert-ui-extras --features serde` configuration in
+  [verification](docs/verification.md#package-and-consumer-checks) warns
+  about an unused dependency. Only `src/document.rs` uses `serde`, and
+  that module requires `document`. Review the feature contract before
+  switching to an explicit combined serialization feature. Migrate
+  consumers, documentation, API listings and CI together to avoid pulling
+  in an unused dependency or silently enabling document controls.
 
 ## Needs another platform
 

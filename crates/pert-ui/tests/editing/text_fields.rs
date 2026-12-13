@@ -1498,23 +1498,32 @@ fn an_edit_past_a_preparation_limit_is_refused_without_failing() {
 }
 
 #[test]
-fn a_bound_value_past_a_preparation_limit_fails_the_flush_until_it_fits() {
-    let too_tall = RuntimeError::Text(TextError::TooLarge(TextLimit::RasterSide));
+fn a_bound_value_past_a_preparation_limit_recovers_when_it_fits() {
+    let too_tall =
+        InspectValue::Text(TextEditError::PreparationLimit(TextLimit::RasterSide).to_string());
     // `check` sees bytes and characters only.
     let long = "\n".repeat(600);
     assert_eq!(TextArea::check(&long), Ok(()));
     let (mut ui, value) = area(600, 320.0, 1.0);
-    assert_eq!(ui.flush(Duration::ZERO).err(), Some(too_tall.clone()));
+    frame(&mut ui);
+    assert_eq!(property(&ui, "binding_error"), too_tall);
+    assert_eq!(property(&ui, "text"), InspectValue::Text(String::new()));
     value.set("\n".repeat(300)).unwrap();
     frame(&mut ui);
     // Text that fits at scale 1 is too tall at scale 2, and fits again.
     ui.set_viewport(Viewport::new(320.0, 160.0, 2.0).unwrap())
         .unwrap();
-    assert_eq!(ui.flush(Duration::ZERO).err(), Some(too_tall));
+    frame(&mut ui);
+    assert_eq!(property(&ui, "binding_error"), too_tall);
+    assert_eq!(property(&ui, "text"), InspectValue::Text(String::new()));
     assert_eq!(value.get().unwrap().len(), 300);
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     frame(&mut ui);
+    assert_eq!(
+        property(&ui, "text"),
+        InspectValue::Text(value.get().unwrap())
+    );
 }
 
 #[test]
@@ -1552,21 +1561,44 @@ fn a_refused_commit_or_paste_ends_the_composition_it_interrupts() {
 }
 
 #[test]
-fn a_written_value_past_a_preparation_limit_fails_the_next_preparation() {
-    // Layout has settled, so the write is first prepared by painting.
-    let (mut ui, value) = area(3, 320.0, 1.0);
-    frame(&mut ui);
-    value.set("\n".repeat(600)).unwrap();
-    let too_tall = TextError::TooLarge(TextLimit::RasterSide);
-    let flushed = ui.flush(Duration::ZERO).err();
-    let painted = ui.paint().err();
-    assert!(
-        flushed == Some(RuntimeError::Text(too_tall))
-            || painted == Some(DrawError::Runtime(RuntimeError::Text(too_tall))),
-        "{flushed:?} {painted:?}"
-    );
-    value.set("\n".repeat(3)).unwrap();
-    frame(&mut ui);
+fn a_written_value_past_a_preparation_limit_keeps_the_last_valid_text() {
+    for (width, scale) in [(320.0, 1.0), (800.0, 2.0)] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(width, 600.0, scale).unwrap())
+            .unwrap();
+        let value = ui.signal("previous".to_owned());
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let reports = log.clone();
+        let area = ui
+            .mount_tree(
+                TextArea::new(&value)
+                    .on_binding_refusal(move |_, error| {
+                        reports.borrow_mut().push(error.copied());
+                        Ok(())
+                    })
+                    .key("field"),
+            )
+            .unwrap();
+        ui.focus(&area).unwrap();
+        frame(&mut ui);
+        let full = format!("{}end\n", "the ".repeat(15)).repeat(256);
+        assert_eq!(full.len(), TextEditError::MAX_TEXT_BYTES);
+        value.set(full.clone()).unwrap();
+        frame(&mut ui);
+        assert_eq!(property(&ui, "text"), InspectValue::Text("previous".into()));
+        ui.text_input("x").unwrap();
+        frame(&mut ui);
+        assert_eq!(value.get().unwrap(), full);
+        let issue = Some(TextEditError::PreparationLimit(TextLimit::RasterSide));
+        assert_eq!(*log.borrow(), [issue]);
+        value.set("replacement".into()).unwrap();
+        frame(&mut ui);
+        assert_eq!(*log.borrow(), [issue, None]);
+        assert_eq!(
+            property(&ui, "text"),
+            InspectValue::Text("replacement".into())
+        );
+    }
 }
 
 #[test]

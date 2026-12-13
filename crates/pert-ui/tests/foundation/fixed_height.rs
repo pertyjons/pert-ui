@@ -1,3 +1,4 @@
+#![cfg(debug_assertions)]
 //! A fixed-height wrapper written outside the library, through the public
 //! component API only: it forwards its child's measurement, reports
 //! `ValidationHints::fixed_height` and refreshes its child's measurement in
@@ -107,7 +108,6 @@ fn reported_with(
     Ok(seen)
 }
 
-#[cfg(debug_assertions)]
 #[test]
 fn an_external_forwarding_wrapper_reports_its_childs_current_height_through_a_width_cycle()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -124,7 +124,6 @@ fn an_external_forwarding_wrapper_reports_its_childs_current_height_through_a_wi
     Ok(())
 }
 
-#[cfg(debug_assertions)]
 #[test]
 fn an_external_forwarding_wrapper_refreshes_its_child_within_its_maximum_width()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -138,7 +137,6 @@ fn an_external_forwarding_wrapper_refreshes_its_child_within_its_maximum_width()
     Ok(())
 }
 
-#[cfg(debug_assertions)]
 #[test]
 fn an_external_forwarding_wrapper_refreshes_its_child_within_its_minimum_width()
 -> Result<(), Box<dyn std::error::Error>> {

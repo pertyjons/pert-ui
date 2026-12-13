@@ -14,6 +14,7 @@ const ROW: f32 = 24.0;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// Whether the issue reports `key`'s component as taller than its slot.
+#[cfg(debug_assertions)]
 fn too_tall(ui: &Runtime, key: &str) -> Result<bool, RuntimeError> {
     let id = ui
         .inspect()
@@ -28,7 +29,9 @@ fn too_tall(ui: &Runtime, key: &str) -> Result<bool, RuntimeError> {
 }
 
 /// Rows keyed `row-N`: a button for each `true`, a label otherwise.
+#[cfg(debug_assertions)]
 struct Rows(Vec<bool>);
+#[cfg(debug_assertions)]
 impl ListItems for Rows {
     fn len(&self) -> usize {
         self.0.len()
@@ -97,7 +100,9 @@ fn an_estimated_list_sizes_its_rows_and_reports_nothing() -> TestResult {
 }
 
 /// One root holding a button.
+#[cfg(debug_assertions)]
 struct Actions;
+#[cfg(debug_assertions)]
 impl TreeItems for Actions {
     fn roots(&self) -> Vec<String> {
         vec!["open".into()]
@@ -177,6 +182,7 @@ impl Component for Band {
 
 struct BandFixture {
     ui: Runtime,
+    #[cfg(debug_assertions)]
     fixed: Signal<bool>,
     revision: Signal<u32>,
     measured: Rc<Cell<usize>>,
@@ -205,6 +211,7 @@ fn band() -> Result<BandFixture, Box<dyn std::error::Error>> {
     Driver::new(&mut ui).settle()?;
     Ok(BandFixture {
         ui,
+        #[cfg(debug_assertions)]
         fixed,
         revision,
         measured,
@@ -255,6 +262,7 @@ fn a_fixed_slot_measures_its_child_once_and_reuses_the_measurement() -> TestResu
 }
 
 /// Whether any issue has `code`.
+#[cfg(debug_assertions)]
 fn reports(ui: &Runtime, code: ValidationCode) -> bool {
     ui.validation_report()
         .issues
@@ -320,11 +328,13 @@ fn a_fixed_slot_compares_in_window_pixels_at_any_scale() -> TestResult {
 }
 
 /// Shows its one child at the scale `zoom` holds.
+#[cfg(debug_assertions)]
 struct Zoom {
     child: Option<Element>,
     zoom: ReadSignal<f32>,
     view: ViewTransform,
 }
+#[cfg(debug_assertions)]
 impl Component for Zoom {
     fn take_children(&mut self) -> Vec<Element> {
         self.child.take().into_iter().collect()
@@ -340,7 +350,9 @@ impl Component for Zoom {
 }
 
 /// Always measures `height` tall.
+#[cfg(debug_assertions)]
 struct Tall(f32);
+#[cfg(debug_assertions)]
 impl Component for Tall {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())

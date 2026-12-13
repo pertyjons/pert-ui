@@ -7,6 +7,10 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- A bound `TextArea` now reports `TextEditError::PreparationLimit` through
+  `on_binding_refusal` when its text cannot fit the layout limits. It retains
+  the last displayable value and retries on layout changes.
+
 - Added `ParagraphDirection`, `ParagraphLayout`, `CaretAffinity`,
   `TextSelection::affinity`, `TextSelection::anchor_affinity`,
   `ParagraphLayout::selection_with_affinity`, `MeasureContext::paragraph`,

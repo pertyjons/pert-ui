@@ -1,7 +1,7 @@
 //! A PNG whose compressed ancillary chunks inflate far beyond any image: the
 //! decoder must stay within its documented allocation bound and still decode
-//! the pixels. This is its own test binary so the process's peak resident size
-//! measures this decode alone.
+//! the pixels. On Linux a fresh process isolates peak resident memory
+//! from other tests in this binary.
 #![cfg(feature = "png")]
 use pert_ui::images;
 
@@ -147,6 +147,25 @@ fn peak_resident_bytes() -> u64 {
 
 #[test]
 fn inflating_metadata_stays_within_the_decoder_bound() {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("PERT_UI_PNG_MEMORY_CHILD").is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env("PERT_UI_PNG_MEMORY_CHILD", "1")
+            .output()
+            .unwrap();
+        // An empty test selection also exits successfully.
+        assert!(
+            output.status.success()
+                && String::from_utf8_lossy(&output.stderr).contains("VmHWM verified"),
+            "{output:?}"
+        );
+        return;
+    }
     let png = bomb();
     assert!(
         (png.len() as u64) < BOMB / 64,
@@ -163,5 +182,6 @@ fn inflating_metadata_stays_within_the_decoder_bound() {
             peak < BOUND + BOMB / 4,
             "peak resident size {peak} exceeds the decoder bound {BOUND} plus overhead",
         );
+        eprintln!("VmHWM verified at {peak} bytes");
     }
 }

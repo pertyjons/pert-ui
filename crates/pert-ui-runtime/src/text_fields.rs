@@ -89,14 +89,14 @@ type RefusalReport =
 /// wrapped lines that tall, about 400 lines of body text at scale 1 and half
 /// as many at scale 2. An edit is prepared before the binding is written, and
 /// one whose result would exceed such a limit is refused without an error
-/// like an edit past the byte limit. A bound value is different: these limits
+/// like an edit past the byte limit. For a single-line binding these limits
 /// depend on the width, the scale and the fonts, which only layout knows, so
 /// [`Self::check`] cannot see them and the field does not refuse such a
 /// value. The next preparation of the text returns [`TextError::TooLarge`]
 /// for it: [`Runtime::flush`](crate::Runtime::flush) when the editor is laid
 /// out, as at mounting or after a change of width or scale, and otherwise
 /// [`Runtime::paint`](crate::Runtime::paint), also when a narrower width or
-/// a larger scale makes text that fitted too tall, until the value, the
+/// a larger scale makes text that fitted too wide, until the value, the
 /// width or the scale changes. An application that binds text of unknown
 /// length keeps it well below these limits;
 /// [`EventContext::text`](crate::EventContext::text) and
@@ -316,7 +316,14 @@ description_debug!(TextField);
 /// For large documents outside form-sized input, enable `document` on
 /// `pert-ui-extras` and use `pert_ui_extras::document::Document::edit`.
 ///
-/// Binding ownership and refused bindings, [`TextEditError::MAX_TEXT_BYTES`]/preparation limits,
+/// Unlike a single-line field, a text area checks external writes during
+/// layout. If wrapping exceeds a [`TextLimit`], [`Self::on_binding_refusal`]
+/// reports [`TextEditError::PreparationLimit`]. The area shows the previous
+/// accepted value if it still fits, otherwise an empty field. Editing stays
+/// blocked until a replacement or a layout change makes the binding fit.
+/// The application retains the entire value throughout.
+///
+/// Binding ownership, byte limits,
 /// selection, clipboard, undo, cancellation and scheduling follow `TextField`,
 /// and so do the [chords it claims](TextField#keys), except that a text area
 /// also claims Up and Down with Alt or Super outside macOS, as line movement.
@@ -812,7 +819,11 @@ macro_rules! editor_api {
             }
             fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
                 self.0.place_adornments(cx.measurement(), size)?;
-                self.0.arrange(cx.measurement(), size)?;
+                if $multi {
+                    self.0.arrange_area(cx, size)?;
+                } else {
+                    self.0.arrange(cx.measurement(), size)?;
+                }
                 self.0.arrange_menu(cx, size)
             }
             fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
@@ -1394,6 +1405,11 @@ pub(super) struct Editor<M = ()> {
     /// keeps showing its previous text and accepts no edits until the binding
     /// holds acceptable text again.
     rejected: Option<TextEditError>,
+    /// External TextArea writes wait for the actual allocation. Retain a
+    /// refused candidate for a later width, scale or font change.
+    area_candidate: Option<String>,
+    area_result: Cell<Option<Result<(), TextLimit>>>,
+    clear_area: Cell<bool>,
     focused: bool,
     submit: Option<Submit>,
     /// The application's commit-time adjustment. A bound editor with one is in
@@ -1531,6 +1547,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             owner_lock: false,
             revoked: false,
             rejected: None,
+            area_candidate: None,
+            area_result: Cell::new(None),
+            clear_area: Cell::new(false),
             focused: false,
             submit: None,
             normalizer: None,
@@ -1977,7 +1996,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         // it would have at that update.
         let current = value.get()?;
         if current != self.observed {
-            if self.check_bound(&current).is_ok() {
+            if !self.multi && self.check_bound(&current).is_ok() {
                 self.observed.clone_from(&current);
                 self.sync_text(current);
             } else {
@@ -2088,6 +2107,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.value = next.value;
             self.initialized = false;
             self.observed.clear();
+            self.area_candidate = None;
+            self.area_result.set(None);
+            self.clear_area.set(false);
             self.rejected = None;
             self.rejection = None;
             self.cancel_composition();
@@ -2602,6 +2624,63 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         self.note_modified();
         Ok(())
     }
+    fn update_bound(&mut self, cx: &mut UpdateContext, text: String) {
+        // Refused text is kept out of the editor rather than failing every
+        // flush: the field keeps its previous text, marks the refusal and
+        // accepts no edits, so it never overwrites the application's value.
+        let mut check = self.check_bound(&text);
+        if self.multi {
+            let result = self.area_result.take();
+            if self.clear_area.take() {
+                self.observed.clear();
+                self.sync_text(String::new());
+                self.initialized = false;
+                cx.request_layout();
+            }
+            if check.is_err() {
+                self.area_candidate = None;
+            } else if self.area_candidate.as_ref() == Some(&text) {
+                match result {
+                    Some(Ok(())) => {
+                        self.area_candidate = None;
+                        cx.request_layout();
+                    }
+                    Some(Err(limit)) => {
+                        check = Err(TextEditError::PreparationLimit(limit));
+                        cx.request_layout();
+                    }
+                    None => return,
+                }
+            } else if !self.initialized || text != self.observed {
+                self.area_candidate = Some(text);
+                cx.request_layout();
+                return;
+            } else {
+                self.area_candidate = None;
+            }
+        }
+        match check {
+            Ok(()) => {
+                self.rejected = None;
+                // Only a changed binding is an external write; in draft
+                // mode it wins over the draft.
+                if !self.initialized || text != self.observed {
+                    self.observed.clone_from(&text);
+                    self.rejection = None;
+                    self.sync_text(text);
+                }
+            }
+            Err(error) => {
+                if self.rejected.is_none() {
+                    self.cancel_composition();
+                    self.dragging = false;
+                    // A refused value ends a draft unsaved.
+                    self.discard();
+                }
+                self.rejected = Some(error);
+            }
+        }
+    }
     fn update_inner(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.read_permissions(cx)?;
         // The hint is painted, never measured.
@@ -2620,30 +2699,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         }
         if let Some(value) = &self.value {
             let text = cx.read_paint(value)?;
-            // Refused text is kept out of the editor rather than failing every
-            // flush: the field keeps its previous text, marks the refusal and
-            // accepts no edits, so it never overwrites the application's value.
-            match self.check_bound(&text) {
-                Ok(()) => {
-                    self.rejected = None;
-                    // Only a changed binding is an external write; in draft
-                    // mode it wins over the draft.
-                    if !self.initialized || text != self.observed {
-                        self.observed.clone_from(&text);
-                        self.rejection = None;
-                        self.sync_text(text);
-                    }
-                }
-                Err(error) => {
-                    if self.rejected.is_none() {
-                        self.cancel_composition();
-                        self.dragging = false;
-                        // A refused value ends a draft unsaved.
-                        self.discard();
-                    }
-                    self.rejected = Some(error);
-                }
-            }
+            self.update_bound(cx, text);
         }
         let focused = cx.focused() && self.enabled && self.active;
         if focused != self.focused {
@@ -2717,8 +2773,39 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             inset.min(((height - line) / 2.0).max(0.0))
         }
     }
-    fn arrange(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        self.bar_extents.set(scrollbar::Extents::read(cx));
+    /// Approve external writes at the actual wrap width before replacing
+    /// the editor state. Only a change of decision needs another update.
+    fn arrange_area(&self, cx: &ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let measure = cx.measurement();
+        if let Some(text) = &self.area_candidate {
+            let wrap = Some(self.inner(measure, size)?.width().max(1.0));
+            let result = match measure.text(text, wrap, self.style) {
+                Ok(_) => Ok(()),
+                Err(RuntimeError::Text(TextError::TooLarge(limit))) => Err(limit),
+                Err(error) => return Err(error),
+            };
+            if result.is_ok() || result.err().map(TextEditError::PreparationLimit) != self.rejected
+            {
+                self.area_result.set(Some(result));
+                cx.request_update();
+                return Ok(());
+            }
+        }
+        match self.arrange(measure, size) {
+            // A reflow can make even the previous binding too tall. Never
+            // discard an unsaved draft or report preedit as a binding error.
+            Err(RuntimeError::Text(TextError::TooLarge(_)))
+                if !self.dirty() && self.preedit.is_none() && !self.text.is_empty() =>
+            {
+                self.clear_area.set(true);
+                cx.request_update();
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
+    fn inner(&self, cx: &MeasureContext<'_>, size: Size) -> Result<Rect, RuntimeError> {
         let px = cx
             .metric(MetricRole::ControlPaddingX)
             .min(size.width() / 2.0);
@@ -2733,7 +2820,11 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             (size.width() - 2.0 * px).max(0.0),
             (size.height() - 2.0 * py).max(0.0),
         )?;
-        let inner = self.area.get().unwrap_or(inner);
+        Ok(self.area.get().unwrap_or(inner))
+    }
+    fn arrange(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        self.bar_extents.set(scrollbar::Extents::read(cx));
+        let inner = self.inner(cx, size)?;
         let wrap = self.multi.then_some(inner.width().max(1.0));
         let layout = cx.text(&self.display().0, wrap, self.style)?;
         let caret = self.display_selection(&layout).caret(&layout)?;

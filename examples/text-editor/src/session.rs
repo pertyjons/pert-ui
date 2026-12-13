@@ -1,6 +1,9 @@
 //! Exercise the real application without opening a native window.
 use super::{Editor, Job, application};
-use pert_ui::{testing::Driver, *};
+use pert_ui::{
+    testing::{Driver, HostIntegration},
+    *,
+};
 use std::{fs, path::Path, time::Duration};
 
 type Outcome = std::result::Result<(), Box<dyn std::error::Error>>;
@@ -23,17 +26,31 @@ fn wait(ui: &mut Runtime, app: &Editor) -> Outcome {
     Ok(())
 }
 
+#[derive(Default)]
+struct MemoryClipboard(String);
+impl Clipboard for MemoryClipboard {
+    fn read_text(&mut self) -> std::result::Result<String, ClipboardError> {
+        Ok(self.0.clone())
+    }
+    fn write_text(&mut self, text: &str) -> std::result::Result<(), ClipboardError> {
+        self.0 = text.to_owned();
+        Ok(())
+    }
+}
+
 fn exercise(dir: &Path) -> Outcome {
     let mut host = application(dir.to_owned())?.headless()?;
     let app = host.state().clone();
     let ui = host.runtime_mut();
+    ui.set_clipboard(MemoryClipboard::default())?;
     let find =
         |ui: &Runtime, key: &str| -> std::result::Result<WidgetId, Box<dyn std::error::Error>> {
             Ok(ui
                 .find_descendant(app.root.get().ok_or("Missing root")?, key)?
                 .ok_or_else(|| format!("Missing {key}"))?)
         };
-    let wrap = find(ui, "wrap")?;
+    let view_menu = find(ui, "title/view")?;
+    let edit_menu = find(ui, "title/edit")?;
     let editor = find(ui, "editor")?;
     let mut d = Driver::new(ui);
     d.type_text("First line")?;
@@ -42,12 +59,80 @@ fn exercise(dir: &Path) -> Outcome {
     assert!(app.position.get()?.starts_with("Ln 2, Col 3 "));
     d.key(KeyCode::ArrowLeft)?;
     assert!(app.position.get()?.starts_with("Ln 2, Col 2 "));
-    d.click(&wrap)?;
+    // View -> Word wrap toggles wrap while keeping focus and undo history.
+    d.click(&view_menu)?;
+    d.key(KeyCode::Enter)?;
     assert!(!app.wrap.get()?);
+    // View -> Font -> Proportional switches document typography in place.
+    d.click(&view_menu)?;
+    d.key(KeyCode::ArrowDown)?;
+    d.key(KeyCode::ArrowRight)?;
+    d.key(KeyCode::ArrowDown)?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(app.font.get()?, TextStyle::Body);
+    // View -> Theme -> Light switches the active theme mode.
+    d.click(&view_menu)?;
+    d.key(KeyCode::ArrowDown)?;
+    d.key(KeyCode::ArrowDown)?;
+    d.key(KeyCode::ArrowRight)?;
+    d.key(KeyCode::ArrowDown)?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(ui.theme().mode()?, ThemeMode::Light);
+    assert_eq!(ui.focused().as_ref(), Some(&editor));
+    // Undo must still reach the editor after all three View actions.
+    let mut d = Driver::new(ui);
     d.chord(KeyChord::primary('z'), KeyCode::KeyZ)?;
     assert_eq!(app.text.borrow().get()?.to_string(), "First line\n");
     d.chord(KeyChord::primary('z').shifted(), KeyCode::KeyZ)?;
+    let original = "First line\ne\u{301}x";
+    assert_eq!(app.text.borrow().get()?.to_string(), original);
+
+    // Check the actual selection and clipboard, independently of undo.
+    d.click(&edit_menu)?;
+    d.key(KeyCode::End)?;
+    d.key(KeyCode::Enter)?;
+    d.click(&edit_menu)?;
+    d.key(KeyCode::Home)?;
+    d.key(KeyCode::ArrowDown)?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(ui.clipboard_text()?, original);
+    assert_eq!(app.text.borrow().get()?.to_string(), original);
+    ui.set_clipboard_text("old clipboard")?;
+    let mut d = Driver::new(ui);
+    d.click(&edit_menu)?;
+    d.key(KeyCode::Home)?;
+    d.key(KeyCode::Enter)?;
+    assert!(app.text.borrow().get()?.is_empty());
+    assert_eq!(ui.clipboard_text()?, original);
+    // With no selection or text, Paste is the first available action.
+    ui.set_clipboard_text(&"x".repeat(super::TextDocument::MAX_PARAGRAPH_BYTES + 1))?;
+    let mut d = Driver::new(ui);
+    d.click(&edit_menu)?;
+    d.key(KeyCode::Home)?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(app.message.get()?, "Paste unavailable");
+    assert!(app.text.borrow().get()?.is_empty());
+    ui.set_clipboard_text(original)?;
+    let mut d = Driver::new(ui);
+    d.click(&edit_menu)?;
+    d.key(KeyCode::Home)?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(app.text.borrow().get()?.to_string(), original);
     assert!(app.dirty.get()?);
+    assert!(app.message.get()?.is_empty());
+    // F10 -> File -> Save as. A rejected suggested name fails after
+    // the menu callback returns, before any file operation starts.
+    app.path.set(Some(dir.join("bad\nname")))?;
+    d.key(KeyCode::F10)?;
+    d.key(KeyCode::Enter)?;
+    d.key(KeyCode::End)?;
+    d.key(KeyCode::Enter)?;
+    assert!(
+        app.message.get()?.starts_with("Command failed"),
+        "{:?}",
+        app.message.get()?
+    );
+    app.path.set(None)?;
     d.chord(KeyChord::primary('s'), KeyCode::KeyS)?;
     assert_eq!(app.picker.status().get()?, FileDialogStatus::Open);
     d.wait_until(Duration::from_secs(10), |_| app.picker.accept())?;
@@ -89,6 +174,7 @@ fn exercise(dir: &Path) -> Outcome {
     let discard = find(ui, "discard")?;
     Driver::new(ui).click(&discard)?;
     assert_eq!(app.text.borrow().get()?.to_string(), "first\nsecond");
+    assert_eq!(find(ui, "editor")?, editor);
     assert!(!app.dirty.get()?);
     ui.focus(&editor)?;
     Driver::new(ui).type_text("edited ")?;

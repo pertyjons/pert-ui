@@ -198,6 +198,25 @@ manual interaction and inspect its current pages through
 adapter, driver, scale and which checks actually ran. The open native-evidence
 items are tracked in [TODO.md](../TODO.md).
 
+For the content search step, compare the focused component, picker status
+and target visibility before Enter and after the frame. On Wayland, capture
+keyboard focus transitions in the same stream. Filter the protocol trace
+before saving it, since other events can include input.
+
+```bash
+set -o pipefail
+WAYLAND_DEBUG=client target/debug/pert-ui-gallery --cpu --interaction-check 2>&1 |
+  grep -E 'wl_keyboard[#@][0-9]+\.(enter|leave)|Gallery search|interaction check failed|Native interactions'
+```
+
+On 2026-12-13 on Fedora 45 GNOME/Wayland the GPU run retained keyboard
+focus through the jump. The picker closed, the previously hidden target
+appeared and focus moved from `search` to `output-level`. Two CPU runs
+lost keyboard focus during the earlier password step and failed there.
+Two CPU runs on an isolated Mutter 51.2 Wayland display with a virtual
+monitor passed with the same search transition. These runs did not
+reproduce or establish the cause of the earlier missing focus after Enter.
+
 The native runner starts each ignored GUI/GPU check in its own process because
 the window event loop cannot be recreated within one test process. `--list`
 shows the checks, name fragments select them, `--skip-clipboard` leaves the

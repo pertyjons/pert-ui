@@ -10,9 +10,94 @@ use pert_ui::component::{
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
 
-/// An application menu bar over a small document: command rows with live
-/// shortcuts and enablement, submenus, separators, check and radio settings and
-/// a title that runs an action directly.
+// Menu callbacks run before dispatch. Watch every queued invocation until
+// completion and only write the status line during event delivery.
+struct CommandStatusLine {
+    message: Signal<String>,
+    receipts: Signal<Vec<CommandReceipt>>,
+}
+
+impl CommandStatusLine {
+    fn report(
+        &self,
+    ) -> impl FnMut(&mut EventContext, CommandReceipt) -> Result<(), RuntimeError> + 'static {
+        let receipts = self.receipts.clone();
+        move |_, receipt| receipts.update(|queue| queue.push(receipt))
+    }
+}
+
+impl Component for CommandStatusLine {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if cx.children().is_empty() {
+            cx.request_children(vec![Element::new(
+                "menu-bar-status",
+                Label::new(self.message.read_only()),
+            )]);
+        }
+        for receipt in cx.read(&self.receipts.read_only())? {
+            if cx.read(&receipt.status_binding())? != CommandStatus::Pending {
+                cx.notifier().request();
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        let mut pending = Vec::new();
+        for receipt in self.receipts.get()? {
+            match receipt.status() {
+                CommandStatus::Pending => pending.push(receipt),
+                CommandStatus::Finished(Ok(CommandOutcome::Invoked)) => (),
+                CommandStatus::Finished(Err(error)) => {
+                    self.message.set(format!("Command failed: {error}"))?
+                }
+                CommandStatus::Finished(Ok(_)) => self.message.set("Command unavailable".into())?,
+                CommandStatus::Cancelled => self.message.set("Command cancelled".into())?,
+            }
+        }
+        self.receipts.set(pending)
+    }
+}
+
+#[test]
+fn queued_failure_reaches_the_status_line() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    let command = ui.register_command("Fail", CommandScope::Application, vec![], |_, _| {
+        Err(RuntimeError::Exhausted)
+    })?;
+    let line = CommandStatusLine {
+        message: ui.signal(String::new()),
+        receipts: ui.signal(Vec::new()),
+    };
+    let receipts = line.receipts.clone();
+    let mut report = line.report();
+    let button = ui.mount_tree(Element::new("target", Button::new("Target", |_| Ok(()))))?;
+    ui.mount_tree(Element::new("line", line))?;
+    ui.flush(std::time::Duration::ZERO)?;
+    ui.event(&button, |cx| {
+        let receipt = cx.invoke_command(&command, cx.command_context(CommandSource::Menu))?;
+        assert_eq!(receipt.status(), CommandStatus::Pending);
+        report(cx, receipt)
+    })??;
+    ui.flush(std::time::Duration::ZERO)?;
+    assert!(receipts.get()?.is_empty());
+    let label = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "menu-bar-status")
+        .unwrap();
+    assert_eq!(
+        label.details.properties.get("text"),
+        Some(&pert_ui::InspectValue::Text(format!(
+            "Command failed: {}",
+            RuntimeError::Exhausted
+        )))
+    );
+    Ok(())
+}
+
 /// A radio row's `on_change`: reports the user's choice on the status line.
 fn chose(
     status: &Signal<String>,
@@ -22,6 +107,9 @@ fn chose(
     move |_, _| status.set(format!("You chose {zoom}."))
 }
 
+/// An application menu bar over a small document: command rows with live
+/// shortcuts and enablement, submenus, separators, check and radio settings and
+/// a title that runs an action directly.
 pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
     let status = ui.signal("Press a title, or focus the document and press F10.".to_owned());
     let dirty = ui.signal(false);
@@ -53,15 +141,9 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
         },
     )?;
     ui.command_enabled_signal(&save, dirty.read_only())?;
-    // A refused or failed invocation is reported, never lost.
-    let receipts = |status: &Signal<String>| {
-        let status = status.clone();
-        move |_: &mut EventContext, receipt: CommandReceipt| {
-            if let CommandStatus::Finished(Err(error)) = receipt.status() {
-                status.set(format!("Command failed: {error}"))?;
-            }
-            Ok(())
-        }
+    let line = CommandStatusLine {
+        message: status.clone(),
+        receipts: ui.signal(Vec::new()),
     };
     let recent = |key: &str, name: &str| {
         let status = status.clone();
@@ -89,7 +171,7 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
                 "file",
                 "File",
                 vec![
-                    MenuItem::command(ui, "new", &new, receipts(&status))?,
+                    MenuItem::command(ui, "new", &new, line.report())?,
                     MenuItem::submenu(
                         "recent",
                         "Open recent",
@@ -99,8 +181,7 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
                         ],
                     ),
                     MenuItem::separator(),
-                    MenuItem::command(ui, "save", &save, receipts(&status))?
-                        .leading_icon(Icon::Save),
+                    MenuItem::command(ui, "save", &save, line.report())?.leading_icon(Icon::Save),
                 ],
             ),
             MenuItem::submenu(
@@ -140,7 +221,7 @@ pub(crate) fn menu_bar(ui: &mut Runtime) -> Result<Element, AppError> {
             "document-focus",
             Button::new("Document: focus me, then press F10", |_| Ok(())),
         ),
-        Element::new("menu-bar-status", Label::new(status.read_only())),
+        Element::new("menu-bar-messages", line),
         Element::new(
             "grid-setting",
             Label::new(

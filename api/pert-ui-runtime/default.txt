@@ -32051,6 +32051,7 @@ pub pert_ui_runtime::TextEditError::InvalidSelection
 pub pert_ui_runtime::TextEditError::InvalidSelection::anchor_byte: usize
 pub pert_ui_runtime::TextEditError::InvalidSelection::focus_byte: usize
 pub pert_ui_runtime::TextEditError::InvalidText
+pub pert_ui_runtime::TextEditError::PreparationLimit(pert_ui_runtime::TextLimit)
 pub pert_ui_runtime::TextEditError::TooLarge
 impl pert_ui_runtime::TextEditError
 pub const pert_ui_runtime::TextEditError::MAX_TEXT_BYTES: usize

@@ -2,7 +2,9 @@
 use super::support::*;
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
-use pert_ui::{DebugOverlay, Palette, TextEditError, ThemeMode, ValidationCode, Workspace};
+#[cfg(debug_assertions)]
+use pert_ui::{DebugOverlay, ValidationCode};
+use pert_ui::{Palette, TextEditError, ThemeMode, Workspace};
 
 #[test]
 fn reset_sun_gradient_fill_follows_hover_and_keyboard_focus() {

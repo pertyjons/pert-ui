@@ -1,5 +1,6 @@
 //! The development overlay is part of the scene, so its contract is asserted on
 //! the scene: what it draws, what bounds it, and that it costs nothing idle.
+#[cfg(debug_assertions)]
 use pert_ui_runtime::testing::HostIntegration;
 use pert_ui_runtime::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};

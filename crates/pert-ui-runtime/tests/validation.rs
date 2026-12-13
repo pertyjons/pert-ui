@@ -1,4 +1,5 @@
 //! Automatic validation, marker lifecycle and the release collection boundary.
+#[cfg(debug_assertions)]
 use pert_ui_runtime::testing::HostIntegration;
 use pert_ui_runtime::*;
 use std::{
@@ -25,16 +26,19 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 /// Where a [`Place`] puts a child: the rectangle its shared cell holds, and
 /// the clip it is placed with, if any.
+#[cfg(debug_assertions)]
 type Placement = (Rc<Cell<Rect>>, Option<Rect>);
 
 /// Places each visible child, by key, at its placement, so a fixture's
 /// geometry is set by real layout rather than reported by the component. A
 /// test moves a child by changing its cell and invalidating the container's
 /// layout.
+#[cfg(debug_assertions)]
 struct Place {
     children: Vec<Element>,
     rects: Vec<(&'static str, Placement)>,
 }
+#[cfg(debug_assertions)]
 impl Component for Place {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -216,6 +220,7 @@ fn clipping_is_valid_but_zero_sized_interactive_boxes_are_errors() -> TestResult
 /// measures the child at the width `width` holds and places it at its own
 /// rectangle, and reports `ValidationHints::fixed_height` while `fixed`
 /// holds true.
+#[cfg(debug_assertions)]
 struct Strip {
     child: Option<Element>,
     fixed: ReadSignal<bool>,
@@ -223,6 +228,7 @@ struct Strip {
     hint: bool,
     measure_at: f32,
 }
+#[cfg(debug_assertions)]
 impl Strip {
     fn element(key: &str, child: Element, fixed: &Signal<bool>, width: &Signal<f32>) -> Element {
         Element::new(
@@ -237,6 +243,7 @@ impl Strip {
         )
     }
 }
+#[cfg(debug_assertions)]
 impl Component for Strip {
     fn take_children(&mut self) -> Vec<Element> {
         self.child.take().into_iter().collect()
@@ -268,10 +275,12 @@ impl Component for Strip {
 
 /// A leaf that fills the offered width and fails to arrange while `fail`
 /// holds true; a change of it lays the leaf out again.
+#[cfg(debug_assertions)]
 struct Failing {
     fail: ReadSignal<bool>,
     failing: bool,
 }
+#[cfg(debug_assertions)]
 impl Failing {
     fn element(key: &str, fail: &Signal<bool>) -> Element {
         Element::new(
@@ -283,6 +292,7 @@ impl Failing {
         )
     }
 }
+#[cfg(debug_assertions)]
 impl Component for Failing {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.failing = cx.read(&self.fail)?;
@@ -325,14 +335,19 @@ fn exceeding(ui: &Runtime) -> Vec<Vec<String>> {
 }
 
 /// Text that wraps to two lines at a narrow width and fits one at a wide one.
+#[cfg(debug_assertions)]
 const TEXT: &str = "alpha beta gamma";
+#[cfg(debug_assertions)]
 const NARROW: f32 = 60.0;
+#[cfg(debug_assertions)]
 const WIDE: f32 = 400.0;
 
 /// A mounted strip's runtime with the signals of its hint and its child's
 /// measuring width.
+#[cfg(debug_assertions)]
 type Mounted = (Runtime, Signal<bool>, Signal<f32>);
 
+#[cfg(debug_assertions)]
 fn mounted_strip(child: Element, fixed: bool) -> Result<Mounted, Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
@@ -485,7 +500,9 @@ fn a_measurement_queued_before_a_move_is_recorded_only_in_the_window_that_lays_i
 }
 
 /// A leaf whose measured height is the largest finite `f32`.
+#[cfg(debug_assertions)]
 struct Tallest;
+#[cfg(debug_assertions)]
 impl Component for Tallest {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())

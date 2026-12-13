@@ -225,6 +225,17 @@ fn visible(ui: &Runtime, key: &str) -> bool {
         .any(|component| component.key == key && component.visible)
 }
 
+// Correlate with the compositor's keyboard enter/leave events on Wayland.
+// Keep the original assertion even if the desktop took focus away.
+fn search_trace(ui: &Runtime, phase: &str) {
+    eprintln!(
+        "Gallery search {phase} Enter: focus={:?}, status={:?}, target_visible={}",
+        focused_key(ui),
+        property(ui, "gallery-search", "status"),
+        visible(ui, "output-level"),
+    );
+}
+
 fn focused_key(ui: &Runtime) -> Result<String, String> {
     let focused = ui.focused().ok_or("nothing has focus")?;
     Ok(ui.key(&focused).map_err(failed)?.to_owned())
@@ -797,9 +808,11 @@ pub(crate) fn steps() -> Vec<Step> {
             name: "content search: Enter jumps to a hidden button and focuses it",
             act: |ui, _| {
                 type_text(ui, "output level")?;
+                search_trace(ui, "before");
                 key(ui, KeyCode::Enter)
             },
             check: |ui, scene| {
+                search_trace(ui, "after");
                 expect_focus(ui, "output-level")?;
                 ensure(shown_page(ui, scene, "navigation")?, || {
                     "the navigation page is not shown".into()

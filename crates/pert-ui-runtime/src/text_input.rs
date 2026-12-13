@@ -13,6 +13,10 @@ pub enum TextEditError {
     /// [`Self::MAX_TEXT_BYTES`] of UTF-8.
     #[error("text exceeds the {} byte limit", Self::MAX_TEXT_BYTES)]
     TooLarge,
+    /// The bound text of a text area exceeds the indicated preparation limit
+    /// at its current width, typography and physical scale.
+    #[error("text exceeds the layout limit ({0:?})")]
+    PreparationLimit(crate::TextLimit),
     /// A single-line binding contains a line break, or text contains unsupported
     /// control characters. Tabs and LF are accepted only in multiline bindings.
     #[error("text contains unsupported control characters or line breaks")]
