@@ -1883,11 +1883,19 @@ built-in value otherwise.
 Three fills mark a chosen item, by how long the mark lasts. `Primary` with
 `OnPrimary` marks the row a menu or a choice popup would act on, which moves
 with the pointer and the arrow keys. `Selection` marks selected rows in lists, trees,
-tables and file browsers, whose content keeps its own colors, and with
-`OnSelection` the highlighted row of a quick pick, where match highlights
-stay readable. `TabSelected`
-with `OnTab` marks the shown tab, the chosen segment and an expanded tool
-window's stripe button. `SurfaceHover` is the pointer over an item none of
+tables and file browsers, whose content keeps its own colors. While such a
+collection has keyboard focus its selected rows take `SelectionFocused`
+instead, which is how it shows focus on a selected row: only an active row
+that is not selected gets the focus ring. Where the fill cannot name the
+active item, one `OnSelection` band does: around the active row among the
+selected rows of a multiple selection, and around a table's active cell on a
+selected row. `SelectionFocused` with
+`OnSelection` also marks the highlighted row of a quick pick, where match
+highlights stay readable. `TabSelected`
+with `OnTab` marks the chosen segment and an expanded tool window's stripe
+button. A tab strip fills nothing: its selected title is joined to the
+content beneath it by a `Divider` outline that the baseline leaves open, with
+a `Primary` accent along its upper edge, and its titles are `OnTab` text. `SurfaceHover` is the pointer over an item none of
 them marks.
 
 Seeding keeps every generated role's built-in WCAG relative luminance and

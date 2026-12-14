@@ -700,7 +700,8 @@ impl TreeController {
 ///
 /// The expander is drawn and hit-tested by the row rather than being a button, so
 /// a tree stays one Tab stop however many rows it has. A press outside the
-/// expander is left unhandled, which lets the list select the row.
+/// expander is left unhandled, which lets the list select the row and the
+/// tree count it toward a double click.
 /// The expander slot uses SurfaceHover while hovered.
 struct TreeRow {
     content: Option<Element>,
@@ -881,7 +882,13 @@ impl Component for TreeRow {
 /// level and vertically centers its content and expander. The expander is drawn
 /// by the row, not a button, so rows add no Tab
 /// stops; pressing it toggles the node, and pressing the rest of the row selects
-/// it. Enter runs [`Tree::on_activate`]. The default expander uses
+/// it. A double click on the rest of an expandable row, without modifiers,
+/// also toggles the node: two primary presses as
+/// [`ClickCounter`](crate::ClickCounter) counts them, of which the first
+/// selects the row, and the node toggles when the second is released where it
+/// was pressed, so a second press that becomes a drag still reorders. A press
+/// that the row's own content handles, such as an inline rename, is not
+/// counted. Enter runs [`Tree::on_activate`]. The default expander uses
 /// [`Icon::ChevronRight`] and [`Icon::ChevronDown`]; override those roles through
 /// [`Runtime::icons`](crate::Runtime::icons) to change their glyphs throughout the UI.
 ///
@@ -939,6 +946,12 @@ pub struct Tree {
     /// One level of indent from the last arrangement, shared with the
     /// placement that turns a pointer into a drop position.
     step: Rc<Cell<f32>>,
+    /// Primary presses on rows that the rows left to the list, for the
+    /// double click that toggles a node.
+    clicks: crate::ClickCounter,
+    /// The node the second press of a double click armed and where it was
+    /// pressed; its release toggles the node unless the pointer moved away.
+    toggle: Option<(String, Point)>,
 }
 description_debug!(Tree);
 impl Tree {
@@ -962,6 +975,8 @@ impl Tree {
                 .controller(controller.0.reveal.clone()),
             state: controller.clone(),
             step: Rc::new(Cell::new(0.0)),
+            clicks: crate::ClickCounter::new(),
+            toggle: None,
         })
     }
     /// Makes nodes draggable and the tree a drop target for
@@ -1387,7 +1402,64 @@ impl Component for Tree {
         cx: &mut EventContext,
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
-        self.list.pointer_input(cx, event)
+        let primary = PointerButton::Primary;
+        // An expander press and a press the row's content handled never get
+        // here, so only presses the list takes are counted.
+        let second = match event.kind() {
+            PointerKind::Press(button)
+                if button == primary
+                    && !event.is_outside()
+                    && cx.modifiers() == crate::Modifiers::default() =>
+            {
+                self.clicks.press_event(cx, event) > Some(1)
+            }
+            PointerKind::Press(_) => {
+                self.clicks.reset();
+                false
+            }
+            _ => false,
+        };
+        let armed = match event.kind() {
+            PointerKind::Press(_) => {
+                self.toggle = None;
+                None
+            }
+            PointerKind::Release(button) if button == primary => self.toggle.take(),
+            _ => None,
+        };
+        let outcome = self.list.pointer_input(cx, event)?;
+        if second {
+            // Acted on: four quick presses toggle twice.
+            self.clicks.reset();
+            // The press made its row the active one. The toggle waits for
+            // the release, so the same press can still become a drag.
+            let flat = self.state.flat();
+            // Only a press on the active row itself, not on the space
+            // below the last one.
+            let under = cx
+                .to_local(event.position())
+                .and_then(|point| self.list.item_at(point));
+            self.toggle = self
+                .list
+                .active_index()
+                .filter(|index| under == Some(*index))
+                .and_then(|index| flat.rows.get(index))
+                .filter(|row| row.expandable)
+                .map(|row| (row.key.clone(), event.position()));
+        }
+        if let Some((key, pressed)) = armed {
+            let slack = f32::from(crate::ClickCounter::DEFAULT_DISTANCE);
+            let at = event.position();
+            if !cx.drag_active()
+                && (at.x() - pressed.x()).abs() <= slack
+                && (at.y() - pressed.y()).abs() <= slack
+            {
+                // A collapse can move the active node to this one: the user's choice.
+                let selection = self.state.selection();
+                selection.with_origin(crate::ChangeOrigin::User, || self.state.toggle(&key))?;
+            }
+        }
+        Ok(outcome)
     }
     fn text_input(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
         self.list.text_input(cx, text)
@@ -1446,6 +1518,8 @@ impl Component for Tree {
         self.list.hit_test_foreground(point)
     }
     fn input_reset(&mut self) {
+        self.clicks.reset();
+        self.toggle = None;
         self.list.input_reset();
     }
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {

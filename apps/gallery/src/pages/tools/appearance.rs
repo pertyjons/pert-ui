@@ -49,6 +49,7 @@ const COLOR_SECTIONS: &[(&str, &[ColorRole])] = {
                 TextSelection,
                 OnTextSelection,
                 Selection,
+                SelectionFocused,
                 OnSelection,
                 Scrim,
                 Shadow,

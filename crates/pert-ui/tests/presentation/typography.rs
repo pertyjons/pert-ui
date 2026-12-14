@@ -130,7 +130,7 @@ fn row_centers_label_and_button_text_at_each_scale() {
 }
 
 #[test]
-fn filled_buttons_and_tab_cards_have_distinct_default_surfaces() {
+fn buttons_are_filled_and_tabs_share_the_surface_behind_them() {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
@@ -150,17 +150,21 @@ fn filled_buttons_and_tab_cards_have_distinct_default_surfaces() {
     .unwrap();
     ui.flush(Duration::ZERO).unwrap();
     let scene = ui.paint().unwrap();
-    for expected in [Color::BUTTON, Color::TAB, Color::TAB_SELECTED] {
-        assert!(
-            support::colored(&scene, expected)
-                .iter()
-                .any(|rect| rect.width() > 0.0 && rect.height() > 0.0)
-        );
-        assert_ne!(expected, Color::SURFACE);
-        assert_eq!(expected.alpha(), 1.0);
+    let painted = |color| {
+        support::colored(&scene, color)
+            .iter()
+            .any(|rect| rect.width() > 0.0 && rect.height() > 0.0)
+    };
+    assert!(painted(Color::BUTTON));
+    assert_ne!(Color::BUTTON, Color::SURFACE);
+    assert_eq!(Color::BUTTON.alpha(), 1.0);
+    // A tab strip fills neither itself nor its titles: the selected title
+    // has its outline and accent, the others are text.
+    for card in [Color::SURFACE, Color::TAB, Color::TAB_SELECTED] {
+        assert!(!painted(card));
     }
-    assert_ne!(Color::BUTTON, Color::TAB);
-    assert_ne!(Color::BUTTON, Color::TAB_SELECTED);
+    assert!(painted(Color::ACCENT));
+    assert!(painted(Palette::dark().color(ColorRole::Divider)));
 }
 
 struct PaintedReadout {

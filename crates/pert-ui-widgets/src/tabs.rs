@@ -208,9 +208,15 @@ struct Header {
 }
 /// Keyed views with first-tab selection, a themed tab strip (at least 36 logical pixels at Standard) and retained inactive state.
 ///
-/// Titles use opaque cards with rounded upper corners (the theme corner radius), square
-/// lower corners attached to the strip baseline and rectangular hit bounds; the selected card has a distinct fill and
-/// accent underline joining the full-width baseline directly beneath the strip. Focus adds an independent silhouette outline. Default has no close buttons, and titles move only through [`Tabs::reorderable`]. Clicking a title selects on matched primary
+/// The strip paints no background of its own, so titles and content share the
+/// surface behind them. A [`ColorRole::Divider`] baseline of
+/// [`MetricRole::BorderWidth`] runs beneath the titles, and the selected title
+/// is joined to its content: an outline in the same color and width, with
+/// rounded upper corners (the theme corner radius), comes down to the baseline,
+/// which is left open between its sides, and a [`ColorRole::Primary`] accent of
+/// [`MetricRole::FocusWidth`] lines its upper edge. Other titles are plain
+/// [`ColorRole::OnTab`] text, with a [`ColorRole::SurfaceHover`] fill under the
+/// pointer; every title has rectangular hit bounds. Focus adds the focus ring along the selected title's outline. Default has no close buttons, and titles move only through [`Tabs::reorderable`]. Clicking a title selects on matched primary
 /// release. Focused unmodified Left/Right/Home/End navigate; Ctrl+Tab (Shift reverses, no Alt or Super) bubbles
 /// from content. Keyboard stepping skips detached tabs, and with every tab
 /// detached the keys are ignored. The selected title scrolls into view; overflow arrows and wheel
@@ -1660,20 +1666,17 @@ impl Component for Tabs {
         if self.order.is_empty() {
             return Ok(());
         }
-        painter.fill_rect(
-            Rect::new(0.0, 0.0, size.width(), self.height.get())?,
-            painter.color(ColorRole::Surface),
-        );
         let border = painter
             .metric(MetricRole::BorderWidth)
             .min(self.height.get());
-        // A plain rectangle: the tabs' shapes snap their edges by the same
-        // pixel-center rule and meet this line without a gap.
-        painter.fill_rect(
-            Rect::new(0.0, self.height.get() - border, size.width(), border)?,
-            painter.color(ColorRole::Divider),
-        );
+        let base = self.height.get() - border;
+        let radius = painter.metric(MetricRole::CornerRadius);
+        // Rounded above, square where the tab meets the strip baseline.
+        let shape = Shape::rounded_top(Length::new(radius)?);
         let (inset, width) = self.header_space();
+        // The part of the baseline the selected tab leaves open, so that the
+        // tab and the content beneath it read as one surface.
+        let mut opening = None;
         painter.with_clip(
             Rect::new(inset, 0.0, width, self.height.get())?,
             |painter| {
@@ -1687,41 +1690,69 @@ impl Component for Tabs {
                     let leaving = self.detaching.as_deref() == Some(header.key.as_str());
                     let hovered =
                         self.hover == Some(Target::Tab(header.key.clone(), header.id.clone()));
-                    let color = if leaving || detached {
-                        // An emptied slot reads as static content, not as a card.
-                        painter.color(ColorRole::SurfaceContainer)
-                    } else if selected {
-                        painter.color(ColorRole::TabSelected)
-                    } else if hovered {
-                        painter.color(ColorRole::SurfaceHover)
-                    } else {
-                        painter.color(ColorRole::Tab)
-                    };
                     let gap = painter.metric(MetricRole::TabGap).min(w);
-                    let rect = Rect::new(
-                        x + gap / 2.0,
-                        0.0,
-                        (w - gap).max(0.0),
-                        self.height.get() - border,
-                    )?;
-                    // Rounded above, square where the tab meets the strip divider.
-                    let shape =
-                        Shape::rounded_top(Length::new(painter.metric(MetricRole::CornerRadius))?);
-                    let mut style = ShapeStyle::fill(color);
+                    let rect = Rect::new(x + gap / 2.0, 0.0, (w - gap).max(0.0), base)?;
+                    // The selected tab's silhouette runs on below the strip,
+                    // where the strip's clip ends it: its sides come down to
+                    // the baseline and nothing closes it underneath.
+                    // Far enough that neither its corners, its border nor the
+                    // focus ring's bands reach back up into the strip.
+                    let below = radius
+                        + border
+                        + painter.metric(MetricRole::FocusWidth)
+                        + Painter::FOCUS_CONTRAST_WIDTH;
+                    let open = Rect::new(rect.x(), 0.0, rect.width(), self.height.get() + below)?;
                     if leaving || detached {
-                        style = style.with_border(
-                            Length::new(border)?,
-                            painter.color(ColorRole::PanelBorder),
-                        );
+                        // An emptied slot reads as static content, not as a tab.
+                        painter.draw_shape(
+                            rect,
+                            shape,
+                            ShapeStyle::fill(painter.color(ColorRole::SurfaceContainer))
+                                .with_border(
+                                    Length::new(border)?,
+                                    painter.color(ColorRole::PanelBorder),
+                                ),
+                        )?;
+                    } else if selected {
+                        if border > 0.0 {
+                            painter.draw_shape(
+                                open,
+                                shape,
+                                ShapeStyle::border(
+                                    Length::new(border)?,
+                                    painter.color(ColorRole::Divider),
+                                ),
+                            )?;
+                        }
+                        let accent = painter.metric(MetricRole::FocusWidth).min(base);
+                        if accent > 0.0 {
+                            painter.with_clip(
+                                Rect::new(rect.x(), 0.0, rect.width(), accent)?,
+                                |painter| {
+                                    painter.fill_shape(
+                                        open,
+                                        shape,
+                                        painter.color(ColorRole::Primary),
+                                    )
+                                },
+                            )?;
+                        }
+                        // The baseline ends at the outline's outer edges,
+                        // which snap as its own do at any scale; the
+                        // outline's sides fill the baseline's rows between.
+                        let from = rect.x().max(inset);
+                        let to = (rect.x() + rect.width()).min(inset + width);
+                        if to > from {
+                            opening = Some((from, to));
+                        }
+                    } else if hovered {
+                        painter.fill_shape(rect, shape, painter.color(ColorRole::SurfaceHover))?;
                     }
-                    painter.draw_shape(rect, shape, style)?;
-                    let [x, _, w, _] = self.displayed_header(header)?.values();
                     header.text.paint(
                         painter,
                         crate::Point::new(
                             x + self.padding.get(),
-                            ((self.height.get() - border - header.text.size().height()) / 2.0)
-                                .max(0.0),
+                            ((base - header.text.size().height()) / 2.0).max(0.0),
                         )?,
                         painter.color(if detached || leaving {
                             ColorRole::Muted
@@ -1733,14 +1764,14 @@ impl Component for Tabs {
                         .icon_size
                         .get()
                         .min(w - 2.0 * self.padding.get())
-                        .min(self.height.get() - border);
+                        .min(base);
                     let offered = detached || leaving || (hovered && self.movable(&header.key));
                     if self.detach_allowed && offered && side > 0.0 {
                         painter.icon(
                             Icon::OpenInNew,
                             Rect::new(
                                 x + w - self.padding.get() - side,
-                                (self.height.get() - border - side) / 2.0,
+                                (base - side) / 2.0,
                                 side,
                                 side,
                             )?,
@@ -1751,14 +1782,8 @@ impl Component for Tabs {
                             }),
                         )?;
                     }
-                    if selected {
-                        painter.fill_rect(
-                            Rect::new(x, (self.height.get() - 3.0).max(0.0), w, 3.0)?,
-                            painter.color(ColorRole::Primary),
-                        );
-                    }
                     if self.focused && selected {
-                        painter.focus_ring(rect, shape)?;
+                        painter.focus_ring(open, shape)?;
                     }
                 }
                 if let Some(point) = self.drop_point {
@@ -1788,6 +1813,17 @@ impl Component for Tabs {
                 Ok::<(), DrawError>(())
             },
         )?;
+        // Plain rectangles: the tabs' shapes snap their edges by the same
+        // pixel-center rule and meet this line without a gap.
+        let (from, to) = opening.unwrap_or((size.width(), size.width()));
+        for (start, end) in [(0.0, from), (to, size.width())] {
+            if border > 0.0 && end > start {
+                painter.fill_rect(
+                    Rect::new(start, base, end - start, border)?,
+                    painter.color(ColorRole::Divider),
+                );
+            }
+        }
         if inset > 0.0 {
             let side = painter
                 .metric(MetricRole::IconSize)

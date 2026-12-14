@@ -190,7 +190,10 @@ assert!(!shown(&ui));
 
 # Menus
 
-[`MenuItem::submenu`] composes keyed nested action lists. Right opens a branch;
+[`MenuItem::submenu`] composes keyed nested action lists. Right opens a branch,
+as does the pointer resting on its row for a quarter of a second
+([`SubmenuOpening::Hover`], the default; `submenu_opening(SubmenuOpening::Click)`
+on a [`Menu`], [`ContextMenu`] or [`MenuBar`] leaves it to a click);
 Left/Escape returns one level; Enter/Space or a leaf click closes the whole chain
 before its callback. Clicking an ancestor menu can directly select another item.
 Lists skip disabled entries and scroll. [`ContextMenu`] opens on secondary press

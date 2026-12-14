@@ -36,6 +36,13 @@ GNOME/Wayland).
   within the same flush (`--lines 1000` passes with 4.39 ms worst flush). Bound
   per-flush mailbox draining or increase `tail_interval` / gate follow batches
   per frame so `--lines 10000` settles deterministically in debug builds.
+- [ ] 2026-12-14 `docs/screenshots/floating-windows.png`, its `.webp` copy
+  and `docs/screenshots/gallery-tour.webp` — Public API and documentation
+  are one deliverable: the captures show tab strips as filled cards with an
+  accent underline, which the joined tabs of 0.3.177 replaced. Capture the
+  `windows` page again with `--screenshot` and rebuild the lossless WebP copy
+  and the tour; the development machine has no WebP encoder installed
+  (`cwebp`, `img2webp`), so the PNG alone would leave the copies out of step.
 
 ## Needs another platform
 

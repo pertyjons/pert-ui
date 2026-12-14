@@ -3,14 +3,14 @@
 use crate::ActivationState;
 use crate::choice_controls::{focus_ring, rounded, validate};
 use crate::control_binding::{ValueBinding, same_binding};
-use crate::menu::{MarkStyle, MenuAction, MenuRows, Shortcut};
+use crate::menu::{HoverOpen, MarkStyle, MenuAction, MenuRows, Shortcut, SubmenuOpening};
 use crate::support::{activation_key, key_result};
 use crate::support::{centered, rect};
 use crate::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-type Chosen<T> = Box<dyn FnMut(&T, &mut EventContext) -> Result<(), RuntimeError>>;
+pub(crate) type Chosen<T> = Box<dyn FnMut(&T, &mut EventContext) -> Result<(), RuntimeError>>;
 /// Row positions of an option list. A menu branch shares them to place a
 /// submenu beside its row; a separator or a group heading adds a band before
 /// its row.
@@ -199,6 +199,17 @@ pub(crate) struct OptionList<T> {
     on_choose: Chosen<T>,
     pub(crate) on_right: Option<Chosen<T>>,
     pub(crate) on_left: Option<MenuAction>,
+    /// Present for a menu level: what the row the pointer rests on does about
+    /// the level's submenus. The list's timer belongs to it.
+    pub(crate) hover: Option<HoverOpen<T>>,
+    /// The chain's key-press count when the pending rest began.
+    rest_keys: u64,
+    /// A rest is pending on the active row.
+    resting: bool,
+    /// A redescription or an enablement change dropped the pending rest with
+    /// the rest of the list's input; the next move over the same row, which
+    /// the layout after it refreshes, begins it again.
+    rest_dropped: bool,
     /// Present when the rows are menu commands rather than options of a value.
     pub(crate) menu: Option<MenuRows>,
     text: RefCell<Vec<TextLayout>>,
@@ -249,6 +260,10 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             on_choose,
             on_right: None,
             on_left: None,
+            hover: None,
+            rest_keys: 0,
+            resting: false,
+            rest_dropped: false,
             menu: None,
             text: RefCell::new(Vec::new()),
             heading_text: RefCell::new(Vec::new()),
@@ -512,10 +527,9 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
                     },
                 )?;
             }
-            if active && self.input.focused() {
-                focus_ring(p, rect)?;
-            }
         }
+        // The highlighted row's `Primary` fill is the whole indication, also
+        // of focus: a ring inside it would only frame the fill.
         Ok(())
     }
     fn max_offset(&self) -> f32 {
@@ -576,6 +590,43 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         };
         Ok((lead, trail))
     }
+    /// Whether this is a menu level whose submenus a resting pointer opens.
+    fn hover_opens(&self) -> bool {
+        self.hover
+            .as_ref()
+            .is_some_and(|hover| hover.opening.get() == SubmenuOpening::Hover)
+    }
+    /// Begins the pointer's rest on the active row.
+    fn begin_rest(&mut self, cx: &EventContext) -> Result<(), RuntimeError> {
+        if let Some(hover) = &self.hover {
+            self.rest_keys = hover.keys.get();
+            self.resting = true;
+            cx.set_timer(SubmenuOpening::HOVER_DELAY)?;
+        }
+        Ok(())
+    }
+    /// Ends a pending rest without effect.
+    fn end_rest(&mut self, cx: &EventContext) {
+        if self.hover.is_some() {
+            self.resting = false;
+            self.rest_dropped = false;
+            cx.cancel_timer();
+        }
+    }
+    /// Whether the active row may act now: enabled as last observed and by
+    /// its live permission, which a timer reads before the update that
+    /// would observe a change.
+    fn active_allowed(&self) -> bool {
+        self.editable
+            && self.active_index().is_some_and(|index| {
+                self.options[index].is_enabled()
+                    && self
+                        .enablement
+                        .iter()
+                        .filter(|(at, _)| *at == index)
+                        .all(|(_, live)| live.get() == Ok(true))
+            })
+    }
     /// Takes a new description of a menu level's rows: their options, marks,
     /// shortcuts, enablement, separators and callbacks. The callbacks reach the
     /// mounted level through its shared state, which the level's own
@@ -591,6 +642,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             on_choose,
             on_right,
             on_left,
+            hover,
             menu,
             geometry,
             ..
@@ -630,6 +682,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         self.on_choose = on_choose;
         self.on_right = on_right;
         self.on_left = on_left;
+        self.hover = hover;
         if !rows_changed {
             // Marks, shortcuts and enablement are read again in the update
             // this schedules.
@@ -743,6 +796,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         if std::mem::take(&mut self.retargeted) {
             // Whatever is armed now loses the pointer with the ended press.
+            self.rest_dropped |= self.resting;
             cx.cancel_input();
             self.input.reset();
             self.pressed = None;
@@ -760,6 +814,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 self.input.reset();
                 self.bar_hover = false;
                 self.bar_drag = None;
+                self.rest_dropped |= self.resting;
                 cx.cancel_input();
             }
         }
@@ -1002,7 +1057,22 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             _ => self.last_pointer,
         };
         if e.kind() == PointerKind::Leave {
-            self.pointer_owns = false;
+            // The pointer rests on no row of this level any more. With a
+            // submenu open, the rows it crossed on its way there give the
+            // highlight back to the row that owns the submenu.
+            self.end_rest(cx);
+            if std::mem::take(&mut self.pointer_owns) && self.hover_opens() {
+                let owner = self.menu.as_ref().and_then(|menu| {
+                    let open = menu.open_key()?;
+                    menu.keys.iter().position(|key| *key == open)
+                });
+                if let Some(option) = owner.and_then(|index| self.options.get(index))
+                    && self.active.as_ref() != Some(option.value())
+                {
+                    self.active = Some(option.value().clone());
+                    cx.invalidate(Invalidation::Paint);
+                }
+            }
         }
         if !self.editable {
             return Ok(InputOutcome::Ignored);
@@ -1042,6 +1112,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             self.set_bar_hover(cx, over_bar);
         }
         if over_bar {
+            // The pointer rests on no row while it is over the scrollbar.
+            self.end_rest(cx);
             match (e.kind(), local, self.bar()) {
                 (PointerKind::Press(PointerButton::Primary), Some(point), Some(bar)) => {
                     let grab = bar.grab_offset(point);
@@ -1065,22 +1137,49 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         match e.kind() {
             PointerKind::Move => {
                 // A separator or disabled row under real motion counts too.
+                // The row a dropped rest was on, if the pointer is still there.
+                let resumed = std::mem::take(&mut self.rest_dropped)
+                    && self.hover_opens()
+                    && cx.pointer_inside()
+                    && !key_armed
+                    && self.active.is_some()
+                    && self.hit(cx, e) == self.active;
+                if resumed {
+                    self.pointer_owns = true;
+                }
+                let mut took = resumed;
                 if !e.is_refresh()
                     && previous != Some(e.position())
                     && cx.pointer_inside()
                     && !key_armed
                 {
-                    self.pointer_owns = true;
+                    took |= !std::mem::replace(&mut self.pointer_owns, true);
                 }
-                if self.pointer_owns
-                    && let Some(value) = self.hit(cx, e)
-                    && self.active.as_ref() != Some(&value)
-                {
-                    self.active = Some(value);
-                    cx.invalidate(Invalidation::Paint);
+                if self.pointer_owns {
+                    if let Some(value) = self.hit(cx, e) {
+                        let moved = self.active.as_ref() != Some(&value);
+                        if moved {
+                            self.active = Some(value);
+                            cx.invalidate(Invalidation::Paint);
+                        }
+                        // The pointer came to rest on another row, took over
+                        // the row the keyboard had highlighted, or is back on
+                        // its row after a rest that ended. A rest that has
+                        // run its course starts again harmlessly: it asks
+                        // for what the level already shows.
+                        if (moved || took || !self.resting) && self.hover_opens() {
+                            self.begin_rest(cx)?;
+                        }
+                    } else {
+                        // A separator or a disabled row: the pointer no
+                        // longer rests on the highlighted row.
+                        self.end_rest(cx);
+                    }
                 }
             }
             PointerKind::Press(PointerButton::Primary) => {
+                // A press decides at once what a resting pointer would.
+                self.end_rest(cx);
                 self.pressed = self.hit(cx, e);
                 // A press that arms the gesture highlights its row without a
                 // move first, as `Driver::click_item` presses.
@@ -1146,6 +1245,15 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
                 cx.invalidate(Invalidation::Paint);
             }
             return Ok(InputOutcome::Handled);
+        }
+        // The keyboard decides from here on: a submenu the resting pointer
+        // was about to open or close stays as it is, also when the rest is
+        // another level's.
+        if e.transition == KeyTransition::Pressed {
+            if let Some(hover) = &self.hover {
+                hover.keys.set(hover.keys.get().wrapping_add(1));
+            }
+            self.end_rest(cx);
         }
         // Modified navigation chords are left to command bindings.
         let plain = keys.chord_modifiers(e) == Modifiers::default();
@@ -1266,10 +1374,26 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         }
         Ok(InputOutcome::Handled)
     }
+    fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.resting = false;
+        // Only the row the pointer still rests on opens or closes a submenu,
+        // and only while no key was pressed in the menu since the rest began.
+        if self.pointer_owns
+            && self.hover_opens()
+            && self.active_allowed()
+            && let (Some(hover), Some(active)) = (&mut self.hover, &self.active)
+            && hover.keys.get() == self.rest_keys
+        {
+            (hover.rest)(active, cx)?;
+        }
+        Ok(())
+    }
     fn input_reset(&mut self) {
         self.input.reset();
         self.pressed = None;
         self.pointer_owns = false;
+        // The runtime dropped the timer with the rest of the input.
+        self.resting = false;
         self.bar_drag = None;
         self.bar_hover = false;
     }

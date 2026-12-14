@@ -27,9 +27,8 @@ enum Class {
 const fn class(role: ColorRole) -> Class {
     use ColorRole::*;
     match role {
-        Primary | FocusRing | PrimaryContainer | TextSelection | Link | TabSelected | Selection => {
-            Class::Accent
-        }
+        Primary | FocusRing | PrimaryContainer | TextSelection | Link | TabSelected | Selection
+        | SelectionFocused => Class::Accent,
         Secondary | SecondaryContainer => Class::Secondary,
         Background | Surface | SurfaceHover | Muted | Outline | OnSurface | Button
         | ButtonHover | Tab | Divider | ResizeHandle | ResizeHandleHover | SurfaceContainer

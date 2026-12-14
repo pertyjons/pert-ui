@@ -5,8 +5,69 @@ use crate::choice_controls::validate;
 use crate::select::{OptionList, RowGeometry};
 use crate::support::rect;
 use crate::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
+
+/// How a row that opens a submenu responds to the pointer, chosen for a whole
+/// menu with [`Menu::submenu_opening`], [`ContextMenu::submenu_opening`] or
+/// [`MenuBar::submenu_opening`](crate::MenuBar::submenu_opening).
+///
+/// Either way a click on the row, Enter, Space and Right open its submenu at
+/// once, and Left closes it; the setting only decides whether the pointer
+/// resting on a row is enough.
+///
+/// ```
+/// # use pert_ui_widgets as pert_ui;
+/// use pert_ui::{Menu, MenuItem, Runtime, SubmenuOpening};
+/// let ui = Runtime::new();
+/// let menu = Menu::new(&ui, "File", vec![
+///     MenuItem::submenu("recent", "Recent", vec![
+///         MenuItem::new("first", "first.txt", |_| Ok(())),
+///     ]),
+/// ])?
+/// // Submenus wait for a click instead of opening under a resting pointer.
+/// .submenu_opening(SubmenuOpening::Click);
+/// # let _ = menu;
+/// # Ok::<(), pert_ui::ChoiceError>(())
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SubmenuOpening {
+    /// The default. A submenu opens once the pointer has rested on its row
+    /// for [`SubmenuOpening::HOVER_DELAY`], and an open submenu closes once
+    /// the pointer has rested that long on another row of the same level.
+    /// Rows the pointer only crosses change nothing, so the pointer can move
+    /// diagonally into an open submenu; when it leaves the level's rows, the
+    /// highlight returns to the row whose submenu is open. Only pointer
+    /// motion that takes the highlight counts: a menu opened by key over a
+    /// stationary pointer opens no submenu. A rest ends without effect when
+    /// the pointer moves on to a separator, a disabled row or the scrollbar,
+    /// when a key is pressed at any level of the menu, and when the row is
+    /// no longer enabled as the delay ends.
+    #[default]
+    Hover,
+    /// The pointer only highlights rows. A submenu opens by a click on its
+    /// row or by key, and stays open until another one is opened, a key
+    /// closes it or the menu closes.
+    Click,
+}
+impl SubmenuOpening {
+    /// How long the pointer rests on a row before [`Self::Hover`] opens or
+    /// closes a submenu: 250 milliseconds.
+    pub const HOVER_DELAY: Duration = Duration::from_millis(250);
+}
+/// What a menu level's list does about the row the pointer rests on.
+pub(crate) struct HoverOpen<T> {
+    /// The owning menu's setting, shared by every level of its description.
+    pub(crate) opening: Rc<Cell<SubmenuOpening>>,
+    /// Counts the key presses any level of the chain has taken. A rest that
+    /// began before a press is void: the keyboard decided since, possibly in
+    /// a submenu this level's timer knows nothing about.
+    pub(crate) keys: Rc<Cell<u64>>,
+    /// Shows the rested row's submenu, or closes the level's open one when
+    /// the row has none.
+    pub(crate) rest: crate::select::Chosen<T>,
+}
 
 pub(crate) type MenuAction = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 type ReceiptSink = Box<dyn FnMut(&mut EventContext, CommandReceipt) -> Result<(), RuntimeError>>;
@@ -608,6 +669,10 @@ pub(crate) struct MenuChain {
     pub(crate) capture: Rc<RefCell<Option<CommandContext>>>,
     /// Opens the neighboring top-level menu of a bar, -1 for previous and 1 for next.
     pub(crate) sideways: Option<Sideways>,
+    /// Whether a resting pointer opens submenus; the owner's builder sets it.
+    pub(crate) opening: Rc<Cell<SubmenuOpening>>,
+    /// Key presses the chain's levels have taken; see [`HoverOpen::keys`].
+    pub(crate) keys: Rc<Cell<u64>>,
 }
 impl MenuChain {
     /// A chain that one open-state signal owns, reached through `open` so a
@@ -618,6 +683,8 @@ impl MenuChain {
             close: Rc::new(move |_| open.get().set(false)),
             capture: Rc::default(),
             sideways: None,
+            opening: Rc::default(),
+            keys: Rc::default(),
         }
     }
     /// Records the command context before the chain takes focus.
@@ -676,7 +743,9 @@ type Opener = Rc<dyn Fn(&EventContext) -> Result<(), RuntimeError>>;
 /// menus have a disabled trigger. A framed trigger takes [`Button`]'s neutral
 /// inactive frame; an icon trigger remains frameless with muted content.
 /// Nested lists use `MenuItem::submenu`, with Right
-/// to open and Left/Escape to return. Rows may carry separators, shortcuts and
+/// to open and Left/Escape to return. The pointer opens a submenu by resting
+/// on its row or, with [`Menu::submenu_opening`], only by a click; see
+/// [`SubmenuOpening`]. Rows may carry separators, shortcuts and
 /// check or radio marks; see [`MenuItem`]. No native menus or implicit I/O are
 /// used. For an application's File, Edit and Help menus, see `MenuBar`.
 ///
@@ -914,6 +983,14 @@ impl Menu {
             .structural()
         })
     }
+    /// Chooses whether the pointer resting on a row opens its submenu, at
+    /// every level of this menu. The default is [`SubmenuOpening::Hover`];
+    /// calling it again replaces the setting, and a redescription's setting
+    /// applies from its reconciliation, also to a menu that is open.
+    pub fn submenu_opening(self, opening: SubmenuOpening) -> Self {
+        self.chain.opening.set(opening);
+        self
+    }
     fn own_open(mut self) -> Self {
         self.external_open = false;
         self
@@ -1142,10 +1219,14 @@ impl MenuBranch {
         let right_level = level.clone();
         let choose_branches = branches.clone();
         let right_branches = branches.clone();
+        let hover_level = level.clone();
+        let hover_branches = branches.clone();
         let MenuChain {
             close,
             capture,
             sideways,
+            opening,
+            keys: key_presses,
         } = chain;
         let close_left = close.clone();
         let sideways_left = sideways.clone();
@@ -1187,6 +1268,18 @@ impl MenuBranch {
             }
             Ok(())
         }));
+        list.hover = Some(HoverOpen {
+            opening,
+            keys: key_presses,
+            rest: Box::new(move |key, _| {
+                let state = hover_level.get();
+                let wanted = hover_branches.contains(key).then(|| key.clone());
+                if state.current() != wanted {
+                    state.set_open(wanted)?;
+                }
+                Ok(())
+            }),
+        });
         list.enablement = enablement;
         list.labels = labels;
         list.menu = Some(MenuRows {
@@ -1584,6 +1677,14 @@ impl ContextMenu {
             visible_signal,
             opener,
         })
+    }
+    /// Chooses whether the pointer resting on a row opens its submenu, at
+    /// every level of this menu. The default is [`SubmenuOpening::Hover`];
+    /// calling it again replaces the setting, and a redescription's setting
+    /// applies from its reconciliation, also to a menu that is open.
+    pub fn submenu_opening(self, opening: SubmenuOpening) -> Self {
+        self.chain.opening.set(opening);
+        self
     }
     fn open_at(
         &mut self,

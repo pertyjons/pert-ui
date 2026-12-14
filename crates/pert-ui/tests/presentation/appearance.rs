@@ -506,7 +506,34 @@ fn slider_thumbs_and_split_grips_are_slim_and_rounded_and_tabs_join_the_baseline
     ))
     .unwrap();
     let scene = draw(&mut ui);
-    assert!(scene.commands().iter().any(|c| matches!(c, DrawCommand::FillRect { rect, color } if *color == Palette::dark().color(ColorRole::Divider) && rect.values() == [0.0, 35.0, 300.0, 1.0])));
+    // The baseline runs the strip's width, open beneath the selected title.
+    let mut baseline: Vec<_> = scene
+        .commands()
+        .iter()
+        .filter_map(|c| match c {
+            DrawCommand::FillRect { rect, color }
+                if *color == Palette::dark().color(ColorRole::Divider)
+                    && rect.y() == 35.0
+                    && rect.height() == 1.0 =>
+            {
+                Some((rect.x(), rect.x() + rect.width()))
+            }
+            _ => None,
+        })
+        .collect();
+    baseline.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let [(start, open), (close, end)] = baseline[..] else {
+        panic!("baseline {baseline:?}");
+    };
+    assert_eq!((start, end), (0.0, 300.0));
+    assert!(close - open > 10.0);
+    // The baseline's parts end at the outer edges of the selected title's
+    // outline, whose sides come down through the baseline's rows.
+    let outline = support::colored(&scene, Palette::dark().color(ColorRole::Divider))
+        .into_iter()
+        .find(|rect| rect.y() == 0.0 && rect.height() > 36.0)
+        .expect("selected title outline");
+    assert_eq!((outline.x(), outline.x() + outline.width()), (open, close));
 }
 
 /// The union of the masks and shapes painted with `tint`, clipped, as

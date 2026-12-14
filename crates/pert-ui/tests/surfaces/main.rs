@@ -44,3 +44,4 @@ mod workspace;
 mod tab_focus_recipe;
 
 mod menu_pointer_ownership;
+mod submenu_hover;

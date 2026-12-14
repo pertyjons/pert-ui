@@ -308,6 +308,97 @@ fn a_rejected_write_leaves_the_range_anchor_where_it_was() -> TestResult {
 }
 
 #[test]
+fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
+    let ring = Color::from_srgb8(255, 0, 255, 255);
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        ui.theme().set_color(mode, ColorRole::FocusRing, ring)?;
+    }
+    let items = ui.signal(ListSource::new(Labels(10)));
+    let selection = ListSelection::new(&ui, SelectionMode::Multiple);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), ROW)?.selection(selection.clone()),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    selection.select(["item-1".to_owned(), "item-3".to_owned()])?;
+    selection.set_active(Some("item-1".into()))?;
+    ui.flush(Duration::ZERO)?;
+    // The tops of what `role` fills, and of the rows the focus ring outlines.
+    let seen = |ui: &mut Runtime, role: ColorRole| {
+        let color = Palette::dark().color(role);
+        let scene = ui.paint().unwrap();
+        let tops = |color| {
+            let mut tops: Vec<f32> = support::colored(&scene, color)
+                .iter()
+                .map(|rect| rect.y())
+                .collect();
+            tops.dedup();
+            tops
+        };
+        (tops(color), tops(ring))
+    };
+    let none: [f32; 0] = [];
+    // Without focus the selected rows take the resting fill and nothing is outlined.
+    assert_eq!(
+        seen(&mut ui, ColorRole::Selection),
+        (vec![ROW, ROW * 3.0], vec![])
+    );
+    assert_eq!(seen(&mut ui, ColorRole::SelectionFocused).0, none);
+    // With focus every selected row takes the focused fill, and the active
+    // one among them gets no ring but one band in the text color, which
+    // tells it from the other selected row.
+    ui.focus(&list)?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(
+        seen(&mut ui, ColorRole::SelectionFocused),
+        (vec![ROW, ROW * 3.0], vec![])
+    );
+    assert_eq!(seen(&mut ui, ColorRole::Selection).0, none);
+    let band = |ui: &mut Runtime| {
+        let text = Color::from_srgb8(0, 255, 255, 255);
+        ui.theme()
+            .set_color(ThemeMode::Dark, ColorRole::OnSelection, text)
+            .unwrap();
+        ui.flush(Duration::ZERO).unwrap();
+        let tops: Vec<f32> = support::colored(&ui.paint().unwrap(), text)
+            .iter()
+            .map(|rect| rect.y())
+            .collect();
+        tops
+    };
+    assert_eq!(band(&mut ui), [ROW]);
+    selection.set_active(Some("item-3".into()))?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(band(&mut ui), [ROW * 3.0]);
+    // An active row that is not selected has no fill to show focus, so it
+    // keeps the ring.
+    selection.set_active(Some("item-2".into()))?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(
+        seen(&mut ui, ColorRole::SelectionFocused),
+        (vec![ROW, ROW * 3.0], vec![ROW * 2.0])
+    );
+    assert_eq!(band(&mut ui), none);
+    // A single selection's selected row needs no band: its fill is the mark.
+    let single = ListSelection::new(&ui, SelectionMode::Single);
+    ui.unmount(&list)?;
+    let list = ui.mount_tree(Element::new(
+        "single",
+        VirtualList::new(items.read_only(), ROW)?.selection(single.clone()),
+    ))?;
+    ui.flush(Duration::ZERO)?;
+    single.select(["item-1".to_owned()])?;
+    single.set_active(Some("item-1".into()))?;
+    ui.focus(&list)?;
+    ui.flush(Duration::ZERO)?;
+    assert_eq!(seen(&mut ui, ColorRole::SelectionFocused).0, [ROW]);
+    assert_eq!(band(&mut ui), none);
+    Ok(())
+}
+
+#[test]
 fn the_selection_is_application_state_that_the_list_draws_and_never_prunes() -> TestResult {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;

@@ -446,8 +446,13 @@ impl ListController {
 /// [reordering](VirtualList::reorderable), are left to command bindings. A primary press on an item that the item's own content did
 /// not handle makes it active and selects it with the same modifiers, Control
 /// toggling. Enter runs [`VirtualList::on_activate`]. Selected items get a
-/// [`ColorRole::Selection`] fill beneath their content, and the active item the
-/// [`ColorRole::FocusRing`] ring while the list has focus. An interactive row uses SurfaceHover
+/// fill beneath their content: [`ColorRole::SelectionFocused`] while the list
+/// has focus and [`ColorRole::Selection`] otherwise. While the list has focus,
+/// an active item that is not selected gets the [`ColorRole::FocusRing`] ring.
+/// A selected one shows focus by its fill, to which
+/// [`SelectionMode::Multiple`](crate::SelectionMode::Multiple) adds one
+/// [`ColorRole::OnSelection`] band of [`MetricRole::FocusWidth`], since
+/// several rows can share the fill. An interactive row uses SurfaceHover
 /// beneath its content while hovered, with selection taking precedence.
 /// Interactive content inside an item keeps its own input, hover feedback and
 /// Tab stop. With one lane the arrows across the
@@ -1004,8 +1009,9 @@ impl VirtualList {
         self
     }
 
-    /// Whether the active item gets the list's outline while it has focus; true
-    /// by default. An owner that marks the active item itself, as a table does
+    /// Whether an active item that is not selected gets the list's outline
+    /// while it has focus, and a selected one its band in a multiple
+    /// selection; true by default. An owner that marks the active item itself, as a table does
     /// for its active cell, turns it off.
     pub fn active_outline(mut self, outline: bool) -> Self {
         self.outline = outline;
@@ -1862,7 +1868,7 @@ impl VirtualList {
     }
 
     // The item under a point in the list's own coordinates, if any.
-    fn item_at(&self, point: Point) -> Option<usize> {
+    pub(crate) fn item_at(&self, point: Point) -> Option<usize> {
         let (along, across) = self.along(point);
         let viewport = self.viewport.get();
         let cross = if self.horizontal {
@@ -2934,7 +2940,9 @@ impl Component for VirtualList {
                 let slot = self.slot(*index)?;
                 painter.fill_rect(
                     slot.intersection(bounds),
-                    painter.color(if selected {
+                    painter.color(if selected && self.focused {
+                        ColorRole::SelectionFocused
+                    } else if selected {
                         ColorRole::Selection
                     } else {
                         ColorRole::SurfaceHover
@@ -2952,12 +2960,28 @@ impl Component for VirtualList {
             && self.outline
             && self.mark.is_none()
             && let Some(index) = self.active_index
-            && self.mounted.iter().any(|(mounted, _)| *mounted == index)
+            && let Some((_, key)) = self.mounted.iter().find(|(mounted, _)| *mounted == index)
         {
             let slot = self.slot(index)?.intersection(Rect::from_size(size));
-            if !slot.is_empty() {
+            let multiple = self
+                .selection
+                .as_ref()
+                .is_some_and(|selection| selection.mode() == crate::SelectionMode::Multiple);
+            if slot.is_empty() {
+            } else if !self.selected.contains(key) {
                 painter.focus_ring(slot, Shape::RECTANGLE)?;
+            } else if multiple {
+                // Among several selected rows the fill cannot tell which one
+                // the keyboard acts on; one band in the row's text color can.
+                let width = Length::new(painter.metric(MetricRole::FocusWidth))?;
+                painter.stroke_shape(
+                    slot,
+                    Shape::RECTANGLE,
+                    width,
+                    painter.color(ColorRole::OnSelection),
+                )?;
             }
+            // A single selection's one selected row shows focus by its fill.
         }
         if let Some(ListDropMark::Into(index)) = self.mark {
             let slot = self.slot(index)?.intersection(Rect::from_size(size));

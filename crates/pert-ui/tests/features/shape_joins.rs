@@ -1,4 +1,4 @@
-//! Where analytic shapes meet: a tab and its divider, a window's title bar
+//! Where analytic shapes meet: a selected tab and the strip's baseline, a window's title bar
 //! and body, a container's fill and its foreground frame, and a fill with
 //! its border as one silhouette, in CPU pixels at scales 1, 1.25 and 2.
 //! A capture under a magnified view closes the file.
@@ -123,50 +123,148 @@ fn prepared(scene: &DisplayList, command: &DrawCommand) -> TestResult<PreparedSh
 }
 
 #[test]
-fn a_tab_meets_the_strip_divider_without_a_gap_or_a_rounded_foot() -> TestResult {
+fn a_selected_tab_joins_the_strip_baseline_without_a_gap() -> TestResult {
     for scale in SCALES {
         let mut ui = runtime(
             scale,
-            &[
-                (ColorRole::Surface, BLUE),
-                (ColorRole::Divider, RED),
-                // The resting tab: the selected one's indicator covers its join.
-                (ColorRole::Tab, GREEN),
-            ],
+            &[(ColorRole::Divider, RED), (ColorRole::Primary, GREEN)],
         )?;
         let tab = |key: &str| Tab::new(key, format!("View {key}"), Element::new("body", Blank));
-        ui.mount_tree(Element::new("tabs", Tabs::new([tab("a"), tab("b")])))?;
+        ui.mount_tree(Element::new(
+            "root",
+            Container::new(Element::new("tabs", Tabs::new([tab("a"), tab("b")])))
+                .background(color(BLUE)),
+        ))?;
         ui.flush(Duration::ZERO)?;
         let scene = ui.paint()?;
         let image = CpuRenderer::new().render(&scene)?;
-        let [x, y, w, h] = only(&scene, GREEN);
-        let [_, divider_y, _, divider_h] = colored(&scene, color(RED))
+        let border = metric(&ui, MetricRole::BorderWidth)?;
+        let lines: Vec<_> = colored(&scene, color(RED))
             .iter()
             .map(|rect| rect.values())
-            .find(|[_, top, _, _]| (*top - (y + h)).abs() < 1e-3)
-            .ok_or("no divider under the tab")?;
-        let mid = physical(y + h / 2.0, scale).floor() as u32;
-        let below = physical(divider_y + divider_h, scale).round() as u32;
-        // Two logical pixels inside the tab's right edge, clear of its title.
-        let inside = physical(x + w - 2.0, scale).floor() as u32;
+            .collect();
+        // The selected title's outline starts at the strip's top; the
+        // baseline's two parts are one border width high.
+        let [x, _, w, _] = *lines
+            .iter()
+            .find(|[_, top, _, height]| *top == 0.0 && *height > border)
+            .ok_or("no selected outline")?;
+        let [_, base, _, _] = *lines
+            .iter()
+            .find(|[_, _, _, height]| *height == border)
+            .ok_or("no baseline")?;
+        let mid = physical(base / 2.0, scale).floor() as u32;
+        let below = physical(base + border, scale).round() as u32;
+        let column = |at: f32| physical(at, scale).floor() as u32;
+        // Each side of the outline comes down through the baseline's rows.
+        for side in [x + border / 2.0, x + w - border / 2.0] {
+            assert_eq!(
+                down(&image, column(side), mid, below, &[RED, BLUE]),
+                [RED],
+                "scale {scale}: the outline's side reaches the baseline's lower edge"
+            );
+        }
+        // Between the sides nothing closes the title: no baseline, no foot.
+        // Three logical pixels inside the right side, clear of the title text.
         assert_eq!(
-            down(&image, inside, mid, below, &[GREEN, RED]),
-            [GREEN, RED],
-            "scale {scale}: the tab's fill ends where the divider begins"
+            down(&image, column(x + w - 3.0), mid, below, &[RED, BLUE]),
+            [BLUE],
+            "scale {scale}: the selected title is open onto its content"
         );
-        // The foot is square: the tab's first whole column is filled down to
-        // the divider, and rounded at the top.
-        let first = physical(x, scale).ceil() as u32;
-        assert_eq!(
-            down(&image, first, mid, below, &[GREEN, RED]),
-            [GREEN, RED],
-            "scale {scale}: the foot is square"
-        );
-        let top = physical(y, scale).round() as u32;
+        // Beside it the baseline runs on, directly from the outline's side.
+        for outside in [x + w + border / 2.0, x + w + 3.0] {
+            assert_eq!(
+                down(&image, column(outside), mid, below, &[RED, BLUE]),
+                [BLUE, RED],
+                "scale {scale}: the baseline continues beside the selected title"
+            );
+        }
+        // The accent lines the upper edge and follows its rounded corners.
         assert!(
-            !is(pixel(&image, first, top), GREEN),
+            is(pixel(&image, column(x + w / 2.0), 0), GREEN),
+            "scale {scale}: the accent is the title's upper edge"
+        );
+        let corner = pixel(&image, column(x), 0);
+        assert!(
+            !is(corner, GREEN) && !is(corner, RED),
             "scale {scale}: the top corner is rounded"
         );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_selected_tab_stays_open_with_square_corners_wide_gaps_and_focus() -> TestResult {
+    for scale in SCALES {
+        for gap in [2_u16, 4] {
+            let mut ui = runtime(
+                scale,
+                &[
+                    (ColorRole::Divider, RED),
+                    (ColorRole::Primary, GREEN),
+                    (ColorRole::FocusRing, GREEN),
+                    (ColorRole::FocusRingContrast, GREEN),
+                ],
+            )?;
+            let metrics = ui
+                .theme()
+                .metrics(Density::Standard)?
+                .with_metric(MetricRole::CornerRadius, 0.into())?
+                .with_metric(MetricRole::TabGap, gap.into())?;
+            ui.theme().set_metrics(Density::Standard, metrics)?;
+            let tab = |key: &str| Tab::new(key, format!("View {key}"), Element::new("body", Blank));
+            let root = ui.mount_tree(Element::new(
+                "root",
+                Container::new(Element::new("tabs", Tabs::new([tab("a"), tab("b")])))
+                    .background(color(BLUE)),
+            ))?;
+            ui.flush(Duration::ZERO)?;
+            let border = metric(&ui, MetricRole::BorderWidth)?;
+            let outline = |ui: &mut Runtime| -> TestResult<(DisplayList, [f32; 4], f32)> {
+                let scene = ui.paint()?;
+                let lines: Vec<_> = colored(&scene, color(RED))
+                    .iter()
+                    .map(|rect| rect.values())
+                    .collect();
+                let outline = *lines
+                    .iter()
+                    .find(|[_, top, _, height]| *top == 0.0 && *height > border)
+                    .ok_or("no selected outline")?;
+                let [_, base, _, _] = *lines
+                    .iter()
+                    .find(|[_, _, _, height]| *height == border)
+                    .ok_or("no baseline")?;
+                Ok((scene, outline, base))
+            };
+            let (scene, [x, _, w, _], base) = outline(&mut ui)?;
+            let image = CpuRenderer::new().render(&scene)?;
+            let mid = physical(base / 2.0, scale).floor() as u32;
+            let below = physical(base + border, scale).round() as u32;
+            // The first and the last pixel column inside the outline's sides,
+            // as the renderer snaps them: the baseline must not reach in.
+            let side = physical(border, scale).round().max(1.0);
+            let first = (physical(x, scale).round() + side) as u32;
+            let last = (physical(x + w, scale).round() - side) as u32 - 1;
+            for inside in [first, last] {
+                assert_eq!(
+                    down(&image, inside, mid, below, &[RED, BLUE]),
+                    [BLUE],
+                    "scale {scale}, gap {gap}: column {inside} is inside the opening"
+                );
+            }
+            // With focus the ring follows the outline and leaves it open too.
+            let tabs = ui.find_descendant(&root, "tabs")?.ok_or("tabs")?;
+            ui.focus(&tabs)?;
+            ui.flush(Duration::ZERO)?;
+            let (scene, [x, _, w, _], _) = outline(&mut ui)?;
+            let image = CpuRenderer::new().render(&scene)?;
+            let clear = physical(x + w - 6.0, scale).floor() as u32;
+            assert_eq!(
+                down(&image, clear, mid, below, &[RED, GREEN, BLUE]),
+                [BLUE],
+                "scale {scale}, gap {gap}: the focus ring does not close the title"
+            );
+        }
     }
     Ok(())
 }

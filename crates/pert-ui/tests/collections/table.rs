@@ -958,9 +958,12 @@ fn the_active_cell_moves_with_the_arrows_and_scrolls_its_column_into_view() -> T
     assert_eq!(state.active_column().get()?.as_deref(), Some("d"));
     assert_eq!(scroll_x(&ui), 350.0, "already in view, so nothing scrolls");
 
-    // Exactly one cell is outlined: row r2, column d, in the focus ring role.
+    // Exactly one cell is outlined: row r2, column d. Its row is selected,
+    // so the outline is one band in the selection's text color.
     let theme = ui.theme();
-    let primary = theme.palette(theme.mode()?)?.color(ColorRole::FocusRing);
+    let primary = Color::from_srgb8(0, 255, 255, 255);
+    theme.set_color(theme.mode()?, ColorRole::OnSelection, primary)?;
+    ui.flush(Duration::ZERO)?;
     let outlined: Vec<Rect> = ui
         .paint()?
         .commands()
@@ -977,6 +980,14 @@ fn the_active_cell_moves_with_the_arrows_and_scrolls_its_column_into_view() -> T
             && rect.y() + rect.height() <= header + 3.0 * ROW + 0.01),
         "{outlined:?}"
     );
+    // Neither band of the focus ring is drawn on the selected row.
+    assert!(state.selection().selected().get()?.contains("r2"));
+    let ring = Color::from_srgb8(255, 0, 255, 255);
+    for role in [ColorRole::FocusRing, ColorRole::FocusRingContrast] {
+        theme.set_color(theme.mode()?, role, ring)?;
+    }
+    ui.flush(Duration::ZERO)?;
+    assert!(!support::uses(&ui.paint()?, ring));
     Ok(())
 }
 

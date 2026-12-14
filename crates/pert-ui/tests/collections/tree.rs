@@ -356,6 +356,68 @@ fn pressing_the_expander_toggles_and_pressing_the_row_selects() -> TestResult {
 }
 
 #[test]
+fn a_double_click_on_an_expandable_row_toggles_it() -> TestResult {
+    let mut f = fixture()?;
+    let ms = Duration::from_millis;
+    // One click beside the expander, then `wait` passes.
+    let click = |ui: &mut Runtime, y: f32, wait: Duration| {
+        for kind in [
+            PointerKind::Press(PointerButton::Primary),
+            PointerKind::Release(PointerButton::Primary),
+        ] {
+            ui.pointer_input(PointerEvent::new(Point::new(150.0, y).unwrap(), kind))
+                .unwrap();
+        }
+        ui.flush(ui.now() + wait).unwrap();
+    };
+    let a = ROW / 2.0;
+    // The first press selects; the second, soon after, expands.
+    click(&mut f.ui, a, ms(100));
+    assert_eq!(active(&f).as_deref(), Some("a"));
+    assert!(!f.state.is_expanded("a")?);
+    click(&mut f.ui, a, ms(100));
+    assert!(f.state.is_expanded("a")?);
+    assert_eq!(active(&f).as_deref(), Some("a"));
+    // The series ended with the toggle: a third quick press is a single
+    // click, and the fourth collapses again.
+    click(&mut f.ui, a, ms(100));
+    assert!(f.state.is_expanded("a")?);
+    click(&mut f.ui, a, ms(1000));
+    assert!(!f.state.is_expanded("a")?);
+    // Two slow clicks are two single clicks.
+    click(&mut f.ui, a, ms(1000));
+    click(&mut f.ui, a, ms(1000));
+    assert!(!f.state.is_expanded("a")?);
+    // Below the last row there is no row to toggle, whichever is active.
+    click(&mut f.ui, ROW * 4.5, ms(100));
+    click(&mut f.ui, ROW * 4.5, ms(1000));
+    assert!(!f.state.is_expanded("a")?);
+    // A leaf has nothing to toggle and stays selected.
+    click(&mut f.ui, ROW * 1.5, ms(100));
+    click(&mut f.ui, ROW * 1.5, ms(1000));
+    assert_eq!(active(&f).as_deref(), Some("b"));
+    // With a selection modifier held the presses are the list's.
+    f.ui.key_input(KeyCode::ControlLeft, KeyAction::Press)?;
+    click(&mut f.ui, a, ms(100));
+    click(&mut f.ui, a, ms(100));
+    f.ui.key_input(KeyCode::ControlLeft, KeyAction::Release)?;
+    assert!(!f.state.is_expanded("a")?);
+    // A second press that moves away before its release is not a click.
+    click(&mut f.ui, a, ms(100));
+    let at = |y: f32| Point::new(150.0, y).unwrap();
+    let primary = PointerButton::Primary;
+    f.ui.pointer_input(PointerEvent::new(at(a), PointerKind::Press(primary)))?;
+    f.ui.pointer_input(PointerEvent::new(at(a + 30.0), PointerKind::Move))?;
+    f.ui.pointer_input(PointerEvent::new(
+        at(a + 30.0),
+        PointerKind::Release(primary),
+    ))?;
+    f.ui.flush(f.ui.now() + ms(1000))?;
+    assert!(!f.state.is_expanded("a")?);
+    Ok(())
+}
+
+#[test]
 fn dropping_the_state_and_the_tree_releases_the_source() -> TestResult {
     let mut f = fixture()?;
     f.state.set_expanded("a", true)?;

@@ -108,7 +108,7 @@ pub use list_selection::{ListSelection, ListSelectionChange, SelectionMode};
 mod live_widgets;
 pub use live_widgets::{LevelMeter, Trace};
 mod menu;
-pub use menu::{ContextMenu, ContextMenuController, Menu, MenuItem};
+pub use menu::{ContextMenu, ContextMenuController, Menu, MenuItem, SubmenuOpening};
 mod menu_bar;
 pub use menu_bar::MenuBar;
 mod multi_select;

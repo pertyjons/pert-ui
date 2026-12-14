@@ -402,6 +402,7 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (Tab, OnTab),
         (TabSelected, OnTab),
         (Selection, OnSelection),
+        (SelectionFocused, OnSelection),
         (SurfaceContainer, OnSurfaceContainer),
         (PrimaryContainer, OnPrimaryContainer),
         (SecondaryContainer, OnSecondaryContainer),
@@ -417,6 +418,7 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
         (Background, Highlight),
         // A quick pick marks matches on its highlighted row.
         (Selection, Highlight),
+        (SelectionFocused, Highlight),
         (Surface, Muted),
         (Background, Muted),
         (SurfaceHover, Muted),

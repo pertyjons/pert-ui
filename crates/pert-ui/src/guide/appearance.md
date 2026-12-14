@@ -174,9 +174,11 @@ assert!(hover.contrast_ratio(surface) > 1.0);
 
 Built-in `Muted` supports normal-size text on `Background`, `Surface` and
 `SurfaceHover` at a minimum 4.5:1 contrast. Selected list, tree and table rows
-and highlighted QuickPick rows use `Selection`, with `OnSelection` for the
-quick pick's enabled names and details; `TabSelected` marks the shown tab,
-segment or tool window, and `Primary` the row a menu or choice popup acts on. Spinner animation multiplies
+use `Selection`, and `SelectionFocused` while their collection has keyboard
+focus; a highlighted QuickPick row uses `SelectionFocused`, with `OnSelection` for the
+quick pick's enabled names and details; `TabSelected` marks the chosen
+segment or expanded tool window, a tab strip outlines its selected title in `Divider` with a
+`Primary` accent, and `Primary` also marks the row a menu or choice popup acts on. Spinner animation multiplies
 its dot opacity by the configured `Primary` alpha, including reduced motion.
 
 # Density and measurements
@@ -215,8 +217,9 @@ removes the outline explicitly. RegionLayout regions have a Surface background a
 share their dividing line. Fixed boundaries keep that line; resizable boundaries
 add a grip, hover feedback and a directional OS cursor. Locking preserves the
 allocation. [`Divider`] is a noninteractive separator for ordinary content.
-Tabs have a 45-degree upper-right cut, a selected underline joining the continuous
-baseline directly beneath the strip, and a separate focus outline. Hit regions remain rectangular and do not overlap adjacent tabs.
+A tab strip paints no background: the selected title is joined to its content by an
+outline with rounded upper corners that the baseline beneath the strip leaves open, with
+an accent along its upper edge, and the focus ring follows that outline. Hit regions remain rectangular and do not overlap adjacent tabs.
 
 Application zoom is independent of density and color mode, and defaults to 100%.
 It accepts 75–200%. The desktop host combines it with native DPI automatically,

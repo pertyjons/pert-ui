@@ -7,6 +7,33 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Tabs are joined to their content. The strip paints no background or cards:
+  the selected title has a `Divider` outline that the baseline leaves open
+  beneath it and a `Primary` accent along its upper edge, and the other
+  titles are plain text with a hover fill. `Tab` and `TabSelected` no longer
+  color a tab strip; they remain the fills of segments, inline toggles and
+  tool window stripe buttons.
+- Added `ColorRole::SelectionFocused`. Lists, trees, tables and file browsers
+  fill their selected rows with it while they have keyboard focus and with
+  `Selection` otherwise, and a quick pick's highlighted row uses it. A
+  selected active row no longer gets the focus ring; an active row that is
+  not selected still does. The new role does not follow `Selection`: a custom
+  palette that overrides `Selection` overrides it too.
+- The highlighted row of a menu or a choice popup no longer gets a focus
+  ring inside its `Primary` fill.
+- One `OnSelection` band marks a selected active row in a multiple
+  selection and a table's active cell on a selected row, in place of the
+  two-band focus ring.
+- A double click on an expandable `Tree` row, outside its expander and
+  without modifiers, toggles the node when its second press is released in
+  place; the first press still selects the row.
+- Added `SubmenuOpening` with `Menu::submenu_opening`,
+  `ContextMenu::submenu_opening` and `MenuBar::submenu_opening`. Submenus now
+  open when the pointer rests on their row for
+  `SubmenuOpening::HOVER_DELAY` (250 ms) and close when it rests on another
+  row; `SubmenuOpening::Click` keeps the earlier behavior, where only a click
+  or a key opens them.
+
 - Split `pert-ui-scene` and `pert-ui-widgets` out of `pert-ui-runtime`.
   Application imports from the `pert-ui` facade are unchanged.
   - **Breaking (sub-crate consumers):** direct consumers of `pert-ui-runtime`

@@ -557,7 +557,8 @@ impl Component for MenuTitle {
 /// the last position it saw itself, so moving from one title to another and
 /// back switches each time. After the window's scale factor changes, the first
 /// native report of an unmoved pointer can carry new logical coordinates and
-/// then counts as motion. Rows follow the [`Menu`] highlight rules.
+/// then counts as motion. Rows follow the [`Menu`] highlight rules, and the
+/// pointer opens their submenus as [`MenuBar::submenu_opening`] chooses.
 ///
 /// Keyboard: F10 moves focus to the first enabled title. The titles are not Tab
 /// stops otherwise, so the bar does not lengthen ordinary Tab traversal. On a
@@ -696,6 +697,8 @@ pub struct MenuBar {
     focused: Option<usize>,
     content: bool,
     row: Cell<f32>,
+    /// Whether a resting pointer opens submenus, shared with every menu's rows.
+    opening: Rc<Cell<crate::SubmenuOpening>>,
 }
 description_debug!(MenuBar);
 /// Phase-local indices of the bar's currently visible generated children.
@@ -746,12 +749,13 @@ impl MenuBar {
         let state = Rc::new(BarState {
             core: RefCell::new(core.clone()),
         });
+        let opening = Rc::default();
         let mut children = Vec::new();
         for mut item in menus {
             let popup = item
                 .submenu
                 .take()
-                .map(|items| menu_panel(&core.open, items, chain(&state, &core)))
+                .map(|items| menu_panel(&core.open, items, chain(&state, &core, &opening)))
                 .transpose()?
                 .map(|panel| Element::new("menu", panel).structural());
             let action = popup.is_none().then_some(item.action);
@@ -794,7 +798,19 @@ impl MenuBar {
             focused: None,
             content: false,
             row: Cell::new(0.0),
+            opening,
         })
+    }
+    /// Chooses whether the pointer resting on a row of an open menu opens
+    /// its submenu, at every level of every menu of the bar. The default is
+    /// [`SubmenuOpening::Hover`](crate::SubmenuOpening::Hover); calling it
+    /// again replaces the setting, and a redescription's setting applies
+    /// from its reconciliation. Titles are not affected: a title opens its
+    /// menu by a press or by key, and while one menu of the bar is open,
+    /// pointing at another title opens that title's menu instead.
+    pub fn submenu_opening(self, opening: crate::SubmenuOpening) -> Self {
+        self.opening.set(opening);
+        self
     }
     /// Places `content` below the bar, filling the rest of the space it is given,
     /// and makes the bar its ancestor so F10 reaches the bar from focused content.
@@ -885,12 +901,18 @@ impl MenuBar {
 /// the edge of a menu opens the neighboring one. The closures go through the
 /// handle, so they reach the mounted bar's core after reconciliation; the
 /// capture cell is the description's own, which [`BarCore::adopt`] registers.
-fn chain(state: &Rc<BarState>, core: &BarCore) -> MenuChain {
+fn chain(
+    state: &Rc<BarState>,
+    core: &BarCore,
+    opening: &Rc<Cell<crate::SubmenuOpening>>,
+) -> MenuChain {
     let leave = state.clone();
     let side = state.clone();
     MenuChain {
         close: Rc::new(move |cx| leave.core().leave(cx)),
         capture: core.capture.clone(),
+        opening: opening.clone(),
+        keys: Rc::default(),
         sideways: Some(Rc::new(move |step| {
             let core = side.core();
             if let Some(open) = core.open_index()?
@@ -941,6 +963,8 @@ impl Component for MenuBar {
             focused: _,
             content,
             row: _,
+            // The reconciled rows carry the new description's setting.
+            opening: _,
         } = next;
         let core = self.state.core();
         let changed = core.adopt(&state.core());

@@ -558,6 +558,7 @@ impl ListItems for Rows {
                 key: self.source.0.key(index)?,
                 shared: self.shared.clone(),
                 active: None,
+                selected: false,
                 clicks: crate::ClickCounter::new(),
                 clicked: None,
             }
@@ -1073,6 +1074,8 @@ struct TableRow {
     shared: Rc<Shared>,
     /// The active cell's column index while this is the active row.
     active: Option<usize>,
+    /// Whether this row is selected, which decides how its active cell is marked.
+    selected: bool,
     /// Primary presses on this row's cells, for a double-click that begins
     /// an edit, and the column of the last one.
     clicks: crate::ClickCounter,
@@ -1089,6 +1092,9 @@ impl Component for TableRow {
         let row = cx.read_paint(&self.shared.selection.active())?;
         let column = cx.read_paint(&self.shared.active_column)?;
         let is_active = row.as_deref() == Some(self.key.as_str());
+        self.selected = cx
+            .read_paint(&self.shared.selection.selected())?
+            .contains(&self.key);
         self.active = is_active
             .then_some(column)
             .flatten()
@@ -1176,7 +1182,20 @@ impl Component for TableRow {
         };
         let cell = Rect::new(start - self.shared.offset.get(), 0.0, width, size.height())?
             .intersection(Rect::from_size(size));
-        if !cell.is_empty() {
+        if cell.is_empty() {
+            return Ok(());
+        }
+        if self.selected {
+            // On the selection fill the two-band ring would read as a dark
+            // frame; one band in the row's text color marks the cell.
+            let width = crate::Length::new(painter.metric(crate::MetricRole::FocusWidth))?;
+            painter.stroke_shape(
+                cell,
+                crate::Shape::RECTANGLE,
+                width,
+                painter.color(crate::ColorRole::OnSelection),
+            )?;
+        } else {
             painter.focus_ring(cell, crate::Shape::RECTANGLE)?;
         }
         Ok(())
@@ -1283,9 +1302,10 @@ enum HeaderGesture {
 /// [`TableController::active_column`]. Unmodified Left and Right move it between
 /// columns, from no column to the first or the last, and stop at the ends (other
 /// modified chords than Alt's column move are left to command bindings); a press on a cell
-/// sets its column as well as its row. The cell gets the
-/// [`ColorRole::FocusRing`] ring in place of the list's row ring, shown whenever a column is
-/// active. Enter runs [`Table::on_activate`] with the row and the column,
+/// sets its column as well as its row. The cell is outlined in place of the
+/// list's row mark, shown whenever a column is active: on a selected row by one
+/// [`ColorRole::OnSelection`] band of [`MetricRole::FocusWidth`], and on a row
+/// that is not selected by the [`ColorRole::FocusRing`] ring. Enter runs [`Table::on_activate`] with the row and the column,
 /// except on a cell the table edits in place ([cell editing](#cell-editing)).
 /// Cells themselves are not Tab stops; interactive content inside a cell keeps
 /// its own input, including its own Tab stop unless

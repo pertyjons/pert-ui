@@ -223,9 +223,32 @@ fn ctrl_tab_bubbles_from_content_and_narrow_strip_reveals_selection() {
     assert_eq!(selected(&ui), "b");
     assert_eq!(ui.focused(), Some(tabs.clone()));
     let scene = ui.paint().unwrap();
-    assert!(scene.commands().iter().any(|command| matches!(command, DrawCommand::FillRect { rect, color } if *color == Color::ACCENT && rect.width() > 0.0 && rect.x() >= 28.0 && rect.x() + rect.width() <= 72.0)));
+    // The selected title's accent is clipped between the overflow arrows.
+    assert!(!accents(&scene).is_empty());
+    assert!(
+        accents(&scene)
+            .iter()
+            .all(|rect| rect.width() > 0.0 && rect.x() >= 28.0 && rect.x() + rect.width() <= 72.0)
+    );
 }
 
+/// The visible parts of the accent-colored shapes of `scene`, lowest first:
+/// the selected title's accent and, while the strip has focus, its focus ring.
+fn accents(scene: &DisplayList) -> Vec<Rect> {
+    let mut seen: Vec<Rect> = scene
+        .commands()
+        .iter()
+        .filter(|command| crate::support::paints_with(command, Color::ACCENT))
+        .filter_map(|command| match command {
+            DrawCommand::DrawShape {
+                clip: Some(clip), ..
+            } => Some(crate::support::extent(command)?.intersection(*clip)),
+            _ => None,
+        })
+        .collect();
+    seen.sort_by(|a, b| a.height().total_cmp(&b.height()));
+    seen
+}
 fn pointer(ui: &mut Runtime, x: f32, kind: PointerKind) {
     ui.pointer_input(PointerEvent::new(Point::new(x, 18.0).unwrap(), kind))
         .unwrap();
@@ -250,22 +273,11 @@ fn escape_cancels_title_and_overflow_arrow_presses() {
         ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
         pointer(&mut ui, x, PointerKind::Release(PointerButton::Primary));
         assert_eq!(selected(&ui), "a");
-        // Arrow cancellation keeps the selected underline at the original offset.
-        let accents = |scene: &DisplayList| {
-            scene
-                .commands()
-                .iter()
-                .filter_map(|command| match command {
-                    DrawCommand::FillRect { rect, color }
-                        if *color == Color::ACCENT && rect.y() == 33.0 && rect.height() == 3.0 =>
-                    {
-                        Some(*rect)
-                    }
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(accents(&before), accents(&ui.paint().unwrap()));
+        // Arrow cancellation keeps the selected title's accent at the original offset.
+        // The press focused the strip, which adds the ring; the accent, the
+        // lowest of the shapes, stays where it was.
+        assert_eq!(accents(&before).len(), 1);
+        assert_eq!(accents(&before)[0], accents(&ui.paint().unwrap())[0]);
     }
 }
 #[test]
@@ -425,14 +437,9 @@ fn horizontal_metric_edits_reveal_the_selected_header_without_changing_height() 
         let scene = ui.paint().unwrap();
         assert_eq!(selected(&ui), "c");
         assert!(
-            scene
-                .commands()
+            crate::support::colored(&scene, Palette::dark().color(ColorRole::Primary))
                 .iter()
-                .any(|command| crate::support::paints_with(
-                    command,
-                    Palette::dark().color(ColorRole::TabSelected)
-                ) && crate::support::extent(command)
-                    .is_some_and(|rect| rect.x() >= 32.0 && rect.x() < 168.0)),
+                .any(|rect| rect.x() >= 32.0 && rect.x() < 168.0),
             "{role:?}"
         );
     }

@@ -129,7 +129,7 @@ impl Stage {
         titles
     }
     /// Thin Primary rectangles spanning the strip from its top: the insertion
-    /// line, and neither the selected title's underline nor its focus outline.
+    /// line, and neither the selected title's accent nor its focus outline.
     fn insertion_lines(&mut self) -> Vec<Rect> {
         let wanted = Palette::dark().color(ColorRole::Primary);
         let scene = self.ui.paint().unwrap();

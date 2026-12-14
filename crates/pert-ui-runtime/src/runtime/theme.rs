@@ -563,21 +563,37 @@ pub enum ColorRole {
     /// Text and icons on `ButtonPressed`. Follows `OnPrimary` by default,
     /// keeping the pressed pair readable wherever `Primary` and `OnPrimary` are.
     OnButtonPressed,
-    /// Inactive navigation fill.
+    /// Fill of the segments of a segmented choice that are not chosen.
     Tab,
-    /// Selected navigation fill.
+    /// Fill of the chosen segment of a segmented choice, of a pressed inline
+    /// toggle and of an expanded tool window's stripe button. A tab strip
+    /// uses neither fill: its selected title is outlined in `Divider` with a
+    /// `Primary` accent.
     TabSelected,
-    /// Navigation text. Follows `OnSurface` by default.
+    /// Text of tab titles, segments and stripe buttons. Follows `OnSurface`
+    /// by default.
     OnTab,
     /// Fill behind the selected rows of a list, a tree, a table or a file
-    /// browser, and behind the highlighted row of a quick pick. Selection
+    /// browser. Selection
     /// stays while the pointer and the keyboard move elsewhere, so it is
     /// quieter than `Primary`, which marks the row a menu or a choice popup
-    /// would act on, and separate from `TabSelected`, which marks the shown
-    /// tab, segment or tool window.
+    /// would act on, and separate from `TabSelected`, which marks the chosen
+    /// segment or expanded tool window. A list, tree, table or file browser uses
+    /// it while keyboard focus is elsewhere.
     Selection,
-    /// Text and icons on `Selection`. Follows `OnSurface` by default, so a
-    /// selected row keeps the color of the rows around it.
+    /// Fill behind the selected rows of a list, a tree, a table or a file
+    /// browser while it has keyboard focus, and behind the highlighted row
+    /// of a quick pick, which the keyboard acts on. The stronger fill is how
+    /// such a collection shows focus on a selected row, which gets no focus
+    /// ring. Built-in palettes give it more of the accent than `Selection`
+    /// at the same relative luminance, so content that is readable on one is
+    /// as readable on the other. The role does not follow `Selection`: a
+    /// custom palette that overrides `Selection` alone keeps the built-in
+    /// or seeded accent here, so it normally overrides both.
+    SelectionFocused,
+    /// Text and icons on `Selection` and `SelectionFocused`. Follows
+    /// `OnSurface` by default, so a selected row keeps the color of the rows
+    /// around it.
     OnSelection,
     /// Resting border of panels and floating surfaces, visible without
     /// selection or focus. Follows `Divider` by default; override it to frame
@@ -702,6 +718,7 @@ crate::tables::variant_list! {
         TabSelected,
         OnTab,
         Selection,
+        SelectionFocused,
         OnSelection,
         PanelBorder,
         Divider,
@@ -821,6 +838,7 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::TabSelected,          own(Color::TAB_SELECTED,    c(0.64, 0.77, 0.95))),
     (ColorRole::OnTab,                follows(ColorRole::OnSurface)),
     (ColorRole::Selection,            own(c(0.045, 0.095, 0.17),  c(0.64, 0.77, 0.95))),
+    (ColorRole::SelectionFocused,     own(c(0.024, 0.096, 0.255), c(0.55, 0.79, 1.0))),
     (ColorRole::OnSelection,          follows(ColorRole::OnSurface)),
     (ColorRole::PanelBorder,          follows(ColorRole::Divider)),
     (ColorRole::Divider,              own(c(0.20, 0.24, 0.30),    c(0.30, 0.35, 0.43))),
@@ -965,7 +983,7 @@ impl Palette {
     /// `primary`, and optionally `secondary` for the `Secondary` roles.
     ///
     /// The accent roles (`Primary`, `FocusRing`, `PrimaryContainer`,
-    /// `TextSelection`, `Link`, `TabSelected` and `Selection`) take the seed's hue and the
+    /// `TextSelection`, `Link`, `TabSelected`, `Selection` and `SelectionFocused`) take the seed's hue and the
     /// seed's chroma relative to the built-in `Primary`. The `Secondary` roles
     /// do the same with `secondary`; without it they take the primary seed's
     /// change, keeping the built-in hue offset between the two. Neutral roles

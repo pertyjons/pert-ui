@@ -1812,6 +1812,7 @@ pub struct pert_ui_widgets::prelude::ContextMenu
 impl pert_ui_widgets::ContextMenu
 pub fn pert_ui_widgets::ContextMenu::controller(&self) -> pert_ui_widgets::ContextMenuController
 pub fn pert_ui_widgets::ContextMenu::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_runtime::layout::Element, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
+pub fn pert_ui_widgets::ContextMenu::submenu_opening(self, pert_ui_widgets::SubmenuOpening) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ContextMenu
 pub fn pert_ui_widgets::ContextMenu::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::ContextMenu
@@ -3405,6 +3406,7 @@ impl pert_ui_widgets::Menu
 pub fn pert_ui_widgets::Menu::icon(&impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
 pub fn pert_ui_widgets::Menu::icon_with_state(impl core::convert::Into<pert_ui_runtime::signal::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
 pub fn pert_ui_widgets::Menu::new(&impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
+pub fn pert_ui_widgets::Menu::submenu_opening(self, pert_ui_widgets::SubmenuOpening) -> Self
 pub fn pert_ui_widgets::Menu::with_state(impl core::convert::Into<pert_ui_runtime::signal::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
 impl core::fmt::Debug for pert_ui_widgets::Menu
 pub fn pert_ui_widgets::Menu::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -3432,6 +3434,7 @@ impl pert_ui_widgets::MenuBar
 pub fn pert_ui_widgets::MenuBar::content(self, pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::MenuBar::leading(self, pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::MenuBar::new(&impl pert_ui_runtime::signal::StateOwner, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
+pub fn pert_ui_widgets::MenuBar::submenu_opening(self, pert_ui_widgets::SubmenuOpening) -> Self
 pub fn pert_ui_widgets::MenuBar::trailing(self, pert_ui_runtime::layout::Element) -> Self
 impl core::fmt::Debug for pert_ui_widgets::MenuBar
 pub fn pert_ui_widgets::MenuBar::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -6559,6 +6562,31 @@ impl core::marker::Unpin for pert_ui_widgets::StripeGroup
 impl core::marker::UnsafeUnpin for pert_ui_widgets::StripeGroup
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::StripeGroup
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::StripeGroup
+pub enum pert_ui_widgets::SubmenuOpening
+pub pert_ui_widgets::SubmenuOpening::Click
+pub pert_ui_widgets::SubmenuOpening::Hover
+impl pert_ui_widgets::SubmenuOpening
+pub const pert_ui_widgets::SubmenuOpening::HOVER_DELAY: core::time::Duration
+impl core::clone::Clone for pert_ui_widgets::SubmenuOpening
+pub fn pert_ui_widgets::SubmenuOpening::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::SubmenuOpening
+impl core::cmp::PartialEq for pert_ui_widgets::SubmenuOpening
+pub fn pert_ui_widgets::SubmenuOpening::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::SubmenuOpening
+pub fn pert_ui_widgets::SubmenuOpening::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::SubmenuOpening
+pub fn pert_ui_widgets::SubmenuOpening::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_widgets::SubmenuOpening
+pub fn pert_ui_widgets::SubmenuOpening::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_widgets::SubmenuOpening
+impl core::marker::StructuralPartialEq for pert_ui_widgets::SubmenuOpening
+impl core::marker::Freeze for pert_ui_widgets::SubmenuOpening
+impl core::marker::Send for pert_ui_widgets::SubmenuOpening
+impl core::marker::Sync for pert_ui_widgets::SubmenuOpening
+impl core::marker::Unpin for pert_ui_widgets::SubmenuOpening
+impl core::marker::UnsafeUnpin for pert_ui_widgets::SubmenuOpening
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::SubmenuOpening
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::SubmenuOpening
 pub enum pert_ui_widgets::ToastStatus
 pub pert_ui_widgets::ToastStatus::ActionFailed
 pub pert_ui_widgets::ToastStatus::ActionSucceeded
@@ -7387,6 +7415,7 @@ pub struct pert_ui_widgets::ContextMenu
 impl pert_ui_widgets::ContextMenu
 pub fn pert_ui_widgets::ContextMenu::controller(&self) -> pert_ui_widgets::ContextMenuController
 pub fn pert_ui_widgets::ContextMenu::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_runtime::layout::Element, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
+pub fn pert_ui_widgets::ContextMenu::submenu_opening(self, pert_ui_widgets::SubmenuOpening) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ContextMenu
 pub fn pert_ui_widgets::ContextMenu::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::ContextMenu
@@ -9262,6 +9291,7 @@ impl pert_ui_widgets::Menu
 pub fn pert_ui_widgets::Menu::icon(&impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
 pub fn pert_ui_widgets::Menu::icon_with_state(impl core::convert::Into<pert_ui_runtime::signal::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::text::icons::IconSource>, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
 pub fn pert_ui_widgets::Menu::new(&impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
+pub fn pert_ui_widgets::Menu::submenu_opening(self, pert_ui_widgets::SubmenuOpening) -> Self
 pub fn pert_ui_widgets::Menu::with_state(impl core::convert::Into<pert_ui_runtime::signal::Signal<bool>>, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
 impl core::fmt::Debug for pert_ui_widgets::Menu
 pub fn pert_ui_widgets::Menu::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -9289,6 +9319,7 @@ impl pert_ui_widgets::MenuBar
 pub fn pert_ui_widgets::MenuBar::content(self, pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::MenuBar::leading(self, pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::MenuBar::new(&impl pert_ui_runtime::signal::StateOwner, alloc::vec::Vec<pert_ui_widgets::MenuItem>) -> core::result::Result<Self, pert_ui_runtime::error::ChoiceError>
+pub fn pert_ui_widgets::MenuBar::submenu_opening(self, pert_ui_widgets::SubmenuOpening) -> Self
 pub fn pert_ui_widgets::MenuBar::trailing(self, pert_ui_runtime::layout::Element) -> Self
 impl core::fmt::Debug for pert_ui_widgets::MenuBar
 pub fn pert_ui_widgets::MenuBar::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
