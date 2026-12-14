@@ -961,6 +961,28 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
     assert!(ui.find_descendant(&demo, "more").unwrap().is_none());
     assert!(shown_in(&ui, &stage, "files-body"));
     assert_eq!(text(&ui, "editor-file"), ["README.md".to_owned()]);
+    assert_eq!(
+        text(&ui, "stripe-status"),
+        ["README.md · 0 problems".to_owned()]
+    );
+    let bottom_stripe = ui
+        .bounds(&find(&ui, &stage, "stripe-bottom"))
+        .unwrap()
+        .unwrap();
+    let status_bounds = ui
+        .bounds(&find(&ui, &stage, "stripe-status"))
+        .unwrap()
+        .unwrap();
+    let stripe_mid = bottom_stripe.y() + bottom_stripe.height() / 2.0;
+    let status_mid = status_bounds.y() + status_bounds.height() / 2.0;
+    assert!(
+        (status_mid - stripe_mid).abs() <= 1.0,
+        "stripe status should be vertically centered: status={status_bounds:?}, stripe={bottom_stripe:?}"
+    );
+    assert_eq!(
+        text(&ui, "toggle-properties"),
+        ["Show Properties".to_owned()]
+    );
 
     // The stripe's second button expands Search and moves focus into it; a
     // result opens its file in the editor and the tools that follow it.
@@ -973,6 +995,10 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
     assert_eq!(ui.focused(), Some(find(&ui, &stage, "result-0")));
     press(&mut ui, KeyCode::Enter);
     assert_eq!(text(&ui, "editor-file"), ["src/layout.rs".to_owned()]);
+    assert_eq!(
+        text(&ui, "stripe-status"),
+        ["layout.rs · 2 problems".to_owned()]
+    );
     press(&mut ui, KeyCode::Escape);
     assert_eq!(ui.focused(), Some(find(&ui, &stage, "toggle-properties")));
     assert_eq!(
@@ -1024,6 +1050,10 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
         settle(&mut ui);
     }
     assert_eq!(text(&ui, "editor-file"), ["src/main.rs".to_owned()]);
+    assert_eq!(
+        text(&ui, "stripe-status"),
+        ["main.rs · 0 problems".to_owned()]
+    );
     assert!(named(&ui, "Problems (0)"));
     ui.focus(&find(&ui, &stage, "stripe-bottom")).unwrap();
     press(&mut ui, KeyCode::Enter);
@@ -1062,6 +1092,10 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
     click_in(&mut ui, &stage, "toggle-properties");
     assert!(shown_in(&ui, &stage, "properties-body"));
     assert_eq!(
+        text(&ui, "toggle-properties"),
+        ["Hide Properties".to_owned()]
+    );
+    assert_eq!(
         text(&ui, "last-change"),
         ["Properties was expanded by the application.".to_owned()]
     );
@@ -1086,6 +1120,10 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
     assert!(shown_in(&ui, &stage, "search-body"));
     click_in(&mut ui, &stage, "toggle-properties");
     assert!(!shown_in(&ui, &stage, "properties-body"));
+    assert_eq!(
+        text(&ui, "toggle-properties"),
+        ["Show Properties".to_owned()]
+    );
     click_in(&mut ui, &demo, "bench-locked");
 
     // Names on the stripes follow the page's switch.

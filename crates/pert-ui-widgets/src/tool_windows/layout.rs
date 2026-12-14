@@ -53,10 +53,132 @@ fn header_key(key: &str) -> bool {
     matches!(key, "actions" | "options" | "hide")
 }
 
+/// Allocates extents, interactive divider bounds and reserved divider
+/// thickness for two opposing docked edges on one axis of post-stripe length
+/// `along`.
+///
+/// Both sides' default quarter-shares are computed against the full `along`.
+/// Dividers are reserved strictly from space above the baseline floor
+/// `CENTER_MINIMUM.min(center_min)` so dividers never eat into the center floor.
+/// Preferred extents yield down to `PANEL_MINIMUM` (via fair water-filling) to
+/// protect `center_min`, then the center yields down to the baseline floor
+/// before panels shrink below `PANEL_MINIMUM`. While one side is actively
+/// resizing, the opposite side's prior arranged extent (`first_frozen` /
+/// `second_frozen`) is held fixed so the dragged divider tracks 1:1 without
+/// oscillation or moving the opposite panel.
+fn allocate_axis(
+    along: f32,
+    divider: f32,
+    center_min: f32,
+    first_pref: Option<Option<f32>>,
+    second_pref: Option<Option<f32>>,
+    first_frozen: Option<f32>,
+    second_frozen: Option<f32>,
+) -> (
+    Option<model::EdgeGeometry>,
+    Option<model::EdgeGeometry>,
+    f32,
+) {
+    let baseline = CENTER_MINIMUM.min(center_min);
+    let above_baseline = (along - baseline).max(0.0);
+    match (first_pref, second_pref) {
+        (None, None) => (None, None, 0.0),
+        (Some(pref), None) => {
+            let used_divider = divider.min(above_baseline);
+            let budget_min = (along - used_divider - center_min).max(0.0);
+            let budget_base = (along - used_divider - baseline).max(0.0);
+            let maximum = budget_min.max(PANEL_MINIMUM.min(budget_base));
+            let minimum = PANEL_MINIMUM.min(maximum);
+            let preferred = pref.unwrap_or(along * DEFAULT_SHARE);
+            let extent = preferred.clamp(minimum, maximum);
+            (
+                Some(model::EdgeGeometry {
+                    extent,
+                    minimum,
+                    maximum,
+                }),
+                None,
+                used_divider,
+            )
+        }
+        (None, Some(pref)) => {
+            let (second, _, used_divider) =
+                allocate_axis(along, divider, center_min, Some(pref), None, None, None);
+            (None, second, used_divider)
+        }
+        (Some(pref_a), Some(pref_b)) => {
+            let used_divider = divider.min(above_baseline / 2.0);
+            let both_dividers = 2.0 * used_divider;
+            let budget_min = (along - both_dividers - center_min).max(0.0);
+            let budget_base = (along - both_dividers - baseline).max(0.0);
+            let total_budget = budget_min.max((2.0 * PANEL_MINIMUM).min(budget_base));
+            if total_budget < 2.0 * PANEL_MINIMUM {
+                let half = total_budget / 2.0;
+                let geom = model::EdgeGeometry {
+                    extent: half,
+                    minimum: half,
+                    maximum: half,
+                };
+                return (Some(geom), Some(geom), used_divider);
+            }
+            let max_single = total_budget - PANEL_MINIMUM;
+            let want_a = pref_a
+                .unwrap_or(along * DEFAULT_SHARE)
+                .clamp(PANEL_MINIMUM, max_single);
+            let want_b = pref_b
+                .unwrap_or(along * DEFAULT_SHARE)
+                .clamp(PANEL_MINIMUM, max_single);
+            let (extent_a, extent_b) = if let Some(frozen_b) = second_frozen {
+                let b = frozen_b.clamp(PANEL_MINIMUM, max_single);
+                let a = want_a.clamp(PANEL_MINIMUM, (total_budget - b).max(PANEL_MINIMUM));
+                (a, b)
+            } else if let Some(frozen_a) = first_frozen {
+                let a = frozen_a.clamp(PANEL_MINIMUM, max_single);
+                let b = want_b.clamp(PANEL_MINIMUM, (total_budget - a).max(PANEL_MINIMUM));
+                (a, b)
+            } else if want_a + want_b <= total_budget {
+                (want_a, want_b)
+            } else {
+                // Max-min fair allocation (water-filling): a side asking for at
+                // most half of the budget keeps its exact extent (so releasing
+                // a drag never jumps), while both over-half sides share equally.
+                let half = total_budget / 2.0;
+                if want_a <= half {
+                    let b = (total_budget - want_a).clamp(PANEL_MINIMUM, max_single);
+                    (want_a, b)
+                } else if want_b <= half {
+                    let a = (total_budget - want_b).clamp(PANEL_MINIMUM, max_single);
+                    (a, want_b)
+                } else {
+                    (half, total_budget - half)
+                }
+            };
+            let max_a = (total_budget - extent_b).max(PANEL_MINIMUM);
+            let max_b = (total_budget - extent_a).max(PANEL_MINIMUM);
+            (
+                Some(model::EdgeGeometry {
+                    extent: extent_a,
+                    minimum: PANEL_MINIMUM,
+                    maximum: max_a,
+                }),
+                Some(model::EdgeGeometry {
+                    extent: extent_b,
+                    minimum: PANEL_MINIMUM,
+                    maximum: max_b,
+                }),
+                used_divider,
+            )
+        }
+    }
+}
+
 /// The smallest extent a panel is given across its edge while space allows,
 /// in logical pixels, as for the edges of a [`RegionLayout`].
 const PANEL_MINIMUM: f32 = 64.0;
-/// The smallest extent left to the center along each axis while space allows.
+/// The default smallest extent left to the center along each axis while space
+/// allows, unless [`ToolWindowLayout::center_min_width`],
+/// [`ToolWindowLayout::center_min_height`] or the center child's hard minimum
+/// asks for more.
 const CENTER_MINIMUM: f32 = 64.0;
 /// The share of the inner extent a panel takes before the user resizes it,
 /// unless its description gives an extent.
@@ -108,8 +230,9 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// window is described on it and nothing otherwise, unless [`Self::edge`] sets
 /// it. A stripe has a start and an end group ([`StripeGroup`]); each group
 /// shows at most one expanded tool window, and expanding another collapses it.
-/// When both groups of an edge are expanded they share the edge, equally until
-/// the split between them is moved (see **Split** below). Stripe buttons show
+/// When both groups of an edge are expanded they share the edge, according to
+/// [`Self::group_split`] (equally by default) until the split between them is
+/// moved (see **Split** below). Stripe buttons show
 /// icons, or icons and names ([`Self::show_names`],
 /// [`Self::bind_show_names`]); a tool window without an icon always shows its
 /// title.
@@ -118,21 +241,28 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// height. Inside them, left and right panels span the inner height and top
 /// and bottom panels sit between them; the center fills the rest. A panel
 /// starts at its description's [`ToolWindow::extent`] or a quarter of the
-/// inner extent, never below 64 logical pixels while the center keeps 64. The
-/// divider between a panel and the center resizes it: a pointer drag commits
-/// on release, arrow keys move it by 8 logical pixels (Shift: 1, the fine
-/// step) and PageUp and PageDown by 32 while the divider has focus, and Escape
-/// restores the size from before the resize. Control, Alt and Super arrow
-/// chords are left to command bindings. A collapsed tool window takes no space
-/// and is not presented, but keeps its component state, drafts and scroll
-/// positions and its last size, as an unselected tab does.
+/// post-stripe axis length, never below 64 logical pixels while the center
+/// keeps its minimum (64 logical pixels by default, or the larger of
+/// [`Self::center_min_width`] / [`Self::center_min_height`] and the center
+/// child's hard minimum). Temporary viewport constraints clamp arranged extents
+/// without overwriting preferred sizes, so growing the viewport restores them;
+/// an active divider drag or keyboard resize while constrained commits the
+/// clamped extent. The divider between a panel and the center resizes it: a
+/// pointer drag commits on release, arrow keys move it by 8 logical pixels
+/// (Shift: 1, the fine step) and PageUp and PageDown by 32 while the divider
+/// has focus, and Escape restores the size from before the resize. Control,
+/// Alt and Super arrow chords are left to command bindings. A collapsed tool
+/// window takes no space and is not presented, but keeps its component state,
+/// drafts and scroll positions and its last size, as an unselected tab does.
 ///
 /// **Panels.** A panel has a header with the tool window's icon and title, the
 /// optional [`ToolWindow::actions`], an options menu and a hide button, and
 /// its content below. A header too narrow for all of them gives them up in a
-/// fixed order, so none is drawn over another: the title shortens to an
-/// ellipsis and then to nothing, then the icon goes, then the actions, then
-/// the options menu; the hide button stays. A control given up is neither
+/// fixed order, so none is drawn over another: the application's actions go
+/// first before squeezing the title below a readable width, then the title
+/// shortens to an ellipsis and to nothing, then the icon goes, then the
+/// options menu; the hide button stays. Only shown controls contribute to the
+/// header's height. A control given up is neither
 /// shown nor a Tab stop nor a pointer target, and comes back when the panel
 /// widens; one that held focus keeps it until the user moves on. The panel's
 /// inspection reports, as its text property `header`, which of `icon`,
@@ -216,10 +346,10 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// the window to return the panel; the user closing the native window returns
 /// it as well and collapses the tool window to its stripe, reported with
 /// [`ChangeOrigin::Presentation`], keeping window mode for the next expansion.
-/// Closing also works while this layout or its native window is hidden.
-/// The panel stays mounted, its containing tab stays inactive and no focus
-/// is requested. The hidden layout settles when shown again. An explicit
-/// redock still requires a visible destination.
+/// Closing and returning (via collapse, mode change or explicit redock) also
+/// work while this layout or its native window is hidden. The panel stays
+/// mounted, its containing tab stays inactive and no focus is requested. The
+/// hidden layout settles when shown again.
 /// A detach the host refuses returns the tool window to docking, also reported
 /// with [`ChangeOrigin::Presentation`]. Native window placement and
 /// decorations are the platform's.
@@ -257,15 +387,18 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// of an overflowing stripe scrolls it, as the collections do, until it
 /// reaches that end.
 ///
-/// **Keyboard.** Each stripe is one Tab stop: unmodified arrow keys along the
-/// stripe move between its buttons, wrapping past either end as tabs and menus
-/// do, unmodified Home and End jump to the first and last, and unmodified
-/// Enter or Space expands or collapses the button's tool window; modified
-/// chords are left to command bindings. Expanding from a stripe moves focus
-/// into the panel. Shortcuts such as Alt+1 are the application's: it registers
-/// commands that use a [`ToolWindowController`]. Tab order follows the
-/// children: the center, the panels in description order, the edges' docked
-/// dividers, then each edge's overlay handle and split, then the stripes.
+/// **Keyboard.** Each stripe's button group is one Tab stop (followed by any
+/// focusable descendants inside [`Self::top_stripe_content`] or
+/// [`Self::bottom_stripe_content`]): unmodified arrow keys along the stripe
+/// move between its buttons, wrapping past either end as tabs and menus do,
+/// unmodified Home and End jump to the first and last, and unmodified Enter or
+/// Space expands or collapses the button's tool window; modified chords are
+/// left to command bindings. Expanding from a stripe moves focus into the
+/// panel. Shortcuts such as Alt+1 are the application's: it registers commands
+/// that use a [`ToolWindowController`]. Tab order follows the children: the
+/// center, the panels in description order, the edges' docked dividers, then
+/// each edge's overlay handle and split, then the stripes (each button group
+/// followed by its inline content).
 ///
 /// **Permissions** ([`Permission`]) decide what the user may do, from locked
 /// to open: [`Self::resizable`], [`Self::toggles`], [`Self::movable`],
@@ -311,14 +444,16 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// (every tool window's mode, `docked`, `floating` or `window`) and `float-x`,
 /// `float-y`, `float-width` and `float-height` (the frames the user, the
 /// application or a restore gave tool windows), `splits` (by edge name, the
-/// start group's share of each edge whose split was chosen, a number from 0 to
-/// 1; the field is left out while every split is equal) and, unless names are
-/// bound, the flag `names`. A document describes the whole arrangement:
+/// start group's share of each edge whose split was explicitly chosen, a
+/// number from 0 to 1; unchosen edges — including those using a described
+/// [`Self::group_split`] default — are left out, while an explicitly chosen
+/// `0.5` is persisted) and, unless names are bound, the flag `names`. A document describes the whole arrangement:
 /// `expanded` and `extents` are required, and a tool window they leave out
 /// restores collapsed at its described size. The placement fields are
 /// optional, so documents captured before they existed still restore; a tool
 /// window they leave out returns to its described edge, group, position and
-/// mode, and an edge `splits` leaves out returns to the equal split. A restore
+/// mode, and an edge `splits` leaves out returns to its described default
+/// ([`Self::group_split`], or equal when undescribed). A restore
 /// never opens a native window, since detached native windows wait for a later
 /// workspace schema: a tool window the document has expanded in window mode
 /// restores collapsed, in window mode, and opens its window when the user
@@ -404,6 +539,8 @@ pub struct ToolWindowLayout {
     pub(super) link: Rc<Link>,
     center: Option<Element>,
     contents: Vec<(String, Element, Option<Element>)>,
+    top_stripe_content: Option<Element>,
+    bottom_stripe_content: Option<Element>,
     /// The edges [`Self::edge`] set; the others follow the tool windows
     /// described on them.
     declared: model::PerEdge<bool>,
@@ -427,6 +564,8 @@ impl ToolWindowLayout {
             link: Link::new(Model::new()),
             center: Some(center),
             contents: Vec::new(),
+            top_stripe_content: None,
+            bottom_stripe_content: None,
             declared: model::PerEdge::default(),
             names_binding: None,
             persist: true,
@@ -464,6 +603,92 @@ impl ToolWindowLayout {
         *self.model().borrow_mut().edges.get_mut(edge) = mode;
         self
     }
+    /// Sets the default share of `edge` given to its start group's panel when
+    /// both groups are expanded there, before the user, the application or a
+    /// workspace restore chooses one.
+    ///
+    /// Defaults to an equal split (`0.5`). Once chosen via the split divider,
+    /// [`ToolWindowController::set_group_split`] or workspace restore, that
+    /// chosen share takes precedence across redescription until
+    /// [`ToolWindowController::reset_group_split`] clears it back to this
+    /// default. Setting a split on an edge whose mode is [`EdgeMode::None`]
+    /// is inert and does not enable the edge. Same-key redescription replaces
+    /// the default.
+    pub fn group_split(self, edge: ToolEdge, share: NormalizedValue) -> Self {
+        *self.model().borrow_mut().described_split.get_mut(edge) = Some(share);
+        self
+    }
+    /// Sets the minimum width, in logical pixels, reserved for the center when
+    /// clamping left and right docked panels.
+    ///
+    /// Defaults to 64 logical pixels. Arrangement respects the larger of this
+    /// width and the center child's hard minimum width; preferred panel extents
+    /// yield down to 64 logical pixels to keep it, and temporary viewport
+    /// constraints never overwrite stored panel preferences. Overlays and
+    /// floating frames are unaffected. Same-key redescription replaces the
+    /// minimum.
+    pub fn center_min_width(self, width: Length) -> Self {
+        self.model().borrow_mut().center_min_width = Some(width);
+        self
+    }
+    /// Sets the minimum height, in logical pixels, reserved for the center when
+    /// clamping top and bottom docked panels.
+    ///
+    /// Defaults to 64 logical pixels. Arrangement respects the larger of this
+    /// height and the center child's hard minimum height; preferred panel
+    /// extents yield down to 64 logical pixels to keep it, and temporary
+    /// viewport constraints never overwrite stored panel preferences. Overlays
+    /// and floating frames are unaffected. Same-key redescription replaces the
+    /// minimum.
+    pub fn center_min_height(self, height: Length) -> Self {
+        self.model().borrow_mut().center_min_height = Some(height);
+        self
+    }
+    /// Places an application element inside the top horizontal stripe, in the
+    /// gap between its start and end button groups.
+    ///
+    /// If the top edge's mode was not explicitly set with [`Self::edge`], this
+    /// enables [`EdgeMode::Stripe`] on it (keeping the stripe visible even when
+    /// no tool window is placed there, which also makes the top edge an
+    /// available move destination). Rejects the description with
+    /// [`LayoutError::UnavailableEdge`] if the top edge is explicitly set to
+    /// [`EdgeMode::None`] or [`EdgeMode::Panels`].
+    ///
+    /// Stripe height stays governed by button metrics; when buttons overflow
+    /// the stripe, the content is clipped away while buttons scroll normally.
+    /// Focus inside this content does not keep overlay panels open. Any
+    /// persistable descendants are addressed under the layout's reserved
+    /// `stripe-top` workspace segment. Same-key redescription replaces or
+    /// removes the content.
+    pub fn top_stripe_content(mut self, content: Element) -> Self {
+        if !*self.declared.get(ToolEdge::Top) {
+            *self.model().borrow_mut().edges.get_mut(ToolEdge::Top) = EdgeMode::Stripe;
+        }
+        self.top_stripe_content = Some(content);
+        self
+    }
+    /// Places an application element inside the bottom horizontal stripe, in
+    /// the gap between its start and end button groups (for example, a status
+    /// readout beside global bottom tool buttons).
+    ///
+    /// If the bottom edge's mode was not explicitly set with [`Self::edge`],
+    /// this enables [`EdgeMode::Stripe`] on it. Rejects the description with
+    /// [`LayoutError::UnavailableEdge`] if the bottom edge is explicitly set to
+    /// [`EdgeMode::None`] or [`EdgeMode::Panels`].
+    ///
+    /// Stripe height stays governed by button metrics; when buttons overflow
+    /// the stripe, the content is clipped away while buttons scroll normally.
+    /// Focus inside this content does not keep overlay panels open. Any
+    /// persistable descendants are addressed under the layout's reserved
+    /// `stripe-bottom` workspace segment. Same-key redescription replaces or
+    /// removes the content.
+    pub fn bottom_stripe_content(mut self, content: Element) -> Self {
+        if !*self.declared.get(ToolEdge::Bottom) {
+            *self.model().borrow_mut().edges.get_mut(ToolEdge::Bottom) = EdgeMode::Stripe;
+        }
+        self.bottom_stripe_content = Some(content);
+        self
+    }
     /// Adds a tool window. An edge [`Self::edge`] did not set holds a stripe
     /// for it; one set to [`EdgeMode::None`] rejects the description.
     pub fn window(mut self, window: ToolWindow) -> Self {
@@ -480,6 +705,7 @@ impl ToolWindowLayout {
         window.described_overlay = window.overlay;
         window.described_mode = window.mode;
         window.described_index = model.windows.len();
+        window.incarnation = model.alloc_incarnation();
         if !*self.declared.get(window.edge) {
             *model.edges.get_mut(window.edge) = EdgeMode::Stripe;
         }
@@ -628,6 +854,15 @@ impl ToolWindowLayout {
         {
             return Err(LayoutError::ReservedKey(content.key().to_owned()));
         }
+        if self.top_stripe_content.is_some() && *model.edges.get(ToolEdge::Top) != EdgeMode::Stripe
+        {
+            return Err(LayoutError::UnavailableEdge);
+        }
+        if self.bottom_stripe_content.is_some()
+            && *model.edges.get(ToolEdge::Bottom) != EdgeMode::Stripe
+        {
+            return Err(LayoutError::UnavailableEdge);
+        }
         Ok(())
     }
     /// Keeps at most one expanded tool window per edge group, the first in
@@ -685,9 +920,11 @@ impl Component for ToolWindowLayout {
                     if window.title_source.same_as(&old.title_source) {
                         window.title.clone_from(&old.title);
                     }
+                    window.incarnation = old.incarnation;
                     window.expanded = old.expanded;
                     window.focus_entered = old.focus_entered;
                     window.extent = old.extent;
+                    window.preview_extent = old.preview_extent;
                     window.restored = old.restored;
                     // A placement the user, the application or a restore
                     // chose survives while its edge still holds panels.
@@ -702,8 +939,11 @@ impl Component for ToolWindowLayout {
                         window.mode_chosen = true;
                     }
                     window.floating = old.floating;
+                    window.preview_floating = old.preview_floating;
                     window.restored_floating = old.restored_floating;
                     window.cascade = old.cascade;
+                } else {
+                    window.incarnation = model.alloc_incarnation();
                 }
                 windows.push(window);
             }
@@ -730,13 +970,22 @@ impl Component for ToolWindowLayout {
             }
             model.windows = windows;
             model.edges = described.edges;
+            model.center_min_width = described.center_min_width;
+            model.center_min_height = described.center_min_height;
+            model.described_split = described.described_split;
             model.permissions = described.permissions;
-            let keys: BTreeSet<String> = model
+            let incarnations: BTreeMap<String, u64> = model
                 .windows
                 .iter()
-                .map(|window| window.key.clone())
+                .map(|window| (window.key.clone(), window.incarnation))
                 .collect();
-            model.panels.retain(|key, _| keys.contains(key));
+            model.panels.retain(|key, _| incarnations.contains_key(key));
+            model
+                .detaching
+                .retain(|key, (inc, _)| incarnations.get(key) == Some(inc));
+            model
+                .redocking
+                .retain(|key, (inc, _)| incarnations.get(key) == Some(inc));
             Self::enforce_groups(&mut model, Some(ChangeOrigin::Redescription));
             if next.on_change.is_none() {
                 for delivery in model.deliveries.borrow_mut().iter_mut() {
@@ -916,7 +1165,13 @@ impl Component for ToolWindowLayout {
                 }
                 return Ok(());
             }
-            let share = model.borrow().split_share(edge).map(NormalizedValue::get);
+            let share = {
+                let model = model.borrow();
+                (*model.preview_split.get(edge))
+                    .or_else(|| model.split_share(edge))
+                    .or(*model.described_split.get(edge))
+                    .map(NormalizedValue::get)
+            };
             let (geometry, thickness) = split_edge(cross, divider, share);
             *model.borrow_mut().split_geometry.get_mut(edge) = Some(geometry);
             let spans = [
@@ -985,58 +1240,121 @@ impl Component for ToolWindowLayout {
             }
         }
         // Panels: left and right span the inner height, top and bottom sit
-        // between them.
-        for edge in ToolEdge::ALL {
-            let open: Vec<(String, Option<f32>)> = model
+        // between them. Solve opposing edges on each axis together so neither
+        // starves the other and dividers never eat into the center minimum.
+        let center_index = index_of(cx, "center")?;
+        let child_min = match center_index {
+            Some(index) => cx.measurement().limits(index)?.minimum(),
+            None => Size::ZERO,
+        };
+        let (center_min_x, center_min_y) = {
+            let model = model.borrow();
+            (
+                model
+                    .center_min_width
+                    .map_or(CENTER_MINIMUM, Length::get)
+                    .max(child_min.width()),
+                model
+                    .center_min_height
+                    .map_or(CENTER_MINIMUM, Length::get)
+                    .max(child_min.height()),
+            )
+        };
+        let open_for = |edge: ToolEdge| -> Vec<(String, Option<f32>)> {
+            model
                 .borrow()
                 .open_on(edge)
                 .into_iter()
                 .map(|window| {
                     (
                         window.key.clone(),
-                        window.extent.or(window.described_extent),
+                        window
+                            .preview_extent
+                            .or(window.extent)
+                            .or(window.described_extent),
                     )
                 })
-                .collect();
-            if open.is_empty() {
-                *model.borrow_mut().geometry.get_mut(edge) = None;
-                continue;
-            }
-            let along = if edge.vertical() { x1 - x0 } else { y1 - y0 }.max(0.0);
-            let maximum = (along - divider - CENTER_MINIMUM).max(0.0);
-            let minimum = PANEL_MINIMUM.min(maximum);
-            let preferred = open[0].1.unwrap_or(along * DEFAULT_SHARE);
-            let extent = preferred.clamp(minimum, maximum);
-            *model.borrow_mut().geometry.get_mut(edge) = Some(model::EdgeGeometry {
-                extent,
-                minimum,
-                maximum,
-            });
-            let cross = if edge.vertical() { y1 - y0 } else { x1 - x0 }.max(0.0);
-            place_panels(cx, &open, edge, cross, &|offset, length| match edge {
-                ToolEdge::Left => Rect::new(x0, y0 + offset, extent, length),
-                ToolEdge::Right => Rect::new(x1 - extent, y0 + offset, extent, length),
-                ToolEdge::Top => Rect::new(x0 + offset, y0, length, extent),
-                ToolEdge::Bottom => Rect::new(x0 + offset, y1 - extent, length, extent),
-            })?;
-            let rule = divider.min((along - extent).max(0.0));
-            let line = match edge {
-                ToolEdge::Left => Rect::new(x0 + extent, y0, rule, cross)?,
-                ToolEdge::Right => Rect::new(x1 - extent - rule, y0, rule, cross)?,
-                ToolEdge::Top => Rect::new(x0, y0 + extent, cross, rule)?,
-                ToolEdge::Bottom => Rect::new(x0, y1 - extent - rule, cross, rule)?,
+                .collect()
+        };
+        for (first, second, center_min) in [
+            (ToolEdge::Left, ToolEdge::Right, center_min_x),
+            (ToolEdge::Top, ToolEdge::Bottom, center_min_y),
+        ] {
+            let open_first = open_for(first);
+            let open_second = open_for(second);
+            let (first_frozen, second_frozen) = {
+                let model = model.borrow();
+                let first_resizing = *model.resizing.get(first).get(model::DividerKind::Docked);
+                let second_resizing = *model.resizing.get(second).get(model::DividerKind::Docked);
+                (
+                    (second_resizing && !first_resizing)
+                        .then(|| model.geometry.get(first).map(|g| g.extent))
+                        .flatten(),
+                    (first_resizing && !second_resizing)
+                        .then(|| model.geometry.get(second).map(|g| g.extent))
+                        .flatten(),
+                )
             };
-            if let Some(index) = index_of(cx, &format!("divider-{}", edge.name()))? {
-                cx.place_clipped(index, line, line)?;
-            }
-            match edge {
-                ToolEdge::Left => x0 += extent + rule,
-                ToolEdge::Right => x1 -= extent + rule,
-                ToolEdge::Top => y0 += extent + rule,
-                ToolEdge::Bottom => y1 -= extent + rule,
+            let along = if first.vertical() { x1 - x0 } else { y1 - y0 }.max(0.0);
+            let (geom_first, geom_second, used_divider) = allocate_axis(
+                along,
+                divider,
+                center_min,
+                (!open_first.is_empty()).then(|| open_first[0].1),
+                (!open_second.is_empty()).then(|| open_second[0].1),
+                first_frozen,
+                second_frozen,
+            );
+            for (edge, open, geom) in [
+                (first, open_first, geom_first),
+                (second, open_second, geom_second),
+            ] {
+                let Some(geom) = geom else {
+                    *model.borrow_mut().geometry.get_mut(edge) = None;
+                    continue;
+                };
+                *model.borrow_mut().geometry.get_mut(edge) = Some(geom);
+                let extent = geom.extent;
+                let remaining = if edge.vertical() { x1 - x0 } else { y1 - y0 }.max(0.0);
+                let cross = if edge.vertical() { y1 - y0 } else { x1 - x0 }.max(0.0);
+                place_panels(cx, &open, edge, cross, &|offset, length| match edge {
+                    ToolEdge::Left => Rect::new(x0, y0 + offset, extent, length),
+                    ToolEdge::Right => Rect::new(x1 - extent, y0 + offset, extent, length),
+                    ToolEdge::Top => Rect::new(x0 + offset, y0, length, extent),
+                    ToolEdge::Bottom => Rect::new(x0 + offset, y1 - extent, length, extent),
+                })?;
+                let rule = used_divider.min((remaining - extent).max(0.0));
+                let box_rule = rule.max(divider);
+                let (box_rect, clip_rect) = match edge {
+                    ToolEdge::Left => (
+                        Rect::new(x0 + extent, y0, box_rule, cross)?,
+                        Rect::new(x0 + extent, y0, rule, cross)?,
+                    ),
+                    ToolEdge::Right => (
+                        Rect::new((x1 - extent - box_rule).max(0.0), y0, box_rule, cross)?,
+                        Rect::new(x1 - extent - rule, y0, rule, cross)?,
+                    ),
+                    ToolEdge::Top => (
+                        Rect::new(x0, y0 + extent, cross, box_rule)?,
+                        Rect::new(x0, y0 + extent, cross, rule)?,
+                    ),
+                    ToolEdge::Bottom => (
+                        Rect::new(x0, (y1 - extent - box_rule).max(0.0), cross, box_rule)?,
+                        Rect::new(x0, y1 - extent - rule, cross, rule)?,
+                    ),
+                };
+                if let Some(index) = index_of(cx, &format!("divider-{}", edge.name()))? {
+                    cx.place_clipped(index, box_rect, clip_rect)?;
+                }
+                match edge {
+                    ToolEdge::Left => x0 += extent + rule,
+                    ToolEdge::Right => x1 -= extent + rule,
+                    ToolEdge::Top => y0 += extent + rule,
+                    ToolEdge::Bottom => y1 -= extent + rule,
+                }
             }
         }
-        if let Some(index) = index_of(cx, "center")? {
+        if let Some(index) = center_index {
             let rect = Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0))?;
             cx.place_clipped(index, rect, rect)?;
         }
@@ -1050,7 +1368,10 @@ impl Component for ToolWindowLayout {
                 .map(|window| {
                     (
                         window.key.clone(),
-                        window.extent.or(window.described_extent),
+                        window
+                            .preview_extent
+                            .or(window.extent)
+                            .or(window.described_extent),
                     )
                 })
                 .collect();
@@ -1129,7 +1450,7 @@ impl Component for ToolWindowLayout {
                 }
                 frames.push((
                     window.key.clone(),
-                    window.floating,
+                    window.preview_floating.or(window.floating),
                     window.cascade.unwrap_or(0),
                 ));
             }
@@ -1145,20 +1466,27 @@ impl Component for ToolWindowLayout {
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let model = self.model();
-        let (change, dirty, return_focus, center, revision) = {
+        let (change, dirty, return_focus, center, revision, expanded_keys) = {
             let mut model = model.borrow_mut();
             let change = model.deliveries.borrow_mut().pop_front().flatten();
             model.hide_left_overlays();
+            model.observer_sync_pending.set(false);
             let return_focus = std::mem::take(&mut model.return_focus);
             if return_focus {
                 model.focused_panel = None;
             }
+            let expanded_keys = self
+                .controller
+                .as_ref()
+                .and_then(ToolWindowController::observer)
+                .map(|_| model.expanded_keys());
             (
                 change,
                 model.presentation_dirty.replace(false),
                 return_focus,
                 model.center.clone(),
                 model.revision.clone(),
+                expanded_keys,
             )
         };
         let mut result = Ok(());
@@ -1178,6 +1506,16 @@ impl Component for ToolWindowLayout {
             && let Err(error) = revision
                 .get()
                 .and_then(|value| revision.set(value.wrapping_add(1)))
+            && result.is_ok()
+        {
+            result = Err(error);
+        }
+        if let (Some(observer), Some(expanded_keys)) = (
+            self.controller
+                .as_ref()
+                .and_then(ToolWindowController::observer),
+            expanded_keys,
+        ) && let Err(error) = observer.set_changed(expanded_keys)
             && result.is_ok()
         {
             result = Err(error);
@@ -1298,7 +1636,7 @@ impl Component for ToolWindowLayout {
             state = state.with("names", WorkspaceValue::flag(model.names))?;
         }
         // Only the edges whose split was chosen; a document without the
-        // field restores the equal split everywhere.
+        // field restores each edge's described default (equal when undescribed).
         let mut splits = Vec::new();
         for edge in ToolEdge::ALL {
             // An edge a re-description emptied keeps its split for when it
@@ -1388,6 +1726,18 @@ impl Component for ToolWindowLayout {
         details
             .properties
             .insert("persist".into(), InspectValue::Bool(self.persist));
+        details.properties.insert(
+            "center_min_width".into(),
+            InspectValue::Number(f64::from(
+                model.center_min_width.map_or(CENTER_MINIMUM, Length::get),
+            )),
+        );
+        details.properties.insert(
+            "center_min_height".into(),
+            InspectValue::Number(f64::from(
+                model.center_min_height.map_or(CENTER_MINIMUM, Length::get),
+            )),
+        );
         details
     }
 }
@@ -1468,11 +1818,16 @@ impl ToolWindowLayout {
             }
         }
         for edge in ToolEdge::ALL {
+            let content = match edge {
+                ToolEdge::Top => self.top_stripe_content.take(),
+                ToolEdge::Bottom => self.bottom_stripe_content.take(),
+                _ => None,
+            };
             if !valid || *model.edges.get(edge) == EdgeMode::Stripe {
                 children.push(
                     Element::new(
                         format!("stripe-{}", edge.name()),
-                        stripe::Stripe::new(self.link.clone(), edge),
+                        stripe::Stripe::new(self.link.clone(), edge, content),
                     )
                     .structural(),
                 );
@@ -1489,7 +1844,7 @@ impl ToolWindowLayout {
     /// [`RuntimeError::WindowRequestFull`], after docking the tool window.
     fn request_detachments(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let model = self.model();
-        let wanted: Vec<(String, String, WidgetId, Option<Rect>)> = {
+        let wanted: Vec<(String, u64, String, WidgetId, Option<Rect>)> = {
             let model = model.borrow();
             model
                 .windows
@@ -1504,6 +1859,7 @@ impl ToolWindowLayout {
                     let panel = model.panels.get(&window.key)?.clone();
                     Some((
                         window.key.clone(),
+                        window.incarnation,
                         window.title.clone(),
                         panel,
                         window.floating,
@@ -1515,7 +1871,7 @@ impl ToolWindowLayout {
             model.borrow_mut().home = Some(cx.native_window());
         }
         let mut result = Ok(());
-        for (key, title, panel, frame) in wanted {
+        for (key, incarnation, title, panel, frame) in wanted {
             let request = (|| {
                 let mut options = NativeWindowOptions::new(title)?;
                 if let Some(frame) = frame {
@@ -1525,14 +1881,19 @@ impl ToolWindowLayout {
             })();
             match request {
                 Ok(receipt) => {
-                    model.borrow_mut().detaching.insert(key, receipt);
+                    model
+                        .borrow_mut()
+                        .detaching
+                        .insert(key, (incarnation, receipt));
                 }
                 Err(error) => {
-                    model.borrow_mut().set_mode(
-                        &key,
-                        ToolWindowMode::Docked,
-                        ChangeOrigin::Presentation,
-                    );
+                    let mut model = model.borrow_mut();
+                    if model
+                        .window(&key)
+                        .is_some_and(|window| window.incarnation == incarnation)
+                    {
+                        model.set_mode(&key, ToolWindowMode::Docked, ChangeOrigin::Presentation);
+                    }
                     if result.is_ok() {
                         result = Err(error);
                     }
@@ -1601,6 +1962,15 @@ impl ToolWindowLayout {
             }
         }
         model.detached = detached;
+        // If a pending detach completed after the tool window was already
+        // docked or collapsed, wake the detached panel to request its return.
+        if model
+            .detached
+            .keys()
+            .any(|key| model.must_return(key) && !model.redocking.contains_key(key))
+        {
+            model.request();
+        }
         // A detached panel's window follows its tool window's title.
         let views: Vec<_> = model
             .detached
@@ -1618,27 +1988,41 @@ impl ToolWindowLayout {
         }
         // A detach request that failed returns the tool window to docking; one
         // presented is now among the detached children.
-        let receipts: Vec<(String, PresentationReceipt)> = model
+        let receipts: Vec<(String, u64, PresentationReceipt)> = model
             .detaching
             .iter()
-            .map(|(key, receipt)| (key.clone(), receipt.clone()))
+            .map(|(key, (inc, receipt))| (key.clone(), *inc, receipt.clone()))
             .collect();
-        // A return request that failed is asked again at the next delivery.
-        let returning: Vec<(String, PresentationReceipt)> = model
+        // A return request that failed or was rejected reconciles the model
+        // back to reality so the open detached window and model stay aligned.
+        let returning: Vec<(String, u64, PresentationReceipt)> = model
             .redocking
             .iter()
-            .map(|(key, receipt)| (key.clone(), receipt.clone()))
+            .map(|(key, (inc, receipt))| (key.clone(), *inc, receipt.clone()))
             .collect();
-        for (key, receipt) in returning {
+        for (key, incarnation, receipt) in returning {
+            if model
+                .window(&key)
+                .is_none_or(|window| window.incarnation != incarnation)
+            {
+                model.redocking.remove(&key);
+                continue;
+            }
             if matches!(
                 cx.read(&receipt.status_binding())?,
                 PresentationStatus::Failed(_) | PresentationStatus::CloseRejected
             ) {
-                model.redocking.remove(&key);
-                model.request();
+                model.reconcile_failed_return(&key, incarnation);
             }
         }
-        for (key, receipt) in receipts {
+        for (key, incarnation, receipt) in receipts {
+            if model
+                .window(&key)
+                .is_none_or(|window| window.incarnation != incarnation)
+            {
+                model.detaching.remove(&key);
+                continue;
+            }
             let status = cx.read(&receipt.status_binding())?;
             match status {
                 PresentationStatus::Pending => {}
@@ -1650,6 +2034,22 @@ impl ToolWindowLayout {
                     if !model.detached.contains_key(&key) {
                         model.set_mode(&key, ToolWindowMode::Docked, ChangeOrigin::Presentation);
                     }
+                }
+            }
+        }
+        let observer = self
+            .controller
+            .as_ref()
+            .and_then(ToolWindowController::observer);
+        if let Some(observer) = &observer {
+            super::controller::check_same_runtime(&observer.ui_settings(), &cx.ui_settings())?;
+            let current = observer.get()?;
+            let expanded = model.expanded_keys();
+            if current != expanded && !model.observer_sync_pending.get() {
+                model.observer_sync_pending.set(true);
+                if let Some(notifier) = &model.notifier {
+                    model.deliveries.borrow_mut().push_back(None);
+                    notifier.request();
                 }
             }
         }

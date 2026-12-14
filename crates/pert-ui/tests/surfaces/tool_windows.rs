@@ -1,6 +1,7 @@
 //! Tool window layouts: optional edges and stripes, expansion with retained
 //! state and size, focus, reveals (also nested), permissions from locked to
 //! open, change origins, keyed identity and workspace persistence.
+use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -1111,10 +1112,16 @@ fn cancelling_an_edge_resize_preserves_overlay_and_exact_restored_preferences() 
     flush(&mut ui);
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
     flush(&mut ui);
-    assert_ne!(ui.capture_workspace()?, saved);
+    assert!(rect(&ui, &root, "files").width() > 100.0);
+    assert_eq!(
+        ui.capture_workspace()?,
+        saved,
+        "an uncommitted resize does not leak into workspace capture"
+    );
     press(&mut ui, KeyCode::Escape);
     ui.key_input(KeyCode::ArrowRight, KeyAction::Release)?;
     flush(&mut ui);
+    assert_eq!(rect(&ui, &root, "files").width(), 100.0);
     assert_eq!(ui.capture_workspace()?, saved);
     Ok(())
 }
@@ -1127,7 +1134,15 @@ fn cancelling_an_edge_resize_drag_with_escape_preserves_the_overlay() -> TestRes
     pointer(&mut ui, x, y, PointerKind::Move);
     pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, x + 40.0, y, PointerKind::Move);
-    assert_ne!(ui.capture_workspace()?, saved, "the drag resizes");
+    assert!(
+        rect(&ui, &root, "files").width() > 100.0,
+        "the drag resizes"
+    );
+    assert_eq!(
+        ui.capture_workspace()?,
+        saved,
+        "an uncommitted drag does not leak into workspace capture"
+    );
     press(&mut ui, KeyCode::Escape);
     pointer(
         &mut ui,
@@ -1135,6 +1150,7 @@ fn cancelling_an_edge_resize_drag_with_escape_preserves_the_overlay() -> TestRes
         y,
         PointerKind::Release(PointerButton::Primary),
     );
+    assert_eq!(rect(&ui, &root, "files").width(), 100.0);
     assert_eq!(
         ui.capture_workspace()?,
         saved,
@@ -1155,6 +1171,7 @@ fn header_parts(ui: &Runtime, panel: &str) -> String {
 fn a_narrow_header_gives_up_parts_in_order_and_never_overlaps_them() -> TestResult {
     let mut widest = String::new();
     let mut seen = Vec::new();
+    let mut prev_stage: Option<String> = None;
     // What the header shows of the title at the previous, narrower width.
     let mut title = 0usize;
     for width in 64..=240 {
@@ -1185,8 +1202,8 @@ fn a_narrow_header_gives_up_parts_in_order_and_never_overlaps_them() -> TestResu
             seen.push(parts.clone());
         }
         widest = parts.clone();
-        // The title is the first part given up: it shows nothing while any
-        // other part is gone, and never less at a wider panel.
+        // Once options and icon fit, the title is shown even while actions are
+        // dropped to keep the header readable.
         let properties = details(&ui, "files").properties;
         let cut = properties.get("truncated") == Some(&InspectValue::Bool(true));
         let shows = match properties.get("shown") {
@@ -1194,15 +1211,20 @@ fn a_narrow_header_gives_up_parts_in_order_and_never_overlaps_them() -> TestResu
             _ if cut => panic!("{width}: a cut title reports what it shows"),
             _ => "Files and folders".chars().count(),
         };
-        if parts != "icon actions options" {
+        if parts.is_empty() || parts == "options" {
             assert_eq!(
                 shows, 0,
-                "{width}: a title beside missing parts ({parts:?})"
+                "{width}: a title beside missing icon or options ({parts:?})"
             );
+        }
+        // Within each stage (before and after actions return), title length never shrinks.
+        if prev_stage.as_deref() != Some(parts.as_str()) {
+            title = 0;
+            prev_stage = Some(parts.clone());
         }
         assert!(
             shows >= title,
-            "{width}: the title shrank from {title} to {shows}"
+            "{width}: the title shrank from {title} to {shows} within stage {parts:?}"
         );
         title = shows;
         // The parts that show lie inside the panel, in order, without
@@ -1254,9 +1276,107 @@ fn a_narrow_header_gives_up_parts_in_order_and_never_overlaps_them() -> TestResu
     assert_eq!(widest, "icon actions options", "a wide header shows all");
     assert_eq!(
         seen,
-        ["", "options", "actions options", "icon actions options"],
-        "from narrow to wide: the options menu returns first, then the actions, then the icon"
+        ["", "options", "icon options", "icon actions options"],
+        "from narrow to wide: options return first, then icon + title, then actions once readable title fits"
     );
+    Ok(())
+}
+
+#[test]
+fn hidden_tall_header_actions_do_not_inflate_header_height() -> TestResult {
+    struct TallAction;
+    impl Component for TallAction {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+            Ok(Size::new(180.0, 90.0)?)
+        }
+    }
+
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Panels)
+            .window(
+                ToolWindow::new("files", "Files", button("files-body"))
+                    .icon(Icon::Folder)
+                    .actions(Element::new("tall", TallAction))
+                    .extent(Length::new(140.0)?)
+                    .expanded(true),
+            )
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    // Compare against an action-free header of the same width: the dropped
+    // 90 px tall action must add zero pixels to header height.
+    let mut baseline_ui = self::ui();
+    let baseline_root = baseline_ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Panels)
+            .window(
+                ToolWindow::new("files", "Files", button("files-body"))
+                    .icon(Icon::Folder)
+                    .extent(Length::new(140.0)?)
+                    .expanded(true),
+            ),
+    ))?;
+    flush(&mut baseline_ui);
+    let baseline_h = rect(&baseline_ui, &baseline_root, "files-body").y()
+        - rect(&baseline_ui, &baseline_root, "files").y();
+    assert_eq!(header_parts(&ui, "files"), "icon options");
+    let panel = rect(&ui, &root, "files");
+    let body = rect(&ui, &root, "files-body");
+    let header_h = body.y() - panel.y();
+    assert!(
+        (header_h - baseline_h).abs() <= 0.5,
+        "hidden tall action must not inflate header height: {header_h} vs baseline {baseline_h}"
+    );
+    Ok(())
+}
+
+#[test]
+fn docked_panel_header_paints_distinct_surface_in_dark_and_light_themes() -> TestResult {
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let mut ui = ui();
+        ui.theme().set_mode(mode)?;
+        let root = ui.mount_tree(Element::new(
+            "frame",
+            ToolWindowLayout::new(button("main"))
+                .edge(ToolEdge::Left, EdgeMode::Panels)
+                .window(
+                    ToolWindow::new("files", "Files", button("files-body"))
+                        .icon(Icon::Folder)
+                        .extent(Length::new(200.0)?)
+                        .expanded(true),
+                ),
+        ))?;
+        flush(&mut ui);
+        let scene = ui.paint()?;
+        let panel = rect(&ui, &root, "files");
+        let body = rect(&ui, &root, "files-body");
+        let header_h = body.y() - panel.y();
+        let palette = ui.theme().palette(mode)?;
+        let expected_header = palette.color(ColorRole::SurfaceContainer);
+        let expected_body = palette.color(ColorRole::Surface);
+        assert_ne!(expected_header, expected_body);
+        let header_painted = scene.commands().iter().any(|cmd| match cmd {
+            DrawCommand::FillRect { rect, color } => {
+                *color == expected_header
+                    && (rect.x() - panel.x()).abs() < 1.0
+                    && (rect.y() - panel.y()).abs() < 1.0
+                    && (rect.height() - header_h).abs() < 1.0
+            }
+            _ => false,
+        });
+        assert!(
+            header_painted,
+            "{mode:?}: docked header should paint with SurfaceContainer"
+        );
+    }
     Ok(())
 }
 
@@ -1599,6 +1719,514 @@ fn stripe_help_follows_whether_the_button_shows_its_name() -> TestResult {
     assert_eq!(
         text_property(&ui, "stripe-left", "help_text"),
         "files title"
+    );
+    Ok(())
+}
+
+#[test]
+fn expanded_binding_reflects_pre_flush_workspace_restore_and_root_replacement() -> TestResult {
+    // Wishlist #2: collapse Keyboard, capture workspace, replace_root + restore_workspace
+    // before the first flush, and verify the reactive binding reads false right away,
+    // opens on the first toggle, and reads true after a layout reset.
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let keyboard_open = controller.expanded_binding(&ui, "keyboard")?;
+    let history_open = controller.expanded_binding(&ui, "history")?;
+    let unknown_open = controller.expanded_binding(&ui, "missing")?;
+    assert!(!keyboard_open.get()?);
+    assert!(!unknown_open.get()?);
+
+    let build_root = |ctrl: &ToolWindowController| {
+        let open = keyboard_open.clone();
+        let label = open
+            .map(|on| if *on { "kb:open" } else { "kb:closed" }.to_owned())
+            .unwrap();
+        Element::new(
+            "root",
+            Column::new([
+                Element::new("status", Label::new(label)),
+                Element::new(
+                    "frame",
+                    ToolWindowLayout::new(button("main"))
+                        .edge(ToolEdge::Bottom, EdgeMode::Panels)
+                        .window(window("keyboard", ToolEdge::Bottom).expanded(true))
+                        .window(
+                            window("history", ToolEdge::Bottom)
+                                .group(StripeGroup::End)
+                                .expanded(true),
+                        )
+                        .controller(ctrl),
+                ),
+            ]),
+        )
+    };
+
+    let root = ui.mount_tree(build_root(&controller))?;
+    flush(&mut ui);
+    let defaults = ui.capture_workspace()?;
+    assert!(keyboard_open.get()?);
+    assert!(history_open.get()?);
+    assert!(!unknown_open.get()?);
+    assert_eq!(
+        details(&ui, "status")
+            .semantics
+            .and_then(|s| s.name)
+            .as_deref(),
+        Some("kb:open")
+    );
+
+    // Collapse Keyboard and capture the workspace, then re-expand Keyboard so
+    // the binding reads `true` before root replacement (proving pre-flush
+    // restore genuinely transitions true -> false rather than keeping stale false).
+    controller.collapse("keyboard")?;
+    flush(&mut ui);
+    assert!(!keyboard_open.get()?);
+    let collapsed_ws = ui.capture_workspace()?;
+    controller.expand("keyboard")?;
+    flush(&mut ui);
+    assert!(keyboard_open.get()?);
+
+    // Also verify observer FIFO ordering: inside `on_change`, `expanded_binding`
+    // has already been synchronized to the layout's current state.
+    let seen_in_callback = Rc::new(RefCell::new(Vec::new()));
+    let check_binding = keyboard_open.clone();
+    let check_log = seen_in_callback.clone();
+    let build_observed = |ctrl: &ToolWindowController| {
+        let label = keyboard_open
+            .map(|on| if *on { "kb:open" } else { "kb:closed" }.to_owned())
+            .unwrap();
+        let cb_binding = check_binding.clone();
+        let cb_log = check_log.clone();
+        Element::new(
+            "root",
+            Column::new([
+                Element::new("status", Label::new(label)),
+                Element::new(
+                    "frame",
+                    ToolWindowLayout::new(button("main"))
+                        .edge(ToolEdge::Bottom, EdgeMode::Panels)
+                        .window(window("keyboard", ToolEdge::Bottom).expanded(true))
+                        .window(
+                            window("history", ToolEdge::Bottom)
+                                .group(StripeGroup::End)
+                                .expanded(true),
+                        )
+                        .controller(ctrl)
+                        .on_change(move |_, change| {
+                            if change.key == "keyboard" {
+                                cb_log
+                                    .borrow_mut()
+                                    .push((change.expanded, cb_binding.get()?));
+                            }
+                            Ok(())
+                        }),
+                ),
+            ]),
+        )
+    };
+
+    // Replace root (where Keyboard is described expanded=true) and restore
+    // collapsed_ws BEFORE the first flush.
+    let _new_root = ui.replace_root(&root, build_observed(&controller))?;
+    assert!(ui.restore_workspace(&collapsed_ws)?.is_complete());
+    flush(&mut ui);
+    assert!(
+        !keyboard_open.get()?,
+        "binding must reflect restored false state after initial flush"
+    );
+    assert!(history_open.get()?);
+    assert_eq!(
+        details(&ui, "status")
+            .semantics
+            .and_then(|s| s.name)
+            .as_deref(),
+        Some("kb:closed")
+    );
+    // Pre-flush restore precedes initial `started`, so `on_change` does not
+    // fire for the initial state (that is why `expanded_binding` exists); on
+    // every subsequent change, `expanded_binding` synchronizes before `on_change`.
+    assert!(seen_in_callback.borrow().is_empty());
+
+    // First interaction opens Keyboard; then queue two changes before one flush
+    // to verify FIFO delivery and latest-snapshot visibility inside `on_change`.
+    assert!(controller.expand("keyboard")?);
+    flush(&mut ui);
+    assert!(keyboard_open.get()?);
+    controller.collapse("keyboard")?;
+    controller.expand("keyboard")?;
+    flush(&mut ui);
+    assert!(keyboard_open.get()?);
+    controller.collapse("keyboard")?;
+    flush(&mut ui);
+    assert!(!keyboard_open.get()?);
+
+    assert!(ui.restore_workspace(&defaults)?.is_complete());
+    flush(&mut ui);
+    assert!(keyboard_open.get()?);
+    assert!(history_open.get()?);
+    assert_eq!(
+        *seen_in_callback.borrow(),
+        [
+            (true, true),
+            (false, true),
+            (true, true),
+            (false, false),
+            (true, true),
+        ],
+        "expanded_binding publishes the latest snapshot before queued on_change events drain in FIFO order"
+    );
+    Ok(())
+}
+
+#[test]
+fn expanded_binding_checks_foreign_runtime_and_preserves_window_mode_and_late_bind() -> TestResult {
+    let mut ui = ui();
+    let other = Runtime::new();
+    let foreign_ctrl = ToolWindowController::new();
+    let _foreign_sig = foreign_ctrl.expanded_binding(&other, "files")?;
+    // Asking for a second binding on a different runtime fails immediately.
+    assert_eq!(
+        foreign_ctrl.expanded_binding(&ui, "files").unwrap_err(),
+        RuntimeError::ForeignRuntime
+    );
+    // Mounting a layout with a controller whose observer belongs to another runtime fails update.
+    ui.mount_tree(Element::new(
+        "bad",
+        ToolWindowLayout::new(button("main"))
+            .window(window("files", ToolEdge::Left))
+            .controller(&foreign_ctrl),
+    ))?;
+    assert_eq!(
+        ui.flush(Duration::ZERO).unwrap_err(),
+        RuntimeError::ForeignRuntime
+    );
+
+    // Late registration after mount initializes immediately from live model state,
+    // and a tool window in Window mode still reads true.
+    let mut ui = self::ui();
+    let controller = ToolWindowController::new();
+    ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .window(window("files", ToolEdge::Left).expanded(true))
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    let open = controller.expanded_binding(&ui, "files")?;
+    assert!(open.get()?, "late binding initializes from attached layout");
+    controller.set_mode("files", ToolWindowMode::Window)?;
+    flush(&mut ui);
+    let requests = ui.take_presentation_requests()?;
+    assert_eq!(requests.len(), 1);
+    let request = requests.into_iter().next().unwrap();
+    let PresentationAction::Detach { view, options } = request.action() else {
+        panic!("expected Detach");
+    };
+    let prepared = ui.prepare_detach(view, options.clone())?;
+    let detached = ui.commit_detach(prepared)?;
+    request.complete(PresentationStatus::Presented(detached))?;
+    flush(&mut ui);
+    assert!(
+        open.get()?,
+        "genuinely detached window-mode tool remains expanded"
+    );
+    Ok(())
+}
+
+#[test]
+fn horizontal_stripe_content_places_between_groups_validates_and_isolates_workspace_slots()
+-> TestResult {
+    // Rejects Panels or None in any builder order.
+    for invalid in [
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Bottom, EdgeMode::Panels)
+            .bottom_stripe_content(Element::new("status", Label::new("Ready"))),
+        ToolWindowLayout::new(button("main"))
+            .bottom_stripe_content(Element::new("status", Label::new("Ready")))
+            .edge(ToolEdge::Bottom, EdgeMode::Panels),
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Top, EdgeMode::None)
+            .top_stripe_content(Element::new("status", Label::new("Top"))),
+    ] {
+        let mut ui = ui();
+        assert_eq!(
+            ui.mount_tree(Element::new("frame", invalid)),
+            Err(RuntimeError::Layout(LayoutError::UnavailableEdge))
+        );
+    }
+
+    // Measure a content-free horizontal stripe as height baseline.
+    let mut plain_ui = self::ui();
+    let plain_root = plain_ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .window(window("keyboard", ToolEdge::Bottom))
+            .window(window("history", ToolEdge::Bottom).group(StripeGroup::End)),
+    ))?;
+    flush(&mut plain_ui);
+    let baseline_stripe_h = rect(&plain_ui, &plain_root, "stripe-bottom").height();
+
+    // Identical persistable child keys in top stripe, bottom stripe, center, and
+    // a tool window literally named `bottom-stripe-content` stay distinct under
+    // the reserved `stripe-top` / `stripe-bottom` workspace segments.
+    let mut ui = self::ui();
+    let controller = ToolWindowController::new();
+    let clicked = ui.signal(false);
+    let mark = clicked.clone();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(Element::new(
+            "status",
+            Collapsible::new("Center", button("c")),
+        ))
+        .top_stripe_content(Element::new("status", Collapsible::new("Top", button("t"))))
+        .bottom_stripe_content(Element::new(
+            "bar",
+            Row::new([
+                Element::new("status", Collapsible::new("Bottom", button("b"))),
+                Element::new("ping", Button::new("Ping", move |_| mark.set(true))),
+            ]),
+        ))
+        .window(window("left-tool", ToolEdge::Left))
+        .window(ToolWindow::new(
+            "bottom-stripe-content",
+            "Compat",
+            Element::new("status", Collapsible::new("Panel", button("p"))),
+        ))
+        .window(window("keyboard", ToolEdge::Bottom))
+        .window(window("history", ToolEdge::Bottom).group(StripeGroup::End))
+        .controller(&controller),
+    ))?;
+    flush(&mut ui);
+
+    // Bottom stripe content sits between start and end buttons without inflating height.
+    let stripe_id = find(&ui, &root, "stripe-bottom");
+    let stripe = ui.bounds(&stripe_id)?.unwrap();
+    let slot_id = find(&ui, &stripe_id, "bottom-stripe-content");
+    let slot = ui.bounds(&slot_id)?.unwrap();
+    let items = stripe_items(&ui, "stripe-bottom");
+    assert_eq!(items.len(), 2);
+    let start_btn = item_rect(items[0].bounds.unwrap());
+    let end_btn = item_rect(items[1].bounds.unwrap());
+    assert!(slot.x() >= start_btn.x() + start_btn.width());
+    assert!(slot.x() + slot.width() <= end_btn.x() + 0.01);
+    assert!(
+        (stripe.height() - baseline_stripe_h).abs() <= 0.5,
+        "stripe content must not inflate stripe thickness: {} vs baseline {}",
+        stripe.height(),
+        baseline_stripe_h
+    );
+    assert!(
+        ui.validation_report().issues.is_empty(),
+        "no UnexpectedOverlap or validation issues: {:?}",
+        ui.validation_report().issues
+    );
+
+    // Workspace capture & restore succeed with zero DuplicatePath collisions.
+    let saved = ui.capture_workspace()?;
+    let paths: Vec<String> = saved
+        .entries()
+        .map(|(path, _)| path.segments().collect::<Vec<_>>().join("/"))
+        .collect();
+    assert!(paths.iter().any(|p| p == "frame/status"));
+    assert!(
+        paths
+            .iter()
+            .any(|p| p == "frame/bottom-stripe-content/status")
+    );
+    assert!(paths.iter().any(|p| p == "frame/stripe-top/status"));
+    assert!(paths.iter().any(|p| p == "frame/stripe-bottom/bar/status"));
+    assert!(ui.restore_workspace(&saved)?.is_complete());
+    flush(&mut ui);
+
+    // A direct persistable center child literally named `bottom-stripe-content`
+    // also stays isolated from `bottom_stripe_content` (under `stripe-bottom`).
+    let mut center_compat_ui = self::ui();
+    center_compat_ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(Element::new(
+            "bottom-stripe-content",
+            Collapsible::new("Center", button("c")),
+        ))
+        .bottom_stripe_content(Element::new(
+            "bottom-stripe-content",
+            Collapsible::new("Bottom", button("b")),
+        )),
+    ))?;
+    flush(&mut center_compat_ui);
+    let compat_saved = center_compat_ui.capture_workspace()?;
+    let compat_paths: Vec<String> = compat_saved
+        .entries()
+        .map(|(path, _)| path.segments().collect::<Vec<_>>().join("/"))
+        .collect();
+    assert!(
+        compat_paths
+            .iter()
+            .any(|p| p == "frame/bottom-stripe-content")
+    );
+    assert!(
+        compat_paths
+            .iter()
+            .any(|p| p == "frame/stripe-bottom/bottom-stripe-content")
+    );
+    assert!(
+        center_compat_ui
+            .restore_workspace(&compat_saved)?
+            .is_complete()
+    );
+
+    // Backward compatibility: a layout WITHOUT stripe content whose persistable
+    // center element is named `stripe-bottom` or `stripe-top` must keep working
+    // with zero DuplicatePath collisions.
+    for key_name in ["stripe-bottom", "stripe-top"] {
+        let mut legacy_ui = self::ui();
+        legacy_ui.mount_tree(Element::new(
+            "frame",
+            ToolWindowLayout::new(Element::new(
+                key_name,
+                Collapsible::new("Center", button("c")),
+            ))
+            .window(window("keyboard", ToolEdge::Bottom))
+            .window(window("problems", ToolEdge::Top)),
+        ))?;
+        flush(&mut legacy_ui);
+        let legacy_saved = legacy_ui.capture_workspace()?;
+        assert!(legacy_ui.restore_workspace(&legacy_saved)?.is_complete());
+    }
+
+    // Clicking inside bottom stripe content genuinely invokes the child button.
+    let (bx, by) = center(rect(&ui, &root, "ping"));
+    click(&mut ui, bx, by);
+    assert!(
+        clicked.get()?,
+        "click must reach button in bottom_stripe_content"
+    );
+
+    // Tab order: stripe-bottom button group -> status Collapsible -> ping Button.
+    let bottom_stripe = find(&ui, &root, "stripe-bottom");
+    let status_in_stripe = find(&ui, &bottom_stripe, "status");
+    let ping_in_stripe = find(&ui, &bottom_stripe, "ping");
+    ui.focus(&bottom_stripe)?;
+    flush(&mut ui);
+    press(&mut ui, KeyCode::Tab);
+    assert_eq!(
+        ui.focused(),
+        Some(status_in_stripe),
+        "Tab from stripe-bottom enters first control in bottom_stripe_content"
+    );
+    press(&mut ui, KeyCode::Tab);
+    assert_eq!(
+        ui.focused(),
+        Some(ping_in_stripe),
+        "second Tab advances to next control in bottom_stripe_content"
+    );
+
+    // Dragging a left stripe button and dropping it over the bottom stripe's
+    // content gap moves the tool to the bottom stripe.
+    let left_items = stripe_items(&ui, "stripe-left");
+    let (lx, ly) = center(item_rect(left_items[0].bounds.unwrap()));
+    let (drop_x, drop_y) = center(slot);
+    pointer(&mut ui, lx, ly, PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, lx + 30.0, ly, PointerKind::Move);
+    pointer(&mut ui, drop_x, drop_y, PointerKind::Move);
+    pointer(
+        &mut ui,
+        drop_x,
+        drop_y,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(
+        controller.placement("left-tool")?.0,
+        ToolEdge::Bottom,
+        "dropping a stripe button over stripe_content must reach the stripe"
+    );
+
+    // Overflow: when buttons exceed the stripe width, stripe content clips to zero width.
+    ui.set_viewport(Viewport::new(80.0, 400.0, 1.0)?)?;
+    flush(&mut ui);
+    let slot_inspect_id = ui.inspection_id(&slot_id)?;
+    let content_clip = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.id == slot_inspect_id)
+        .unwrap()
+        .details
+        .validation
+        .clip;
+    assert!(
+        content_clip.is_some_and(|[_, _, w, _]| w == 0.0),
+        "overflowing buttons must clip stripe content to zero width: {content_clip:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn focus_in_stripe_content_dismisses_overlays_and_toggles_denied_keeps_options_focusable()
+-> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .window(window("notes", ToolEdge::Left).overlay(true).expanded(true))
+            .bottom_stripe_content(button("status-action"))
+            .window(window("keyboard", ToolEdge::Bottom))
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+
+    // Focus enters overlay, then moves into bottom_stripe_content: overlay dismisses.
+    ui.focus(&find(&ui, &root, "notes-body"))?;
+    flush(&mut ui);
+    assert!(controller.is_expanded("notes")?);
+    ui.focus(&find(&ui, &root, "status-action"))?;
+    flush(&mut ui);
+    assert!(
+        !controller.is_expanded("notes")?,
+        "focus inside stripe content must not pin overlays open"
+    );
+
+    // A stripe whose buttons deny toggles but still allow options remains
+    // keyboard-focusable so ContextMenu/Shift+F10 opens the options menu.
+    let mut ui = self::ui();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .toggles(false)
+            .window(window("files", ToolEdge::Left)),
+    ))?;
+    flush(&mut ui);
+    let stripe = find(&ui, &root, "stripe-left");
+    ui.focus(&stripe)?;
+    flush(&mut ui);
+    assert_eq!(ui.focused(), Some(stripe.clone()));
+    press(&mut ui, KeyCode::ContextMenu);
+    assert_ne!(
+        ui.focused(),
+        Some(stripe),
+        "ContextMenu must open the stripe button's options menu even when toggles are denied"
+    );
+    let menu_items = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| {
+            c.details
+                .semantics
+                .as_ref()
+                .is_some_and(|s| s.role == SemanticRole::Menu && !s.items.is_empty())
+        })
+        .expect("options menu opened with actionable items");
+    assert!(
+        menu_items
+            .details
+            .semantics
+            .unwrap()
+            .items
+            .iter()
+            .any(|item| !item.disabled),
+        "opened options menu must expose at least one enabled item"
     );
     Ok(())
 }

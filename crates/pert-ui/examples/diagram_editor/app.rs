@@ -864,16 +864,19 @@ fn mount(
         });
 
     let tool_windows = ToolWindowLayout::new(Element::new("canvas-menu", canvas))
+        .center_min_width(Length::from(320))
         .edge(ToolEdge::Left, EdgeMode::Stripe)
         .edge(ToolEdge::Right, EdgeMode::Stripe)
         .window(
             ToolWindow::new("outline", "Outline", Element::new("outline-list", outline))
                 .edge(ToolEdge::Left)
+                .extent(Length::from(200))
                 .expanded(true),
         )
         .window(
             ToolWindow::new("properties", "Properties", inspector(editor))
                 .edge(ToolEdge::Right)
+                .extent(Length::from(240))
                 .expanded(true),
         );
 

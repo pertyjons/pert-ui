@@ -268,9 +268,9 @@ pub struct ToolWindowChange {
     pub floating: Option<Rect>,
     /// The share of its edge the start group's panel takes while both
     /// groups are expanded there, as the user, the application or a restore
-    /// chose it; `None` while the two share the edge equally. It is the
-    /// edge's, so both of its tool windows report the same value, and a
-    /// tool window reports it whether or not the other group is expanded.
+    /// chose it; `None` while the edge's described or equal default applies.
+    /// It is the edge's, so both of its tool windows report the same value,
+    /// and a tool window reports it whether or not the other group is expanded.
     pub group_split: Option<NormalizedValue>,
     /// What caused the change.
     pub origin: ChangeOrigin,
@@ -375,13 +375,16 @@ impl ToolWindow {
                 edge: ToolEdge::Left,
                 group: StripeGroup::Start,
                 expanded: false,
+                incarnation: 0,
                 extent: None,
+                preview_extent: None,
                 restored: None,
                 described_extent: None,
                 permissions: model::Permissions::allowed(),
                 overlay: false,
                 mode: ToolWindowMode::Docked,
                 floating: None,
+                preview_floating: None,
                 restored_floating: None,
                 cascade: None,
                 placed: false,

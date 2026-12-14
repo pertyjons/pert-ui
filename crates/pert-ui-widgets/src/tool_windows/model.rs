@@ -182,9 +182,14 @@ pub(super) struct Window {
     pub(super) edge: ToolEdge,
     pub(super) group: StripeGroup,
     pub(super) expanded: bool,
+    /// Unique incarnation within its layout, preserved across same-key
+    /// reconciliation and fresh when removed and recreated.
+    pub(super) incarnation: u64,
     /// The extent across the edge the user dragged or a restore applied; the
     /// described or default extent applies while it is `None`.
     pub(super) extent: Option<f32>,
+    /// Live uncommitted extent preview while a divider gesture is active.
+    pub(super) preview_extent: Option<f32>,
     /// The document number a restore applied, captured again unchanged while
     /// `extent` still holds the value it produced.
     pub(super) restored: Option<(f32, f64)>,
@@ -202,6 +207,8 @@ pub(super) struct Window {
     /// once the user, the application or a restore set it; a default frame
     /// applies while it is `None`.
     pub(super) floating: Option<Rect>,
+    /// Live uncommitted floating frame preview while a frame gesture is active.
+    pub(super) preview_floating: Option<Rect>,
     /// The document numbers a restore applied, captured again unchanged
     /// while `floating` still holds the frame they produced.
     pub(super) restored_floating: Option<(Rect, [f64; 4])>,
@@ -242,6 +249,9 @@ pub(super) struct EdgeGeometry {
 pub(super) struct Model {
     pub(super) windows: Vec<Window>,
     pub(super) edges: PerEdge<EdgeMode>,
+    /// Optional configured minimum extents for the center along each axis.
+    pub(super) center_min_width: Option<Length>,
+    pub(super) center_min_height: Option<Length>,
     /// What the user may do, by capability.
     pub(super) permissions: Permissions,
     /// The native windows presenting detached panels, by tool window key, as
@@ -254,11 +264,13 @@ pub(super) struct Model {
     /// What each detached panel's window shows, so a changed tool window
     /// title retitles it.
     pub(super) window_titles: crate::window_titles::WindowTitles,
-    /// Detach requests not yet presented, by tool window key.
-    pub(super) detaching: BTreeMap<String, PresentationReceipt>,
-    /// Detached panels that asked their window to return, with the request's
-    /// receipt; cleared when it has returned or the request failed.
-    pub(super) redocking: BTreeMap<String, PresentationReceipt>,
+    /// Monotonic counter assigning incarnations to newly added tool windows.
+    pub(super) next_incarnation: u64,
+    /// Detach requests not yet presented, by tool window key and incarnation.
+    pub(super) detaching: BTreeMap<String, (u64, PresentationReceipt)>,
+    /// Detached panels that asked their window to return, with the incarnation
+    /// and request's receipt; cleared when it has returned or failed.
+    pub(super) redocking: BTreeMap<String, (u64, PresentationReceipt)>,
     /// Each panel's notifier, so a detached panel hears that it must return.
     pub(super) panel_notifiers: BTreeMap<String, Notifier>,
     /// Coalesces idempotent detached-panel wakeups until delivery or removal.
@@ -286,11 +298,20 @@ pub(super) struct Model {
     /// of the same kind there.
     pub(super) split_geometry: PerEdge<Option<SplitGeometry>>,
     /// The start group's share per edge that the user, the application or a
-    /// restore chose; the equal split applies while it is `None`.
+    /// restore chose; the described default (or equal split) applies while it
+    /// is `None`.
     pub(super) split: PerEdge<Option<GroupSplit>>,
+    /// The start group's default share per edge from the layout description.
+    pub(super) described_split: PerEdge<Option<NormalizedValue>>,
+    /// Live uncommitted split share preview while a split divider gesture is
+    /// active.
+    pub(super) preview_split: PerEdge<Option<NormalizedValue>>,
     /// Changes not yet delivered to `on_change`.
     pub(super) deliveries: RefCell<VecDeque<Option<ToolWindowChange>>>,
     pub(super) presentation_dirty: Cell<bool>,
+    /// Coalesces housekeeping deliveries queued to synchronize a controller's
+    /// expansion observer snapshot.
+    pub(super) observer_sync_pending: Cell<bool>,
     /// The tool window whose panel holds focus, as its panel last heard.
     pub(super) focused_panel: Option<String>,
     /// Whether focus must return to the center at the next delivery, because
@@ -313,10 +334,13 @@ impl Model {
         Self {
             windows: Vec::new(),
             edges: PerEdge::default(),
+            center_min_width: None,
+            center_min_height: None,
             permissions: Permissions::allowed(),
             detached: BTreeMap::new(),
             home: None,
             window_titles: crate::window_titles::WindowTitles::default(),
+            next_incarnation: 1,
             detaching: BTreeMap::new(),
             redocking: BTreeMap::new(),
             panel_notifiers: BTreeMap::new(),
@@ -330,8 +354,11 @@ impl Model {
             overlay_geometry: PerEdge::default(),
             split_geometry: PerEdge::default(),
             split: PerEdge::default(),
+            described_split: PerEdge::default(),
+            preview_split: PerEdge::default(),
             deliveries: RefCell::new(VecDeque::new()),
             presentation_dirty: Cell::new(false),
+            observer_sync_pending: Cell::new(false),
             focused_panel: None,
             return_focus: false,
             resizing: PerEdge::default(),
@@ -351,6 +378,14 @@ impl Model {
     }
     pub(super) fn is_expanded(&self, key: &str) -> bool {
         self.window(key).is_some_and(|window| window.expanded)
+    }
+    /// The set of tool window keys currently expanded in this layout.
+    pub(super) fn expanded_keys(&self) -> BTreeSet<String> {
+        self.windows
+            .iter()
+            .filter(|window| window.expanded)
+            .map(|window| window.key.clone())
+            .collect()
     }
     /// The expanded docked tool windows of an edge, start group first: the
     /// ones that take space from the center.
@@ -636,6 +671,15 @@ impl Model {
             )
         };
         let before = self.group_keys(edge, group);
+        let moved = old_edge != edge || old_group != group;
+        if !moved {
+            let target = index
+                .unwrap_or_else(|| before.len().saturating_sub(1))
+                .min(before.len().saturating_sub(1));
+            if before.iter().position(|existing| existing == key) == Some(target) {
+                return false;
+            }
+        }
         let mut window = self.windows.remove(from);
         window.edge = edge;
         window.group = group;
@@ -653,7 +697,6 @@ impl Model {
             _ => members.last().map_or(self.windows.len(), |last| last + 1),
         };
         self.windows.insert(at.min(self.windows.len()), window);
-        let moved = old_edge != edge || old_group != group;
         if !moved && before == self.group_keys(edge, group) {
             return false;
         }
@@ -741,19 +784,59 @@ impl Model {
         self.request();
         true
     }
-    /// Sets the extent of every docked tool window expanded on an edge, or
-    /// of every overlay expanded there: either kind shares one extent.
-    pub(super) fn set_extent(&mut self, edge: ToolEdge, overlay: bool, extent: f32) {
-        for window in self.windows.iter_mut().filter(|window| {
-            window.edge == edge
-                && window.expanded
-                && window.mode == ToolWindowMode::Docked
-                && window.overlay == overlay
-        }) {
-            if window.extent != Some(extent) {
-                window.extent = Some(extent);
-                window.restored = None;
+    /// Allocates a fresh incarnation ID for a newly added tool window.
+    pub(super) fn alloc_incarnation(&mut self) -> u64 {
+        let id = self.next_incarnation;
+        self.next_incarnation = self.next_incarnation.saturating_add(1);
+        id
+    }
+    /// Sets the live preview extent on the specified tool window incarnations.
+    pub(super) fn set_preview_extents(
+        &mut self,
+        targets: &[(String, u64, bool)],
+        extent: Option<f32>,
+    ) {
+        for (key, incarnation, _) in targets {
+            if let Some(window) = self
+                .windows
+                .iter_mut()
+                .find(|window| window.key == *key && window.incarnation == *incarnation)
+            {
+                window.preview_extent = extent;
             }
+        }
+    }
+    /// Commits any live preview extent on `targets` into their persisted
+    /// preferences and records geometry changes for those that changed.
+    pub(super) fn commit_preview_extents(&mut self, targets: &[(String, u64, bool)]) {
+        let mut changed = Vec::new();
+        for (key, incarnation, _) in targets {
+            if let Some(window) = self
+                .windows
+                .iter_mut()
+                .find(|window| window.key == *key && window.incarnation == *incarnation)
+                && let Some(preview) = window.preview_extent.take()
+                && window.extent != Some(preview)
+            {
+                window.extent = Some(preview);
+                window.restored = None;
+                changed.push(key.clone());
+            }
+        }
+        for key in changed {
+            self.record(&key, ToolWindowChangeKind::Geometry, ChangeOrigin::User);
+        }
+    }
+    /// Commits any live preview split on `edge` into its persisted preference.
+    pub(super) fn commit_preview_split(&mut self, edge: ToolEdge) {
+        if let Some(share) = self.preview_split.get_mut(edge).take()
+            && self.split_share(edge) != Some(share)
+        {
+            *self.split.get_mut(edge) = Some(GroupSplit {
+                share,
+                restored: None,
+            });
+            self.record_split(edge, ChangeOrigin::User);
         }
     }
     /// The tool windows an application's extent call for `key` writes: the
@@ -793,7 +876,20 @@ impl Model {
             DividerKind::Docked
         };
         let edge = window.edge;
-        std::mem::take(self.resizing.get_mut(edge).get_mut(kind))
+        let overlay = window.overlay;
+        let held = std::mem::take(self.resizing.get_mut(edge).get_mut(kind));
+        if held {
+            // Clear previews across every window on this edge/layer, including
+            // one that collapsed in the same batch before this controller write.
+            for peer in self
+                .windows
+                .iter_mut()
+                .filter(|other| other.edge == edge && other.overlay == overlay)
+            {
+                peer.preview_extent = None;
+            }
+        }
+        held
     }
     /// Sets or clears the chosen extent of each of `keys` for the
     /// application, recording those that changed, or all of them when
@@ -809,6 +905,7 @@ impl Model {
             let Some(window) = self.window_mut(key) else {
                 continue;
             };
+            window.preview_extent = None;
             let changed = window.extent != extent;
             if changed {
                 window.extent = extent;
@@ -836,6 +933,7 @@ impl Model {
         let Some(window) = self.window_mut(key) else {
             return false;
         };
+        window.preview_floating = None;
         let changed = window.floating != frame;
         if changed {
             window.floating = frame;
@@ -856,6 +954,7 @@ impl Model {
     /// Returns whether the share changed or a gesture ended.
     pub(super) fn write_split(&mut self, edge: ToolEdge, share: Option<NormalizedValue>) -> bool {
         let held = std::mem::take(self.resizing.get_mut(edge).get_mut(DividerKind::Split));
+        *self.preview_split.get_mut(edge) = None;
         let changed = self.split_share(edge) != share;
         if changed {
             *self.split.get_mut(edge) = share.map(|share| GroupSplit {
@@ -884,6 +983,28 @@ impl Model {
             {
                 notifier.request();
             }
+        }
+    }
+    /// Reconciles a failed, rejected, or refused detached-panel return so the
+    /// model continues to match the still-open native window without looping.
+    pub(super) fn reconcile_failed_return(&mut self, key: &str, incarnation: u64) {
+        if self
+            .redocking
+            .get(key)
+            .is_some_and(|(cur, _)| *cur == incarnation)
+        {
+            self.redocking.remove(key);
+        }
+        if self.detached.contains_key(key)
+            && self.must_return(key)
+            && self
+                .window(key)
+                .is_some_and(|window| window.incarnation == incarnation)
+        {
+            // Restore Window mode first so restoring `expanded = true` never
+            // collapses a docked peer in the same group.
+            self.set_mode(key, ToolWindowMode::Window, ChangeOrigin::Presentation);
+            self.set_expanded(key, true, ChangeOrigin::Presentation);
         }
     }
     /// Whether a detached panel must return to the layout: its tool window

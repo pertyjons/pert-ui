@@ -17,15 +17,19 @@ enum Armed {
     /// overlay panel that hid when the press took focus from it stays hidden.
     Pointer {
         key: String,
+        incarnation: u64,
         at: Point,
         expanded: bool,
+        /// Whether releasing without dragging may still toggle; permanently
+        /// cleared if toggle permission is revoked during the press.
+        can_toggle: bool,
     },
-    Key(KeyCode, String),
+    Key(KeyCode, String, u64),
 }
 impl Armed {
     fn key(&self) -> &str {
         match self {
-            Self::Pointer { key, .. } | Self::Key(_, key) => key,
+            Self::Pointer { key, .. } | Self::Key(_, key, _) => key,
         }
     }
 }
@@ -36,6 +40,8 @@ struct Rights {
     toggle: bool,
     /// Drag the button: the drag permission and a move or reorder permission.
     drag: bool,
+    /// Any options-menu action (move, reorder, overlay, float, detach) is allowed.
+    options: bool,
 }
 
 /// The drag payload of a stripe button: which layout, by its shared state,
@@ -45,6 +51,7 @@ struct Rights {
 pub(super) struct ButtonDrag {
     layout: std::rc::Weak<RefCell<model::Model>>,
     key: String,
+    incarnation: u64,
 }
 
 /// One button as the stripe arranged it, in local coordinates.
@@ -106,13 +113,15 @@ pub(super) struct Stripe {
     /// Whether the pointer moved to the button it is over, which is then its
     /// own anchor for help after a dismissal.
     help_moved: bool,
+    /// Optional application element placed in the free gap of a horizontal stripe.
+    content: Option<Element>,
     /// The context menu's request, shared with the menu child.
     menu: Rc<super::options::MenuRequest>,
     /// Whether the context menu is open, as the last update read it.
     menu_shown: bool,
 }
 impl Stripe {
-    pub(super) fn new(link: Rc<Link>, edge: ToolEdge) -> Self {
+    pub(super) fn new(link: Rc<Link>, edge: ToolEdge, content: Option<Element>) -> Self {
         Self {
             link,
             edge,
@@ -136,8 +145,23 @@ impl Stripe {
             help_text: Rc::new(RefCell::new(String::new())),
             help_part: None,
             help_moved: false,
+            content,
             menu: Rc::default(),
             menu_shown: false,
+        }
+    }
+    const fn content_workspace_slot(edge: ToolEdge) -> &'static str {
+        match edge {
+            ToolEdge::Top => "stripe-top",
+            ToolEdge::Bottom => "stripe-bottom",
+            ToolEdge::Left | ToolEdge::Right => "stripe-content",
+        }
+    }
+    const fn content_slot_key(edge: ToolEdge) -> &'static str {
+        match edge {
+            ToolEdge::Top => "top-stripe-content",
+            ToolEdge::Bottom => "bottom-stripe-content",
+            ToolEdge::Left | ToolEdge::Right => "stripe-content",
         }
     }
     /// Opens the context menu of `key`'s button at `at`, in local
@@ -594,16 +618,18 @@ impl Stripe {
 }
 
 impl Component for Stripe {
-    fn reconcile(&mut self, _: Self) -> Option<Invalidation> {
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The buttons come from the shared model, which the layout updates.
-        // The pointer has not left: the button under it stays, so a
-        // dismissed help is not taken for left, and the refresh after this
-        // layout corrects it if the buttons moved.
-        self.reset_input();
+        // Keep an armed press across same-edge redescription; `update` cancels
+        // it if the button disappeared or lost permission.
+        if self.edge != next.edge {
+            self.reset_input();
+            self.edge = next.edge;
+        }
         Some(Invalidation::Layout)
     }
     fn take_children(&mut self) -> Vec<Element> {
-        vec![
+        let mut children = vec![
             crate::inline_controls::shared_help_child(self.help_text.clone()),
             Element::new(
                 "menu",
@@ -614,7 +640,18 @@ impl Component for Stripe {
                 ),
             )
             .structural(),
-        ]
+        ];
+        if let Some(content) = self.content.take() {
+            // The stripe itself stays `.structural()` (so layouts without
+            // stripe content never claim a workspace segment), while this
+            // mounted wrapper contributes the reserved `stripe-top` /
+            // `stripe-bottom` slot segment only when content is present.
+            children.push(
+                Element::new(Self::content_slot_key(self.edge), Container::new(content))
+                    .slot(Self::content_workspace_slot(self.edge)),
+            );
+        }
+        children
     }
     fn child_visible(&self, key: &str) -> bool {
         // The menu child is always there; it shows its own surface.
@@ -634,7 +671,9 @@ impl Component for Stripe {
         Ok(())
     }
     fn focusable(&self) -> bool {
-        self.rights.values().any(|rights| rights.toggle)
+        self.rights
+            .values()
+            .any(|rights| rights.toggle || rights.options)
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
         self.button_at(point).map(|_| CursorIcon::Default)
@@ -650,7 +689,16 @@ impl Component for Stripe {
         let edge = self.edge;
         // The buttons compare their titles below, which relayouts on change.
         model::read_titles(&model, cx, |window| window.edge == edge)?;
-        type Permissions = (String, Permission, Permission, Permission, Permission);
+        type Permissions = (
+            String,
+            Permission,
+            Permission,
+            Permission,
+            Permission,
+            Permission,
+            Permission,
+            Permission,
+        );
         let permissions: Vec<Permissions> = {
             let model = model.borrow();
             model
@@ -665,6 +713,9 @@ impl Component for Stripe {
                         model.drag_permission(key),
                         model.move_permission(key),
                         model.reorder_permission(key),
+                        model.overlay_permission(key),
+                        model.float_permission(key),
+                        model.detach_permission(key),
                     )
                 })
                 .collect()
@@ -672,16 +723,22 @@ impl Component for Stripe {
         let revision = model::revision(&model, cx);
         cx.read_paint(&revision)?;
         self.rights.clear();
-        for (key, toggle, drag, movable, reorderable) in permissions {
+        for (key, toggle, drag, movable, reorderable, overlayable, floatable, detachable) in
+            permissions
+        {
             let toggle = toggle.read_paint(cx)?;
             let drag = drag.read_paint(cx)?;
             let movable = movable.read_paint(cx)?;
             let reorderable = reorderable.read_paint(cx)?;
+            let overlayable = overlayable.read_paint(cx)?;
+            let floatable = floatable.read_paint(cx)?;
+            let detachable = detachable.read_paint(cx)?;
             self.rights.insert(
                 key,
                 Rights {
                     toggle,
                     drag: drag && (movable || reorderable),
+                    options: movable || reorderable || overlayable || floatable || detachable,
                 },
             );
         }
@@ -704,14 +761,46 @@ impl Component for Stripe {
         {
             self.active = keys.first().cloned();
         }
-        if let Some(armed) = &self.armed {
-            let key = armed.key();
-            let keeps = self.is_allowed(key)
-                || matches!(armed, Armed::Pointer { .. }) && self.may_drag(key);
-            if !keeps {
-                self.armed = None;
-                cx.cancel_input();
+        let mut cancel_armed = false;
+        let armed_matches = |key: &str, incarnation: u64| {
+            model
+                .borrow()
+                .window(key)
+                .is_some_and(|window| window.incarnation == incarnation && window.edge == self.edge)
+        };
+        match &mut self.armed {
+            Some(Armed::Pointer {
+                key,
+                incarnation,
+                can_toggle,
+                ..
+            }) => {
+                if !armed_matches(key, *incarnation) {
+                    cancel_armed = true;
+                } else {
+                    let rights = self.rights.get(key.as_str()).copied().unwrap_or_default();
+                    if !rights.toggle {
+                        *can_toggle = false;
+                    }
+                    if !*can_toggle && !rights.drag {
+                        cancel_armed = true;
+                    }
+                }
             }
+            Some(Armed::Key(_, key, incarnation))
+                if !armed_matches(key, *incarnation)
+                    || !self
+                        .rights
+                        .get(key.as_str())
+                        .is_some_and(|rights| rights.toggle) =>
+            {
+                cancel_armed = true;
+            }
+            Some(Armed::Key(..)) | None => {}
+        }
+        if cancel_armed {
+            self.armed = None;
+            cx.cancel_input();
         }
         let focused = cx.focused();
         if geometry_changed || self.active != old_active {
@@ -939,16 +1028,60 @@ impl Component for Stripe {
         self.size.set(size);
         // Help: only its size counts, the runtime moves it to its side.
         // The menu child covers the stripe, so its surface opens at a point
-        // in the stripe's coordinates.
+        // in the stripe's coordinates. Horizontal stripe content fills the
+        // remaining gap between start and end groups (clipped away on overflow).
+        let left_gap = if start > 0.0 {
+            metrics.gap
+        } else {
+            metrics.padding_x
+        };
+        let right_gap = if ends > 0.0 {
+            metrics.gap
+        } else {
+            metrics.padding_x
+        };
+        let content_x = start + left_gap;
+        let content_w = if vertical || overflow > 0.0 {
+            0.0
+        } else {
+            (total - content_x - ends - right_gap).max(0.0)
+        };
         for index in 0..cx.len() {
-            if cx.measurement().key(index)? == "help" {
-                let help = crate::popover::measure_help(cx, index)?;
-                cx.place(
-                    index,
-                    Rect::new(0.0, size.height(), help.width(), help.height())?,
-                )?;
-            } else {
-                cx.place(index, Rect::new(0.0, 0.0, size.width(), size.height())?)?;
+            match cx.measurement().key(index)? {
+                "help" => {
+                    let help = crate::popover::measure_help(cx, index)?;
+                    cx.place(
+                        index,
+                        Rect::new(0.0, size.height(), help.width(), help.height())?,
+                    )?;
+                }
+                "menu" => {
+                    cx.place(index, Rect::new(0.0, 0.0, size.width(), size.height())?)?;
+                }
+                _ => {
+                    if content_w > 0.0 && across > 0.0 {
+                        let measured =
+                            cx.measure(index, Constraints::new(Some(content_w), Some(across))?)?;
+                        let content_h = if measured.height() > 0.0 {
+                            measured.height().min(across)
+                        } else {
+                            across
+                        };
+                        let content_y = ((across - content_h) / 2.0).max(0.0);
+                        let rect = Rect::new(content_x, content_y, content_w, content_h)?;
+                        let clip = Rect::new(content_x, 0.0, content_w, across)?;
+                        cx.place_clipped(index, rect, clip)?;
+                    } else {
+                        let natural = cx.measure(index, Constraints::new(None, Some(across))?)?;
+                        let box_rect = Rect::new(
+                            content_x,
+                            0.0,
+                            natural.width(),
+                            natural.height().min(across),
+                        )?;
+                        cx.place_clipped(index, box_rect, Rect::new(content_x, 0.0, 0.0, 0.0)?)?;
+                    }
+                }
             }
         }
         Ok(())
@@ -1015,8 +1148,13 @@ impl Component for Stripe {
                 p.focus_ring(face, Shape::rounded(radius))?;
             }
         }
-        // Where a drop would insert the dragged button.
+        Ok(())
+    }
+    fn paint_foreground(&self, p: &mut Painter) -> Result<(), DrawError> {
+        // Painted above stripe content so inline widgets cannot obscure the
+        // drop insertion line during a stripe button drag.
         if let Some(along) = self.indicator {
+            let size = self.size.get();
             let width = p.metric(MetricRole::FocusWidth);
             let line = if self.edge.vertical() {
                 Rect::new(0.0, (along - width / 2.0).max(0.0), size.width(), width)?
@@ -1090,46 +1228,81 @@ impl Component for Stripe {
                     cx.request_focus();
                     self.active = Some(key.clone());
                 }
-                let expanded = self.link.model().borrow().is_expanded(&key);
+                let can_toggle = self.is_allowed(&key);
+                let (expanded, incarnation) = {
+                    let model = self.link.model();
+                    let borrowed = model.borrow();
+                    let Some(window) = borrowed.window(&key) else {
+                        cx.release_pointer();
+                        return Ok(InputOutcome::Handled);
+                    };
+                    (window.expanded, window.incarnation)
+                };
                 self.armed = Some(Armed::Pointer {
                     key,
+                    incarnation,
                     at: event.position(),
                     expanded,
+                    can_toggle,
                 });
                 cx.invalidate(Invalidation::Paint);
                 Ok(InputOutcome::Handled)
             }
             PointerKind::Release(PointerButton::Primary) => {
-                let Some(Armed::Pointer { key, expanded, .. }) = self.armed.clone() else {
+                let Some(Armed::Pointer {
+                    key,
+                    incarnation,
+                    expanded,
+                    can_toggle,
+                    ..
+                }) = self.armed.clone()
+                else {
                     return Ok(InputOutcome::Ignored);
                 };
                 self.armed = None;
                 cx.release_pointer();
                 cx.invalidate(Invalidation::Paint);
-                if over.as_ref() == Some(&key) {
+                let same = self
+                    .link
+                    .model()
+                    .borrow()
+                    .window(&key)
+                    .is_some_and(|w| w.incarnation == incarnation);
+                if same && can_toggle && over.as_ref() == Some(&key) {
                     self.activate(cx, &key, Some(expanded))?;
                 }
                 Ok(InputOutcome::Handled)
             }
             PointerKind::Move => {
-                let Some(Armed::Pointer { key, at, .. }) = self.armed.clone() else {
+                let Some(Armed::Pointer {
+                    key,
+                    incarnation,
+                    at,
+                    ..
+                }) = self.armed.clone()
+                else {
                     return Ok(InputOutcome::Ignored);
                 };
                 let (dx, dy) = (event.position().x() - at.x(), event.position().y() - at.y());
                 if self.may_drag(&key) && dx.hypot(dy) > DRAG_THRESHOLD {
                     let (layout, title) = {
                         let model = self.link.model();
-                        let title = model
-                            .borrow()
+                        let borrowed = model.borrow();
+                        let Some(window) = borrowed
                             .window(&key)
-                            .map(|window| window.title.clone())
-                            .unwrap_or_default();
-                        (Rc::downgrade(&model), title)
+                            .filter(|w| w.incarnation == incarnation)
+                        else {
+                            self.armed = None;
+                            cx.release_pointer();
+                            return Ok(InputOutcome::Handled);
+                        };
+                        (Rc::downgrade(&model), window.title.clone())
                     };
                     cx.start_drag(
                         DragPayload::new(ButtonDrag {
                             layout,
                             key: key.clone(),
+                            incarnation,
                         }),
                         DropOperation::Move,
                         DragPreview::element(Element::new("tool-window-drag", Label::new(title))),
@@ -1181,7 +1354,10 @@ impl Component for Stripe {
         // forbids the drop.
         let permission = {
             let model = model.borrow();
-            let Some(window) = model.window(&drag.key) else {
+            let Some(window) = model
+                .window(&drag.key)
+                .filter(|window| window.incarnation == drag.incarnation)
+            else {
                 return Ok(DropResponse::Rejected);
             };
             let placement = if window.edge == self.edge && window.group == group {
@@ -1296,19 +1472,34 @@ impl Component for Stripe {
             }
             KeyCode::Enter | KeyCode::Space => match event.transition {
                 KeyTransition::Pressed if self.armed.is_none() => {
-                    if let Some(key) = self.active.clone().filter(|key| self.is_allowed(key)) {
-                        self.armed = Some(Armed::Key(event.code, key));
+                    if let Some(key) = self.active.clone().filter(|key| self.is_allowed(key))
+                        && let Some(incarnation) = self
+                            .link
+                            .model()
+                            .borrow()
+                            .window(&key)
+                            .map(|window| window.incarnation)
+                    {
+                        self.armed = Some(Armed::Key(event.code, key, incarnation));
                         cx.invalidate(Invalidation::Paint);
                     }
                     Ok(InputOutcome::Handled)
                 }
                 KeyTransition::Released => {
-                    if let Some(Armed::Key(code, key)) = self.armed.clone()
+                    if let Some(Armed::Key(code, key, incarnation)) = self.armed.clone()
                         && code == event.code
                     {
                         self.armed = None;
                         cx.invalidate(Invalidation::Paint);
-                        self.activate(cx, &key, None)?;
+                        let same = self
+                            .link
+                            .model()
+                            .borrow()
+                            .window(&key)
+                            .is_some_and(|w| w.incarnation == incarnation);
+                        if same {
+                            self.activate(cx, &key, None)?;
+                        }
                     }
                     Ok(InputOutcome::Handled)
                 }
@@ -1331,10 +1522,12 @@ impl Component for Stripe {
         self.reset_input();
     }
     fn focus_gained(&mut self, _: &mut EventContext) {
+        self.focused = true;
         self.owns_focus = true;
         self.link.model().borrow_mut().stripe_focus = true;
     }
     fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.focused = false;
         self.help.focus_left();
         self.cancel_input(cx);
         // Focus that moved into the stripe's own context menu has not left
@@ -1353,7 +1546,13 @@ impl Component for Stripe {
         _: &mut EventContext,
         within: bool,
     ) -> Result<(), RuntimeError> {
-        if within {
+        let menu = match self.menu.open.borrow().as_ref() {
+            Some(open) => open.get()?,
+            None => false,
+        };
+        // Only focus on the stripe's own buttons or open context menu keeps
+        // overlays open; focus inside inline stripe content dismisses them.
+        if within && (self.focused || menu) {
             self.owns_focus = true;
             self.link.model().borrow_mut().stripe_focus = true;
         } else {

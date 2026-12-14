@@ -682,8 +682,26 @@ order, the dividers, then the stripes, although a left or top stripe comes
 first visually. Content comes before chrome, as a panel orders its own content before
 its header controls: Tab from the main content reaches the tools' content
 next, the order does not change when the user moves a tool window to another
-edge, and each stripe is a single Tab stop, so the chrome at the end costs few
-stops.
+edge, and each stripe's button group is a single Tab stop (followed by any
+focusable controls inside horizontal `top_stripe_content` or
+`bottom_stripe_content`, whose persistable descendants are addressed under the
+layout's reserved `stripe-top` and `stripe-bottom` workspace segments).
+
+A tool window layout keeps uncommitted divider, split and floating-frame drag
+previews separate from committed preferences: `capture_workspace` and
+`ToolWindowChange` always observe committed geometry, while controller readback
+reports the live preview during a held gesture and drops it on cancel,
+application write or unmount. Along each axis, opposing docked edges share the
+post-stripe budget with max-min fairness (`allocate_axis`), reserving dividers
+strictly from space above the baseline floor (`min(64 px, center_min)`),
+yielding preferred panel extents down to 64 px to protect `center_min_*` and
+hard center `limits()`, and holding the opposite panel's arranged extent fixed
+while one divider is dragged. Declarative `ToolWindowLayout::group_split`
+supplies an effective default without mutating the chosen split that
+`group_split()`, `reset_group_split()` and workspace capture observe.
+`ToolWindowController::expanded_binding` publishes the layout's current
+expanded-key snapshot in delivery before queued `on_change` callbacks run,
+staying synchronized across mount, pre-flush restore and `replace_root`.
 
 Tab and Shift+Tab stop at focusable components whose `Component::tab_stop`
 allows it; a component whose focus moves by other keys, such as menu-bar
@@ -1434,15 +1452,16 @@ application is not part of this contract.
 
 ### Closing a window
 
-Explicit redock requires a visible destination. An accepted close with
-`DetachedClosePolicy::Redock` may return a visible detached child to a
-hidden destination only when its logical parent opts in through
-`Component::accepts_hidden_redock`. The runtime checks admission before
-and after input cleanup. It retires the detached window once, calls
-`child_redocked` and skips focus restoration for a hidden return. Owners
-must handle that return without revealing a view or claiming focus.
-`ToolWindowLayout` accepts its panels and collapses them to the stripe.
-The containing tab stays inactive and retained state survives. Other
+Returning a detached view to a hidden destination (whether through explicit
+redock or an accepted close with `DetachedClosePolicy::Redock`) is allowed only
+when its logical parent opts in through `Component::accepts_hidden_redock`;
+otherwise redock requires a visible destination. The runtime checks admission
+before and after input cleanup. It retires the detached window once, calls
+`child_redocked` and skips focus restoration for a hidden return. Owners must
+handle that return without revealing a view or claiming focus.
+`ToolWindowLayout` accepts its panels: an unrequested close collapses them to
+the stripe, while a controller-requested dock or collapse keeps the requested
+state. The containing tab stays inactive and retained state survives. Other
 parents, including `Tabs`, keep the default refusal.
 
 A close request, from the window system or `Runtime::request_close`, is

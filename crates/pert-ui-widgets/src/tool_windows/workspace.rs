@@ -31,8 +31,8 @@ struct Target {
 /// in the layout's order when it was read.
 pub(super) struct Document {
     targets: Vec<Target>,
-    /// The split of each edge the document names; the others return to the
-    /// equal split.
+    /// The split of each edge the document names; the others return to their
+    /// described default (or equal split when undescribed).
     splits: Vec<(ToolEdge, GroupSplit)>,
     names: Option<bool>,
 }
@@ -332,6 +332,7 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
         *model.split.get_mut(edge) = next;
     }
     let mut changes = Vec::new();
+    let mut geometry = Vec::new();
     let mut return_focus = false;
     let focused = model.focused_panel.clone();
     for (window, target) in model.windows.iter_mut().zip(&targets) {
@@ -342,11 +343,24 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
             window.mode,
             window.expanded,
         );
+        let before_geom = (window.extent, window.floating);
         window.edge = target.edge;
         window.group = target.group;
         window.overlay = target.overlay;
         window.mode = target.mode;
         window.expanded = target.expanded;
+        window.floating = target.frame.map(|(frame, _)| frame);
+        window.preview_floating = None;
+        window.restored_floating = target.frame;
+        window.extent = target.extent.map(|(extent, _)| extent);
+        window.preview_extent = None;
+        window.restored = target.extent;
+        // What differs from the description outlives a re-description, as
+        // the user's choices do; what matches it follows the description.
+        window.placed =
+            (window.edge, window.group) != (window.described_edge, window.described_group);
+        window.mode_chosen =
+            window.overlay != window.described_overlay || window.mode != window.described_mode;
         if (old.0, old.1) != (window.edge, window.group) || moved.contains(&window.key) {
             changes.push((window.key.clone(), ToolWindowChangeKind::Placement));
         }
@@ -357,6 +371,9 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
             window.focus_entered = false;
             return_focus |= !window.expanded && focused.as_deref() == Some(window.key.as_str());
             changes.push((window.key.clone(), ToolWindowChangeKind::Expansion));
+        }
+        if before_geom != (window.extent, window.floating) {
+            geometry.push(window.key.clone());
         }
     }
     model.return_focus |= return_focus;
@@ -379,23 +396,6 @@ pub(super) fn apply(document: Document, model: &mut Model, names_bound: bool) {
     changes.sort_by_key(order);
     for (key, kind) in changes {
         model.record(&key, kind, ChangeOrigin::Restore);
-    }
-    let mut geometry = Vec::new();
-    for (window, target) in model.windows.iter_mut().zip(&targets) {
-        let before = (window.extent, window.floating);
-        window.floating = target.frame.map(|(frame, _)| frame);
-        window.restored_floating = target.frame;
-        window.extent = target.extent.map(|(extent, _)| extent);
-        window.restored = target.extent;
-        // What differs from the description outlives a re-description, as
-        // the user's choices do; what matches it follows the description.
-        window.placed =
-            (window.edge, window.group) != (window.described_edge, window.described_group);
-        window.mode_chosen =
-            window.overlay != window.described_overlay || window.mode != window.described_mode;
-        if before != (window.extent, window.floating) {
-            geometry.push(window.key.clone());
-        }
     }
     for key in geometry {
         model.record(&key, ToolWindowChangeKind::Geometry, ChangeOrigin::Restore);

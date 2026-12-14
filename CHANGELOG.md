@@ -37,9 +37,36 @@ history (this file at commit f5fde76).
 - Added `Runtime::replace_root` to replace an attached root after validating
   its identity and the new tree. `RuntimeError::NotReplaceableRoot` reports
   an ineligible target.
-- Closing a detached tool panel now returns it to its stripe even when its
-  layout is hidden. Custom parents can opt in with
-  `Component::accepts_hidden_redock`. Explicit redock still needs a visible owner.
+- Added `ToolWindowLayout::{center_min_width, center_min_height, group_split,
+  top_stripe_content, bottom_stripe_content}` and
+  `ToolWindowController::expanded_binding`.
+  - Opposing docked edges compute default quarter-shares against the full
+    post-stripe axis, share constrained budgets fairly without starving either
+    side or moving the opposite panel during an active divider drag, yield
+    preferred extents down to 64 logical pixels to protect configured or hard
+    center minimums (yielding the center down to the baseline floor only under
+    severe constraint), and preserve stored preferences across temporary
+    shrinks.
+  - Docked and overlay panel headers paint with `ColorRole::SurfaceContainer`
+    (`OnSurfaceContainer`), drop `actions` before shrinking the title below a
+    readable width, recompute icon visibility after dropping actions, and
+    compute header height from shown controls only.
+  - Horizontal stripe content sits vertically centered in the gap between start
+    and end button groups without inflating stripe height, addressed under the
+    reserved `stripe-top` / `stripe-bottom` workspace segments. Stripes whose
+    buttons deny toggling remain keyboard-focusable when an options menu is
+    allowed.
+  - Fixed uncommitted divider, split and floating drag previews leaking into
+    workspace capture; held divider retargeting across panel replacement or
+    docked/overlay layer changes; stale armed stripe presses, drag payloads and
+    native detach receipts after same-key recreation; no-op `reorder` shifting
+    persisted order; revoked toggle permission remaining armed; stale geometry
+    in restore notifications; armed stripe presses dropped on redescription;
+    and detached-panel return failures (`WindowRequestFull`, `Failed`,
+    `CloseRejected`) leaving the model out of sync with the open window.
+- Closing or explicitly re-docking a detached tool panel now returns it to its
+  layout even when its owner or destination window is hidden. Custom parents
+  can opt in with `Component::accepts_hidden_redock`.
 - F10 reaches a visible menu bar before the first focus through native
   command routing and `Driver::key`.
 

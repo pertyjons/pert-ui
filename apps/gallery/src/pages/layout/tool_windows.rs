@@ -274,8 +274,16 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
         ),
     ]);
 
-    // The editor: the selected file, and the application's own command.
+    // The editor: the selected file, and the application's own command whose
+    // label tracks Properties through `expanded_binding`.
     let show_properties = controller.clone();
+    let properties_label = controller.expanded_binding(ui, "properties")?.map(|open| {
+        if *open {
+            "Hide Properties".to_owned()
+        } else {
+            "Show Properties".to_owned()
+        }
+    })?;
     let editor = padded(
         "editor",
         [
@@ -286,15 +294,32 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
                 "editor-text",
                 selected.read_only().map(|path| file(path).3.to_owned())?,
             ),
-            Button::new("Toggle Properties", move |_| {
+            Button::new(properties_label, move |_| {
                 show_properties.toggle("properties").map(|_| ())
             })
             .key("toggle-properties"),
         ],
     );
 
+    let stripe_status = selected.read_only().map(|path| {
+        let count = problems(path).len();
+        let noun = if count == 1 { "problem" } else { "problems" };
+        format!("{} · {count} {noun}", name(path))
+    })?;
+    let bottom_status = Row::new([Label::new(stripe_status)
+        .style(TextStyle::Caption)
+        .key("stripe-status")])
+    .align(Align::Center)
+    .key("bottom-status");
+
     let writer = changes.clone();
     let layout = ToolWindowLayout::new(editor)
+        // Reserve room for the editor so opposing tool panels yield before
+        // crushing it, and place a live file status readout in the bottom stripe.
+        .center_min_width(Length::from(180))
+        .center_min_height(Length::from(160))
+        .group_split(ToolEdge::Bottom, NormalizedValue::try_from(0.6)?)
+        .bottom_stripe_content(bottom_status)
         // The right edge has panels and no stripe: only the editor's button,
         // through the controller, opens Properties.
         .edge(ToolEdge::Right, EdgeMode::Panels)
@@ -320,10 +345,12 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             ToolWindow::new(
                 "problems",
                 problems_title,
-                padded("problems-body", [problem_list.key("list")]),
+                ScrollArea::new(padded("problems-lines", [problem_list.key("list")]))
+                    .key("problems-body"),
             )
             .icon(Icon::Warning)
             .edge(ToolEdge::Top)
+            .extent(Length::from(100))
             .actions(check_again.key("check-again")),
         )
         .window(
@@ -351,6 +378,7 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             .icon(Icon::Edit)
             .edge(ToolEdge::Bottom)
             .group(StripeGroup::End)
+            .extent(Length::from(110))
             .overlay(true),
         )
         .window(
@@ -397,19 +425,21 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
         .key("tool-stage");
 
     let inner_text = ui.signal("fn inner() {\n    outline();\n}".to_owned());
-    let inner = ToolWindowLayout::new(TextArea::new(inner_text).key("inner-editor")).window(
-        ToolWindow::new(
-            "nested-outline",
-            "Outline",
-            padded(
-                "nested-outline-body",
-                [Button::new("fn inner", |_| Ok(()))
-                    .frameless()
-                    .key("outline-item")],
-            ),
-        )
-        .icon(Icon::Link),
-    );
+    let inner = ToolWindowLayout::new(TextArea::new(inner_text).key("inner-editor"))
+        .center_min_width(Length::from(120))
+        .window(
+            ToolWindow::new(
+                "nested-outline",
+                "Outline",
+                padded(
+                    "nested-outline-body",
+                    [Button::new("fn inner", |_| Ok(()))
+                        .frameless()
+                        .key("outline-item")],
+                ),
+            )
+            .icon(Icon::Link),
+        );
     let nested = ToolWindowLayout::new(padded(
         "outer-editor",
         [label("outer-text", "mod structure;\n\nfn outer() {}")],

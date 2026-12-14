@@ -712,13 +712,13 @@ impl Runtime {
     }
     // Documented on `crate::host::HostIntegration::redock`.
     pub(crate) fn redock(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
-        self.return_view(window, false)
+        self.return_view(window)
     }
 
-    fn return_view(&mut self, window: &NativeWindowId, closing: bool) -> Result<(), RuntimeError> {
+    fn return_view(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
         self.shared.writable()?;
         let previous = self.current_window();
-        let result = self.redock_selected(window, closing);
+        let result = self.redock_selected(window);
         if result.is_err() {
             self.restore_selection(&previous);
         }
@@ -729,7 +729,6 @@ impl Runtime {
         &self,
         view: &WidgetId,
         destination: &NativeWindowId,
-        closing: bool,
     ) -> Result<bool, RuntimeError> {
         if !self.contains_window(destination) {
             return Err(RuntimeError::Unmounted);
@@ -741,8 +740,7 @@ impl Runtime {
         if destination.0.visible.get() && parent.as_ref().is_none_or(|p| p.visible.get()) {
             return Ok(true);
         }
-        if closing
-            && let Some(owner) = parent
+        if let Some(owner) = parent
             && self.entries[&owner.serial]
                 .component
                 .accepts_hidden_redock(view)
@@ -752,11 +750,7 @@ impl Runtime {
         Err(RuntimeError::Hidden)
     }
 
-    fn redock_selected(
-        &mut self,
-        window: &NativeWindowId,
-        closing: bool,
-    ) -> Result<(), RuntimeError> {
+    fn redock_selected(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError> {
         self.select_window(window)?;
         let view = self
             .window
@@ -768,10 +762,10 @@ impl Runtime {
             || self.primary_window(),
             |parent| NativeWindowId(parent.window()),
         );
-        self.admit_return(&view, &destination, closing)?;
+        self.admit_return(&view, &destination)?;
         self.movement_cleanup(&view)?;
         // Cleanup callbacks can hide or retire the destination.
-        let visible = self.admit_return(&view, &destination, closing)?;
+        let visible = self.admit_return(&view, &destination)?;
         // The detached window is retired below; a session in it ends first.
         if self.drag_in_window() {
             self.cancel_drag_infallibly();
@@ -1271,7 +1265,7 @@ impl Runtime {
             .closing_policy();
         match policy {
             DetachedClosePolicy::Redock => {
-                self.return_view(&self.current_window(), true)?;
+                self.return_view(&self.current_window())?;
             }
             DetachedClosePolicy::RemoveView => {
                 let view = self.detached_view().ok_or(RuntimeError::NotDetached)?;

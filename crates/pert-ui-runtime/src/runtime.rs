@@ -1387,10 +1387,9 @@ pub trait Component: std::any::Any {
         Ok(crate::TextCommandOutcome::NotAnEditor)
     }
 
-    /// Whether an accepted native close may return this detached child while
-    /// this owner or its window is hidden. Defaults to false, keeping the
-    /// window available until its owner is shown. Explicit redock requests
-    /// always require a visible owner.
+    /// Whether an accepted native close or explicit redock may return this
+    /// detached child while this owner or its window is hidden. Defaults to
+    /// false, keeping the window available until its owner is shown.
     ///
     /// Answer from local state without side effects. Admission can be checked
     /// again after input cleanup. Opt in only for children that can return

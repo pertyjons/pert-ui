@@ -582,6 +582,11 @@ impl Component for ContextOptions {
             self.shown = false;
         }
     }
+    fn inspect(&self) -> ComponentDetails {
+        let mut details = ComponentDetails::default();
+        details.validation.overlap = OverlapPolicy::Allow;
+        details
+    }
 }
 
 impl Component for Options {

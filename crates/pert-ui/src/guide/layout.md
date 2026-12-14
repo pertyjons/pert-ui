@@ -380,11 +380,12 @@ button, a command or its own gesture for a panel that is not a tab. The view kee
 its incarnation, local state, bindings and scheduling; closing the window re-docks
 it under the default [`DetachedClosePolicy`].
 
-A detached panel of [`ToolWindowLayout`] can close while another tab is
-selected or the original window is hidden. The panel returns collapsed
-and keeps its state. This leaves the active tab and focus alone. Other
-containers require a visible destination unless they opt in through
-[`Component::accepts_hidden_redock`].
+A detached panel of [`ToolWindowLayout`] can close or return to docking while
+another tab is selected or the original window is hidden. An unrequested close
+returns the panel collapsed, while a controller dock or collapse applies its
+requested state and keeps its retained content. This leaves the active tab and
+focus alone. Other containers require a visible destination unless they opt in
+through [`Component::accepts_hidden_redock`].
 
 Detachment is permitted per item, and nothing is detachable by accident: a strip
 offers the gesture only after `Tabs::detachable(true)`, and `Tab::detachable(false)`
@@ -579,6 +580,8 @@ let mut ui = Runtime::new();
 ui.set_viewport(Viewport::new(900.0, 600.0, 1.0)?)?;
 let workspace = || {
     ToolWindowLayout::new(Element::new("editor", Label::new("Document")))
+        .center_min_width(Length::from(240))
+        .bottom_stripe_content(Element::new("status", Label::new("Ready")))
         .window(ToolWindow::new("files", "Files", Element::new("tree", Label::new("Files")))
             .icon(Icon::Folder)
             .extent(Length::from(220))
@@ -588,8 +591,9 @@ let workspace = || {
             .edge(ToolEdge::Bottom))
 };
 
-// Stripes on two edges, and a command that opens a tool.
+// Stripes on two edges, a reactive expansion binding, and a command that opens a tool.
 let tools = ToolWindowController::new();
+let log_open = tools.expanded_binding(&ui, "log")?;
 let changes = Rc::new(RefCell::new(Vec::new()));
 let seen = changes.clone();
 let layout = workspace().controller(&tools).on_change(move |_, change| {
@@ -598,9 +602,11 @@ let layout = workspace().controller(&tools).on_change(move |_, change| {
 });
 let root = ui.mount_tree(Element::new("frame", layout))?;
 ui.flush(Duration::ZERO)?;
+assert!(!log_open.get()?);
 tools.expand("log")?;
 assert!(tools.is_expanded("log")?, "a change shows in the next query");
 ui.flush(Duration::ZERO)?;
+assert!(log_open.get()?);
 assert_eq!(*changes.borrow(), [("log".to_owned(), true, ChangeOrigin::Application)]);
 ui.unmount(&root)?;
 
@@ -625,7 +631,11 @@ is not wanted: [`EdgeMode::Panels`] gives it panels without a stripe, for tools
 only the application opens, and [`EdgeMode::None`] keeps it empty.
 [`ToolWindow::group`] puts a tool window in its stripe's end group, and when
 both groups of an edge are expanded a divider between the two panels moves the
-split.
+split (starting from [`ToolWindowLayout::group_split`], or equal when
+undescribed). [`ToolWindowLayout::top_stripe_content`] and
+[`ToolWindowLayout::bottom_stripe_content`] place an application element (such
+as a status readout) in the gap between a horizontal stripe's start and end
+groups without adding another row.
 
 **Overlay, floating and own window.** [`ToolWindow::overlay`] makes a tool
 window slide over the main content instead of taking room from it; it hides
@@ -645,9 +655,15 @@ follows it, and revoking one during a held resize or move cancels the gesture.
 Permissions never restrict the controller, a reveal or a workspace restore.
 
 **Geometry.** [`ToolWindow::extent`] describes a panel's starting size; without
-it a panel takes a quarter of the layout. The controller reads and sets a
-panel's extent, a floating frame and an edge's split, and each has a reset that
-returns to the described or default value.
+it a panel takes a quarter of the post-stripe axis length.
+[`ToolWindowLayout::center_min_width`] and [`ToolWindowLayout::center_min_height`]
+reserve space for nested center content (alongside the center child's hard
+minimum) while keeping panel preferences intact across temporary viewport
+shrinks. The controller reads and sets a panel's extent, a floating frame and
+an edge's split, and each has a reset that returns to the described or default
+value. [`ToolWindowController::expanded_binding`] exposes a tool window's
+expanded state as a read-only binding that stays in sync across mount,
+workspace restore and user interaction.
 
 **Workspace.** A layout takes part in [workspace](#workspaces) capture and
 restore with everything the user arranged: which tool windows are expanded,

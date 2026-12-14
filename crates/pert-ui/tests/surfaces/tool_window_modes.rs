@@ -1871,7 +1871,6 @@ fn close_panel_with_hidden_owner_preserves_focus_and_identity() -> TestResult {
             assert_eq!(ui.focused(), Some(mixer.clone()));
         }
         let before = ui.focused();
-        assert_eq!(ui.redock(&detached), Err(RuntimeError::Hidden));
         ui.select_window(&detached)?;
         log.borrow_mut().clear();
         ui.focus(&body)?;
@@ -1912,5 +1911,309 @@ fn close_panel_with_hidden_owner_preserves_focus_and_identity() -> TestResult {
         assert_ne!(reopened, detached);
         assert_eq!(ui.window_of(&body)?, reopened);
     }
+    Ok(())
+}
+
+#[test]
+fn controller_collapse_dock_and_explicit_redock_return_panel_to_hidden_owner() -> TestResult {
+    // Under D6B, ToolWindowLayout's accepts_hidden_redock covers explicit
+    // redock too: controller.collapse, controller.set_mode(Docked) and direct
+    // ui.redock all return a detached panel while its owning tab is hidden,
+    // without switching tabs or stealing focus.
+    for action in ["collapse", "dock", "redock"] {
+        let mut ui = ui();
+        let controller = ToolWindowController::new();
+        let frame = Element::new("frame", layout().controller(&controller));
+        let root = ui.mount_tree(Element::new(
+            "tabs",
+            Tabs::new([
+                Tab::new("editor", "Editor", frame),
+                Tab::new("mixer", "Mixer", button("mix")),
+            ]),
+        ))?;
+        flush(&mut ui);
+        controller.expand("files")?;
+        flush(&mut ui);
+        let owner = find(&ui, &root, "frame");
+        let panel = child(&ui, &owner, "files");
+        let body = find(&ui, &root, "files-body");
+        controller.set_mode("files", ToolWindowMode::Window)?;
+        flush(&mut ui);
+        let detached = host_detach(&mut ui, &panel);
+
+        // Switch to the other tab so the owning ToolWindowLayout is hidden.
+        let mixer = find(&ui, &root, "mix");
+        ui.reveal_and_focus(&mixer)?;
+        assert_eq!(ui.focused(), Some(mixer.clone()));
+
+        match action {
+            "collapse" => {
+                controller.collapse("files")?;
+                ui.select_window(&detached)?;
+                flush(&mut ui);
+                let requests = ui.take_presentation_requests()?;
+                assert_eq!(requests.len(), 1, "{action}: one redock request");
+                let PresentationAction::Redock(win) = requests[0].action() else {
+                    panic!("{action}: expected Redock, got {:?}", requests[0].action());
+                };
+                assert_eq!(win, &detached);
+                ui.redock(win)?;
+            }
+            "dock" => {
+                controller.set_mode("files", ToolWindowMode::Docked)?;
+                ui.select_window(&detached)?;
+                flush(&mut ui);
+                let requests = ui.take_presentation_requests()?;
+                assert_eq!(requests.len(), 1, "{action}: one redock request");
+                let PresentationAction::Redock(win) = requests[0].action() else {
+                    panic!("{action}: expected Redock, got {:?}", requests[0].action());
+                };
+                assert_eq!(win, &detached);
+                ui.redock(win)?;
+            }
+            "redock" => {
+                ui.redock(&detached)?;
+            }
+            _ => unreachable!(),
+        }
+
+        // Detached window retired, active Mixer tab and focus untouched.
+        assert!(!ui.contains_window(&detached), "{action}: window retired");
+        assert_eq!(
+            ui.focused(),
+            Some(mixer.clone()),
+            "{action}: focus preserved"
+        );
+
+        // Returning to Editor tab shows the expected state.
+        ui.reveal_child(&root, "editor")?;
+        flush(&mut ui);
+        assert_eq!(ui.window_of(&body)?, ui.primary_window());
+        match action {
+            "collapse" => {
+                assert!(!controller.is_expanded("files")?);
+                assert_eq!(controller.mode("files")?, ToolWindowMode::Window);
+                assert!(!shown(&ui, "files-body"));
+            }
+            "dock" => {
+                assert!(controller.is_expanded("files")?);
+                assert_eq!(controller.mode("files")?, ToolWindowMode::Docked);
+                assert!(shown(&ui, "files-body"));
+            }
+            "redock" => {
+                // An unrequested return collapses to the stripe, keeping Window mode.
+                assert!(!controller.is_expanded("files")?);
+                assert_eq!(controller.mode("files")?, ToolWindowMode::Window);
+                assert!(!shown(&ui, "files-body"));
+            }
+            _ => unreachable!(),
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn failed_or_queue_full_redock_reconciles_model_and_allows_retry_with_hidden_owner() -> TestResult {
+    // 1) WindowRequestFull on redock with a hidden owner reconciles the model
+    // back to expanded/Window (so expanded_binding stays truthful) and allows a
+    // clean retry once the host drains the queue.
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let files_open = controller.expanded_binding(&ui, "files")?;
+    let frame = Element::new("frame", layout().controller(&controller));
+    let root = ui.mount_tree(Element::new(
+        "tabs",
+        Tabs::new([
+            Tab::new("editor", "Editor", frame),
+            Tab::new("mixer", "Mixer", button("mix")),
+        ]),
+    ))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    let owner = find(&ui, &root, "frame");
+    let panel = child(&ui, &owner, "files");
+    controller.set_mode("files", ToolWindowMode::Window)?;
+    flush(&mut ui);
+    let detached = host_detach(&mut ui, &panel);
+    assert!(files_open.get()?);
+
+    // Hide the owning tab.
+    let mixer = find(&ui, &root, "mix");
+    ui.reveal_and_focus(&mixer)?;
+
+    // Saturate the presentation request queue so redock_window returns WindowRequestFull.
+    let primary = ui.primary_window();
+    let _fill: Vec<PresentationReceipt> = (0..Runtime::MAX_WINDOW_REQUESTS)
+        .map(|_| ui.request_close(&primary).unwrap())
+        .collect();
+    controller.collapse("files")?;
+    ui.select_window(&detached)?;
+    assert_eq!(
+        ui.flush(Duration::ZERO),
+        Err(RuntimeError::WindowRequestFull)
+    );
+    // Model reconciled back to reality: still expanded in Window mode, window open.
+    assert!(controller.is_expanded("files")?);
+    assert_eq!(controller.mode("files")?, ToolWindowMode::Window);
+    assert!(ui.contains_window(&detached));
+
+    // Drain the queue and retry collapse: succeeds cleanly and returns the panel.
+    let _ = ui.take_presentation_requests()?;
+    controller.collapse("files")?;
+    flush(&mut ui);
+    let requests = ui.take_presentation_requests()?;
+    assert_eq!(requests.len(), 1);
+    let PresentationAction::Redock(win) = requests[0].action() else {
+        panic!("expected Redock, got {:?}", requests[0].action());
+    };
+    ui.redock(win)?;
+    assert!(!ui.contains_window(&detached));
+    ui.reveal_child(&root, "editor")?;
+    flush(&mut ui);
+    assert!(!controller.is_expanded("files")?);
+    assert!(!files_open.get()?);
+
+    // 2) Host-side Failed and CloseRejected receipts with a hidden owner are
+    // observed by the detached panel's own update, reconcile the model back to
+    // reality without looping, and permit a clean subsequent retry.
+    for failure in [
+        PresentationStatus::Failed(WindowError::Creation("busy".into())),
+        PresentationStatus::CloseRejected,
+    ] {
+        controller.expand("files")?;
+        flush(&mut ui);
+        let owner = find(&ui, &root, "frame");
+        let panel = child(&ui, &owner, "files");
+        let detached = host_detach(&mut ui, &panel);
+        let mixer = find(&ui, &root, "mix");
+        ui.reveal_and_focus(&mixer)?;
+
+        controller.set_mode("files", ToolWindowMode::Docked)?;
+        ui.select_window(&detached)?;
+        flush(&mut ui);
+        let requests = ui.take_presentation_requests()?;
+        assert_eq!(requests.len(), 1);
+        requests.into_iter().next().unwrap().complete(failure)?;
+        flush(&mut ui);
+
+        // Model reconciled back to Window + expanded and did NOT queue a retry loop.
+        assert!(controller.is_expanded("files")?);
+        assert_eq!(controller.mode("files")?, ToolWindowMode::Window);
+        assert!(
+            ui.take_presentation_requests()?.is_empty(),
+            "failed/rejected return must not loop"
+        );
+        assert!(ui.contains_window(&detached));
+
+        // Explicit retry succeeds.
+        controller.collapse("files")?;
+        flush(&mut ui);
+        let requests = ui.take_presentation_requests()?;
+        assert_eq!(requests.len(), 1);
+        let PresentationAction::Redock(win) = requests[0].action() else {
+            panic!("expected Redock");
+        };
+        ui.redock(win)?;
+        ui.reveal_child(&root, "editor")?;
+        flush(&mut ui);
+        assert!(!controller.is_expanded("files")?);
+    }
+    Ok(())
+}
+
+#[test]
+fn stale_detach_receipt_retired_on_same_key_recreation() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let describe = |with_files: bool| {
+        let mut l = ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Stripe)
+            .controller(&controller);
+        if with_files {
+            l = l.window(window("files").mode(ToolWindowMode::Window).expanded(true));
+        }
+        Element::new("frame", l)
+    };
+    let parent = ui.mount_tree(Element::new("stack", Column::new([describe(true)])))?;
+    flush(&mut ui);
+    let old_requests = ui.take_presentation_requests()?;
+    assert_eq!(old_requests.len(), 1);
+
+    // Remove and recreate `files` while the old detach receipt is still pending.
+    ui.reconcile_children(&parent, vec![describe(false)])?;
+    flush(&mut ui);
+    ui.reconcile_children(&parent, vec![describe(true)])?;
+    flush(&mut ui);
+    let new_requests = ui.take_presentation_requests()?;
+    assert_eq!(new_requests.len(), 1);
+
+    // Failing the stale receipt from the removed incarnation must not force the
+    // recreated tool window back to docked mode.
+    old_requests
+        .into_iter()
+        .next()
+        .unwrap()
+        .complete(PresentationStatus::Failed(WindowError::Creation(
+            "stale".into(),
+        )))?;
+    flush(&mut ui);
+    assert_eq!(
+        controller.mode("files")?,
+        ToolWindowMode::Window,
+        "stale detach failure must not alter recreated incarnation"
+    );
+    Ok(())
+}
+
+#[test]
+fn pending_detach_docked_before_host_commits_requests_return_immediately() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;
+    flush(&mut ui);
+    controller.expand("files")?;
+    flush(&mut ui);
+    let panel = child(&ui, &root, "files");
+    controller.set_mode("files", ToolWindowMode::Window)?;
+    flush(&mut ui);
+
+    // Take the pending detach request, then switch the tool back to Docked
+    // BEFORE the host commits the detach.
+    let requests = ui.take_presentation_requests()?;
+    assert_eq!(requests.len(), 1);
+    controller.set_mode("files", ToolWindowMode::Docked)?;
+    flush(&mut ui);
+
+    // Now the host commits that late detach and marks it Presented.
+    let request = requests.into_iter().next().unwrap();
+    let PresentationAction::Detach { view, options } = request.action() else {
+        panic!("expected Detach");
+    };
+    assert_eq!(view, &panel);
+    let prepared = ui.prepare_detach(view, options.clone())?;
+    let detached = ui.commit_detach(prepared)?;
+    request.complete(PresentationStatus::Presented(detached.clone()))?;
+    let primary = ui.primary_window();
+    ui.select_window(&primary)?;
+    flush(&mut ui);
+    ui.select_window(&detached)?;
+    flush(&mut ui);
+
+    // The layout/panel must immediately request a Redock for the already-docked tool.
+    let return_requests = ui.take_presentation_requests()?;
+    assert_eq!(
+        return_requests.len(),
+        1,
+        "late detach of an already-docked panel must schedule a Redock"
+    );
+    let PresentationAction::Redock(win) = return_requests[0].action() else {
+        panic!("expected Redock, got {:?}", return_requests[0].action());
+    };
+    assert_eq!(win, &detached);
+    ui.redock(win)?;
+    assert!(!ui.contains_window(&detached));
+    assert_eq!(controller.mode("files")?, ToolWindowMode::Docked);
+    assert!(controller.is_expanded("files")?);
     Ok(())
 }

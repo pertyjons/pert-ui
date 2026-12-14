@@ -3,27 +3,22 @@
 //! panels across the edge, and the one between the panels of its two
 //! groups, which moves their split along the edge.
 use super::ToolEdge;
-use super::model::{self, DividerKind, GroupSplit, Link};
+use super::model::{self, DividerKind, Link};
 use crate::*;
 use std::{cell::Cell, collections::BTreeSet, rc::Rc};
 
-/// The extents the edge's expanded tool windows had before a resize began,
-/// restored when it is cancelled.
-struct OriginalExtent {
-    key: String,
-    extent: Option<f32>,
-    restored: Option<(f32, f64)>,
-}
-/// What a resize began from: the extents, and the edge's split.
-struct Original {
-    extents: Vec<OriginalExtent>,
-    split: Option<GroupSplit>,
+/// The specific tool window incarnations and presentation layer that a resize
+/// gesture started on. If the panels open on the edge change identity or switch
+/// between docked and overlay mid-gesture, the gesture cancels instead of
+/// retargeting.
+struct TargetSet {
+    targets: Vec<(String, u64, bool)>,
 }
 
 struct Drag {
     position: f32,
     extent: f32,
-    original: Original,
+    targets: TargetSet,
 }
 
 pub(super) struct EdgeDivider {
@@ -38,7 +33,7 @@ pub(super) struct EdgeDivider {
     hovered: bool,
     drag: Option<Drag>,
     keys: BTreeSet<KeyCode>,
-    key_origin: Option<Original>,
+    key_targets: Option<TargetSet>,
     size: Cell<Size>,
     /// The divider's name from the installed string table.
     name: String,
@@ -55,7 +50,7 @@ impl EdgeDivider {
             hovered: false,
             drag: None,
             keys: BTreeSet::new(),
-            key_origin: None,
+            key_targets: None,
             size: Cell::new(Size::ZERO),
             name: UiStrings::english().text(Self::role(edge, kind)).to_owned(),
         }
@@ -72,21 +67,38 @@ impl EdgeDivider {
     fn sideways(&self) -> bool {
         self.edge.vertical() != (self.kind == DividerKind::Split)
     }
-    fn original(&self) -> Original {
+    fn snapshot_targets(&self) -> TargetSet {
         let model = self.link.model();
         let model = model.borrow();
-        Original {
-            extents: model
+        TargetSet {
+            targets: model
                 .resized_by(self.edge, self.kind)
                 .into_iter()
-                .map(|window| OriginalExtent {
-                    key: window.key.clone(),
-                    extent: window.extent,
-                    restored: window.restored,
-                })
+                .map(|window| (window.key.clone(), window.incarnation, window.overlay))
                 .collect(),
-            split: *model.split.get(self.edge),
         }
+    }
+    fn active_targets(&self) -> Option<&[(String, u64, bool)]> {
+        self.drag
+            .as_ref()
+            .map(|drag| drag.targets.targets.as_slice())
+            .or_else(|| self.key_targets.as_ref().map(|set| set.targets.as_slice()))
+    }
+    fn targets_match(&self, targets: &[(String, u64, bool)]) -> bool {
+        let model = self.link.model();
+        let model = model.borrow();
+        let current = model.resized_by(self.edge, self.kind);
+        current.len() == targets.len()
+            && current
+                .iter()
+                .zip(targets)
+                .all(|(window, (key, inc, overlay))| {
+                    window.key == *key && window.incarnation == *inc && window.overlay == *overlay
+                })
+    }
+    fn active_targets_match(&self) -> bool {
+        self.active_targets()
+            .is_none_or(|targets| self.targets_match(targets))
     }
     /// The along-axis coordinate of a pointer position in the layout's
     /// space, signed so that larger values grow the panel. The layout's space
@@ -108,7 +120,7 @@ impl EdgeDivider {
         })
     }
     fn resizing(&self) -> bool {
-        self.drag.is_some() || self.key_origin.is_some()
+        self.drag.is_some() || self.key_targets.is_some()
     }
     fn set_resizing(&self) {
         let resizing = self.resizing();
@@ -120,9 +132,18 @@ impl EdgeDivider {
             .get_mut(self.edge)
             .get_mut(self.kind) = resizing;
     }
-    /// Moves the edge's panels to `extent`, or the split's start panel to
-    /// that length, kept within the arranged range.
-    fn resize_to(&self, cx: &mut EventContext, extent: f32) {
+    /// Updates the uncommitted live preview of the edge's panels or split,
+    /// cancelling the gesture if the affected tool windows changed mid-gesture.
+    fn resize_to(&mut self, cx: &mut EventContext, extent: f32) {
+        let Some(targets) = self.active_targets().map(<[(String, u64, bool)]>::to_vec) else {
+            return;
+        };
+        if !self.targets_match(&targets) {
+            self.cancel();
+            cx.release_pointer();
+            cx.invalidate(Invalidation::Layout);
+            return;
+        }
         let model = self.link.model();
         let mut model = model.borrow_mut();
         if self.kind == DividerKind::Split {
@@ -136,13 +157,14 @@ impl EdgeDivider {
             // The same share again changes nothing: the arranged length is
             // the share's, which rounding can keep a fraction off the
             // pointer, and the motion replayed after a layout must settle.
+            let current = model
+                .preview_split
+                .get(self.edge)
+                .or_else(|| model.split_share(self.edge));
             if let Ok(share) = NormalizedValue::try_from(length / geometry.room)
-                && model.split_share(self.edge) != Some(share)
+                && current != Some(share)
             {
-                *model.split.get_mut(self.edge) = Some(GroupSplit {
-                    share,
-                    restored: None,
-                });
+                *model.preview_split.get_mut(self.edge) = Some(share);
                 cx.invalidate(Invalidation::Layout);
             }
             return;
@@ -158,7 +180,7 @@ impl EdgeDivider {
         };
         let extent = extent.clamp(geometry.minimum, geometry.maximum.max(geometry.minimum));
         if extent != geometry.extent {
-            model.set_extent(self.edge, overlay, extent);
+            model.set_preview_extents(&targets, Some(extent));
             cx.invalidate(Invalidation::Layout);
         }
     }
@@ -171,48 +193,28 @@ impl EdgeDivider {
             DividerKind::Split => model.split_geometry.get(self.edge).map(|g| g.length),
         }
     }
-    fn restore(&mut self, original: Original) {
+    fn clear_preview(&self, targets: &[(String, u64, bool)]) {
         let model = self.link.model();
         let mut model = model.borrow_mut();
         if self.kind == DividerKind::Split {
-            *model.split.get_mut(self.edge) = original.split;
-            return;
-        }
-        for original in original.extents {
-            if let Some(window) = model
-                .windows
-                .iter_mut()
-                .find(|window| window.key == original.key)
-            {
-                window.extent = original.extent;
-                window.restored = original.restored;
-            }
+            *model.preview_split.get_mut(self.edge) = None;
+        } else {
+            model.set_preview_extents(targets, None);
         }
     }
-    /// Reports the committed extent of each tool window a resize that began
-    /// at `original` changed.
-    fn report(&self, original: &Original) {
+    /// Commits any live preview into persisted preferences and records
+    /// notifications for each changed tool window.
+    fn commit(&self, targets: &[(String, u64, bool)]) {
+        if !self.targets_match(targets) {
+            self.clear_preview(targets);
+            return;
+        }
         let model = self.link.model();
         let mut model = model.borrow_mut();
         if self.kind == DividerKind::Split {
-            // The share, not where it came from: a split dragged back to
-            // a restored share is unchanged.
-            if model.split_share(self.edge) != original.split.map(|split| split.share) {
-                model.record_split(self.edge, ChangeOrigin::User);
-            }
-            return;
-        }
-        for original in &original.extents {
-            if model
-                .window(&original.key)
-                .is_some_and(|window| window.extent != original.extent)
-            {
-                model.record(
-                    &original.key,
-                    crate::ToolWindowChangeKind::Geometry,
-                    ChangeOrigin::User,
-                );
-            }
+            model.commit_preview_split(self.edge);
+        } else {
+            model.commit_preview_extents(targets);
         }
     }
     /// Gives up a resize the application's geometry call ended, keeping
@@ -232,8 +234,12 @@ impl EdgeDivider {
         if held {
             return false;
         }
-        self.drag = None;
-        self.key_origin = None;
+        if let Some(drag) = self.drag.take() {
+            self.clear_preview(&drag.targets.targets);
+        }
+        if let Some(targets) = self.key_targets.take() {
+            self.clear_preview(&targets.targets);
+        }
         self.keys.clear();
         true
     }
@@ -242,10 +248,10 @@ impl EdgeDivider {
         // call's value stays, whichever path ends the gesture here.
         self.yielded();
         if let Some(drag) = self.drag.take() {
-            self.restore(drag.original);
+            self.clear_preview(&drag.targets.targets);
         }
-        if let Some(original) = self.key_origin.take() {
-            self.restore(original);
+        if let Some(targets) = self.key_targets.take() {
+            self.clear_preview(&targets.targets);
         }
         self.keys.clear();
         self.set_resizing();
@@ -295,10 +301,7 @@ impl Component for EdgeDivider {
         }
     }
     fn unmounted(&mut self) {
-        self.drag = None;
-        self.key_origin = None;
-        self.keys.clear();
-        self.set_resizing();
+        self.cancel();
         self.give_up_focus();
     }
     fn focus_gained(&mut self, _: &mut EventContext) {
@@ -337,7 +340,7 @@ impl Component for EdgeDivider {
             cx.cancel_input();
             cx.request_layout();
         }
-        if !self.enabled && self.resizing() {
+        if (!self.enabled || !self.active_targets_match()) && self.resizing() {
             self.cancel();
             cx.cancel_input();
             cx.request_layout();
@@ -373,7 +376,7 @@ impl Component for EdgeDivider {
         }
         match event.kind() {
             PointerKind::Press(PointerButton::Primary) => {
-                if self.key_origin.is_some() {
+                if self.key_targets.is_some() {
                     return Ok(InputOutcome::Handled);
                 }
                 let (Some(position), Some(extent)) =
@@ -386,7 +389,7 @@ impl Component for EdgeDivider {
                 self.drag = Some(Drag {
                     position,
                     extent,
-                    original: self.original(),
+                    targets: self.snapshot_targets(),
                 });
                 self.set_resizing();
                 cx.invalidate(Invalidation::Paint);
@@ -401,7 +404,7 @@ impl Component for EdgeDivider {
             }
             PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
                 if let Some(drag) = self.drag.take() {
-                    self.report(&drag.original);
+                    self.commit(&drag.targets.targets);
                 }
                 self.set_resizing();
                 cx.release_pointer();
@@ -464,8 +467,8 @@ impl Component for EdgeDivider {
         }
         match event.transition {
             KeyTransition::Pressed => {
-                if self.key_origin.is_none() {
-                    self.key_origin = Some(self.original());
+                if self.key_targets.is_none() {
+                    self.key_targets = Some(self.snapshot_targets());
                     self.set_resizing();
                 }
                 self.keys.insert(event.code);
@@ -476,8 +479,8 @@ impl Component for EdgeDivider {
             KeyTransition::Released | KeyTransition::UnmatchedRelease => {
                 self.keys.remove(&event.code);
                 if self.keys.is_empty() {
-                    if let Some(original) = self.key_origin.take() {
-                        self.report(&original);
+                    if let Some(targets) = self.key_targets.take() {
+                        self.commit(&targets.targets);
                     }
                     self.set_resizing();
                 }
@@ -568,8 +571,14 @@ impl Component for EdgeDivider {
                 .insert("extent".into(), InspectValue::Number(f64::from(extent)));
         }
         if self.kind == DividerKind::Split {
-            // The chosen share of the start group; absent for the equal split.
-            let share = self.link.model().borrow().split_share(self.edge);
+            // The chosen or live-preview share of the start group; absent while
+            // the described or equal default applies.
+            let model = self.link.model();
+            let model = model.borrow();
+            let share = model
+                .preview_split
+                .get(self.edge)
+                .or_else(|| model.split_share(self.edge));
             if let Some(share) = share {
                 details
                     .properties
@@ -594,19 +603,18 @@ mod tests {
     fn restore_remains_busy_until_every_edge_resize_ends() -> Result<(), Box<dyn std::error::Error>>
     {
         let mut layout = crate::ToolWindowLayout::new(Element::new("body", Label::new("Body")));
-        let none = || Original {
-            extents: Vec::new(),
-            split: None,
+        let none = || TargetSet {
+            targets: Vec::new(),
         };
         let mut left = EdgeDivider::new(layout.link.clone(), ToolEdge::Left, DividerKind::Docked);
         // Any of an edge's dividers keeps a restore busy, also the split.
         let mut bottom =
             EdgeDivider::new(layout.link.clone(), ToolEdge::Bottom, DividerKind::Split);
-        left.key_origin = Some(none());
+        left.key_targets = Some(none());
         bottom.drag = Some(Drag {
             position: 0.0,
             extent: 0.0,
-            original: none(),
+            targets: none(),
         });
         left.set_resizing();
         bottom.set_resizing();

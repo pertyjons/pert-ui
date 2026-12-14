@@ -4,8 +4,17 @@ use super::*;
 use crate::*;
 use std::{
     cell::RefCell,
+    collections::BTreeSet,
     rc::{Rc, Weak},
 };
+
+/// Verifies two runtimes match without subscribing a component.
+pub(super) fn check_same_runtime(a: &UiSettings, b: &UiSettings) -> Result<(), RuntimeError> {
+    if !a.zoom_binding()?.same_source(&b.zoom_binding()?) {
+        return Err(RuntimeError::ForeignRuntime);
+    }
+    Ok(())
+}
 
 /// Lets the application expand and collapse the tool windows of one mounted
 /// [`ToolWindowLayout`], for example from commands bound to shortcuts such
@@ -31,6 +40,7 @@ use std::{
 #[derive(Clone, Default)]
 pub struct ToolWindowController {
     link: Rc<RefCell<Weak<Link>>>,
+    expanded: Rc<RefCell<Option<Signal<BTreeSet<String>>>>>,
 }
 /// Shows only whether the controller is attached to a mounted layout.
 impl std::fmt::Debug for ToolWindowController {
@@ -64,6 +74,76 @@ impl ToolWindowController {
     /// Whether both handles are the same controller.
     pub(super) fn same_as(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.link, &other.link)
+    }
+    /// The controller's expansion observer snapshot, if any binding has been
+    /// requested.
+    pub(super) fn observer(&self) -> Option<Signal<BTreeSet<String>>> {
+        self.expanded.borrow().clone()
+    }
+    /// Returns a read-only reactive binding reporting whether tool window
+    /// `key` is currently expanded in the layout this controller drives.
+    ///
+    /// Unlike [`Self::is_expanded`], this may be called before the layout
+    /// mounts or attaches (reading `false` until the layout's first delivery
+    /// after attachment, including after a pre-flush
+    /// [`Runtime::restore_workspace`](crate::Runtime::restore_workspace) or
+    /// [`Runtime::replace_root`](crate::Runtime::replace_root)) and never
+    /// fails for an unknown or removed key (which reads `false`). Workspace
+    /// persistence remains authoritative. A tool window presented in its own
+    /// native window (`ToolWindowMode::Window`) is expanded and reads `true`.
+    /// When the controller detaches, the binding keeps its last published
+    /// value until reattachment. Deliveries in a hidden native window or
+    /// never-updated hidden subtree wait until that view is shown.
+    ///
+    /// Pass any [`StateOwner`] of the layout's runtime (`&ui`, `&cx`, etc.).
+    ///
+    /// Prefer this over mirroring expansion into a manual signal from
+    /// [`ToolWindowLayout::on_change`]: `on_change` reports discrete deltas
+    /// (leaving it for logging, telemetry or origin-sensitive side effects),
+    /// whereas `expanded_binding` publishes the layout's current expanded
+    /// snapshot in delivery before queued `on_change` callbacks run — so it
+    /// stays in sync automatically across mount, pre-flush restore and root
+    /// replacement, and always reflects the latest state even if older queued
+    /// changes are still draining.
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::ForeignRuntime`] when `owner` belongs to a
+    /// different runtime from this controller's earlier bindings or attached
+    /// layout, and [`RuntimeError::Closed`] after runtime shutdown.
+    pub fn expanded_binding(
+        &self,
+        owner: &impl StateOwner,
+        key: impl Into<String>,
+    ) -> Result<ReadSignal<bool>, RuntimeError> {
+        let key = key.into();
+        let owner_settings = owner.ui_settings();
+        let signal = {
+            let mut slot = self.expanded.borrow_mut();
+            if let Some(existing) = slot.as_ref() {
+                check_same_runtime(&existing.ui_settings(), &owner_settings)?;
+                existing.clone()
+            } else {
+                let initial = if let Some(link) = self.link.borrow().upgrade() {
+                    let model = link.model();
+                    let model = model.borrow();
+                    if let Some(revision) = &model.revision {
+                        check_same_runtime(&revision.ui_settings(), &owner_settings)?;
+                    } else {
+                        let _ = owner_settings.zoom_binding()?;
+                    }
+                    model.expanded_keys()
+                } else {
+                    let _ = owner_settings.zoom_binding()?;
+                    BTreeSet::new()
+                };
+                let signal = owner.signal(initial);
+                *slot = Some(signal.clone());
+                signal
+            }
+        };
+        signal
+            .read_only()
+            .map(move |expanded| expanded.contains(&key))
     }
     fn model(&self) -> Result<Rc<RefCell<Model>>, RuntimeError> {
         self.link
@@ -303,7 +383,11 @@ impl ToolWindowController {
         let window = model
             .window(key)
             .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()))?;
-        Ok(window.extent.map(Length::new).transpose()?)
+        Ok(window
+            .preview_extent
+            .or(window.extent)
+            .map(Length::new)
+            .transpose()?)
     }
     /// Sets a tool window's floating frame, in the layout's logical
     /// coordinates, whatever its mode: the frame applies while it floats.
@@ -344,7 +428,9 @@ impl ToolWindowController {
     }
     /// The floating frame the user, the application or a restore chose for
     /// a tool window, as it was set; `None` while the default frame
-    /// applies.
+    /// applies. While the user holds a move or resize of that frame, this
+    /// returns the live preview frame without committing it to workspace
+    /// capture.
     ///
     /// # Errors
     /// As [`Self::is_expanded`].
@@ -353,7 +439,7 @@ impl ToolWindowController {
         let model = model.borrow();
         model
             .window(key)
-            .map(|window| window.floating)
+            .map(|window| window.preview_floating.or(window.floating))
             .ok_or_else(|| LayoutError::UnknownKey(key.to_owned()).into())
     }
     /// Sets the share of `edge` its start group's panel takes while both
@@ -379,9 +465,9 @@ impl ToolWindowController {
     ) -> Result<bool, RuntimeError> {
         self.write_split(edge, Some(share))
     }
-    /// Returns `edge` to the equal split, with the reporting and
-    /// cancellation of [`Self::set_group_split`]. Returns whether anything
-    /// changed.
+    /// Returns `edge` to its described default split (equal when undescribed),
+    /// with the reporting and cancellation of [`Self::set_group_split`].
+    /// Returns whether anything changed.
     ///
     /// # Errors
     /// As [`Self::set_group_split`].
@@ -401,7 +487,9 @@ impl ToolWindowController {
         })
     }
     /// The share of `edge` the user, the application or a restore chose for
-    /// its start group's panel; `None` while the equal split applies.
+    /// its start group's panel; `None` while its described or equal default
+    /// applies. While the user holds the edge's split divider, this returns
+    /// the live preview share without committing it to workspace capture.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Unmounted`] when no mounted layout uses this
@@ -414,7 +502,7 @@ impl ToolWindowController {
         if *model.edges.get(edge) == EdgeMode::None {
             return Err(LayoutError::UnavailableEdge.into());
         }
-        Ok(model.split_share(edge))
+        Ok((*model.preview_split.get(edge)).or_else(|| model.split_share(edge)))
     }
     /// Sets whether stripe buttons show names beside their icons. With
     /// [`ToolWindowLayout::bind_show_names`] it writes that binding. Returns whether

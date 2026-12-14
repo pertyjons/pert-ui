@@ -426,10 +426,13 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// `WriteDuringUpdate`, `WriteDuringLayout`, `WriteDuringPaint`,
     /// `WriteDuringInspection` or `WriteDuringDelivery` when called from inside that phase;
     /// `ForeignRuntime` for a window identity of another runtime; `Unmounted` for one
-    /// that is retired or unmounted; `NotDetached` for a window that is not a detached view; `Hidden` when the view, its
-    /// owner or the owner's window is hidden; `ModalBlocked` when the subtree holds an open
+    /// that is retired or unmounted; `NotDetached` for a window that is not a detached view; `Hidden` when the detached view itself is hidden, or when its
+    /// owner or the owner's window is hidden and the owner did not opt in through
+    /// [`Component::accepts_hidden_redock`](crate::Component::accepts_hidden_redock);
+    /// `ModalBlocked` when the subtree holds an open
     /// modal dialog; and `ForeignRuntime` or `Unmounted` when the view or its owner is no
-    /// longer mounted. A focus-loss error from the focused component or an ancestor is
+    /// longer mounted. A hidden return leaves focus in the destination alone. A
+    /// focus-loss error from the focused component or an ancestor is
     /// returned as for [`Self::commit_detach`], and the view stays detached.
     fn redock(&mut self, window: &NativeWindowId) -> Result<(), RuntimeError>;
     /// Applies accepted close policy to the selected detached window. Main-window
@@ -437,10 +440,7 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     ///
     /// # Errors
     /// Returns `NotDetached` when the selected window is the main window. The `Redock`
-    /// policy forwards the errors of [`Self::redock`], except that a hidden owner
-    /// or destination window is allowed when the parent opts in through
-    /// [`Component::accepts_hidden_redock`](crate::Component::accepts_hidden_redock).
-    /// Such a return leaves focus in the destination alone. The detached view
+    /// policy forwards the errors of [`Self::redock`]. The detached view
     /// itself must still be visible. The `RemoveView` policy forwards errors of
     /// [`Runtime::unmount`].
     fn close_detached_window(&mut self) -> Result<PresentationStatus, RuntimeError>;

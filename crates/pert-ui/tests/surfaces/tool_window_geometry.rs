@@ -680,3 +680,391 @@ fn an_edge_s_mode_holds_whichever_way_round_it_is_described() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn center_minimum_protects_nested_editors_and_recovers_preferred_extents() -> TestResult {
+    // Wishlist #1: two 141 px bottom tools beside nested Tabs + stacked center
+    // content at 640x480 @ 1.25x (logical 512x384), then growing back to 1280x820.
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(640.0, 480.0, 1.25)?)?;
+    let controller = ToolWindowController::new();
+    let nested_center = Element::new(
+        "tabs",
+        Tabs::new([Tab::new(
+            "patch",
+            "Patch",
+            Element::new(
+                "editor-stack",
+                Column::new([
+                    Element::new("header", Label::new("Patch editor")),
+                    button("instrument-tree").with_grow(1),
+                    button("module-tree").with_grow(1),
+                ])
+                .align(Align::Stretch),
+            ),
+        )]),
+    );
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(nested_center)
+            .edge(ToolEdge::Bottom, EdgeMode::Panels)
+            .center_min_height(Length::new(220.0)?)
+            .center_min_width(Length::new(260.0)?)
+            .window(
+                window("keyboard", ToolEdge::Bottom)
+                    .extent(Length::new(141.0)?)
+                    .expanded(true),
+            )
+            .window(
+                window("history", ToolEdge::Bottom)
+                    .group(StripeGroup::End)
+                    .extent(Length::new(141.0)?)
+                    .expanded(true),
+            )
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    let props = ui
+        .inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "frame")
+        .unwrap()
+        .details
+        .properties;
+    assert_eq!(
+        props.get("center_min_width"),
+        Some(&InspectValue::Number(260.0))
+    );
+    assert_eq!(
+        props.get("center_min_height"),
+        Some(&InspectValue::Number(220.0))
+    );
+
+    // Check all four expansion combinations of the two bottom tools.
+    for (kb, hist) in [(true, true), (true, false), (false, true), (false, false)] {
+        if kb {
+            controller.expand("keyboard")?;
+        } else {
+            controller.collapse("keyboard")?;
+        }
+        if hist {
+            controller.expand("history")?;
+        } else {
+            controller.collapse("history")?;
+        }
+        flush(&mut ui);
+        assert!(
+            rect(&ui, &root, "tabs").height() >= 220.0,
+            "center kept >= 220 for ({kb}, {hist}), got {}",
+            rect(&ui, &root, "tabs").height()
+        );
+        assert!(
+            rect(&ui, &root, "instrument-tree").height() > 0.0
+                && rect(&ui, &root, "module-tree").height() > 0.0,
+            "nested stacked center controls stay interactive for ({kb}, {hist})"
+        );
+        assert!(
+            ui.validation_report().issues.is_empty(),
+            "no EmptyHitArea or validation issues for ({kb}, {hist}): {:?}",
+            ui.validation_report().issues
+        );
+    }
+
+    // Reopen both and grow the viewport back: preferred 141 px extent recovers.
+    controller.expand("keyboard")?;
+    controller.expand("history")?;
+    ui.set_viewport(Viewport::new(1280.0, 820.0, 1.0)?)?;
+    flush(&mut ui);
+    assert_eq!(rect(&ui, &root, "keyboard").height(), 141.0);
+    assert_eq!(rect(&ui, &root, "history").height(), 141.0);
+    Ok(())
+}
+
+#[test]
+fn opposing_edges_share_budget_without_starving_or_crushing_center() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+    let controller = ToolWindowController::new();
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Panels)
+            .edge(ToolEdge::Right, EdgeMode::Panels)
+            .center_min_width(Length::new(120.0)?)
+            .window(
+                window("left", ToolEdge::Left)
+                    .extent(Length::new(300.0)?)
+                    .expanded(true),
+            )
+            .window(
+                window("right", ToolEdge::Right)
+                    .extent(Length::new(200.0)?)
+                    .expanded(true),
+            )
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    let left = rect(&ui, &root, "left").width();
+    let right = rect(&ui, &root, "right").width();
+    let center_w = rect(&ui, &root, "main").width();
+    assert!(left >= 64.0, "left kept minimum: {left}");
+    assert!(right >= 64.0, "right was not starved: {right}");
+    assert!(
+        center_w >= 120.0,
+        "center kept configured minimum even with two dividers: {center_w}"
+    );
+
+    // Dragging the left divider inward tracks 1:1, settles without looping,
+    // freezes the right panel while held, supports reversal and Escape cancel.
+    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
+    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, dx - 30.0, dy, PointerKind::Move);
+    assert!(
+        (rect(&ui, &root, "left").width() - (left - 30.0)).abs() < 0.5,
+        "inward drag must track 1:1: got {}, expected {}",
+        rect(&ui, &root, "left").width(),
+        left - 30.0
+    );
+    assert_eq!(
+        rect(&ui, &root, "right").width(),
+        right,
+        "opposite panel must stay fixed while dragging inward"
+    );
+    assert!(
+        (controller.extent("left")?.unwrap().get() - (left - 30.0)).abs() < 0.5,
+        "preview readback matches arranged extent"
+    );
+    // Reverse outward by 16 px while held.
+    pointer(&mut ui, dx - 14.0, dy, PointerKind::Move);
+    assert!(
+        (rect(&ui, &root, "left").width() - (left - 14.0)).abs() < 0.5,
+        "reversal tracks 1:1"
+    );
+    assert_eq!(rect(&ui, &root, "right").width(), right);
+    // Outward past the maximum cannot crush center or move right.
+    pointer(&mut ui, dx + 200.0, dy, PointerKind::Move);
+    assert!(rect(&ui, &root, "main").width() >= 120.0);
+    assert_eq!(rect(&ui, &root, "right").width(), right);
+    // Escape cancels back to original arranged widths.
+    ui.key_input(KeyCode::Escape, KeyAction::Press)?;
+    ui.key_input(KeyCode::Escape, KeyAction::Release)?;
+    flush(&mut ui);
+    pointer(
+        &mut ui,
+        dx + 200.0,
+        dy,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(rect(&ui, &root, "left").width(), left);
+    assert_eq!(rect(&ui, &root, "right").width(), right);
+
+    // Committing an inward drag of 30 px keeps the dragged panel at the exact
+    // committed extent on release (no proportional jump).
+    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
+    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, dx - 30.0, dy, PointerKind::Move);
+    pointer(
+        &mut ui,
+        dx - 30.0,
+        dy,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    let committed = controller.extent("left")?.unwrap().get();
+    assert!((committed - (left - 30.0)).abs() < 0.5);
+    assert!(
+        (rect(&ui, &root, "left").width() - committed).abs() < 0.5,
+        "released panel must keep its committed width without jumping"
+    );
+
+    // Keyboard stepping while held also keeps the opposite panel fixed.
+    let before_right = rect(&ui, &root, "right").width();
+    let before_left = rect(&ui, &root, "left").width();
+    ui.focus(&find(&ui, &root, "divider-left"))?;
+    flush(&mut ui);
+    ui.key_input(KeyCode::ArrowLeft, KeyAction::Press)?;
+    flush(&mut ui);
+    assert_eq!(rect(&ui, &root, "right").width(), before_right);
+    assert!(rect(&ui, &root, "left").width() < before_left);
+    ui.key_input(KeyCode::ArrowLeft, KeyAction::Release)?;
+    flush(&mut ui);
+    Ok(())
+}
+
+#[test]
+fn dividers_do_not_consume_baseline_center_floor() -> TestResult {
+    // At post-stripe width == 64 (baseline center floor), both opposing panels
+    // and both dividers yield to 0 visible width so the center keeps 64 px
+    // without triggering EmptyHitArea validation errors.
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(64.0, 200.0, 1.0)?)?;
+    let root = ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("main"))
+            .edge(ToolEdge::Left, EdgeMode::Panels)
+            .edge(ToolEdge::Right, EdgeMode::Panels)
+            .center_min_width(Length::new(120.0)?)
+            .window(window("left", ToolEdge::Left).expanded(true))
+            .window(window("right", ToolEdge::Right).expanded(true)),
+    ))?;
+    flush(&mut ui);
+    assert!(
+        rect(&ui, &root, "main").width() >= 64.0,
+        "dividers must not eat into the 64 px baseline floor: {}",
+        rect(&ui, &root, "main").width()
+    );
+    assert!(
+        ui.validation_report().issues.is_empty(),
+        "zero-room panels/dividers must not emit validation issues: {:?}",
+        ui.validation_report().issues
+    );
+    Ok(())
+}
+
+#[test]
+fn hard_center_limits_and_redescription_govern_center_minimum() -> TestResult {
+    struct MinBox(f32, f32);
+    impl Component for MinBox {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(
+            &self,
+            _: &MeasureContext<'_>,
+            available: Constraints,
+        ) -> Result<Size, RuntimeError> {
+            Ok(Size::new(
+                available.width().unwrap_or(self.0).max(self.0),
+                available.height().unwrap_or(self.1).max(self.1),
+            )?)
+        }
+        fn measure_limits(&self, _: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+            Ok(SizeLimits::at_least(Size::new(self.0, self.1)?))
+        }
+    }
+
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
+    let describe = |min_w: Option<f32>| {
+        let mut layout = ToolWindowLayout::new(Element::new("main", MinBox(200.0, 80.0)))
+            .edge(ToolEdge::Left, EdgeMode::Panels)
+            .window(
+                window("left", ToolEdge::Left)
+                    .extent(Length::new(260.0)?)
+                    .expanded(true),
+            );
+        if let Some(w) = min_w {
+            layout = layout.center_min_width(Length::new(w)?);
+        }
+        Ok::<_, RuntimeError>(Element::new("frame", layout))
+    };
+    let parent = ui.mount_tree(Element::new("stack", Column::new([describe(None)?])))?;
+    flush(&mut ui);
+    let root = ui.find_descendant(&parent, "frame")?.unwrap();
+    // Hard minimum 200 wins over default 64.
+    assert!(rect(&ui, &root, "main").width() >= 200.0);
+
+    // Explicit minimum 280 wins over hard minimum 200 on redescription.
+    ui.reconcile_children(&parent, vec![describe(Some(280.0))?])?;
+    flush(&mut ui);
+    assert!(rect(&ui, &root, "main").width() >= 280.0);
+    Ok(())
+}
+
+#[test]
+fn declarative_group_split_sets_default_and_yields_to_chosen_split() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(800.0, 500.0, 1.0)?)?;
+    let controller = ToolWindowController::new();
+    let describe = |share: Option<f32>, with_bottom: bool| {
+        let mut layout = ToolWindowLayout::new(button("main")).controller(&controller);
+        if with_bottom {
+            layout = layout
+                .edge(ToolEdge::Bottom, EdgeMode::Panels)
+                .window(window("kb", ToolEdge::Bottom).expanded(true))
+                .window(
+                    window("hist", ToolEdge::Bottom)
+                        .group(StripeGroup::End)
+                        .expanded(true),
+                );
+        }
+        if let Some(share) = share {
+            layout = layout.group_split(ToolEdge::Bottom, NormalizedValue::try_from(share)?);
+        }
+        Ok::<_, RuntimeError>(Element::new("frame", layout))
+    };
+    let parent = ui.mount_tree(Element::new(
+        "stack",
+        Column::new([describe(Some(0.75), true)?]),
+    ))?;
+    flush(&mut ui);
+    let root = ui.find_descendant(&parent, "frame")?.unwrap();
+
+    // Described 0.75 governs initial layout while chosen split remains None
+    // and workspace capture omits `splits`.
+    let kb_w = rect(&ui, &root, "kb").width();
+    let hist_w = rect(&ui, &root, "hist").width();
+    assert!(
+        (kb_w / (kb_w + hist_w) - 0.75).abs() < 0.02,
+        "expected ~75/25 split, got {kb_w} / {hist_w}"
+    );
+    assert_eq!(controller.group_split(ToolEdge::Bottom)?, None);
+    let default_ws = ui.capture_workspace()?;
+    let frame_state = default_ws.entries().next().unwrap().1;
+    assert!(
+        frame_state.get("splits").is_none(),
+        "described default split is not persisted as a chosen split"
+    );
+
+    // Explicit 0.5 overrides the 0.75 default and IS persisted.
+    let half = NormalizedValue::try_from(0.5)?;
+    assert!(controller.set_group_split(ToolEdge::Bottom, half)?);
+    flush(&mut ui);
+    let kb_w = rect(&ui, &root, "kb").width();
+    let hist_w = rect(&ui, &root, "hist").width();
+    assert!((kb_w - hist_w).abs() < 1.5, "explicit 0.5 took effect");
+    assert_eq!(controller.group_split(ToolEdge::Bottom)?, Some(half));
+    let chosen_ws = ui.capture_workspace()?;
+    assert!(
+        chosen_ws
+            .entries()
+            .next()
+            .unwrap()
+            .1
+            .get("splits")
+            .is_some()
+    );
+
+    // Redescription with a different default keeps the chosen split; removing
+    // the edge's last window with a described split stays inert and succeeds.
+    ui.reconcile_children(&parent, vec![describe(Some(0.25), true)?])?;
+    flush(&mut ui);
+    assert_eq!(controller.group_split(ToolEdge::Bottom)?, Some(half));
+    assert!((rect(&ui, &root, "kb").width() - rect(&ui, &root, "hist").width()).abs() < 1.5);
+
+    // Resetting clears the chosen split and returns to the new described 0.25.
+    assert!(controller.reset_group_split(ToolEdge::Bottom)?);
+    flush(&mut ui);
+    assert_eq!(controller.group_split(ToolEdge::Bottom)?, None);
+    let kb_w = rect(&ui, &root, "kb").width();
+    let hist_w = rect(&ui, &root, "hist").width();
+    assert!(
+        (kb_w / (kb_w + hist_w) - 0.25).abs() < 0.02,
+        "reset fell back to described 0.25, got {kb_w} / {hist_w}"
+    );
+
+    // Restoring a document without `splits` clears a chosen split back to described default.
+    assert!(controller.set_group_split(ToolEdge::Bottom, half)?);
+    flush(&mut ui);
+    assert!(ui.restore_workspace(&default_ws)?.is_complete());
+    flush(&mut ui);
+    assert_eq!(controller.group_split(ToolEdge::Bottom)?, None);
+    let kb_w = rect(&ui, &root, "kb").width();
+    let hist_w = rect(&ui, &root, "hist").width();
+    assert!((kb_w / (kb_w + hist_w) - 0.25).abs() < 0.02);
+
+    // Describing a split on an unavailable (`EdgeMode::None`) edge is inert.
+    ui.reconcile_children(&parent, vec![describe(Some(0.75), false)?])?;
+    flush(&mut ui);
+    Ok(())
+}

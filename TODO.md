@@ -10,6 +10,33 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 Work that can be done on the Linux development machine (Fedora,
 GNOME/Wayland).
 
+- [ ] 2026-12-14 `crates/pert-ui-widgets/src/tool_windows/panel.rs`
+  `Panel::new` — Workspace addressing: the `"actions"` wrapper is marked
+  `.structural()`, so a persistable control inside `ToolWindow::actions` that
+  shares a key with a persistable control in the panel's body collides with
+  `DuplicatePath` during workspace capture/restore. Give the header actions slot
+  a non-structural workspace segment (with an explicit compatibility rule for
+  existing workspace documents) and add a collision test.
+- [ ] 2026-12-14 `crates/pert-ui-widgets/src/tool_windows/layout.rs`
+  `ToolWindowLayout` — Performance hygiene: hot layout, stacking and
+  visibility queries allocate `format!("divider-{}", edge.name())` /
+  `format!("stripe-{}", edge.name())` strings on each pass. Replace those
+  comparisons with zero-allocation static strings or prefix/suffix matching.
+- [ ] 2026-12-14 `crates/pert-ui-widgets/src/tool_windows/layout.rs`
+  `ToolWindowLayout::inspect` — Inspection diagnostics: comma- and
+  colon-separated inspection summaries (`expanded`, `overlay`, `extents`, etc.)
+  do not escape keys containing `,` or `:`. Document them as display-only
+  summaries or migrate to structured inspection values when supported.
+- [ ] 2026-12-14 `crates/pert-ui/examples/log_explorer/session.rs`
+  `tail_interval` — Verification and review: `cargo run --locked -p pert-ui
+  --features png,svg,desktop-cpu --example log_explorer -- --lines 10000`
+  reproducibly hits `RuntimeError::UpdateLimit` during the live-tail follow
+  phase in debug builds because `tail_interval` (10 ms) pushes new tail batches
+  faster than a 10,000-line debug flush completes, re-triggering the mailbox
+  within the same flush (`--lines 1000` passes with 4.39 ms worst flush). Bound
+  per-flush mailbox draining or increase `tail_interval` / gate follow batches
+  per frame so `--lines 10000` settles deterministically in debug builds.
+
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each

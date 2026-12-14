@@ -5333,6 +5333,7 @@ pub struct pert_ui_widgets::windowing::ToolWindowController
 impl pert_ui_widgets::ToolWindowController
 pub fn pert_ui_widgets::ToolWindowController::collapse(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::expand(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::expanded_binding(&self, &impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::signal::ReadSignal<bool>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::extent(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Length>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<core::option::Option<pert_ui_core::normalized::NormalizedValue>, pert_ui_runtime::runtime::RuntimeError>
@@ -5370,11 +5371,15 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindowContro
 pub struct pert_ui_widgets::windowing::ToolWindowLayout
 impl pert_ui_widgets::ToolWindowLayout
 pub fn pert_ui_widgets::ToolWindowLayout::bind_show_names(self, impl core::convert::Into<pert_ui_runtime::signal::Signal<bool>>) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::bottom_stripe_content(self, pert_ui_runtime::layout::Element) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::center_min_height(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::center_min_width(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::controller(self, &pert_ui_widgets::ToolWindowController) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::detachable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::draggable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::edge(self, pert_ui_widgets::ToolEdge, pert_ui_widgets::EdgeMode) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::floatable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::group_split(self, pert_ui_widgets::ToolEdge, pert_ui_core::normalized::NormalizedValue) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::locked(self) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::movable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::new(pert_ui_runtime::layout::Element) -> Self
@@ -5385,6 +5390,7 @@ pub fn pert_ui_widgets::ToolWindowLayout::reorderable(self, impl core::convert::
 pub fn pert_ui_widgets::ToolWindowLayout::resizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::show_names(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::toggles(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::top_stripe_content(self, pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::window(self, pert_ui_widgets::ToolWindow) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::windows(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_widgets::ToolWindow>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ToolWindowLayout
@@ -10649,6 +10655,7 @@ pub struct pert_ui_widgets::ToolWindowController
 impl pert_ui_widgets::ToolWindowController
 pub fn pert_ui_widgets::ToolWindowController::collapse(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::expand(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ToolWindowController::expanded_binding(&self, &impl pert_ui_runtime::signal::StateOwner, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::signal::ReadSignal<bool>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::extent(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::primitives::Length>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::floating_frame(&self, &str) -> core::result::Result<core::option::Option<pert_ui_scene::display_list::Rect>, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ToolWindowController::group_split(&self, pert_ui_widgets::ToolEdge) -> core::result::Result<core::option::Option<pert_ui_core::normalized::NormalizedValue>, pert_ui_runtime::runtime::RuntimeError>
@@ -10686,11 +10693,15 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ToolWindowContro
 pub struct pert_ui_widgets::ToolWindowLayout
 impl pert_ui_widgets::ToolWindowLayout
 pub fn pert_ui_widgets::ToolWindowLayout::bind_show_names(self, impl core::convert::Into<pert_ui_runtime::signal::Signal<bool>>) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::bottom_stripe_content(self, pert_ui_runtime::layout::Element) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::center_min_height(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::center_min_width(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::controller(self, &pert_ui_widgets::ToolWindowController) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::detachable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::draggable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::edge(self, pert_ui_widgets::ToolEdge, pert_ui_widgets::EdgeMode) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::floatable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::group_split(self, pert_ui_widgets::ToolEdge, pert_ui_core::normalized::NormalizedValue) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::locked(self) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::movable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::new(pert_ui_runtime::layout::Element) -> Self
@@ -10701,6 +10712,7 @@ pub fn pert_ui_widgets::ToolWindowLayout::reorderable(self, impl core::convert::
 pub fn pert_ui_widgets::ToolWindowLayout::resizable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::show_names(self, bool) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::toggles(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_widgets::ToolWindowLayout::top_stripe_content(self, pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::window(self, pert_ui_widgets::ToolWindow) -> Self
 pub fn pert_ui_widgets::ToolWindowLayout::windows(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_widgets::ToolWindow>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ToolWindowLayout
