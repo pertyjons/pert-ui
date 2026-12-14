@@ -330,10 +330,10 @@ fn image_from(pixmap: &resvg::tiny_skia::Pixmap) -> Result<RasterImage, DrawErro
         let color = pixel.demultiply();
         pixels.extend_from_slice(&[color.red(), color.green(), color.blue(), color.alpha()]);
     }
-    RasterImage::from_srgba8(pixmap.width(), pixmap.height(), pixels)
+    RasterImage::from_srgba8(pixmap.width(), pixmap.height(), pixels).map_err(DrawError::from)
 }
 
 fn mask_from(pixmap: &resvg::tiny_skia::Pixmap) -> Result<MaskImage, DrawError> {
     let coverage = pixmap.pixels().iter().map(|pixel| pixel.alpha()).collect();
-    MaskImage::new(pixmap.width(), pixmap.height(), coverage)
+    MaskImage::new(pixmap.width(), pixmap.height(), coverage).map_err(DrawError::from)
 }

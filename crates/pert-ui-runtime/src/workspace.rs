@@ -68,17 +68,6 @@ impl WorkspaceValue {
     pub const fn integer(value: i64) -> Self {
         Self(Repr::Integer(value))
     }
-    /// A text value the library names itself, such as an edge or mode name,
-    /// which is short plain text; [`Self::map`] and [`ViewState::with`] still
-    /// check it.
-    pub(crate) fn name(value: &str) -> Self {
-        Self(Repr::Text(value.to_owned()))
-    }
-    /// A number from a finite `f32`, which is always finite as `f64`;
-    /// [`Self::map`] and [`ViewState::with`] still check it.
-    pub(crate) fn finite(value: f32) -> Self {
-        Self(Repr::Number(f64::from(value)))
-    }
     /// Creates a finite number.
     ///
     /// # Errors
@@ -514,7 +503,7 @@ impl Workspace {
     /// another revision, older or newer, is rejected with
     /// [`WorkspaceError::UnsupportedVersion`] rather than partially applied,
     /// and the host falls back to its default workspace. Revision 2 changed
-    /// how an [`Each`](crate::Each)'s default container addresses its items,
+    /// how an `Each`'s default container addresses its items,
     /// so a revision-1 document is rejected rather than reinterpreted.
     pub const SCHEMA_VERSION: u32 = 2;
     /// The largest number of entries one document may hold.
@@ -1148,15 +1137,6 @@ impl<'a> Scanner<'a> {
         self.skip_spaces();
         Ok(())
     }
-    /// Whether the scanner stands at a space or at the end of the line.
-    pub(crate) fn at_gap(&self) -> bool {
-        let rest = self.rest();
-        rest.is_empty() || rest.starts_with(' ')
-    }
-    pub(crate) fn at_end(&mut self) -> bool {
-        self.skip_spaces();
-        self.rest().is_empty()
-    }
     pub(crate) fn expect(&mut self, character: char) -> Result<(), WorkspaceError> {
         if self.rest().starts_with(character) {
             self.position += character.len_utf8();
@@ -1191,10 +1171,6 @@ impl<'a> Scanner<'a> {
         }
         self.position += end;
         Ok(&rest[..end])
-    }
-    pub(crate) fn quoted(&mut self) -> Result<String, WorkspaceError> {
-        self.skip_spaces();
-        self.quoted_here()
     }
     fn quoted_here(&mut self) -> Result<String, WorkspaceError> {
         self.expect('"')?;

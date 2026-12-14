@@ -632,7 +632,7 @@ mod scheduling_tests {
         for milliseconds in [100, 200, 400] {
             let deadline = recovery.handle(
                 &mut app,
-                AppError::Drawing(crate::DrawError::InvalidColor),
+                AppError::Drawing(crate::DrawError::Scene(crate::SceneError::InvalidColor)),
                 now,
             )?;
             assert_eq!(deadline - now, Duration::from_millis(milliseconds));
@@ -645,10 +645,12 @@ mod scheduling_tests {
         assert!(matches!(
             recovery.handle(
                 &mut app,
-                AppError::Drawing(crate::DrawError::InvalidColor),
+                AppError::Drawing(crate::DrawError::Scene(crate::SceneError::InvalidColor)),
                 now
             ),
-            Err(AppError::Drawing(crate::DrawError::InvalidColor))
+            Err(AppError::Drawing(crate::DrawError::Scene(
+                crate::SceneError::InvalidColor
+            )))
         ));
         // The handler's changes to its state persisted from call to call.
         assert_eq!(seen.get(), 4);

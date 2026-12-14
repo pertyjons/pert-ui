@@ -30,17 +30,6 @@ pub(crate) struct NodeData {
     pub(crate) hints: ValidationHints,
 }
 
-/// A virtualized collection's rows and extents along its scrolling axis.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct CollectionExtent {
-    pub(crate) rows: usize,
-    /// The whole content's extent.
-    pub(crate) content: f64,
-    /// The extent the collection was allocated as its viewport.
-    pub(crate) allocated: f64,
-    pub(crate) horizontal: bool,
-}
-
 /// What a validation refresh changed, so the runtime can request exactly one
 /// repaint for an overlay that shows it.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

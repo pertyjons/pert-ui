@@ -19,7 +19,7 @@
 //! | 4 | corner sizes clockwise from top-left |
 //! | 5 (`u32`) | packed corner kinds (2 bits each: 1 round, 2 cut); 0; 0; 0 |
 use super::*;
-use pert_ui_runtime::{Boundary, CornerKind, FrameMapping, PreparedShadow, Rect, Shadow, Shape};
+use pert_ui_scene::{Boundary, CornerKind, FrameMapping, PreparedShadow, Rect, Shadow, Shape};
 
 /// Size of one shadow record in the storage buffer.
 pub(super) const RECORD_BYTES: usize = 96;

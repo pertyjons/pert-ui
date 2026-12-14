@@ -1,0 +1,23 @@
+[package]
+name = "pert-ui-widgets"
+description = "Built-in widgets, layout containers and controllers for pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/pert-ui-widgets"
+readme = "README.md"
+keywords = ["gui", "widgets", "ui", "layout"]
+categories = ["gui"]
+include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[dependencies]
+pert-ui-core.workspace = true
+pert-ui-scene.workspace = true
+pert-ui-runtime.workspace = true
+thiserror.workspace = true
+unicode-segmentation.workspace = true
+
+[lints]
+workspace = true

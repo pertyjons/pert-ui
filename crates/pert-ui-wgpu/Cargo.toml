@@ -13,7 +13,7 @@ categories = ["gui", "rendering"]
 include = ["/src/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [dependencies]
-pert-ui-runtime.workspace = true
+pert-ui-scene.workspace = true
 thiserror.workspace = true
 pollster.workspace = true
 wgpu = { workspace = true, features = ["std", "wgsl"] }
@@ -26,8 +26,10 @@ wgpu = { workspace = true, features = ["dx12"] }
 wgpu = { workspace = true, features = ["metal"] }
 
 [dev-dependencies]
-# The CPU renderer, for the CPU/GPU parity check.
+# The CPU renderer and runtime, for unit tests and the CPU/GPU parity check.
 pert-ui-cpu.workspace = true
+pert-ui-runtime.workspace = true
+pert-ui-widgets.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 winit = { workspace = true, features = ["rwh_06", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }

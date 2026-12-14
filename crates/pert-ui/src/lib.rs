@@ -29,7 +29,7 @@ compile_error!(
 );
 
 #[doc(inline)]
-pub use pert_ui_runtime::*;
+pub use pert_ui_widgets::*;
 #[cfg(all(feature = "native", any(feature = "gpu", feature = "desktop-cpu")))]
 mod app;
 #[cfg(feature = "cpu")]
@@ -152,7 +152,7 @@ pub mod prelude {
         WindowError,
     };
     #[doc(no_inline)]
-    pub use pert_ui_runtime::prelude::*;
+    pub use pert_ui_widgets::prelude::*;
 }
 
 /// The names implementing [`Component`] writes, for
@@ -203,7 +203,7 @@ pub mod prelude {
 /// ```
 pub mod component {
     #[doc(no_inline)]
-    pub use pert_ui_runtime::component::*;
+    pub use pert_ui_widgets::component::*;
 }
 
 /// Driving an application in a headless test, for `use pert_ui::testing::*`.
@@ -290,12 +290,12 @@ pub mod component {
 /// - The [`DisplayList`] that [`Runtime::paint`] returns is passed on to a
 ///   renderer, and is in [`component`] and [`host`]. The identities of its
 ///   resources, [`VectorId`], [`MaskId`] and [`ImageId`], which
-///   `DrawError::MissingVector`, `MissingMask` and `MissingImage` hold, are
+///   `SceneError::MissingVector`, `MissingMask` and `MissingImage` hold, are
 ///   in [`component`].
 /// - [`GeometryError`], which [`Viewport::new`] and the other value
 ///   constructors return, is propagated with `?` and stays at the crate root
 ///   with the other errors; so does an error nested in another, such as the
-///   [`PathError`] of `DrawError::Path` or the [`LimitError`] of
+///   [`PathError`] of `SceneError::Path` or the [`LimitError`] of
 ///   `CaptureError::Limit`.
 /// - What the [`HostIntegration`](host::HostIntegration) methods take and
 ///   return, such as presentation requests, capture jobs and the clipboard
@@ -364,11 +364,12 @@ pub mod testing {
     pub use pert_ui_runtime::testing::{
         Capture, CaptureError, CaptureRequest, CaptureTarget, ClickCounter, CommandKeyInput,
         ComponentDetails, ComponentInspection, Depth, Detail, DrawError, FlushReport,
-        FocusDirection, FrameImage, InputOutcome, InspectValue, InspectionQuery, InspectionReply,
-        KeyAction, Magnification, NativeWindowId, Pending, PointerButton, PointerEvent,
-        PointerKind, QueryResult, Rect, RevealRefusal, Selector, SemanticAction, SemanticItem,
-        SemanticRole, SemanticValue, Semantics, ValidationCode, ValidationIssue, ValidationMarker,
-        ValidationReport, ValidationSeverity, Viewport, WaitError,
+        FocusDirection, FrameError, FrameImage, InputOutcome, InspectValue, InspectionQuery,
+        InspectionReply, KeyAction, Magnification, NativeWindowId, Pending, PointerButton,
+        PointerEvent, PointerKind, QueryResult, Rect, RevealRefusal, SceneError, Selector,
+        SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics, ValidationCode,
+        ValidationIssue, ValidationMarker, ValidationReport, ValidationSeverity, Viewport,
+        WaitError,
     };
 
     #[cfg(feature = "native")]
@@ -629,8 +630,8 @@ pub mod host {
         KeyCode, KeyDispatch, KeyboardState, LimitError, Magnification, Modifiers, NativeWindowId,
         NativeWindowOptions, PhysicalExtent, Point, PointerButton, PointerEvent, PointerKind,
         PreparedDetach, PresentationAction, PresentationRate, PresentationRequest,
-        PresentationStatus, Runtime, RuntimeError, TextInputState, TextPreedit, Viewport, WidgetId,
-        WindowError,
+        PresentationStatus, Runtime, RuntimeError, SceneError, TextInputState, TextPreedit,
+        Viewport, WidgetId, WindowError,
     };
 }
 
@@ -681,7 +682,7 @@ pub mod host {
 /// ```
 pub mod parameter {
     #[doc(no_inline)]
-    pub use pert_ui_runtime::parameter::*;
+    pub use pert_ui_widgets::parameter::*;
 }
 
 /// Commands, shortcuts and the command palette, for
@@ -736,7 +737,7 @@ pub mod parameter {
 /// ```
 pub mod commands {
     #[doc(no_inline)]
-    pub use pert_ui_runtime::commands::*;
+    pub use pert_ui_widgets::commands::*;
 }
 
 /// Windows inside a view and native windows, regions, splits and tool
@@ -786,7 +787,7 @@ pub mod commands {
 /// ```
 pub mod windowing {
     #[doc(no_inline)]
-    pub use pert_ui_runtime::windowing::*;
+    pub use pert_ui_widgets::windowing::*;
 }
 
 /// Inspection, capture, profiling and validation, for an application's own
@@ -889,5 +890,5 @@ pub mod inspection {
 /// ```
 pub mod live {
     #[doc(no_inline)]
-    pub use pert_ui_runtime::live::*;
+    pub use pert_ui_widgets::live::*;
 }

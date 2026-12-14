@@ -5,7 +5,7 @@ use pert_ui_runtime::testing::HostIntegration;
 use pert_ui_runtime::{
     CaptureRequest, CaptureTarget, Color, Component, DisplayList, DrawError, Element, FillRule,
     FrameImage, ImageSampling, Length, LimitError, MaskImage, Painter, Path, Point, QuarterTurn,
-    RasterImage, Rect, Runtime, RuntimeError, Shape, ShapePrepareError, ShapeStyle,
+    RasterImage, Rect, Runtime, RuntimeError, SceneError, Shape, ShapePrepareError, ShapeStyle,
     StrokePrepareError, StrokeStyle, UpdateContext, Viewport,
 };
 use std::time::Duration;
@@ -383,7 +383,7 @@ fn a_stroke_that_cannot_be_prepared_is_a_typed_error() -> TestResult {
     })?;
     assert_eq!(
         renderer.render(&wide),
-        Err(CpuRenderError::Drawing(DrawError::Stroke(
+        Err(CpuRenderError::Drawing(SceneError::Stroke(
             StrokePrepareError::OutOfRange
         )))
     );
@@ -913,13 +913,13 @@ fn a_shape_beyond_the_evaluation_range_is_a_typed_error() -> TestResult {
     ));
     // A capture keeps the cause.
     assert!(matches!(
-        pert_ui_runtime::CaptureError::from(error),
+        pert_ui_runtime::CaptureError::from(pert_ui_scene::CaptureRenderError::from(error)),
         pert_ui_runtime::CaptureError::Shape(ShapePrepareError::OutOfRange)
     ));
     // Every renderer conversion of the other cause keeps it too.
     assert!(matches!(
-        pert_ui_runtime::CaptureError::from(CpuRenderError::from(
-            ShapePrepareError::BorderNotAllowed
+        pert_ui_runtime::CaptureError::from(pert_ui_scene::CaptureRenderError::from(
+            CpuRenderError::from(ShapePrepareError::BorderNotAllowed)
         )),
         pert_ui_runtime::CaptureError::Shape(ShapePrepareError::BorderNotAllowed)
     ));
@@ -1370,7 +1370,8 @@ fn isolated_layers_opacity_clips_banding_and_depth_limits() -> TestResult {
 
 #[test]
 fn cropped_capture_preserves_rounded_clip_and_opacity() -> TestResult {
-    use pert_ui_runtime::{Container, Opacity, Size};
+    use pert_ui_runtime::{Opacity, Size};
+    use pert_ui_widgets::Container;
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(80.0, 80.0, 1.0)?)?;
     ui.set_capture_support(true);

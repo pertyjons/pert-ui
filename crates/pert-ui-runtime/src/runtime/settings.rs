@@ -1,129 +1,6 @@
 //! User-controlled presentation scale, independent of theme and native DPI.
 use super::*;
-
-/// Validated application zoom factor in `0.75..=2.0` (75–200%).
-/// Default is 1.0. This affects all UI geometry and text; editor/world zoom is
-/// independent. Values are preferences, not physical DPI or persisted identities.
-///
-/// Text is rasterized at no more than
-/// [`TextError::MAX_FONT_PIXELS`](crate::TextError::MAX_FONT_PIXELS) physical
-/// pixels per font size, the product of logical size, DPI scale and zoom. Larger
-/// text is prepared at that size and stretched, so no zoom in range makes a
-/// theme's text sizes fail preparation. The raster-side and coverage limits of
-/// [`TextLimit`](crate::TextLimit) are not lowered that way: they apply to text
-/// laid out at DPI scale times zoom, so a long unwrapped line that fits at 100%
-/// can fail at a higher zoom.
-///
-/// # Serialization
-///
-/// With the `serde` feature a zoom is its factor, validated through
-/// [`UiZoom::new`] when read.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct UiZoom(f64);
-// A validated zoom is finite, so equality is total.
-impl Eq for UiZoom {}
-impl PartialOrd for UiZoom {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-impl Ord for UiZoom {
-    /// Numeric order. `total_cmp` agrees with `<` and `==` here, because
-    /// a zoom is finite and at least `MIN`, so never NaN or zero.
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.0.total_cmp(&other.0)
-    }
-}
-impl std::hash::Hash for UiZoom {
-    /// Hashes the bit pattern, which is unique per value because a zoom is finite and at least `MIN`, so never NaN or zero.
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.0.to_bits().hash(state);
-    }
-}
-impl Default for UiZoom {
-    fn default() -> Self {
-        Self(1.0)
-    }
-}
-impl UiZoom {
-    /// The smallest zoom, 75%.
-    pub const MIN: Self = Self(0.75);
-    /// The largest zoom, 200%.
-    pub const MAX: Self = Self(2.0);
-    /// Validates a finite factor in `0.75..=2.0`; rejects invalid input without clamping.
-    ///
-    /// # Errors
-    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) for NaN or an
-    /// infinity and [`GeometryError::ZoomOutOfRange`](crate::GeometryError::ZoomOutOfRange)
-    /// outside [`Self::MIN`]`..=`[`Self::MAX`].
-    pub fn new(factor: f64) -> Result<Self, crate::GeometryError> {
-        if !factor.is_finite() {
-            return Err(crate::GeometryError::NonFinite);
-        }
-        if !(Self::MIN.0..=Self::MAX.0).contains(&factor) {
-            return Err(crate::GeometryError::ZoomOutOfRange);
-        }
-        Ok(Self(factor))
-    }
-    /// Returns the user factor, before multiplying by the current screen DPI scale.
-    #[must_use]
-    pub const fn get(self) -> f64 {
-        self.0
-    }
-    /// Next larger preset among 75, 90, 100, 110, 125, 150, 175, 200 percent.
-    /// At the upper limit remains 200%; custom values advance to the next preset.
-    #[must_use]
-    pub fn increased(self) -> Self {
-        Self(
-            [0.75, 0.90, 1.0, 1.10, 1.25, 1.50, 1.75, 2.0]
-                .into_iter()
-                .find(|v| *v > self.0)
-                .unwrap_or(2.0),
-        )
-    }
-    /// Next smaller preset; at the lower limit remains 75%.
-    #[must_use]
-    pub fn decreased(self) -> Self {
-        Self(
-            [2.0, 1.75, 1.50, 1.25, 1.10, 1.0, 0.90, 0.75]
-                .into_iter()
-                .find(|v| *v < self.0)
-                .unwrap_or(0.75),
-        )
-    }
-}
-impl TryFrom<f64> for UiZoom {
-    type Error = crate::GeometryError;
-    /// Validates like [`UiZoom::new`].
-    fn try_from(value: f64) -> Result<Self, Self::Error> {
-        Self::new(value)
-    }
-}
-impl From<UiZoom> for f64 {
-    fn from(value: UiZoom) -> Self {
-        value.0
-    }
-}
-
-// The serde representation; the public type documents it.
-#[cfg(feature = "serde")]
-mod serde_impls {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
-
-    use super::UiZoom;
-
-    impl Serialize for UiZoom {
-        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-            serializer.serialize_f64(self.0)
-        }
-    }
-
-    impl<'de> Deserialize<'de> for UiZoom {
-        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-            Self::new(f64::deserialize(deserializer)?).map_err(D::Error::custom)
-        }
-    }
-}
+pub use crate::UiZoom;
 
 /// Whether components may run decorative or continuous animation.
 ///
@@ -265,6 +142,9 @@ impl std::fmt::Debug for UiSettings {
     }
 }
 impl UiSettings {
+    pub(crate) fn from_shared(shared: Rc<Shared>) -> Self {
+        Self { shared }
+    }
     /// Returns the current text coverage strategy, initially
     /// [`TextRenderingMode::PhaseLine`]. The choice belongs to this runtime and
     /// is not persisted by the library.
@@ -494,6 +374,29 @@ impl UiSettings {
             .strings
             .read_cloned(&self.shared, &current))
     }
+    /// Clones the currently installed string table without checking whether
+    /// the runtime has shut down.
+    pub fn current_strings(&self) -> crate::UiStrings {
+        self.shared.strings.borrow().clone()
+    }
+    /// Returns `configured`, or a [`TextSource`](crate::TextSource) following
+    /// `role` in the installed string table with its current text as initial
+    /// content until the first update read.
+    pub fn library_text(
+        &self,
+        configured: Option<crate::TextSource>,
+        role: crate::StringRole,
+    ) -> crate::TextSource {
+        library_text(&self.shared, configured, role)
+    }
+    /// A binding to one role's text in the installed string table, for retained
+    /// items that take their label from a signal. Returns `None` when a derived
+    /// binding cannot be created in the current phase (for example during
+    /// layout).
+    #[must_use]
+    pub fn string_binding(&self, role: crate::StringRole) -> Option<ReadSignal<String>> {
+        string_signal(&self.shared, role)
+    }
     /// Current development overlay.
     ///
     /// # Errors
@@ -538,10 +441,11 @@ pub(super) fn effective(
     native: crate::Viewport,
     zoom: UiZoom,
 ) -> Result<crate::Viewport, RuntimeError> {
+    let factor = zoom.get();
     crate::Viewport::new(
-        (f64::from(native.width()) / zoom.0) as f32,
-        (f64::from(native.height()) / zoom.0) as f32,
-        native.scale() * zoom.0,
+        (f64::from(native.width()) / factor) as f32,
+        (f64::from(native.height()) / factor) as f32,
+        native.scale() * factor,
     )
     .map(|viewport| viewport.with_physical(native.physical()))
     .map_err(RuntimeError::from)

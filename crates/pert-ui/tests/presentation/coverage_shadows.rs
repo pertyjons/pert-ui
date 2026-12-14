@@ -21,7 +21,7 @@ fn scene_of(
 }
 
 fn black() -> Result<Color, DrawError> {
-    Color::from_linear(0.0, 0.0, 0.0, 1.0)
+    Ok(Color::from_linear(0.0, 0.0, 0.0, 1.0)?)
 }
 
 fn mask_casters(scene: &DisplayList) -> Vec<(Rect, Shadow, Color)> {

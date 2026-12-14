@@ -58,7 +58,7 @@ impl ContentQuery {
         })
     }
     /// Matches every searchable item, for a caller that ranks the content
-    /// itself, such as a [`QuickPick`](crate::QuickPick).
+    /// itself, such as a `QuickPick`.
     #[must_use]
     pub fn everything() -> Self {
         Self {

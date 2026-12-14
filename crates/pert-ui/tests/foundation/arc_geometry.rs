@@ -90,7 +90,9 @@ fn circular_arc_handles_empty_complete_invalid_and_oversized_geometry() {
     ] {
         assert!(matches!(
             arc(start, sweep, 24.0, 2.0, 1.0),
-            Err(DrawError::Path(PathError::InvalidParameter))
+            Err(DrawError::Scene(SceneError::Path(
+                PathError::InvalidParameter
+            )))
         ));
     }
     // An arc beyond the evaluation range is recorded, and refused with a

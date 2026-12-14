@@ -1,9 +1,9 @@
 pub mod pert_ui
-pub use pert_ui::<<pert_ui_runtime::*>>
+pub use pert_ui::<<pert_ui_widgets::*>>
 pub mod pert_ui::commands
-pub use pert_ui::commands::<<pert_ui_runtime::commands::*>>
+pub use pert_ui::commands::<<pert_ui_widgets::commands::*>>
 pub mod pert_ui::component
-pub use pert_ui::component::<<pert_ui_runtime::component::*>>
+pub use pert_ui::component::<<pert_ui_widgets::component::*>>
 pub mod pert_ui::guide
 pub mod pert_ui::guide::appearance
 pub mod pert_ui::guide::authoritative_values
@@ -50,6 +50,7 @@ pub use pert_ui::host::PresentationRequest
 pub use pert_ui::host::PresentationStatus
 pub use pert_ui::host::Runtime
 pub use pert_ui::host::RuntimeError
+pub use pert_ui::host::SceneError
 pub use pert_ui::host::TextInputState
 pub use pert_ui::host::TextPreedit
 pub use pert_ui::host::Viewport
@@ -58,24 +59,24 @@ pub use pert_ui::host::WindowError
 pub mod pert_ui::inspection
 pub use pert_ui::inspection::<<pert_ui_runtime::inspection::*>>
 pub mod pert_ui::live
-pub use pert_ui::live::<<pert_ui_runtime::live::*>>
+pub use pert_ui::live::<<pert_ui_widgets::live::*>>
 pub mod pert_ui::parameter
-pub use pert_ui::parameter::<<pert_ui_runtime::parameter::*>>
+pub use pert_ui::parameter::<<pert_ui_widgets::parameter::*>>
 pub mod pert_ui::prelude
-pub use pert_ui::prelude::<<pert_ui_runtime::prelude::*>>
+pub use pert_ui::prelude::<<pert_ui_widgets::prelude::*>>
 pub struct pert_ui::prelude::Svg
 impl pert_ui::Svg
 pub fn pert_ui::Svg::description(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub const fn pert_ui::Svg::intrinsic_size(&self) -> pert_ui_runtime::layout::Size
+pub const fn pert_ui::Svg::intrinsic_size(&self) -> pert_ui_scene::primitives::Size
 pub fn pert_ui::Svg::new(&[u8]) -> core::result::Result<Self, pert_ui::svg_images::SvgError>
-pub const fn pert_ui::Svg::size(self, pert_ui_runtime::layout::Size) -> Self
+pub const fn pert_ui::Svg::size(self, pert_ui_scene::primitives::Size) -> Self
 pub fn pert_ui::Svg::tinted(&[u8], pert_ui_runtime::runtime::theme::ColorRole) -> core::result::Result<Self, pert_ui::svg_images::SvgError>
 impl core::fmt::Debug for pert_ui::Svg
 pub fn pert_ui::Svg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui::Svg
-pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_runtime::layout::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui::Svg::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_runtime::layout::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -116,9 +117,9 @@ impl core::marker::UnsafeUnpin for pert_ui::svg_images::SvgError
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui::svg_images::SvgError
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui::svg_images::SvgError
 pub const pert_ui::svg_images::MAX_NESTING: usize
-pub fn pert_ui::svg_images::intrinsic_size(&[u8]) -> core::result::Result<pert_ui_runtime::layout::Size, pert_ui::svg_images::SvgError>
-pub fn pert_ui::svg_images::rasterize(&[u8], u32, u32) -> core::result::Result<pert_ui_runtime::resources::RasterImage, pert_ui::svg_images::SvgError>
-pub fn pert_ui::svg_images::rasterize_mask(&[u8], u32, u32) -> core::result::Result<pert_ui_runtime::drawing::MaskImage, pert_ui::svg_images::SvgError>
+pub fn pert_ui::svg_images::intrinsic_size(&[u8]) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui::svg_images::SvgError>
+pub fn pert_ui::svg_images::rasterize(&[u8], u32, u32) -> core::result::Result<pert_ui_scene::resources::RasterImage, pert_ui::svg_images::SvgError>
+pub fn pert_ui::svg_images::rasterize_mask(&[u8], u32, u32) -> core::result::Result<pert_ui_scene::display_list::MaskImage, pert_ui::svg_images::SvgError>
 pub mod pert_ui::testing
 pub use pert_ui::testing::AddressChild
 pub use pert_ui::testing::Capture
@@ -136,6 +137,7 @@ pub use pert_ui::testing::Driver
 pub use pert_ui::testing::ExposedPart
 pub use pert_ui::testing::FlushReport
 pub use pert_ui::testing::FocusDirection
+pub use pert_ui::testing::FrameError
 pub use pert_ui::testing::FrameImage
 pub use pert_ui::testing::HostIntegration
 pub use pert_ui::testing::InputOutcome
@@ -153,6 +155,7 @@ pub use pert_ui::testing::QueryResult
 pub use pert_ui::testing::QuietReport
 pub use pert_ui::testing::Rect
 pub use pert_ui::testing::RevealRefusal
+pub use pert_ui::testing::SceneError
 pub use pert_ui::testing::Selector
 pub use pert_ui::testing::SemanticAction
 pub use pert_ui::testing::SemanticItem
@@ -168,20 +171,20 @@ pub use pert_ui::testing::ValidationSeverity
 pub use pert_ui::testing::Viewport
 pub use pert_ui::testing::WaitError
 pub mod pert_ui::windowing
-pub use pert_ui::windowing::<<pert_ui_runtime::windowing::*>>
+pub use pert_ui::windowing::<<pert_ui_widgets::windowing::*>>
 pub struct pert_ui::Svg
 impl pert_ui::Svg
 pub fn pert_ui::Svg::description(self, impl core::convert::Into<alloc::string::String>) -> Self
-pub const fn pert_ui::Svg::intrinsic_size(&self) -> pert_ui_runtime::layout::Size
+pub const fn pert_ui::Svg::intrinsic_size(&self) -> pert_ui_scene::primitives::Size
 pub fn pert_ui::Svg::new(&[u8]) -> core::result::Result<Self, pert_ui::svg_images::SvgError>
-pub const fn pert_ui::Svg::size(self, pert_ui_runtime::layout::Size) -> Self
+pub const fn pert_ui::Svg::size(self, pert_ui_scene::primitives::Size) -> Self
 pub fn pert_ui::Svg::tinted(&[u8], pert_ui_runtime::runtime::theme::ColorRole) -> core::result::Result<Self, pert_ui::svg_images::SvgError>
 impl core::fmt::Debug for pert_ui::Svg
 pub fn pert_ui::Svg::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui::Svg
-pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_runtime::layout::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui::Svg::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
-pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_runtime::layout::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui::Svg::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui::Svg::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
 pub fn pert_ui::Svg::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
 pub fn pert_ui::Svg::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>

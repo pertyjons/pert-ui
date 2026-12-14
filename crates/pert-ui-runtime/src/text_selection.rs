@@ -40,12 +40,6 @@ pub enum SelectionExtension {
     /// The anchor stays, so the selection runs from it to the new caret.
     Extend,
 }
-impl SelectionExtension {
-    /// Shift extends; otherwise the selection collapses.
-    pub(crate) fn from_shift(shift: bool) -> Self {
-        if shift { Self::Extend } else { Self::Collapse }
-    }
-}
 
 /// The side of a caret stop used at a soft wrap or a change of text direction.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -78,11 +72,15 @@ impl TextSelection {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, Label, Runtime, TextEditError, TextSelection, TextStyle};
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, TextEditError, TextSelection, TextStyle, UpdateContext};
+    /// struct Host;
+    /// impl Component for Host {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let label = ui.mount_tree(Element::new("label", Label::new("")))?;
+    /// let host = ui.mount_tree(Element::new("host", Host))?;
     /// // "e" with a combining acute accent is one grapheme of three bytes.
-    /// let layout = ui.event(&label, |cx| cx.text("e\u{301}x", None, TextStyle::Body))??;
+    /// let layout = ui.event(&host, |cx| cx.text("e\u{301}x", None, TextStyle::Body))??;
     /// // Backward, from after "x" to the start.
     /// let selection = TextSelection::new(&layout, 4, 0)?;
     /// assert_eq!(selection.byte_range(), 0..4);
@@ -114,10 +112,9 @@ impl TextSelection {
         Ok(selection)
     }
     /// A selection with out-of-range offsets moved to the text end and
-    /// offsets inside a grapheme moved to its start, for the library's own
-    /// placements (`usize::MAX` for "the end") and offsets carried across a
-    /// text replacement.
-    pub(crate) fn snapped(layout: &TextLayout, anchor_byte: usize, focus_byte: usize) -> Self {
+    /// offsets inside a grapheme moved to its start, for placements such as
+    /// `usize::MAX` ("the end") and offsets carried across a text replacement.
+    pub fn snapped(layout: &TextLayout, anchor_byte: usize, focus_byte: usize) -> Self {
         Self(Selection::new(
             Cursor::from_byte_index(&layout.shaped, anchor_byte, parley::Affinity::Downstream),
             Cursor::from_byte_index(&layout.shaped, focus_byte, parley::Affinity::Downstream),
@@ -202,7 +199,7 @@ impl TextSelection {
     /// [`TextLayout::size`] can still be over whitespace hanging past the end of
     /// a wrapped line, as [`Self::caret`] describes, and places the caret there.
     /// This is not the inverse of an editor's clamped caret: a point on a caret
-    /// a [`TextArea`](crate::TextArea) draws at its box's edge selects the text
+    /// a `TextArea` draws at its box's edge selects the text
     /// under that point.
     pub fn at_point(
         self,
@@ -235,7 +232,7 @@ impl TextSelection {
     /// alike, the rectangle can lie outside [`TextLayout::size`]: beyond its
     /// right edge in left-to-right text, and at negative x in right-to-left
     /// text, where the hanging whitespace is on the left. A
-    /// [`TextArea`](crate::TextArea) draws its caret clamped into the text's
+    /// `TextArea` draws its caret clamped into the text's
     /// box there instead; this rectangle is the unclamped one.
     ///
     /// # Errors

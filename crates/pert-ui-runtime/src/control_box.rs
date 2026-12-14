@@ -106,16 +106,10 @@ pub enum ControlBoxKind {
 ///
 /// let mut ui = Runtime::new();
 /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
-/// let root = ui.mount_tree(Row::new([
-///     Element::new("tag", Tag("Draft".into())),
-///     Element::new("save", Button::new("Save", |_| Ok(()))),
-/// ]).key("row"))?;
+/// let root = ui.mount_tree(Element::new("tag", Tag("Draft".into())))?;
 /// ui.flush(std::time::Duration::ZERO)?;
-/// let height = |key: &str| -> Result<f32, Box<dyn std::error::Error>> {
-///     let id = ui.find_descendant(&root, key)?.ok_or("mounted")?;
-///     Ok(ui.bounds(&id)?.ok_or("arranged")?.height())
-/// };
-/// assert_eq!(height("tag")?, height("save")?);
+/// let measured = ui.bounds(&root)?.ok_or("arranged")?;
+/// assert!(measured.height() >= ui.theme().metrics(Density::Standard)?.metric(MetricRole::ControlHeight));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]

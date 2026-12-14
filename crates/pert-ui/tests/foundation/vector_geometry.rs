@@ -23,7 +23,7 @@ fn scene(
     ui.set_viewport(Viewport::new(64.0, 64.0, scale)?)?;
     ui.mount_tree(Element::new("draw", Draw(draw)))?;
     ui.flush(Duration::ZERO)?;
-    ui.paint()?.rasterized()
+    Ok(ui.paint()?.rasterized()?)
 }
 
 /// The only mask of a scene: its destination, clip and coverage bytes.
@@ -392,7 +392,7 @@ fn oversized_rasters_are_rejected_and_the_clip_bounds_the_work() -> TestResult {
         preserved.masks().is_empty(),
         "recording does not allocate pixels"
     );
-    assert_eq!(preserved.rasterized(), Err(DrawError::CoverageTooLarge));
+    assert_eq!(preserved.rasterized(), Err(SceneError::CoverageTooLarge));
     // The same path clipped to a small group rasterizes only what is visible.
     let list = scene(1.0, move |p| {
         p.with_clip(Rect::new(10.0, 10.0, 20.0, 20.0)?, |p| {
@@ -642,7 +642,7 @@ fn huge_uncropped_strokes_render_all_visible_rows_without_index_overflow() -> Te
                 }),
             ))?;
             ui.flush(Duration::ZERO)?;
-            Ok(ui.paint()?.rasterized())
+            Ok(ui.paint()?.rasterized().map_err(DrawError::from))
         };
     for height in [100.0, 60000.0] {
         let list = lowered(height)??;
@@ -659,7 +659,9 @@ fn huge_uncropped_strokes_render_all_visible_rows_without_index_overflow() -> Te
     // stroke, as the renderers do.
     assert_eq!(
         lowered(100000.0)?.err(),
-        Some(DrawError::Stroke(StrokePrepareError::OutOfRange))
+        Some(DrawError::Scene(SceneError::Stroke(
+            StrokePrepareError::OutOfRange
+        )))
     );
     Ok(())
 }
@@ -700,7 +702,10 @@ fn a_curve_that_cannot_meet_the_tolerance_returns_a_typed_budget_error() -> Test
         painter.fill_path(&path, FillRule::NonZero, color())
     })
     .expect_err("the curve must not silently flatten to a coarse polygon");
-    assert_eq!(error, DrawError::Path(PathError::TooLarge));
+    assert_eq!(
+        error,
+        DrawError::Scene(SceneError::Path(PathError::TooLarge))
+    );
     Ok(())
 }
 

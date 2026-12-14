@@ -344,11 +344,15 @@ impl<T: ParameterValue> RemoteState<T> {
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{
-///     ApplicationError, AuthorityResponse, AuthorityStatus, EditOutcome, Element, Label,
-///     ParameterId, ParameterSpec, ResponseDisposition, Runtime, SinkError, SinkErrorKind,
-///     SubmissionDelivery,
+///     ApplicationError, AuthorityResponse, AuthorityStatus, Component, EditOutcome, Element,
+///     ParameterId, ParameterSpec, ResponseDisposition, Runtime, RuntimeError, SinkError,
+///     SinkErrorKind, SubmissionDelivery, UpdateContext,
 /// };
 /// use std::{cell::Cell, rc::Rc, time::Duration};
+/// struct Owner;
+/// impl Component for Owner {
+///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+/// }
 /// let mut ui = Runtime::new();
 /// let (parameter, host) = ui.remote_parameter(
 ///     ParameterId::new(1, 1, "amount")?,
@@ -363,7 +367,7 @@ impl<T: ParameterValue> RemoteState<T> {
 ///         Err(SinkError::new(SinkErrorKind::Full, "transport is full"))
 ///     }
 /// })?;
-/// let owner = ui.mount_tree(Element::new("owner", Label::new("Amount")))?;
+/// let owner = ui.mount_tree(Element::new("owner", Owner))?;
 /// ui.flush(Duration::ZERO)?;
 /// let edit = ui.event(&owner, |cx| {
 ///     parameter.begin_edit(cx, parameter.snapshot().get()?.revision)

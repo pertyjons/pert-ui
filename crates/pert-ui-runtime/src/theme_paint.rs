@@ -1,9 +1,32 @@
 //! Relative theme fills and their state-dependent palette sources.
-use crate::gradient::{Stops, validate_stops};
 use crate::{
     Color, ColorRole, Gradient, GradientError, GradientExtend, GradientSpace, Paint, Palette, Rect,
 };
+use pert_ui_scene::{GradientStops as Stops, validate_gradient_stops as validate_stops};
 use std::sync::Arc;
+
+pub(crate) fn oklab_from_linear([r, g, b]: [f64; 3]) -> [f64; 3] {
+    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+    [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.8086757662 * s,
+    ]
+}
+
+fn linear_from_oklab([light, a, b]: [f32; 3]) -> [f32; 3] {
+    let l = (light + 0.39633778 * a + 0.21580376 * b).powi(3);
+    let m = (light - 0.105561346 * a - 0.06385417 * b).powi(3);
+    let s = (light - 0.08948418 * a - 1.2914855 * b).powi(3);
+    [
+        4.0767417 * l - 3.3077116 * m + 0.23096994 * s,
+        -1.268438 * l + 2.6097574 * m - 0.3413194 * s,
+        -0.0041960864 * l - 0.7034186 * m + 1.7076147 * s,
+    ]
+    .map(|v| v.clamp(0., 1.))
+}
 
 /// Family of surfaces sharing one optional recipe in each theme mode.
 #[non_exhaustive]
@@ -136,10 +159,10 @@ impl ThemeSource {
                     return c;
                 }
                 let [r, g, b, a] = c.channels();
-                let mut lab = crate::gradient::lab([r, g, b].map(f64::from)).map(|v| v as f32);
+                let mut lab = oklab_from_linear([r, g, b].map(f64::from)).map(|v| v as f32);
                 lab[0] = (lab[0] + amount).clamp(0., 1.);
-                let [r, g, b] = crate::gradient::from_lab(lab);
-                Color::linear_rgba(r, g, b, a)
+                let [r, g, b] = linear_from_oklab(lab);
+                crate::drawing::const_linear_rgba(r, g, b, a)
             }
         }
     }
@@ -461,7 +484,7 @@ impl ThemePaint {
                     Some(Resolved::Ramp { stops: old, .. }) if old.matches(&stops, r.space) => {
                         old.clone()
                     }
-                    _ => Stops::prepare(&stops, r.space),
+                    _ => Stops::new(&stops, r.space).expect("validated theme stops"),
                 };
                 Resolved::Ramp {
                     geometry: r.geometry,
@@ -511,7 +534,7 @@ impl Resolved {
                         }
                     }
                 };
-                Paint::Gradient(Gradient::themed(geometry, *extend, stops.clone()))
+                Paint::Gradient(Gradient::from_stops(geometry, *extend, stops.clone()))
             }
         })
     }
@@ -530,7 +553,7 @@ mod tests {
                 .resolve(ColorRole::Button, &palette);
             assert_eq!(toned.alpha(), base.alpha());
             let light = |color: Color| {
-                crate::gradient::lab([color.red(), color.green(), color.blue()].map(f64::from))[0]
+                oklab_from_linear([color.red(), color.green(), color.blue()].map(f64::from))[0]
             };
             assert!((light(toned) - (light(base) + f64::from(amount)).clamp(0., 1.)).abs() < 1e-5);
         }

@@ -37,10 +37,10 @@ impl core::marker::UnsafeUnpin for pert_ui_wgpu::Notice
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::Notice
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::Notice
 #[non_exhaustive] pub enum pert_ui_wgpu::RenderError
-pub pert_ui_wgpu::RenderError::Drawing(pert_ui_runtime::drawing::DrawError)
+pub pert_ui_wgpu::RenderError::Drawing(pert_ui_scene::error::SceneError)
 pub pert_ui_wgpu::RenderError::Graphics(alloc::string::String)
-pub pert_ui_wgpu::RenderError::Limit(pert_ui_runtime::render_limits::LimitError)
-pub pert_ui_wgpu::RenderError::Shape(pert_ui_runtime::shapes::prepare::ShapePrepareError)
+pub pert_ui_wgpu::RenderError::Limit(pert_ui_scene::render_limits::LimitError)
+pub pert_ui_wgpu::RenderError::Shape(pert_ui_scene::shapes::prepare::ShapePrepareError)
 pub pert_ui_wgpu::RenderError::Surface(alloc::string::String)
 pub pert_ui_wgpu::RenderError::Unconfigured
 pub pert_ui_wgpu::RenderError::UnsupportedGraphics(alloc::string::String)
@@ -49,12 +49,12 @@ pub fn pert_ui_wgpu::RenderError::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_wgpu::RenderError
 impl core::cmp::PartialEq for pert_ui_wgpu::RenderError
 pub fn pert_ui_wgpu::RenderError::eq(&self, &Self) -> bool
-impl core::convert::From<pert_ui_runtime::drawing::DrawError> for pert_ui_wgpu::RenderError
-pub fn pert_ui_wgpu::RenderError::from(pert_ui_runtime::drawing::DrawError) -> Self
-impl core::convert::From<pert_ui_runtime::render_limits::LimitError> for pert_ui_wgpu::RenderError
-pub fn pert_ui_wgpu::RenderError::from(pert_ui_runtime::render_limits::LimitError) -> Self
-impl core::convert::From<pert_ui_runtime::shapes::prepare::ShapePrepareError> for pert_ui_wgpu::RenderError
-pub fn pert_ui_wgpu::RenderError::from(pert_ui_runtime::shapes::prepare::ShapePrepareError) -> Self
+impl core::convert::From<pert_ui_scene::error::SceneError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::error::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::render_limits::LimitError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::render_limits::LimitError) -> Self
+impl core::convert::From<pert_ui_scene::shapes::prepare::ShapePrepareError> for pert_ui_wgpu::RenderError
+pub fn pert_ui_wgpu::RenderError::from(pert_ui_scene::shapes::prepare::ShapePrepareError) -> Self
 impl core::error::Error for pert_ui_wgpu::RenderError
 pub fn pert_ui_wgpu::RenderError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui_wgpu::RenderError
@@ -67,21 +67,21 @@ impl core::marker::Send for pert_ui_wgpu::RenderError
 impl core::marker::Sync for pert_ui_wgpu::RenderError
 impl core::marker::Unpin for pert_ui_wgpu::RenderError
 impl core::marker::UnsafeUnpin for pert_ui_wgpu::RenderError
-impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::RenderError
-impl !core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::RenderError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_wgpu::RenderError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_wgpu::RenderError
 pub struct pert_ui_wgpu::Renderer
 impl pert_ui_wgpu::Renderer
 pub const pert_ui_wgpu::Renderer::LAYER_BUDGET: u64
 pub const pert_ui_wgpu::Renderer::READBACK_TIMEOUT: core::time::Duration
 pub const pert_ui_wgpu::Renderer::STROKE_COVERAGE_BUDGET: u64
-pub fn pert_ui_wgpu::Renderer::extent(&self) -> core::option::Option<pert_ui_runtime::drawing::PhysicalExtent>
-pub fn pert_ui_wgpu::Renderer::new(impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>, pert_ui_runtime::drawing::PhysicalExtent, impl core::ops::function::Fn(pert_ui_wgpu::Notice) + core::marker::Send + core::marker::Sync + 'static) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::Renderer::extent(&self) -> core::option::Option<pert_ui_scene::display_list::PhysicalExtent>
+pub fn pert_ui_wgpu::Renderer::new(impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>, pert_ui_scene::display_list::PhysicalExtent, impl core::ops::function::Fn(pert_ui_wgpu::Notice) + core::marker::Send + core::marker::Sync + 'static) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
 pub fn pert_ui_wgpu::Renderer::recreate(&mut self, impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>) -> core::result::Result<(), pert_ui_wgpu::RenderError>
-pub fn pert_ui_wgpu::Renderer::render(&mut self, pert_ui_runtime::drawing::DisplayList, impl core::ops::function::FnOnce()) -> core::result::Result<pert_ui_wgpu::Frame, pert_ui_wgpu::RenderError>
-pub fn pert_ui_wgpu::Renderer::render_offscreen(&mut self, pert_ui_runtime::drawing::DisplayList) -> core::result::Result<pert_ui_runtime::capture::FrameImage, pert_ui_wgpu::RenderError>
-pub fn pert_ui_wgpu::Renderer::resize(&mut self, pert_ui_runtime::drawing::PhysicalExtent) -> core::result::Result<(), pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::Renderer::render(&mut self, pert_ui_scene::display_list::DisplayList, impl core::ops::function::FnOnce()) -> core::result::Result<pert_ui_wgpu::Frame, pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::Renderer::render_offscreen(&mut self, pert_ui_scene::display_list::DisplayList) -> core::result::Result<pert_ui_scene::frame::FrameImage, pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::Renderer::resize(&mut self, pert_ui_scene::display_list::PhysicalExtent) -> core::result::Result<(), pert_ui_wgpu::RenderError>
 impl pert_ui_wgpu::Renderer
-pub fn pert_ui_wgpu::Renderer::new_surface(&self, impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>, pert_ui_runtime::drawing::PhysicalExtent) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
+pub fn pert_ui_wgpu::Renderer::new_surface(&self, impl core::convert::Into<wgpu::api::surface::SurfaceTarget<'static>>, pert_ui_scene::display_list::PhysicalExtent) -> core::result::Result<Self, pert_ui_wgpu::RenderError>
 impl core::fmt::Debug for pert_ui_wgpu::Renderer
 pub fn pert_ui_wgpu::Renderer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl !core::marker::Freeze for pert_ui_wgpu::Renderer

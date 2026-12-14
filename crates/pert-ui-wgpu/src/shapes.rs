@@ -14,7 +14,7 @@
 //! A record is nine 16-byte groups, 144 bytes, little-endian as WGSL lays
 //! host-shared values out (the
 //! `Shape` struct of `shapes.wgsl`). Values are those of
-//! [`pert_ui_runtime::ShapeParameters`], in physical pixels relative to the
+//! [`pert_ui_scene::ShapeParameters`], in physical pixels relative to the
 //! span's origin:
 //!
 //! | Group | Rectangle | Arc | Triangle |
@@ -29,7 +29,7 @@
 //! | 7 | inner corner sizes | 0 | 0 |
 //! | 8 (`u32`) | 0; inner (0 no border, 1 all border, 2 inner area); corner kinds, two bits each (1 round, 2 cut); 0 | 1; 1 for a full circle; 0; 0 | 2; 0; 0; 0 |
 use super::*;
-use pert_ui_runtime::{
+use pert_ui_scene::{
     Border, Boundary, CornerKind, FrameMapping, Inner, Paint, PreparedShape, Rect, ShapeGeometry,
     ShapeParameters,
 };
@@ -50,7 +50,7 @@ pub(super) const RECORD_BYTES: usize = 144;
 pub(super) const MIN_SOLID_BOX_PIXELS: u64 = if cfg!(test) { 256 } else { 4096 };
 
 /// The premultiplied linear color of a paint this renderer knows.
-fn solid(paint: Option<pert_ui_runtime::RecordedPaint>) -> Result<[f32; 4], RenderError> {
+fn solid(paint: Option<pert_ui_scene::RecordedPaint>) -> Result<[f32; 4], RenderError> {
     match paint {
         None => Ok([0.0; 4]),
         Some(Paint::Solid(color)) => {
@@ -109,7 +109,7 @@ impl SolidBox {
 /// draws.
 pub(super) fn append(
     geometry: &ShapeGeometry,
-    fill: Option<pert_ui_runtime::RecordedPaint>,
+    fill: Option<pert_ui_scene::RecordedPaint>,
     border: Option<Border>,
     clip: Option<Rect>,
     mapping: &FrameMapping,

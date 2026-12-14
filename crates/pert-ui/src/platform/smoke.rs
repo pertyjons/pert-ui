@@ -967,7 +967,7 @@ impl Runner {
                             Ok(())
                         }
                         fn paint(&self, _: &mut crate::Painter) -> Result<(), crate::DrawError> {
-                            Err(crate::DrawError::InvalidColor)
+                            Err(crate::DrawError::Scene(crate::SceneError::InvalidColor))
                         }
                         fn inspect(&self) -> crate::ComponentDetails {
                             let mut details = crate::ComponentDetails::default();
@@ -1235,7 +1235,9 @@ fn window_resize_and_idle(software: bool) -> Result<(), AppError> {
     assert!(
         matches!(
             runner.error,
-            Some(AppError::Drawing(crate::DrawError::InvalidColor))
+            Some(AppError::Drawing(crate::DrawError::Scene(
+                crate::SceneError::InvalidColor
+            )))
         ),
         "unexpected native failure in stage {} before the final recovery check: {:?}",
         report.stage(),

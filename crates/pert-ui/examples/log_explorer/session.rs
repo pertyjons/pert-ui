@@ -259,6 +259,7 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     }
 
     // Following a live tail reveals the last row the filter field leaves.
+    explorer.tail_interval.set(Duration::from_millis(10));
     explorer.query.set("timeout".to_owned())?;
     for _ in 0..20 {
         s.settle()?;
@@ -268,9 +269,21 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     let before = explorer.store.borrow().entries.len();
     let start = Instant::now();
     let mut worst = Duration::ZERO;
-    while start.elapsed() < Duration::from_secs(1) {
+    while start.elapsed() < Duration::from_secs(2) {
         worst = worst.max(s.settle()?);
-        std::thread::sleep(Duration::from_millis(10));
+        let grew = explorer.store.borrow().entries.len() > before;
+        let mounted = matches!(
+            explorer
+                .followed
+                .borrow()
+                .as_ref()
+                .map(|receipt| receipt.status()),
+            Some(ListRevealStatus::Mounted(_))
+        );
+        if grew && mounted {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
     }
     explorer.set_tail(false)?;
     s.settle()?;
@@ -281,8 +294,9 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
         .as_ref()
         .map(|receipt| receipt.status());
     println!(
-        "tail: {} lines in 1 s, worst flush {worst:.2?}, follow {followed:?}",
+        "tail: {} lines in {:.2?}, worst flush {worst:.2?}, follow {followed:?}",
         after - before,
+        start.elapsed(),
     );
     if after == before || !matches!(followed, Some(ListRevealStatus::Mounted(_))) {
         return Err("following reveals the last matching row".into());
@@ -295,8 +309,14 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
 
     // A tail the UI does not drain fills the mailbox: the lines it could not
     // deliver, and those still queued when it stops, are reported as lost.
+    let lost_before = explorer.lost.load(std::sync::atomic::Ordering::Acquire);
     explorer.set_tail(true)?;
-    std::thread::sleep(Duration::from_millis(1500));
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5)
+        && explorer.lost.load(std::sync::atomic::Ordering::Acquire) == lost_before
+    {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     explorer.set_tail(false)?;
     s.settle()?;
     let lost = explorer.lost.load(std::sync::atomic::Ordering::Acquire);
@@ -323,9 +343,11 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     }
     let loaded = explorer.store.borrow().entries.len();
     let start = Instant::now();
-    while start.elapsed() < Duration::from_millis(500) {
+    while start.elapsed() < Duration::from_secs(2)
+        && explorer.store.borrow().entries.len() <= loaded
+    {
         s.settle()?;
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(5));
     }
     explorer.set_tail(false)?;
     s.settle()?;

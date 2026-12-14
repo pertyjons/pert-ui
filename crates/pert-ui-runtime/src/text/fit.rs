@@ -12,7 +12,7 @@ pub(crate) const ELLIPSIS: &str = "\u{2026}";
 /// The default, [`Self::Wrap`], breaks text into lines at the width it is given,
 /// so the whole text always shows. The ellipsis variants keep the text on one
 /// line and replace removed grapheme clusters with "…" (U+2026); the full text
-/// stays available to inspection and, for a [`Label`](crate::Label) whose text
+/// stays available to inspection and, for a `Label` whose text
 /// is within the limit below, in a delayed tooltip. Truncation never splits a grapheme cluster, so combining
 /// marks, emoji sequences and other clusters stay whole, and the whitespace
 /// trimmed beside the ellipsis is removed only as whole clusters. Text with a

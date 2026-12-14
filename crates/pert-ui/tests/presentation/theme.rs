@@ -23,7 +23,7 @@ impl Component for Swatch {
             painter.fill_rect(Rect::new(0.0, 0.0, 10.0, 10.0)?, painter.color(self.role));
         }
         if self.fail.get() {
-            return Err(DrawError::InvalidColor);
+            return Err(DrawError::Scene(SceneError::InvalidColor));
         }
         Ok(())
     }
@@ -158,7 +158,7 @@ fn failed_paint_keeps_damage_and_retries_with_the_latest_palette() -> Result {
     role.set(ColorRole::Secondary)?;
     fail.set(true);
     ui.flush(Duration::ZERO)?;
-    assert_eq!(ui.paint(), Err(DrawError::InvalidColor));
+    assert_eq!(ui.paint(), Err(DrawError::Scene(SceneError::InvalidColor)));
     ui.theme()
         .set_color(ThemeMode::Dark, ColorRole::Secondary, Color::TEXT)?;
     assert!(ui.needs_paint());
@@ -208,11 +208,11 @@ fn runtime_isolation_shutdown_and_validation() -> Result {
     assert_ne!(first.paint()?.background(), second.paint()?.background());
     assert_eq!(
         Color::from_linear(f32::NAN, 0.0, 0.0, 1.0),
-        Err(DrawError::InvalidColor)
+        Err(SceneError::InvalidColor)
     );
     assert_eq!(
         Color::from_linear(2.0, 0.0, 0.0, 1.0),
-        Err(DrawError::InvalidColor)
+        Err(SceneError::InvalidColor)
     );
     drop(first);
     assert_eq!(theme.mode(), Err(RuntimeError::Closed));
@@ -495,7 +495,7 @@ fn assert_readable(mode: &str, palette: &Palette) -> Result {
     );
     // Scrollbar thumbs are translucent over Surface and Background; resting
     // thumbs must remain visible and hovered thumbs clear 3:1 UI contrast.
-    let composite = |fg: Color, bg: Color| -> std::result::Result<Color, DrawError> {
+    let composite = |fg: Color, bg: Color| -> std::result::Result<Color, SceneError> {
         let [fr, fg_, fb, fa] = fg.channels();
         let [br, bg_, bb, _] = bg.channels();
         Color::from_linear(
@@ -1184,7 +1184,7 @@ fn foreground_paint_role_reads_commit_on_success_and_follow_visibility() -> Resu
                     .is_none()
             );
             if self.fail.get() {
-                Err(DrawError::InvalidColor)
+                Err(DrawError::Scene(SceneError::InvalidColor))
             } else {
                 Ok(())
             }
@@ -1213,7 +1213,7 @@ fn foreground_paint_role_reads_commit_on_success_and_follow_visibility() -> Resu
     role.set(PaintRole::ButtonFramePressed);
     fail.set(true);
     ui.flush(ui.now())?;
-    assert_eq!(ui.paint(), Err(DrawError::InvalidColor));
+    assert_eq!(ui.paint(), Err(DrawError::Scene(SceneError::InvalidColor)));
     fail.set(false);
     draw(&mut ui);
     theme.reset_group_paint(mode, PaintGroup::HeaderSurface)?;

@@ -1775,6 +1775,7 @@ dependencies = [
  "pert-ui-cpu",
  "pert-ui-runtime",
  "pert-ui-wgpu",
+ "pert-ui-widgets",
  "resvg",
  "serde",
  "serde_json",
@@ -1798,6 +1799,8 @@ name = "pert-ui-cpu"
 version = "0.3.176"
 dependencies = [
  "pert-ui-runtime",
+ "pert-ui-scene",
+ "pert-ui-widgets",
  "thiserror 2.0.21",
 ]
 
@@ -1852,10 +1855,9 @@ dependencies = [
 name = "pert-ui-runtime"
 version = "0.3.176"
 dependencies = [
- "miniz_oxide 0.9.1",
  "parley",
  "pert-ui-core",
- "png",
+ "pert-ui-scene",
  "serde",
  "skrifa 0.50.0",
  "swash",
@@ -1864,15 +1866,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-scene"
+version = "0.3.176"
+dependencies = [
+ "miniz_oxide 0.9.1",
+ "png",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "pert-ui-wgpu"
 version = "0.3.176"
 dependencies = [
  "pert-ui-cpu",
  "pert-ui-runtime",
+ "pert-ui-scene",
+ "pert-ui-widgets",
  "pollster",
  "thiserror 2.0.21",
  "wgpu",
  "winit",
+]
+
+[[package]]
+name = "pert-ui-widgets"
+version = "0.3.176"
+dependencies = [
+ "pert-ui-core",
+ "pert-ui-runtime",
+ "pert-ui-scene",
+ "thiserror 2.0.21",
+ "unicode-segmentation",
 ]
 
 [[package]]

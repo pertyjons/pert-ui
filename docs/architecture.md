@@ -31,10 +31,12 @@ still needs execution evidence.
 | Package | Responsibility |
 |---|---|
 | `pert-ui-core` | Validated values and identities, parameter specifications, edit transitions and bounded live-data primitives. |
-| `pert-ui-runtime` | UI-local state, retained components, layout, input, scheduling, text, inspection and an owned backend-independent `DisplayList`. It has no window or GPU dependency. |
-| `pert-ui-wgpu` | GPU interpretation of the public display list and an explicit backend interop boundary. |
-| `pert-ui-cpu` | CPU interpretation of the public display list into `FrameImage` pixels, for rendering and serving captures without a window or GPU. The facade's optional `cpu` feature exposes it headlessly; the `desktop-cpu` feature adds native window presentation through softbuffer (`App::software_rendering` when `desktop` is also enabled, or building `App` without wgpu when `default-features = false`). |
-| `pert-ui` | Public facade, native startup, platform event translation and optional image loaders. |
+| `pert-ui-scene` | Backend-independent retained `DisplayList`, validated geometry, colors, analytic shapes, strokes, shadows, gradients, vector scenes, resources and `FrameImage` encoding. |
+| `pert-ui-runtime` | UI-local state, retained component lifecycle, layout, input, scheduling, text, `Painter`, inspection, capture and testing driver. It has no window or GPU dependency. |
+| `pert-ui-widgets` | Built-in desktop widgets, layout containers and controllers, implemented on the public `pert-ui-runtime` component contract. |
+| `pert-ui-wgpu` | GPU interpretation of `pert-ui-scene`'s public display list and an explicit backend interop boundary. |
+| `pert-ui-cpu` | CPU interpretation of `pert-ui-scene`'s public display list into `FrameImage` pixels, for rendering and serving captures without a window or GPU. The facade's optional `cpu` feature exposes it headlessly; the `desktop-cpu` feature adds native window presentation through softbuffer (`App::software_rendering` when `desktop` is also enabled, or building `App` without wgpu when `default-features = false`). |
+| `pert-ui` | Public facade re-exporting runtime and built-in widgets alongside native startup, platform event translation and optional image/SVG loaders. |
 | `pert-ui-extras` | Optional specialized, domain-independent controls such as `Knob` and `Fader`. |
 
 Keep broadly useful desktop widgets in the base library. A specialized control
@@ -54,9 +56,9 @@ The gallery consumes both the facade and extras and includes a custom widget to 
 extension points.
 
 ![The pert-ui packages: applications can add pert-ui-extras alongside the pert-ui facade, which depends
-on pert-ui-runtime and, through optional features, on the pert-ui-wgpu and
-pert-ui-cpu renderers; the renderers consume the runtime's DisplayList, and the
-runtime depends on pert-ui-core.](diagrams/packages.svg)
+on pert-ui-widgets, pert-ui-runtime and, through optional features, on the pert-ui-wgpu and
+pert-ui-cpu renderers; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime
+depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.](diagrams/packages.svg)
 
 The diagrams in this document are hand-written SVG in [diagrams/](diagrams/).
 Update them in the same change as the boundaries or flows they show.

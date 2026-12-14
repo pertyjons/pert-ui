@@ -45,21 +45,40 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
-    /// use pert_ui::testing::*;
-    /// use pert_ui::{ContentQuery, RevealOutcome, ContentJump};
+    /// use pert_ui::{component::*, prelude::*};
+    /// use pert_ui::{ContentJump, ContentQuery};
+    ///
+    /// struct Switcher { active: String }
+    /// impl Component for Switcher {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn child_visible(&self, key: &str) -> bool { self.active == key }
+    ///     fn reveal_child(&mut self, cx: &mut EventContext, key: &str) -> Result<ChildReveal, RuntimeError> {
+    ///         self.active = key.to_owned();
+    ///         cx.invalidate(Invalidation::Layout);
+    ///         Ok(ChildReveal::Changed)
+    ///     }
+    /// }
+    /// struct Action(&'static str);
+    /// impl Component for Action {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         ComponentDetails {
+    ///             semantics: Some(Semantics::new(SemanticRole::Button).name(self.0)),
+    ///             ..ComponentDetails::default()
+    ///         }
+    ///     }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    /// ui.mount_tree(Element::new("tabs", Tabs::new([
-    ///     Tab::new("general", "General", Element::new("intro", Label::new("Welcome"))),
-    ///     Tab::new("details", "Details", Element::new(
-    ///         "report", Button::new("Open report", |_| Ok(())),
-    ///     )),
-    /// ])))?;
+    /// ui.mount_tree(Element::new("pages", Switcher { active: "general".into() }).children([
+    ///     Element::new("general", Action("Welcome")),
+    ///     Element::new("details", Action("Open report")),
+    /// ]))?;
     /// ui.flush(std::time::Duration::ZERO)?;
     ///
-    /// // The button sits in the unselected tab and is still found.
+    /// // The button sits in the hidden page and is still found.
     /// let step = ui.content_search(ContentQuery::new("report")?).step(&ui)?;
     /// assert!(step.done);
     /// let hit = &step.hits[0];

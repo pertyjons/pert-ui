@@ -1,0 +1,2234 @@
+pub mod pert_ui_scene
+#[non_exhaustive] pub enum pert_ui_scene::CaptureRenderError
+pub pert_ui_scene::CaptureRenderError::Backend(alloc::string::String)
+pub pert_ui_scene::CaptureRenderError::Limit(pert_ui_scene::LimitError)
+pub pert_ui_scene::CaptureRenderError::Scene(pert_ui_scene::SceneError)
+pub pert_ui_scene::CaptureRenderError::Shape(pert_ui_scene::ShapePrepareError)
+pub pert_ui_scene::CaptureRenderError::SurfaceUnavailable
+impl core::clone::Clone for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::CaptureRenderError
+impl core::cmp::PartialEq for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::LimitError) -> Self
+impl core::convert::From<pert_ui_scene::SceneError> for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::ShapePrepareError> for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::ShapePrepareError) -> Self
+impl core::error::Error for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::CaptureRenderError
+impl core::marker::Freeze for pert_ui_scene::CaptureRenderError
+impl core::marker::Send for pert_ui_scene::CaptureRenderError
+impl core::marker::Sync for pert_ui_scene::CaptureRenderError
+impl core::marker::Unpin for pert_ui_scene::CaptureRenderError
+impl core::marker::UnsafeUnpin for pert_ui_scene::CaptureRenderError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::CaptureRenderError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::CaptureRenderError
+#[non_exhaustive] pub enum pert_ui_scene::CornerKind
+pub pert_ui_scene::CornerKind::Cut
+pub pert_ui_scene::CornerKind::Round
+pub pert_ui_scene::CornerKind::Square
+impl core::clone::Clone for pert_ui_scene::CornerKind
+pub fn pert_ui_scene::CornerKind::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::CornerKind
+impl core::cmp::PartialEq for pert_ui_scene::CornerKind
+pub fn pert_ui_scene::CornerKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::CornerKind
+pub fn pert_ui_scene::CornerKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::CornerKind
+impl core::marker::StructuralPartialEq for pert_ui_scene::CornerKind
+impl core::marker::Freeze for pert_ui_scene::CornerKind
+impl core::marker::Send for pert_ui_scene::CornerKind
+impl core::marker::Sync for pert_ui_scene::CornerKind
+impl core::marker::Unpin for pert_ui_scene::CornerKind
+impl core::marker::UnsafeUnpin for pert_ui_scene::CornerKind
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::CornerKind
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::CornerKind
+#[non_exhaustive] pub enum pert_ui_scene::CornerPosition
+pub pert_ui_scene::CornerPosition::BottomLeft
+pub pert_ui_scene::CornerPosition::BottomRight
+pub pert_ui_scene::CornerPosition::TopLeft
+pub pert_ui_scene::CornerPosition::TopRight
+impl core::clone::Clone for pert_ui_scene::CornerPosition
+pub fn pert_ui_scene::CornerPosition::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::CornerPosition
+impl core::cmp::PartialEq for pert_ui_scene::CornerPosition
+pub fn pert_ui_scene::CornerPosition::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::CornerPosition
+pub fn pert_ui_scene::CornerPosition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::CornerPosition
+impl core::marker::StructuralPartialEq for pert_ui_scene::CornerPosition
+impl core::marker::Freeze for pert_ui_scene::CornerPosition
+impl core::marker::Send for pert_ui_scene::CornerPosition
+impl core::marker::Sync for pert_ui_scene::CornerPosition
+impl core::marker::Unpin for pert_ui_scene::CornerPosition
+impl core::marker::UnsafeUnpin for pert_ui_scene::CornerPosition
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::CornerPosition
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::CornerPosition
+#[non_exhaustive] pub enum pert_ui_scene::DrawCommand
+pub pert_ui_scene::DrawCommand::DrawImage
+pub pert_ui_scene::DrawCommand::DrawImage::clip: core::option::Option<pert_ui_scene::Rect>
+pub pert_ui_scene::DrawCommand::DrawImage::image: pert_ui_scene::ImageId
+pub pert_ui_scene::DrawCommand::DrawImage::rect: pert_ui_scene::Rect
+pub pert_ui_scene::DrawCommand::DrawImage::sampling: pert_ui_scene::ImageSampling
+pub pert_ui_scene::DrawCommand::DrawImage::tint: pert_ui_scene::Color
+pub pert_ui_scene::DrawCommand::DrawImage::turn: pert_ui_scene::QuarterTurn
+pub pert_ui_scene::DrawCommand::DrawMask
+pub pert_ui_scene::DrawCommand::DrawMask::blend: pert_ui_scene::MaskBlend
+pub pert_ui_scene::DrawCommand::DrawMask::clip: core::option::Option<pert_ui_scene::Rect>
+pub pert_ui_scene::DrawCommand::DrawMask::mask: pert_ui_scene::MaskId
+pub pert_ui_scene::DrawCommand::DrawMask::paint: pert_ui_scene::RecordedPaint
+pub pert_ui_scene::DrawCommand::DrawMask::rect: pert_ui_scene::Rect
+pub pert_ui_scene::DrawCommand::DrawMask::turn: pert_ui_scene::QuarterTurn
+#[non_exhaustive] pub pert_ui_scene::DrawCommand::DrawShadow
+pub pert_ui_scene::DrawCommand::DrawShadow::caster: pert_ui_scene::ShadowCaster
+pub pert_ui_scene::DrawCommand::DrawShadow::clip: core::option::Option<pert_ui_scene::Rect>
+pub pert_ui_scene::DrawCommand::DrawShadow::color: pert_ui_scene::Color
+pub pert_ui_scene::DrawCommand::DrawShadow::shadow: pert_ui_scene::Shadow
+#[non_exhaustive] pub pert_ui_scene::DrawCommand::DrawShape
+pub pert_ui_scene::DrawCommand::DrawShape::border: core::option::Option<pert_ui_scene::Border>
+pub pert_ui_scene::DrawCommand::DrawShape::clip: core::option::Option<pert_ui_scene::Rect>
+pub pert_ui_scene::DrawCommand::DrawShape::fill: core::option::Option<pert_ui_scene::RecordedPaint>
+pub pert_ui_scene::DrawCommand::DrawShape::geometry: pert_ui_scene::ShapeGeometry
+pub pert_ui_scene::DrawCommand::DrawVector
+pub pert_ui_scene::DrawCommand::DrawVector::clip: core::option::Option<pert_ui_scene::Rect>
+pub pert_ui_scene::DrawCommand::DrawVector::origin: pert_ui_scene::Point
+pub pert_ui_scene::DrawCommand::DrawVector::paint: pert_ui_scene::RecordedPaint
+pub pert_ui_scene::DrawCommand::DrawVector::scale: f32
+pub pert_ui_scene::DrawCommand::DrawVector::vector: pert_ui_scene::VectorId
+pub pert_ui_scene::DrawCommand::FillRect
+pub pert_ui_scene::DrawCommand::FillRect::color: pert_ui_scene::Color
+pub pert_ui_scene::DrawCommand::FillRect::rect: pert_ui_scene::Rect
+pub pert_ui_scene::DrawCommand::PopLayer
+#[non_exhaustive] pub pert_ui_scene::DrawCommand::PushLayer
+pub pert_ui_scene::DrawCommand::PushLayer::bounds: pert_ui_scene::Rect
+pub pert_ui_scene::DrawCommand::PushLayer::clip: core::option::Option<pert_ui_scene::LayerClip>
+pub pert_ui_scene::DrawCommand::PushLayer::opacity: pert_ui_scene::Opacity
+impl pert_ui_scene::DrawCommand
+pub const fn pert_ui_scene::DrawCommand::draw_shadow(pert_ui_scene::ShadowCaster, pert_ui_scene::Shadow, pert_ui_scene::Color, core::option::Option<pert_ui_scene::Rect>) -> Self
+pub const fn pert_ui_scene::DrawCommand::draw_shape(pert_ui_scene::ShapeGeometry, core::option::Option<pert_ui_scene::RecordedPaint>, core::option::Option<pert_ui_scene::Border>, core::option::Option<pert_ui_scene::Rect>) -> Self
+pub const fn pert_ui_scene::DrawCommand::push_layer(pert_ui_scene::Rect, core::option::Option<pert_ui_scene::LayerClip>, pert_ui_scene::Opacity) -> Self
+impl core::clone::Clone for pert_ui_scene::DrawCommand
+pub fn pert_ui_scene::DrawCommand::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::DrawCommand
+pub fn pert_ui_scene::DrawCommand::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::DrawCommand
+pub fn pert_ui_scene::DrawCommand::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::DrawCommand
+impl core::marker::StructuralPartialEq for pert_ui_scene::DrawCommand
+impl core::marker::Freeze for pert_ui_scene::DrawCommand
+impl core::marker::Send for pert_ui_scene::DrawCommand
+impl core::marker::Sync for pert_ui_scene::DrawCommand
+impl core::marker::Unpin for pert_ui_scene::DrawCommand
+impl core::marker::UnsafeUnpin for pert_ui_scene::DrawCommand
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::DrawCommand
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::DrawCommand
+pub enum pert_ui_scene::FillRule
+pub pert_ui_scene::FillRule::EvenOdd
+pub pert_ui_scene::FillRule::NonZero
+impl core::clone::Clone for pert_ui_scene::FillRule
+pub fn pert_ui_scene::FillRule::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::FillRule
+impl core::cmp::PartialEq for pert_ui_scene::FillRule
+pub fn pert_ui_scene::FillRule::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::FillRule
+pub fn pert_ui_scene::FillRule::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::FillRule
+pub fn pert_ui_scene::FillRule::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::FillRule
+pub fn pert_ui_scene::FillRule::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::FillRule
+impl core::marker::StructuralPartialEq for pert_ui_scene::FillRule
+impl core::marker::Freeze for pert_ui_scene::FillRule
+impl core::marker::Send for pert_ui_scene::FillRule
+impl core::marker::Sync for pert_ui_scene::FillRule
+impl core::marker::Unpin for pert_ui_scene::FillRule
+impl core::marker::UnsafeUnpin for pert_ui_scene::FillRule
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::FillRule
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::FillRule
+#[non_exhaustive] pub enum pert_ui_scene::FrameError
+pub pert_ui_scene::FrameError::CropOutside
+pub pert_ui_scene::FrameError::CropOutside::frame_height: u32
+pub pert_ui_scene::FrameError::CropOutside::frame_width: u32
+pub pert_ui_scene::FrameError::CropOutside::height: u32
+pub pert_ui_scene::FrameError::CropOutside::width: u32
+pub pert_ui_scene::FrameError::CropOutside::x: u32
+pub pert_ui_scene::FrameError::CropOutside::y: u32
+pub pert_ui_scene::FrameError::EmptyRegion
+pub pert_ui_scene::FrameError::ExtentMismatch
+pub pert_ui_scene::FrameError::ExtentMismatch::frame_height: u32
+pub pert_ui_scene::FrameError::ExtentMismatch::frame_width: u32
+pub pert_ui_scene::FrameError::ExtentMismatch::window_height: u32
+pub pert_ui_scene::FrameError::ExtentMismatch::window_width: u32
+pub pert_ui_scene::FrameError::Limit(pert_ui_scene::LimitError)
+pub pert_ui_scene::FrameError::PixelCount
+pub pert_ui_scene::FrameError::PixelCount::actual: u64
+pub pert_ui_scene::FrameError::PixelCount::expected: u64
+pub pert_ui_scene::FrameError::PixelCount::height: u32
+pub pert_ui_scene::FrameError::PixelCount::width: u32
+impl core::clone::Clone for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::FrameError
+impl core::cmp::PartialEq for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::from(pert_ui_scene::LimitError) -> Self
+impl core::error::Error for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::FrameError
+impl core::marker::StructuralPartialEq for pert_ui_scene::FrameError
+impl serde_core::ser::Serialize for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::FrameError
+impl core::marker::Send for pert_ui_scene::FrameError
+impl core::marker::Sync for pert_ui_scene::FrameError
+impl core::marker::Unpin for pert_ui_scene::FrameError
+impl core::marker::UnsafeUnpin for pert_ui_scene::FrameError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::FrameError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::FrameError
+#[non_exhaustive] pub enum pert_ui_scene::GeometryError
+pub pert_ui_scene::GeometryError::Empty
+pub pert_ui_scene::GeometryError::InvertedBounds
+pub pert_ui_scene::GeometryError::Negative
+pub pert_ui_scene::GeometryError::NonFinite
+pub pert_ui_scene::GeometryError::NonPositiveScale
+pub pert_ui_scene::GeometryError::Singular
+pub pert_ui_scene::GeometryError::ViewScaleOutOfRange
+pub pert_ui_scene::GeometryError::ZoomOutOfRange
+impl core::clone::Clone for pert_ui_scene::GeometryError
+pub fn pert_ui_scene::GeometryError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::GeometryError
+impl core::cmp::PartialEq for pert_ui_scene::GeometryError
+pub fn pert_ui_scene::GeometryError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::GeometryError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::GeometryError) -> Self
+impl core::error::Error for pert_ui_scene::GeometryError
+impl core::fmt::Debug for pert_ui_scene::GeometryError
+pub fn pert_ui_scene::GeometryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::GeometryError
+pub fn pert_ui_scene::GeometryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::GeometryError
+impl core::marker::StructuralPartialEq for pert_ui_scene::GeometryError
+impl core::marker::Freeze for pert_ui_scene::GeometryError
+impl core::marker::Send for pert_ui_scene::GeometryError
+impl core::marker::Sync for pert_ui_scene::GeometryError
+impl core::marker::Unpin for pert_ui_scene::GeometryError
+impl core::marker::UnsafeUnpin for pert_ui_scene::GeometryError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GeometryError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GeometryError
+pub enum pert_ui_scene::GradientError
+pub pert_ui_scene::GradientError::Geometry
+pub pert_ui_scene::GradientError::OutOfRange
+pub pert_ui_scene::GradientError::Stops
+impl core::clone::Clone for pert_ui_scene::GradientError
+pub fn pert_ui_scene::GradientError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::GradientError
+impl core::cmp::PartialEq for pert_ui_scene::GradientError
+pub fn pert_ui_scene::GradientError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::GradientError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::GradientError) -> Self
+impl core::error::Error for pert_ui_scene::GradientError
+impl core::fmt::Debug for pert_ui_scene::GradientError
+pub fn pert_ui_scene::GradientError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::GradientError
+pub fn pert_ui_scene::GradientError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::GradientError
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientError
+impl core::marker::Freeze for pert_ui_scene::GradientError
+impl core::marker::Send for pert_ui_scene::GradientError
+impl core::marker::Sync for pert_ui_scene::GradientError
+impl core::marker::Unpin for pert_ui_scene::GradientError
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientError
+pub enum pert_ui_scene::GradientExtend
+pub pert_ui_scene::GradientExtend::Pad
+pub pert_ui_scene::GradientExtend::Reflect
+pub pert_ui_scene::GradientExtend::Repeat
+impl core::clone::Clone for pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::GradientExtend::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::GradientExtend
+impl core::cmp::PartialEq for pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::GradientExtend::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::GradientExtend::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::GradientExtend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::GradientExtend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::GradientExtend
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientExtend
+impl serde_core::ser::Serialize for pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::GradientExtend::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::GradientExtend::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::GradientExtend
+impl core::marker::Send for pert_ui_scene::GradientExtend
+impl core::marker::Sync for pert_ui_scene::GradientExtend
+impl core::marker::Unpin for pert_ui_scene::GradientExtend
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientExtend
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientExtend
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientExtend
+#[non_exhaustive] pub enum pert_ui_scene::GradientGeometry
+pub pert_ui_scene::GradientGeometry::Linear
+pub pert_ui_scene::GradientGeometry::Linear::axis: [f64; 2]
+pub pert_ui_scene::GradientGeometry::Linear::start: [f64; 2]
+pub pert_ui_scene::GradientGeometry::Radial
+pub pert_ui_scene::GradientGeometry::Radial::center: [f64; 2]
+pub pert_ui_scene::GradientGeometry::Radial::inner: f32
+pub pert_ui_scene::GradientGeometry::Radial::radii: [f64; 2]
+pub pert_ui_scene::GradientGeometry::Sweep
+pub pert_ui_scene::GradientGeometry::Sweep::center: [f64; 2]
+pub pert_ui_scene::GradientGeometry::Sweep::start_degrees: f32
+pub pert_ui_scene::GradientGeometry::Sweep::sweep_degrees: f32
+impl core::clone::Clone for pert_ui_scene::GradientGeometry
+pub fn pert_ui_scene::GradientGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::GradientGeometry
+pub fn pert_ui_scene::GradientGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::GradientGeometry
+pub fn pert_ui_scene::GradientGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::GradientGeometry
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientGeometry
+impl core::marker::Freeze for pert_ui_scene::GradientGeometry
+impl core::marker::Send for pert_ui_scene::GradientGeometry
+impl core::marker::Sync for pert_ui_scene::GradientGeometry
+impl core::marker::Unpin for pert_ui_scene::GradientGeometry
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientGeometry
+pub enum pert_ui_scene::GradientRangePolicy
+pub pert_ui_scene::GradientRangePolicy::LastStop
+pub pert_ui_scene::GradientRangePolicy::Strict
+impl core::clone::Clone for pert_ui_scene::GradientRangePolicy
+pub fn pert_ui_scene::GradientRangePolicy::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::GradientRangePolicy
+impl core::cmp::PartialEq for pert_ui_scene::GradientRangePolicy
+pub fn pert_ui_scene::GradientRangePolicy::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::GradientRangePolicy
+pub fn pert_ui_scene::GradientRangePolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::GradientRangePolicy
+pub fn pert_ui_scene::GradientRangePolicy::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::GradientRangePolicy
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientRangePolicy
+impl serde_core::ser::Serialize for pert_ui_scene::GradientRangePolicy
+pub fn pert_ui_scene::GradientRangePolicy::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::GradientRangePolicy
+pub fn pert_ui_scene::GradientRangePolicy::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::GradientRangePolicy
+impl core::marker::Send for pert_ui_scene::GradientRangePolicy
+impl core::marker::Sync for pert_ui_scene::GradientRangePolicy
+impl core::marker::Unpin for pert_ui_scene::GradientRangePolicy
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientRangePolicy
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientRangePolicy
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientRangePolicy
+pub enum pert_ui_scene::GradientSpace
+pub pert_ui_scene::GradientSpace::Linear
+pub pert_ui_scene::GradientSpace::Oklab
+pub pert_ui_scene::GradientSpace::Srgb
+impl core::clone::Clone for pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::GradientSpace::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::GradientSpace
+impl core::cmp::PartialEq for pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::GradientSpace::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::GradientSpace::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::GradientSpace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::GradientSpace::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::GradientSpace
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientSpace
+impl serde_core::ser::Serialize for pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::GradientSpace::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::GradientSpace::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::GradientSpace
+impl core::marker::Send for pert_ui_scene::GradientSpace
+impl core::marker::Sync for pert_ui_scene::GradientSpace
+impl core::marker::Unpin for pert_ui_scene::GradientSpace
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientSpace
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientSpace
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientSpace
+#[non_exhaustive] pub enum pert_ui_scene::HexColorError
+pub pert_ui_scene::HexColorError::Digit
+pub pert_ui_scene::HexColorError::Digit::character: char
+pub pert_ui_scene::HexColorError::Digit::index: usize
+pub pert_ui_scene::HexColorError::Length(usize)
+impl core::clone::Clone for pert_ui_scene::HexColorError
+pub fn pert_ui_scene::HexColorError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::HexColorError
+impl core::cmp::PartialEq for pert_ui_scene::HexColorError
+pub fn pert_ui_scene::HexColorError::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_scene::HexColorError
+impl core::fmt::Debug for pert_ui_scene::HexColorError
+pub fn pert_ui_scene::HexColorError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::HexColorError
+pub fn pert_ui_scene::HexColorError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::HexColorError
+impl core::marker::StructuralPartialEq for pert_ui_scene::HexColorError
+impl core::marker::Freeze for pert_ui_scene::HexColorError
+impl core::marker::Send for pert_ui_scene::HexColorError
+impl core::marker::Sync for pert_ui_scene::HexColorError
+impl core::marker::Unpin for pert_ui_scene::HexColorError
+impl core::marker::UnsafeUnpin for pert_ui_scene::HexColorError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::HexColorError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::HexColorError
+#[non_exhaustive] pub enum pert_ui_scene::ImageSampling
+pub pert_ui_scene::ImageSampling::Linear
+pub pert_ui_scene::ImageSampling::Nearest
+impl core::clone::Clone for pert_ui_scene::ImageSampling
+pub fn pert_ui_scene::ImageSampling::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::ImageSampling
+impl core::cmp::PartialEq for pert_ui_scene::ImageSampling
+pub fn pert_ui_scene::ImageSampling::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::ImageSampling
+pub fn pert_ui_scene::ImageSampling::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::ImageSampling
+pub fn pert_ui_scene::ImageSampling::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::ImageSampling
+pub fn pert_ui_scene::ImageSampling::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::ImageSampling
+impl core::marker::StructuralPartialEq for pert_ui_scene::ImageSampling
+impl core::marker::Freeze for pert_ui_scene::ImageSampling
+impl core::marker::Send for pert_ui_scene::ImageSampling
+impl core::marker::Sync for pert_ui_scene::ImageSampling
+impl core::marker::Unpin for pert_ui_scene::ImageSampling
+impl core::marker::UnsafeUnpin for pert_ui_scene::ImageSampling
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ImageSampling
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ImageSampling
+pub enum pert_ui_scene::Inner
+pub pert_ui_scene::Inner::Area(pert_ui_scene::Boundary)
+pub pert_ui_scene::Inner::Filled
+pub pert_ui_scene::Inner::NoBorder
+impl core::clone::Clone for pert_ui_scene::Inner
+pub fn pert_ui_scene::Inner::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Inner
+pub fn pert_ui_scene::Inner::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Inner
+pub fn pert_ui_scene::Inner::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Inner
+impl core::marker::StructuralPartialEq for pert_ui_scene::Inner
+impl core::marker::Freeze for pert_ui_scene::Inner
+impl core::marker::Send for pert_ui_scene::Inner
+impl core::marker::Sync for pert_ui_scene::Inner
+impl core::marker::Unpin for pert_ui_scene::Inner
+impl core::marker::UnsafeUnpin for pert_ui_scene::Inner
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Inner
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Inner
+#[non_exhaustive] pub enum pert_ui_scene::LimitError
+pub pert_ui_scene::LimitError::FrameSize
+pub pert_ui_scene::LimitError::FrameSize::height: u32
+pub pert_ui_scene::LimitError::FrameSize::width: u32
+pub pert_ui_scene::LimitError::GradientRecords
+pub pert_ui_scene::LimitError::GradientRecords::bytes: u64
+pub pert_ui_scene::LimitError::GradientRecords::max: u64
+pub pert_ui_scene::LimitError::LayerBudget
+pub pert_ui_scene::LimitError::LayerBudget::bytes: u64
+pub pert_ui_scene::LimitError::LayerBudget::max: u64
+pub pert_ui_scene::LimitError::LayerDepth
+pub pert_ui_scene::LimitError::LayerDepth::depth: u32
+pub pert_ui_scene::LimitError::LayerDepth::max: u32
+pub pert_ui_scene::LimitError::LayerRecords
+pub pert_ui_scene::LimitError::LayerRecords::bytes: u64
+pub pert_ui_scene::LimitError::LayerRecords::max: u64
+pub pert_ui_scene::LimitError::ResourceExtent
+pub pert_ui_scene::LimitError::ResourceExtent::height: u32
+pub pert_ui_scene::LimitError::ResourceExtent::kind: pert_ui_scene::ResourceKind
+pub pert_ui_scene::LimitError::ResourceExtent::max: u32
+pub pert_ui_scene::LimitError::ResourceExtent::width: u32
+pub pert_ui_scene::LimitError::SceneBudget
+pub pert_ui_scene::LimitError::SceneBudget::kind: pert_ui_scene::ResourceKind
+pub pert_ui_scene::LimitError::ShadowRecords
+pub pert_ui_scene::LimitError::ShadowRecords::bytes: u64
+pub pert_ui_scene::LimitError::ShadowRecords::max: u64
+pub pert_ui_scene::LimitError::ShapeRecords
+pub pert_ui_scene::LimitError::ShapeRecords::bytes: u64
+pub pert_ui_scene::LimitError::ShapeRecords::max: u64
+pub pert_ui_scene::LimitError::StrokeCoverage
+pub pert_ui_scene::LimitError::StrokeCoverage::bytes: u64
+pub pert_ui_scene::LimitError::StrokeCoverage::max: u64
+pub pert_ui_scene::LimitError::StrokeRecords
+pub pert_ui_scene::LimitError::StrokeRecords::bytes: u64
+pub pert_ui_scene::LimitError::StrokeRecords::max: u64
+pub pert_ui_scene::LimitError::SurfaceExtent
+pub pert_ui_scene::LimitError::SurfaceExtent::height: u32
+pub pert_ui_scene::LimitError::SurfaceExtent::max: u32
+pub pert_ui_scene::LimitError::SurfaceExtent::width: u32
+pub pert_ui_scene::LimitError::VertexBuffer
+pub pert_ui_scene::LimitError::VertexBuffer::bytes: u64
+pub pert_ui_scene::LimitError::VertexBuffer::max: u64
+pub pert_ui_scene::LimitError::VertexCount
+impl core::clone::Clone for pert_ui_scene::LimitError
+pub fn pert_ui_scene::LimitError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::LimitError
+impl core::cmp::PartialEq for pert_ui_scene::LimitError
+pub fn pert_ui_scene::LimitError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::LimitError) -> Self
+impl core::convert::From<pert_ui_scene::LimitError> for pert_ui_scene::FrameError
+pub fn pert_ui_scene::FrameError::from(pert_ui_scene::LimitError) -> Self
+impl core::error::Error for pert_ui_scene::LimitError
+impl core::fmt::Debug for pert_ui_scene::LimitError
+pub fn pert_ui_scene::LimitError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::LimitError
+pub fn pert_ui_scene::LimitError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::LimitError
+impl core::marker::StructuralPartialEq for pert_ui_scene::LimitError
+impl serde_core::ser::Serialize for pert_ui_scene::LimitError
+pub fn pert_ui_scene::LimitError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::LimitError
+pub fn pert_ui_scene::LimitError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::LimitError
+impl core::marker::Send for pert_ui_scene::LimitError
+impl core::marker::Sync for pert_ui_scene::LimitError
+impl core::marker::Unpin for pert_ui_scene::LimitError
+impl core::marker::UnsafeUnpin for pert_ui_scene::LimitError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::LimitError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::LimitError
+pub enum pert_ui_scene::LineCap
+pub pert_ui_scene::LineCap::Butt
+pub pert_ui_scene::LineCap::Round
+pub pert_ui_scene::LineCap::Square
+impl core::clone::Clone for pert_ui_scene::LineCap
+pub fn pert_ui_scene::LineCap::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::LineCap
+impl core::cmp::PartialEq for pert_ui_scene::LineCap
+pub fn pert_ui_scene::LineCap::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::LineCap
+pub fn pert_ui_scene::LineCap::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::LineCap
+pub fn pert_ui_scene::LineCap::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::LineCap
+pub fn pert_ui_scene::LineCap::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::LineCap
+impl core::marker::StructuralPartialEq for pert_ui_scene::LineCap
+impl core::marker::Freeze for pert_ui_scene::LineCap
+impl core::marker::Send for pert_ui_scene::LineCap
+impl core::marker::Sync for pert_ui_scene::LineCap
+impl core::marker::Unpin for pert_ui_scene::LineCap
+impl core::marker::UnsafeUnpin for pert_ui_scene::LineCap
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::LineCap
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::LineCap
+pub enum pert_ui_scene::LineJoin
+pub pert_ui_scene::LineJoin::Bevel
+pub pert_ui_scene::LineJoin::Miter
+pub pert_ui_scene::LineJoin::Round
+impl core::clone::Clone for pert_ui_scene::LineJoin
+pub fn pert_ui_scene::LineJoin::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::LineJoin
+impl core::cmp::PartialEq for pert_ui_scene::LineJoin
+pub fn pert_ui_scene::LineJoin::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::LineJoin
+pub fn pert_ui_scene::LineJoin::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::LineJoin
+pub fn pert_ui_scene::LineJoin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::LineJoin
+pub fn pert_ui_scene::LineJoin::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::LineJoin
+impl core::marker::StructuralPartialEq for pert_ui_scene::LineJoin
+impl core::marker::Freeze for pert_ui_scene::LineJoin
+impl core::marker::Send for pert_ui_scene::LineJoin
+impl core::marker::Sync for pert_ui_scene::LineJoin
+impl core::marker::Unpin for pert_ui_scene::LineJoin
+impl core::marker::UnsafeUnpin for pert_ui_scene::LineJoin
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::LineJoin
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::LineJoin
+#[non_exhaustive] pub enum pert_ui_scene::MaskBlend
+pub pert_ui_scene::MaskBlend::Linear
+pub pert_ui_scene::MaskBlend::Squared
+pub pert_ui_scene::MaskBlend::Text
+impl pert_ui_scene::MaskBlend
+pub fn pert_ui_scene::MaskBlend::adjust_coverage(self, f32, pert_ui_scene::Color) -> f32
+pub fn pert_ui_scene::MaskBlend::apply_contrast(f32, f32) -> f32
+pub fn pert_ui_scene::MaskBlend::contrast_factor(self, pert_ui_scene::Color) -> f32
+impl core::clone::Clone for pert_ui_scene::MaskBlend
+pub fn pert_ui_scene::MaskBlend::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::MaskBlend
+impl core::cmp::PartialEq for pert_ui_scene::MaskBlend
+pub fn pert_ui_scene::MaskBlend::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::MaskBlend
+pub fn pert_ui_scene::MaskBlend::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::MaskBlend
+pub fn pert_ui_scene::MaskBlend::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::MaskBlend
+pub fn pert_ui_scene::MaskBlend::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::MaskBlend
+impl core::marker::StructuralPartialEq for pert_ui_scene::MaskBlend
+impl core::marker::Freeze for pert_ui_scene::MaskBlend
+impl core::marker::Send for pert_ui_scene::MaskBlend
+impl core::marker::Sync for pert_ui_scene::MaskBlend
+impl core::marker::Unpin for pert_ui_scene::MaskBlend
+impl core::marker::UnsafeUnpin for pert_ui_scene::MaskBlend
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::MaskBlend
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::MaskBlend
+#[non_exhaustive] pub enum pert_ui_scene::OpacityError
+pub pert_ui_scene::OpacityError::NonFinite
+pub pert_ui_scene::OpacityError::OutOfRange
+impl core::clone::Clone for pert_ui_scene::OpacityError
+pub fn pert_ui_scene::OpacityError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::OpacityError
+impl core::cmp::PartialEq for pert_ui_scene::OpacityError
+pub fn pert_ui_scene::OpacityError::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_scene::OpacityError
+impl core::fmt::Debug for pert_ui_scene::OpacityError
+pub fn pert_ui_scene::OpacityError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::OpacityError
+pub fn pert_ui_scene::OpacityError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::OpacityError
+impl core::marker::StructuralPartialEq for pert_ui_scene::OpacityError
+impl core::marker::Freeze for pert_ui_scene::OpacityError
+impl core::marker::Send for pert_ui_scene::OpacityError
+impl core::marker::Sync for pert_ui_scene::OpacityError
+impl core::marker::Unpin for pert_ui_scene::OpacityError
+impl core::marker::UnsafeUnpin for pert_ui_scene::OpacityError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::OpacityError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::OpacityError
+#[non_exhaustive] pub enum pert_ui_scene::Paint<G>
+pub pert_ui_scene::Paint::Gradient(G)
+pub pert_ui_scene::Paint::Solid(pert_ui_scene::Color)
+impl pert_ui_scene::Paint
+pub fn pert_ui_scene::Paint::record(self, &mut pert_ui_scene::DisplayList) -> pert_ui_scene::RecordedPaint
+impl core::convert::From<pert_ui_scene::Color> for pert_ui_scene::Paint
+pub fn pert_ui_scene::Paint::from(pert_ui_scene::Color) -> Self
+impl core::convert::From<pert_ui_scene::Gradient> for pert_ui_scene::Paint
+pub fn pert_ui_scene::Paint::from(pert_ui_scene::Gradient) -> Self
+impl<G: core::clone::Clone> core::clone::Clone for pert_ui_scene::Paint<G>
+pub fn pert_ui_scene::Paint<G>::clone(&self) -> Self
+impl<G: core::cmp::PartialEq> core::cmp::PartialEq for pert_ui_scene::Paint<G>
+pub fn pert_ui_scene::Paint<G>::eq(&self, &Self) -> bool
+impl<G: core::cmp::PartialEq> core::marker::StructuralPartialEq for pert_ui_scene::Paint<G>
+impl<G: core::fmt::Debug> core::fmt::Debug for pert_ui_scene::Paint<G>
+pub fn pert_ui_scene::Paint<G>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<G: core::marker::Copy> core::marker::Copy for pert_ui_scene::Paint<G>
+impl<G> core::marker::Freeze for pert_ui_scene::Paint<G> where G: core::marker::Freeze
+impl<G> core::marker::Send for pert_ui_scene::Paint<G> where G: core::marker::Send
+impl<G> core::marker::Sync for pert_ui_scene::Paint<G> where G: core::marker::Sync
+impl<G> core::marker::Unpin for pert_ui_scene::Paint<G> where G: core::marker::Unpin
+impl<G> core::marker::UnsafeUnpin for pert_ui_scene::Paint<G> where G: core::marker::UnsafeUnpin
+impl<G> core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Paint<G> where G: core::panic::unwind_safe::RefUnwindSafe
+impl<G> core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Paint<G> where G: core::panic::unwind_safe::UnwindSafe
+pub enum pert_ui_scene::PathElement
+pub pert_ui_scene::PathElement::Close
+pub pert_ui_scene::PathElement::Cubic(pert_ui_scene::Point, pert_ui_scene::Point, pert_ui_scene::Point)
+pub pert_ui_scene::PathElement::Line(pert_ui_scene::Point)
+pub pert_ui_scene::PathElement::Move(pert_ui_scene::Point)
+pub pert_ui_scene::PathElement::Quad(pert_ui_scene::Point, pert_ui_scene::Point)
+impl core::clone::Clone for pert_ui_scene::PathElement
+pub fn pert_ui_scene::PathElement::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::PathElement
+pub fn pert_ui_scene::PathElement::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PathElement
+pub fn pert_ui_scene::PathElement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::PathElement
+impl core::marker::StructuralPartialEq for pert_ui_scene::PathElement
+impl core::marker::Freeze for pert_ui_scene::PathElement
+impl core::marker::Send for pert_ui_scene::PathElement
+impl core::marker::Sync for pert_ui_scene::PathElement
+impl core::marker::Unpin for pert_ui_scene::PathElement
+impl core::marker::UnsafeUnpin for pert_ui_scene::PathElement
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PathElement
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PathElement
+#[non_exhaustive] pub enum pert_ui_scene::PathError
+pub pert_ui_scene::PathError::Empty
+pub pert_ui_scene::PathError::InvalidParameter
+pub pert_ui_scene::PathError::MissingMoveTo
+pub pert_ui_scene::PathError::TooLarge
+impl core::clone::Clone for pert_ui_scene::PathError
+pub fn pert_ui_scene::PathError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::PathError
+impl core::cmp::PartialEq for pert_ui_scene::PathError
+pub fn pert_ui_scene::PathError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::PathError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::PathError) -> Self
+impl core::error::Error for pert_ui_scene::PathError
+impl core::fmt::Debug for pert_ui_scene::PathError
+pub fn pert_ui_scene::PathError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::PathError
+pub fn pert_ui_scene::PathError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::PathError
+impl core::marker::StructuralPartialEq for pert_ui_scene::PathError
+impl core::marker::Freeze for pert_ui_scene::PathError
+impl core::marker::Send for pert_ui_scene::PathError
+impl core::marker::Sync for pert_ui_scene::PathError
+impl core::marker::Unpin for pert_ui_scene::PathError
+impl core::marker::UnsafeUnpin for pert_ui_scene::PathError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PathError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PathError
+pub enum pert_ui_scene::PreparedPaint
+pub pert_ui_scene::PreparedPaint::Gradient(pert_ui_scene::GradientMapping)
+pub pert_ui_scene::PreparedPaint::Solid(pert_ui_scene::Color)
+impl core::clone::Clone for pert_ui_scene::PreparedPaint
+pub fn pert_ui_scene::PreparedPaint::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::PreparedPaint
+pub fn pert_ui_scene::PreparedPaint::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PreparedPaint
+pub fn pert_ui_scene::PreparedPaint::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::PreparedPaint
+impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedPaint
+impl core::marker::Freeze for pert_ui_scene::PreparedPaint
+impl core::marker::Send for pert_ui_scene::PreparedPaint
+impl core::marker::Sync for pert_ui_scene::PreparedPaint
+impl core::marker::Unpin for pert_ui_scene::PreparedPaint
+impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedPaint
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedPaint
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedPaint
+pub enum pert_ui_scene::QuarterTurn
+pub pert_ui_scene::QuarterTurn::Half
+pub pert_ui_scene::QuarterTurn::Left
+pub pert_ui_scene::QuarterTurn::None
+pub pert_ui_scene::QuarterTurn::Right
+impl pert_ui_scene::QuarterTurn
+pub const fn pert_ui_scene::QuarterTurn::corners(self) -> [[f32; 2]; 4]
+pub fn pert_ui_scene::QuarterTurn::place(self, pert_ui_scene::Size, pert_ui_scene::Rect) -> core::result::Result<pert_ui_scene::Rect, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::QuarterTurn::source(self, f32, f32) -> [f32; 2]
+pub const fn pert_ui_scene::QuarterTurn::swaps_axes(self) -> bool
+pub fn pert_ui_scene::QuarterTurn::turned(self, pert_ui_scene::Size) -> pert_ui_scene::Size
+impl core::clone::Clone for pert_ui_scene::QuarterTurn
+pub fn pert_ui_scene::QuarterTurn::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::QuarterTurn
+impl core::cmp::PartialEq for pert_ui_scene::QuarterTurn
+pub fn pert_ui_scene::QuarterTurn::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::QuarterTurn
+pub fn pert_ui_scene::QuarterTurn::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::QuarterTurn
+pub fn pert_ui_scene::QuarterTurn::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::QuarterTurn
+pub fn pert_ui_scene::QuarterTurn::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::QuarterTurn
+impl core::marker::StructuralPartialEq for pert_ui_scene::QuarterTurn
+impl core::marker::Freeze for pert_ui_scene::QuarterTurn
+impl core::marker::Send for pert_ui_scene::QuarterTurn
+impl core::marker::Sync for pert_ui_scene::QuarterTurn
+impl core::marker::Unpin for pert_ui_scene::QuarterTurn
+impl core::marker::UnsafeUnpin for pert_ui_scene::QuarterTurn
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::QuarterTurn
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::QuarterTurn
+#[non_exhaustive] pub enum pert_ui_scene::ResourceKind
+pub pert_ui_scene::ResourceKind::Image
+pub pert_ui_scene::ResourceKind::Mask
+impl pert_ui_scene::ResourceKind
+pub const fn pert_ui_scene::ResourceKind::scene_budget_bytes(self) -> usize
+impl core::clone::Clone for pert_ui_scene::ResourceKind
+pub fn pert_ui_scene::ResourceKind::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::ResourceKind
+impl core::cmp::PartialEq for pert_ui_scene::ResourceKind
+pub fn pert_ui_scene::ResourceKind::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ResourceKind
+pub fn pert_ui_scene::ResourceKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::ResourceKind
+pub fn pert_ui_scene::ResourceKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::ResourceKind
+pub fn pert_ui_scene::ResourceKind::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::ResourceKind
+impl core::marker::StructuralPartialEq for pert_ui_scene::ResourceKind
+impl serde_core::ser::Serialize for pert_ui_scene::ResourceKind
+pub fn pert_ui_scene::ResourceKind::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::ResourceKind
+pub fn pert_ui_scene::ResourceKind::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::ResourceKind
+impl core::marker::Send for pert_ui_scene::ResourceKind
+impl core::marker::Sync for pert_ui_scene::ResourceKind
+impl core::marker::Unpin for pert_ui_scene::ResourceKind
+impl core::marker::UnsafeUnpin for pert_ui_scene::ResourceKind
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ResourceKind
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ResourceKind
+#[non_exhaustive] pub enum pert_ui_scene::SceneError
+pub pert_ui_scene::SceneError::CoverageTooLarge
+pub pert_ui_scene::SceneError::Geometry(pert_ui_scene::GeometryError)
+pub pert_ui_scene::SceneError::Gradient(pert_ui_scene::GradientError)
+pub pert_ui_scene::SceneError::InvalidColor
+pub pert_ui_scene::SceneError::InvalidImage
+pub pert_ui_scene::SceneError::InvalidImage::bytes: usize
+pub pert_ui_scene::SceneError::InvalidImage::height: u32
+pub pert_ui_scene::SceneError::InvalidImage::width: u32
+pub pert_ui_scene::SceneError::InvalidLayer
+pub pert_ui_scene::SceneError::MissingGradient(pert_ui_scene::GradientId)
+pub pert_ui_scene::SceneError::MissingImage(pert_ui_scene::ImageId)
+pub pert_ui_scene::SceneError::MissingMask(pert_ui_scene::MaskId)
+pub pert_ui_scene::SceneError::MissingVector(pert_ui_scene::VectorId)
+pub pert_ui_scene::SceneError::Path(pert_ui_scene::PathError)
+pub pert_ui_scene::SceneError::Stroke(pert_ui_scene::StrokePrepareError)
+pub pert_ui_scene::SceneError::TooComplex
+impl core::clone::Clone for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::SceneError
+impl core::cmp::PartialEq for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::GeometryError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::GeometryError) -> Self
+impl core::convert::From<pert_ui_scene::GradientError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::GradientError) -> Self
+impl core::convert::From<pert_ui_scene::PathError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::PathError) -> Self
+impl core::convert::From<pert_ui_scene::SceneError> for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::SceneError) -> Self
+impl core::convert::From<pert_ui_scene::StrokePrepareError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::StrokePrepareError) -> Self
+impl core::error::Error for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::SceneError
+impl core::marker::Freeze for pert_ui_scene::SceneError
+impl core::marker::Send for pert_ui_scene::SceneError
+impl core::marker::Sync for pert_ui_scene::SceneError
+impl core::marker::Unpin for pert_ui_scene::SceneError
+impl core::marker::UnsafeUnpin for pert_ui_scene::SceneError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::SceneError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::SceneError
+#[non_exhaustive] pub enum pert_ui_scene::ShadowCaster
+#[non_exhaustive] pub pert_ui_scene::ShadowCaster::Mask
+pub pert_ui_scene::ShadowCaster::Mask::mask: pert_ui_scene::MaskId
+pub pert_ui_scene::ShadowCaster::Mask::rect: pert_ui_scene::Rect
+pub pert_ui_scene::ShadowCaster::Mask::turn: pert_ui_scene::QuarterTurn
+#[non_exhaustive] pub pert_ui_scene::ShadowCaster::Shape
+pub pert_ui_scene::ShadowCaster::Shape::rect: pert_ui_scene::Rect
+pub pert_ui_scene::ShadowCaster::Shape::shape: pert_ui_scene::Shape
+#[non_exhaustive] pub pert_ui_scene::ShadowCaster::Vector
+pub pert_ui_scene::ShadowCaster::Vector::origin: pert_ui_scene::Point
+pub pert_ui_scene::ShadowCaster::Vector::scale: f32
+pub pert_ui_scene::ShadowCaster::Vector::vector: pert_ui_scene::VectorId
+impl pert_ui_scene::ShadowCaster
+pub const fn pert_ui_scene::ShadowCaster::mask(pert_ui_scene::Rect, pert_ui_scene::MaskId, pert_ui_scene::QuarterTurn) -> Self
+pub const fn pert_ui_scene::ShadowCaster::shape(pert_ui_scene::Rect, pert_ui_scene::Shape) -> Self
+pub const fn pert_ui_scene::ShadowCaster::vector(pert_ui_scene::VectorId, pert_ui_scene::Point, f32) -> Self
+impl core::clone::Clone for pert_ui_scene::ShadowCaster
+pub fn pert_ui_scene::ShadowCaster::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ShadowCaster
+pub fn pert_ui_scene::ShadowCaster::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ShadowCaster
+pub fn pert_ui_scene::ShadowCaster::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ShadowCaster
+impl core::marker::StructuralPartialEq for pert_ui_scene::ShadowCaster
+impl core::marker::Freeze for pert_ui_scene::ShadowCaster
+impl core::marker::Send for pert_ui_scene::ShadowCaster
+impl core::marker::Sync for pert_ui_scene::ShadowCaster
+impl core::marker::Unpin for pert_ui_scene::ShadowCaster
+impl core::marker::UnsafeUnpin for pert_ui_scene::ShadowCaster
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ShadowCaster
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ShadowCaster
+#[non_exhaustive] pub enum pert_ui_scene::ShapeGeometry
+pub pert_ui_scene::ShapeGeometry::Arc(pert_ui_scene::ArcGeometry)
+pub pert_ui_scene::ShapeGeometry::InsetRect
+pub pert_ui_scene::ShapeGeometry::InsetRect::inset: pert_ui_scene::Length
+pub pert_ui_scene::ShapeGeometry::InsetRect::rect: pert_ui_scene::Rect
+pub pert_ui_scene::ShapeGeometry::InsetRect::shape: pert_ui_scene::Shape
+pub pert_ui_scene::ShapeGeometry::Rect
+pub pert_ui_scene::ShapeGeometry::Rect::rect: pert_ui_scene::Rect
+pub pert_ui_scene::ShapeGeometry::Rect::shape: pert_ui_scene::Shape
+pub pert_ui_scene::ShapeGeometry::Triangle(pert_ui_scene::TriangleGeometry)
+impl pert_ui_scene::ShapeGeometry
+pub fn pert_ui_scene::ShapeGeometry::conservative_bounds(self, pert_ui_scene::Viewport) -> core::option::Option<[f64; 4]>
+pub fn pert_ui_scene::ShapeGeometry::misses(self, pert_ui_scene::Rect, pert_ui_scene::Viewport) -> bool
+pub fn pert_ui_scene::ShapeGeometry::placed(self, (f64, f64), f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::ShapeGeometry
+pub fn pert_ui_scene::ShapeGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ShapeGeometry
+pub fn pert_ui_scene::ShapeGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ShapeGeometry
+pub fn pert_ui_scene::ShapeGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ShapeGeometry
+impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeGeometry
+impl core::marker::Freeze for pert_ui_scene::ShapeGeometry
+impl core::marker::Send for pert_ui_scene::ShapeGeometry
+impl core::marker::Sync for pert_ui_scene::ShapeGeometry
+impl core::marker::Unpin for pert_ui_scene::ShapeGeometry
+impl core::marker::UnsafeUnpin for pert_ui_scene::ShapeGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ShapeGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ShapeGeometry
+#[non_exhaustive] pub enum pert_ui_scene::ShapeParameters
+pub pert_ui_scene::ShapeParameters::Arc
+pub pert_ui_scene::ShapeParameters::Arc::center: [f32; 2]
+pub pert_ui_scene::ShapeParameters::Arc::full: bool
+pub pert_ui_scene::ShapeParameters::Arc::half_sweep: [f32; 2]
+pub pert_ui_scene::ShapeParameters::Arc::half_width: f32
+pub pert_ui_scene::ShapeParameters::Arc::middle: [f32; 2]
+pub pert_ui_scene::ShapeParameters::Arc::radius: f32
+pub pert_ui_scene::ShapeParameters::Arc::thin: f32
+pub pert_ui_scene::ShapeParameters::Rect
+pub pert_ui_scene::ShapeParameters::Rect::inner: pert_ui_scene::Inner
+pub pert_ui_scene::ShapeParameters::Rect::outer: pert_ui_scene::Boundary
+pub pert_ui_scene::ShapeParameters::Triangle
+pub pert_ui_scene::ShapeParameters::Triangle::vertices: [[f32; 2]; 3]
+pub pert_ui_scene::ShapeParameters::Triangle::winding: f32
+impl core::clone::Clone for pert_ui_scene::ShapeParameters
+pub fn pert_ui_scene::ShapeParameters::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ShapeParameters
+pub fn pert_ui_scene::ShapeParameters::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ShapeParameters
+pub fn pert_ui_scene::ShapeParameters::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ShapeParameters
+impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeParameters
+impl core::marker::Freeze for pert_ui_scene::ShapeParameters
+impl core::marker::Send for pert_ui_scene::ShapeParameters
+impl core::marker::Sync for pert_ui_scene::ShapeParameters
+impl core::marker::Unpin for pert_ui_scene::ShapeParameters
+impl core::marker::UnsafeUnpin for pert_ui_scene::ShapeParameters
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ShapeParameters
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ShapeParameters
+#[non_exhaustive] pub enum pert_ui_scene::ShapePrepareError
+pub pert_ui_scene::ShapePrepareError::BorderNotAllowed
+pub pert_ui_scene::ShapePrepareError::OutOfRange
+impl core::clone::Clone for pert_ui_scene::ShapePrepareError
+pub fn pert_ui_scene::ShapePrepareError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::ShapePrepareError
+impl core::cmp::PartialEq for pert_ui_scene::ShapePrepareError
+pub fn pert_ui_scene::ShapePrepareError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::ShapePrepareError> for pert_ui_scene::CaptureRenderError
+pub fn pert_ui_scene::CaptureRenderError::from(pert_ui_scene::ShapePrepareError) -> Self
+impl core::error::Error for pert_ui_scene::ShapePrepareError
+impl core::fmt::Debug for pert_ui_scene::ShapePrepareError
+pub fn pert_ui_scene::ShapePrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::ShapePrepareError
+pub fn pert_ui_scene::ShapePrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ShapePrepareError
+impl core::marker::StructuralPartialEq for pert_ui_scene::ShapePrepareError
+impl serde_core::ser::Serialize for pert_ui_scene::ShapePrepareError
+pub fn pert_ui_scene::ShapePrepareError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::ShapePrepareError
+pub fn pert_ui_scene::ShapePrepareError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::ShapePrepareError
+impl core::marker::Send for pert_ui_scene::ShapePrepareError
+impl core::marker::Sync for pert_ui_scene::ShapePrepareError
+impl core::marker::Unpin for pert_ui_scene::ShapePrepareError
+impl core::marker::UnsafeUnpin for pert_ui_scene::ShapePrepareError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ShapePrepareError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ShapePrepareError
+#[non_exhaustive] pub enum pert_ui_scene::StrokePrepareError
+pub pert_ui_scene::StrokePrepareError::OutOfRange
+pub pert_ui_scene::StrokePrepareError::Unsupported
+impl core::clone::Clone for pert_ui_scene::StrokePrepareError
+pub fn pert_ui_scene::StrokePrepareError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::StrokePrepareError
+impl core::cmp::PartialEq for pert_ui_scene::StrokePrepareError
+pub fn pert_ui_scene::StrokePrepareError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::StrokePrepareError> for pert_ui_scene::SceneError
+pub fn pert_ui_scene::SceneError::from(pert_ui_scene::StrokePrepareError) -> Self
+impl core::error::Error for pert_ui_scene::StrokePrepareError
+impl core::fmt::Debug for pert_ui_scene::StrokePrepareError
+pub fn pert_ui_scene::StrokePrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::StrokePrepareError
+pub fn pert_ui_scene::StrokePrepareError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::StrokePrepareError
+impl core::marker::StructuralPartialEq for pert_ui_scene::StrokePrepareError
+impl serde_core::ser::Serialize for pert_ui_scene::StrokePrepareError
+pub fn pert_ui_scene::StrokePrepareError::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::StrokePrepareError
+pub fn pert_ui_scene::StrokePrepareError::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::StrokePrepareError
+impl core::marker::Send for pert_ui_scene::StrokePrepareError
+impl core::marker::Sync for pert_ui_scene::StrokePrepareError
+impl core::marker::Unpin for pert_ui_scene::StrokePrepareError
+impl core::marker::UnsafeUnpin for pert_ui_scene::StrokePrepareError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::StrokePrepareError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::StrokePrepareError
+pub enum pert_ui_scene::VectorStyle
+pub pert_ui_scene::VectorStyle::Fill(pert_ui_scene::FillRule)
+pub pert_ui_scene::VectorStyle::Stroke(pert_ui_scene::StrokeStyle)
+impl core::clone::Clone for pert_ui_scene::VectorStyle
+pub fn pert_ui_scene::VectorStyle::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::VectorStyle
+pub fn pert_ui_scene::VectorStyle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::VectorStyle
+pub fn pert_ui_scene::VectorStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::VectorStyle
+impl core::marker::StructuralPartialEq for pert_ui_scene::VectorStyle
+impl core::marker::Freeze for pert_ui_scene::VectorStyle
+impl core::marker::Send for pert_ui_scene::VectorStyle
+impl core::marker::Sync for pert_ui_scene::VectorStyle
+impl core::marker::Unpin for pert_ui_scene::VectorStyle
+impl core::marker::UnsafeUnpin for pert_ui_scene::VectorStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::VectorStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::VectorStyle
+pub struct pert_ui_scene::ArcGeometry
+impl pert_ui_scene::ArcGeometry
+pub const fn pert_ui_scene::ArcGeometry::center(self) -> pert_ui_scene::Point
+pub fn pert_ui_scene::ArcGeometry::new(pert_ui_scene::Point, pert_ui_scene::Length, f32, f32, pert_ui_scene::Length) -> core::result::Result<Self, pert_ui_scene::PathError>
+pub const fn pert_ui_scene::ArcGeometry::radius(self) -> pert_ui_scene::Length
+pub const fn pert_ui_scene::ArcGeometry::start_degrees(self) -> f32
+pub const fn pert_ui_scene::ArcGeometry::sweep_degrees(self) -> f32
+pub const fn pert_ui_scene::ArcGeometry::width(self) -> pert_ui_scene::Length
+impl core::clone::Clone for pert_ui_scene::ArcGeometry
+pub fn pert_ui_scene::ArcGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ArcGeometry
+pub fn pert_ui_scene::ArcGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ArcGeometry
+pub fn pert_ui_scene::ArcGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ArcGeometry
+impl core::marker::StructuralPartialEq for pert_ui_scene::ArcGeometry
+impl core::marker::Freeze for pert_ui_scene::ArcGeometry
+impl core::marker::Send for pert_ui_scene::ArcGeometry
+impl core::marker::Sync for pert_ui_scene::ArcGeometry
+impl core::marker::Unpin for pert_ui_scene::ArcGeometry
+impl core::marker::UnsafeUnpin for pert_ui_scene::ArcGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ArcGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ArcGeometry
+pub struct pert_ui_scene::Border
+impl pert_ui_scene::Border
+pub const fn pert_ui_scene::Border::new(pert_ui_scene::Length, pert_ui_scene::RecordedPaint) -> Self
+pub const fn pert_ui_scene::Border::paint(self) -> pert_ui_scene::RecordedPaint
+pub const fn pert_ui_scene::Border::width(self) -> pert_ui_scene::Length
+impl pert_ui_scene::Border
+pub fn pert_ui_scene::Border::scaled(self, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::Border
+pub fn pert_ui_scene::Border::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Border
+pub fn pert_ui_scene::Border::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Border
+pub fn pert_ui_scene::Border::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Border
+impl core::marker::StructuralPartialEq for pert_ui_scene::Border
+impl core::marker::Freeze for pert_ui_scene::Border
+impl core::marker::Send for pert_ui_scene::Border
+impl core::marker::Sync for pert_ui_scene::Border
+impl core::marker::Unpin for pert_ui_scene::Border
+impl core::marker::UnsafeUnpin for pert_ui_scene::Border
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Border
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Border
+pub struct pert_ui_scene::Boundary
+impl pert_ui_scene::Boundary
+pub const fn pert_ui_scene::Boundary::corners(self) -> [pert_ui_scene::PreparedCorner; 4]
+pub const fn pert_ui_scene::Boundary::edges(self) -> [f32; 4]
+impl core::clone::Clone for pert_ui_scene::Boundary
+pub fn pert_ui_scene::Boundary::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Boundary
+pub fn pert_ui_scene::Boundary::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Boundary
+pub fn pert_ui_scene::Boundary::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Boundary
+impl core::marker::StructuralPartialEq for pert_ui_scene::Boundary
+impl core::marker::Freeze for pert_ui_scene::Boundary
+impl core::marker::Send for pert_ui_scene::Boundary
+impl core::marker::Sync for pert_ui_scene::Boundary
+impl core::marker::Unpin for pert_ui_scene::Boundary
+impl core::marker::UnsafeUnpin for pert_ui_scene::Boundary
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Boundary
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Boundary
+pub struct pert_ui_scene::Color(_)
+impl pert_ui_scene::Color
+pub const pert_ui_scene::Color::ACCENT: Self
+pub const pert_ui_scene::Color::BACKGROUND: Self
+pub const pert_ui_scene::Color::BUTTON: Self
+pub const pert_ui_scene::Color::BUTTON_HOVER: Self
+pub const pert_ui_scene::Color::MUTED: Self
+pub const pert_ui_scene::Color::SURFACE: Self
+pub const pert_ui_scene::Color::SURFACE_HOVER: Self
+pub const pert_ui_scene::Color::TAB: Self
+pub const pert_ui_scene::Color::TAB_SELECTED: Self
+pub const pert_ui_scene::Color::TEXT: Self
+pub const pert_ui_scene::Color::WHITE: Self
+pub const fn pert_ui_scene::Color::alpha(self) -> f32
+pub const fn pert_ui_scene::Color::blue(self) -> f32
+pub const fn pert_ui_scene::Color::channels(self) -> [f32; 4]
+pub fn pert_ui_scene::Color::from_hex(&str) -> core::result::Result<Self, pert_ui_scene::HexColorError>
+pub const fn pert_ui_scene::Color::from_linear(f32, f32, f32, f32) -> core::result::Result<Self, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::Color::from_srgb(f32, f32, f32, f32) -> core::result::Result<Self, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::Color::from_srgb8(u8, u8, u8, u8) -> Self
+pub const fn pert_ui_scene::Color::green(self) -> f32
+pub fn pert_ui_scene::Color::mix(self, Self, f32) -> core::result::Result<Self, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::Color::over(self, pert_ui_scene::OpaqueColor) -> pert_ui_scene::OpaqueColor
+pub const fn pert_ui_scene::Color::red(self) -> f32
+pub fn pert_ui_scene::Color::scale_alpha(self, f32) -> core::result::Result<Self, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::Color::to_hex(self) -> alloc::string::String
+pub fn pert_ui_scene::Color::to_srgb(self) -> [f32; 4]
+pub fn pert_ui_scene::Color::to_srgb8(self) -> [u8; 4]
+pub fn pert_ui_scene::Color::with_alpha(self, f32) -> core::result::Result<Self, pert_ui_scene::SceneError>
+impl core::clone::Clone for pert_ui_scene::Color
+pub fn pert_ui_scene::Color::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Color
+pub fn pert_ui_scene::Color::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::Color> for pert_ui_scene::Paint
+pub fn pert_ui_scene::Paint::from(pert_ui_scene::Color) -> Self
+impl core::convert::From<pert_ui_scene::OpaqueColor> for pert_ui_scene::Color
+pub fn pert_ui_scene::Color::from(pert_ui_scene::OpaqueColor) -> Self
+impl core::convert::TryFrom<pert_ui_scene::Color> for pert_ui_scene::OpaqueColor
+pub type pert_ui_scene::OpaqueColor::Error = pert_ui_scene::TranslucentColorError
+pub fn pert_ui_scene::OpaqueColor::try_from(pert_ui_scene::Color) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for pert_ui_scene::Color
+pub fn pert_ui_scene::Color::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::Color
+pub fn pert_ui_scene::Color::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Color
+impl core::marker::StructuralPartialEq for pert_ui_scene::Color
+impl core::str::traits::FromStr for pert_ui_scene::Color
+pub type pert_ui_scene::Color::Err = pert_ui_scene::HexColorError
+pub fn pert_ui_scene::Color::from_str(&str) -> core::result::Result<Self, Self::Err>
+impl core::marker::Freeze for pert_ui_scene::Color
+impl core::marker::Send for pert_ui_scene::Color
+impl core::marker::Sync for pert_ui_scene::Color
+impl core::marker::Unpin for pert_ui_scene::Color
+impl core::marker::UnsafeUnpin for pert_ui_scene::Color
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Color
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Color
+pub struct pert_ui_scene::Corner
+impl pert_ui_scene::Corner
+pub const pert_ui_scene::Corner::SQUARE: Self
+pub const fn pert_ui_scene::Corner::cut(pert_ui_scene::Length) -> Self
+pub const fn pert_ui_scene::Corner::kind(self) -> pert_ui_scene::CornerKind
+pub const fn pert_ui_scene::Corner::round(pert_ui_scene::Length) -> Self
+pub const fn pert_ui_scene::Corner::size(self) -> pert_ui_scene::Length
+impl core::clone::Clone for pert_ui_scene::Corner
+pub fn pert_ui_scene::Corner::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Corner
+pub fn pert_ui_scene::Corner::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Corner
+pub fn pert_ui_scene::Corner::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Corner
+impl core::marker::StructuralPartialEq for pert_ui_scene::Corner
+impl core::marker::Freeze for pert_ui_scene::Corner
+impl core::marker::Send for pert_ui_scene::Corner
+impl core::marker::Sync for pert_ui_scene::Corner
+impl core::marker::Unpin for pert_ui_scene::Corner
+impl core::marker::UnsafeUnpin for pert_ui_scene::Corner
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Corner
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Corner
+pub struct pert_ui_scene::DisplayList
+impl pert_ui_scene::DisplayList
+pub const pert_ui_scene::DisplayList::MAX_LAYER_DEPTH: u32
+pub const fn pert_ui_scene::DisplayList::background(&self) -> pert_ui_scene::Color
+pub fn pert_ui_scene::DisplayList::commands(&self) -> &[pert_ui_scene::DrawCommand]
+pub fn pert_ui_scene::DisplayList::commands_mut(&mut self) -> &mut alloc::vec::Vec<pert_ui_scene::DrawCommand>
+pub fn pert_ui_scene::DisplayList::gradient(&self, pert_ui_scene::GradientId) -> core::option::Option<&pert_ui_scene::Gradient>
+pub fn pert_ui_scene::DisplayList::gradients(&self) -> &[pert_ui_scene::Gradient]
+pub fn pert_ui_scene::DisplayList::image(&self, pert_ui_scene::ImageId) -> core::option::Option<&pert_ui_scene::RasterImage>
+pub fn pert_ui_scene::DisplayList::images(&self) -> &[pert_ui_scene::RasterImage]
+pub fn pert_ui_scene::DisplayList::intern_gradient(&mut self, &pert_ui_scene::Gradient) -> pert_ui_scene::GradientId
+pub fn pert_ui_scene::DisplayList::intern_image(&mut self, &pert_ui_scene::RasterImage) -> pert_ui_scene::ImageId
+pub fn pert_ui_scene::DisplayList::intern_mask(&mut self, &pert_ui_scene::MaskImage) -> pert_ui_scene::MaskId
+pub fn pert_ui_scene::DisplayList::intern_vector(&mut self, &pert_ui_scene::VectorGeometry) -> pert_ui_scene::VectorId
+pub fn pert_ui_scene::DisplayList::into_parts(self) -> pert_ui_scene::DisplayListParts
+pub fn pert_ui_scene::DisplayList::is_empty(&self) -> bool
+pub fn pert_ui_scene::DisplayList::len(&self) -> usize
+pub fn pert_ui_scene::DisplayList::mask(&self, pert_ui_scene::MaskId) -> core::option::Option<&pert_ui_scene::MaskImage>
+pub fn pert_ui_scene::DisplayList::masks(&self) -> &[pert_ui_scene::MaskImage]
+pub fn pert_ui_scene::DisplayList::new(pert_ui_scene::Viewport, pert_ui_scene::Color) -> Self
+pub fn pert_ui_scene::DisplayList::push(&mut self, pert_ui_scene::DrawCommand)
+pub fn pert_ui_scene::DisplayList::rasterized(&self) -> core::result::Result<Self, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::DisplayList::vector(&self, pert_ui_scene::VectorId) -> core::option::Option<&pert_ui_scene::VectorGeometry>
+pub fn pert_ui_scene::DisplayList::vectors(&self) -> &[pert_ui_scene::VectorGeometry]
+pub const fn pert_ui_scene::DisplayList::viewport(&self) -> pert_ui_scene::Viewport
+impl core::clone::Clone for pert_ui_scene::DisplayList
+pub fn pert_ui_scene::DisplayList::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::DisplayList
+pub fn pert_ui_scene::DisplayList::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::DisplayList
+pub fn pert_ui_scene::DisplayList::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::DisplayList
+pub fn pert_ui_scene::DisplayList::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::DisplayList
+impl core::marker::Freeze for pert_ui_scene::DisplayList
+impl core::marker::Send for pert_ui_scene::DisplayList
+impl core::marker::Sync for pert_ui_scene::DisplayList
+impl core::marker::Unpin for pert_ui_scene::DisplayList
+impl core::marker::UnsafeUnpin for pert_ui_scene::DisplayList
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::DisplayList
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::DisplayList
+pub struct pert_ui_scene::DisplayListParts
+pub pert_ui_scene::DisplayListParts::commands: alloc::vec::Vec<pert_ui_scene::DrawCommand>
+pub pert_ui_scene::DisplayListParts::gradients: alloc::vec::Vec<pert_ui_scene::Gradient>
+pub pert_ui_scene::DisplayListParts::images: alloc::vec::Vec<pert_ui_scene::RasterImage>
+pub pert_ui_scene::DisplayListParts::masks: alloc::vec::Vec<pert_ui_scene::MaskImage>
+pub pert_ui_scene::DisplayListParts::vectors: alloc::vec::Vec<pert_ui_scene::VectorGeometry>
+impl core::clone::Clone for pert_ui_scene::DisplayListParts
+pub fn pert_ui_scene::DisplayListParts::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::DisplayListParts
+pub fn pert_ui_scene::DisplayListParts::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::DisplayListParts
+pub fn pert_ui_scene::DisplayListParts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::DisplayListParts
+impl core::marker::Freeze for pert_ui_scene::DisplayListParts
+impl core::marker::Send for pert_ui_scene::DisplayListParts
+impl core::marker::Sync for pert_ui_scene::DisplayListParts
+impl core::marker::Unpin for pert_ui_scene::DisplayListParts
+impl core::marker::UnsafeUnpin for pert_ui_scene::DisplayListParts
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::DisplayListParts
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::DisplayListParts
+pub struct pert_ui_scene::FrameImage
+impl pert_ui_scene::FrameImage
+pub const pert_ui_scene::FrameImage::MAX_BYTES: usize
+pub fn pert_ui_scene::FrameImage::crop(&self, u32, u32, u32, u32) -> core::result::Result<Self, pert_ui_scene::FrameError>
+pub fn pert_ui_scene::FrameImage::encode_png(&self) -> alloc::vec::Vec<u8>
+pub const fn pert_ui_scene::FrameImage::height(&self) -> u32
+pub fn pert_ui_scene::FrameImage::new(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<Self, pert_ui_scene::FrameError>
+pub fn pert_ui_scene::FrameImage::pixels(&self) -> &[u8]
+pub const fn pert_ui_scene::FrameImage::width(&self) -> u32
+impl core::clone::Clone for pert_ui_scene::FrameImage
+pub fn pert_ui_scene::FrameImage::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::FrameImage
+impl core::cmp::PartialEq for pert_ui_scene::FrameImage
+pub fn pert_ui_scene::FrameImage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::FrameImage
+pub fn pert_ui_scene::FrameImage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::FrameImage
+impl serde_core::ser::Serialize for pert_ui_scene::FrameImage
+pub fn pert_ui_scene::FrameImage::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::FrameImage
+pub fn pert_ui_scene::FrameImage::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::FrameImage
+impl core::marker::Send for pert_ui_scene::FrameImage
+impl core::marker::Sync for pert_ui_scene::FrameImage
+impl core::marker::Unpin for pert_ui_scene::FrameImage
+impl core::marker::UnsafeUnpin for pert_ui_scene::FrameImage
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::FrameImage
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::FrameImage
+pub struct pert_ui_scene::FrameMapping
+impl pert_ui_scene::FrameMapping
+pub const fn pert_ui_scene::FrameMapping::factors(&self) -> [f64; 3]
+pub const fn pert_ui_scene::FrameMapping::frame_height(&self) -> u32
+pub const fn pert_ui_scene::FrameMapping::frame_width(&self) -> u32
+pub fn pert_ui_scene::FrameMapping::new(u32, u32, pert_ui_scene::Viewport) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::FrameMapping
+pub fn pert_ui_scene::FrameMapping::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::FrameMapping
+pub fn pert_ui_scene::FrameMapping::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::FrameMapping
+pub fn pert_ui_scene::FrameMapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::FrameMapping
+impl core::marker::StructuralPartialEq for pert_ui_scene::FrameMapping
+impl core::marker::Freeze for pert_ui_scene::FrameMapping
+impl core::marker::Send for pert_ui_scene::FrameMapping
+impl core::marker::Sync for pert_ui_scene::FrameMapping
+impl core::marker::Unpin for pert_ui_scene::FrameMapping
+impl core::marker::UnsafeUnpin for pert_ui_scene::FrameMapping
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::FrameMapping
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::FrameMapping
+pub struct pert_ui_scene::Gradient
+impl pert_ui_scene::Gradient
+pub const pert_ui_scene::Gradient::MAX_STOPS: usize
+pub fn pert_ui_scene::Gradient::components(&self) -> &[[f32; 4]]
+pub fn pert_ui_scene::Gradient::extend(&self) -> pert_ui_scene::GradientExtend
+pub fn pert_ui_scene::Gradient::from_stops(pert_ui_scene::GradientGeometry, pert_ui_scene::GradientExtend, alloc::sync::Arc<pert_ui_scene::GradientStops>) -> Self
+pub const fn pert_ui_scene::Gradient::geometry(&self) -> pert_ui_scene::GradientGeometry
+pub fn pert_ui_scene::Gradient::linear(pert_ui_scene::Point, pert_ui_scene::Point, impl core::convert::AsRef<[(f32, pert_ui_scene::Color)]>) -> core::result::Result<Self, pert_ui_scene::GradientError>
+pub fn pert_ui_scene::Gradient::placed(&self, (f64, f64), f32) -> Self
+pub fn pert_ui_scene::Gradient::prepare(&self, &pert_ui_scene::FrameMapping) -> core::result::Result<pert_ui_scene::GradientMapping, pert_ui_scene::GradientError>
+pub fn pert_ui_scene::Gradient::prepare_paint(&self, &pert_ui_scene::FrameMapping) -> core::result::Result<pert_ui_scene::PreparedPaint, pert_ui_scene::GradientError>
+pub fn pert_ui_scene::Gradient::radial(pert_ui_scene::Point, pert_ui_scene::Size, f32, impl core::convert::AsRef<[(f32, pert_ui_scene::Color)]>) -> core::result::Result<Self, pert_ui_scene::GradientError>
+pub fn pert_ui_scene::Gradient::ramp_key(&self) -> u64
+pub fn pert_ui_scene::Gradient::range_policy(&self) -> pert_ui_scene::GradientRangePolicy
+pub fn pert_ui_scene::Gradient::sample(&self, pert_ui_scene::GradientMapping, u32, u32) -> [f32; 4]
+pub fn pert_ui_scene::Gradient::space(&self) -> pert_ui_scene::GradientSpace
+pub fn pert_ui_scene::Gradient::stops(&self) -> &[(f32, pert_ui_scene::Color)]
+pub fn pert_ui_scene::Gradient::sweep(pert_ui_scene::Point, f32, f32, impl core::convert::AsRef<[(f32, pert_ui_scene::Color)]>) -> core::result::Result<Self, pert_ui_scene::GradientError>
+pub fn pert_ui_scene::Gradient::with_extend(self, pert_ui_scene::GradientExtend) -> Self
+pub fn pert_ui_scene::Gradient::with_range_policy(self, pert_ui_scene::GradientRangePolicy) -> Self
+pub fn pert_ui_scene::Gradient::with_space(self, pert_ui_scene::GradientSpace) -> Self
+impl core::clone::Clone for pert_ui_scene::Gradient
+pub fn pert_ui_scene::Gradient::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Gradient
+pub fn pert_ui_scene::Gradient::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::Gradient> for pert_ui_scene::Paint
+pub fn pert_ui_scene::Paint::from(pert_ui_scene::Gradient) -> Self
+impl core::fmt::Debug for pert_ui_scene::Gradient
+pub fn pert_ui_scene::Gradient::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::Gradient
+impl core::marker::Freeze for pert_ui_scene::Gradient
+impl core::marker::Send for pert_ui_scene::Gradient
+impl core::marker::Sync for pert_ui_scene::Gradient
+impl core::marker::Unpin for pert_ui_scene::Gradient
+impl core::marker::UnsafeUnpin for pert_ui_scene::Gradient
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Gradient
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Gradient
+pub struct pert_ui_scene::GradientId(_)
+impl pert_ui_scene::GradientId
+pub const fn pert_ui_scene::GradientId::index(self) -> usize
+impl core::clone::Clone for pert_ui_scene::GradientId
+pub fn pert_ui_scene::GradientId::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::GradientId
+impl core::cmp::PartialEq for pert_ui_scene::GradientId
+pub fn pert_ui_scene::GradientId::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::GradientId
+pub fn pert_ui_scene::GradientId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::GradientId
+pub fn pert_ui_scene::GradientId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::GradientId
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientId
+impl core::marker::Freeze for pert_ui_scene::GradientId
+impl core::marker::Send for pert_ui_scene::GradientId
+impl core::marker::Sync for pert_ui_scene::GradientId
+impl core::marker::Unpin for pert_ui_scene::GradientId
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientId
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientId
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientId
+pub struct pert_ui_scene::GradientMapping
+impl pert_ui_scene::GradientMapping
+pub const fn pert_ui_scene::GradientMapping::coefficients(self) -> [f32; 4]
+pub const fn pert_ui_scene::GradientMapping::parameters(self) -> [f32; 4]
+impl core::clone::Clone for pert_ui_scene::GradientMapping
+pub fn pert_ui_scene::GradientMapping::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::GradientMapping
+pub fn pert_ui_scene::GradientMapping::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::GradientMapping
+pub fn pert_ui_scene::GradientMapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::GradientMapping
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientMapping
+impl core::marker::Freeze for pert_ui_scene::GradientMapping
+impl core::marker::Send for pert_ui_scene::GradientMapping
+impl core::marker::Sync for pert_ui_scene::GradientMapping
+impl core::marker::Unpin for pert_ui_scene::GradientMapping
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientMapping
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientMapping
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientMapping
+pub struct pert_ui_scene::GradientStops
+impl pert_ui_scene::GradientStops
+pub fn pert_ui_scene::GradientStops::matches(&self, &[(f32, pert_ui_scene::Color)], pert_ui_scene::GradientSpace) -> bool
+pub fn pert_ui_scene::GradientStops::new(&[(f32, pert_ui_scene::Color)], pert_ui_scene::GradientSpace) -> core::result::Result<alloc::sync::Arc<Self>, pert_ui_scene::GradientError>
+impl core::clone::Clone for pert_ui_scene::GradientStops
+pub fn pert_ui_scene::GradientStops::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::GradientStops
+pub fn pert_ui_scene::GradientStops::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::GradientStops
+pub fn pert_ui_scene::GradientStops::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::GradientStops
+impl core::marker::Freeze for pert_ui_scene::GradientStops
+impl core::marker::Send for pert_ui_scene::GradientStops
+impl core::marker::Sync for pert_ui_scene::GradientStops
+impl core::marker::Unpin for pert_ui_scene::GradientStops
+impl core::marker::UnsafeUnpin for pert_ui_scene::GradientStops
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::GradientStops
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::GradientStops
+pub struct pert_ui_scene::ImageId(_)
+impl pert_ui_scene::ImageId
+pub const fn pert_ui_scene::ImageId::index(self) -> usize
+impl core::clone::Clone for pert_ui_scene::ImageId
+pub fn pert_ui_scene::ImageId::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::ImageId
+impl core::cmp::PartialEq for pert_ui_scene::ImageId
+pub fn pert_ui_scene::ImageId::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ImageId
+pub fn pert_ui_scene::ImageId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::ImageId
+pub fn pert_ui_scene::ImageId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::ImageId
+impl core::marker::StructuralPartialEq for pert_ui_scene::ImageId
+impl core::marker::Freeze for pert_ui_scene::ImageId
+impl core::marker::Send for pert_ui_scene::ImageId
+impl core::marker::Sync for pert_ui_scene::ImageId
+impl core::marker::Unpin for pert_ui_scene::ImageId
+impl core::marker::UnsafeUnpin for pert_ui_scene::ImageId
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ImageId
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ImageId
+pub struct pert_ui_scene::LayerClip
+impl pert_ui_scene::LayerClip
+pub fn pert_ui_scene::LayerClip::as_geometry(self) -> pert_ui_scene::ShapeGeometry
+pub const fn pert_ui_scene::LayerClip::inset(self) -> pert_ui_scene::Length
+pub fn pert_ui_scene::LayerClip::is_trivial(self) -> bool
+pub const fn pert_ui_scene::LayerClip::new(pert_ui_scene::Rect, pert_ui_scene::Shape) -> Self
+pub fn pert_ui_scene::LayerClip::placed(self, (f64, f64), f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::LayerClip::rect(self) -> pert_ui_scene::Rect
+pub const fn pert_ui_scene::LayerClip::shape(self) -> pert_ui_scene::Shape
+pub const fn pert_ui_scene::LayerClip::with_inset(self, pert_ui_scene::Length) -> Self
+impl core::clone::Clone for pert_ui_scene::LayerClip
+pub fn pert_ui_scene::LayerClip::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::LayerClip
+pub fn pert_ui_scene::LayerClip::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::LayerClip
+pub fn pert_ui_scene::LayerClip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::LayerClip
+impl core::marker::StructuralPartialEq for pert_ui_scene::LayerClip
+impl core::marker::Freeze for pert_ui_scene::LayerClip
+impl core::marker::Send for pert_ui_scene::LayerClip
+impl core::marker::Sync for pert_ui_scene::LayerClip
+impl core::marker::Unpin for pert_ui_scene::LayerClip
+impl core::marker::UnsafeUnpin for pert_ui_scene::LayerClip
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::LayerClip
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::LayerClip
+pub struct pert_ui_scene::Length(_)
+impl pert_ui_scene::Length
+pub const pert_ui_scene::Length::ZERO: Self
+pub const fn pert_ui_scene::Length::from_u16(u16) -> Self
+pub const fn pert_ui_scene::Length::get(self) -> f32
+pub const fn pert_ui_scene::Length::new(f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::Length
+pub fn pert_ui_scene::Length::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Length
+pub fn pert_ui_scene::Length::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::Length> for f32
+pub fn f32::from(pert_ui_scene::Length) -> Self
+impl core::convert::From<u16> for pert_ui_scene::Length
+pub fn pert_ui_scene::Length::from(u16) -> Self
+impl core::convert::TryFrom<f32> for pert_ui_scene::Length
+pub type pert_ui_scene::Length::Error = pert_ui_scene::GeometryError
+pub fn pert_ui_scene::Length::try_from(f32) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_scene::Length
+pub fn pert_ui_scene::Length::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::Length
+pub fn pert_ui_scene::Length::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Length
+impl core::marker::StructuralPartialEq for pert_ui_scene::Length
+impl core::marker::Freeze for pert_ui_scene::Length
+impl core::marker::Send for pert_ui_scene::Length
+impl core::marker::Sync for pert_ui_scene::Length
+impl core::marker::Unpin for pert_ui_scene::Length
+impl core::marker::UnsafeUnpin for pert_ui_scene::Length
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Length
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Length
+pub struct pert_ui_scene::MaskId(_)
+impl pert_ui_scene::MaskId
+pub const fn pert_ui_scene::MaskId::index(self) -> usize
+impl core::clone::Clone for pert_ui_scene::MaskId
+pub fn pert_ui_scene::MaskId::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::MaskId
+impl core::cmp::PartialEq for pert_ui_scene::MaskId
+pub fn pert_ui_scene::MaskId::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::MaskId
+pub fn pert_ui_scene::MaskId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::MaskId
+pub fn pert_ui_scene::MaskId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::MaskId
+impl core::marker::StructuralPartialEq for pert_ui_scene::MaskId
+impl core::marker::Freeze for pert_ui_scene::MaskId
+impl core::marker::Send for pert_ui_scene::MaskId
+impl core::marker::Sync for pert_ui_scene::MaskId
+impl core::marker::Unpin for pert_ui_scene::MaskId
+impl core::marker::UnsafeUnpin for pert_ui_scene::MaskId
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::MaskId
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::MaskId
+pub struct pert_ui_scene::MaskImage
+impl pert_ui_scene::MaskImage
+pub const pert_ui_scene::MaskImage::MAX_PIXELS: usize
+pub const fn pert_ui_scene::MaskImage::content_key(&self) -> u64
+pub const fn pert_ui_scene::MaskImage::height(&self) -> u32
+pub fn pert_ui_scene::MaskImage::new(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<Self, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::MaskImage::pixels(&self) -> &[u8]
+pub const fn pert_ui_scene::MaskImage::width(&self) -> u32
+impl core::clone::Clone for pert_ui_scene::MaskImage
+pub fn pert_ui_scene::MaskImage::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::MaskImage
+impl core::cmp::PartialEq for pert_ui_scene::MaskImage
+pub fn pert_ui_scene::MaskImage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::MaskImage
+pub fn pert_ui_scene::MaskImage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::MaskImage
+pub fn pert_ui_scene::MaskImage::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Freeze for pert_ui_scene::MaskImage
+impl core::marker::Send for pert_ui_scene::MaskImage
+impl core::marker::Sync for pert_ui_scene::MaskImage
+impl core::marker::Unpin for pert_ui_scene::MaskImage
+impl core::marker::UnsafeUnpin for pert_ui_scene::MaskImage
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::MaskImage
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::MaskImage
+pub struct pert_ui_scene::Opacity(_)
+impl pert_ui_scene::Opacity
+pub const pert_ui_scene::Opacity::OPAQUE: Self
+pub const pert_ui_scene::Opacity::TRANSPARENT: Self
+pub const fn pert_ui_scene::Opacity::get(self) -> f32
+pub const fn pert_ui_scene::Opacity::is_opaque(self) -> bool
+pub const fn pert_ui_scene::Opacity::is_transparent(self) -> bool
+pub const fn pert_ui_scene::Opacity::new(f32) -> core::result::Result<Self, pert_ui_scene::OpacityError>
+impl core::clone::Clone for pert_ui_scene::Opacity
+pub fn pert_ui_scene::Opacity::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::Opacity
+impl core::cmp::Ord for pert_ui_scene::Opacity
+pub fn pert_ui_scene::Opacity::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_scene::Opacity
+pub fn pert_ui_scene::Opacity::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_scene::Opacity
+pub fn pert_ui_scene::Opacity::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<pert_ui_scene::Opacity> for f32
+pub fn f32::from(pert_ui_scene::Opacity) -> Self
+impl core::convert::TryFrom<f32> for pert_ui_scene::Opacity
+pub type pert_ui_scene::Opacity::Error = pert_ui_scene::OpacityError
+pub fn pert_ui_scene::Opacity::try_from(f32) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_scene::Opacity
+pub fn pert_ui_scene::Opacity::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::Opacity
+pub fn pert_ui_scene::Opacity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::Opacity
+pub fn pert_ui_scene::Opacity::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for pert_ui_scene::Opacity
+impl core::marker::StructuralPartialEq for pert_ui_scene::Opacity
+impl core::marker::Freeze for pert_ui_scene::Opacity
+impl core::marker::Send for pert_ui_scene::Opacity
+impl core::marker::Sync for pert_ui_scene::Opacity
+impl core::marker::Unpin for pert_ui_scene::Opacity
+impl core::marker::UnsafeUnpin for pert_ui_scene::Opacity
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Opacity
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Opacity
+pub struct pert_ui_scene::OpaqueColor(_)
+impl pert_ui_scene::OpaqueColor
+pub fn pert_ui_scene::OpaqueColor::contrast_ratio(self, Self) -> f32
+pub fn pert_ui_scene::OpaqueColor::relative_luminance(self) -> f32
+impl core::clone::Clone for pert_ui_scene::OpaqueColor
+pub fn pert_ui_scene::OpaqueColor::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::OpaqueColor
+pub fn pert_ui_scene::OpaqueColor::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_scene::OpaqueColor> for pert_ui_scene::Color
+pub fn pert_ui_scene::Color::from(pert_ui_scene::OpaqueColor) -> Self
+impl core::convert::TryFrom<pert_ui_scene::Color> for pert_ui_scene::OpaqueColor
+pub type pert_ui_scene::OpaqueColor::Error = pert_ui_scene::TranslucentColorError
+pub fn pert_ui_scene::OpaqueColor::try_from(pert_ui_scene::Color) -> core::result::Result<Self, Self::Error>
+impl core::fmt::Debug for pert_ui_scene::OpaqueColor
+pub fn pert_ui_scene::OpaqueColor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::OpaqueColor
+impl core::marker::StructuralPartialEq for pert_ui_scene::OpaqueColor
+impl core::marker::Freeze for pert_ui_scene::OpaqueColor
+impl core::marker::Send for pert_ui_scene::OpaqueColor
+impl core::marker::Sync for pert_ui_scene::OpaqueColor
+impl core::marker::Unpin for pert_ui_scene::OpaqueColor
+impl core::marker::UnsafeUnpin for pert_ui_scene::OpaqueColor
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::OpaqueColor
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::OpaqueColor
+pub struct pert_ui_scene::Path
+impl pert_ui_scene::Path
+pub const pert_ui_scene::Path::MAX_POINTS: usize
+pub const fn pert_ui_scene::Path::bounds(&self) -> pert_ui_scene::Rect
+pub fn pert_ui_scene::Path::circle(pert_ui_scene::Point, pert_ui_scene::Length) -> core::result::Result<Self, pert_ui_scene::PathError>
+pub fn pert_ui_scene::Path::elements(&self) -> &[pert_ui_scene::PathElement]
+pub fn pert_ui_scene::Path::ellipse(pert_ui_scene::Rect) -> core::result::Result<Self, pert_ui_scene::PathError>
+pub fn pert_ui_scene::Path::polygon(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_scene::Point>) -> core::result::Result<Self, pert_ui_scene::PathError>
+pub fn pert_ui_scene::Path::polyline(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_scene::Point>) -> core::result::Result<Self, pert_ui_scene::PathError>
+pub fn pert_ui_scene::Path::rounded_rect(pert_ui_scene::Rect, pert_ui_scene::Length) -> core::result::Result<Self, pert_ui_scene::PathError>
+pub fn pert_ui_scene::Path::transformed(&self, &pert_ui_scene::Transform2D) -> core::result::Result<Self, pert_ui_scene::PathError>
+impl core::clone::Clone for pert_ui_scene::Path
+pub fn pert_ui_scene::Path::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Path
+pub fn pert_ui_scene::Path::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Path
+pub fn pert_ui_scene::Path::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::Path
+impl core::marker::Freeze for pert_ui_scene::Path
+impl core::marker::Send for pert_ui_scene::Path
+impl core::marker::Sync for pert_ui_scene::Path
+impl core::marker::Unpin for pert_ui_scene::Path
+impl core::marker::UnsafeUnpin for pert_ui_scene::Path
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Path
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Path
+pub struct pert_ui_scene::PathBuilder
+impl pert_ui_scene::PathBuilder
+pub fn pert_ui_scene::PathBuilder::arc(self, pert_ui_scene::Point, pert_ui_scene::Length, f32, f32) -> Self
+pub fn pert_ui_scene::PathBuilder::build(self) -> core::result::Result<pert_ui_scene::Path, pert_ui_scene::PathError>
+pub fn pert_ui_scene::PathBuilder::close(self) -> Self
+pub fn pert_ui_scene::PathBuilder::cubic_to(self, pert_ui_scene::Point, pert_ui_scene::Point, pert_ui_scene::Point) -> Self
+pub fn pert_ui_scene::PathBuilder::line_to(self, pert_ui_scene::Point) -> Self
+pub fn pert_ui_scene::PathBuilder::move_to(self, pert_ui_scene::Point) -> Self
+pub fn pert_ui_scene::PathBuilder::new() -> Self
+pub fn pert_ui_scene::PathBuilder::quad_to(self, pert_ui_scene::Point, pert_ui_scene::Point) -> Self
+impl core::clone::Clone for pert_ui_scene::PathBuilder
+pub fn pert_ui_scene::PathBuilder::clone(&self) -> Self
+impl core::default::Default for pert_ui_scene::PathBuilder
+pub fn pert_ui_scene::PathBuilder::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::PathBuilder
+pub fn pert_ui_scene::PathBuilder::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_scene::PathBuilder
+impl core::marker::Send for pert_ui_scene::PathBuilder
+impl core::marker::Sync for pert_ui_scene::PathBuilder
+impl core::marker::Unpin for pert_ui_scene::PathBuilder
+impl core::marker::UnsafeUnpin for pert_ui_scene::PathBuilder
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PathBuilder
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PathBuilder
+pub struct pert_ui_scene::PhysicalExtent
+impl pert_ui_scene::PhysicalExtent
+pub const fn pert_ui_scene::PhysicalExtent::height(self) -> u32
+pub const fn pert_ui_scene::PhysicalExtent::is_empty(self) -> bool
+pub const fn pert_ui_scene::PhysicalExtent::new(u32, u32) -> Self
+pub const fn pert_ui_scene::PhysicalExtent::width(self) -> u32
+impl core::clone::Clone for pert_ui_scene::PhysicalExtent
+pub fn pert_ui_scene::PhysicalExtent::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::PhysicalExtent
+impl core::cmp::PartialEq for pert_ui_scene::PhysicalExtent
+pub fn pert_ui_scene::PhysicalExtent::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PhysicalExtent
+pub fn pert_ui_scene::PhysicalExtent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::PhysicalExtent
+pub fn pert_ui_scene::PhysicalExtent::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::PhysicalExtent
+impl core::marker::StructuralPartialEq for pert_ui_scene::PhysicalExtent
+impl serde_core::ser::Serialize for pert_ui_scene::PhysicalExtent
+pub fn pert_ui_scene::PhysicalExtent::serialize<__S>(&self, __S) -> core::result::Result<<__S as serde_core::ser::Serializer>::Ok, <__S as serde_core::ser::Serializer>::Error> where __S: serde_core::ser::Serializer
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::PhysicalExtent
+pub fn pert_ui_scene::PhysicalExtent::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
+impl core::marker::Freeze for pert_ui_scene::PhysicalExtent
+impl core::marker::Send for pert_ui_scene::PhysicalExtent
+impl core::marker::Sync for pert_ui_scene::PhysicalExtent
+impl core::marker::Unpin for pert_ui_scene::PhysicalExtent
+impl core::marker::UnsafeUnpin for pert_ui_scene::PhysicalExtent
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PhysicalExtent
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PhysicalExtent
+pub struct pert_ui_scene::Point
+impl pert_ui_scene::Point
+pub const pert_ui_scene::Point::ZERO: Self
+pub const fn pert_ui_scene::Point::from_i16(i16, i16) -> Self
+pub fn pert_ui_scene::Point::new(f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Point::x(self) -> f32
+pub const fn pert_ui_scene::Point::y(self) -> f32
+impl core::clone::Clone for pert_ui_scene::Point
+pub fn pert_ui_scene::Point::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Point
+pub fn pert_ui_scene::Point::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::Point
+pub fn pert_ui_scene::Point::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::Point
+pub fn pert_ui_scene::Point::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Point
+impl core::marker::StructuralPartialEq for pert_ui_scene::Point
+impl core::marker::Freeze for pert_ui_scene::Point
+impl core::marker::Send for pert_ui_scene::Point
+impl core::marker::Sync for pert_ui_scene::Point
+impl core::marker::Unpin for pert_ui_scene::Point
+impl core::marker::UnsafeUnpin for pert_ui_scene::Point
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Point
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Point
+pub struct pert_ui_scene::PreparedCorner
+impl pert_ui_scene::PreparedCorner
+pub const fn pert_ui_scene::PreparedCorner::kind(self) -> pert_ui_scene::CornerKind
+pub const fn pert_ui_scene::PreparedCorner::size(self) -> f32
+impl core::clone::Clone for pert_ui_scene::PreparedCorner
+pub fn pert_ui_scene::PreparedCorner::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::PreparedCorner
+pub fn pert_ui_scene::PreparedCorner::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PreparedCorner
+pub fn pert_ui_scene::PreparedCorner::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::PreparedCorner
+impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedCorner
+impl core::marker::Freeze for pert_ui_scene::PreparedCorner
+impl core::marker::Send for pert_ui_scene::PreparedCorner
+impl core::marker::Sync for pert_ui_scene::PreparedCorner
+impl core::marker::Unpin for pert_ui_scene::PreparedCorner
+impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedCorner
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedCorner
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedCorner
+pub struct pert_ui_scene::PreparedShadow
+impl pert_ui_scene::PreparedShadow
+pub fn pert_ui_scene::PreparedShadow::coverage(&self, u32, u32) -> f32
+pub fn pert_ui_scene::PreparedShadow::for_each_row(&self, impl core::ops::function::FnMut(u32, u32, &[f32]))
+pub fn pert_ui_scene::PreparedShadow::new(pert_ui_scene::Rect, pert_ui_scene::Shape, pert_ui_scene::Shadow, core::option::Option<pert_ui_scene::Rect>, &pert_ui_scene::FrameMapping) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::ShapePrepareError>
+pub const fn pert_ui_scene::PreparedShadow::parameters(&self) -> pert_ui_scene::ShadowParameters
+pub const fn pert_ui_scene::PreparedShadow::solid_box(&self) -> core::option::Option<[u32; 4]>
+pub const fn pert_ui_scene::PreparedShadow::span(&self) -> [u32; 4]
+impl core::clone::Clone for pert_ui_scene::PreparedShadow
+pub fn pert_ui_scene::PreparedShadow::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::PreparedShadow
+pub fn pert_ui_scene::PreparedShadow::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PreparedShadow
+pub fn pert_ui_scene::PreparedShadow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::PreparedShadow
+impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedShadow
+impl core::marker::Freeze for pert_ui_scene::PreparedShadow
+impl core::marker::Send for pert_ui_scene::PreparedShadow
+impl core::marker::Sync for pert_ui_scene::PreparedShadow
+impl core::marker::Unpin for pert_ui_scene::PreparedShadow
+impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedShadow
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedShadow
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedShadow
+pub struct pert_ui_scene::PreparedShape
+impl pert_ui_scene::PreparedShape
+pub const pert_ui_scene::PreparedShape::PARITY_MARGIN: f32
+pub fn pert_ui_scene::PreparedShape::coverage(&self, u32, u32) -> pert_ui_scene::ShapeCoverage
+pub fn pert_ui_scene::PreparedShape::new(&pert_ui_scene::ShapeGeometry, core::option::Option<&pert_ui_scene::Border>, core::option::Option<pert_ui_scene::Rect>, &pert_ui_scene::FrameMapping) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::ShapePrepareError>
+pub fn pert_ui_scene::PreparedShape::outer_elision_geometry(&self) -> core::option::Option<([f64; 4], [f64; 4])>
+pub const fn pert_ui_scene::PreparedShape::parameters(&self) -> pert_ui_scene::ShapeParameters
+pub fn pert_ui_scene::PreparedShape::solid_box(&self) -> core::option::Option<[u32; 4]>
+pub fn pert_ui_scene::PreparedShape::solid_run(&self, u32) -> core::option::Option<[u32; 2]>
+pub const fn pert_ui_scene::PreparedShape::span(&self) -> [u32; 4]
+impl core::clone::Clone for pert_ui_scene::PreparedShape
+pub fn pert_ui_scene::PreparedShape::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::PreparedShape
+pub fn pert_ui_scene::PreparedShape::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PreparedShape
+pub fn pert_ui_scene::PreparedShape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::PreparedShape
+impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedShape
+impl core::marker::Freeze for pert_ui_scene::PreparedShape
+impl core::marker::Send for pert_ui_scene::PreparedShape
+impl core::marker::Sync for pert_ui_scene::PreparedShape
+impl core::marker::Unpin for pert_ui_scene::PreparedShape
+impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedShape
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedShape
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedShape
+pub struct pert_ui_scene::PreparedStroke
+impl pert_ui_scene::PreparedStroke
+pub const pert_ui_scene::PreparedStroke::MAX_SEGMENTS: usize
+pub const pert_ui_scene::PreparedStroke::MAX_TILE_REFERENCES: usize
+pub const pert_ui_scene::PreparedStroke::MAX_TILE_SEGMENTS: usize
+pub const pert_ui_scene::PreparedStroke::TILE: u32
+pub fn pert_ui_scene::PreparedStroke::accepts(&pert_ui_scene::VectorGeometry) -> bool
+pub fn pert_ui_scene::PreparedStroke::coverage(&self, u32, u32) -> pert_ui_scene::StrokeCoverage
+pub fn pert_ui_scene::PreparedStroke::for_each_covered(&self, impl core::ops::function::FnMut(u32, u32, f32))
+pub const fn pert_ui_scene::PreparedStroke::half_width(&self) -> f32
+pub fn pert_ui_scene::PreparedStroke::new(&pert_ui_scene::VectorGeometry, pert_ui_scene::Point, f32, core::option::Option<pert_ui_scene::Rect>, &pert_ui_scene::FrameMapping) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::PreparedStroke::segments(&self) -> &[pert_ui_scene::StrokeSegment]
+pub const fn pert_ui_scene::PreparedStroke::span(&self) -> [u32; 4]
+pub const fn pert_ui_scene::PreparedStroke::thin(&self) -> f32
+pub fn pert_ui_scene::PreparedStroke::tiles(&self) -> impl core::iter::traits::iterator::Iterator<Item = [u32; 4]> + '_
+impl pert_ui_scene::PreparedStroke
+pub fn pert_ui_scene::PreparedStroke::reach(pert_ui_scene::StrokeStyle, f64) -> f64
+impl core::clone::Clone for pert_ui_scene::PreparedStroke
+pub fn pert_ui_scene::PreparedStroke::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::PreparedStroke
+pub fn pert_ui_scene::PreparedStroke::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::PreparedStroke
+pub fn pert_ui_scene::PreparedStroke::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::PreparedStroke
+impl core::marker::Freeze for pert_ui_scene::PreparedStroke
+impl core::marker::Send for pert_ui_scene::PreparedStroke
+impl core::marker::Sync for pert_ui_scene::PreparedStroke
+impl core::marker::Unpin for pert_ui_scene::PreparedStroke
+impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedStroke
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedStroke
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedStroke
+pub struct pert_ui_scene::RasterImage
+impl pert_ui_scene::RasterImage
+pub const pert_ui_scene::RasterImage::MAX_BYTES: usize
+pub const fn pert_ui_scene::RasterImage::content_key(&self) -> u64
+pub fn pert_ui_scene::RasterImage::from_srgba8(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<Self, pert_ui_scene::SceneError>
+pub const fn pert_ui_scene::RasterImage::height(&self) -> u32
+pub fn pert_ui_scene::RasterImage::logical_size(&self) -> pert_ui_scene::Size
+pub fn pert_ui_scene::RasterImage::pixels(&self) -> &[u8]
+pub const fn pert_ui_scene::RasterImage::width(&self) -> u32
+impl core::clone::Clone for pert_ui_scene::RasterImage
+pub fn pert_ui_scene::RasterImage::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::RasterImage
+impl core::cmp::PartialEq for pert_ui_scene::RasterImage
+pub fn pert_ui_scene::RasterImage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::RasterImage
+pub fn pert_ui_scene::RasterImage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::RasterImage
+pub fn pert_ui_scene::RasterImage::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Freeze for pert_ui_scene::RasterImage
+impl core::marker::Send for pert_ui_scene::RasterImage
+impl core::marker::Sync for pert_ui_scene::RasterImage
+impl core::marker::Unpin for pert_ui_scene::RasterImage
+impl core::marker::UnsafeUnpin for pert_ui_scene::RasterImage
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::RasterImage
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::RasterImage
+pub struct pert_ui_scene::Rect(_)
+impl pert_ui_scene::Rect
+pub fn pert_ui_scene::Rect::contains(self, pert_ui_scene::Point) -> bool
+pub const fn pert_ui_scene::Rect::from_origin_size(pert_ui_scene::Point, pert_ui_scene::Size) -> Self
+pub const fn pert_ui_scene::Rect::from_size(pert_ui_scene::Size) -> Self
+pub const fn pert_ui_scene::Rect::height(self) -> f32
+pub fn pert_ui_scene::Rect::intersection(self, Self) -> Self
+pub const fn pert_ui_scene::Rect::is_empty(self) -> bool
+pub fn pert_ui_scene::Rect::new(f32, f32, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Rect::values(self) -> [f32; 4]
+pub const fn pert_ui_scene::Rect::width(self) -> f32
+pub const fn pert_ui_scene::Rect::x(self) -> f32
+pub const fn pert_ui_scene::Rect::y(self) -> f32
+impl core::clone::Clone for pert_ui_scene::Rect
+pub fn pert_ui_scene::Rect::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Rect
+pub fn pert_ui_scene::Rect::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Rect
+pub fn pert_ui_scene::Rect::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Rect
+impl core::marker::StructuralPartialEq for pert_ui_scene::Rect
+impl core::marker::Freeze for pert_ui_scene::Rect
+impl core::marker::Send for pert_ui_scene::Rect
+impl core::marker::Sync for pert_ui_scene::Rect
+impl core::marker::Unpin for pert_ui_scene::Rect
+impl core::marker::UnsafeUnpin for pert_ui_scene::Rect
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Rect
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Rect
+pub struct pert_ui_scene::Shadow
+impl pert_ui_scene::Shadow
+pub const pert_ui_scene::Shadow::DIALOG: Self
+pub const pert_ui_scene::Shadow::POPUP: Self
+pub const fn pert_ui_scene::Shadow::blur_radius(self) -> pert_ui_scene::Length
+pub fn pert_ui_scene::Shadow::conservative_bounds(self, pert_ui_scene::Rect, pert_ui_scene::Viewport) -> core::option::Option<core::option::Option<[f64; 4]>>
+pub fn pert_ui_scene::Shadow::coverage_bounds(self, [f64; 4], pert_ui_scene::Viewport, f64) -> core::option::Option<[f64; 4]>
+pub fn pert_ui_scene::Shadow::coverage_misses(self, [f64; 4], pert_ui_scene::Rect, pert_ui_scene::Viewport, f64) -> bool
+pub fn pert_ui_scene::Shadow::mask_bounds(self, pert_ui_scene::Rect, (u32, u32), pert_ui_scene::QuarterTurn, [f64; 3]) -> core::result::Result<pert_ui_scene::Rect, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::Shadow::misses(self, pert_ui_scene::Rect, pert_ui_scene::Rect, pert_ui_scene::Viewport) -> bool
+pub const fn pert_ui_scene::Shadow::new(pert_ui_scene::Length) -> Self
+pub const fn pert_ui_scene::Shadow::offset(self) -> pert_ui_scene::Point
+pub fn pert_ui_scene::Shadow::scaled(self, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Shadow::spread(self) -> f32
+pub const fn pert_ui_scene::Shadow::with_offset(self, pert_ui_scene::Point) -> Self
+pub fn pert_ui_scene::Shadow::with_spread(self, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::Shadow
+pub fn pert_ui_scene::Shadow::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Shadow
+pub fn pert_ui_scene::Shadow::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Shadow
+pub fn pert_ui_scene::Shadow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Shadow
+impl core::marker::StructuralPartialEq for pert_ui_scene::Shadow
+impl core::marker::Freeze for pert_ui_scene::Shadow
+impl core::marker::Send for pert_ui_scene::Shadow
+impl core::marker::Sync for pert_ui_scene::Shadow
+impl core::marker::Unpin for pert_ui_scene::Shadow
+impl core::marker::UnsafeUnpin for pert_ui_scene::Shadow
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Shadow
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Shadow
+pub struct pert_ui_scene::ShadowParameters
+impl pert_ui_scene::ShadowParameters
+pub const fn pert_ui_scene::ShadowParameters::boundary(self) -> pert_ui_scene::Boundary
+pub const fn pert_ui_scene::ShadowParameters::sigma(self) -> f32
+impl core::clone::Clone for pert_ui_scene::ShadowParameters
+pub fn pert_ui_scene::ShadowParameters::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ShadowParameters
+pub fn pert_ui_scene::ShadowParameters::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ShadowParameters
+pub fn pert_ui_scene::ShadowParameters::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ShadowParameters
+impl core::marker::StructuralPartialEq for pert_ui_scene::ShadowParameters
+impl core::marker::Freeze for pert_ui_scene::ShadowParameters
+impl core::marker::Send for pert_ui_scene::ShadowParameters
+impl core::marker::Sync for pert_ui_scene::ShadowParameters
+impl core::marker::Unpin for pert_ui_scene::ShadowParameters
+impl core::marker::UnsafeUnpin for pert_ui_scene::ShadowParameters
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ShadowParameters
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ShadowParameters
+pub struct pert_ui_scene::Shape(_)
+impl pert_ui_scene::Shape
+pub const pert_ui_scene::Shape::RECTANGLE: Self
+pub const fn pert_ui_scene::Shape::corner(self, pert_ui_scene::CornerPosition) -> pert_ui_scene::Corner
+pub const fn pert_ui_scene::Shape::cut_top_right(pert_ui_scene::Length) -> Self
+pub const fn pert_ui_scene::Shape::rounded(pert_ui_scene::Length) -> Self
+pub const fn pert_ui_scene::Shape::rounded_top(pert_ui_scene::Length) -> Self
+pub const fn pert_ui_scene::Shape::with_corner(self, pert_ui_scene::CornerPosition, pert_ui_scene::Corner) -> Self
+impl pert_ui_scene::Shape
+pub fn pert_ui_scene::Shape::scaled(self, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::Shape
+pub fn pert_ui_scene::Shape::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Shape
+pub fn pert_ui_scene::Shape::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::Shape
+pub fn pert_ui_scene::Shape::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::Shape
+pub fn pert_ui_scene::Shape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Shape
+impl core::marker::StructuralPartialEq for pert_ui_scene::Shape
+impl core::marker::Freeze for pert_ui_scene::Shape
+impl core::marker::Send for pert_ui_scene::Shape
+impl core::marker::Sync for pert_ui_scene::Shape
+impl core::marker::Unpin for pert_ui_scene::Shape
+impl core::marker::UnsafeUnpin for pert_ui_scene::Shape
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Shape
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Shape
+pub struct pert_ui_scene::ShapeCoverage
+impl pert_ui_scene::ShapeCoverage
+pub const fn pert_ui_scene::ShapeCoverage::border(self) -> f32
+pub const fn pert_ui_scene::ShapeCoverage::exact_arithmetic(self) -> bool
+pub const fn pert_ui_scene::ShapeCoverage::inner_distance(self) -> core::option::Option<f32>
+pub const fn pert_ui_scene::ShapeCoverage::outer(self) -> f32
+pub const fn pert_ui_scene::ShapeCoverage::outer_distance(self) -> f32
+impl core::clone::Clone for pert_ui_scene::ShapeCoverage
+pub fn pert_ui_scene::ShapeCoverage::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ShapeCoverage
+pub fn pert_ui_scene::ShapeCoverage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ShapeCoverage
+pub fn pert_ui_scene::ShapeCoverage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ShapeCoverage
+impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeCoverage
+impl core::marker::Freeze for pert_ui_scene::ShapeCoverage
+impl core::marker::Send for pert_ui_scene::ShapeCoverage
+impl core::marker::Sync for pert_ui_scene::ShapeCoverage
+impl core::marker::Unpin for pert_ui_scene::ShapeCoverage
+impl core::marker::UnsafeUnpin for pert_ui_scene::ShapeCoverage
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ShapeCoverage
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ShapeCoverage
+pub struct pert_ui_scene::ShapeStyle
+impl pert_ui_scene::ShapeStyle
+pub fn pert_ui_scene::ShapeStyle::border(pert_ui_scene::Length, impl core::convert::Into<pert_ui_scene::Paint>) -> Self
+pub fn pert_ui_scene::ShapeStyle::fill(impl core::convert::Into<pert_ui_scene::Paint>) -> Self
+pub const fn pert_ui_scene::ShapeStyle::inset(self, pert_ui_scene::Length) -> Self
+pub fn pert_ui_scene::ShapeStyle::into_parts(self) -> (core::option::Option<pert_ui_scene::Paint>, core::option::Option<(pert_ui_scene::Length, pert_ui_scene::Paint)>, pert_ui_scene::Length)
+pub fn pert_ui_scene::ShapeStyle::with_border(self, pert_ui_scene::Length, impl core::convert::Into<pert_ui_scene::Paint>) -> Self
+pub fn pert_ui_scene::ShapeStyle::with_fill(self, impl core::convert::Into<pert_ui_scene::Paint>) -> Self
+impl core::clone::Clone for pert_ui_scene::ShapeStyle
+pub fn pert_ui_scene::ShapeStyle::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ShapeStyle
+pub fn pert_ui_scene::ShapeStyle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::ShapeStyle
+pub fn pert_ui_scene::ShapeStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::ShapeStyle
+impl core::marker::Freeze for pert_ui_scene::ShapeStyle
+impl core::marker::Send for pert_ui_scene::ShapeStyle
+impl core::marker::Sync for pert_ui_scene::ShapeStyle
+impl core::marker::Unpin for pert_ui_scene::ShapeStyle
+impl core::marker::UnsafeUnpin for pert_ui_scene::ShapeStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ShapeStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ShapeStyle
+pub struct pert_ui_scene::Size
+impl pert_ui_scene::Size
+pub const pert_ui_scene::Size::ZERO: Self
+pub const fn pert_ui_scene::Size::height(self) -> f32
+pub fn pert_ui_scene::Size::new(f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Size::width(self) -> f32
+impl core::clone::Clone for pert_ui_scene::Size
+pub fn pert_ui_scene::Size::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Size
+pub fn pert_ui_scene::Size::eq(&self, &Self) -> bool
+impl core::convert::From<[u16; 2]> for pert_ui_scene::Size
+pub fn pert_ui_scene::Size::from([u16; 2]) -> Self
+impl core::default::Default for pert_ui_scene::Size
+pub fn pert_ui_scene::Size::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::Size
+pub fn pert_ui_scene::Size::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Size
+impl core::marker::StructuralPartialEq for pert_ui_scene::Size
+impl core::marker::Freeze for pert_ui_scene::Size
+impl core::marker::Send for pert_ui_scene::Size
+impl core::marker::Sync for pert_ui_scene::Size
+impl core::marker::Unpin for pert_ui_scene::Size
+impl core::marker::UnsafeUnpin for pert_ui_scene::Size
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Size
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Size
+pub struct pert_ui_scene::StrokeCoverage
+impl pert_ui_scene::StrokeCoverage
+pub const fn pert_ui_scene::StrokeCoverage::coverage(self) -> f32
+pub const fn pert_ui_scene::StrokeCoverage::distance(self) -> f32
+pub fn pert_ui_scene::StrokeCoverage::is_decided(self) -> bool
+impl core::clone::Clone for pert_ui_scene::StrokeCoverage
+pub fn pert_ui_scene::StrokeCoverage::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::StrokeCoverage
+pub fn pert_ui_scene::StrokeCoverage::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::StrokeCoverage
+pub fn pert_ui_scene::StrokeCoverage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::StrokeCoverage
+impl core::marker::StructuralPartialEq for pert_ui_scene::StrokeCoverage
+impl core::marker::Freeze for pert_ui_scene::StrokeCoverage
+impl core::marker::Send for pert_ui_scene::StrokeCoverage
+impl core::marker::Sync for pert_ui_scene::StrokeCoverage
+impl core::marker::Unpin for pert_ui_scene::StrokeCoverage
+impl core::marker::UnsafeUnpin for pert_ui_scene::StrokeCoverage
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::StrokeCoverage
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::StrokeCoverage
+#[non_exhaustive] pub struct pert_ui_scene::StrokeSegment
+pub pert_ui_scene::StrokeSegment::a: [f32; 2]
+pub pert_ui_scene::StrokeSegment::b: [f32; 2]
+pub pert_ui_scene::StrokeSegment::d: [f32; 2]
+pub pert_ui_scene::StrokeSegment::end_k: f32
+pub pert_ui_scene::StrokeSegment::end_m: [f32; 2]
+pub pert_ui_scene::StrokeSegment::flags: u32
+pub pert_ui_scene::StrokeSegment::n: [f32; 2]
+pub pert_ui_scene::StrokeSegment::start_k: f32
+pub pert_ui_scene::StrokeSegment::start_m: [f32; 2]
+impl pert_ui_scene::StrokeSegment
+pub fn pert_ui_scene::StrokeSegment::distance(&self, f32, [f32; 2]) -> f32
+impl core::clone::Clone for pert_ui_scene::StrokeSegment
+pub fn pert_ui_scene::StrokeSegment::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::StrokeSegment
+pub fn pert_ui_scene::StrokeSegment::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::StrokeSegment
+pub fn pert_ui_scene::StrokeSegment::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::StrokeSegment
+pub fn pert_ui_scene::StrokeSegment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::StrokeSegment
+impl core::marker::StructuralPartialEq for pert_ui_scene::StrokeSegment
+impl core::marker::Freeze for pert_ui_scene::StrokeSegment
+impl core::marker::Send for pert_ui_scene::StrokeSegment
+impl core::marker::Sync for pert_ui_scene::StrokeSegment
+impl core::marker::Unpin for pert_ui_scene::StrokeSegment
+impl core::marker::UnsafeUnpin for pert_ui_scene::StrokeSegment
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::StrokeSegment
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::StrokeSegment
+pub struct pert_ui_scene::StrokeStyle
+impl pert_ui_scene::StrokeStyle
+pub const fn pert_ui_scene::StrokeStyle::cap(self) -> pert_ui_scene::LineCap
+pub const fn pert_ui_scene::StrokeStyle::join(self) -> pert_ui_scene::LineJoin
+pub const fn pert_ui_scene::StrokeStyle::miter_limit(self) -> f32
+pub const fn pert_ui_scene::StrokeStyle::new(pert_ui_scene::Length) -> Self
+pub const fn pert_ui_scene::StrokeStyle::width(self) -> pert_ui_scene::Length
+pub const fn pert_ui_scene::StrokeStyle::with_cap(self, pert_ui_scene::LineCap) -> Self
+pub const fn pert_ui_scene::StrokeStyle::with_join(self, pert_ui_scene::LineJoin) -> Self
+pub fn pert_ui_scene::StrokeStyle::with_miter_limit(self, f32) -> core::result::Result<Self, pert_ui_scene::PathError>
+impl core::clone::Clone for pert_ui_scene::StrokeStyle
+pub fn pert_ui_scene::StrokeStyle::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::StrokeStyle
+pub fn pert_ui_scene::StrokeStyle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::StrokeStyle
+pub fn pert_ui_scene::StrokeStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::StrokeStyle
+impl core::marker::StructuralPartialEq for pert_ui_scene::StrokeStyle
+impl core::marker::Freeze for pert_ui_scene::StrokeStyle
+impl core::marker::Send for pert_ui_scene::StrokeStyle
+impl core::marker::Sync for pert_ui_scene::StrokeStyle
+impl core::marker::Unpin for pert_ui_scene::StrokeStyle
+impl core::marker::UnsafeUnpin for pert_ui_scene::StrokeStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::StrokeStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::StrokeStyle
+pub struct pert_ui_scene::Transform2D
+impl pert_ui_scene::Transform2D
+pub const pert_ui_scene::Transform2D::IDENTITY: Self
+pub fn pert_ui_scene::Transform2D::about(self, pert_ui_scene::Point) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Transform2D::apply(self, pert_ui_scene::Point) -> core::result::Result<pert_ui_scene::Point, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Transform2D::entries(self) -> [f64; 6]
+pub fn pert_ui_scene::Transform2D::inverse(self) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Transform2D::new(f32, f32, f32, f32, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Transform2D::rotation_degrees(f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Transform2D::scale(f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Transform2D::then(self, Self) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Transform2D::translation(f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::Transform2D
+pub fn pert_ui_scene::Transform2D::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Transform2D
+pub fn pert_ui_scene::Transform2D::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::Transform2D
+pub fn pert_ui_scene::Transform2D::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::Transform2D
+pub fn pert_ui_scene::Transform2D::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Transform2D
+impl core::marker::StructuralPartialEq for pert_ui_scene::Transform2D
+impl core::marker::Freeze for pert_ui_scene::Transform2D
+impl core::marker::Send for pert_ui_scene::Transform2D
+impl core::marker::Sync for pert_ui_scene::Transform2D
+impl core::marker::Unpin for pert_ui_scene::Transform2D
+impl core::marker::UnsafeUnpin for pert_ui_scene::Transform2D
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Transform2D
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Transform2D
+pub struct pert_ui_scene::TranslucentColorError
+impl core::clone::Clone for pert_ui_scene::TranslucentColorError
+pub fn pert_ui_scene::TranslucentColorError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::TranslucentColorError
+impl core::cmp::PartialEq for pert_ui_scene::TranslucentColorError
+pub fn pert_ui_scene::TranslucentColorError::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_scene::TranslucentColorError
+impl core::fmt::Debug for pert_ui_scene::TranslucentColorError
+pub fn pert_ui_scene::TranslucentColorError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_scene::TranslucentColorError
+pub fn pert_ui_scene::TranslucentColorError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::TranslucentColorError
+impl core::marker::StructuralPartialEq for pert_ui_scene::TranslucentColorError
+impl core::marker::Freeze for pert_ui_scene::TranslucentColorError
+impl core::marker::Send for pert_ui_scene::TranslucentColorError
+impl core::marker::Sync for pert_ui_scene::TranslucentColorError
+impl core::marker::Unpin for pert_ui_scene::TranslucentColorError
+impl core::marker::UnsafeUnpin for pert_ui_scene::TranslucentColorError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::TranslucentColorError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::TranslucentColorError
+pub struct pert_ui_scene::TriangleGeometry(_)
+impl pert_ui_scene::TriangleGeometry
+pub fn pert_ui_scene::TriangleGeometry::new([pert_ui_scene::Point; 3]) -> core::option::Option<Self>
+pub const fn pert_ui_scene::TriangleGeometry::vertices(self) -> [pert_ui_scene::Point; 3]
+impl core::clone::Clone for pert_ui_scene::TriangleGeometry
+pub fn pert_ui_scene::TriangleGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::TriangleGeometry
+pub fn pert_ui_scene::TriangleGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::TriangleGeometry
+pub fn pert_ui_scene::TriangleGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::TriangleGeometry
+impl core::marker::StructuralPartialEq for pert_ui_scene::TriangleGeometry
+impl core::marker::Freeze for pert_ui_scene::TriangleGeometry
+impl core::marker::Send for pert_ui_scene::TriangleGeometry
+impl core::marker::Sync for pert_ui_scene::TriangleGeometry
+impl core::marker::Unpin for pert_ui_scene::TriangleGeometry
+impl core::marker::UnsafeUnpin for pert_ui_scene::TriangleGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::TriangleGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::TriangleGeometry
+pub struct pert_ui_scene::UiZoom(_)
+impl pert_ui_scene::UiZoom
+pub const pert_ui_scene::UiZoom::MAX: Self
+pub const pert_ui_scene::UiZoom::MIN: Self
+pub fn pert_ui_scene::UiZoom::decreased(self) -> Self
+pub const fn pert_ui_scene::UiZoom::get(self) -> f64
+pub fn pert_ui_scene::UiZoom::increased(self) -> Self
+pub fn pert_ui_scene::UiZoom::new(f64) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::UiZoom
+impl core::cmp::Ord for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<pert_ui_scene::UiZoom> for f64
+pub fn f64::from(pert_ui_scene::UiZoom) -> Self
+impl core::convert::TryFrom<f64> for pert_ui_scene::UiZoom
+pub type pert_ui_scene::UiZoom::Error = pert_ui_scene::GeometryError
+pub fn pert_ui_scene::UiZoom::try_from(f64) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for pert_ui_scene::UiZoom
+impl core::marker::StructuralPartialEq for pert_ui_scene::UiZoom
+impl serde_core::ser::Serialize for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::UiZoom
+pub fn pert_ui_scene::UiZoom::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+impl core::marker::Freeze for pert_ui_scene::UiZoom
+impl core::marker::Send for pert_ui_scene::UiZoom
+impl core::marker::Sync for pert_ui_scene::UiZoom
+impl core::marker::Unpin for pert_ui_scene::UiZoom
+impl core::marker::UnsafeUnpin for pert_ui_scene::UiZoom
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::UiZoom
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::UiZoom
+pub struct pert_ui_scene::VectorGeometry
+impl pert_ui_scene::VectorGeometry
+pub const fn pert_ui_scene::VectorGeometry::content_key(&self) -> u64
+pub fn pert_ui_scene::VectorGeometry::new(pert_ui_scene::Path, pert_ui_scene::VectorStyle) -> Self
+pub fn pert_ui_scene::VectorGeometry::path(&self) -> &pert_ui_scene::Path
+pub const fn pert_ui_scene::VectorGeometry::style(&self) -> pert_ui_scene::VectorStyle
+impl core::clone::Clone for pert_ui_scene::VectorGeometry
+pub fn pert_ui_scene::VectorGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::VectorGeometry
+pub fn pert_ui_scene::VectorGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::VectorGeometry
+pub fn pert_ui_scene::VectorGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_scene::VectorGeometry
+impl core::marker::Freeze for pert_ui_scene::VectorGeometry
+impl core::marker::Send for pert_ui_scene::VectorGeometry
+impl core::marker::Sync for pert_ui_scene::VectorGeometry
+impl core::marker::Unpin for pert_ui_scene::VectorGeometry
+impl core::marker::UnsafeUnpin for pert_ui_scene::VectorGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::VectorGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::VectorGeometry
+pub struct pert_ui_scene::VectorId(_)
+impl pert_ui_scene::VectorId
+pub const fn pert_ui_scene::VectorId::index(self) -> usize
+impl core::clone::Clone for pert_ui_scene::VectorId
+pub fn pert_ui_scene::VectorId::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::VectorId
+impl core::cmp::PartialEq for pert_ui_scene::VectorId
+pub fn pert_ui_scene::VectorId::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::VectorId
+pub fn pert_ui_scene::VectorId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::VectorId
+pub fn pert_ui_scene::VectorId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_scene::VectorId
+impl core::marker::StructuralPartialEq for pert_ui_scene::VectorId
+impl core::marker::Freeze for pert_ui_scene::VectorId
+impl core::marker::Send for pert_ui_scene::VectorId
+impl core::marker::Sync for pert_ui_scene::VectorId
+impl core::marker::Unpin for pert_ui_scene::VectorId
+impl core::marker::UnsafeUnpin for pert_ui_scene::VectorId
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::VectorId
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::VectorId
+pub struct pert_ui_scene::VectorRasterizer
+impl pert_ui_scene::VectorRasterizer
+pub const pert_ui_scene::VectorRasterizer::MAX_COVERAGE_WORK: usize
+pub const pert_ui_scene::VectorRasterizer::MAX_FLATTENED_POINTS: usize
+pub fn pert_ui_scene::VectorRasterizer::prepare(&mut self, &pert_ui_scene::DisplayList) -> core::result::Result<pert_ui_scene::DisplayList, pert_ui_scene::SceneError>
+pub fn pert_ui_scene::VectorRasterizer::prepare_fills(&mut self, &pert_ui_scene::DisplayList) -> core::result::Result<pert_ui_scene::DisplayList, pert_ui_scene::SceneError>
+impl core::default::Default for pert_ui_scene::VectorRasterizer
+pub fn pert_ui_scene::VectorRasterizer::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::VectorRasterizer
+pub fn pert_ui_scene::VectorRasterizer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_scene::VectorRasterizer
+impl core::marker::Send for pert_ui_scene::VectorRasterizer
+impl core::marker::Sync for pert_ui_scene::VectorRasterizer
+impl core::marker::Unpin for pert_ui_scene::VectorRasterizer
+impl core::marker::UnsafeUnpin for pert_ui_scene::VectorRasterizer
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::VectorRasterizer
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::VectorRasterizer
+pub struct pert_ui_scene::ViewScale(_)
+impl pert_ui_scene::ViewScale
+pub const pert_ui_scene::ViewScale::EIGHT: Self
+pub const pert_ui_scene::ViewScale::EIGHTH: Self
+pub const pert_ui_scene::ViewScale::MAX: Self
+pub const pert_ui_scene::ViewScale::MIN: Self
+pub const pert_ui_scene::ViewScale::ONE: Self
+pub const fn pert_ui_scene::ViewScale::get(self) -> f32
+pub const fn pert_ui_scene::ViewScale::new(f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewScale::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_scene::ViewScale
+impl core::cmp::Ord for pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewScale::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewScale::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewScale::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<pert_ui_scene::ViewScale> for f32
+pub fn f32::from(pert_ui_scene::ViewScale) -> Self
+impl core::convert::TryFrom<f32> for pert_ui_scene::ViewScale
+pub type pert_ui_scene::ViewScale::Error = pert_ui_scene::GeometryError
+pub fn pert_ui_scene::ViewScale::try_from(f32) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewScale::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewScale::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewScale::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for pert_ui_scene::ViewScale
+impl core::marker::StructuralPartialEq for pert_ui_scene::ViewScale
+impl core::marker::Freeze for pert_ui_scene::ViewScale
+impl core::marker::Send for pert_ui_scene::ViewScale
+impl core::marker::Sync for pert_ui_scene::ViewScale
+impl core::marker::Unpin for pert_ui_scene::ViewScale
+impl core::marker::UnsafeUnpin for pert_ui_scene::ViewScale
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ViewScale
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ViewScale
+pub struct pert_ui_scene::ViewTransform
+impl pert_ui_scene::ViewTransform
+pub const pert_ui_scene::ViewTransform::IDENTITY: Self
+pub fn pert_ui_scene::ViewTransform::apply(self, pert_ui_scene::Point) -> core::result::Result<pert_ui_scene::Point, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::ViewTransform::invert(self, pert_ui_scene::Point) -> core::result::Result<pert_ui_scene::Point, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::ViewTransform::is_identity(self) -> bool
+pub const fn pert_ui_scene::ViewTransform::new(pert_ui_scene::ViewScale, pert_ui_scene::Point) -> Self
+pub const fn pert_ui_scene::ViewTransform::offset(self) -> pert_ui_scene::Point
+pub const fn pert_ui_scene::ViewTransform::scale(self) -> pert_ui_scene::ViewScale
+pub fn pert_ui_scene::ViewTransform::zoomed_at(self, pert_ui_scene::ViewScale, pert_ui_scene::Point) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+impl core::clone::Clone for pert_ui_scene::ViewTransform
+pub fn pert_ui_scene::ViewTransform::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::ViewTransform
+pub fn pert_ui_scene::ViewTransform::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::ViewTransform
+pub fn pert_ui_scene::ViewTransform::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::ViewTransform
+pub fn pert_ui_scene::ViewTransform::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::ViewTransform
+impl core::marker::StructuralPartialEq for pert_ui_scene::ViewTransform
+impl core::marker::Freeze for pert_ui_scene::ViewTransform
+impl core::marker::Send for pert_ui_scene::ViewTransform
+impl core::marker::Sync for pert_ui_scene::ViewTransform
+impl core::marker::Unpin for pert_ui_scene::ViewTransform
+impl core::marker::UnsafeUnpin for pert_ui_scene::ViewTransform
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::ViewTransform
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::ViewTransform
+pub struct pert_ui_scene::Viewport
+impl pert_ui_scene::Viewport
+pub const pert_ui_scene::Viewport::MAX_VIEW_RASTER_SCALE: f64
+pub fn pert_ui_scene::Viewport::frame_extent(self) -> pert_ui_scene::PhysicalExtent
+pub fn pert_ui_scene::Viewport::from_physical(pert_ui_scene::PhysicalExtent, f64) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Viewport::height(self) -> f32
+pub fn pert_ui_scene::Viewport::new(f32, f32, f64) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Viewport::physical(self) -> core::option::Option<pert_ui_scene::PhysicalExtent>
+pub fn pert_ui_scene::Viewport::raster_scale(f64, f32) -> f64
+pub const fn pert_ui_scene::Viewport::scale(self) -> f64
+pub fn pert_ui_scene::Viewport::to_logical(self, f64, f64) -> core::result::Result<pert_ui_scene::Point, pert_ui_scene::GeometryError>
+pub const fn pert_ui_scene::Viewport::width(self) -> f32
+pub const fn pert_ui_scene::Viewport::with_physical(self, core::option::Option<pert_ui_scene::PhysicalExtent>) -> Self
+pub const fn pert_ui_scene::Viewport::with_scale(self, f64) -> Self
+impl core::clone::Clone for pert_ui_scene::Viewport
+pub fn pert_ui_scene::Viewport::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Viewport
+pub fn pert_ui_scene::Viewport::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_scene::Viewport
+pub fn pert_ui_scene::Viewport::default() -> Self
+impl core::fmt::Debug for pert_ui_scene::Viewport
+pub fn pert_ui_scene::Viewport::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Viewport
+impl core::marker::StructuralPartialEq for pert_ui_scene::Viewport
+impl serde_core::ser::Serialize for pert_ui_scene::Viewport
+pub fn pert_ui_scene::Viewport::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+impl<'de> serde_core::de::Deserialize<'de> for pert_ui_scene::Viewport
+pub fn pert_ui_scene::Viewport::deserialize<D: serde_core::de::Deserializer<'de>>(D) -> core::result::Result<Self, <D as serde_core::de::Deserializer>::Error>
+impl core::marker::Freeze for pert_ui_scene::Viewport
+impl core::marker::Send for pert_ui_scene::Viewport
+impl core::marker::Sync for pert_ui_scene::Viewport
+impl core::marker::Unpin for pert_ui_scene::Viewport
+impl core::marker::UnsafeUnpin for pert_ui_scene::Viewport
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Viewport
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Viewport
+pub trait pert_ui_scene::CaptureHost
+pub type pert_ui_scene::CaptureHost::Error: core::convert::From<pert_ui_scene::CaptureRenderError>
+pub type pert_ui_scene::CaptureHost::Job
+pub fn pert_ui_scene::CaptureHost::capture_scene(&mut self, &Self::Job) -> core::result::Result<pert_ui_scene::DisplayList, Self::Error>
+pub fn pert_ui_scene::CaptureHost::complete_capture(&mut self, &Self::Job, core::result::Result<pert_ui_scene::FrameImage, Self::Error>) -> bool
+pub fn pert_ui_scene::CaptureHost::pending_captures(&self) -> alloc::vec::Vec<Self::Job>
+pub fn pert_ui_scene::map_rect(pert_ui_scene::Rect, (f64, f64), f32) -> core::option::Option<pert_ui_scene::Rect>
+pub fn pert_ui_scene::srgb_decode(u8) -> f32
+pub fn pert_ui_scene::srgb_encode(f32) -> u8
+pub fn pert_ui_scene::validate_gradient_stops<T>(&[(f32, T)]) -> core::result::Result<(), pert_ui_scene::GradientError>
+pub type pert_ui_scene::RecordedPaint = pert_ui_scene::Paint<pert_ui_scene::GradientId>

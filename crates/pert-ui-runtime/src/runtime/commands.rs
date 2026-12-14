@@ -98,7 +98,7 @@ impl KeyChord {
     /// The platform's conventional chord for going back in a navigation
     /// history: Cmd+[ on macOS and Alt+Left elsewhere, as browsers use. Register
     /// it on the application's own back command; see
-    /// [`HistoryNavigator`](crate::HistoryNavigator).
+    /// `HistoryNavigator`.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
@@ -388,7 +388,7 @@ pub enum TextKeyOutcome {
 /// The scope decides where a binding sits in the key routing order that
 /// [`Runtime::command_key_input`] lists: a `Capture` binding before the
 /// focused control, and the others after it, so a control that consumes a
-/// key in ordinary bubbling, such as a [`VirtualList`](crate::VirtualList)
+/// key in ordinary bubbling, such as a `VirtualList`
 /// with Enter or Alt with an arrow, keeps it from them.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CommandScope {

@@ -433,8 +433,10 @@ mod tests {
             WindowError::Runtime(RuntimeError::Unmounted)
         );
         assert_eq!(
-            window_failure(&AppError::Drawing(crate::DrawError::InvalidColor)),
-            WindowError::Drawing(crate::DrawError::InvalidColor)
+            window_failure(&AppError::Drawing(crate::DrawError::Scene(
+                crate::SceneError::InvalidColor
+            ))),
+            WindowError::Drawing(crate::DrawError::Scene(crate::SceneError::InvalidColor))
         );
         assert_eq!(
             window_failure(&AppError::Shape(crate::ShapePrepareError::OutOfRange)),
@@ -538,7 +540,9 @@ mod tests {
         let (mut runtime, detached, ..) = two_windows()?;
         let mut states = std::collections::HashMap::new();
         let mut closed = NativeState::new(detached.clone());
-        closed.component_recovery.error = Some(AppError::Drawing(crate::DrawError::InvalidColor));
+        closed.component_recovery.error = Some(AppError::Drawing(crate::DrawError::Scene(
+            crate::SceneError::InvalidColor,
+        )));
         let mut surviving = NativeState::new(runtime.primary_window());
         surviving.component_recovery.error = Some(AppError::Runtime(RuntimeError::BorrowConflict));
         states.insert(1_u8, closed);
@@ -553,7 +557,9 @@ mod tests {
         assert_eq!(states.keys().copied().collect::<Vec<_>>(), [2]);
         assert!(matches!(
             kept,
-            Some(AppError::Drawing(crate::DrawError::InvalidColor))
+            Some(AppError::Drawing(crate::DrawError::Scene(
+                crate::SceneError::InvalidColor
+            )))
         ));
         assert!(matches!(
             states[&2].component_recovery.error,
@@ -567,7 +573,9 @@ mod tests {
         retire_closed(&mut states, &runtime, &mut kept);
         assert!(matches!(
             kept,
-            Some(AppError::Drawing(crate::DrawError::InvalidColor))
+            Some(AppError::Drawing(crate::DrawError::Scene(
+                crate::SceneError::InvalidColor
+            )))
         ));
         Ok(())
     }

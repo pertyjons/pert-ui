@@ -10,7 +10,6 @@ mod registry;
 mod rich;
 mod tabs;
 use crate::{Color, DrawError, MaskImage, Painter, Rect, RuntimeError, Size};
-pub(crate) use fit::HARD_BREAKS;
 pub use fit::{FittedText, HighlightError, TextOverflow};
 pub(crate) use fonts::FONT_ROLES;
 pub use fonts::{FontData, FontError, FontId, FontRole, IconGlyph};
@@ -294,11 +293,13 @@ impl TextLayout {
         self.size
     }
     /// Logical advance width before raster-bound rounding.
-    pub(crate) fn advance_width(&self) -> f32 {
+    #[must_use]
+    pub fn advance_width(&self) -> f32 {
         self.shaped.width() / self.scale
     }
     /// Full typographic advance, including hanging space, for a layout with no ink.
-    pub(crate) fn blank_advance(&self) -> Option<f32> {
+    #[must_use]
+    pub fn blank_advance(&self) -> Option<f32> {
         self.ink
             .is_none()
             .then(|| self.shaped.full_width() / self.scale)

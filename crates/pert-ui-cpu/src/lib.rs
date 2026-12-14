@@ -1,11 +1,10 @@
 #![doc = include_str!("../README.md")]
 
-use pert_ui_runtime::host::HostIntegration;
-use pert_ui_runtime::{
-    CaptureError, Color, DisplayList, DrawCommand, DrawError, FrameImage, FrameMapping,
-    ImageSampling, LimitError, MaskImage, Opacity, Paint, PreparedShadow, PreparedShape,
-    PreparedStroke, QuarterTurn, RasterImage, Runtime, ShapeCoverage, ShapePrepareError,
-    VectorRasterizer,
+use pert_ui_scene::{
+    CaptureHost, CaptureRenderError, Color, DisplayList, DrawCommand, FrameError, FrameImage,
+    FrameMapping, ImageSampling, LimitError, MaskImage, Opacity, Paint, PreparedShadow,
+    PreparedShape, PreparedStroke, QuarterTurn, RasterImage, SceneError, ShapeCoverage,
+    ShapePrepareError, VectorRasterizer,
 };
 
 /// Maximum physical rows buffered at once for a CPU isolated layer.
@@ -31,7 +30,7 @@ pub enum CpuRenderError {
     /// [`VectorRasterizer::prepare_fills`] for a fill and of
     /// [`PreparedStroke::new`] for a stroke.
     #[error(transparent)]
-    Drawing(#[from] DrawError),
+    Drawing(#[from] SceneError),
     /// The viewport has no physical pixels, as a minimized window does.
     #[error("the viewport has no physical pixels")]
     EmptyViewport,
@@ -62,14 +61,14 @@ pub enum CpuRenderError {
     Unsupported,
 }
 
-impl From<CpuRenderError> for CaptureError {
+impl From<CpuRenderError> for CaptureRenderError {
     /// Drawing failures and a shape that cannot be prepared keep their typed
-    /// cause, an oversized frame is [`CaptureError::Limit`] with the same
+    /// cause, an oversized frame is [`CaptureRenderError::Limit`] with the same
     /// limit, an empty viewport has no surface to render and the remaining
     /// renderer diagnostics, a failed allocation included, are backend text.
     fn from(error: CpuRenderError) -> Self {
         match error {
-            CpuRenderError::Drawing(error) => error.into(),
+            CpuRenderError::Drawing(error) => Self::Scene(error),
             CpuRenderError::Limit(limit) => Self::Limit(limit),
             CpuRenderError::Shape(error) => Self::Shape(error),
             CpuRenderError::EmptyViewport => Self::SurfaceUnavailable,
@@ -86,7 +85,7 @@ impl From<CpuRenderError> for CaptureError {
 /// retains the mask coverage of unchanged fills between them.
 ///
 /// **Rendering model.** The frame has the scene's
-/// [`Viewport::frame_extent`](pert_ui_runtime::Viewport::frame_extent) and starts
+/// [`Viewport::frame_extent`](pert_ui_scene::Viewport::frame_extent) and starts
 /// as the background, premultiplied in linear light. Commands draw in order with
 /// source-over blending of linear, premultiplied color, and each command's
 /// result is stored as 8-bit sRGB-encoded premultiplied RGBA before the next
@@ -106,7 +105,7 @@ impl From<CpuRenderError> for CaptureError {
 /// whole working storage, besides the vector masks the rasterizer bounds.
 ///
 /// ```
-/// # mod pert_ui { pub use pert_ui_runtime::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
+/// # mod pert_ui { pub use pert_ui_widgets::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
 /// use pert_ui::cpu::CpuRenderer;
 /// use pert_ui::{Color, Component, DrawError, Element, Painter, Rect, Runtime,
 ///     RuntimeError, UpdateContext, Viewport};
@@ -183,7 +182,7 @@ impl CpuRenderer {
     /// window presents; [`Self::render`] is what a capture keeps.
     ///
     /// ```
-    /// # mod pert_ui { pub use pert_ui_runtime::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
+    /// # mod pert_ui { pub use pert_ui_widgets::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
     /// use pert_ui::cpu::CpuRenderer;
     /// use pert_ui::{Runtime, Viewport};
     /// let mut ui = Runtime::new();
@@ -282,7 +281,7 @@ impl CpuRenderer {
                 }
                 Checked::PopLayer => {
                     if depth == 0 {
-                        return Err(CpuRenderError::Drawing(DrawError::InvalidLayer));
+                        return Err(CpuRenderError::Drawing(SceneError::InvalidLayer));
                     }
                     depth -= 1;
                     span_stack.pop();
@@ -293,7 +292,7 @@ impl CpuRenderer {
             }
         }
         if depth != 0 {
-            return Err(CpuRenderError::Drawing(DrawError::InvalidLayer));
+            return Err(CpuRenderError::Drawing(SceneError::InvalidLayer));
         }
         let scene = self.vectors.prepare_fills(scene)?;
         // Build an indexed operation stream parallel to `scene.commands()` so
@@ -325,7 +324,7 @@ impl CpuRenderer {
                 }
                 DrawCommand::DrawShape { .. } => PreparedOp::Shape(shapes_iter.next().flatten()),
                 DrawCommand::DrawShadow {
-                    caster: pert_ui_runtime::ShadowCaster::Shape { .. },
+                    caster: pert_ui_scene::ShadowCaster::Shape { .. },
                     ..
                 } => PreparedOp::Shadow(shadows_iter.next().flatten()),
                 // Lowering turned every coverage shadow into masks.
@@ -333,7 +332,7 @@ impl CpuRenderer {
                 DrawCommand::PushLayer { .. } => {
                     let layer = layers_iter
                         .next()
-                        .ok_or(CpuRenderError::Drawing(DrawError::InvalidLayer))?;
+                        .ok_or(CpuRenderError::Drawing(SceneError::InvalidLayer))?;
                     open_layers.push(ops.len());
                     PreparedOp::PushLayer {
                         pop_index: 0,
@@ -343,7 +342,7 @@ impl CpuRenderer {
                 DrawCommand::PopLayer => {
                     let push_idx = open_layers
                         .pop()
-                        .ok_or(CpuRenderError::Drawing(DrawError::InvalidLayer))?;
+                        .ok_or(CpuRenderError::Drawing(SceneError::InvalidLayer))?;
                     let pop_idx = ops.len();
                     if let PreparedOp::PushLayer { pop_index, .. } = &mut ops[push_idx] {
                         *pop_index = pop_idx;
@@ -355,7 +354,7 @@ impl CpuRenderer {
             ops.push(op);
         }
         if !open_layers.is_empty() {
-            return Err(CpuRenderError::Drawing(DrawError::InvalidLayer));
+            return Err(CpuRenderError::Drawing(SceneError::InvalidLayer));
         }
         let background = scene.background();
         let clear = encoded(if opaque {
@@ -392,24 +391,23 @@ impl CpuRenderer {
         let mut scratch = Vec::new();
         frame.execute_range(&ctx, 0..ops.len(), 0, &mut scratch)?;
         FrameImage::new(width, height, frame.pixels).map_err(|error| match error {
-            CaptureError::Limit(limit) => CpuRenderError::Limit(limit),
+            FrameError::Limit(limit) => CpuRenderError::Limit(limit),
             // The buffer has exactly the size its dimensions need.
             _ => CpuRenderError::Unsupported,
         })
     }
 
-    /// Completes every capture job `runtime` lists with a frame rendered here,
+    /// Completes every capture job `host` lists with a frame rendered here,
     /// or with the error that prevented it, and returns how many it completed.
     ///
     /// This makes the renderer the runtime's capture host: declare it once with
-    /// [`Runtime::set_capture_support`] and call this after each flush, as a
+    /// `Runtime::set_capture_support` and call this after each flush, as a
     /// native host does after each frame. Window, component, path and region
-    /// requests, including those an
-    /// [`InspectionClient`](pert_ui_runtime::InspectionClient) sends from
-    /// another thread, are answered with real pixels and no display or GPU.
+    /// requests, including those an `InspectionClient` sends from another
+    /// thread, are answered with real pixels and no display or GPU.
     ///
     /// ```
-    /// # mod pert_ui { pub use pert_ui_runtime::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
+    /// # mod pert_ui { pub use pert_ui_widgets::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
     /// use pert_ui::cpu::CpuRenderer;
     /// use pert_ui::{CaptureRequest, CaptureTarget, Element, Label, Runtime, Viewport, WaitError};
     /// use std::time::Duration;
@@ -429,13 +427,14 @@ impl CpuRenderer {
     /// assert!(capture.image.encode_png().starts_with(b"\x89PNG"));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn serve_captures(&mut self, runtime: &mut Runtime) -> usize {
+    pub fn serve_captures<H: CaptureHost>(&mut self, host: &mut H) -> usize {
         let mut completed = 0;
-        for job in runtime.pending_captures() {
-            let frame = runtime
-                .capture_scene(&job)
-                .and_then(|scene| self.render(&scene).map_err(CaptureError::from));
-            if runtime.complete_capture(&job, frame) {
+        for job in host.pending_captures() {
+            let frame = host.capture_scene(&job).and_then(|scene| {
+                self.render(&scene)
+                    .map_err(|error| H::Error::from(CaptureRenderError::from(error)))
+            });
+            if host.complete_capture(&job, frame) {
                 completed += 1;
             }
         }
@@ -477,7 +476,7 @@ enum Checked {
     Shape(Shape),
     Shadow(ShadowOp),
     PushLayer {
-        bounds: pert_ui_runtime::Rect,
+        bounds: pert_ui_scene::Rect,
         clip: Option<PreparedShape>,
         clip_empty: bool,
         opacity: Opacity,
@@ -494,7 +493,7 @@ fn intersect_spans(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
 }
 
 fn layer_rect_span(
-    bounds: pert_ui_runtime::Rect,
+    bounds: pert_ui_scene::Rect,
     sx: f64,
     sy: f64,
     width: u32,
@@ -541,7 +540,7 @@ fn check(
             ..
         } => {
             match *caster {
-                pert_ui_runtime::ShadowCaster::Shape { rect, shape, .. } => {
+                pert_ui_scene::ShadowCaster::Shape { rect, shape, .. } => {
                     if color.alpha() == 0.0 {
                         return Ok(Checked::Shadow(None));
                     }
@@ -551,10 +550,10 @@ fn check(
                     ));
                 }
                 // Lowered to masks with the vectors; here only checked.
-                pert_ui_runtime::ShadowCaster::Mask { mask, .. } => {
+                pert_ui_scene::ShadowCaster::Mask { mask, .. } => {
                     scene.mask(mask).ok_or(CpuRenderError::InvalidReference)?;
                 }
-                pert_ui_runtime::ShadowCaster::Vector { vector, .. } => {
+                pert_ui_scene::ShadowCaster::Vector { vector, .. } => {
                     scene
                         .vector(vector)
                         .ok_or(CpuRenderError::InvalidReference)?;
@@ -569,9 +568,9 @@ fn check(
             scene.mask(*mask).ok_or(CpuRenderError::InvalidReference)?;
             ShapePaint::new(scene, Some(*paint), mapping)?;
             match blend {
-                pert_ui_runtime::MaskBlend::Linear
-                | pert_ui_runtime::MaskBlend::Text
-                | pert_ui_runtime::MaskBlend::Squared => Ok(()),
+                pert_ui_scene::MaskBlend::Linear
+                | pert_ui_scene::MaskBlend::Text
+                | pert_ui_scene::MaskBlend::Squared => Ok(()),
                 _ => Err(CpuRenderError::Unsupported),
             }
         }
@@ -993,10 +992,10 @@ impl Frame {
                         .gradient(id)
                         .ok_or(CpuRenderError::InvalidReference)?
                         .prepare_paint(mapping)
-                        .map_err(DrawError::from)?
+                        .map_err(SceneError::from)?
                     {
-                        pert_ui_runtime::PreparedPaint::Solid(color) => color,
-                        pert_ui_runtime::PreparedPaint::Gradient(params) => {
+                        pert_ui_scene::PreparedPaint::Solid(color) => color,
+                        pert_ui_scene::PreparedPaint::Gradient(params) => {
                             self.draw_gradient_mask(
                                 scene, mask, rect, clip, turn, blend, id, params,
                             );
@@ -1069,7 +1068,7 @@ impl Frame {
                         let u = ((center_x - x) / w) as f32;
                         let [su, sv] = turn.source(u, v);
                         let raw = sample_mask(mask, su, sv);
-                        let coverage = pert_ui_runtime::MaskBlend::apply_contrast(raw, *contrast_k);
+                        let coverage = pert_ui_scene::MaskBlend::apply_contrast(raw, *contrast_k);
                         tint.map(|channel| channel * coverage)
                     }
                     Source::Image(image, sampling) => {
@@ -1335,8 +1334,8 @@ mod tests {
     fn cpu_shadow_renders_and_refuses_out_of_range_cleanly()
     -> Result<(), Box<dyn std::error::Error>> {
         use pert_ui_runtime::{
-            Component, Element, Length, Painter, Point, Rect, RuntimeError, Shadow, Shape,
-            UpdateContext, Viewport,
+            Component, DrawError, Element, Length, Painter, Point, Rect, Runtime, RuntimeError,
+            Shadow, Shape, UpdateContext, Viewport,
         };
         struct ShadowCard {
             blur: f32,

@@ -1,6 +1,6 @@
 //! The side buffer bound only for shapes with spatial paint.
 use super::*;
-use pert_ui_runtime::{FrameMapping, Gradient, GradientExtend, GradientGeometry, GradientSpace};
+use pert_ui_scene::{FrameMapping, Gradient, GradientExtend, GradientGeometry, GradientSpace};
 
 #[derive(Default)]
 struct Storage {
@@ -183,7 +183,7 @@ impl Table {
         for gradient in gradients {
             let mapping = gradient
                 .prepare_paint(mapping)
-                .map_err(pert_ui_runtime::DrawError::from)?;
+                .map_err(pert_ui_scene::SceneError::from)?;
             let entries = indices.entry(gradient.ramp_key()).or_default();
             let first = if let Some((_, first)) = entries
                 .iter()
@@ -206,12 +206,12 @@ impl Table {
                 first
             };
             let (coefficients, parameters, count) = match mapping {
-                pert_ui_runtime::PreparedPaint::Gradient(params) => (
+                pert_ui_scene::PreparedPaint::Gradient(params) => (
                     params.coefficients(),
                     params.parameters(),
                     gradient.stops().len() as u32,
                 ),
-                pert_ui_runtime::PreparedPaint::Solid(color) => (color.channels(), [0.; 4], 0),
+                pert_ui_scene::PreparedPaint::Solid(color) => (color.channels(), [0.; 4], 0),
             };
             paints.extend(
                 coefficients

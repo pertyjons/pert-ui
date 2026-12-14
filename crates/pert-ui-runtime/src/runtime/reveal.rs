@@ -199,6 +199,78 @@ impl std::fmt::Debug for RevealReceipt {
     }
 }
 
+/// Outcome of a virtualized collection's row-reveal request.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ListRevealStatus {
+    /// No list over the controller has served the request yet, or the row is
+    /// found and waits to be mounted. A hidden list serves it when shown.
+    Pending,
+    /// The row is mounted with this identity and lies inside the viewport.
+    Mounted(crate::WidgetId),
+    /// The key names no row the collection shows: unknown, or inside a
+    /// collapsed tree node.
+    NotFound,
+    /// A newer request on the same controller replaced this one before it
+    /// completed.
+    Superseded,
+    /// The list serving the request was removed before the row was mounted,
+    /// or its mounted list was removed, for example while hidden, before
+    /// reading the request.
+    Cancelled,
+}
+
+/// UI-local completion of one virtualized collection reveal request.
+///
+/// [`Self::status`] reads the owned status, which stays readable after
+/// runtime shutdown; [`Self::status_binding`] mirrors it as a binding, so a
+/// component observes completion without polling. Receipts compare equal when
+/// they report the same request. Discarding a receipt leaves the request in
+/// place; it only gives up its outcome, so a caller that does not need it
+/// discards it explicitly (`let _ = controller.reveal(key)?;`).
+#[derive(Clone)]
+#[must_use = "the receipt is the only report of whether the row was found and mounted"]
+pub struct ListRevealReceipt(ReceiptStatus<ListRevealStatus>);
+impl ListRevealReceipt {
+    /// Creates a pending reveal receipt owned by the same runtime as `owner`.
+    pub fn new_for<T>(owner: &crate::Signal<T>) -> Self {
+        Self(ReceiptStatus::new_for(owner, ListRevealStatus::Pending))
+    }
+    /// Pending or the retained terminal result, readable after shutdown.
+    /// Reading creates no subscription or timer.
+    #[must_use]
+    pub fn status(&self) -> ListRevealStatus {
+        self.0.get()
+    }
+    /// The same status as a binding, so a component that reads it during
+    /// update is invalidated when the request completes. Like every binding it
+    /// reads `Err(RuntimeError::Closed)` after runtime shutdown; use
+    /// [`Self::status`] then.
+    pub fn status_binding(&self) -> ReadSignal<ListRevealStatus> {
+        self.0.binding()
+    }
+    /// Records a terminal status unless one is already recorded.
+    pub fn finish(&self, status: ListRevealStatus) {
+        if self.0.get() == ListRevealStatus::Pending {
+            self.0.set(status);
+        }
+    }
+}
+impl PartialEq for ListRevealReceipt {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.same(&other.0)
+    }
+}
+impl Eq for ListRevealReceipt {}
+/// Shows the current status, as [`ListRevealReceipt::status`] reads it.
+impl std::fmt::Debug for ListRevealReceipt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ListRevealReceipt")
+            .field("status", &self.status())
+            .finish()
+    }
+}
+
 pub(crate) struct QueuedReveal {
     notification_origin: Option<Weak<super::notify::InputNotificationState>>,
     target: WidgetId,
@@ -263,37 +335,54 @@ impl EventContext {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
-    /// use pert_ui::testing::*;
-    /// use pert_ui::{Tab, Tabs};
+    /// use pert_ui::{component::*, prelude::*};
     /// use std::time::Duration;
+    ///
+    /// struct Switcher { active: String }
+    /// impl Component for Switcher {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn child_visible(&self, key: &str) -> bool { self.active == key }
+    ///     fn reveal_child(&mut self, cx: &mut EventContext, key: &str) -> Result<ChildReveal, RuntimeError> {
+    ///         self.active = key.to_owned();
+    ///         cx.invalidate(Invalidation::Layout);
+    ///         Ok(ChildReveal::Changed)
+    ///     }
+    /// }
+    /// struct Field;
+    /// impl Component for Field {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    /// }
+    /// struct Link(WidgetId);
+    /// impl Component for Link {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn keyboard_event(&mut self, cx: &mut EventContext, event: KeyEvent, _: &KeyboardState)
+    ///         -> Result<InputOutcome, RuntimeError> {
+    ///         if event.code == KeyCode::Enter && event.transition == KeyTransition::Pressed {
+    ///             cx.request_reveal_and_focus(&self.0)?;
+    ///             return Ok(InputOutcome::Handled);
+    ///         }
+    ///         Ok(InputOutcome::Ignored)
+    ///     }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    /// let tabs = ui.mount_tree(Element::new(
-    ///     "tabs",
-    ///     Tabs::new([
-    ///         Tab::new("home", "Home", Element::new("welcome", Label::new("Welcome"))),
-    ///         Tab::new("settings", "Settings", Element::new("name", TextField::new(ui.signal(String::new())))),
-    ///     ]),
-    /// ))?;
+    /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "home".into() }).children([
+    ///     Element::new("home", Field),
+    ///     Element::new("settings", Field),
+    /// ]))?;
     /// ui.flush(Duration::ZERO)?;
-    /// let name = ui.find_descendant(&tabs, "name")?.ok_or("not mounted")?;
+    /// let settings = ui.find_descendant(&pages, "settings")?.ok_or("not mounted")?;
     ///
-    /// // An internal link: activating the button opens the tab and focuses the field.
-    /// let target = name.clone();
-    /// let link = ui.mount_tree(Element::new(
-    ///     "edit-name",
-    ///     Button::new("Edit name", move |cx| {
-    ///         cx.request_reveal_and_focus(&target).map(|_| ())
-    ///     }),
-    /// ))?;
+    /// // An internal link: activating it switches the container and focuses the target.
+    /// let link = ui.mount_tree(Element::new("edit-settings", Link(settings.clone())))?;
     /// ui.flush(Duration::ZERO)?;
     /// ui.focus(&link)?;
     /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
-    /// ui.key_input(KeyCode::Enter, KeyAction::Release)?;
     /// ui.flush(Duration::ZERO)?;
-    /// assert_eq!(ui.focused(), Some(name));
+    /// assert_eq!(ui.focused(), Some(settings));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
@@ -375,30 +464,40 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
-    /// use pert_ui::testing::*;
-    /// use pert_ui::{RevealOutcome, Tab, Tabs};
+    /// use pert_ui::{component::*, prelude::*};
+    ///
+    /// struct Switcher { active: String }
+    /// impl Component for Switcher {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn child_visible(&self, key: &str) -> bool { self.active == key }
+    ///     fn reveal_child(&mut self, cx: &mut EventContext, key: &str) -> Result<ChildReveal, RuntimeError> {
+    ///         self.active = key.to_owned();
+    ///         cx.invalidate(Invalidation::Layout);
+    ///         Ok(ChildReveal::Changed)
+    ///     }
+    /// }
+    /// struct Page;
+    /// impl Component for Page {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    /// let tabs = ui.mount_tree(Element::new(
-    ///     "tabs",
-    ///     Tabs::new([
-    ///         Tab::new("general", "General", Element::new("general-text", Label::new("General"))),
-    ///         Tab::new("details", "Details", Element::new("details-text", Label::new("Details"))),
-    ///     ]),
-    /// ))?;
+    /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "general".into() }).children([
+    ///     Element::new("general", Page),
+    ///     Element::new("details", Page),
+    /// ]))?;
     /// ui.flush(std::time::Duration::ZERO)?;
     /// let shown = |ui: &Runtime, key: &str| {
     ///     ui.inspect().components.iter().any(|c| c.key == key && c.visible)
     /// };
-    /// // The second tab's content is mounted, with its state, but hidden.
-    /// let details = ui.find_descendant(&tabs, "details-text")?.ok_or("not mounted")?;
-    /// assert!(!shown(&ui, "details-text"));
+    /// // The second page is mounted, with its state, but hidden.
+    /// let details = ui.find_descendant(&pages, "details")?.ok_or("not mounted")?;
+    /// assert!(!shown(&ui, "details"));
     ///
     /// let outcome = ui.reveal(&details)?;
     /// assert_eq!(outcome, RevealOutcome::Revealed { activation: None });
-    /// assert!(shown(&ui, "details-text"));
+    /// assert!(shown(&ui, "details"));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
@@ -429,29 +528,40 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
-    /// use pert_ui::testing::*;
-    /// use pert_ui::{CommandOutcome, CommandScope, CommandSource, Tab, Tabs};
+    /// use pert_ui::{component::*, prelude::*};
     /// use std::time::Duration;
+    ///
+    /// struct Switcher { active: String }
+    /// impl Component for Switcher {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn child_visible(&self, key: &str) -> bool { self.active == key }
+    ///     fn reveal_child(&mut self, cx: &mut EventContext, key: &str) -> Result<ChildReveal, RuntimeError> {
+    ///         self.active = key.to_owned();
+    ///         cx.invalidate(Invalidation::Layout);
+    ///         Ok(ChildReveal::Changed)
+    ///     }
+    /// }
+    /// struct Control;
+    /// impl Component for Control {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    /// let tabs = ui.mount_tree(Element::new(
-    ///     "tabs",
-    ///     Tabs::new([
-    ///         Tab::new("home", "Home", Element::new("welcome", Label::new("Welcome"))),
-    ///         Tab::new("mixer", "Mixer", Element::new("master", Button::new("Master", |_| Ok(())))),
-    ///     ]),
-    /// ))?;
+    /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "home".into() }).children([
+    ///     Element::new("home", Control),
+    ///     Element::new("mixer", Control),
+    /// ]))?;
     /// ui.flush(Duration::ZERO)?;
-    /// let master = ui.find_descendant(&tabs, "master")?.ok_or("not mounted")?;
-    /// let target = master.clone();
+    /// let mixer = ui.find_descendant(&pages, "mixer")?.ok_or("not mounted")?;
+    /// let target = mixer.clone();
     /// let go = ui.register_command("Go to: Mixer", CommandScope::Application, vec![],
     ///     move |ui, _| ui.reveal_and_focus(&target).map(|_| ()))?;
     ///
     /// let context = ui.command_context(CommandSource::Programmatic);
     /// assert_eq!(ui.invoke_command(&go, context)?, CommandOutcome::Invoked);
-    /// assert_eq!(ui.focused(), Some(master));
+    /// assert_eq!(ui.focused(), Some(mixer));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
@@ -484,21 +594,32 @@ impl Runtime {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{component::*, prelude::*};
-    /// use pert_ui::{Tab, Tabs};
+    ///
+    /// struct Switcher { active: String }
+    /// impl Component for Switcher {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn child_visible(&self, key: &str) -> bool { self.active == key }
+    ///     fn reveal_child(&mut self, cx: &mut EventContext, key: &str) -> Result<ChildReveal, RuntimeError> {
+    ///         self.active = key.to_owned();
+    ///         cx.invalidate(Invalidation::Layout);
+    ///         Ok(ChildReveal::Changed)
+    ///     }
+    /// }
+    /// struct Page;
+    /// impl Component for Page {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    /// let tabs = ui.mount_tree(Element::new(
-    ///     "tabs",
-    ///     Tabs::new([
-    ///         Tab::new("general", "General", Element::new("text", Label::new("General"))),
-    ///         Tab::new("mixer", "Mixer", Element::new("text", Label::new("Mixer"))),
-    ///     ]),
-    /// ))?;
+    /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "general".into() }).children([
+    ///     Element::new("general", Page),
+    ///     Element::new("mixer", Page),
+    /// ]))?;
     /// ui.flush(std::time::Duration::ZERO)?;
     ///
-    /// assert_eq!(ui.reveal_child(&tabs, "mixer")?, ChildReveal::Changed);
-    /// assert_eq!(ui.reveal_child(&tabs, "mixer")?, ChildReveal::AlreadyVisible);
+    /// assert_eq!(ui.reveal_child(&pages, "mixer")?, ChildReveal::Changed);
+    /// assert_eq!(ui.reveal_child(&pages, "mixer")?, ChildReveal::AlreadyVisible);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///

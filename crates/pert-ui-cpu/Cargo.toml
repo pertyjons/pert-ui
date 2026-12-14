@@ -13,8 +13,12 @@ categories = ["gui", "rendering"]
 include = ["/src/**", "/examples/**", "/tests/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [dependencies]
-pert-ui-runtime.workspace = true
+pert-ui-scene.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+pert-ui-runtime.workspace = true
+pert-ui-widgets.workspace = true
 
 [lints]
 workspace = true

@@ -473,15 +473,34 @@ impl<T: ParameterValue> Parameter<T> {
 /// release them, storing a notification that could not run with a
 /// [`SinkErrorKind::Closed`] error. No callback runs after shutdown.
 ///
-/// An application undo stack fed by terminal events, with a toggle as the
-/// editing control:
+/// An application undo stack fed by terminal events, with a custom toggle
+/// component committing an edit:
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use std::{cell::RefCell, rc::Rc};
 /// use pert_ui::{
-///     EditOutcome, Element, KeyAction, KeyCode, ParameterId, ParameterSpec, Runtime, Toggle,
+///     Component, EditOutcome, Element, EventContext, KeyAction, KeyCode, KeyEvent, KeyTransition,
+///     KeyboardState, Parameter, ParameterId, ParameterSpec, Runtime, RuntimeError, UpdateContext,
 /// };
+///
+/// struct Switch(Parameter<bool>);
+/// impl Component for Switch {
+///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+///     fn focusable(&self) -> bool { true }
+///     fn key_input(
+///         &mut self,
+///         cx: &mut EventContext,
+///         event: KeyEvent,
+///         _: &KeyboardState,
+///     ) -> Result<(), RuntimeError> {
+///         if event.code == KeyCode::Space && event.transition == KeyTransition::Released {
+///             let snap = self.0.snapshot().get()?;
+///             self.0.begin_edit(cx, snap.revision)?.commit(!snap.base)?;
+///         }
+///         Ok(())
+///     }
+/// }
 ///
 /// let mut ui = Runtime::new();
 /// let (bypass, host) = ui.parameter(
@@ -496,7 +515,7 @@ impl<T: ParameterValue> Parameter<T> {
 ///     }
 ///     Ok(())
 /// })?;
-/// let toggle = ui.mount_tree(Element::new("bypass", Toggle::for_parameter(bypass.clone())))?;
+/// let toggle = ui.mount_tree(Element::new("bypass", Switch(bypass.clone())))?;
 /// ui.focus(&toggle)?;
 /// ui.key_input(KeyCode::Space, KeyAction::Press)?;
 /// ui.key_input(KeyCode::Space, KeyAction::Release)?;
@@ -596,7 +615,7 @@ impl<T: ParameterValue> ParameterHost<T> {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, InlineReadout, ParameterId, ParameterSpec, Runtime};
+    /// use pert_ui::{ParameterId, ParameterSpec, Runtime};
     /// let mut ui = Runtime::new();
     /// let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.25)?;
     /// let (parameter, host) = ui.parameter(ParameterId::new(1, 1, "amount")?, spec.clone())?;
@@ -608,10 +627,6 @@ impl<T: ParameterValue> ParameterHost<T> {
     ///         shown.to_string()
     ///     }
     /// })?;
-    /// ui.mount_tree(Element::new(
-    ///     "effective",
-    ///     InlineReadout::new(display.clone()),
-    /// ))?;
     /// host.set_effective(Some(1.5))?;
     /// assert_eq!(display.get()?, "1.5 (outside editable domain)");
     /// assert_eq!(parameter.snapshot().get()?.base, 0.25);
@@ -1002,13 +1017,12 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, ParameterId, ParameterSpec, Runtime, Slider};
+    /// use pert_ui::{ParameterId, ParameterSpec, Runtime};
     /// let mut ui = Runtime::new();
     /// let (amount, host) = ui.parameter(
     ///     ParameterId::new(1, 1, "amount")?,
     ///     ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,
     /// )?;
-    /// ui.mount_tree(Element::new("amount", Slider::new(amount.clone())))?;
     /// host.write_base(0.75)?; // an authoritative application update
     /// assert_eq!(amount.snapshot().get()?.base, 0.75);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -1075,8 +1089,13 @@ mod tests {
                 let (parameter, host) = runtime.parameter(id, spec)?;
                 (parameter, Some(host), None)
             };
-            let owner =
-                runtime.mount_tree(crate::Element::new("owner", crate::Label::new("Owner")))?;
+            struct Owner;
+            impl crate::Component for Owner {
+                fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
+                    Ok(())
+                }
+            }
+            let owner = runtime.mount_tree(crate::Element::new("owner", Owner))?;
             let edit = runtime.event(&owner, |cx| {
                 parameter.begin_edit(cx, parameter.snapshot().get()?.revision)
             })??;
@@ -1123,7 +1142,13 @@ mod tests {
             ParameterId::new(1, 1, "phase")?,
             ParameterSpec::new("Phase", 0.0, 1.0, 0.25)?,
         )?;
-        let owner = runtime.mount_tree(crate::Element::new("owner", crate::Label::new("Owner")))?;
+        struct Owner;
+        impl crate::Component for Owner {
+            fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+        }
+        let owner = runtime.mount_tree(crate::Element::new("owner", Owner))?;
         let mut context = EventContext {
             node: owner.0.clone(),
         };

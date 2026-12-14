@@ -8,14 +8,9 @@
 #[path = "../support/mod.rs"]
 mod support;
 
-// `AppError` exists with the `native` feature, as `App` does.
-#[cfg(feature = "native")]
-mod app_error_conversions;
 mod application_services;
 mod arc_geometry;
 mod async_source;
-#[cfg(feature = "serde")]
-mod binary_codec;
 mod callback_conveniences;
 mod capture;
 mod click_counter;
@@ -56,7 +51,6 @@ mod row_stretch;
 mod runtime_clipboard;
 mod semantic_names;
 mod semantics;
-mod serialization;
 mod signal_writes;
 mod sink_follow_ups;
 mod standard_traits;

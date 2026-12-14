@@ -5,6 +5,21 @@ use crate::{KeyCode, Modifiers};
 #[cfg(debug_assertions)]
 pub(crate) mod development;
 
+/// A virtualized collection's row count and scrolling-axis extents, reported
+/// from [`Component::collection_extent`](crate::Component::collection_extent)
+/// for development validation of [`ValidationCode::UnboundedCollection`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CollectionExtent {
+    /// Total number of logical rows or items along the scrolling axis.
+    pub rows: usize,
+    /// Total logical content extent along the scrolling axis.
+    pub content: f64,
+    /// Logical viewport extent allocated to the collection along that axis.
+    pub allocated: f64,
+    /// Whether the scrolling axis is horizontal rather than vertical.
+    pub horizontal: bool,
+}
+
 /// Whether a component intentionally intersects peer components in its layer.
 ///
 /// With the `serde` feature it implements `Serialize` and `Deserialize`.
@@ -119,7 +134,7 @@ pub struct ValidationHints {
     /// Declared keyboard bindings; inactive scopes do not conflict.
     pub shortcuts: Vec<ShortcutBinding>,
     /// Whether this component gives its children a fixed height they must
-    /// fit, with no way to scroll to the rest, as a [`Table`](crate::Table)
+    /// fit, with no way to scroll to the rest, as a `Table`
     /// cell gives its row's. Default false.
     ///
     /// Development validation then reports a visible child that measured or
@@ -212,14 +227,14 @@ pub enum ValidationCode {
     /// of peers costs O(n log n) comparisons; a disjoint grid or many genuine
     /// overlaps can still cost comparisons quadratic in the number of peers.
     UnexpectedOverlap,
-    /// A virtualized collection (a [`VirtualList`](crate::VirtualList), also the
-    /// body of a [`Table`](crate::Table) or [`Tree`](crate::Tree)) of at least 100
+    /// A virtualized collection (a `VirtualList`, also the
+    /// body of a `Table` or `Tree`) of at least 100
     /// rows was given its whole content extent, so it cannot scroll itself and
     /// mounts every row, while less than half of that extent is visible in its
     /// window: an ancestor offered it an unbounded height (or width), as a
-    /// default [`ScrollArea`](crate::ScrollArea), [`Tabs`](crate::Tabs) or
-    /// [`RegionLayout`](crate::RegionLayout) does. See the list's
-    /// [bounded extent](crate::VirtualList#a-bounded-extent). Schema 14 added
+    /// default `ScrollArea`, `Tabs` or
+    /// `RegionLayout` does. See the list's
+    /// bounded extent. Schema 14 added
     /// this code.
     UnboundedCollection,
     /// A visible component's visible bounds leave its parent's bounds although no
@@ -236,12 +251,12 @@ pub enum ValidationCode {
     ShortcutConflict,
     /// A visible component measured or is laid out taller than a parent whose
     /// [`ValidationHints::fixed_height`] is set, or starts above it, such as a
-    /// control in a [`Table`](crate::Table) row lower than ControlHeight, so
+    /// control in a `Table` row lower than ControlHeight, so
     /// the parent compresses or cuts it off. It is also reported for a child
     /// whose parent placed it with
     /// [`ArrangeContext::place_fixed_slot`](crate::ArrangeContext::place_fixed_slot)
     /// along [`Orientation::Vertical`](crate::Orientation::Vertical), such as a
-    /// row of a fixed-extent [`VirtualList`](crate::VirtualList), when the
+    /// row of a fixed-extent `VirtualList`, when the
     /// child measured taller than the slot. The issue names the component and
     /// the parent. Schema 16 added this code.
     ExceedsFixedHeight,
@@ -250,7 +265,7 @@ pub enum ValidationCode {
     /// [`ArrangeContext::place_fixed_slot`](crate::ArrangeContext::place_fixed_slot)
     /// along [`Orientation::Horizontal`](crate::Orientation::Horizontal), such
     /// as an item of a fixed-extent horizontal
-    /// [`VirtualList`](crate::VirtualList), so the slot cuts it off. The issue
+    /// `VirtualList`, so the slot cuts it off. The issue
     /// names the component and the parent. Schema 18 added this code.
     ExceedsFixedWidth,
     /// Advisory: a visible, non-empty component declared

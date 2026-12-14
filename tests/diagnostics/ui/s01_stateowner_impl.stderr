@@ -24,9 +24,9 @@ note: required by a bound in `pert_ui::StateOwner`
   |                       ^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `StateOwner`
   = note: `StateOwner` is a "sealed trait", because to implement it you also need to implement `pert_ui_runtime::signal::sealed::StateOwnerSeal`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
   = help: the following types implement the trait:
-            pert_ui::DescribeContext<'_>
             pert_ui::Runtime
             pert_ui::UpdateContext
             pert_ui::EventContext
             &O
             &mut O
+            pert_ui::DescribeContext<'_>

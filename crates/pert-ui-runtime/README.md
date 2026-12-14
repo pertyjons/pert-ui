@@ -136,35 +136,46 @@ assert_eq!(runtime.paint()?.vectors().len(), 1);
 
 `RasterImage` holds decoded, validated pixels: RGBA8 in sRGB, premultiplied once
 at construction from the straight alpha that decoders produce, at most 64 MiB.
-`Image` places one in the layout with a fit, and `Painter::draw_image` records one
-from a custom component. A scene stores equal images once, keyed by content, and
+`Painter::draw_image` records one from a component (and `pert-ui-widgets` adds
+the `Image` widget). A scene stores equal images once, keyed by content, and
 only images that a composed command references. This crate never decodes or loads
 files; the `pert-ui` facade does that behind opt-in format features.
 
 ```rust
-use pert_ui_runtime::{DrawCommand, Element, Image, ImageFit, ImageSampling,
-    RasterImage, Runtime, Viewport};
+use pert_ui_runtime::{
+    Component, Constraints, DrawCommand, DrawError, Element, ImageSampling, MeasureContext,
+    Painter, RasterImage, Rect, Runtime, RuntimeError, Size, UpdateContext, Viewport,
+};
 use std::time::Duration;
+
+struct Checker(RasterImage);
+impl Component for Checker {
+    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(64.0, 32.0)?)
+    }
+    fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        painter.draw_image(
+            &self.0,
+            Rect::new(16.0, 0.0, 32.0, 32.0)?,
+            ImageSampling::Nearest,
+        );
+        Ok(())
+    }
+}
 
 // A 2x2 checker built in code: opaque black and white.
 let pixels = [[0, 0, 0, 255], [255, 255, 255, 255], [255, 255, 255, 255], [0, 0, 0, 255]];
 let checker = RasterImage::from_srgba8(2, 2, pixels.concat())?;
 let mut ui = Runtime::new();
 ui.set_viewport(Viewport::new(64.0, 32.0, 1.0)?)?;
-ui.mount_tree(Element::new(
-    "checker",
-    Image::new(checker)
-        .fit(ImageFit::Contain)
-        .sampling(ImageSampling::Nearest)
-        .description("Checkerboard"),
-))?;
+ui.mount_tree(Element::new("checker", Checker(checker)))?;
 ui.flush(Duration::ZERO)?;
 let scene = ui.paint()?;
 assert_eq!(scene.images().len(), 1);
 let DrawCommand::DrawImage { rect, image, .. } = scene.commands()[0] else {
     unreachable!("the only command draws the image");
 };
-// Contain keeps the square aspect inside the 64x32 window, centered.
 assert_eq!(rect.values(), [16.0, 0.0, 32.0, 32.0]);
 assert_eq!(scene.image(image).map(RasterImage::width), Some(2));
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -242,42 +253,16 @@ not parents against their own children. Labels and buttons use the text service 
 supplied. Screenshot capture goes through `Runtime::request_capture`, which a host
 that renders captures answers, as described above.
 
-## Layout primitives
+## Clipping and layout primitives
 
-`Row`, `Column`, `Wrap` and `Grid` use the theme item gap (8 logical pixels at Standard). Wrapping preserves
-source order and puts exact fits on the current row. `Container` is transparent
-with zero padding by default. Use a container only when content needs decoration,
-padding or a preferred size; ordinary rows/columns need no spacing setup.
-
-```rust
-use pert_ui_runtime::{Color, Column, Container, Element, Grid, Row,
-    Runtime, Size, Track, Viewport, Wrap};
-use std::time::Duration;
-let tile = |key: &str| -> Result<Element, pert_ui_runtime::GeometryError> {
-    Ok(Element::new(key, Container::default()
-        .preferred_size(Size::new(80.0, 40.0)?)
-        .background(Color::ACCENT)))
-};
-let content = Column::new([
-    Element::new("row", Row::new([tile("first")?, tile("second")?])),
-    Element::new("wrap", Wrap::new([tile("first")?, tile("second")?, tile("third")?])),
-    Element::new("grid", Grid::new([Track::CONTENT, Track::weighted(1.0)?],
-        [tile("first")?, tile("second")?])?),
-]);
-let mut ui = Runtime::new();
-ui.set_viewport(Viewport::new(200.0, 300.0, 1.0)?)?;
-ui.mount_tree(Element::new("content", content))?;
-ui.flush(Duration::ZERO)?;
-let scene = ui.paint()?;
-assert!(!scene.is_empty());
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
+Built-in layout containers (`Row`, `Column`, `Wrap`, `Grid`, `Container`,
+`ScrollArea`, `RegionLayout`) live in `pert-ui-widgets` and are re-exported by
+`pert-ui`, built entirely on the `MeasureContext` and `ArrangeContext` contract
+above.
 
 Clipping is resolved into the public rectangle commands, so existing display-list
 adapters need no new clip-stack protocol. `Painter::with_clip` supports nested local
-clips through the same mechanism. Raw primitives report overflow by their measured extent
-and clip content at presentation time; `ScrollArea` and `RegionLayout`, described
-below, give that overflow scrolling access.
+clips through the same mechanism.
 
 ## Where the rest is documented
 

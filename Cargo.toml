@@ -1,5 +1,8 @@
 [workspace]
-members = ["crates/pert-ui-core", "crates/pert-ui-runtime", "crates/pert-ui-cpu", "crates/pert-ui-wgpu", "crates/pert-ui", "crates/pert-ui-extras", "apps/gallery", "apps/native-checks", "tests/diagnostics", "examples/text-editor"]
+members = ["crates/pert-ui-core", "crates/pert-ui-scene", "crates/pert-ui-runtime", "crates/pert-ui-widgets", "crates/pert-ui-cpu", "crates/pert-ui-wgpu", "crates/pert-ui", "crates/pert-ui-extras", "apps/gallery", "apps/native-checks", "tests/diagnostics", "examples/text-editor"]
+# Default `cargo check`/`cargo test` builds the library crates without pulling
+# in gallery/example feature unification; `--workspace` builds every member.
+default-members = ["crates/pert-ui-core", "crates/pert-ui-scene", "crates/pert-ui-runtime", "crates/pert-ui-widgets", "crates/pert-ui-cpu", "crates/pert-ui-wgpu", "crates/pert-ui", "crates/pert-ui-extras"]
 resolver = "3"
 
 [workspace.package]
@@ -11,9 +14,11 @@ repository = "https://github.com/pertyjons/pert-ui"
 
 [workspace.dependencies]
 pert-ui-core = { version = "0.3.176", path = "crates/pert-ui-core" }
+pert-ui-scene = { version = "0.3.176", path = "crates/pert-ui-scene" }
 pert-ui = { version = "0.3.176", path = "crates/pert-ui", default-features = false }
 pert-ui-extras = { version = "0.3.176", path = "crates/pert-ui-extras" }
 pert-ui-runtime = { version = "0.3.176", path = "crates/pert-ui-runtime" }
+pert-ui-widgets = { version = "0.3.176", path = "crates/pert-ui-widgets" }
 pert-ui-wgpu = { version = "0.3.176", path = "crates/pert-ui-wgpu" }
 pert-ui-cpu = { version = "0.3.176", path = "crates/pert-ui-cpu" }
 thiserror = "2.0.21"
@@ -69,6 +74,22 @@ return_self_not_must_use = "deny"
 # Several `bool` parameters make a call unreadable; take an enum or a
 # builder instead.
 fn_params_excessive_bools = "deny"
+
+[profile.dev]
+# Line tables keep full file:line panic backtraces while cutting ~80% of the
+# DWARF debug info that makes large test binaries slow to link and write.
+# Use `--profile dev-full` when attaching a debugger for local variables.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+# Optimize third-party crates (text shaping, rasterization, PNG/SVG decoding)
+# and skip their debug info so dev tests and headless examples run fast.
+debug = 0
+opt-level = 2
+
+[profile.dev-full]
+inherits = "dev"
+debug = "full"
 
 [profile.release]
 debug-assertions = false

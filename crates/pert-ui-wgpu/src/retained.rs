@@ -35,14 +35,14 @@ fn count(bytes: usize, size: usize) -> Result<u32, LimitError> {
 
 #[derive(Default)]
 pub(super) struct RetainedGeometry {
-    viewport: Option<pert_ui_runtime::Viewport>,
+    viewport: Option<pert_ui_scene::Viewport>,
     // Shape records are in frame pixels, so a slot is reused only for the
     // same mapping onto the same physical extent.
-    mapping: Option<pert_ui_runtime::FrameMapping>,
+    mapping: Option<pert_ui_scene::FrameMapping>,
     commands: Vec<DrawCommand>,
     // The geometry of each slot's stroke: a vector's ID is an index into its
     // own scene, so an equal command may name other geometry.
-    vectors: Vec<Option<pert_ui_runtime::VectorGeometry>>,
+    vectors: Vec<Option<pert_ui_scene::VectorGeometry>>,
     chunks: Vec<Chunk>,
     pub(super) bytes: Vec<u8>,
     // The frame's shape records, `shapes::RECORD_BYTES` each.
@@ -79,7 +79,7 @@ impl RetainedGeometry {
     pub(super) fn prepare_for(
         &self,
         scene: &DisplayList,
-        mapping: Option<pert_ui_runtime::FrameMapping>,
+        mapping: Option<pert_ui_scene::FrameMapping>,
         record_budget: u64,
     ) -> Result<Self, RenderError> {
         let plan = layers::plan(scene, mapping.as_ref(), u32::MAX)?;
@@ -92,7 +92,7 @@ impl RetainedGeometry {
     pub(super) fn prepare_with_layers(
         &self,
         scene: &DisplayList,
-        mapping: Option<pert_ui_runtime::FrameMapping>,
+        mapping: Option<pert_ui_scene::FrameMapping>,
         plan: &layers::Plan,
         record_budget: u64,
     ) -> Result<Self, RenderError> {
@@ -384,7 +384,7 @@ fn common_suffix(a: &[u8], b: &[u8]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pert_ui_runtime::*;
+    use pert_ui_widgets::*;
     use std::time::Duration;
     struct Scene {
         dynamic: ReadSignal<f32>,

@@ -53,6 +53,7 @@ cpu = ["dep:pert-ui-cpu"]
 
 [dependencies]
 pert-ui-runtime.workspace = true
+pert-ui-widgets.workspace = true
 thiserror.workspace = true
 pert-ui-wgpu = { workspace = true, optional = true }
 pert-ui-cpu = { workspace = true, optional = true }

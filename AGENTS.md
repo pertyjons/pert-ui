@@ -252,7 +252,8 @@ cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_e
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
 cargo run --locked -p pert-ui-example-text-editor -- --headless
-cargo test --locked --workspace --doc
+cargo run --locked -p pert-ui-gallery -- --headless
+RUSTDOCFLAGS="-D warnings" cargo test --locked --workspace --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 cargo test --locked -p pert-ui-diagnostics -- --ignored
 ```
@@ -288,9 +289,10 @@ pert-ui-core --test loom --release`. The models are the memory-ordering
 evidence; a stress test alone is not.
 
 The dependency/feature/platform/release row additionally runs every step the
-`headless` job in `.github/workflows/ci.yml` runs beyond the workspace gate,
-as the workflow writes them. A new feature defines its supported
-configurations there; never an incoherent `--all-features` combination.
+`workspace-release`, `feature-matrix` and `packaging` jobs in
+`.github/workflows/ci.yml` run beyond the workspace gate, as the workflow writes
+them. A new feature defines its supported configurations there; never an
+incoherent `--all-features` combination.
 
 CI tests the declared MSRV, which `rust-toolchain.toml` pins for local work, on
 Linux and stable Rust on Linux, macOS and Windows. Run release-profile boundary

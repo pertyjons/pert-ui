@@ -925,7 +925,7 @@ impl Renderer {
     }
 
     fn verify_split_grip_symmetry(&mut self) -> Result<(), RenderError> {
-        use pert_ui_runtime::{
+        use pert_ui_widgets::{
             Container, Element, Palette, Runtime, SplitAxis, SplitPane, Viewport,
         };
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {
@@ -989,7 +989,7 @@ impl Renderer {
     }
 
     fn verify_segmented_control(&mut self) -> Result<(), RenderError> {
-        use pert_ui_runtime::{
+        use pert_ui_widgets::{
             Choice, ColorRole, Element, Runtime, SegmentedControl, ThemeMode, Viewport,
         };
         let result = (|| -> Result<(), Box<dyn std::error::Error>> {

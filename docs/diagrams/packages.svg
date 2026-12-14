@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1050" viewBox="0 0 960 1050" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1230" viewBox="0 0 960 1230" role="img" aria-labelledby="title desc">
   <title id="title">pert-ui packages and their dependencies</title>
-  <desc id="desc">Applications may add pert-ui-extras, which depends on the public facade. The facade depends on pert-ui-runtime and, through optional dependencies, on the pert-ui-wgpu and pert-ui-cpu renderers, which consume the runtime's DisplayList. The runtime depends on pert-ui-core.</desc>
+  <desc id="desc">Applications may add pert-ui-extras, which depends on the public facade. The facade depends on pert-ui-widgets, pert-ui-runtime and, through optional dependencies, on the pert-ui-wgpu and pert-ui-cpu renderers. pert-ui-widgets depends on pert-ui-runtime. Both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.</desc>
   <style>
     .bg { fill: #f8fafc; }
     .text { fill: #0f172a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -15,11 +15,15 @@
     .card { fill: #ffffff; stroke: #e2e8f0; }
     .app { fill: #ffffff; stroke: #94a3b8; }
     .facade { fill: #eef2ff; stroke: #6366f1; }
+    .widgets { fill: #ecfeff; stroke: #06b6d4; }
     .runtime { fill: #f0fdfa; stroke: #14b8a6; }
+    .scene { fill: #fdf4ff; stroke: #c026d3; }
     .core { fill: #fffbeb; stroke: #f59e0b; }
     .renderer { fill: #f5f3ff; stroke: #8b5cf6; }
     .accent-facade { fill: #4338ca; }
+    .accent-widgets { fill: #0e7490; }
     .accent-runtime { fill: #0f766e; }
+    .accent-scene { fill: #a21caf; }
     .accent-core { fill: #b45309; }
     .accent-renderer { fill: #6d28d9; }
     .chip { fill: #ffffff; stroke: #c7d2fe; }
@@ -35,11 +39,15 @@
       .card { fill: #111827; stroke: #334155; }
       .app { fill: #111827; stroke: #64748b; }
       .facade { fill: #1e1b4b; stroke: #818cf8; }
+      .widgets { fill: #083344; stroke: #22d3ee; }
       .runtime { fill: #042f2e; stroke: #2dd4bf; }
+      .scene { fill: #4a044e; stroke: #e879f9; }
       .core { fill: #2a1a05; stroke: #fbbf24; }
       .renderer { fill: #2e1065; stroke: #a78bfa; }
       .accent-facade { fill: #a5b4fc; }
+      .accent-widgets { fill: #67e8f9; }
       .accent-runtime { fill: #5eead4; }
+      .accent-scene { fill: #f0abfc; }
       .accent-core { fill: #fcd34d; }
       .accent-renderer { fill: #c4b5fd; }
       .chip { fill: #111827; stroke: #4f46e5; }
@@ -55,7 +63,7 @@
     </marker>
   </defs>
 
-  <rect class="bg" width="960" height="1050" rx="16"/>
+  <rect class="bg" width="960" height="1230" rx="16"/>
 
   <text class="text h1" x="40" y="46">pert-ui packages</text>
   <text class="text muted sub" x="40" y="70">Arrows point to dependencies. Dashed arrows show application choices or feature flags.</text>
@@ -86,10 +94,11 @@
   <text class="text name mono" x="215" y="226">pert-ui-extras</text>
   <text class="text muted body" x="215" y="244">Public facade with default features disabled</text>
   <path class="edge" d="M390 257 V284" marker-end="url(#arrow)"/>
+
   <g transform="translate(0 70)">
   <!-- Facade -->
   <rect class="facade" x="40" y="216" width="880" height="166" rx="12"/>
-  <text class="text" x="60" y="244"><tspan class="name mono accent-facade">pert-ui</tspan><tspan class="muted body" dx="12">public facade: general controls and application integration</tspan></text>
+  <text class="text" x="60" y="244"><tspan class="name mono accent-facade">pert-ui</tspan><tspan class="muted body" dx="12">public facade: re-exports runtime and widgets with native application integration</tspan></text>
 
   <rect class="card" x="60" y="258" width="201" height="62" rx="8"/>
   <text class="text label" x="74" y="280">App</text>
@@ -122,79 +131,87 @@
   <rect class="chip" x="816" y="336" width="84" height="26" rx="13"/>
   <text class="text small chip-text" x="858" y="353" text-anchor="middle">serde</text>
 
-  <!-- Facade to renderers and runtime -->
-  <path class="edge optional" d="M210 382 V434" marker-end="url(#arrow)"/>
-  <text class="text muted small" x="220" y="412">desktop</text>
-  <path class="edge optional" d="M750 382 V434" marker-end="url(#arrow)"/>
-  <text class="text muted small" x="760" y="412">cpu</text>
-  <path class="edge" d="M480 382 V594" marker-end="url(#arrow)"/>
-  <rect class="pill" x="420" y="474" width="120" height="44" rx="10"/>
-  <text class="text muted small" x="480" y="492" text-anchor="middle">re-exports the</text>
-  <text class="text muted small" x="480" y="507" text-anchor="middle">runtime API</text>
+  <!-- Facade to widgets and renderers -->
+  <path class="edge optional" d="M180 382 V434" marker-end="url(#arrow)"/>
+  <text class="text muted small" x="190" y="412">desktop</text>
+  <path class="edge" d="M480 382 V434" marker-end="url(#arrow)"/>
+  <path class="edge optional" d="M780 382 V434" marker-end="url(#arrow)"/>
+  <text class="text muted small" x="790" y="412">cpu</text>
 
-  <!-- Renderers -->
-  <rect class="renderer" x="40" y="436" width="340" height="104" rx="12"/>
-  <text class="text name mono accent-renderer" x="60" y="464">pert-ui-wgpu</text>
-  <text class="text muted body" x="60" y="486">Draws the DisplayList on the GPU with WGSL</text>
-  <text class="text muted body" x="60" y="502">pipelines; explicit backend interop boundary.</text>
-  <text class="text muted small mono" x="60" y="526">wgpu (Vulkan, DX12, Metal) · pollster</text>
+  <!-- Renderers and Widgets (parallel compilation!) -->
+  <rect class="renderer" x="40" y="436" width="265" height="114" rx="12"/>
+  <text class="text name mono accent-renderer" x="58" y="464">pert-ui-wgpu</text>
+  <text class="text muted body" x="58" y="486">GPU DisplayList renderer</text>
+  <text class="text muted body" x="58" y="502">with WGSL pipelines and</text>
+  <text class="text muted body" x="58" y="518">explicit backend interop.</text>
+  <text class="text muted small mono" x="58" y="538">wgpu · pollster</text>
 
-  <rect class="renderer" x="580" y="436" width="340" height="104" rx="12"/>
-  <text class="text name mono accent-renderer" x="600" y="464">pert-ui-cpu</text>
-  <text class="text muted body" x="600" y="486">Reference interpreter of the DisplayList into</text>
-  <text class="text muted body" x="600" y="502">FrameImage pixels, without a window or GPU.</text>
-  <text class="text muted small" x="600" y="526">No rasterizer dependency</text>
+  <rect class="widgets" x="325" y="436" width="310" height="114" rx="12"/>
+  <text class="text name mono accent-widgets" x="343" y="464">pert-ui-widgets</text>
+  <text class="text muted body" x="343" y="486">Built-in controls, containers,</text>
+  <text class="text muted body" x="343" y="502">virtualized collections, dialogs,</text>
+  <text class="text muted body" x="343" y="518">text fields, tool windows &amp; menus.</text>
+  <text class="text muted small mono" x="343" y="538">unicode-segmentation</text>
 
-  <path class="edge" d="M210 540 V594" marker-end="url(#arrow)"/>
-  <text class="text muted small" x="220" y="571">consumes the DisplayList</text>
-  <path class="edge" d="M750 540 V594" marker-end="url(#arrow)"/>
-  <text class="text muted small" x="760" y="571">consumes the DisplayList</text>
+  <rect class="renderer" x="655" y="436" width="265" height="114" rx="12"/>
+  <text class="text name mono accent-renderer" x="673" y="464">pert-ui-cpu</text>
+  <text class="text muted body" x="673" y="486">Reference CPU interpreter</text>
+  <text class="text muted body" x="673" y="502">into FrameImage pixels,</text>
+  <text class="text muted body" x="673" y="518">without a window or GPU.</text>
+  <text class="text muted small" x="673" y="538">No rasterizer dependency</text>
+
+  <!-- Widgets -> Runtime -->
+  <path class="edge" d="M480 550 V594" marker-end="url(#arrow)"/>
+
+  <!-- Renderers bypass Runtime directly to Scene -->
+  <path class="edge" d="M172 550 V878 H215" marker-end="url(#arrow)"/>
+  <text class="text muted small" x="60" y="838">DisplayList only</text>
+  <path class="edge" d="M788 550 V878 H745" marker-end="url(#arrow)"/>
+  <text class="text muted small" x="798" y="838">DisplayList only</text>
 
   <!-- Runtime -->
-  <rect class="runtime" x="40" y="596" width="880" height="196" rx="12"/>
-  <text class="text" x="60" y="624"><tspan class="name mono accent-runtime">pert-ui-runtime</tspan><tspan class="muted body" dx="12">retained UI on one thread; no window or GPU dependency</tspan></text>
+  <rect class="runtime" x="217" y="596" width="526" height="214" rx="12"/>
+  <text class="text" x="235" y="624"><tspan class="name mono accent-runtime">pert-ui-runtime</tspan><tspan class="muted body" dx="10">retained UI core; no window or GPU</tspan></text>
 
-  <rect class="card" x="60" y="640" width="201" height="52" rx="8"/>
-  <text class="text label" x="74" y="661">Components</text>
-  <text class="text muted body" x="74" y="680">Element, keys, widgets</text>
-  <rect class="card" x="273" y="640" width="201" height="52" rx="8"/>
-  <text class="text label" x="287" y="661">Layout</text>
-  <text class="text muted body" x="287" y="680">measure and arrange</text>
-  <rect class="card" x="486" y="640" width="201" height="52" rx="8"/>
-  <text class="text label" x="500" y="661">Input</text>
-  <text class="text muted body" x="500" y="680">pointer, keys, focus, IME</text>
-  <rect class="card" x="699" y="640" width="201" height="52" rx="8"/>
-  <text class="text label" x="713" y="661">State</text>
-  <text class="text muted body" x="713" y="680">Signal, Parameter, live data</text>
+  <rect class="card" x="235" y="640" width="238" height="44" rx="8"/>
+  <text class="text label" x="247" y="659">Component &amp; layout</text>
+  <text class="text muted body" x="247" y="675">Element, keys, measure/arrange</text>
+  <rect class="card" x="487" y="640" width="238" height="44" rx="8"/>
+  <text class="text label" x="499" y="659">State &amp; scheduling</text>
+  <text class="text muted body" x="499" y="675">Signal, Parameter, flush, timers</text>
 
-  <rect class="card" x="60" y="702" width="201" height="52" rx="8"/>
-  <text class="text label" x="74" y="723">Scheduling</text>
-  <text class="text muted body" x="74" y="742">invalidation, flush, deadlines</text>
-  <rect class="card" x="273" y="702" width="201" height="52" rx="8"/>
-  <text class="text label" x="287" y="723">Text</text>
-  <text class="text muted body" x="287" y="742">shaping and bundled fonts</text>
-  <rect class="card" x="486" y="702" width="201" height="52" rx="8"/>
-  <text class="text label" x="500" y="723">Drawing</text>
-  <text class="text muted body" x="500" y="742">Painter → DisplayList</text>
-  <rect class="card" x="699" y="702" width="201" height="52" rx="8"/>
-  <text class="text label" x="713" y="723">Tooling contracts</text>
-  <text class="text muted body" x="713" y="742">inspection, capture, workspace</text>
+  <rect class="card" x="235" y="694" width="238" height="44" rx="8"/>
+  <text class="text label" x="247" y="713">Input &amp; text</text>
+  <text class="text muted body" x="247" y="729">pointer, keys, IME, Parley/swash</text>
+  <rect class="card" x="487" y="694" width="238" height="44" rx="8"/>
+  <text class="text label" x="499" y="713">Painter &amp; tooling</text>
+  <text class="text muted body" x="499" y="729">inspection, capture, Driver</text>
 
-  <text class="text muted small mono" x="60" y="776">parley · swash · unicode-segmentation · serde (optional)</text>
+  <text class="text muted small mono" x="235" y="766">parley · skrifa · swash · icu_properties</text>
+  <text class="text muted small mono" x="235" y="786">unicode-segmentation · serde (optional)</text>
 
-  <path class="edge" d="M480 792 V842" marker-end="url(#arrow)"/>
+  <!-- Runtime -> Scene and Runtime -> Core -->
+  <path class="edge" d="M400 810 V842" marker-end="url(#arrow)"/>
+  <path class="edge" d="M620 810 V986" marker-end="url(#arrow)"/>
+
+  <!-- Scene -->
+  <rect class="scene" x="217" y="844" width="526" height="104" rx="12"/>
+  <text class="text" x="235" y="872"><tspan class="name mono accent-scene">pert-ui-scene</tspan><tspan class="muted body" dx="10">backend-independent scene &amp; geometry</tspan></text>
+  <text class="text muted body" x="235" y="895">DisplayList, validated geometry, colors, analytic shapes, strokes, shadows,</text>
+  <text class="text muted body" x="235" y="912">gradients, vector scenes, resources, FrameImage PNG encoding &amp; CaptureHost.</text>
+  <text class="text muted small mono" x="235" y="934">miniz_oxide · serde (optional)</text>
 
   <!-- Core -->
-  <rect class="core" x="40" y="844" width="880" height="96" rx="12"/>
-  <text class="text" x="60" y="872"><tspan class="name mono accent-core">pert-ui-core</tspan><tspan class="muted body" dx="12">testable without a window, GPU, audio device or operating-system services</tspan></text>
-  <text class="text muted body" x="60" y="896">Normalized values and identities, ParameterSpec and edit transitions, choice options,</text>
-  <text class="text muted body" x="60" y="913">and the bounded live-data protocols (series bridge and wake flag) checked with loom models.</text>
-  <text class="text muted small mono" x="60" y="932">serde (optional)</text>
+  <rect class="core" x="40" y="988" width="880" height="96" rx="12"/>
+  <text class="text" x="60" y="1016"><tspan class="name mono accent-core">pert-ui-core</tspan><tspan class="muted body" dx="12">testable without a window, GPU, audio device or operating-system services</tspan></text>
+  <text class="text muted body" x="60" y="1040">Normalized values and identities, ParameterSpec and edit transitions, choice options,</text>
+  <text class="text muted body" x="60" y="1057">and the bounded live-data protocols (series bridge and wake flag) checked with loom models.</text>
+  <text class="text muted small mono" x="60" y="1076">serde (optional)</text>
 
   <!-- Legend -->
-  <path class="edge" d="M600 962 H640" marker-end="url(#arrow)"/>
-  <text class="text muted small" x="648" y="966">depends on</text>
-  <path class="edge optional" d="M730 962 H770" marker-end="url(#arrow)"/>
-  <text class="text muted small" x="778" y="966">optional dependency</text>
+  <path class="edge" d="M600 1110 H640" marker-end="url(#arrow)"/>
+  <text class="text muted small" x="648" y="1114">depends on</text>
+  <path class="edge optional" d="M730 1110 H770" marker-end="url(#arrow)"/>
+  <text class="text muted small" x="778" y="1114">optional dependency</text>
   </g>
 </svg>

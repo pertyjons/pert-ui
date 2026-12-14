@@ -215,8 +215,8 @@ impl EventContext {
     /// runtime shutdown cancels it before delivery. It runs once at the next
     /// flush, or in the host's application service when no window flushes,
     /// even when the widget is hidden or removed first, so a callback
-    /// on a surface that closes, such as a [`Select`](crate::Select) change, a
-    /// menu row, a [`QuickPick`](crate::QuickPick) choice or a dialog's Save
+    /// on a surface that closes, such as a `Select` change, a
+    /// menu row, a `QuickPick` choice or a dialog's Save
     /// button, queues its work here, and the work runs after the surface has
     /// closed. It also runs when the callback closes or redocks its detached
     /// window. An operation whose targets may be gone by then reports their
@@ -267,41 +267,53 @@ impl EventContext {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{
-    ///     Element, KeyAction, KeyCode, Label, PickChoice, PickItem, PickPending, PickStatus,
-    ///     QuickPick, QuickPickController, Runtime, Viewport,
+    ///     Component, Element, EventContext, InputOutcome, KeyAction, KeyCode, KeyEvent,
+    ///     KeyTransition, KeyboardState, Runtime, RuntimeError, Signal, TaskReceipt, TaskStatus,
+    ///     UpdateContext,
     /// };
-    /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
-    /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
-    /// let picker = QuickPickController::new(&ui);
-    /// let opened = ui.signal(None::<String>);
-    /// let writer = opened.clone();
-    /// ui.mount_tree(Element::new(
-    ///     "app",
-    ///     QuickPick::new(
-    ///         picker.clone(),
-    ///         Element::new("doc", Label::new("Document")),
-    ///         move |cx, item| {
-    ///             // Answering `Pending` closes the picker, which hides the row
-    ///             // this callback runs for; the queued work still runs.
-    ///             let (result, key) = (writer.clone(), item.key.clone());
-    ///             cx.defer(move |_ui| {
+    /// use std::{cell::RefCell, rc::Rc, time::Duration};
+    ///
+    /// struct Trigger {
+    ///     opened: Signal<Option<String>>,
+    ///     receipt: Rc<RefCell<Option<TaskReceipt>>>,
+    /// }
+    /// impl Component for Trigger {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn keyboard_event(
+    ///         &mut self,
+    ///         cx: &mut EventContext,
+    ///         event: KeyEvent,
+    ///         _: &KeyboardState,
+    ///     ) -> Result<InputOutcome, RuntimeError> {
+    ///         if event.code == KeyCode::Enter && event.transition == KeyTransition::Pressed {
+    ///             let result = self.opened.clone();
+    ///             let receipt = cx.defer(move |_ui| {
     ///                 // Work that flushes, such as revealing a page, goes here.
-    ///                 result.set(Some(key))
+    ///                 result.set(Some("knobs".to_owned()))
     ///             })?;
-    ///             let done = writer.read_only();
-    ///             Ok(PickChoice::Pending(PickPending::new(done, |value| {
-    ///                 value.as_ref().map(|_| Ok(()))
-    ///             })))
-    ///         },
-    ///     ),
+    ///             *self.receipt.borrow_mut() = Some(receipt);
+    ///             return Ok(InputOutcome::Handled);
+    ///         }
+    ///         Ok(InputOutcome::Ignored)
+    ///     }
+    /// }
+    ///
+    /// let mut ui = Runtime::new();
+    /// let opened = ui.signal(None::<String>);
+    /// let receipt = Rc::new(RefCell::new(None));
+    /// let id = ui.mount_tree(Element::new(
+    ///     "trigger",
+    ///     Trigger { opened: opened.clone(), receipt: receipt.clone() },
     /// ))?;
-    /// picker.open(vec![PickItem::new("knobs", "Knobs")])?;
-    /// ui.flush(Duration::ZERO)?;
+    /// ui.focus(&id)?;
     /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
+    /// // Hiding the component before the flush does not cancel an application task.
+    /// ui.set_visible(&id, false)?;
     /// ui.flush(Duration::ZERO)?;
     /// assert_eq!(opened.get()?.as_deref(), Some("knobs"));
-    /// assert_eq!(picker.status()?, PickStatus::Closed);
+    /// let status = receipt.borrow().as_ref().map(TaskReceipt::status);
+    /// assert_eq!(status, Some(TaskStatus::Succeeded));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
@@ -445,34 +457,50 @@ impl EventContext {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Button, Element, KeyAction, KeyCode, Runtime};
+    /// use pert_ui::{
+    ///     Component, Element, EventContext, InputOutcome, KeyAction, KeyCode, KeyEvent,
+    ///     KeyTransition, KeyboardState, Runtime, RuntimeError, Signal, UpdateContext,
+    /// };
     /// use std::time::Duration;
+    ///
+    /// struct CountAction(Signal<String>);
+    /// impl Component for CountAction {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn keyboard_event(
+    ///         &mut self,
+    ///         cx: &mut EventContext,
+    ///         event: KeyEvent,
+    ///         _: &KeyboardState,
+    ///     ) -> Result<InputOutcome, RuntimeError> {
+    ///         if event.code == KeyCode::Space && event.transition == KeyTransition::Pressed {
+    ///             self.0.set("Counting".to_owned())?;
+    ///             // Real work would read a file; the result carries any failure.
+    ///             let text = String::from("one two three");
+    ///             let shown = self.0.clone();
+    ///             cx.spawn(
+    ///                 move || text.split_whitespace().count(),
+    ///                 move |words| shown.set(format!("{words} words")),
+    ///             )?;
+    ///             return Ok(InputOutcome::Handled);
+    ///         }
+    ///         Ok(InputOutcome::Ignored)
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
     /// let status = ui.signal("Ready".to_owned());
-    /// let shown = status.clone();
-    /// let count = Button::new("Count words", move |cx| {
-    ///     shown.set("Counting".to_owned())?;
-    ///     // Real work would read a file; the result carries any failure.
-    ///     let text = String::from("one two three");
-    ///     let shown = shown.clone();
-    ///     cx.spawn(
-    ///         move || text.split_whitespace().count(),
-    ///         move |words| shown.set(format!("{words} words")),
-    ///     )?;
-    ///     Ok(())
-    /// });
-    /// let button = ui.mount_tree(Element::new("count", count))?;
+    /// let button = ui.mount_tree(Element::new("count", CountAction(status.clone())))?;
     /// ui.flush(Duration::ZERO)?;
     /// ui.focus(&button)?;
     /// ui.key_input(KeyCode::Space, KeyAction::Press)?;
-    /// ui.key_input(KeyCode::Space, KeyAction::Release)?;
     /// // A native host flushes when the result wakes it; a headless one polls.
     /// while status.get()? == "Counting" {
     ///     std::thread::sleep(Duration::from_millis(1));
     ///     ui.flush(Duration::ZERO)?;
     /// }
     /// assert_eq!(status.get()?, "3 words");
-    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// # Ok::<(), RuntimeError>(())
     /// ```
     ///
     /// # Errors

@@ -324,6 +324,9 @@ pub struct Explorer {
     sender: UiSender<Message>,
     _mailbox: Mailbox<Message>,
     commands: RefCell<Vec<CommandId>>,
+    /// Delay between simulated live-tail batches (100 ms interactively,
+    /// shortened in headless sessions so verification does not sit idle).
+    pub tail_interval: Cell<Duration>,
 }
 
 impl Explorer {
@@ -378,6 +381,7 @@ impl Explorer {
             sender: mailbox.sender(),
             _mailbox: mailbox,
             commands: RefCell::default(),
+            tail_interval: Cell::new(Duration::from_millis(100)),
             store,
         });
         *slot.borrow_mut() = Some(Rc::downgrade(&explorer));
@@ -761,6 +765,7 @@ impl Explorer {
         let generation = self.tail.load(Atomic::Acquire);
         let (sender, current) = (self.sender.clone(), self.tail.clone());
         let (next, lost, load) = (self.next_id.clone(), self.lost.clone(), self.load.get());
+        let interval = self.tail_interval.get();
         std::thread::spawn(move || {
             while current.load(Atomic::Acquire) == generation {
                 let first = next.fetch_add(5, Atomic::AcqRel);
@@ -779,7 +784,7 @@ impl Explorer {
                     }
                     Err(SendError::Closed(_)) => return,
                 }
-                std::thread::sleep(Duration::from_millis(100));
+                std::thread::sleep(interval);
             }
         });
         Ok(())

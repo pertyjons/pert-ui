@@ -1,40 +1,6 @@
 //! Backend-independent pointer events and handled propagation.
-/// Finite logical coordinates or scroll displacement; negative values are allowed.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Point {
-    x: f32,
-    y: f32,
-}
-impl Point {
-    /// The origin.
-    pub const ZERO: Self = Self { x: 0.0, y: 0.0 };
-    /// A constant the crate knows to be finite.
-    pub(crate) const fn trusted(x: f32, y: f32) -> Self {
-        Self { x, y }
-    }
-    /// Creates a point from logical coordinates or a displacement.
-    ///
-    /// # Errors
-    /// Returns [`GeometryError::NonFinite`](crate::GeometryError::NonFinite)
-    /// for a coordinate that is NaN or infinite; every finite value, negative
-    /// included, is accepted.
-    pub fn new(x: f32, y: f32) -> Result<Self, crate::GeometryError> {
-        if !x.is_finite() || !y.is_finite() {
-            return Err(crate::GeometryError::NonFinite);
-        }
-        Ok(Self { x, y })
-    }
-    /// Horizontal logical coordinate/displacement.
-    #[must_use]
-    pub const fn x(self) -> f32 {
-        self.x
-    }
-    /// Vertical logical coordinate/displacement.
-    #[must_use]
-    pub const fn y(self) -> f32 {
-        self.y
-    }
-}
+use crate::Point;
+
 /// Physical pointer button identity, independent of application actions.
 ///
 /// New buttons are named as platforms report them, so matches need a wildcard
@@ -49,8 +15,8 @@ pub enum PointerButton {
     /// Middle button.
     Middle,
     /// The mouse's side button for going back, as in a web browser.
-    /// [`HistoryNavigator`](crate::HistoryNavigator) and
-    /// [`HistoryButtons`](crate::HistoryButtons) can react to it.
+    /// `HistoryNavigator` and
+    /// `HistoryButtons` can react to it.
     Back,
     /// The mouse's side button for going forward, as in a web browser.
     Forward,

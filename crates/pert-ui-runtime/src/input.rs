@@ -371,7 +371,7 @@ impl Modifiers {
     /// ([`Self::super_key`]) on macOS and [`Self::control`] elsewhere.
     ///
     /// This is the modifier [`KeyChord::primary`](crate::KeyChord::primary)
-    /// binds and that built-in controls such as [`ZoomView`](crate::ZoomView)
+    /// binds and that built-in controls such as `ZoomView`
     /// test for their modified gestures. It says nothing about the other
     /// modifiers; check them separately when a gesture needs an exact
     /// combination.

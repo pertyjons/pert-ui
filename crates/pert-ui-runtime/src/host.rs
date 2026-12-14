@@ -19,12 +19,21 @@
 //! ```
 //! # use pert_ui_runtime as pert_ui;
 //! use pert_ui::host::*;
-//! use pert_ui::{Element, Label};
+//! use pert_ui::{Color, Component, Element, Painter, Rect, UpdateContext};
 //! use std::time::Duration;
+//!
+//! struct Panel;
+//! impl Component for Panel {
+//!     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+//!     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+//!         painter.fill_rect(Rect::from_size(painter.size()), Color::SURFACE);
+//!         Ok(())
+//!     }
+//! }
 //!
 //! let mut ui = Runtime::new();
 //! ui.set_viewport(Viewport::from_physical(PhysicalExtent::new(640, 400), 2.0)?)?;
-//! ui.mount_tree(Element::new("title", Label::new("Hosted")))?;
+//! ui.mount_tree(Element::new("title", Panel))?;
 //!
 //! let report: FlushReport = ui.flush_windows(Duration::ZERO)?;
 //! assert!(report.components_updated > 0);
@@ -55,7 +64,7 @@ pub use crate::{
     KeyboardState, LimitError, Magnification, Modifiers, NativeWindowId, NativeWindowOptions,
     PhysicalExtent, Point, PointerButton, PointerEvent, PointerKind, PreparedDetach,
     PresentationAction, PresentationRate, PresentationRequest, PresentationStatus, Runtime,
-    RuntimeError, TextInputState, TextPreedit, Viewport, WidgetId, WindowError,
+    RuntimeError, SceneError, TextInputState, TextPreedit, Viewport, WidgetId, WindowError,
 };
 
 /// The methods a host calls to drive a [`Runtime`] in place of the facade's
@@ -341,9 +350,13 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::host::HostIntegration;
-    /// use pert_ui::{Runtime, Element, Label, NativeWindowOptions};
+    /// use pert_ui::{Component, Element, NativeWindowOptions, Runtime, RuntimeError, UpdateContext};
+    /// struct View;
+    /// impl Component for View {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let view = ui.mount_tree(Element::new("editor", Label::new("Retained")))?;
+    /// let view = ui.mount_tree(Element::new("editor", View))?;
     /// let original = ui.window_of(&view)?;
     /// let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
     /// // A native host prepares its OS window and GPU surface here. Headless
@@ -478,14 +491,19 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::host::HostIntegration;
-    /// use pert_ui::{Element, IntegerInput, Runtime};
+    /// use pert_ui::{Component, Element, EventContext, Runtime, RuntimeError, UpdateContext};
+    /// struct Field { cancelled: bool }
+    /// impl Component for Field {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn cancel_input(&mut self, _: &mut EventContext) {
+    ///         self.cancelled = true;
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let value = ui.signal(1_i64);
-    /// let field = ui.mount_tree(Element::new("number", IntegerInput::new(value.clone())))?;
+    /// let field = ui.mount_tree(Element::new("field", Field { cancelled: false }))?;
     /// ui.focus(&field)?;
-    /// ui.text_input("2")?; // local draft, not saved
     /// ui.cancel_input()?;
-    /// assert_eq!(value.get()?, 1);
     /// assert_eq!(ui.focused(), Some(field));
     /// # Ok::<(), pert_ui::RuntimeError>(())
     /// ```

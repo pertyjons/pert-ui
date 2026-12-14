@@ -146,10 +146,29 @@ impl AnyTerminalEvent {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{
-    ///     AnyParameter, AnySpec, AnyValue, EditOutcome, Element, KeyAction, KeyCode,
-    ///     ParameterId, ParameterSpec, Runtime, Toggle,
+    ///     AnyParameter, AnySpec, AnyValue, Component, EditOutcome, Element, EventContext,
+    ///     KeyAction, KeyCode, KeyEvent, KeyTransition, KeyboardState, Parameter, ParameterId,
+    ///     ParameterSpec, Runtime, RuntimeError, UpdateContext,
     /// };
     /// use std::{cell::RefCell, rc::Rc};
+    ///
+    /// struct Switch(Parameter<bool>);
+    /// impl Component for Switch {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn key_input(
+    ///         &mut self,
+    ///         cx: &mut EventContext,
+    ///         event: KeyEvent,
+    ///         _: &KeyboardState,
+    ///     ) -> Result<(), RuntimeError> {
+    ///         if event.code == KeyCode::Space && event.transition == KeyTransition::Released {
+    ///             let snap = self.0.snapshot().get()?;
+    ///             self.0.begin_edit(cx, snap.revision)?.commit(!snap.base)?;
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// let spec = AnySpec::Boolean(ParameterSpec::boolean("Bypass", false)?);
@@ -163,7 +182,7 @@ impl AnyTerminalEvent {
     ///     Ok(())
     /// })?;
     /// let AnyParameter::Boolean(typed) = bypass else { unreachable!() };
-    /// let toggle = ui.mount_tree(Element::new("bypass", Toggle::for_parameter(typed)))?;
+    /// let toggle = ui.mount_tree(Element::new("bypass", Switch(typed)))?;
     /// ui.focus(&toggle)?;
     /// ui.key_input(KeyCode::Space, KeyAction::Press)?;
     /// ui.key_input(KeyCode::Space, KeyAction::Release)?;

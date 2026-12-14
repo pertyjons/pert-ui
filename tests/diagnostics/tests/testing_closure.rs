@@ -89,6 +89,9 @@ const EXCLUSIONS: &[(&str, &str)] = &[
     ("ImageId", "component"),
     // A constructor's validation error, propagated with `?`.
     ("GeometryError", "crate root"),
+    // The trait `CpuRenderer::serve_captures` uses to decouple renderers from
+    // `pert-ui-runtime`; tests pass `&mut Runtime` without naming it.
+    ("CaptureHost", "pert-ui-scene"),
 ];
 
 /// A type, identified by its package and its name without generics.
@@ -894,8 +897,10 @@ struct Configuration {
     prelude: &'static str,
 }
 
-const PACKAGE_LISTINGS: [&str; 3] = [
+const PACKAGE_LISTINGS: [&str; 5] = [
     "pert-ui-runtime/default.txt",
+    "pert-ui-widgets/default.txt",
+    "pert-ui-scene/default.txt",
     "pert-ui-core/default.txt",
     "pert-ui-cpu/default.txt",
 ];
@@ -903,7 +908,11 @@ const PACKAGE_LISTINGS: [&str; 3] = [
 const CONFIGURATIONS: [Configuration; 5] = [
     Configuration {
         name: "runtime",
-        listings: &["pert-ui-runtime/default.txt", "pert-ui-core/default.txt"],
+        listings: &[
+            "pert-ui-runtime/default.txt",
+            "pert-ui-scene/default.txt",
+            "pert-ui-core/default.txt",
+        ],
         testing: "pert_ui_runtime::testing",
         prelude: "pert_ui_runtime::prelude",
     },

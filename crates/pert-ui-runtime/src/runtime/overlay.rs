@@ -7,13 +7,13 @@
 use crate::{Color, DrawCommand, Rect, Viewport};
 
 /// Outline color of a marker whose own color is not a valid color.
-const ISSUE: Color = Color::linear_rgb(1.0, 0.0, 0.0);
+const ISSUE: Color = crate::drawing::const_linear_rgb(1.0, 0.0, 0.0);
 /// Badge numeral color.
-const BADGE_TEXT: Color = Color::linear_rgb(1.0, 1.0, 1.0);
+const BADGE_TEXT: Color = crate::drawing::const_linear_rgb(1.0, 1.0, 1.0);
 /// Border-box outline color of the box-model overlay.
-const BORDER_BOX: Color = Color::linear_rgb(0.0, 0.55, 1.0);
+const BORDER_BOX: Color = crate::drawing::const_linear_rgb(0.0, 0.55, 1.0);
 /// Content-box outline color of the box-model overlay.
-const CONTENT_BOX: Color = Color::linear_rgb(0.0, 0.85, 0.3);
+const CONTENT_BOX: Color = crate::drawing::const_linear_rgb(0.0, 0.85, 0.3);
 
 /// Marker outline width in physical pixels.
 const ISSUE_STROKE: f64 = 2.0;

@@ -69,13 +69,17 @@ fn a_held_runtime_failure_keeps_its_one_form() {
         runtime
     );
     // A drawing failure inside a window error stays the whole window error.
-    let window = RuntimeError::from(WindowError::Drawing(DrawError::InvalidColor));
+    let window = RuntimeError::from(WindowError::Drawing(DrawError::Scene(
+        SceneError::InvalidColor,
+    )));
     let RuntimeError::Application(failure) = window else {
         panic!("an application failure");
     };
     assert_eq!(
         failure.downcast_ref::<WindowError>(),
-        Some(&WindowError::Drawing(DrawError::InvalidColor))
+        Some(&WindowError::Drawing(DrawError::Scene(
+            SceneError::InvalidColor
+        )))
     );
     let capture = RuntimeError::from(CaptureError::Busy);
     let RuntimeError::Application(failure) = capture else {

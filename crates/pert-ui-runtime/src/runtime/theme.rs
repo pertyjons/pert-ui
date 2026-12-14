@@ -422,11 +422,11 @@ impl ThemeMetrics {
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{Container, Element, Label, Length, MetricRole, Row, Spacing};
-/// let card = Container::new(Element::new("title", Label::new("Mixer"))).padding(24);
-/// let row = Row::new([Element::new("card", card)]).gap(MetricRole::ItemGap);
-/// assert_eq!(Spacing::from(24), Spacing::Fixed(Length::from(24)));
-/// # let _ = row;
+/// use pert_ui::{Length, MetricRole, Spacing};
+/// fn spacing(value: impl Into<Spacing>) -> Spacing { value.into() }
+/// assert_eq!(spacing(24), Spacing::Fixed(Length::from(24)));
+/// assert_eq!(spacing(Length::from(16)), Spacing::Fixed(Length::from(16)));
+/// assert_eq!(spacing(MetricRole::ItemGap), Spacing::Theme(MetricRole::ItemGap));
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Spacing {
@@ -436,7 +436,9 @@ pub enum Spacing {
     Fixed(crate::Length),
 }
 impl Spacing {
-    pub(crate) fn resolve(self, cx: &crate::MeasureContext<'_>) -> f32 {
+    /// Resolves this spacing against the active theme metrics in `cx`.
+    #[must_use]
+    pub fn resolve(self, cx: &crate::MeasureContext<'_>) -> f32 {
         match self {
             Self::Theme(role) => cx.metric(role),
             Self::Fixed(value) => value.get(),
@@ -544,13 +546,13 @@ pub enum ColorRole {
     /// fill. Built-in palettes keep it at 4.5:1 against `FocusRing` and match
     /// their `OnPrimary`, but overriding `OnPrimary` does not change it.
     FocusRingContrast,
-    /// Resting enabled action-control fill. Disabled framed [`crate::Button`]s
+    /// Resting enabled action-control fill. Disabled framed `Button`s
     /// and dropdowns use `Surface` with an `Outline` border instead.
     Button,
     /// Hovered action control fill.
     ButtonHover,
     /// Text on resting or hovered enabled buttons. Follows `OnSurface` by default.
-    /// Disabled [`crate::Button`] content uses `Muted`.
+    /// Disabled `Button` content uses `Muted`.
     OnButton,
     /// Fill of an action control while it is pressed: buttons, inline toggles,
     /// stepper buttons, a chip's remove button and an activatable swatch's
@@ -653,7 +655,7 @@ pub enum ColorRole {
     /// built-in palettes.
     Highlight,
     /// Veil a modal surface draws over the content it blocks: a modal
-    /// [`Dialog`](crate::Dialog) and a modal quick pick fill the region
+    /// `Dialog` and a modal quick pick fill the region
     /// they are laid out over with it, beneath their own panel, which is
     /// the window for an application-modal surface. Translucent black in both
     /// built-in modes and unchanged by seed colors; an override's alpha is
@@ -1075,11 +1077,11 @@ impl Palette {
 
 // Only literal validated defaults enter this private const constructor.
 const fn c(red: f32, green: f32, blue: f32) -> Color {
-    Color::linear_rgb(red, green, blue)
+    crate::drawing::const_linear_rgb(red, green, blue)
 }
 /// A translucent palette color, with straight alpha.
 const fn ca(red: f32, green: f32, blue: f32, alpha: f32) -> Color {
-    Color::linear_rgba(red, green, blue, alpha)
+    crate::drawing::const_linear_rgba(red, green, blue, alpha)
 }
 
 pub(super) struct State {
@@ -1625,7 +1627,7 @@ mod tests {
             }
             fn paint_foreground(&self, _: &mut crate::Painter) -> Result<(), crate::DrawError> {
                 if self.0.get() {
-                    return Err(crate::DrawError::InvalidColor);
+                    return Err(crate::DrawError::Scene(crate::SceneError::InvalidColor));
                 }
                 Ok(())
             }
@@ -1650,7 +1652,10 @@ mod tests {
             .set_color(ThemeMode::Dark, ColorRole::Surface, Color::ACCENT)
             .unwrap();
         ui.flush(std::time::Duration::ZERO).unwrap();
-        assert_eq!(ui.paint(), Err(crate::DrawError::InvalidColor));
+        assert_eq!(
+            ui.paint(),
+            Err(crate::DrawError::Scene(crate::SceneError::InvalidColor))
+        );
         assert_eq!(read(&ui), painted, "the failed paint read other roles");
     }
 

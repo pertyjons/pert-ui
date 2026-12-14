@@ -142,10 +142,14 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, Label, Runtime, RuntimeError};
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, UpdateContext};
+    /// struct Document(&'static str);
+    /// impl Component for Document {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let mut active = ui.mount_tree(Element::new("document", Label::new("Draft")))?;
-    /// active = ui.replace_root(&active, Element::new("document", Label::new("New")))?;
+    /// let mut active = ui.mount_tree(Element::new("document", Document("Draft")))?;
+    /// active = ui.replace_root(&active, Element::new("document", Document("New")))?;
     /// assert_eq!(ui.key(&active)?, "document");
     /// # Ok::<(), RuntimeError>(())
     /// ```
@@ -240,10 +244,10 @@ impl Runtime {
     /// Returns ordered immediate children, including locally or ancestrally hidden ones.
     ///
     /// These are the logical children in description order, structure
-    /// included: a structural wrapper, such as an [`Each`](crate::Each)'s
-    /// default container or a [`Table`](crate::Table)'s body, is listed
+    /// included: a structural wrapper, such as an `Each`'s
+    /// default container or a `Table`'s body, is listed
     /// although addresses skip it. A virtualized collection, such as a
-    /// [`VirtualList`](crate::VirtualList), lists the rows it has mounted, in
+    /// `VirtualList`, lists the rows it has mounted, in
     /// index order, including the offscreen ones it retains; a row that is
     /// not mounted is not listed. This is the structure walk for hosts and
     /// custom components. For the components one address segment below a
@@ -277,9 +281,9 @@ impl Runtime {
     /// a uniquely keyed ancestor and searching below it, name the addressable
     /// path with [`Self::find`], or walk [`Self::children`] and [`Self::key`].
     /// A common cause is a container keyed like the control it holds, such as
-    /// a [`ToolGroup`](crate::ToolGroup) named after its only control, or
+    /// a `ToolGroup` named after its only control, or
     /// table content keyed like its column, below the cell the table keys by
-    /// the column ([`Table`](crate::Table#addresses-and-tests)); give the
+    /// the column (`Table`); give the
     /// container a key of its own, or name the full address with
     /// [`Self::find`]. `ancestor` itself is not a candidate.
     ///
@@ -296,16 +300,20 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, UpdateContext};
+    /// struct Node;
+    /// impl Component for Node {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     ///
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Element::new("root", Column::new([
-    ///     Element::new("left", Row::new([Element::new("apply", Label::new("Apply"))])),
-    ///     Element::new("right", Row::new([
-    ///         Element::new("apply", Label::new("Apply")),
-    ///         Element::new("reset", Label::new("Reset")),
-    ///     ])),
-    /// ])))?;
+    /// let root = ui.mount_tree(Element::new("root", Node).children([
+    ///     Element::new("left", Node).children([Element::new("apply", Node)]),
+    ///     Element::new("right", Node).children([
+    ///         Element::new("apply", Node),
+    ///         Element::new("reset", Node),
+    ///     ]),
+    /// ]))?;
     /// let reset = ui.find_descendant(&root, "reset")?.ok_or("not mounted")?;
     /// assert_eq!(ui.key(&reset)?, "reset");
     /// assert!(ui.find_descendant(&root, "missing")?.is_none());
@@ -351,7 +359,7 @@ impl Runtime {
     /// [`Selector::path`](crate::Selector::path) matches. An inspection path
     /// starts with the root's own key, so pass the rest of it:
     /// `find(&root, &path[1..])`. Built-in containers add a segment only where
-    /// they document one, such as [`RegionLayout`](crate::RegionLayout)'s
+    /// they document one, such as `RegionLayout`'s
     /// region names `top`, `bottom`, `left`, `right` and `center`.
     ///
     /// The segments follow the rules of
@@ -390,17 +398,22 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, UpdateContext};
+    /// struct Node;
+    /// impl Component for Node {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     ///
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Element::new("root", Column::new([
-    ///     Element::new("left", Group::titled("Left", Element::new(
-    ///         "form",
-    ///         Row::new([Element::new("apply", Label::new("Apply"))]),
-    ///     ))),
-    ///     Element::new("right", Row::new([Element::new("apply", Label::new("Apply"))])),
-    /// ])))?;
-    /// // The group's own frame and body levels are not part of the address.
+    /// let root = ui.mount_tree(Element::new("root", Node).children([
+    ///     Element::new("left", Node).children([
+    ///         // Structural wrappers contribute no segment to the address.
+    ///         Element::new("frame", Node).structural().children([
+    ///             Element::new("form", Node).children([Element::new("apply", Node)]),
+    ///         ]),
+    ///     ]),
+    ///     Element::new("right", Node).children([Element::new("apply", Node)]),
+    /// ]))?;
     /// let apply = ui.find(&root, &["left", "form", "apply"])?.ok_or("not mounted")?;
     /// assert_eq!(ui.key(&apply)?, "apply");
     /// // `find_descendant(&root, "apply")` would be ambiguous; an address is not.
@@ -602,11 +615,28 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Button, Column, Detail, Element, InspectionQuery, Runtime, Selector};
+    /// use pert_ui::{
+    ///     Component, ComponentDetails, Detail, Element, InspectionQuery, Runtime, RuntimeError,
+    ///     Selector, SemanticRole, Semantics, UpdateContext,
+    /// };
+    /// struct Node;
+    /// impl Component for Node {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// struct Action(&'static str);
+    /// impl Component for Action {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         ComponentDetails {
+    ///             semantics: Some(Semantics::new(SemanticRole::Button).name(self.0)),
+    ///             ..ComponentDetails::default()
+    ///         }
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Element::new("root", Column::new([
-    ///     Element::new("save", Button::new("Save", |_| Ok(()))),
-    /// ])))?;
+    /// let root = ui.mount_tree(Element::new("root", Node).children([
+    ///     Element::new("save", Action("Save")),
+    /// ]))?;
     /// let save = ui.find(&root, &["save"])?.ok_or("not mounted")?;
     /// let id = ui.inspection_id(&save)?;
     /// let result = ui.query(
@@ -896,12 +926,16 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Column, Element, Label, Runtime};
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, UpdateContext};
+    /// struct Node;
+    /// impl Component for Node {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Element::new("root", Column::new([
-    ///     Element::new("strip", Column::new([Element::new("tools", Label::new("Tools"))])),
-    ///     Element::new("overflow", Column::new([])),
-    /// ])))?;
+    /// let root = ui.mount_tree(Element::new("root", Node).children([
+    ///     Element::new("strip", Node).children([Element::new("tools", Node)]),
+    ///     Element::new("overflow", Node),
+    /// ]))?;
     /// let slots = ui.children(&root)?;
     /// let (strip, overflow) = (slots[0].clone(), slots[1].clone());
     /// let tools = ui.children(&strip)?[0].clone();
@@ -910,7 +944,7 @@ impl Runtime {
     /// assert!(ui.children(&strip)?.is_empty());
     /// ui.reparent(&tools, &strip, 0)?; // the same subtree returns
     /// assert_eq!(ui.children(&strip)?, [tools]);
-    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// # Ok::<(), RuntimeError>(())
     /// ```
     ///
     /// # Errors
@@ -1464,7 +1498,7 @@ impl Runtime {
             last_opacity: Cell::new(crate::Opacity::OPAQUE),
             masks: Vec::new(),
             images: Vec::new(),
-            gradients: None,
+            gradients: Vec::new(),
             vectors: Vec::new(),
             foreground: 0,
             paint_dirty: Cell::new(true),
@@ -2202,12 +2236,12 @@ impl Runtime {
                 f64::from(bx) + f64::from(scale) * f64::from(view.offset().x()),
                 f64::from(by) + f64::from(scale) * f64::from(view.offset().y()),
             );
-            let shown = crate::transform::map_rect(placement, content_origin, content_scale)
+            let shown = pert_ui_scene::map_rect(placement, content_origin, content_scale)
                 .ok_or(crate::GeometryError::NonFinite)?;
             // Window origin with the child's local size, as `arrange_node` takes it.
             let absolute = rect(shown.x(), shown.y(), w, h)?;
             let child_clip = if let Some(local_clip) = local_clip {
-                crate::transform::map_rect(local_clip, content_origin, content_scale)
+                pert_ui_scene::map_rect(local_clip, content_origin, content_scale)
                     .ok_or(crate::GeometryError::NonFinite)?
                     .intersection(children_clip)
             } else {
@@ -2262,7 +2296,7 @@ impl Runtime {
                         // In the owner's own pixels, not its content's: a
                         // view offset moves its children, not its parts.
                         Some(part) => {
-                            crate::transform::map_rect(part, (f64::from(bx), f64::from(by)), scale)
+                            pert_ui_scene::map_rect(part, (f64::from(bx), f64::from(by)), scale)
                                 .ok_or(crate::GeometryError::NonFinite)?
                         }
                         None => bounds,
@@ -2287,7 +2321,7 @@ impl Runtime {
                         entry.node.metric_layout[2].get() | crate::MetricRole::TooltipGap.mask(),
                     );
                     let gap = self.metric(&entry.node, crate::MetricRole::TooltipGap);
-                    let (surface, taken) = crate::popover::place_help(
+                    let (surface, taken) = super::surfaces::place_help(
                         anchor,
                         Size::new(w, h)?,
                         Size::new(viewport.width(), viewport.height())?,
@@ -2372,12 +2406,12 @@ impl Runtime {
 
     /// The side tooltip help of `owner` at `bounds` prefers: from the pointer
     /// when its hit is the owner or inside it, otherwise north.
-    fn help_preferred(&self, owner: u64, bounds: Rect) -> crate::popover::HelpSide {
+    fn help_preferred(&self, owner: u64, bounds: Rect) -> super::surfaces::HelpSide {
         let pointer = self.window.shared.pointer_position.get().filter(|point| {
             self.pointer_hit(*point)
                 .is_some_and(|hit| self.descendant(hit, owner))
         });
-        crate::popover::HelpSide::preferred(bounds, pointer)
+        super::surfaces::HelpSide::preferred(bounds, pointer)
     }
 
     /// Checks the help sides this pass chose against its committed geometry:
@@ -2504,9 +2538,7 @@ impl Runtime {
                     clip.values(),
                     measured_height,
                     entry.node.measured_width(),
-                    (entry.component.as_ref() as &dyn std::any::Any)
-                        .downcast_ref::<crate::VirtualList>()
-                        .map(crate::VirtualList::extent_for_validation),
+                    entry.component.collection_extent(),
                 );
                 // A retained arrangement keeps the parent's slot but not
                 // this node's scale, which a zoom changes: refresh the slot's
@@ -2567,38 +2599,66 @@ mod tests {
         Ok(())
     }
 
-    #[test]
-    fn a_move_requested_during_a_flush_is_validated_once_the_flush_settles()
-    -> Result<(), Box<dyn std::error::Error>> {
-        // A narrowing toolbar moves groups into its overflow surface from its
-        // update, and shows its More button before the next arrangement places
-        // it. Validating at the move saw the button's stale wider position.
-        let mut ui = Runtime::new();
-        let button = |key: &str| Element::new(key, Button::new(key, |_| Ok(())));
-        let toolbar = Toolbar::new(
-            &ui,
-            [
-                ToolGroup::new("first", [button("a"), button("b")]).essential(),
-                ToolGroup::spacer("spacer"),
-                ToolGroup::new("second", [button("c"), button("d")]),
-                ToolGroup::new("third", [button("e"), button("f")]).collapse_first(),
-            ],
-        )?;
-        resize(&mut ui, 900.0)?;
-        ui.mount_tree(Element::new(
-            "root",
-            Column::new([Element::new("toolbar", toolbar)]),
-        ))?;
-        ui.flush(ui.now())?;
-        for width in [200.0, 900.0, 200.0] {
-            resize(&mut ui, width)?;
+    struct TextLeaf(String);
+    impl TextLeaf {
+        fn new(text: &str) -> Self {
+            Self(text.to_owned())
         }
-        assert!(ui.validation_report().issues.is_empty());
-        assert_eq!(
-            ui.validator.logged_lines, 0,
-            "no transient issue was logged"
-        );
-        Ok(())
+    }
+    impl Component for TextLeaf {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(
+            &self,
+            cx: &MeasureContext<'_>,
+            available: Constraints,
+        ) -> Result<Size, RuntimeError> {
+            Ok(cx.text(&self.0, available.width(), TextStyle::Body)?.size())
+        }
+    }
+
+    struct Stack(Vec<Element>);
+    impl Stack {
+        fn new(children: impl IntoIterator<Item = Element>) -> Self {
+            Self(children.into_iter().collect())
+        }
+    }
+    impl Component for Stack {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn take_children(&mut self) -> Vec<Element> {
+            std::mem::take(&mut self.0)
+        }
+        fn measure(
+            &self,
+            cx: &MeasureContext<'_>,
+            available: Constraints,
+        ) -> Result<Size, RuntimeError> {
+            let mut width = 0.0_f32;
+            let mut height = 0.0_f32;
+            let child_constraints = Constraints::new(available.width(), None)?;
+            for index in 0..cx.len() {
+                let child = cx.measure(index, child_constraints)?;
+                width = width.max(child.width());
+                height += child.height();
+            }
+            let width = available.width().map_or(width, |max| width.min(max));
+            let height = available.height().map_or(height, |max| height.min(max));
+            Ok(Size::new(width, height)?)
+        }
+        fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+            let mut y = 0.0_f32;
+            let child_constraints = Constraints::new(Some(size.width()), None)?;
+            for index in 0..cx.len() {
+                let child = cx.measure(index, child_constraints)?;
+                let height = child.height().min((size.height() - y).max(0.0));
+                cx.place(index, Rect::new(0.0, y, size.width(), height)?)?;
+                y += child.height();
+            }
+            Ok(())
+        }
     }
 
     /// Replaces its children when `changed` turns true.
@@ -2609,7 +2669,7 @@ mod tests {
         fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
             let changed = cx.read(&self.changed)?;
             let last = if changed {
-                Element::new("added", Label::new("added"))
+                Element::new("added", TextLeaf::new("added"))
             } else {
                 Element::new(
                     "doomed",
@@ -2618,7 +2678,7 @@ mod tests {
                     },
                 )
             };
-            cx.request_children(vec![Element::new("kept", Label::new("kept")), last]);
+            cx.request_children(vec![Element::new("kept", TextLeaf::new("kept")), last]);
             Ok(())
         }
         fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
@@ -2805,7 +2865,7 @@ mod tests {
             // serial, which the notifiers visit first.
             let root = ui.mount_tree(Element::new(
                 "root",
-                Column::new([
+                Stack::new([
                     Element::new("descendant", reader(false, Vec::new())),
                     Element::new("ancestor", reader(true, Vec::new())),
                 ]),
@@ -2817,7 +2877,7 @@ mod tests {
         } else {
             ui.mount_tree(Element::new(
                 "root",
-                Column::new([Element::new(
+                Stack::new([Element::new(
                     "ancestor",
                     reader(
                         true,
@@ -2946,18 +3006,18 @@ mod tests {
         };
         let root = ui.mount_tree(Element::new(
             "page",
-            Column::new([
+            Stack::new([
                 Element::new(
                     "view",
-                    View::new(Element::new(
+                    Stack::new([Element::new(
                         "content",
-                        Column::new([
+                        Stack::new([
                             Element::new(
                                 "strip",
                                 Strip {
                                     child: Some(Element::new(
                                         "label",
-                                        Label::new("alpha beta gamma"),
+                                        TextLeaf::new("alpha beta gamma"),
                                     )),
                                     width: width.read_only(),
                                     measure_at: 0.0,
@@ -2965,7 +3025,7 @@ mod tests {
                             ),
                             failing("inside", &inside),
                         ]),
-                    )),
+                    )]),
                 ),
                 failing("outside", &outside),
             ]),

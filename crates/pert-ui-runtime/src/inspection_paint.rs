@@ -24,7 +24,7 @@ pub struct InspectedRamp {
 type Stop = (f32, [f32; 4]);
 #[cfg(debug_assertions)]
 fn valid_stops(stops: &[Stop]) -> bool {
-    crate::gradient::validate_stops(stops).is_ok()
+    pert_ui_scene::validate_gradient_stops(stops).is_ok()
         && stops.iter().all(|(_, color)| valid_color(color))
 }
 /// Resolved paint as last recorded in component-local logical pixels. Apply
@@ -121,8 +121,10 @@ impl From<&Paint> for PaintInspection {
                         sweep_degrees,
                         ramp,
                     },
+                    _ => Self::Solid { color: [0.0; 4] },
                 }
             }
+            _ => Self::Solid { color: [0.0; 4] },
         }
     }
 }

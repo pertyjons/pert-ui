@@ -1256,14 +1256,14 @@ mod tests {
     fn capture_renderer_errors_keep_portable_causes_and_distinct_limits() {
         let runtime = RuntimeError::Geometry(crate::GeometryError::Negative);
         assert_eq!(
-            capture_render_error(RenderError::Drawing(crate::DrawError::Runtime(
-                runtime.clone()
+            capture_render_error(RenderError::Drawing(crate::SceneError::Geometry(
+                crate::GeometryError::Negative
             ))),
             crate::CaptureError::Runtime(runtime)
         );
         assert_eq!(
-            capture_render_error(RenderError::Drawing(crate::DrawError::InvalidColor)),
-            crate::CaptureError::Drawing(crate::DrawError::InvalidColor)
+            capture_render_error(RenderError::Drawing(crate::SceneError::InvalidColor)),
+            crate::CaptureError::Drawing(crate::DrawError::Scene(crate::SceneError::InvalidColor))
         );
         assert_eq!(
             capture_render_error(RenderError::Unconfigured),
@@ -1486,7 +1486,7 @@ mod tests {
         };
         assert!(matches!(surface_limit(Ok(())), Ok(None)));
         assert!(matches!(
-            surface_limit(Err(RenderError::Limit(extent.clone()))),
+            surface_limit(Err(RenderError::Limit(extent))),
             Ok(Some(limit)) if limit == extent
         ));
         // Other limits and failures keep their fatal mapping.

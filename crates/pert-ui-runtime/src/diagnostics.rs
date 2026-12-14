@@ -272,7 +272,7 @@ pub enum SemanticRole {
 /// The content of an editable or stateful control, in a typed form a tool can
 /// compare.
 ///
-/// Static text is not a value: a [`Label`](crate::Label) reports its text as
+/// Static text is not a value: a `Label` reports its text as
 /// its [`Semantics`] `name` and has no value. Text is what a reader sees,
 /// already formatted and localized by whoever supplied it. Numbers are
 /// canonical values in the component's own domain, not normalized positions
@@ -281,7 +281,7 @@ pub enum SemanticRole {
 /// A value made of several numbers, such as a color or a point, has no variant
 /// of its own: report [`Self::Text`] presenting the whole value and one
 /// [`InspectValue::Number`] property per component in
-/// [`ComponentDetails::properties`], as [`ColorPicker`](crate::ColorPicker)
+/// [`ComponentDetails::properties`], as `ColorPicker`
 /// reports its hex text with `hue`, `saturation`, `value` and `alpha`.
 ///
 /// With the `serde` feature it implements `Serialize` and `Deserialize`.
@@ -382,21 +382,21 @@ pub enum SemanticAction {
 /// ([`local_bounds`](Self::local_bounds)), which an inspection reports in window
 /// coordinates as [`bounds`](Self::bounds); a component gives bounds only where
 /// it reports them, and among the built-in components a
-/// [`Table`](crate::Table)'s column titles, [`Tabs`](crate::Tabs)' titles,
-/// open menu rows, the [`Select`](crate::Select) list's options, the options
-/// of an open [`MultiSelect`](crate::MultiSelect) popup and the results of an
-/// open [`QuickPick`](crate::QuickPick), a
-/// [`ToastHost`](crate::ToastHost)'s toasts, an
-/// [`Accordion`](crate::Accordion)'s headers, the options of a
-/// [`RadioGroup`](crate::RadioGroup), [`SegmentedControl`](crate::SegmentedControl)
-/// or [`InlineChoice`](crate::InlineChoice) and a tool-window stripe's
+/// `Table`'s column titles, `Tabs`' titles,
+/// open menu rows, the `Select` list's options, the options
+/// of an open `MultiSelect` popup and the results of an
+/// open `QuickPick`, a
+/// `ToastHost`'s toasts, an
+/// `Accordion`'s headers, the options of a
+/// `RadioGroup`, `SegmentedControl`
+/// or `InlineChoice` and a tool-window stripe's
 /// buttons do. Offscreen rows have no bounds;
 /// menu separator bands are not items. A ComboBox's option descriptions, such
 /// as those of a Select's or a MultiSelect's trigger, carry no list geometry,
 /// open or closed. Inspection does not scroll. A component whose rows are real
 /// child components reports none and lets the children describe themselves,
-/// except a [`VirtualList`](crate::VirtualList) that
-/// [reports its rows as items](crate::VirtualList::report_items), as the
+/// except a `VirtualList` that
+/// reports its rows as items, as the
 /// MultiSelect and QuickPick lists do: its items carry the rectangles where it
 /// placed its rows, and the rows still describe themselves.
 ///
@@ -431,7 +431,7 @@ pub struct SemanticItem {
     #[cfg_attr(feature = "serde", serde(default))]
     pub description: Option<String>,
     /// The heading of the group the row is presented under, such as a
-    /// [`ChoiceGroup`](crate::ChoiceGroup)'s label; absent for a row outside a
+    /// `ChoiceGroup`'s label; absent for a row outside a
     /// group. Empty text is absent in inspections. The row's name stays its own
     /// label; a chosen row's group is also in
     /// [`SemanticValue::Choice`]'s `group`. Schema 22 added this field.
@@ -561,12 +561,20 @@ impl SemanticItem {
     ///     }
     /// }
     ///
+    /// # struct OffsetHost(Vec<Element>);
+    /// # impl Component for OffsetHost {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// #     fn take_children(&mut self) -> Vec<Element> { std::mem::take(&mut self.0) }
+    /// #     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    /// #         cx.place(0, Rect::new(0.0, 24.0, 200.0, 30.0)?)
+    /// #     }
+    /// # }
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
-    /// let root = ui.mount_tree(Element::new("page", Column::new([
-    ///     Element::new("title", Label::new("Range")),
-    ///     Element::new("segments", Segments),
-    /// ])))?;
+    /// let root = ui.mount_tree(Element::new(
+    ///     "page",
+    ///     OffsetHost(vec![Element::new("segments", Segments)]),
+    /// ))?;
     /// let mut driver = Driver::new(&mut ui);
     /// driver.settle()?;
     /// let segments = driver.find(&root, &["segments"])?;
@@ -581,10 +589,9 @@ impl SemanticItem {
         self.local = Some(rect);
         self
     }
-    /// Takes the local rectangle `local_bounds` gave, leaving none, and
-    /// clears any window bounds assigned directly; the runtime sets
-    /// [`Self::bounds`] from what it returns.
-    pub(crate) fn take_local(&mut self) -> Option<crate::Rect> {
+    /// Takes the local rectangle [`Self::local_bounds`] gave, leaving none, and
+    /// clears any window bounds assigned directly.
+    pub fn take_local(&mut self) -> Option<crate::Rect> {
         self.bounds = None;
         self.local.take()
     }
@@ -711,7 +718,7 @@ pub struct Semantics {
     pub description: Option<String>,
     /// The content of an editable or stateful control: a field's text, a
     /// toggle's state, a slider's number, a chooser's selection. Static text,
-    /// such as a [`Label`](crate::Label)'s, is the `name` and leaves the value
+    /// such as a `Label`'s, is the `name` and leaves the value
     /// absent. An ordinary empty text editor reports
     /// Some(SemanticValue::Text(String::new())); an absent value is not an empty
     /// editor. A protected editor deliberately withdraws its value instead.
@@ -732,7 +739,7 @@ pub struct Semantics {
     /// acceptable, such as a field in error or an unparsable draft.
     pub invalid: bool,
     /// Whether the [description](Self::description) is a warning: the
-    /// content is acceptable but needs attention, as a [`Field`](crate::Field)
+    /// content is acceptable but needs attention, as a `Field`
     /// with a warning status reports. It marks the description, so it is
     /// false while the description is absent. Schema 15 added this field.
     pub warning: bool,
@@ -805,11 +812,11 @@ impl Semantics {
     ///
     /// Which content an editor reports while an edit is pending is the
     /// editor's rule, stated on its page: a text editor such as
-    /// [`TextField`](crate::TextField) reports its current text, the draft,
-    /// while [`IntegerInput`](crate::IntegerInput) and
-    /// [`DecimalInput`](crate::DecimalInput) report the saved number and keep
+    /// `TextField` reports its current text, the draft,
+    /// while `IntegerInput` and
+    /// `DecimalInput` report the saved number and keep
     /// the draft in their `text` property
-    /// ([inspection](crate::IntegerInput#inspection)).
+    /// (inspection).
     #[must_use]
     pub fn value(mut self, value: SemanticValue) -> Self {
         if !self.protected {

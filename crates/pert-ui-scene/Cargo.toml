@@ -1,0 +1,29 @@
+[package]
+name = "pert-ui-scene"
+description = "Backend-independent retained display lists, analytic shapes, strokes, shadows, gradients and frame images for pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/pert-ui-scene"
+readme = "README.md"
+keywords = ["gui", "rendering", "graphics", "scene"]
+categories = ["gui", "rendering"]
+include = ["/src/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[features]
+# `Serialize`/`Deserialize` for scene limits, frame images and errors.
+serde = ["dep:serde"]
+
+[dependencies]
+thiserror.workspace = true
+miniz_oxide.workspace = true
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+png.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

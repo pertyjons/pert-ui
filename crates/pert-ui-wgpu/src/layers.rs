@@ -1,8 +1,8 @@
 //! Depth-stratified, content-tight, non-PoT sRGB layer atlases and composite
 //! pipeline for [`DrawCommand::PushLayer`] / [`DrawCommand::PopLayer`].
 use super::*;
-use pert_ui_runtime::{
-    Boundary, CornerKind, DrawError, FrameMapping, Opacity, PreparedShape, Rect, ShapeParameters,
+use pert_ui_scene::{
+    Boundary, CornerKind, FrameMapping, Opacity, PreparedShape, Rect, SceneError, ShapeParameters,
 };
 
 /// Size of one `LayerRecord` in bytes (6 × `vec4`, matching `layer_composite.wgsl`).
@@ -150,7 +150,7 @@ fn intersect_spans(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
 
 fn rect_span(
     bounds: Rect,
-    viewport: pert_ui_runtime::Viewport,
+    viewport: pert_ui_scene::Viewport,
     width: u32,
     height: u32,
 ) -> Option<[u32; 4]> {
@@ -236,7 +236,7 @@ pub(super) fn plan(
                 }
                 DrawCommand::PopLayer => {
                     if depth == 0 {
-                        return Err(DrawError::InvalidLayer.into());
+                        return Err(SceneError::InvalidLayer.into());
                     }
                     depth -= 1;
                 }
@@ -244,7 +244,7 @@ pub(super) fn plan(
             }
         }
         if depth != 0 {
-            return Err(DrawError::InvalidLayer.into());
+            return Err(SceneError::InvalidLayer.into());
         }
         return Ok(Plan {
             pages: Vec::new(),
@@ -310,7 +310,7 @@ pub(super) fn plan(
                     Some(StackEntry::Visible { layer_idx, span }) => {
                         (raw_layers[*layer_idx].pass_id, *span)
                     }
-                    _ => return Err(DrawError::InvalidLayer.into()),
+                    _ => return Err(SceneError::InvalidLayer.into()),
                 };
                 let span = if let Some(ref shape) = prepared {
                     intersect_spans(parent_span, shape.span())
@@ -340,7 +340,7 @@ pub(super) fn plan(
             }
             DrawCommand::PopLayer => {
                 if stack.len() <= 1 {
-                    return Err(DrawError::InvalidLayer.into());
+                    return Err(SceneError::InvalidLayer.into());
                 }
                 cmd_pass.push(None);
                 match stack.pop() {
@@ -370,7 +370,7 @@ pub(super) fn plan(
         }
     }
     if stack.len() != 1 {
-        return Err(DrawError::InvalidLayer.into());
+        return Err(SceneError::InvalidLayer.into());
     }
 
     // Shelf-pack visible layers per depth into 64-px-aligned non-PoT pages

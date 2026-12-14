@@ -16,7 +16,10 @@ if ! command -v ast-grep >/dev/null 2>&1; then
     exit 1
 fi
 
-src="crates/pert-ui-runtime/src"
+scene_src="crates/pert-ui-scene/src"
+runtime_src="crates/pert-ui-runtime/src"
+widgets_src="crates/pert-ui-widgets/src"
+srcs=("$scene_src" "$runtime_src" "$widgets_src")
 status=0
 err_file="$(mktemp)"
 trap 'rm -f "$err_file"' EXIT
@@ -30,7 +33,7 @@ run_pattern() {
     local out rc
     : >"$err_file"
     set +e
-    out="$(ast-grep run --lang rust --pattern "$pattern" --files-with-matches "$src" 2>"$err_file")"
+    out="$(ast-grep run --lang rust --pattern "$pattern" --files-with-matches "${srcs[@]}" 2>"$err_file")"
     rc=$?
     set -e
     if [ "$rc" -gt 1 ] || [ -s "$err_file" ]; then
@@ -89,8 +92,8 @@ check_allowlist \
     '2.0 * $C.metric(MetricRole::ControlPaddingY)' \
     '$C.metric(MetricRole::ControlPaddingY) * 2.0' \
     -- \
-    "$src/control_box.rs" \
-    "$src/select.rs"
+    "$runtime_src/control_box.rs" \
+    "$widgets_src/select.rs"
 
 # 2. No new direct FocusRing references outside the shared focus primitives,
 #    border-replacing controls, thin divider marks and theme table.
@@ -99,15 +102,16 @@ check_allowlist \
     'ColorRole::FocusRing' \
     'crate::ColorRole::FocusRing' \
     -- \
-    "$src/shapes.rs" \
-    "$src/controls.rs" \
-    "$src/link.rs" \
-    "$src/chip.rs" \
-    "$src/select.rs" \
-    "$src/split.rs" \
-    "$src/tool_windows/divider.rs" \
-    "$src/property_grid.rs" \
-    "$src/runtime/theme.rs"
+    "$runtime_src/shapes.rs" \
+    "$widgets_src/choice_controls.rs" \
+    "$widgets_src/controls.rs" \
+    "$widgets_src/link.rs" \
+    "$widgets_src/chip.rs" \
+    "$widgets_src/select.rs" \
+    "$widgets_src/split.rs" \
+    "$widgets_src/tool_windows/divider.rs" \
+    "$widgets_src/property_grid.rs" \
+    "$runtime_src/runtime/theme.rs"
 
 # 3. No new OnButton references outside button/trigger/hover-button controls,
 #    ControlState and the theme table.
@@ -116,24 +120,24 @@ check_allowlist \
     'ColorRole::OnButton' \
     'crate::ColorRole::OnButton' \
     -- \
-    "$src/control_box.rs" \
-    "$src/controls.rs" \
-    "$src/notifications.rs" \
-    "$src/select.rs" \
-    "$src/multi_select.rs" \
-    "$src/text_fields.rs" \
-    "$src/text_fields/search.rs" \
-    "$src/text_fields/inline.rs" \
-    "$src/runtime/theme.rs"
+    "$runtime_src/control_box.rs" \
+    "$widgets_src/controls.rs" \
+    "$widgets_src/notifications.rs" \
+    "$widgets_src/select.rs" \
+    "$widgets_src/multi_select.rs" \
+    "$widgets_src/text_fields.rs" \
+    "$widgets_src/text_fields/search.rs" \
+    "$widgets_src/text_fields/inline.rs" \
+    "$runtime_src/runtime/theme.rs"
 
-# 4. No new ad-hoc Shadow::new(...) elevation literals in runtime components
+# 4. No new ad-hoc Shadow::new(...) elevation literals in runtime/widget components
 #    outside Shadow's own definition module (`Shadow::POPUP`/`DIALOG`).
 check_allowlist \
     "shared-box-shadow-presets" \
     'Shadow::new($$$)' \
     'crate::Shadow::new($$$)' \
     -- \
-    "$src/shapes/shadow.rs"
+    "$scene_src/shapes/shadow.rs"
 
 if [ "$status" -eq 0 ]; then
     echo "consistency-guard: all structural rules passed"

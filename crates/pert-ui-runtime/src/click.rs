@@ -83,7 +83,7 @@ impl ClickCounter {
     pub const DEFAULT_INTERVAL: Duration = Duration::from_millis(500);
     /// The farthest a press may be from the previous one, on each axis, and
     /// continue its series: four logical pixels.
-    pub const DEFAULT_DISTANCE: Length = Length::trusted(4.0);
+    pub const DEFAULT_DISTANCE: Length = Length::from_u16(4);
 
     /// A counter with the default interval and distance and no series.
     #[must_use]

@@ -96,6 +96,79 @@ impl From<Box<dyn Error + Send + Sync + 'static>> for ApplicationError {
     }
 }
 
+/// Invalid discrete selection configuration.
+///
+/// Constructors return it directly; a dynamic option list that becomes invalid
+/// fails the control's update with [`RuntimeError::Choice`](crate::RuntimeError::Choice)
+/// holding it, and the last valid list stays in place.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum ChoiceError {
+    /// A menu action key is empty or contains only whitespace.
+    #[error("empty menu action key")]
+    EmptyValue,
+    /// Two options have equal application values, or two sibling menu items
+    /// share an action key. The positions are zero-based indices into the
+    /// list, or the sibling items, in their given order, so an application
+    /// value need not be printable to name the pair.
+    #[error("choices {first} and {second} have equal values")]
+    DuplicateValue {
+        /// The earlier option's position.
+        first: usize,
+        /// The later option's position, which repeats the earlier value.
+        second: usize,
+    },
+}
+
+/// Rejection of a numeric editor's configuration or value.
+///
+/// [`Self::InvalidPrecision`] carries the rejected digit count. The variants
+/// that reject a number stay unit, because a decimal editor's number is an
+/// `f64` and the error keeps `Eq`; the caller holds the argument it passed.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum NumberInputError {
+    /// Bounds are reversed or a decimal bound is not finite.
+    #[error("numeric bounds must be finite and ordered")]
+    InvalidRange,
+    /// The increment is not strictly positive and finite.
+    #[error("numeric step must be positive and finite")]
+    InvalidStep,
+    /// The fixed decimal precision held here exceeds [`Self::MAX_PRECISION`]
+    /// fractional digits.
+    #[error(
+        "decimal precision {0} must be between 0 and {max}",
+        max = Self::MAX_PRECISION
+    )]
+    InvalidPrecision(u8),
+    /// Text is not a representable number of the required kind.
+    #[error("enter a representable number")]
+    InvalidNumber,
+    /// A decimal value is NaN or infinite.
+    #[error("decimal values must be finite")]
+    NonFinite,
+    /// A representable number is outside the configured inclusive bounds.
+    #[error("number is outside the allowed range")]
+    OutOfRange,
+    /// A parameter-bound number is in range but not on the parameter's step lattice.
+    #[error("number is not on the parameter's step")]
+    OffStep,
+    /// A parameter-bound editor takes its bounds, and for a stepped parameter
+    /// its step, from the parameter's specification; `range` and such a `step`
+    /// cannot define a second domain.
+    #[error("the parameter specification supplies the bounds and step")]
+    ParameterDomain,
+}
+impl NumberInputError {
+    /// The most fractional digits a fixed decimal display precision may have: 15.
+    /// It bounds `decimal_places` on `DecimalInput`, `InlineDecimal` and the
+    /// numeric controls; a larger value is [`Self::InvalidPrecision`].
+    ///
+    /// It lives on this error because it bounds several editors, not one:
+    /// [`Self::InvalidPrecision`] is the one variant that reports it.
+    pub const MAX_PRECISION: u8 = 15;
+}
+
 impl PartialEq for ApplicationError {
     /// Identity: equal only for values sharing one wrapped error.
     fn eq(&self, other: &Self) -> bool {

@@ -275,34 +275,6 @@ fn a_tool_thread_gets_its_screenshot_after_the_host_renders() -> TestResult {
     Ok(())
 }
 
-#[cfg(feature = "png")]
-#[test]
-fn the_png_decodes_to_the_same_pixels() -> TestResult {
-    let image = frame(37, 5);
-    let decoded = pert_ui::images::decode(&image.encode_png())?;
-    assert_eq!((decoded.width(), decoded.height()), (37, 5));
-    // Opaque pixels premultiply to themselves.
-    assert_eq!(decoded.pixels(), image.pixels());
-    Ok(())
-}
-
-#[cfg(feature = "png")]
-#[test]
-fn a_translucent_png_decodes_to_the_same_premultiplied_pixels() -> TestResult {
-    // Straight colors at several coverages, premultiplied as the renderer
-    // stores them.
-    let straight = vec![
-        255, 255, 255, 128, 200, 40, 10, 64, 30, 90, 250, 1, 5, 6, 7, 0,
-    ];
-    let premultiplied = RasterImage::from_srgba8(4, 1, straight)?;
-    let image = FrameImage::new(4, 1, premultiplied.pixels().to_vec())?;
-    let decoded = pert_ui::images::decode(&image.encode_png())?;
-    for (back, original) in decoded.pixels().iter().zip(image.pixels()) {
-        assert!(back.abs_diff(*original) <= 1, "{back} vs {original}");
-    }
-    Ok(())
-}
-
 #[test]
 fn a_replacement_at_the_same_path_is_not_the_admitted_target() -> TestResult {
     let mut ui = ui(1.0)?;
@@ -538,45 +510,9 @@ fn capture_causes_normalize_runtime_errors_and_remain_owned() {
         CaptureError::Runtime(runtime)
     );
     assert_eq!(
-        CaptureError::from(DrawError::InvalidColor),
-        CaptureError::Drawing(DrawError::InvalidColor)
+        CaptureError::from(DrawError::Scene(SceneError::InvalidColor)),
+        CaptureError::Drawing(DrawError::Scene(SceneError::InvalidColor))
     );
-}
-
-#[cfg(feature = "serde")]
-#[test]
-fn capture_serde_preserves_portable_outcomes_and_rejects_rust_causes() -> TestResult {
-    for (error, wire) in [
-        (CaptureError::Unsupported, "\"Unsupported\""),
-        (
-            CaptureError::Backend("lost".into()),
-            "{\"Backend\":\"lost\"}",
-        ),
-        (
-            CaptureError::Limit(LimitError::FrameSize {
-                width: 5000,
-                height: 4000,
-            }),
-            "{\"Limit\":{\"FrameSize\":{\"width\":5000,\"height\":4000}}}",
-        ),
-    ] {
-        assert_eq!(serde_json::to_string(&error)?, wire);
-        assert_eq!(serde_json::from_str::<CaptureError>(wire)?, error);
-    }
-    for error in [
-        CaptureError::Runtime(RuntimeError::BorrowConflict),
-        CaptureError::Drawing(DrawError::PendingUpdates),
-        CaptureError::Runtime(ApplicationError::from("offline").into()),
-    ] {
-        assert!(serde_json::to_string(&error).is_err());
-    }
-    for wire in [
-        "{\"Runtime\":\"BorrowConflict\"}",
-        "{\"Drawing\":\"PendingUpdates\"}",
-    ] {
-        assert!(serde_json::from_str::<CaptureError>(wire).is_err());
-    }
-    Ok(())
 }
 
 #[test]
@@ -594,7 +530,7 @@ fn capture_forwards_owned_paint_causes_to_the_client() -> TestResult {
         }
     }
     for cause in [
-        DrawError::InvalidColor,
+        DrawError::Scene(SceneError::InvalidColor),
         DrawError::Runtime(RuntimeError::Geometry(GeometryError::Negative)),
         DrawError::Runtime(ApplicationError::from("host paint failed").into()),
     ] {

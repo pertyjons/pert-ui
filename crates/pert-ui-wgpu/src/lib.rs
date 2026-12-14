@@ -21,7 +21,7 @@ mod shapes;
 mod strokes;
 mod textures;
 
-use pert_ui_runtime::{
+use pert_ui_scene::{
     Color, DisplayList, DrawCommand, ImageSampling, MaskBlend, MaskImage, PhysicalExtent,
     QuarterTurn, RasterImage,
 };
@@ -129,9 +129,9 @@ struct Batch {
 #[non_exhaustive]
 pub enum RenderError {
     /// Vector fallback could not flatten or rasterize the supplied geometry,
-    /// or a stroke could not be prepared, with the errors of [`pert_ui_runtime::PreparedStroke::new`].
+    /// or a stroke could not be prepared, with the errors of [`pert_ui_scene::PreparedStroke::new`].
     #[error(transparent)]
-    Drawing(#[from] pert_ui_runtime::DrawError),
+    Drawing(#[from] pert_ui_scene::SceneError),
     /// A surface, capture or scene exceeds a documented budget or a device limit.
     ///
     /// The renderer stays usable: resize to a smaller extent or submit a smaller
@@ -141,7 +141,7 @@ pub enum RenderError {
     /// A shape command could not be prepared for the frame: its geometry
     /// lies outside the range a renderer evaluates, or it is malformed.
     #[error(transparent)]
-    Shape(#[from] pert_ui_runtime::ShapePrepareError),
+    Shape(#[from] pert_ui_scene::ShapePrepareError),
     /// The renderer has no nonzero surface extent: it was created at zero size
     /// or last resized to zero. A nonzero [`Renderer::resize`] configures it.
     #[error("the surface has no nonzero extent to render into")]
@@ -161,7 +161,7 @@ pub enum RenderError {
 
 /// Presentation limits are shared with the CPU renderer and the facade, so
 /// they are defined in `pert-ui-runtime` and re-exported here unchanged.
-pub use pert_ui_runtime::{LimitError, ResourceKind};
+pub use pert_ui_scene::{LimitError, ResourceKind};
 
 /// Asynchronous GPU notification. Marshal to the owning UI/event-loop thread.
 /// The callback can run on driver threads; it must not touch live UI handles.
@@ -248,7 +248,7 @@ impl Shared {
 /// hosts may integrate it directly. Only this explicit backend crate exposes wgpu
 /// surface interop; the runtime and ordinary facade APIs contain no wgpu types.
 /// A stroke is covered on the GPU: it is prepared with
-/// [`pert_ui_runtime::PreparedStroke`], which flattens its curves, into
+/// [`pert_ui_scene::PreparedStroke`], which flattens its curves, into
 /// segment records, one quad per
 /// segment writes its coverage into the stroke's region of a half-float
 /// coverage page in a pass before the scene's, and the scene pass draws the
@@ -256,11 +256,11 @@ impl Shared {
 /// for it, and the pages keep their coverage while the frame's strokes do
 /// not change. Fills use a retained CPU coverage fallback; original paths stay in the public scene. A
 /// [`DrawCommand::DrawShape`] is prepared with
-/// [`pert_ui_runtime::PreparedShape`] into fixed-size records of a storage
+/// [`pert_ui_scene::PreparedShape`] into fixed-size records of a storage
 /// buffer, each drawn as an instanced quad whose fragment stage evaluates the
 /// reference coverage formulas: one record over the span for an arc or a
 /// triangle or a small rectangle, and for a rectangle with a large
-/// [`pert_ui_runtime::PreparedShape::solid_box`] the strips around it, while
+/// [`pert_ui_scene::PreparedShape::solid_box`] the strips around it, while
 /// the box itself has one color and is drawn as a quad of the fill pipeline,
 /// without evaluation. Consecutive shapes without such a box are one draw.
 /// A shape's records are in frame pixels, so they are encoded again when the
@@ -279,7 +279,7 @@ impl Shared {
 /// `Arc` of a winit window:
 ///
 /// ```no_run
-/// use pert_ui_runtime::{DisplayList, PhysicalExtent};
+/// use pert_ui_scene::{DisplayList, PhysicalExtent};
 /// use pert_ui_wgpu::{Frame, Notice, RenderError, Renderer};
 /// use std::sync::mpsc::{Receiver, Sender};
 ///
@@ -368,8 +368,8 @@ pub struct Renderer {
     batches: Vec<Batch>,
     scene: Option<DisplayList>,
     // The frame mapping `scene` was prepared for.
-    mapping: Option<pert_ui_runtime::FrameMapping>,
-    rasterizer: pert_ui_runtime::VectorRasterizer,
+    mapping: Option<pert_ui_scene::FrameMapping>,
+    rasterizer: pert_ui_scene::VectorRasterizer,
     encoded: RetainedGeometry,
 }
 
@@ -966,7 +966,7 @@ impl Renderer {
     pub fn render_offscreen(
         &mut self,
         scene: DisplayList,
-    ) -> Result<pert_ui_runtime::FrameImage, RenderError> {
+    ) -> Result<pert_ui_scene::FrameImage, RenderError> {
         let extent = self.extent.ok_or(RenderError::Unconfigured)?;
         let (width, height) = (extent.width(), extent.height());
         let swap = match self.config.format {
@@ -982,7 +982,7 @@ impl Renderer {
         let bytes = u64::from(width)
             .checked_mul(u64::from(height))
             .and_then(|pixels| pixels.checked_mul(4));
-        if bytes.is_none_or(|bytes| bytes > pert_ui_runtime::FrameImage::MAX_BYTES as u64) {
+        if bytes.is_none_or(|bytes| bytes > pert_ui_scene::FrameImage::MAX_BYTES as u64) {
             return Err(LimitError::FrameSize { width, height }.into());
         }
         // `resize` checked the extent against this device's texture dimension
@@ -1069,7 +1069,7 @@ impl Renderer {
         let rgba = unpack_readback(&mapped, width, height, padded, swap);
         drop(mapped);
         buffer.unmap();
-        pert_ui_runtime::FrameImage::new(width, height, rgba)
+        pert_ui_scene::FrameImage::new(width, height, rgba)
             .map_err(|e| RenderError::Graphics(e.to_string()))
     }
     fn prepare_scene(&mut self, scene: DisplayList) -> Result<(), RenderError> {
@@ -1293,9 +1293,9 @@ impl Renderer {
 // frame pixels, so an equal scene is prepared again for another extent.
 fn prepared_for(
     current: Option<&DisplayList>,
-    current_mapping: Option<pert_ui_runtime::FrameMapping>,
+    current_mapping: Option<pert_ui_scene::FrameMapping>,
     scene: &DisplayList,
-    mapping: Option<pert_ui_runtime::FrameMapping>,
+    mapping: Option<pert_ui_scene::FrameMapping>,
 ) -> bool {
     current == Some(scene) && current_mapping == mapping
 }
@@ -1305,8 +1305,8 @@ fn prepared_for(
 fn frame_mapping(
     scene: &DisplayList,
     extent: PhysicalExtent,
-) -> Option<pert_ui_runtime::FrameMapping> {
-    pert_ui_runtime::FrameMapping::new(extent.width(), extent.height(), scene.viewport()).ok()
+) -> Option<pert_ui_scene::FrameMapping> {
+    pert_ui_scene::FrameMapping::new(extent.width(), extent.height(), scene.viewport()).ok()
 }
 
 #[cfg(test)]
@@ -1377,8 +1377,8 @@ fn validate_command_gradients(
     scene: &DisplayList,
     command: &DrawCommand,
 ) -> Result<(), RenderError> {
-    let check = |paint: pert_ui_runtime::RecordedPaint| -> Result<(), RenderError> {
-        if let pert_ui_runtime::Paint::Gradient(id) = paint
+    let check = |paint: pert_ui_scene::RecordedPaint| -> Result<(), RenderError> {
+        if let pert_ui_scene::Paint::Gradient(id) = paint
             && scene.gradient(id).is_none()
         {
             return Err(RenderError::Graphics(
@@ -1408,7 +1408,7 @@ fn validate_command_gradients(
 fn geometry_commands(
     scene: &DisplayList,
     commands: &[DrawCommand],
-    mapping: Option<&pert_ui_runtime::FrameMapping>,
+    mapping: Option<&pert_ui_scene::FrameMapping>,
     target: layers::TargetPlacement,
     bytes: &mut Vec<u8>,
     records: &mut Vec<u8>,
@@ -1441,10 +1441,10 @@ fn geometry_commands(
                 }
                 None => (0, None),
             };
-            let source = if matches!(fill, Some(pert_ui_runtime::Paint::Gradient(_)))
+            let source = if matches!(fill, Some(pert_ui_scene::Paint::Gradient(_)))
                 || matches!(
                     border.map(|b| b.paint()),
-                    Some(pert_ui_runtime::Paint::Gradient(_))
+                    Some(pert_ui_scene::Paint::Gradient(_))
                 ) {
                 Source::GradientShape
             } else {
@@ -1498,7 +1498,7 @@ fn geometry_commands(
         } = *command
         {
             // Lowering turned every coverage shadow into masks.
-            let pert_ui_runtime::ShadowCaster::Shape { rect, shape, .. } = caster else {
+            let pert_ui_scene::ShadowCaster::Shape { rect, shape, .. } = caster else {
                 return Err(RenderError::UnsupportedGraphics(
                     "unlowered coverage shadow".into(),
                 ));
@@ -1573,7 +1573,7 @@ fn geometry_commands(
         let (rect, paint, clip, source, turn) = match *command {
             DrawCommand::FillRect { rect, color } => (
                 rect,
-                pert_ui_runtime::Paint::Solid(color),
+                pert_ui_scene::Paint::Solid(color),
                 None,
                 Source::Fill,
                 QuarterTurn::None,
@@ -1590,22 +1590,22 @@ fn geometry_commands(
                     .mask(mask)
                     .ok_or_else(|| RenderError::Graphics("invalid scene mask reference".into()))?;
                 let source = match (blend, paint) {
-                    (MaskBlend::Linear, pert_ui_runtime::Paint::Solid(_)) => {
+                    (MaskBlend::Linear, pert_ui_scene::Paint::Solid(_)) => {
                         Source::Mask(mask.index())
                     }
-                    (MaskBlend::Linear, pert_ui_runtime::Paint::Gradient(_)) => {
+                    (MaskBlend::Linear, pert_ui_scene::Paint::Gradient(_)) => {
                         Source::GradientMask(mask.index())
                     }
-                    (MaskBlend::Text, pert_ui_runtime::Paint::Solid(_)) => {
+                    (MaskBlend::Text, pert_ui_scene::Paint::Solid(_)) => {
                         Source::TextMask(mask.index())
                     }
-                    (MaskBlend::Text, pert_ui_runtime::Paint::Gradient(_)) => {
+                    (MaskBlend::Text, pert_ui_scene::Paint::Gradient(_)) => {
                         Source::GradientTextMask(mask.index())
                     }
-                    (MaskBlend::Squared, pert_ui_runtime::Paint::Solid(_)) => {
+                    (MaskBlend::Squared, pert_ui_scene::Paint::Solid(_)) => {
                         Source::SquaredMask(mask.index())
                     }
-                    (MaskBlend::Squared, pert_ui_runtime::Paint::Gradient(_)) => {
+                    (MaskBlend::Squared, pert_ui_scene::Paint::Gradient(_)) => {
                         Source::GradientSquaredMask(mask.index())
                     }
                     (MaskBlend::Linear | MaskBlend::Text | MaskBlend::Squared, _) => {
@@ -1646,13 +1646,7 @@ fn geometry_commands(
                     index: image.index(),
                     filter,
                 };
-                (
-                    rect,
-                    pert_ui_runtime::Paint::Solid(tint),
-                    clip,
-                    source,
-                    turn,
-                )
+                (rect, pert_ui_scene::Paint::Solid(tint), clip, source, turn)
             }
             _ => {
                 return Err(RenderError::UnsupportedGraphics(
@@ -1670,7 +1664,7 @@ fn geometry_commands(
         let bottom = (y + h).min(height).min(cy + ch);
         if right <= left
             || bottom <= top
-            || matches!(paint, pert_ui_runtime::Paint::Solid(color) if color.alpha() == 0.0)
+            || matches!(paint, pert_ui_scene::Paint::Solid(color) if color.alpha() == 0.0)
         {
             continue;
         }
@@ -1693,7 +1687,7 @@ fn geometry_commands(
             [r, b, u1, v1],
         ];
         match paint {
-            pert_ui_runtime::Paint::Solid(color) => {
+            pert_ui_scene::Paint::Solid(color) => {
                 let [red, green, blue, alpha] = color.channels();
                 push_quad(
                     bytes,
@@ -1703,7 +1697,7 @@ fn geometry_commands(
                     }),
                 );
             }
-            pert_ui_runtime::Paint::Gradient(id) => {
+            pert_ui_scene::Paint::Gradient(id) => {
                 let index = u32::try_from(id.index()).map_err(|_| LimitError::VertexCount)?;
                 push_gradient_quad(
                     bytes,

@@ -321,16 +321,32 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
-    /// use pert_ui::testing::*;
+    /// use pert_ui::{component::*, prelude::*};
     /// use std::time::Duration;
+    ///
+    /// struct ClickTarget(Signal<i32>);
+    /// impl Component for ClickTarget {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(80.0, 32.0)?)
+    ///     }
+    ///     fn pointer_input(&mut self, _: &mut EventContext, event: PointerEvent)
+    ///         -> Result<InputOutcome, RuntimeError> {
+    ///         match event.kind() {
+    ///             PointerKind::Press(PointerButton::Primary) => Ok(InputOutcome::Handled),
+    ///             PointerKind::Release(PointerButton::Primary) => {
+    ///                 self.0.update(|n| *n += 1)?;
+    ///                 Ok(InputOutcome::Handled)
+    ///             }
+    ///             _ => Ok(InputOutcome::Ignored),
+    ///         }
+    ///     }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let clicks = ui.signal(0);
-    /// let counter = clicks.clone();
-    /// let button = ui.mount_tree(Element::new("add",
-    ///     Button::new("Add", move |_| counter.update(|n| *n += 1))))?;
+    /// let button = ui.mount_tree(Element::new("add", ClickTarget(clicks.clone())))?;
     /// ui.flush(Duration::ZERO)?; // lays the button out
     /// let [x, y, width, height] = ui.bounds(&button)?.ok_or("not laid out")?.values();
     /// let middle = Point::new(x + width / 2.0, y + height / 2.0)?;

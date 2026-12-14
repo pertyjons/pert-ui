@@ -29,7 +29,7 @@ pub enum StringRole {
     /// The editor context-menu item that pastes after the selection.
     TextPasteAfter,
     /// The context-menu item that selects all text, offered by
-    /// [`SelectableText`](crate::SelectableText).
+    /// `SelectableText`.
     TextSelectAll,
     /// The description of a text editor whose draft is not saved yet.
     TextModified,

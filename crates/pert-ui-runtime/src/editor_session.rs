@@ -104,10 +104,10 @@ struct SessionInner {
 /// Tab, or keeps the editor open after [`EditorOutcome::Refused`].
 ///
 /// The host calls [`Self::begin`] before it builds the editor, which binds the
-/// editor to that edit: [`TextField::session`](crate::TextField::session),
-/// [`IntegerInput::session`](crate::IntegerInput::session),
-/// [`DecimalInput::session`](crate::DecimalInput::session) and
-/// [`Select::session`](crate::Select::session) take an [`EditorAttachment`]
+/// editor to that edit: `TextField::session`,
+/// `IntegerInput::session`,
+/// `DecimalInput::session` and
+/// `Select::session` take an [`EditorAttachment`]
 /// with [`Self::attach`], and a custom editor does the same. Reports from an
 /// attachment of an earlier edit, or after a terminal report or
 /// [`Self::end`], are dropped, so an editor that loses focus because the host

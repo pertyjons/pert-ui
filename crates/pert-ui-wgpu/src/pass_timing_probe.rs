@@ -26,7 +26,7 @@
 //! and gradient shapes count as one kind although they are two pipelines,
 //! and text batches keep their order, so their mask bindings still change.
 use super::*;
-use pert_ui_runtime::{
+use pert_ui_widgets::{
     Button, Checkbox, ColorRole, Column, Container, Element, Label, Length, Point, Runtime,
     TextField, TextStyle, ViewScale, ViewTransform, Viewport, ZoomController, ZoomView,
 };

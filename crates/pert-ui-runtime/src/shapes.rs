@@ -1,20 +1,9 @@
 //! Shapes drawn as one command each: rectangles with round or cut corners,
 //! arcs and triangles, whose coverage a renderer computes per pixel.
-use crate::{Color, DrawCommand, DrawError, Length, Painter, Point, Rect};
-
-mod prepare;
-mod shadow;
-mod stroke;
-pub use prepare::{
-    ArcGeometry, Border, Boundary, Corner, CornerKind, CornerPosition, FrameMapping, Inner, Paint,
-    PreparedCorner, PreparedShape, RecordedPaint, Shape, ShapeCoverage, ShapeGeometry,
-    ShapeParameters, ShapePrepareError, ShapeStyle, TriangleGeometry,
+use crate::{
+    ArcGeometry, Border, Color, CornerPosition, DrawCommand, DrawError, Length, Paint, Painter,
+    Point, Rect, Shadow, Shape, ShapeGeometry, ShapeStyle, TriangleGeometry,
 };
-pub(crate) use shadow::coverage::{Derivation, derive};
-pub(crate) use shadow::padded_rect;
-pub use shadow::{PreparedShadow, Shadow, ShadowCaster, ShadowParameters};
-pub use stroke::{PreparedStroke, StrokeCoverage, StrokePrepareError, StrokeSegment};
-pub(crate) use stroke::{drawn_half_width, stroke_reach};
 
 impl Painter {
     /// Strokes a circular arc with round end caps in local logical coordinates.
@@ -55,7 +44,7 @@ impl Painter {
     /// ```
     ///
     /// # Errors
-    /// Returns [`DrawError::Path`] with
+    /// Returns [`SceneError::Path`](crate::SceneError::Path) with
     /// [`PathError::InvalidParameter`](crate::PathError::InvalidParameter) for a non-finite
     /// angle or a sweep outside `0..=360`, and [`DrawError::Runtime`] holding
     /// [`RuntimeError::Geometry`](crate::RuntimeError::Geometry) for unrepresentable
@@ -87,12 +76,12 @@ impl Painter {
         )?;
         let arc = ArcGeometry::new(center, radius, start_degrees, sweep_degrees, width)?;
         let fill = self.intern_paint(paint.into());
-        self.list.fills.push(DrawCommand::DrawShape {
-            geometry: ShapeGeometry::Arc(arc),
-            fill: Some(fill),
-            border: None,
-            clip: self.clip,
-        });
+        self.list.push(DrawCommand::draw_shape(
+            ShapeGeometry::Arc(arc),
+            Some(fill),
+            None,
+            self.clip,
+        ));
         Ok(())
     }
     /// Fills a triangle defined by three local logical points, in either winding order.
@@ -122,12 +111,12 @@ impl Painter {
         let height = a.y().max(b.y()).max(c.y()) - y;
         Rect::new(x, y, width, height)?;
         let fill = self.intern_paint(paint.into());
-        self.list.fills.push(DrawCommand::DrawShape {
-            geometry: ShapeGeometry::Triangle(triangle),
-            fill: Some(fill),
-            border: None,
-            clip: self.clip,
-        });
+        self.list.push(DrawCommand::draw_shape(
+            ShapeGeometry::Triangle(triangle),
+            Some(fill),
+            None,
+            self.clip,
+        ));
         Ok(())
     }
     /// Fills a silhouette with antialiased coverage. A shape whose corners
@@ -214,26 +203,23 @@ impl Painter {
         style: ShapeStyle,
     ) -> Result<(), DrawError> {
         let [_, _, w, h] = rect.values();
-        let border = style.border.filter(|(width, _)| width.get() > 0.0);
-        if w == 0.0 || h == 0.0 || (style.fill.is_none() && border.is_none()) {
+        let (fill, border, inset) = style.into_parts();
+        let border = border.filter(|(width, _)| width.get() > 0.0);
+        if w == 0.0 || h == 0.0 || (fill.is_none() && border.is_none()) {
             return Ok(());
         }
-        let fill = style.fill.map(|p| p.record(&mut self.list));
+        let fill = fill.map(|p| p.record(&mut self.list));
         let border = border.map(|(w, p)| Border::new(w, p.record(&mut self.list)));
-        self.list.fills.push(DrawCommand::DrawShape {
-            geometry: if style.inset.get() > 0.0 {
-                ShapeGeometry::InsetRect {
-                    rect,
-                    shape,
-                    inset: style.inset,
-                }
+        self.list.push(DrawCommand::draw_shape(
+            if inset.get() > 0.0 {
+                ShapeGeometry::InsetRect { rect, shape, inset }
             } else {
                 ShapeGeometry::Rect { rect, shape }
             },
             fill,
             border,
-            clip: self.clip,
-        });
+            self.clip,
+        ));
         Ok(())
     }
     /// Draws an outer drop shadow behind the silhouette `(rect, shape)` with
@@ -250,15 +236,15 @@ impl Painter {
     /// Unlike ordinary drawing commands, an outer shadow extends outside this
     /// component's own allocated bounds up to its ancestor clip intersected
     /// with any explicit [`Self::with_clip`]. A clipping parent such as
-    /// [`Container`](crate::Container) or [`ScrollArea`](crate::ScrollArea)
+    /// `Container` or `ScrollArea`
     /// still clips its children's shadows at its edge. Shadows draw in normal
     /// paint order, so a later sibling's shadow paints over an earlier sibling.
     /// Presentation culling follows the existing contract: a hidden or fully
     /// clipped component casts no shadow back across its clip boundary, and
     /// single-component captures crop to the component's own `border_box`.
-    /// Physical shadow spans or parameters beyond [`PreparedShadow`]'s
+    /// Physical shadow spans or parameters beyond `PreparedShadow`'s
     /// 65 536-pixel evaluation domain are refused by the renderer with
-    /// [`ShapePrepareError::OutOfRange`].
+    /// `ShapePrepareError::OutOfRange`.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
@@ -297,12 +283,12 @@ impl Painter {
         if w == 0.0 || h == 0.0 || !(w + 2.0 * spread > 0.0 && h + 2.0 * spread > 0.0) {
             return;
         }
-        self.list.fills.push(DrawCommand::DrawShadow {
-            caster: crate::ShadowCaster::Shape { rect, shape },
+        self.list.push(DrawCommand::draw_shadow(
+            crate::ShadowCaster::shape(rect, shape),
             shadow,
             color,
-            clip: self.clip,
-        });
+            self.clip,
+        ));
     }
 
     /// Draws an outer shadow cast by the coverage of `image` drawn over
@@ -325,7 +311,7 @@ impl Painter {
     /// masks drawn near their pixel size: one drawn much smaller than its
     /// pixels can exceed [`MaskImage::MAX_PIXELS`](crate::MaskImage::MAX_PIXELS)
     /// once grown by the shadow's reach, which a renderer refuses with
-    /// [`DrawError::CoverageTooLarge`](crate::DrawError::CoverageTooLarge).
+    /// [`SceneError::CoverageTooLarge`](crate::SceneError::CoverageTooLarge).
     /// The derived shadow is one mask, so it also counts toward a renderer's
     /// own mask limits, such as the GPU renderer's largest texture side.
     /// With a zero blur radius the offset is rounded to whole physical
@@ -386,13 +372,13 @@ impl Painter {
         if color.alpha() == 0.0 || w == 0.0 || h == 0.0 {
             return;
         }
-        let mask = crate::MaskId(self.list.masks.intern(image));
-        self.list.fills.push(DrawCommand::DrawShadow {
-            caster: crate::ShadowCaster::Mask { rect, mask, turn },
+        let mask = self.list.intern_mask(image);
+        self.list.push(DrawCommand::draw_shadow(
+            crate::ShadowCaster::mask(rect, mask, turn),
             shadow,
             color,
-            clip: self.clip,
-        });
+            self.clip,
+        ));
     }
 
     /// Draws an outer shadow cast by `path` filled or stroked as `style`
@@ -457,17 +443,13 @@ impl Painter {
             return Ok(());
         }
         let vector = crate::VectorGeometry::new(path.clone(), style);
-        let vector = crate::VectorId(self.list.vectors.intern(&vector));
-        self.list.fills.push(DrawCommand::DrawShadow {
-            caster: crate::ShadowCaster::Vector {
-                vector,
-                origin: Point::default(),
-                scale: 1.0,
-            },
+        let vector = self.list.intern_vector(&vector);
+        self.list.push(DrawCommand::draw_shadow(
+            crate::ShadowCaster::vector(vector, Point::default(), 1.0),
             shadow,
             color,
-            clip: self.clip,
-        });
+            self.clip,
+        ));
         Ok(())
     }
     /// Draws the keyboard focus ring the built-in controls draw, inward from
@@ -528,7 +510,10 @@ impl Painter {
     /// `FocusWidth` on the same `rect` and `shape`.
     ///
     /// A theme whose `FocusWidth` is zero draws no ring, so no band either.
-    pub(crate) fn focus_contrast(&mut self, rect: Rect, shape: Shape) -> Result<(), DrawError> {
+    ///
+    /// # Errors
+    /// As [`Self::draw_shape`].
+    pub fn focus_contrast(&mut self, rect: Rect, shape: Shape) -> Result<(), DrawError> {
         let width = self.metric(crate::MetricRole::FocusWidth);
         if width <= 0.0 {
             return Ok(());
@@ -598,7 +583,33 @@ impl Painter {
         role: crate::PaintRole,
         focused: bool,
     ) -> Result<(), DrawError> {
-        let _ = crate::controls::control_frame(self, rect, role, focused)?;
+        let shape = Shape::rounded(Length::new(self.metric(crate::MetricRole::CornerRadius))?);
+        let Some(background) = self.resolve_paint(role, rect) else {
+            return Ok(());
+        };
+        let width = self.metric(crate::MetricRole::BorderWidth);
+        let border = (matches!(
+            role,
+            crate::PaintRole::ButtonFrameDisabled
+                | crate::PaintRole::SelectFrameDisabled
+                | crate::PaintRole::MultiSelectFrameDisabled
+        ) && width > 0.0)
+            .then(|| (width, self.color(crate::ColorRole::Outline)));
+        let mut style = ShapeStyle::fill(background);
+        if let Some((width, color)) = border {
+            style = style.with_border(Length::new(width)?, color);
+        } else if focused {
+            style = style.with_border(
+                Length::new(self.metric(crate::MetricRole::FocusWidth))?,
+                self.color(crate::ColorRole::FocusRing),
+            );
+        }
+        self.draw_shape(rect, shape, style)?;
+        if focused && border.is_some() {
+            self.focus_ring(rect, shape)?;
+        } else if focused {
+            self.focus_contrast(rect, shape)?;
+        }
         Ok(())
     }
 
@@ -695,45 +706,7 @@ impl Painter {
         width: Length,
         color: Color,
     ) -> Result<(), DrawError> {
-        #[cfg(test)]
-        if width.get() != 0.0 && faults::fails(color) {
-            return Err(DrawError::CoverageTooLarge);
-        }
         self.draw_shape(rect, shape, ShapeStyle::border(width, color))
-    }
-}
-
-/// Fault injection for the crate's own tests: a stroke in the chosen color
-/// fails, so a test can show what a component keeps when a paint operation
-/// after its first ones fails. Not compiled outside tests.
-#[cfg(test)]
-pub(crate) mod faults {
-    use std::cell::Cell;
-
-    thread_local! {
-        static FAILING_STROKE: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
-    }
-
-    /// Makes every stroke in `color` on this thread fail until the returned
-    /// guard is dropped, also when a test panics.
-    #[must_use = "strokes fail only while the guard lives"]
-    pub(crate) fn fail_strokes_in(color: crate::Color) -> FailingStrokes {
-        FAILING_STROKE.with(|cell| cell.set(Some(color.channels())));
-        FailingStrokes(())
-    }
-
-    /// Ends [`fail_strokes_in`] when dropped.
-    #[derive(Debug)]
-    pub(crate) struct FailingStrokes(());
-
-    impl Drop for FailingStrokes {
-        fn drop(&mut self) {
-            FAILING_STROKE.with(|cell| cell.set(None));
-        }
-    }
-
-    pub(super) fn fails(color: crate::Color) -> bool {
-        FAILING_STROKE.with(|cell| cell.get() == Some(color.channels()))
     }
 }
 
@@ -744,6 +717,7 @@ mod tests {
         ColorRole, Component, Constraints, DrawCommand, MeasureContext, Palette, Runtime,
         RuntimeError, Size, UpdateContext, Viewport,
     };
+    use crate::{FrameMapping, Inner, PreparedShape, ShapeParameters};
     use std::time::Duration;
 
     struct FocusRingScene;
@@ -941,6 +915,7 @@ mod tests {
                 fill,
                 border,
                 clip,
+                ..
             },
         ] = scene.commands()
         else {
@@ -1219,102 +1194,6 @@ mod tests {
                 Ok(())
             }
         }
-    }
-
-    #[test]
-    fn a_shape_under_a_view_transform_is_composed_at_its_displayed_size()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-        let zoom = crate::ZoomController::new(&ui);
-        let paints = std::rc::Rc::new(std::cell::Cell::new(0));
-        ui.mount_tree(crate::Element::new(
-            "canvas",
-            crate::ZoomView::new([(
-                Point::new(10.0, 5.0)?,
-                crate::Element::new(
-                    "tile",
-                    Tile {
-                        foreground: false,
-                        paints: paints.clone(),
-                    },
-                ),
-            )])
-            .controller(&zoom),
-        ))?;
-        ui.flush(Duration::ZERO)?;
-        let shapes = |ui: &mut Runtime| -> Result<Vec<(ShapeGeometry, Option<Border>)>, DrawError> {
-            Ok(ui
-                .paint()?
-                .commands()
-                .iter()
-                .filter_map(|command| match command {
-                    DrawCommand::DrawShape {
-                        geometry,
-                        border: border @ Some(_),
-                        ..
-                    } => Some((*geometry, *border)),
-                    _ => None,
-                })
-                .collect())
-        };
-        let [(ShapeGeometry::Rect { rect, shape }, Some(border))] = shapes(&mut ui)?[..] else {
-            return Err("not one bordered rectangle".into());
-        };
-        assert_eq!(rect.values(), [12.0, 8.0, 10.0, 20.0]);
-        assert_eq!(shape, Shape::rounded(Length::new(4.0)?));
-        assert_eq!(border.width().get(), 1.5);
-        // Magnified three times and moved: positions map through the view,
-        // and the corner and the border grow with it.
-        zoom.set(crate::ViewTransform::new(
-            crate::ViewScale::new(3.0)?,
-            Point::new(7.0, 11.0)?,
-        ))?;
-        ui.flush(Duration::from_secs(1))?;
-        let [(ShapeGeometry::Rect { rect, shape }, Some(border))] = shapes(&mut ui)?[..] else {
-            return Err("not one bordered rectangle".into());
-        };
-        assert_eq!(
-            rect.values(),
-            [7.0 + 3.0 * 12.0, 11.0 + 3.0 * 8.0, 30.0, 60.0]
-        );
-        assert_eq!(shape, Shape::rounded(Length::new(12.0)?));
-        assert_eq!(border.width().get(), 4.5);
-        // Beyond the eight-fold cap of prepared coverage a shape still
-        // follows the view: nothing was prepared that could be stretched.
-        zoom.set(crate::ViewTransform::new(
-            crate::ViewScale::new(16.0)?,
-            Point::new(-150.0, -100.0)?,
-        ))?;
-        ui.flush(Duration::from_secs(2))?;
-        let [(ShapeGeometry::Rect { rect, shape }, Some(border))] = shapes(&mut ui)?[..] else {
-            return Err("not one bordered rectangle".into());
-        };
-        assert_eq!(
-            rect.values(),
-            [-150.0 + 16.0 * 12.0, -100.0 + 16.0 * 8.0, 160.0, 320.0]
-        );
-        assert_eq!(shape, Shape::rounded(Length::new(64.0)?));
-        assert_eq!(border.width().get(), 24.0);
-        // A change that follows within the live-zoom interval reuses the
-        // retained drawing, and the shape is mapped rather than stretched.
-        let painted = paints.get();
-        zoom.set(crate::ViewTransform::new(
-            crate::ViewScale::new(8.0)?,
-            Point::new(-150.0, -100.0)?,
-        ))?;
-        ui.flush(Duration::from_millis(2010))?;
-        let [(ShapeGeometry::Rect { rect, shape }, Some(border))] = shapes(&mut ui)?[..] else {
-            return Err("not one bordered rectangle".into());
-        };
-        assert_eq!(
-            rect.values(),
-            [-150.0 + 8.0 * 12.0, -100.0 + 8.0 * 8.0, 80.0, 160.0]
-        );
-        assert_eq!(shape, Shape::rounded(Length::new(32.0)?));
-        assert_eq!(border.width().get(), 12.0);
-        assert_eq!(paints.get(), painted, "the tile was not painted again");
-        Ok(())
     }
 
     #[test]

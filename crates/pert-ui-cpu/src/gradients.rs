@@ -1,6 +1,6 @@
 //! Shape paints that vary across the frame. Solid-only shapes retain their run path.
 use super::*;
-use pert_ui_runtime::{Gradient, GradientGeometry, GradientId, GradientMapping};
+use pert_ui_scene::{Gradient, GradientGeometry, GradientId, GradientMapping, SceneError};
 
 #[derive(Clone, Copy)]
 pub(super) enum ShapePaint {
@@ -10,7 +10,7 @@ pub(super) enum ShapePaint {
 impl ShapePaint {
     pub(super) fn new(
         scene: &DisplayList,
-        paint: Option<pert_ui_runtime::RecordedPaint>,
+        paint: Option<pert_ui_scene::RecordedPaint>,
         mapping: &FrameMapping,
     ) -> Result<Self, CpuRenderError> {
         Ok(match paint {
@@ -20,10 +20,10 @@ impl ShapePaint {
                 .gradient(id)
                 .ok_or(CpuRenderError::InvalidReference)?
                 .prepare_paint(mapping)
-                .map_err(DrawError::from)?
+                .map_err(SceneError::from)?
             {
-                pert_ui_runtime::PreparedPaint::Gradient(params) => Self::Gradient(id, params),
-                pert_ui_runtime::PreparedPaint::Solid(color) => Self::Solid(premultiplied(color)),
+                pert_ui_scene::PreparedPaint::Gradient(params) => Self::Gradient(id, params),
+                pert_ui_scene::PreparedPaint::Solid(color) => Self::Solid(premultiplied(color)),
             },
             _ => return Err(CpuRenderError::Unsupported),
         })
@@ -202,10 +202,10 @@ impl Frame {
         &mut self,
         scene: &DisplayList,
         mask: &MaskImage,
-        rect: pert_ui_runtime::Rect,
-        clip: Option<pert_ui_runtime::Rect>,
+        rect: pert_ui_scene::Rect,
+        clip: Option<pert_ui_scene::Rect>,
         turn: QuarterTurn,
-        blend: pert_ui_runtime::MaskBlend,
+        blend: pert_ui_scene::MaskBlend,
         id: GradientId,
         params: GradientMapping,
     ) {
@@ -244,7 +244,7 @@ impl Frame {
                 rows.end as u32,
             ],
         );
-        let is_text = matches!(blend, pert_ui_runtime::MaskBlend::Text);
+        let is_text = matches!(blend, pert_ui_scene::MaskBlend::Text);
         for row in rows {
             let center_y = (row as f64 + 0.5) / self.scale_y;
             let v = ((center_y - y) / h) as f32;
@@ -267,12 +267,12 @@ impl Frame {
                     );
                     match straight {
                         Ok(color) => {
-                            let k = pert_ui_runtime::MaskBlend::Text.contrast_factor(color);
-                            pert_ui_runtime::MaskBlend::apply_contrast(raw, k)
+                            let k = pert_ui_scene::MaskBlend::Text.contrast_factor(color);
+                            pert_ui_scene::MaskBlend::apply_contrast(raw, k)
                         }
                         Err(_) => raw,
                     }
-                } else if blend == pert_ui_runtime::MaskBlend::Squared {
+                } else if blend == pert_ui_scene::MaskBlend::Squared {
                     raw * raw
                 } else {
                     raw

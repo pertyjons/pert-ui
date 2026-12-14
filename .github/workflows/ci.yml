@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 jobs:
-  headless:
-    name: Headless / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
+  workspace-dev:
+    name: Workspace dev / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
     strategy:
       fail-fast: false
       matrix:
@@ -23,9 +23,6 @@ jobs:
       RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
       RUSTDOCFLAGS: -D warnings
       CARGO_TERM_COLOR: always
-      # Each integration test links a separate binary; full debuginfo makes
-      # them large enough to fill the Linux runner disk and exceed the
-      # Windows PDB limit. Incremental caches are never reused in CI.
       CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_INCREMENTAL: 0
     steps:
@@ -34,6 +31,16 @@ jobs:
           persist-credentials: false
       - name: Install Rust
         run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal --component rustfmt --component clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-dev-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-dev-${{ matrix.toolchain }}-
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
@@ -51,66 +58,169 @@ jobs:
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
           cargo run --locked -p pert-ui-example-text-editor -- --headless
+          cargo run --locked -p pert-ui-gallery -- --headless
       - run: cargo test --locked --workspace --doc
+      - run: cargo doc --locked --workspace --no-deps
+
+  workspace-release:
+    name: Workspace release / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        toolchain: [stable]
+        include:
+          - os: ubuntu-latest
+            toolchain: 1.100.0
+    runs-on: ${{ matrix.os }}
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-release-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-release-${{ matrix.toolchain }}-
       - run: cargo test --locked --release --workspace
       - name: Model-check the live-data protocols with loom
         if: runner.os == 'Linux'
         run: cargo test --locked -p pert-ui-core --test loom --release
         env:
           RUSTFLAGS: --cfg loom
-      - run: cargo doc --locked --workspace --no-deps
+
+  feature-matrix:
+    name: Features / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        toolchain: [stable]
+        include:
+          - os: ubuntu-latest
+            toolchain: 1.100.0
+    runs-on: ${{ matrix.os }}
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+      RUSTDOCFLAGS: -D warnings
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal --component clippy
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-features-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-features-${{ matrix.toolchain }}-
+      # Facade feature-gated integration tests live in `tests/features`, so each
+      # feature configuration compiles all targets under Clippy and executes
+      # `--lib --test features` rather than re-running feature-independent
+      # widget suites already verified in `workspace-dev`.
       - run: cargo clippy --locked -p pert-ui --no-default-features --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features
+      - run: cargo test --locked -p pert-ui --no-default-features --lib --test features
       - run: cargo doc --locked -p pert-ui --no-default-features --no-deps
       - name: Check optional controls without desktop feature unification
-        run: cargo test --locked -p pert-ui-extras
-      - run: cargo clippy --locked -p pert-ui-extras --all-targets -- -D warnings
-      - run: cargo doc --locked -p pert-ui-extras --no-deps
-      - run: cargo test --locked -p pert-ui-extras --no-default-features
-      - run: cargo test --locked -p pert-ui-extras --features document
-      - run: cargo clippy --locked -p pert-ui-extras --features document --all-targets -- -D warnings
-      - run: cargo doc --locked -p pert-ui-extras --features document --no-deps
-      - run: cargo test --locked -p pert-ui-extras --features document-serde
-      - run: cargo clippy --locked -p pert-ui-extras --features document-serde --all-targets -- -D warnings
-      - run: cargo doc --locked -p pert-ui-extras --features document-serde --no-deps
-      - name: Reclaim build artifacts before image and SVG checks
-        run: cargo clean
+        run: |
+          cargo test --locked -p pert-ui-extras
+          cargo clippy --locked -p pert-ui-extras --all-targets -- -D warnings
+          cargo doc --locked -p pert-ui-extras --no-deps
+          cargo test --locked -p pert-ui-extras --no-default-features
+          cargo test --locked -p pert-ui-extras --features document
+          cargo clippy --locked -p pert-ui-extras --features document --all-targets -- -D warnings
+          cargo doc --locked -p pert-ui-extras --features document --no-deps
+          cargo test --locked -p pert-ui-extras --features document-serde
+          cargo clippy --locked -p pert-ui-extras --features document-serde --all-targets -- -D warnings
+          cargo doc --locked -p pert-ui-extras --features document-serde --no-deps
+        shell: bash
       - run: cargo clippy --locked -p pert-ui --features image-formats --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features image-formats
+      - run: cargo test --locked -p pert-ui --features image-formats --lib --test features
       - run: cargo doc --locked -p pert-ui --features image-formats --no-deps
       - run: cargo clippy --locked -p pert-ui --no-default-features --features png --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features png
+      - run: cargo test --locked -p pert-ui --no-default-features --features png --lib --test features
       - run: cargo clippy --locked -p pert-ui --features images --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features images
+      - run: cargo test --locked -p pert-ui --features images --lib --test features
       - run: cargo clippy --locked -p pert-ui --features svg --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features svg
+      - run: cargo test --locked -p pert-ui --features svg --lib --test features
       - run: cargo doc --locked -p pert-ui --features svg --no-deps
       - run: cargo clippy --locked -p pert-ui --no-default-features --features svg --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features svg
-      - name: Reclaim build artifacts before serde and CPU checks
-        run: cargo clean
+      - run: cargo test --locked -p pert-ui --no-default-features --features svg --lib --test features
       - run: cargo clippy --locked -p pert-ui --features serde --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features serde
+      - run: cargo test --locked -p pert-ui --features serde --lib --test features
       - run: cargo doc --locked -p pert-ui --features serde --no-deps
       - run: cargo clippy --locked -p pert-ui --no-default-features --features serde --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features serde
+      - run: cargo test --locked -p pert-ui --no-default-features --features serde --lib --test features
       - run: cargo clippy --locked -p pert-ui-core --features serde --all-targets -- -D warnings
       - run: cargo test --locked -p pert-ui-core --features serde
+      - run: cargo clippy --locked -p pert-ui-scene --features serde --all-targets -- -D warnings
+      - run: cargo test --locked -p pert-ui-scene --features serde
+      - run: cargo clippy --locked -p pert-ui-runtime --features serde --all-targets -- -D warnings
+      - run: cargo test --locked -p pert-ui-runtime --features serde
       - run: cargo clippy --locked -p pert-ui --features cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features cpu
+      - run: cargo test --locked -p pert-ui --features cpu --lib --test features
       - run: cargo doc --locked -p pert-ui --features cpu --no-deps
       - run: cargo clippy --locked -p pert-ui --no-default-features --features cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features cpu
+      - run: cargo test --locked -p pert-ui --no-default-features --features cpu --lib --test features
       - run: cargo doc --locked -p pert-ui --no-default-features --features cpu --no-deps
       - run: cargo clippy --locked -p pert-ui --features desktop-cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features desktop-cpu
+      - run: cargo test --locked -p pert-ui --features desktop-cpu --lib --test features
       - run: cargo doc --locked -p pert-ui --features desktop-cpu --no-deps
       - run: cargo clippy --locked -p pert-ui --no-default-features --features desktop-cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features desktop-cpu
+      - run: cargo test --locked -p pert-ui --no-default-features --features desktop-cpu --lib --test features
       - run: cargo doc --locked -p pert-ui --no-default-features --features desktop-cpu --no-deps
-      - run: cargo run --locked -p pert-ui-gallery -- --headless
-      - name: Reclaim build artifacts before packaging
-        run: cargo clean
+
+  packaging:
+    name: Packaging / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        toolchain: [stable]
+        include:
+          - os: ubuntu-latest
+            toolchain: 1.100.0
+    runs-on: ${{ matrix.os }}
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
+      CARGO_TERM_COLOR: always
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-pkg-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pkg-${{ matrix.toolchain }}-
       - name: Inspect library contents
         run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --list
       - name: Verify library packages
@@ -120,7 +230,7 @@ jobs:
     # Snapshots of the compiler messages pert-ui shapes with diagnostic
     # attributes (tests/diagnostics). rustc's wording changes between
     # releases, so one Linux job compares them with the pinned toolchain; the
-    # headless jobs above compile the ignored test and skip it.
+    # workspace jobs above compile the ignored test and skip it.
     name: Compiler diagnostics
     runs-on: ubuntu-latest
     env:
@@ -133,12 +243,22 @@ jobs:
           persist-credentials: false
       - name: Install Rust
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: linux-diagnostics-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
+          restore-keys: |
+            linux-diagnostics-
       - run: cargo test --locked -p pert-ui-diagnostics -- --ignored
 
   api-listing:
     # The public API listings under api/ must match the code. They are a view
     # for x86_64 Linux built with the pinned toolchain, so one Linux job
-    # checks them; the headless jobs above are unaffected.
+    # checks them; the workspace jobs above are unaffected.
     name: Public API listing
     runs-on: ubuntu-latest
     env:
@@ -149,6 +269,16 @@ jobs:
           persist-credentials: false
       - name: Install Rust
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)" --profile minimal
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/api/
+          key: linux-api-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
+          restore-keys: |
+            linux-api-
       - name: Install cargo-public-api
         run: cargo install --locked "cargo-public-api@$(sed -n 's/^TOOL_VERSION=//p' api/generate.sh)"
       - run: api/generate.sh

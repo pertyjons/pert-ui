@@ -11,7 +11,7 @@ use crate::runtime::{Invalidation, Node, RuntimeError, Shared};
 /// [`crate::DescribeContext`], and references to them.
 ///
 /// Constructors of built-in components that need local state (the open state
-/// of a [`crate::Select`] or [`crate::ContextMenu`], a controller's signals)
+/// of a `Select` or `ContextMenu`, a controller's signals)
 /// take `&impl StateOwner`, so they can be called with the [`crate::Runtime`]
 /// while an application builds its tree, and with the [`crate::UpdateContext`]
 /// or [`crate::EventContext`] a [`crate::Component`] receives when it
@@ -43,13 +43,22 @@ use crate::runtime::{Invalidation, Node, RuntimeError, Shared};
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{
-///     Choice, Component, ContextMenu, Element, Label, MenuItem, Runtime, RuntimeError, Select,
-///     UpdateContext,
-/// };
+/// use pert_ui::{Component, Element, ReadSignal, Runtime, RuntimeError, StateOwner, UpdateContext};
 ///
-/// /// A custom component that describes a select and a context menu from its
-/// /// update, with no `Runtime` at hand.
+/// struct Counter(ReadSignal<u8>);
+/// impl Counter {
+///     fn new(ui: &impl StateOwner) -> Self {
+///         Self(ui.signal(1_u8).read_only())
+///     }
+/// }
+/// impl Component for Counter {
+///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+///         let _ = cx.read(&self.0)?;
+///         Ok(())
+///     }
+/// }
+///
+/// /// A custom component that creates child state from its update, with no `Runtime` at hand.
 /// #[derive(Default)]
 /// struct Panel {
 ///     described: bool,
@@ -57,16 +66,7 @@ use crate::runtime::{Invalidation, Node, RuntimeError, Shared};
 /// impl Component for Panel {
 ///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
 ///         if !self.described {
-///             let mode = cx.signal(1_u8);
-///             let options = [Choice::new(1, "One"), Choice::new(2, "Two")];
-///             let select = Select::new(cx, mode, options)?;
-///             let rows = vec![MenuItem::new("copy", "Copy", |_| Ok(()))];
-///             let text = Element::new("text", Label::new("Text"));
-///             let menu = ContextMenu::new(cx, text, rows)?;
-///             cx.request_children(vec![
-///                 Element::new("mode", select),
-///                 Element::new("menu", menu),
-///             ]);
+///             cx.request_children(vec![Element::new("mode", Counter::new(cx))]);
 ///             self.described = true;
 ///         }
 ///         Ok(())
@@ -203,6 +203,46 @@ impl<O: StateOwner + ?Sized> StateOwner for &mut O {
     }
     fn ui_settings(&self) -> crate::UiSettings {
         O::ui_settings(self)
+    }
+}
+
+/// The state owner a description callback of a reactive container (`Dynamic`,
+/// `Show`, `Each`, or a custom equivalent) receives, for constructors that
+/// create their own UI-local state.
+///
+/// It only creates state: the callback runs during the component's update,
+/// where writes are rejected, and it offers no tracked reads and cannot change
+/// structure. Reading a captured signal with `get` inside the callback creates
+/// no dependency, so a change of that signal alone describes nothing again:
+/// combine every input the description depends on into the source binding,
+/// for example with [`ReadSignal::combine`]. A signal created here is new on
+/// every description, so a control bound to it starts over whenever the value
+/// changes; keep state that must survive in signals created outside the
+/// callback.
+pub struct DescribeContext<'a>(&'a crate::UpdateContext);
+
+impl<'a> DescribeContext<'a> {
+    /// Creates a state-creation-only context from an active `UpdateContext`.
+    #[must_use]
+    pub fn from_update(cx: &'a crate::UpdateContext) -> Self {
+        Self(cx)
+    }
+}
+
+/// Shows nothing of the component being described.
+impl std::fmt::Debug for DescribeContext<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DescribeContext").finish_non_exhaustive()
+    }
+}
+
+impl sealed::StateOwnerSeal for DescribeContext<'_> {}
+impl StateOwner for DescribeContext<'_> {
+    fn signal<T>(&self, value: T) -> Signal<T> {
+        self.0.signal(value)
+    }
+    fn ui_settings(&self) -> crate::UiSettings {
+        self.0.ui_settings()
     }
 }
 
@@ -393,14 +433,14 @@ impl<T> Signal<T> {
     /// [`RuntimeError::Closed`], like the original's.
     ///
     /// A row of a collection gets no state owner in
-    /// [`ListItems::build`](crate::ListItems::build) or
-    /// [`TableItems::cell`](crate::TableItems::cell). A display control in a
+    /// `ListItems::build` or
+    /// `TableItems::cell`. A display control in a
     /// row takes the record's value itself, such as
-    /// [`ProgressBar::new`](crate::ProgressBar::new), with no binding. An
+    /// `ProgressBar::new`, with no binding. An
     /// editing control should be controlled where it can be:
-    /// [`Checkbox::controlled`](crate::Checkbox::controlled),
-    /// [`Toggle::controlled`](crate::Toggle::controlled) and
-    /// [`InlineText::controlled`](crate::InlineText::controlled) take the
+    /// `Checkbox::controlled`,
+    /// `Toggle::controlled` and
+    /// `InlineText::controlled` take the
     /// record's value and propose each change, with no binding. For an
     /// editing control without a controlled form, a per-row binding made here
     /// is the advanced form: call it in `build` on a signal the rows hold, with the record's
@@ -527,6 +567,16 @@ impl<T: PartialEq> Signal<T> {
                     false
                 }
             });
+    }
+    /// Publishes a component-owned lifecycle status or revision value without
+    /// enforcing the application write-phase check.
+    ///
+    /// Reserved for component lifecycle transitions (such as unmount cleanup
+    /// or internal revision publication) where the value's equality and drop
+    /// perform no user callbacks. Ordinary application writes must use
+    /// [`Self::set`] or [`Self::set_changed`].
+    pub fn publish_lifecycle(&self, value: T) {
+        self.publish_trusted(value);
     }
     /// Publishes a library-owned value whose equality and drop run no user code,
     /// so no reentrant borrow can occur and publication cannot fail.
@@ -690,13 +740,31 @@ impl<T: Clone> ReadSignal<T> {
 }
 
 impl<T: 'static> ReadSignal<T> {
+    /// Returns a [`UiSettings`](crate::UiSettings) handle for this binding's
+    /// owning runtime.
+    pub fn ui_settings(&self) -> crate::UiSettings {
+        crate::UiSettings::from_shared(self.inner.shared.clone())
+    }
+    /// Checks whether the owning runtime currently permits state writes,
+    /// without modifying any value.
+    ///
+    /// Component controllers that hold side state alongside a signal use this
+    /// to reject mutations during forbidden phases or after shutdown before
+    /// touching their internal state.
+    ///
+    /// # Errors
+    /// Returns the phase or shutdown error that [`Signal::set`] would return.
+    pub fn check_writable(&self) -> Result<(), RuntimeError> {
+        self.inner.shared.writable()
+    }
     pub(crate) fn shared(&self) -> &Rc<Shared> {
         &self.inner.shared
     }
     /// The stored value's write counter, as [`Signal::revision`]; for a derived
     /// binding, its published result's. Read it after reading the value, which
     /// settles a derived binding.
-    pub(crate) fn revision(&self) -> u64 {
+    #[must_use]
+    pub fn revision(&self) -> u64 {
         self.inner.revision.get()
     }
     pub(crate) fn subscribe(&self, node: &Rc<Node>, kind: Invalidation) -> Subscription {
@@ -1204,27 +1272,27 @@ impl<T> ReadSignal<T> {
     pub fn same_source(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.inner, &other.inner)
     }
-    pub(crate) fn same_optional(a: &Option<Self>, b: &Option<Self>) -> bool {
-        match (a, b) {
-            (None, None) => true,
-            (Some(a), Some(b)) => a.same_source(b),
-            _ => false,
-        }
-    }
 }
 
-/// The one receipt contract's storage: an owned status that stays readable
-/// after runtime shutdown, mirrored by a binding for components.
+/// The shared receipt contract's storage: an owned status that stays readable
+/// after runtime shutdown, mirrored by a [`ReadSignal`] for components.
 ///
-/// Every receipt keeps its status here and exposes `status()` from
-/// [`Self::get`] and `status_binding()` from [`Self::binding`]. Only
-/// library-owned statuses are stored, whose equality and drop run no user code,
-/// so publication cannot fail and may happen in any phase, including a
-/// component's update or teardown; after shutdown the binding reads `Closed`
-/// while the owned status keeps its last value.
-pub(crate) struct ReceiptStatus<S> {
+/// Component receipts keep their status here and expose `status()` from
+/// [`Self::get`] and `status_binding()` from [`Self::binding`]. Store only
+/// small status values whose equality and drop run no user code, so
+/// publication cannot fail and may happen in any phase, including teardown;
+/// after shutdown the binding reads [`RuntimeError::Closed`] while the owned
+/// status keeps its last value.
+pub struct ReceiptStatus<S> {
     status: Rc<RefCell<S>>,
     binding: Signal<S>,
+}
+impl<S: std::fmt::Debug> std::fmt::Debug for ReceiptStatus<S> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ReceiptStatus")
+            .field("status", &*self.status.borrow())
+            .finish_non_exhaustive()
+    }
 }
 impl<S> Clone for ReceiptStatus<S> {
     fn clone(&self) -> Self {
@@ -1241,21 +1309,30 @@ impl<S: Clone + PartialEq> ReceiptStatus<S> {
             binding: Signal::new(shared, status),
         }
     }
-    /// The owned status, readable after shutdown.
-    pub(crate) fn get(&self) -> S {
+    /// Creates a new receipt status owned by the same runtime as `owner`.
+    #[must_use]
+    pub fn new_for<T>(owner: &Signal<T>, status: S) -> Self {
+        Self::new(owner.inner.shared.clone(), status)
+    }
+    /// The owned status, readable even after runtime shutdown.
+    #[must_use]
+    pub fn get(&self) -> S {
         self.status.borrow().clone()
     }
-    /// The status as a binding, which reads `Closed` after shutdown.
-    pub(crate) fn binding(&self) -> ReadSignal<S> {
+    /// The status as a reactive binding, which reads [`RuntimeError::Closed`]
+    /// after shutdown.
+    #[must_use]
+    pub fn binding(&self) -> ReadSignal<S> {
         self.binding.read_only()
     }
     /// Records a new status and notifies the binding's readers.
-    pub(crate) fn set(&self, status: S) {
+    pub fn set(&self, status: S) {
         self.status.replace(status.clone());
         self.binding.publish_trusted(status);
     }
-    /// Whether two handles report the same request.
-    pub(crate) fn same(&self, other: &Self) -> bool {
+    /// Whether two handles refer to the same receipt instance.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.status, &other.status)
     }
 }

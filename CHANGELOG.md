@@ -7,6 +7,33 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Split `pert-ui-scene` and `pert-ui-widgets` out of `pert-ui-runtime`.
+  Application imports from the `pert-ui` facade are unchanged.
+  - **Breaking (sub-crate consumers):** direct consumers of `pert-ui-runtime`
+    now import display-list, geometry, vector, image/glyph resource, render
+    limit and frame types from `pert-ui-scene` and built-in widgets from
+    `pert-ui-widgets`. `pert-ui-cpu` and `pert-ui-wgpu` now depend only on
+    `pert-ui-scene`; `CpuRenderError::Drawing` and `WgpuRenderError::Drawing`
+    hold `SceneError`, and `CpuRenderer` converts errors to
+    `CaptureRenderError` via `CaptureHost`.
+  - Added public runtime extension points on `pert-ui-runtime` (also exposed
+    through `pert-ui`): `Component::collection_extent`, `WeakWidgetId`,
+    `WidgetId::{is_visible, downgrade}`, `ReceiptStatus`,
+    `EventContext::owns_signal`, `Signal::publish_lifecycle`,
+    `ReadSignal::{ui_settings, check_writable, revision}`,
+    `UiSettings::{current_strings, library_text, string_binding}`,
+    `Element::{with_label_leading, map_children, from_each_item}`,
+    `Painter::{focus_contrast, clip_rect}`,
+    `RichText::{is_empty, push_rich, as_plain}`,
+    `TextLayout::{advance_width, blank_advance}`, `TextSelection::snapped`,
+    `SemanticItem::take_local`, `NativeWindowId::opening_title`,
+    `TextSource::{initial_content, from_role_initial}`, `Spacing::resolve`,
+    `RequestTracker::advance_generation`, and `FrameError`/`SceneError` in
+    `testing`.
+- Workspace development builds now use `debug = "line-tables-only"` with
+  optimized dependencies (`dev-full` keeps full debug info) and
+  `default-members` scoped to the library crates for faster iteration.
+
 - Added `Runtime::replace_root` to replace an attached root after validating
   its identity and the new tree. `RuntimeError::NotReplaceableRoot` reports
   an ineligible target.

@@ -7,7 +7,7 @@
 //! the windows' surface formats: the bind group layout, samplers and upload
 //! pool of a kind are device-wide, and only its pipeline is per surface format.
 use crate::{LimitError, RenderError, ResourceKind};
-use pert_ui_runtime::{MaskImage, RasterImage};
+use pert_ui_scene::{MaskImage, RasterImage};
 use std::{
     cell::RefCell,
     collections::HashMap,

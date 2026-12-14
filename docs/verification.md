@@ -64,16 +64,18 @@ this test.
 Changes to the core live-data protocol additionally run the release-profile
 Loom models named in AGENTS.md. Dependency, feature, platform and release
 changes also need the release tests, feature configurations, headless gallery
-and packaging steps of the workflow's `headless` job, the MSRV check AGENTS.md
+and packaging steps of `.github/workflows/ci.yml` (`workspace-dev`,
+`workspace-release`, `feature-matrix` and `packaging`), the MSRV check AGENTS.md
 names and the [package and consumer checks](#package-and-consumer-checks). A passing headless
 gate is evidence for contracts that do not require a native session; it is not
 evidence for GPU output, focus routing or platform integration.
-CI runs `cargo clean` between the base, image/SVG, serde/CPU and packaging
-groups to reclaim disk space before the next group, and builds the dev and test
-profiles without debuginfo or incremental caches; it retains every check. The
-facade's integration tests are grouped into a few area binaries under
-`crates/pert-ui/tests/<area>/main.rs`, so each feature configuration links a
-few test binaries instead of one per test file.
+CI splits dev, release, feature-matrix and packaging into parallel cached jobs
+and builds the dev and test profiles without debuginfo or incremental caches;
+it retains every check. The facade's integration tests are grouped into a few
+area binaries under `crates/pert-ui/tests/<area>/main.rs` (with feature-gated
+tests in `tests/features`), so feature configurations run `--lib --test features`
+alongside full `--all-targets` Clippy rather than re-running feature-independent
+widget suites for every feature flag.
 
 ### Text engine and toolchain
 

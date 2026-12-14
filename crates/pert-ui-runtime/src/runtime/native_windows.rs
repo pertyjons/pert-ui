@@ -61,13 +61,13 @@ pub(super) struct WindowData {
     pub(super) deferred_surface_dismissals: BTreeMap<u64, crate::SurfaceDismissal>,
     /// The compass side each shown help surface took when it was first laid
     /// out, by surface root, kept until the help is hidden.
-    pub(super) help_sides: std::cell::RefCell<BTreeMap<u64, crate::popover::HelpSide>>,
+    pub(super) help_sides: std::cell::RefCell<BTreeMap<u64, super::surfaces::HelpSide>>,
     /// Help sides chosen in the current layout pass, by help child: its
     /// owner, the owner's bounds and the side its pointer chose. The pointer's
     /// hit used the previous pass's geometry, so each is checked again once
     /// the pass is committed.
     pub(super) help_chosen:
-        std::cell::RefCell<Vec<(u64, u64, crate::Rect, crate::popover::HelpSide)>>,
+        std::cell::RefCell<Vec<(u64, u64, crate::Rect, super::surfaces::HelpSide)>>,
     /// Help children whose side was chosen again after such a check, which
     /// the next choice keeps without another.
     pub(super) help_rechosen: std::cell::RefCell<std::collections::BTreeSet<u64>>,
@@ -166,7 +166,8 @@ pub struct NativeWindowId(pub(super) Rc<WindowShared>);
 impl NativeWindowId {
     /// The title this detached window opened with, `None` for the main
     /// window, so a container that retitles it knows what it shows first.
-    pub(crate) fn opening_title(&self) -> Option<String> {
+    #[must_use]
+    pub fn opening_title(&self) -> Option<String> {
         self.0.opening_title.borrow().clone()
     }
 }

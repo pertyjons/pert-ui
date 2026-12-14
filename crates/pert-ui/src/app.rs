@@ -1084,9 +1084,12 @@ mod tests {
     #[test]
     fn a_renderer_drawing_error_is_recovered_as_a_component_failure() {
         let error = AppError::from_renderer(crate::platform::presenter::RenderError::Drawing(
-            DrawError::InvalidColor,
+            crate::SceneError::InvalidColor,
         ));
-        assert!(matches!(error, AppError::Drawing(DrawError::InvalidColor)));
+        assert!(matches!(
+            error,
+            AppError::Drawing(DrawError::Scene(crate::SceneError::InvalidColor))
+        ));
         assert!(error.is_component_failure());
         // A shape the renderer cannot prepare keeps its typed cause and is
         // recovered the same way.
@@ -1117,7 +1120,7 @@ mod tests {
             AppError::from(DrawError::Runtime(runtime.clone())),
             AppError::from(GeometryError::NonFinite),
             AppError::from_renderer(crate::platform::presenter::RenderError::Drawing(
-                DrawError::Runtime(runtime.clone()),
+                crate::SceneError::Geometry(GeometryError::NonFinite),
             )),
         ];
         for error in paths {
@@ -1151,9 +1154,7 @@ mod tests {
             height: 10,
             max: 16_384,
         };
-        let error = AppError::from_renderer(crate::platform::presenter::RenderError::Limit(
-            limit.clone(),
-        ));
+        let error = AppError::from_renderer(crate::platform::presenter::RenderError::Limit(limit));
         assert!(matches!(&error, AppError::Limit(inner) if *inner == limit));
         assert!(!error.is_component_failure());
         assert_eq!(error.to_string(), limit.to_string());
@@ -1162,7 +1163,7 @@ mod tests {
     #[test]
     fn a_failed_report_keeps_the_failure_and_its_cause_once() {
         use std::error::Error as _;
-        let failure = AppError::from(DrawError::InvalidColor);
+        let failure = AppError::from(DrawError::Scene(crate::SceneError::InvalidColor));
         let error = AppError::ErrorReporting {
             failure: Box::new(failure),
             io: std::io::Error::other("stderr closed"),

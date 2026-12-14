@@ -34,12 +34,37 @@ case "$rustc" in
 esac
 
 target_dir="$root/target/api"
-rm -f api/*/*.txt
+filter=("$@")
+
+want_package() {
+    local package="$1"
+    if [ "${#filter[@]}" -eq 0 ]; then
+        return 0
+    fi
+    local wanted
+    for wanted in "${filter[@]}"; do
+        if [ "$wanted" = "$package" ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+if [ "${#filter[@]}" -eq 0 ]; then
+    rm -f api/*/*.txt
+else
+    for wanted in "${filter[@]}"; do
+        rm -f "api/$wanted"/*.txt
+    done
+fi
 
 # listing <package> <configuration> [feature arguments...]
 listing() {
     local package="$1" configuration="$2"
     shift 2
+    if ! want_package "$package"; then
+        return 0
+    fi
     # Empty encoded flags take precedence over every other flag source
     # (environment, target-specific variables and Cargo configuration).
     CARGO_ENCODED_RUSTFLAGS='' CARGO_ENCODED_RUSTDOCFLAGS='' RUSTC_BOOTSTRAP=1 \
@@ -55,8 +80,11 @@ listing() {
 # The configurations CI checks, each package on its own.
 listing pert-ui-core default
 listing pert-ui-core serde --features serde
+listing pert-ui-scene default
+listing pert-ui-scene serde --features serde
 listing pert-ui-runtime default
 listing pert-ui-runtime serde --features serde
+listing pert-ui-widgets default
 listing pert-ui-cpu default
 listing pert-ui-wgpu default
 listing pert-ui-extras default

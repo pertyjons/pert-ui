@@ -41,13 +41,13 @@
 //! is in question; `docs/rendering-platform.md` states the tiers.
 use super::native_smoke::native_test_event_loop;
 use super::*;
-use pert_ui_runtime::{
+use pert_ui_widgets::{
     Column, Component, DrawError, Element, FillRule, Icon, ImageSampling, Label, Length, MaskImage,
     Painter, Path, Point, PointerEvent, PointerKind, QuarterTurn, RasterImage, ReadSignal, Rect,
     RichText, Runtime, RuntimeError, ScrollArea, Shape, TextColor, TextRenderingMode, TextStyle,
     UpdateContext, Viewport,
 };
-use pert_ui_runtime::{
+use pert_ui_widgets::{
     Constraints, Corner, CornerKind, CornerPosition, FrameMapping, MeasureContext, PreparedShadow,
     PreparedShape, PreparedStroke, Shadow, ShapeGeometry, ShapeStyle, Size, ViewScale,
     ViewTransform, ZoomController, ZoomView,
@@ -80,7 +80,7 @@ type Paint = Box<dyn Fn(&mut Painter) -> Result<(), DrawError>>;
 /// differ by the tolerance tier once for each. Empty when none overlap.
 fn mask_stacks(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     // Strokes stay vectors on both renderers; only masks are counted.
-    let lowered = pert_ui_runtime::VectorRasterizer::default().prepare_fills(scene)?;
+    let lowered = pert_ui_widgets::VectorRasterizer::default().prepare_fills(scene)?;
     let scale = lowered.viewport().scale();
     let mut stacks = vec![0u8; (SIZE * SIZE) as usize];
     for command in lowered.commands() {
@@ -145,11 +145,11 @@ fn case(
 fn tree(
     name: &'static str,
     scale: f64,
-    element: pert_ui_runtime::Element,
+    element: pert_ui_widgets::Element,
 ) -> Result<Case, Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::from_physical(
-        pert_ui_runtime::PhysicalExtent::new(SIZE, SIZE),
+        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
     )?)?;
     ui.mount_tree(element)?;
@@ -171,7 +171,7 @@ fn shapes(
 ) -> Result<Case, Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::from_physical(
-        pert_ui_runtime::PhysicalExtent::new(SIZE, SIZE),
+        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
     )?)?;
     ui.mount_tree(Element::new("fixture", Fixture(Box::new(paint))))?;
@@ -204,7 +204,7 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             && PreparedStroke::accepts(vector)
         {
             // A transparent solid stroke is not drawn and adds no allowance.
-            if matches!(paint, pert_ui_runtime::Paint::Solid(color) if color.alpha() == 0.0) {
+            if matches!(paint, pert_ui_widgets::Paint::Solid(color) if color.alpha() == 0.0) {
                 continue;
             }
             if edges.is_empty() {
@@ -250,7 +250,7 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
         }
         // A coverage shadow is drawn as a mask, whose tier is the interior's.
         if let DrawCommand::DrawShadow {
-            caster: pert_ui_runtime::ShadowCaster::Shape { rect, shape, .. },
+            caster: pert_ui_widgets::ShadowCaster::Shape { rect, shape, .. },
             shadow,
             color,
             clip,
@@ -374,7 +374,7 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
 /// stroke over the others. At the larger
 /// scales the frame cuts them.
 fn stroke_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
-    use pert_ui_runtime::{LineCap, LineJoin, PathBuilder, StrokeStyle};
+    use pert_ui_widgets::{LineCap, LineJoin, PathBuilder, StrokeStyle};
     let red = Color::from_srgb8(230, 40, 20, 255);
     let green = Color::from_srgb8(30, 180, 60, 255);
     let translucent = Color::from_linear(0.2, 0.4, 1.0, 0.45)?;
@@ -509,7 +509,7 @@ impl Component for Content {
 /// units sized to fill the frame at either factor, and its widths, sub-pixel
 /// ones included, are set in displayed pixels.
 fn viewed_strokes() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
-    use pert_ui_runtime::{LineCap, LineJoin, PathBuilder, StrokeStyle};
+    use pert_ui_widgets::{LineCap, LineJoin, PathBuilder, StrokeStyle};
     let red = Color::from_srgb8(230, 40, 20, 255);
     let green = Color::from_srgb8(30, 180, 60, 255);
     let translucent = Color::from_linear(0.2, 0.4, 1.0, 0.45)?;
@@ -622,7 +622,7 @@ const MITER_RATIO: f32 = 4000.0;
 /// miter running out of it, one with only its tip's wedge in it, at scales 1
 /// and 2.
 fn long_miters() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
-    use pert_ui_runtime::{LineCap, LineJoin, StrokeStyle};
+    use pert_ui_widgets::{LineCap, LineJoin, StrokeStyle};
     let red = Color::from_srgb8(230, 40, 20, 255);
     let translucent = Color::from_linear(0.2, 0.4, 1.0, 0.45)?;
     let mut cases = Vec::new();
@@ -1024,7 +1024,7 @@ fn the_stroke_fixtures_reach_view_scales_and_long_miters() -> Result<(), Box<dyn
 
 #[test]
 fn the_domain_fixture_evaluates_far_from_its_span() -> Result<(), Box<dyn std::error::Error>> {
-    use pert_ui_runtime::ShapeParameters;
+    use pert_ui_widgets::ShapeParameters;
     let case = domain_edge_case()?;
     let mapping = FrameMapping::new(SIZE, SIZE, case.scene.viewport())?;
     let mut farthest = Vec::new();
@@ -1072,7 +1072,7 @@ fn text_mode_case(
 ) -> Result<Case, Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::from_physical(
-        pert_ui_runtime::PhysicalExtent::new(SIZE, SIZE),
+        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
     )?)?;
     ui.ui_settings().set_text_rendering(mode)?;
@@ -1094,7 +1094,7 @@ fn text_mode_case(
 fn rich_icon_case(name: &'static str, scale: f64) -> Result<Case, Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::from_physical(
-        pert_ui_runtime::PhysicalExtent::new(SIZE, SIZE),
+        pert_ui_widgets::PhysicalExtent::new(SIZE, SIZE),
         scale,
     )?)?;
     ui.ui_settings()
@@ -1131,11 +1131,11 @@ fn checker() -> Result<RasterImage, DrawError> {
             &[20, 60, 200, 255]
         });
     }
-    RasterImage::from_srgba8(4, 4, pixels)
+    RasterImage::from_srgba8(4, 4, pixels).map_err(DrawError::from)
 }
 
 fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
-    use pert_ui_runtime::{Gradient, GradientExtend, GradientSpace};
+    use pert_ui_widgets::{Gradient, GradientExtend, GradientSpace};
     let mut cases = Vec::new();
     for scale in [1., 1.25, 2.] {
         for space in [
@@ -1266,14 +1266,14 @@ fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                     Rect::new(22.0, 2.0, 16.0, 14.0)?,
                     horiz.clone(),
                     QuarterTurn::None,
-                    pert_ui_runtime::MaskBlend::Text,
+                    pert_ui_widgets::MaskBlend::Text,
                 );
                 p.draw_mask_blended(
                     &mask,
                     Rect::new(34.0, 44.0, 16.0, 10.0)?,
                     horiz.clone(),
                     QuarterTurn::None,
-                    pert_ui_runtime::MaskBlend::Squared,
+                    pert_ui_widgets::MaskBlend::Squared,
                 );
                 p.fill_ellipse(Rect::new(40.0, 2.0, 14.0, 14.0)?, radial.clone())?;
                 p.stroke_polyline(
@@ -1282,9 +1282,9 @@ fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                         Point::new(18.0, 32.0)?,
                         Point::new(30.0, 22.0)?,
                     ],
-                    pert_ui_runtime::StrokeStyle::new(Length::new(3.0)?)
-                        .with_cap(pert_ui_runtime::LineCap::Round)
-                        .with_join(pert_ui_runtime::LineJoin::Miter),
+                    pert_ui_widgets::StrokeStyle::new(Length::new(3.0)?)
+                        .with_cap(pert_ui_widgets::LineCap::Round)
+                        .with_join(pert_ui_widgets::LineJoin::Miter),
                     horiz.clone(),
                 )?;
                 p.stroke_arc(
@@ -1451,7 +1451,7 @@ fn gradient_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
             Rect::new(22.0, 2.0, 16.0, 14.0)?,
             sweep.clone(),
             QuarterTurn::None,
-            pert_ui_runtime::MaskBlend::Text,
+            pert_ui_widgets::MaskBlend::Text,
         );
         p.stroke_arc(
             Point::new(34.0, 32.0)?,
@@ -1592,28 +1592,28 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
     ] {
         cases.push(shapes(name, false, scale, move |p| {
             p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
-            let text = p.text("Ag", None, pert_ui_runtime::TextStyle::Heading)?;
+            let text = p.text("Ag", None, pert_ui_widgets::TextStyle::Heading)?;
             let at = Point::new(4.0, 2.0)?;
             let glow = Shadow::new(Length::new(4.0)?).with_spread(1.0)?;
             // The text over its glow: where both cover a pixel, each may
             // differ by the tolerance tier.
             text.paint_shadow(p, at, glow, Color::from_linear(0.9, 0.3, 0.0, 0.8)?)?;
             text.paint(p, at, Color::from_linear(0.0, 0.0, 0.0, 1.0)?)?;
-            let line = pert_ui_runtime::Path::polyline([
+            let line = pert_ui_widgets::Path::polyline([
                 Point::new(6.0, 52.0)?,
                 Point::new(30.0, 36.0)?,
                 Point::new(58.0, 50.0)?,
             ])?;
-            let stroke = pert_ui_runtime::StrokeStyle::new(Length::new(2.0)?);
+            let stroke = pert_ui_widgets::StrokeStyle::new(Length::new(2.0)?);
             p.shadow_path(
                 &line,
-                pert_ui_runtime::VectorStyle::Stroke(stroke),
+                pert_ui_widgets::VectorStyle::Stroke(stroke),
                 Shadow::new(Length::new(6.0)?).with_offset(Point::new(0.0, 3.0)?),
                 Color::from_linear(0.0, 0.0, 0.0, 0.5)?,
             )?;
             p.stroke_path(&line, stroke, Color::from_linear(0.1, 0.2, 0.8, 1.0)?)?;
             let mask =
-                pert_ui_runtime::MaskImage::new(8, 8, (0..64).map(|i| (i * 4) as u8).collect())?;
+                pert_ui_widgets::MaskImage::new(8, 8, (0..64).map(|i| (i * 4) as u8).collect())?;
             p.shadow_mask(
                 &mask,
                 Rect::new(44.0, 6.0, 12.0, 12.0)?,
@@ -1621,7 +1621,7 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                 Color::from_linear(0.0, 0.3, 0.1, 0.7)?,
             );
             // An outline: spread alone, a crisp band around the mask.
-            let disc = pert_ui_runtime::MaskImage::new(
+            let disc = pert_ui_widgets::MaskImage::new(
                 10,
                 10,
                 (0..100)
@@ -1708,7 +1708,7 @@ fn corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
         tree(
             "text",
             1.0,
-            pert_ui_runtime::Element::new("label", pert_ui_runtime::Label::new("Pert ÅÄÖ fi 42")),
+            pert_ui_widgets::Element::new("label", pert_ui_widgets::Label::new("Pert ÅÄÖ fi 42")),
         )?,
         text_mode_case("text phase line", TextRenderingMode::PhaseLine, 1.0)?,
         text_mode_case("text phase line 75%", TextRenderingMode::PhaseLine, 0.75)?,
@@ -1720,12 +1720,12 @@ fn corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
         tree(
             "fractional scale",
             1.5,
-            pert_ui_runtime::Element::new("button", pert_ui_runtime::Button::new("Go", |_| Ok(()))),
+            pert_ui_widgets::Element::new("button", pert_ui_widgets::Button::new("Go", |_| Ok(()))),
         )?,
         tree(
             "thin rounded outline at 75%",
             0.75,
-            pert_ui_runtime::Element::new(
+            pert_ui_widgets::Element::new(
                 "outline",
                 Fixture(Box::new(|p| {
                     p.stroke_shape(
@@ -1750,7 +1750,7 @@ fn corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
 /// text, images, vector strokes, box shadows, and nested layers (depths 1–4)
 /// across scales 100%, 125% and 200%.
 fn layer_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
-    use pert_ui_runtime::{Container, Gradient, LayerClip, Opacity};
+    use pert_ui_widgets::{Container, Gradient, LayerClip, Opacity};
     let mut cases = Vec::new();
     let red = Color::from_srgb8(230, 50, 40, 255);
     let blue = Color::from_srgb8(40, 90, 235, 255);
@@ -1829,7 +1829,7 @@ fn layer_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
                     p.draw_mask(&mask, Rect::new(24.0, 22.0, 20.0, 20.0)?, sweep.clone());
                     p.stroke_polyline(
                         &[Point::new(4.0, 8.0)?, Point::new(44.0, 36.0)?],
-                        pert_ui_runtime::StrokeStyle::new(Length::new(3.0)?),
+                        pert_ui_widgets::StrokeStyle::new(Length::new(3.0)?),
                         sweep,
                     )?;
                     Ok::<(), DrawError>(())
@@ -1888,7 +1888,7 @@ fn layer_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
             ))
             .preferred_size(Size::new(44.0, 44.0)?)
             .background(blue)
-            .border_role(pert_ui_runtime::ColorRole::PanelBorder)
+            .border_role(pert_ui_widgets::ColorRole::PanelBorder)
             .clip_shape(Shape::rounded(Length::new(9.0)?))
             .opacity(Opacity::new(0.85)?),
         ),
@@ -2117,7 +2117,7 @@ fn linear(code: u8) -> f64 {
 
 /// Strict and theme gradients at the same position share only the stop upload.
 fn check_theme_ramp_identity(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::Error>> {
-    use pert_ui_runtime::{Gradient, IntoElement, PaintRole, ThemeMode, ThemePaint, ThemePoint};
+    use pert_ui_widgets::{Gradient, IntoElement, PaintRole, ThemeMode, ThemePaint, ThemePoint};
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(64., 64., 1.)?)?;
     let stops = [(0., Color::ACCENT), (1., Color::WHITE)];
@@ -2167,7 +2167,7 @@ fn check_theme_ramp_identity(renderer: &mut Renderer) -> Result<(), Box<dyn std:
 }
 /// Checks policy-aware replay of owned scenes, including fill and border separately.
 fn theme_range_cases(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::Error>> {
-    use pert_ui_runtime::{
+    use pert_ui_widgets::{
         Gradient, PaintRole, PreparedPaint, ThemeCoord, ThemeMode, ThemePaint, ThemePoint,
         ThemeSource,
     };
@@ -2175,7 +2175,7 @@ fn theme_range_cases(renderer: &mut Renderer) -> Result<(), Box<dyn std::error::
     let start_color = Color::from_linear(0.5, 0.1, 0.2, 0.5)?;
     let colors = [(0., start_color), (0.02, start_color), (1., end_color)];
     let stops = colors.map(|(t, c)| (t, ThemeSource::from(c)));
-    let logical = |x, y| -> Result<ThemePoint, pert_ui_runtime::GradientError> {
+    let logical = |x, y| -> Result<ThemePoint, pert_ui_widgets::GradientError> {
         Ok(ThemePoint::new(
             ThemeCoord::new(0., x)?,
             ThemeCoord::new(0., y)?,
@@ -2334,7 +2334,7 @@ impl ApplicationHandler<Notice> for Parity {
                 let case = shapes("move one of two gradient fills", false, 1., move |p| {
                     let stops = [(0., Color::ACCENT), (1., Color::WHITE)];
                     for origin in [x, 30.] {
-                        let gradient = pert_ui_runtime::Gradient::linear(
+                        let gradient = pert_ui_widgets::Gradient::linear(
                             Point::new(origin, 0.)?,
                             Point::new(origin + 20., 0.)?,
                             stops,

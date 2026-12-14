@@ -95,9 +95,13 @@ impl Default for ParagraphCache {
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{Element, Label, ParagraphDirection, Runtime, TextStyle};
+/// use pert_ui::{Component, Element, ParagraphDirection, Runtime, RuntimeError, TextStyle, UpdateContext};
+/// struct Host;
+/// impl Component for Host {
+///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+/// }
 /// let mut ui = Runtime::new();
-/// let id = ui.mount_tree(Element::new("example", Label::new("")))?;
+/// let id = ui.mount_tree(Element::new("example", Host))?;
 /// let layout = ui.event(&id, |cx| cx.paragraph("abc", None,
 ///     TextStyle::Body, ParagraphDirection::Auto))??;
 /// assert_eq!(layout.selection(3, 0)?.byte_range(), 0..3);
@@ -579,11 +583,17 @@ impl ParagraphLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Element, Label, Runtime, TextStyle};
+    use crate::{Component, Element, Runtime, TextStyle, UpdateContext};
+    struct Empty;
+    impl Component for Empty {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+    }
     #[test]
     fn oversized_paragraph_is_selectable_and_tiles_are_cropped() -> Result<(), RuntimeError> {
         let mut ui = Runtime::new();
-        let id = ui.mount_tree(Element::new("root", Label::new("")))?;
+        let id = ui.mount_tree(Element::new("root", Empty))?;
         ui.event(&id, |cx| -> Result<(), RuntimeError> {
             let content = "H".repeat(TextEditError::MAX_TEXT_BYTES);
             let line = cx.paragraph(

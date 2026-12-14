@@ -45,21 +45,26 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, Runtime, SplitAxis, SplitPane, Label};
+    /// use pert_ui::{
+    ///     Component, Element, Runtime, RuntimeError, UpdateContext, ViewState, WorkspaceError,
+    ///     WorkspaceValue,
+    /// };
+    /// struct Split { ratio: f64 }
+    /// impl Component for Split {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
+    ///         Ok(Some(
+    ///             ViewState::new("split")?.with("ratio", WorkspaceValue::number(self.ratio)?)?,
+    ///         ))
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
-    /// ui.mount_tree(Element::new(
-    ///     "main",
-    ///     SplitPane::new(
-    ///         SplitAxis::LeftRight,
-    ///         Element::new("left", Label::new("Left")),
-    ///         Element::new("right", Label::new("Right")),
-    ///     ),
-    /// ))?;
+    /// ui.mount_tree(Element::new("main", Split { ratio: 0.4 }))?;
     /// let workspace = ui.capture_workspace()?;
     /// assert_eq!(workspace.len(), 1);
     /// let text = workspace.encode();
     /// assert!(text.starts_with("pert-ui-workspace 2\n"));
-    /// # Ok::<(), pert_ui::WorkspaceError>(())
+    /// # Ok::<(), WorkspaceError>(())
     /// ```
     pub fn capture_workspace(&self) -> Result<Workspace, crate::WorkspaceError> {
         self.shared.readable()?;

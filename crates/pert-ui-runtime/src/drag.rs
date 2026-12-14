@@ -203,7 +203,7 @@ impl DragPreview {
     /// Default isolated group opacity (`0.85`) applied to a drag preview so
     /// targets underneath remain visible without double-blending overlapping
     /// preview elements. Override with [`Self::opacity`].
-    pub const DEFAULT_OPACITY: crate::Opacity = crate::Opacity::const_unit(0.85);
+    pub const DEFAULT_OPACITY: crate::Opacity = crate::drawing::const_opacity(0.85);
 
     /// No preview.
     pub fn none() -> Self {
@@ -237,9 +237,13 @@ impl DragPreview {
     /// preview with no offscreen layer.
     ///
     /// ```
-    /// use pert_ui_runtime::{DragPreview, Element, Label, Opacity};
+    /// use pert_ui_runtime::{Component, DragPreview, Element, Opacity, RuntimeError, UpdateContext};
     ///
-    /// let preview = DragPreview::element(Element::new("card", Label::new("Item")))
+    /// struct Card;
+    /// impl Component for Card {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// let preview = DragPreview::element(Element::new("card", Card))
     ///     .opacity(Opacity::OPAQUE);
     /// # let _ = preview;
     /// ```
@@ -367,7 +371,7 @@ pub enum DragOutcome {
     /// The last button was released where nothing claimed the drag: over no
     /// target, or outside the window. Nothing was dropped. Most sources treat
     /// this like [`Self::Cancelled`]; a source that gives a release in empty
-    /// space its own meaning, as a detachable [`Tabs`](crate::Tabs) strip does by
+    /// space its own meaning, as a detachable `Tabs` strip does by
     /// moving the tab into its own window, acts on it here.
     Unclaimed,
     /// Cancelled without a drop: released over a target that forbids the drop,

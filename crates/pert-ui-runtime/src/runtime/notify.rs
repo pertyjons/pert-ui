@@ -139,7 +139,7 @@ impl Drop for NotificationOriginGuard {
 /// Where a change to a component's own state came from.
 ///
 /// Components that report changes to state the user can change, such as
-/// [`Tabs::on_select`](crate::Tabs::on_select), name the origin with this type,
+/// `Tabs::on_select`, name the origin with this type,
 /// so an application can treat user navigation differently from the changes
 /// it caused itself. A navigation history, for example, records
 /// [`Self::User`] changes and ignores [`Self::Reveal`], which its own back

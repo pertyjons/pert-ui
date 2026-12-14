@@ -552,8 +552,8 @@ impl Runtime {
     /// operation is kept.
     ///
     /// Children a component requested through
-    /// [`crate::UpdateContext::request_children`], as [`crate::Dynamic`],
-    /// [`crate::Show`] and [`crate::Each`] do, are reconciled during the
+    /// [`crate::UpdateContext::request_children`], as `Dynamic`,
+    /// `Show` and `Each` do, are reconciled during the
     /// flush. When they are rejected, the site is
     /// [`crate::FailurePhase::Reconcile`] at that component, with the rejected
     /// description's keys in [`crate::FailureSite::description`]. Calling
@@ -563,8 +563,14 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Column, Component, FailurePhase, IntoElement, LayoutError,
+    /// use pert_ui::{Component, FailurePhase, IntoElement, LayoutError,
     ///     Runtime, RuntimeError, UpdateContext};
+    /// struct Form;
+    /// impl Component for Form {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    /// }
     /// struct Broken;
     /// impl Component for Broken {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -572,7 +578,7 @@ impl Runtime {
     ///     }
     /// }
     /// let mut ui = Runtime::new();
-    /// ui.mount_tree(Column::new([Broken.key("broken")]).key("form"))?;
+    /// ui.mount_tree(Form.key("form").children([Broken.key("broken")]))?;
     /// assert!(ui.flush(std::time::Duration::ZERO).is_err());
     /// let site = ui.last_failure().ok_or("a component failed")?;
     /// assert_eq!(site.path, ["form", "broken"]);

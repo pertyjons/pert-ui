@@ -1,6 +1,140 @@
 //! Validated geometry and public retained layout callbacks.
 use crate::{Component, Rect, Runtime, RuntimeError};
 
+/// One row a collection builds: a component or a described [`Element`],
+/// without a key of its own.
+///
+/// Convert a component with `.into()` (or [`RowItem::from`]): it is described
+/// as an element while its type is still known, so its reconciliation and
+/// initial children work as for any element. Convert an [`Element`] built with
+/// its label, part, hints, children or other element builders the same way: it
+/// keeps all of them, and only its key is replaced.
+///
+/// [`Self::into_element`] does that keying, for the built-in collections and
+/// for any composite that builds its own keyed rows. The row is a description:
+/// converting it mounts nothing, and the key must follow the ordinary
+/// sibling-key rules (nonempty and unique among the siblings it is requested
+/// with).
+#[derive(Debug)]
+#[must_use]
+pub struct RowItem(Element);
+impl RowItem {
+    /// The row as an element under `key`, with everything else it was
+    /// described with.
+    pub fn into_element(self, key: impl Into<String>) -> Element {
+        let mut element = self.0;
+        element.key = key.into();
+        element
+    }
+}
+/// Describes the component as an element whose key the collection replaces.
+impl<C: Component + 'static> From<C> for RowItem {
+    fn from(component: C) -> Self {
+        Self(Element::new("row", component))
+    }
+}
+/// Keeps the element whole; only its key is replaced when it is keyed.
+impl From<Element> for RowItem {
+    fn from(element: Element) -> Self {
+        Self(element)
+    }
+}
+
+/// What a keyed repeater's (`Each`) `build` returns for one item: any
+/// component, described under the item's key, or an [`Element`], whose own key
+/// is replaced with the item's.
+///
+/// The trait is sealed and its conversion is the library's: code never names
+/// or implements it directly, it only returns a component or an element from
+/// `build`, where the type is inferred. Nothing else can be an item:
+///
+/// ```compile_fail
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::EachItem;
+/// struct Row;
+/// impl EachItem for Row {}
+/// ```
+///
+/// A generic function cannot call the sealed conversion either, without or
+/// with an argument for the private token it requires:
+///
+/// ```compile_fail
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{EachItem, Element};
+/// fn convert<R: EachItem>(value: R) -> Element {
+///     value.into_item("chosen".to_owned())
+/// }
+/// ```
+///
+/// ```compile_fail
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{EachItem, Element};
+/// fn convert<R: EachItem>(value: R) -> Element {
+///     value.into_item("chosen".to_owned(), Default::default())
+/// }
+/// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be an `Each` item",
+    label = "an `Each` item is a component or an `Element`",
+    note = "return the component itself, such as `Label::new(text)`, or an `Element` for items of different component types"
+)]
+pub trait EachItem: each_sealed::EachItemSeal {}
+/// Every component is an item, described under the item's key.
+#[diagnostic::do_not_recommend]
+impl<C: Component + 'static> EachItem for C {}
+/// An element is an item, with its key replaced by the item's.
+impl EachItem for Element {}
+
+mod each_sealed {
+    use super::{Component, Element};
+
+    /// Proof that the conversion is called from this crate: the field is
+    /// private, only [`Self::new`] constructs one and nothing outside the
+    /// crate can name, construct, default or duplicate it, so no code
+    /// outside it can call [`EachItemSeal::into_item`].
+    #[derive(Debug)]
+    pub struct Token(());
+    impl Token {
+        pub(super) fn new() -> Self {
+            Self(())
+        }
+    }
+
+    /// Seals [`EachItem`](super::EachItem) and carries its conversion. The
+    /// distinct name keeps rustc from pointing at a dependency's own
+    /// `Sealed` trait when code tries to implement `EachItem`.
+    pub trait EachItemSeal {
+        /// The item's element under `key`.
+        fn into_item(self, key: String, token: Token) -> Element;
+    }
+    #[diagnostic::do_not_recommend]
+    impl<C: Component + 'static> EachItemSeal for C {
+        fn into_item(self, key: String, _: Token) -> Element {
+            Element::new(key, self)
+        }
+    }
+    impl EachItemSeal for Element {
+        fn into_item(mut self, key: String, _: Token) -> Element {
+            self.key = key;
+            self
+        }
+    }
+}
+
+/// Direction of a linear control, slot or line: a slider, a level meter, a
+/// virtual list's scroll axis or a divider. Positions increase rightward or
+/// upward.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Orientation {
+    /// Along x; the default. A slider has its minimum on the left and a
+    /// divider is a horizontal line.
+    #[default]
+    Horizontal,
+    /// Along y. A slider has its minimum at the bottom and a divider is a
+    /// vertical line.
+    Vertical,
+}
+
 /// Invalid layout configuration or a violated custom-container contract.
 ///
 /// Invalid sizes, points and rectangles are [`GeometryError`]s; this error is
@@ -13,7 +147,7 @@ use crate::{Component, Rect, Runtime, RuntimeError};
 #[non_exhaustive]
 pub enum LayoutError {
     /// A custom layout addressed a missing child or placed a child twice, or a
-    /// line index is outside a [`VirtualAxis`](crate::VirtualAxis).
+    /// line index is outside a `VirtualAxis`.
     #[error("invalid child placement")]
     InvalidChild,
     /// A described item's key is empty or whitespace-only. Keys identify
@@ -73,114 +207,7 @@ pub enum LayoutError {
     NoLanes,
 }
 
-/// Invalid geometry: a coordinate, extent, bound, scale or transform.
-///
-/// This is the one error of the validated geometry constructors: [`Size`],
-/// [`Constraints`], [`SizeLimits`], [`Point`](crate::Point),
-/// [`Length`](crate::Length), [`Rect`], [`Viewport`](crate::Viewport),
-/// [`Transform2D`](crate::Transform2D), [`ViewTransform`](crate::ViewTransform),
-/// [`ViewScale`](crate::ViewScale), [`Magnification`](crate::Magnification),
-/// [`AxisMapping`](crate::AxisMapping) and [`UiZoom`](crate::UiZoom). Nothing is
-/// clamped: an invalid value is rejected with the reason. It converts into
-/// [`RuntimeError::Geometry`](crate::RuntimeError::Geometry), and through it into
-/// [`DrawError`](crate::DrawError) and the facade's application error, so `?`
-/// works in every callback.
-///
-/// ```
-/// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{GeometryError, Rect, UiZoom, ViewScale};
-/// assert_eq!(Rect::new(0.0, 0.0, -1.0, 4.0), Err(GeometryError::Negative));
-/// assert_eq!(ViewScale::new(64.0), Err(GeometryError::ViewScaleOutOfRange));
-/// assert_eq!(
-///     UiZoom::new(4.0).unwrap_err().to_string(),
-///     "zoom factor is outside 0.75..=2"
-/// );
-/// ```
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[non_exhaustive]
-pub enum GeometryError {
-    /// A coordinate, extent, matrix entry, factor, angle or computed result is
-    /// NaN or infinite.
-    #[error("geometry value is not finite")]
-    NonFinite,
-    /// A width, height, length or available extent is negative.
-    #[error("extent is negative")]
-    Negative,
-    /// An extent that must be nonzero, such as a window size, is zero.
-    #[error("extent is zero")]
-    Empty,
-    /// A minimum exceeds its maximum.
-    #[error("minimum exceeds maximum")]
-    InvertedBounds,
-    /// A scale factor is zero or negative. An [`AxisMapping`](crate::AxisMapping)
-    /// also rejects a subnormal scale here, whose reciprocal is not finite.
-    #[error("scale must be positive")]
-    NonPositiveScale,
-    /// The matrix collapses the plane onto a line or a point, so it has no inverse.
-    #[error("transform is not invertible")]
-    Singular,
-    /// A view scale lies outside [`ViewScale::MIN`](crate::ViewScale::MIN)`..=`[`ViewScale::MAX`](crate::ViewScale::MAX).
-    #[error(
-        "view scale is outside {}..={}",
-        crate::ViewScale::MIN.get(),
-        crate::ViewScale::MAX.get()
-    )]
-    ViewScaleOutOfRange,
-    /// A UI zoom factor lies outside [`UiZoom::MIN`](crate::UiZoom::MIN)`..=`[`UiZoom::MAX`](crate::UiZoom::MAX).
-    #[error(
-        "zoom factor is outside {}..={}",
-        crate::UiZoom::MIN.get(),
-        crate::UiZoom::MAX.get()
-    )]
-    ZoomOutOfRange,
-}
-
-/// Finite nonnegative width and height in logical pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Size {
-    width: f32,
-    height: f32,
-}
-impl From<[u16; 2]> for Size {
-    /// Integer logical-pixel dimensions are always finite and nonnegative.
-    fn from([width, height]: [u16; 2]) -> Self {
-        Self {
-            width: f32::from(width),
-            height: f32::from(height),
-        }
-    }
-}
-impl Size {
-    /// Zero extent on both axes.
-    pub const ZERO: Self = Self {
-        width: 0.0,
-        height: 0.0,
-    };
-    /// Validates finite, nonnegative dimensions.
-    ///
-    /// # Errors
-    /// [`GeometryError::NonFinite`] for NaN or an infinity and
-    /// [`GeometryError::Negative`] for a negative dimension.
-    pub fn new(width: f32, height: f32) -> Result<Self, GeometryError> {
-        if !width.is_finite() || !height.is_finite() {
-            return Err(GeometryError::NonFinite);
-        }
-        if width < 0.0 || height < 0.0 {
-            return Err(GeometryError::Negative);
-        }
-        Ok(Self { width, height })
-    }
-    /// Width in logical pixels.
-    #[must_use]
-    pub const fn width(self) -> f32 {
-        self.width
-    }
-    /// Height in logical pixels.
-    #[must_use]
-    pub const fn height(self) -> f32 {
-        self.height
-    }
-}
+use crate::{GeometryError, Size};
 
 /// Available measurement space in logical pixels, with an explicit unbounded
 /// value on each axis.
@@ -247,8 +274,12 @@ impl SizeLimits {
             }
         }
         Constraints {
-            width: axis(constraints.width, self.minimum.width, self.maximum.width),
-            height: axis(constraints.height, self.minimum.height, self.maximum.height),
+            width: axis(constraints.width, self.minimum.width(), self.maximum.width),
+            height: axis(
+                constraints.height,
+                self.minimum.height(),
+                self.maximum.height,
+            ),
         }
     }
     /// Validates that each finite upper bound is at least the corresponding minimum.
@@ -291,16 +322,15 @@ impl SizeLimits {
     /// ```
     #[must_use]
     pub fn constrain(self, size: Size) -> Size {
-        Size {
-            width: size
-                .width
-                .max(self.minimum.width)
-                .min(self.maximum.width.unwrap_or(f32::MAX)),
-            height: size
-                .height
-                .max(self.minimum.height)
-                .min(self.maximum.height.unwrap_or(f32::MAX)),
-        }
+        let width = size
+            .width()
+            .max(self.minimum.width())
+            .min(self.maximum.width.unwrap_or(f32::MAX));
+        let height = size
+            .height()
+            .max(self.minimum.height())
+            .min(self.maximum.height.unwrap_or(f32::MAX));
+        Size::new(width, height).unwrap_or(Size::ZERO)
     }
 }
 impl Constraints {
@@ -324,8 +354,8 @@ impl Constraints {
     #[must_use]
     pub const fn bounded(size: Size) -> Self {
         Self {
-            width: Some(size.width),
-            height: Some(size.height),
+            width: Some(size.width()),
+            height: Some(size.height()),
         }
     }
     /// Available width in logical pixels; `None` is unbounded.
@@ -338,13 +368,6 @@ impl Constraints {
     pub const fn height(self) -> Option<f32> {
         self.height
     }
-}
-
-// Offset that centers `content` within `available` on one axis, never negative:
-// content at least as large as the space starts at the leading edge and overflows
-// the trailing one, which a clip or an ellipsis then handles.
-pub(crate) fn centered(available: f32, content: f32) -> f32 {
-    ((available - content) / 2.0).max(0.0)
 }
 
 // Rectangle from raw layout arithmetic, as a runtime error for layout callbacks.
@@ -417,18 +440,25 @@ impl Component for Spacer {
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{Button, Column, IntoElement, Label, Runtime};
+/// use pert_ui::{Component, IntoElement, Runtime, RuntimeError, UpdateContext};
+/// struct Panel;
+/// impl Component for Panel {
+///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+/// }
+/// struct Item(&'static str);
+/// impl Component for Item {
+///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+/// }
 /// let mut ui = Runtime::new();
-/// let saved = ui.signal(false);
-/// let save = saved.clone();
-/// ui.mount_tree(
-///     Column::new([
-///         Label::new("Settings").key("title"),
-///         Button::new("Save", move |_| save.set(true)).key("save"),
-///     ])
-///     .key("content"),
+/// let root = ui.mount_tree(
+///     Panel.key("content").children([
+///         Item("Settings").key("title"),
+///         Item("Save").key("save"),
+///     ]),
 /// )?;
-/// # Ok::<(), pert_ui::RuntimeError>(())
+/// assert_eq!(ui.key(&root)?, "content");
+/// assert!(ui.find(&root, &["save"])?.is_some());
+/// # Ok::<(), RuntimeError>(())
 /// ```
 pub trait IntoElement: Component + Sized + 'static {
     /// Describes this component under `key`, as [`Element::new`] does.
@@ -493,10 +523,22 @@ impl Element {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, Runtime, RuntimeError, SearchField};
+    /// use pert_ui::{
+    ///     Component, ComponentDetails, Element, Runtime, RuntimeError, SemanticRole, Semantics,
+    ///     UpdateContext,
+    /// };
+    /// struct SearchBox;
+    /// impl Component for SearchBox {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         ComponentDetails {
+    ///             semantics: Some(Semantics::new(SemanticRole::TextInput)),
+    ///             ..ComponentDetails::default()
+    ///         }
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let query = ui.signal(String::new());
-    /// ui.mount_tree(Element::new("search", SearchField::new(query)).with_label("Find pages"))?;
+    /// ui.mount_tree(Element::new("search", SearchBox).with_label("Find pages"))?;
     /// let named = ui
     ///     .inspect()
     ///     .components
@@ -535,9 +577,18 @@ impl Element {
     }
     /// Composes `icon` before a bound label when it is read, for a container
     /// descriptor's leading icon slot.
-    pub(crate) fn with_label_leading(mut self, icon: Option<crate::IconSource>) -> Self {
+    pub fn with_label_leading(mut self, icon: Option<crate::IconSource>) -> Self {
         self.label_leading = icon;
         self
+    }
+    /// Replaces each described direct child with the result of `map`.
+    pub fn map_children(mut self, map: impl FnMut(Self) -> Self) -> Self {
+        self.children = self.children.into_iter().map(map).collect();
+        self
+    }
+    /// Converts a keyed item (`EachItem`) into an `Element` under `key`.
+    pub fn from_each_item(item: impl EachItem, key: impl Into<String>) -> Self {
+        item.into_item(key.into(), each_sealed::Token::new())
     }
     /// Restricts moving this view into its own native window with a fixed or
     /// reactive [`Permission`](crate::Permission).
@@ -562,10 +613,14 @@ impl Element {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::testing::HostIntegration;
-    /// use pert_ui::{Element, Label, NativeWindowOptions, Runtime, RuntimeError};
+    /// use pert_ui::{Component, Element, NativeWindowOptions, Runtime, RuntimeError, UpdateContext};
+    /// struct Readout;
+    /// impl Component for Readout {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// let mut ui = Runtime::new();
     /// let view = ui.mount_tree(
-    ///     Element::new("readout", Label::new("Stays here")).with_detachable(false),
+    ///     Element::new("readout", Readout).with_detachable(false),
     /// )?;
     /// assert_eq!(
     ///     ui.prepare_detach(&view, NativeWindowOptions::new("Readout")?).err(),
@@ -600,14 +655,29 @@ impl Element {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
+    /// use pert_ui::{component::*, prelude::*};
     /// use pert_ui::ContentQuery;
     ///
+    /// struct Group;
+    /// impl Component for Group {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// struct Text(&'static str);
+    /// impl Component for Text {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         ComponentDetails {
+    ///             semantics: Some(Semantics::new(SemanticRole::Label).name(self.0)),
+    ///             ..ComponentDetails::default()
+    ///         }
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
-    /// ui.mount_tree(Element::new("root", Column::new([
-    ///     Element::new("shown", Label::new("Mixer settings")),
-    ///     Element::new("sample", Label::new("Mixer sample text")).with_searchable(false),
-    /// ])))?;
+    /// ui.mount_tree(Element::new("root", Group).children([
+    ///     Element::new("shown", Text("Mixer settings")),
+    ///     Element::new("sample", Text("Mixer sample text")).with_searchable(false),
+    /// ]))?;
     /// let hits = ui.content_search(ContentQuery::new("mixer")?).step(&ui)?.hits;
     /// assert_eq!(hits.len(), 1);
     /// assert_eq!(hits[0].text, "Mixer settings");
@@ -623,7 +693,7 @@ impl Element {
         self.searchable
     }
     /// Gives this element a share of the spare main-axis space of the
-    /// [`Row`](crate::Row) or [`Column`](crate::Column) it is in: after every
+    /// `Row` or `Column` it is in: after every
     /// child has its natural size, the space left over is divided among the
     /// growing children in proportion to their weights, each up to its own
     /// maximum size, and what a maximum stops goes to the others. `0`, the
@@ -645,30 +715,61 @@ impl Element {
     /// overflows, which development validation reports as
     /// [`ValidationCode::EscapesParent`](crate::ValidationCode::EscapesParent);
     /// a child that must keep a width keeps it as a minimum, for example
-    /// through [`Container::size_limits`](crate::Container::size_limits).
-    /// [`Wrap`](crate::Wrap) and other containers ignore the
+    /// through `Container::size_limits`.
+    /// `Wrap` and other containers ignore the
     /// weight unless they document otherwise; a custom container reads it
     /// with [`MeasureContext::grow`]. Reconciliation updates it without
     /// remounting.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Column, IntoElement, Label, Runtime, TextArea, Viewport};
+    /// use pert_ui::{component::*, prelude::*};
     /// use std::time::Duration;
+    ///
+    /// struct Stack;
+    /// impl Component for Stack {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+    ///         let free = Constraints::new(Some(size.width()), None)?;
+    ///         let mut heights: Vec<f32> = (0..cx.len())
+    ///             .map(|i| Ok(cx.measure(i, free)?.height()))
+    ///             .collect::<Result<_, RuntimeError>>()?;
+    ///         let weights: Vec<f32> = (0..cx.len())
+    ///             .map(|i| Ok(f32::from(cx.measurement().grow(i)?)))
+    ///             .collect::<Result<_, RuntimeError>>()?;
+    ///         let extra = size.height() - heights.iter().sum::<f32>();
+    ///         let total: f32 = weights.iter().sum();
+    ///         if total > 0.0 {
+    ///             for (height, weight) in heights.iter_mut().zip(weights) {
+    ///                 *height = (*height + extra * weight / total).max(0.0);
+    ///             }
+    ///         }
+    ///         let mut y = 0.0;
+    ///         for (i, height) in heights.into_iter().enumerate() {
+    ///             cx.place(i, Rect::new(0.0, y, size.width(), height)?)?;
+    ///             y += height;
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
+    /// struct Fixed(f32, f32);
+    /// impl Component for Fixed {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(self.0, self.1)?)
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    /// let text = ui.signal(String::new());
-    /// let root = ui.mount_tree(
-    ///     Column::new([
-    ///         Label::new("Notes").key("title"),
-    ///         TextArea::new(&text).key("body").with_grow(1),
-    ///     ])
-    ///     .key("editor"),
-    /// )?;
+    /// let root = ui.mount_tree(Stack.key("editor").children([
+    ///     Fixed(400.0, 24.0).key("title"),
+    ///     Fixed(400.0, 40.0).key("body").with_grow(1),
+    /// ]))?;
     /// ui.flush(Duration::ZERO)?;
     /// let body = ui.find(&root, &["body"])?.ok_or("mounted")?;
     /// let bounds = ui.bounds(&body)?.ok_or("laid out")?;
-    /// // The text area takes the column's spare height, down to the window edge.
+    /// // The growing child takes the container's spare height, down to the window edge.
     /// assert_eq!(bounds.y() + bounds.height(), 300.0);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -678,17 +779,49 @@ impl Element {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{IntoElement, Label, ProgressBar, ProgressStatus, Row, Runtime, Viewport};
+    /// use pert_ui::{component::*, prelude::*};
     /// use std::time::Duration;
+    ///
+    /// struct Strip;
+    /// impl Component for Strip {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+    ///         let free = Constraints::new(None, Some(size.height()))?;
+    ///         let mut widths: Vec<f32> = (0..cx.len())
+    ///             .map(|i| Ok(cx.measure(i, free)?.width()))
+    ///             .collect::<Result<_, RuntimeError>>()?;
+    ///         let weights: Vec<f32> = (0..cx.len())
+    ///             .map(|i| Ok(f32::from(cx.measurement().grow(i)?)))
+    ///             .collect::<Result<_, RuntimeError>>()?;
+    ///         let extra = size.width() - widths.iter().sum::<f32>();
+    ///         let total: f32 = weights.iter().sum();
+    ///         if total > 0.0 {
+    ///             for (width, weight) in widths.iter_mut().zip(weights) {
+    ///                 *width = (*width + extra * weight / total).max(0.0);
+    ///             }
+    ///         }
+    ///         let mut x = 0.0;
+    ///         for (i, width) in widths.into_iter().enumerate() {
+    ///             cx.place(i, Rect::new(x, 0.0, width, size.height())?)?;
+    ///             x += width;
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
+    /// struct Fixed(f32, f32);
+    /// impl Component for Fixed {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(self.0, self.1)?)
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(120.0, 40.0, 1.0)?)?;
-    /// let root = ui.mount_tree(
-    ///     Row::new([
-    ///         ProgressBar::new(ProgressStatus::of(1, 2)).key("bar").with_grow(1),
-    ///         Label::new("50%").key("percent"),
-    ///     ])
-    ///     .key("status"),
-    /// )?;
+    /// let root = ui.mount_tree(Strip.key("status").children([
+    ///     Fixed(192.0, 16.0).key("bar").with_grow(1),
+    ///     Fixed(36.0, 16.0).key("percent"),
+    /// ]))?;
     /// ui.flush(Duration::ZERO)?;
     /// let percent = ui.find(&root, &["percent"])?.ok_or("mounted")?;
     /// let bounds = ui.bounds(&percent)?.ok_or("laid out")?;
@@ -707,14 +840,14 @@ impl Element {
     pub fn grow(&self) -> u16 {
         self.grow
     }
-    /// Sets how many columns of an equal-column [`Grid`](crate::Grid) the
+    /// Sets how many columns of an equal-column `Grid` the
     /// element takes; one by default.
     ///
     /// The grid places the element at the next column where the whole span
     /// fits in the current row, starting a new row when it does not, and
     /// gives it the spanned columns' widths plus the gaps between them.
-    /// [`Grid::equal`](crate::Grid::equal) rejects a span wider than its
-    /// column count and [`Grid::new`](crate::Grid::new), whose tracks have
+    /// `Grid::equal` rejects a span wider than its
+    /// column count and `Grid::new`, whose tracks have
     /// their own widths, rejects any span above one; other containers ignore
     /// it. Like [`Self::with_grow`], the span is element metadata that
     /// reconciliation updates in place under the same key, requesting
@@ -726,31 +859,51 @@ impl Element {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Column, Grid, IntoElement, Label, Length, Runtime, Viewport};
+    /// use pert_ui::{component::*, prelude::*};
     /// use std::num::NonZeroU16;
     /// use std::time::Duration;
+    ///
+    /// struct EqualGrid { columns: u16, cell: f32 }
+    /// impl Component for EqualGrid {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    ///         let (mut col, mut row) = (0u16, 0u16);
+    ///         for i in 0..cx.len() {
+    ///             let span = cx.measurement().column_span(i)?.get();
+    ///             if col + span > self.columns {
+    ///                 col = 0;
+    ///                 row += 1;
+    ///             }
+    ///             cx.place(
+    ///                 i,
+    ///                 Rect::new(
+    ///                     f32::from(col) * self.cell,
+    ///                     f32::from(row) * 24.0,
+    ///                     f32::from(span) * self.cell,
+    ///                     24.0,
+    ///                 )?,
+    ///             )?;
+    ///             col += span;
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
+    /// struct Cell;
+    /// impl Component for Cell {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
-    /// let four = NonZeroU16::new(4).ok_or("nonzero")?;
     /// let two = NonZeroU16::new(2).ok_or("nonzero")?;
-    /// let cell = Length::from(48);
-    /// let root = ui.mount_tree(
-    ///     Column::new([
-    ///         Grid::equal(four, cell, [
-    ///             Label::new("Attack").key("attack"),
-    ///             Label::new("Decay").key("decay"),
-    ///             Label::new("Sustain").key("sustain"),
-    ///             Label::new("Release").key("release"),
-    ///         ])?
-    ///         .key("dials"),
-    ///         Grid::equal(four, cell, [
-    ///             Label::new("Shape").key("shape").with_column_span(two),
-    ///             Label::new("Mode").key("mode").with_column_span(two),
-    ///         ])?
-    ///         .key("menus"),
-    ///     ])
-    ///     .key("card"),
-    /// )?;
+    /// let root = ui.mount_tree(EqualGrid { columns: 4, cell: 48.0 }.key("card").children([
+    ///     Cell.key("attack"),
+    ///     Cell.key("decay"),
+    ///     Cell.key("sustain"),
+    ///     Cell.key("release"),
+    ///     Cell.key("shape").with_column_span(two),
+    ///     Cell.key("mode").with_column_span(two),
+    /// ]))?;
     /// ui.flush(Duration::ZERO)?;
     /// let x = |key: &str| -> Result<f32, Box<dyn std::error::Error>> {
     ///     let id = ui.find_descendant(&root, key)?.ok_or("mounted")?;
@@ -775,12 +928,25 @@ impl Element {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, IntoElement, Label, Row};
-    /// let status = Row::new([
-    ///     Label::new("Saved").key("message"),
-    ///     Element::spacer("gap"),
-    ///     Label::new("12 words").key("count"),
-    /// ]);
+    /// use pert_ui::{Component, Element, IntoElement, Runtime, RuntimeError, UpdateContext};
+    /// struct StatusBar;
+    /// impl Component for StatusBar {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// struct Readout(&'static str);
+    /// impl Component for Readout {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// let gap = Element::spacer("gap");
+    /// assert_eq!(gap.grow(), 1);
+    /// let mut ui = Runtime::new();
+    /// let bar = ui.mount_tree(StatusBar.key("status").children([
+    ///     Readout("Saved").key("message"),
+    ///     gap,
+    ///     Readout("12 words").key("count"),
+    /// ]))?;
+    /// assert_eq!(ui.children(&bar)?.len(), 3);
+    /// # Ok::<(), RuntimeError>(())
     /// ```
     pub fn spacer(key: impl Into<String>) -> Self {
         Self::new(key, Spacer).with_grow(1)
@@ -856,11 +1022,19 @@ impl Element {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::prelude::*;
+    /// use pert_ui::{component::*, prelude::*};
+    /// struct Panel;
+    /// impl Component for Panel {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// struct Action;
+    /// impl Component for Action {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Container::new(
-    ///     Button::new("Apply", |_| Ok(())).key("button").expose_part("action"),
-    /// ).key("panel"))?;
+    /// let root = ui.mount_tree(Panel.key("panel").children([
+    ///     Action.key("button").expose_part("action"),
+    /// ]))?;
     /// let action = ui.find_exposed_part(&root, "action")?
     ///     .ok_or_else(|| ApplicationError::from("the panel exposes action"))?;
     /// assert_eq!(ui.key(&action)?, "button");
@@ -1048,7 +1222,7 @@ impl MeasureContext<'_> {
     }
     /// Prepares plain text to fit `width` logical pixels as `overflow` asks:
     /// wrapped at the width, or kept on one line with an ellipsis replacing the
-    /// grapheme clusters that do not fit. This is how [`Label::overflow`](crate::Label::overflow)
+    /// grapheme clusters that do not fit. This is how `Label::overflow`
     /// truncates, and custom widgets use the same path.
     ///
     /// Typography, scale, tracking and caching are those of [`Self::text`].
@@ -1173,7 +1347,7 @@ impl MeasureContext<'_> {
     /// Reads whether a visible child opts into the row's resolved content height.
     ///
     /// Custom horizontal containers may honor [`Component::fills_row_height`]
-    /// with the same natural-then-stretched measurement policy as [`crate::Row`].
+    /// with the same natural-then-stretched measurement policy as `Row`.
     /// The read-only query does not measure the child or schedule work.
     ///
     /// # Errors
@@ -1347,8 +1521,18 @@ impl ArrangeContext<'_> {
     ///     }
     /// }
     ///
+    /// struct Fits;
+    /// impl Component for Fits {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(40.0, 16.0)?)
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
-    /// ui.mount_tree(Element::new("band", Band(Some(Element::new("text", Label::new("Fits"))))))?;
+    /// ui.mount_tree(Element::new("band", Band(Some(Element::new("text", Fits)))))?;
     /// ui.flush(ui.now())?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -1436,8 +1620,18 @@ impl ArrangeContext<'_> {
     ///     }
     /// }
     ///
+    /// struct Fits;
+    /// impl Component for Fits {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(40.0, 16.0)?)
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
-    /// ui.mount_tree(Element::new("rows", Rows(vec![Label::new("Fits").key("a")])))?;
+    /// ui.mount_tree(Element::new("rows", Rows(vec![Fits.key("a")])))?;
     /// ui.flush(ui.now())?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -1536,16 +1730,28 @@ impl ArrangeContext<'_> {
     ///     }
     /// }
     ///
+    /// struct Tip;
+    /// impl Component for Tip {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(40.0, 16.0)?)
+    ///     }
+    /// }
+    /// struct Offset;
+    /// impl Component for Offset {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+    ///         cx.place(0, Rect::new(0.0, 60.0, 200.0, 20.0)?)
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
-    /// let help = Element::new("help", Label::new("Right"));
+    /// let help = Element::new("help", Tip);
     /// let owner = Element::new("halves", Halves(Some(help)));
-    /// let page = ui.mount_tree(Element::new(
-    ///     "page",
-    ///     Column::new([Element::new("above", Button::new("Above", |_| Ok(()))), owner]),
-    /// ))?;
+    /// let page = ui.mount_tree(Element::new("page", Offset).children([owner]))?;
     /// ui.flush(Duration::ZERO)?;
-    /// let owner = ui.children(&page)?[1].clone();
+    /// let owner = ui.children(&page)?[0].clone();
     /// let help = ui.bounds(&ui.children(&owner)?[0])?.unwrap();
     /// let owner = ui.bounds(&owner)?.unwrap();
     /// // Centered above the right half, not above the whole component.

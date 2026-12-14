@@ -180,7 +180,20 @@ impl RichText {
             })
             .collect()
     }
-    pub(crate) fn as_plain(&self) -> Option<&str> {
+    /// Returns whether this rich text contains no spans or icons.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.parts.is_empty()
+    }
+    /// Appends every span and icon of `other` onto this rich text.
+    pub fn push_rich(&mut self, other: &Self) {
+        self.parts.extend(other.parts.iter().cloned());
+    }
+    /// Returns the underlying string when this value is a single unstyled text
+    /// span with inherited color, or `None` if it has multiple spans, icons or
+    /// style overrides.
+    #[must_use]
+    pub fn as_plain(&self) -> Option<&str> {
         match self.parts.as_slice() {
             [Inline::Text(span)]
                 if span.font.is_none()

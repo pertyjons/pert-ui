@@ -1048,15 +1048,20 @@ pub(crate) fn answer(
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{
-///     Capacity, DebugOverlay, Depth, Detail, DiagnosticCommand, Element, InspectionQuery, Label,
-///     Runtime, Selector, WaitError,
+///     Capacity, Component, DebugOverlay, Depth, Detail, DiagnosticCommand, Element,
+///     InspectionQuery, Runtime, RuntimeError, Selector, UpdateContext, WaitError,
 /// };
 /// use std::time::Duration;
 ///
 /// type ToolError = Box<dyn std::error::Error + Send + Sync>;
 ///
+/// struct Title;
+/// impl Component for Title {
+///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+/// }
+///
 /// let mut ui = Runtime::new();
-/// ui.mount_tree(Element::new("title", Label::new("Hello")))?;
+/// ui.mount_tree(Element::new("title", Title))?;
 /// let service = ui.inspection_service(Capacity::new(8)?)?;
 /// service.set_application(|| Default::default()); // optional, as `inspect_with` takes one
 /// service.allow_diagnostic_commands(true); // read-only unless enabled

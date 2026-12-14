@@ -98,13 +98,13 @@
 //!   is passed on to a renderer, and is in [`component`](crate::component)
 //!   and [`host`](crate::host). The identities of its resources,
 //!   [`VectorId`](crate::VectorId), [`MaskId`](crate::MaskId) and
-//!   [`ImageId`](crate::ImageId), which [`DrawError::MissingVector`],
-//!   [`DrawError::MissingMask`] and [`DrawError::MissingImage`] hold, are in
+//!   [`ImageId`](crate::ImageId), which [`SceneError::MissingVector`],
+//!   [`SceneError::MissingMask`] and [`SceneError::MissingImage`] hold, are in
 //!   [`component`](crate::component).
 //! - [`GeometryError`](crate::GeometryError), which [`Viewport::new`] and the
 //!   other value constructors return, is propagated with `?` and stays at the
 //!   crate root with the other errors; so does an error nested in another,
-//!   such as the [`PathError`](crate::PathError) of [`DrawError::Path`].
+//!   such as the [`PathError`](crate::PathError) of [`SceneError::Path`].
 //! - What the [`HostIntegration`] methods take and return, such as
 //!   presentation requests, capture jobs and the clipboard service, is the
 //!   [`host`](crate::host) module's vocabulary.
@@ -123,6 +123,76 @@
 //! # use pert_ui_runtime as pert_ui;
 //! use pert_ui::prelude::*;
 //! use pert_ui::testing::*;
+//! # use pert_ui::component::{ArrangeContext, Component, TextCommandOutcome, UpdateContext};
+//! # struct Stack;
+//! # impl Component for Stack {
+//! #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+//! #     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+//! #         for i in 0..cx.len() {
+//! #             cx.place(i, Rect::new(0.0, i as f32 * 40.0, size.width(), 40.0)?)?;
+//! #         }
+//! #         Ok(())
+//! #     }
+//! # }
+//! # struct Field { text: Signal<String>, value: String, selected_all: bool }
+//! # impl Field {
+//! #     fn new(text: Signal<String>) -> Self {
+//! #         Self { text, value: String::new(), selected_all: false }
+//! #     }
+//! # }
+//! # impl Component for Field {
+//! #     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+//! #         self.value = cx.read(&self.text.read_only())?;
+//! #         Ok(())
+//! #     }
+//! #     fn focusable(&self) -> bool { true }
+//! #     fn text_command(&mut self, _: &mut EventContext, command: TextCommand)
+//! #         -> Result<TextCommandOutcome, RuntimeError> {
+//! #         if command == TextCommand::SelectAll {
+//! #             self.selected_all = true;
+//! #             return Ok(TextCommandOutcome::Handled);
+//! #         }
+//! #         Ok(TextCommandOutcome::Unavailable)
+//! #     }
+//! #     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+//! #         if std::mem::take(&mut self.selected_all) {
+//! #             self.value.clear();
+//! #         }
+//! #         self.value.push_str(text);
+//! #         self.text.set(self.value.clone())
+//! #     }
+//! #     fn inspect(&self) -> ComponentDetails {
+//! #         ComponentDetails {
+//! #             semantics: Some(Semantics::new(SemanticRole::TextInput)
+//! #                 .value(SemanticValue::Text(self.value.clone()))),
+//! #             ..ComponentDetails::default()
+//! #         }
+//! #     }
+//! # }
+//! # struct Action { label: &'static str, on_click: Box<dyn FnMut() -> Result<(), RuntimeError>> }
+//! # impl Action {
+//! #     fn new(label: &'static str, on_click: impl FnMut() -> Result<(), RuntimeError> + 'static) -> Self {
+//! #         Self { label, on_click: Box::new(on_click) }
+//! #     }
+//! # }
+//! # impl Component for Action {
+//! #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+//! #     fn focusable(&self) -> bool { true }
+//! #     fn pointer_input(&mut self, _: &mut EventContext, event: PointerEvent)
+//! #         -> Result<InputOutcome, RuntimeError> {
+//! #         if event.kind() == PointerKind::Release(PointerButton::Primary) {
+//! #             (self.on_click)()?;
+//! #             return Ok(InputOutcome::Handled);
+//! #         }
+//! #         Ok(InputOutcome::Ignored)
+//! #     }
+//! #     fn inspect(&self) -> ComponentDetails {
+//! #         ComponentDetails {
+//! #             semantics: Some(Semantics::new(SemanticRole::Button).name(self.label)),
+//! #             ..ComponentDetails::default()
+//! #         }
+//! #     }
+//! # }
 //!
 //! /// The semantics of the component at `path` under `root`.
 //! fn semantics_of(
@@ -138,10 +208,10 @@
 //! let name = ui.signal(String::from("Draft"));
 //! let saves = ui.signal(0);
 //! let counter = saves.clone();
-//! let root = ui.mount_tree(Element::new("form", Column::new([
-//!     Element::new("name", TextField::new(name.clone())),
-//!     Element::new("save", Button::new("Save", move |_| counter.update(|n| *n += 1))),
-//! ])))?;
+//! let root = ui.mount_tree(Element::new("form", Stack).children([
+//!     Element::new("name", Field::new(name.clone())),
+//!     Element::new("save", Action::new("Save", move || counter.update(|n| *n += 1))),
+//! ]))?;
 //!
 //! let mut driver = Driver::new(&mut ui);
 //! driver.settle()?;
@@ -171,7 +241,7 @@ pub use crate::host::HostIntegration;
 #[doc(no_inline)]
 pub use crate::{
     ClickCounter, CommandKeyInput, DrawError, FlushReport, FocusDirection, InputOutcome, KeyAction,
-    Magnification, PointerButton, PointerEvent, PointerKind, RevealRefusal, Viewport,
+    Magnification, PointerButton, PointerEvent, PointerKind, RevealRefusal, SceneError, Viewport,
 };
 // Reading what the runtime shows: semantics, queries and validation.
 #[doc(no_inline)]
@@ -183,7 +253,7 @@ pub use crate::{
 // Captures.
 #[doc(no_inline)]
 pub use crate::{
-    Capture, CaptureError, CaptureRequest, CaptureTarget, FrameImage, InspectionReply,
+    Capture, CaptureError, CaptureRequest, CaptureTarget, FrameError, FrameImage, InspectionReply,
     NativeWindowId, Pending, Rect, WaitError,
 };
 
@@ -251,11 +321,20 @@ pub use crate::{
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
+/// # use pert_ui::component::{Component, UpdateContext};
+/// # struct Field(Signal<String>);
+/// # impl Component for Field {
+/// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+/// #     fn focusable(&self) -> bool { true }
+/// #     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+/// #         self.0.update(|value| value.push_str(text))
+/// #     }
+/// # }
 ///
 /// let mut ui = Runtime::new();
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// let text = ui.signal(String::new());
-/// let field = ui.mount_tree(Element::new("field", TextField::new(text.clone())))?;
+/// let field = ui.mount_tree(Element::new("field", Field(text.clone())))?;
 /// let mut driver = Driver::new(&mut ui);
 /// driver.settle()?;
 /// driver.runtime_mut().focus(&field)?;
@@ -526,7 +605,7 @@ impl<'a> Driver<'a> {
     ///
     /// One flush per [`Self::FRAME`] of runtime time and no wall-clock sleep:
     /// a second is 63 flushes. Choose an interval longer than the longest
-    /// period the test means to rule out: a [`Spinner`](crate::Spinner) steps
+    /// period the test means to rule out: a `Spinner` steps
     /// every 100 ms and a focused text field's caret blinks every 500 ms. A
     /// deadline beyond the interval, such as a toast's expiry, still shows in
     /// [`QuietReport::next_deadline`], so it is never mistaken for idleness.
@@ -546,17 +625,28 @@ impl<'a> Driver<'a> {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::component::{Component, UpdateContext};
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
     /// use std::time::Duration;
     ///
+    /// /// Schedules a wake every 100 ms while `busy` is true.
+    /// struct Pulse(ReadSignal<bool>);
+    /// impl Component for Pulse {
+    ///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         if cx.read(&self.0)? {
+    ///             cx.wake_after(Duration::from_millis(100))?;
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
+    ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let busy = ui.signal(true);
-    /// ui.mount_tree(Element::new("busy", Spinner::bound(busy.clone())))?;
+    /// ui.mount_tree(Element::new("busy", Pulse(busy.read_only())))?;
     /// let mut driver = Driver::new(&mut ui);
     /// driver.settle()?;
-    /// // A spinner steps every 100 ms.
     /// let report = driver.quiet_for(Duration::from_millis(250))?;
     /// assert!(!report.is_idle());
     /// assert!(report.components_updated >= 2 && report.needs_paint);
@@ -620,11 +710,17 @@ impl<'a> Driver<'a> {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
+    /// # use pert_ui::component::{Component, UpdateContext};
+    /// # struct Node;
+    /// # impl Component for Node {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// # }
     ///
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Element::new("form", Column::new([
-    ///     Element::new("r1", Row::new([Element::new("name", Label::new("Name"))])),
-    /// ])))?;
+    /// let root = ui.mount_tree(
+    ///     Element::new("form", Node)
+    ///         .children([Element::new("r1", Node).children([Element::new("name", Node)])]),
+    /// )?;
     /// let driver = Driver::new(&mut ui);
     /// let error = driver.find(&root, &["r1", "missing"]).unwrap_err();
     /// assert!(matches!(&error, TestError::NotFound { resolved, .. } if resolved == &["r1"]));
@@ -716,10 +812,15 @@ impl<'a> Driver<'a> {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
+    /// # use pert_ui::component::{Component, UpdateContext};
+    /// # struct Node;
+    /// # impl Component for Node {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// # }
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Container::new(
-    ///     Button::new("Apply", |_| Ok(())).key("button").expose_part("action"),
-    /// ).key("panel"))?;
+    /// let root = ui.mount_tree(
+    ///     Element::new("panel", Node).children([Element::new("button", Node).expose_part("action")]),
+    /// )?;
     /// let driver = Driver::new(&mut ui);
     /// let parts = driver.exposed_parts(&root)?;
     /// assert_eq!(parts[0].name, "action");
@@ -754,16 +855,16 @@ impl<'a> Driver<'a> {
     /// every row a virtualized collection has mounted, offscreen retained
     /// ones included. A row that is not mounted is not listed: the
     /// collection's controller mounts it, such as
-    /// [`ListController::reveal`](crate::ListController::reveal) or
-    /// [`TableController::reveal`](crate::TableController::reveal), and the
+    /// `ListController::reveal` or
+    /// `TableController::reveal`, and the
     /// next settle lists it.
     ///
     /// | Parent | Result |
     /// |---|---|
-    /// | An [`Each`](crate::Each) with its default container | its rows in list order, each under its item key: the container is structural |
-    /// | An `Each` with [`within`](crate::Each::within) | the one container, under its key; `address_children(&driver.find(&each, &["tags"])?)` lists the rows |
-    /// | A [`VirtualList`](crate::VirtualList) | every mounted row in index order: the visible lines, the overscan, a row pinned by focus or a pointer gesture and the `keep_mounted` row |
-    /// | A [`Table`](crate::Table) | its mounted rows in source order, with the same retention; its body and edit-end reporter are structural |
+    /// | An `Each` with its default container | its rows in list order, each under its item key: the container is structural |
+    /// | An `Each` with `within` | the one container, under its key; `address_children(&driver.find(&each, &["tags"])?)` lists the rows |
+    /// | A `VirtualList` | every mounted row in index order: the visible lines, the overscan, a row pinned by focus or a pointer gesture and the `keep_mounted` row |
+    /// | A `Table` | its mounted rows in source order, with the same retention; its body and edit-end reporter are structural |
     /// | A row the application marks [`Element::structural`](crate::Element::structural) | the row is looked through: its addressable children appear in its place |
     ///
     /// Child order is description order. For every built-in collection that
@@ -793,13 +894,26 @@ impl<'a> Driver<'a> {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
+    /// # use pert_ui::component::{Component, UpdateContext};
+    /// # struct Item;
+    /// # impl Component for Item {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// # }
+    /// # struct TaskList(ReadSignal<Vec<String>>);
+    /// # impl Component for TaskList {
+    /// #     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+    /// #         let items = cx.read(&self.0)?;
+    /// #         cx.request_children(vec![Element::new("inner", Item).structural().children(
+    /// #             items.into_iter().map(|key| Element::new(key, Item)),
+    /// #         )]);
+    /// #         Ok(())
+    /// #     }
+    /// # }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let tasks = ui.signal(vec!["write".to_owned(), "ship".to_owned()]);
-    /// let list = ui.mount_tree(
-    ///     Each::new(&tasks, Clone::clone, |_, task| Label::new(task.as_str())).key("tasks"),
-    /// )?;
+    /// let list = ui.mount_tree(Element::new("tasks", TaskList(tasks.read_only())))?;
     /// let mut driver = Driver::new(&mut ui);
     /// driver.settle()?;
     /// tasks.set(vec!["ship".to_owned(), "write".to_owned()])?;
@@ -908,19 +1022,19 @@ impl<'a> Driver<'a> {
     /// [`Semantics::items`] with the primary button, then settles.
     ///
     /// An item is a row a component draws itself rather than a child
-    /// component, such as a [`Table`](crate::Table)'s column title, a menu
+    /// component, such as a `Table`'s column title, a menu
     /// command or a tab title; a component that gives an item its rectangle
     /// ([`SemanticItem::local_bounds`]) reports it as
     /// [`SemanticItem::bounds`], and only such an item can be clicked. The
     /// built-in components that do are listed with [`SemanticItem::bounds`],
     /// among them the open lists of a Select, a
-    /// [`MultiSelect`](crate::MultiSelect#inspection-and-tests) and a
-    /// [`QuickPick`](crate::QuickPick#inspection-and-tests), and a
-    /// [`VirtualList`](crate::VirtualList::report_items) that reports its rows
+    /// `MultiSelect` and a
+    /// `QuickPick`, and a
+    /// `VirtualList` that reports its rows
     /// as items. A toast stack's toast has the whole toast as its rectangle
     /// rather than its action or Dismiss control, so a test activates a toast
     /// through the stack's keys
-    /// ([`ToastHost`](crate::ToastHost#inspection-and-tests)).
+    /// (`ToastHost`).
     ///
     /// The items are read with [`Self::semantics`]; the component is then
     /// revealed with [`Runtime::reveal`], as [`Self::click`] does, and its
@@ -983,46 +1097,52 @@ impl<'a> Driver<'a> {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::component::{Component, MeasureContext, UpdateContext};
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
     /// use std::{cell::RefCell, rc::Rc};
     ///
-    /// struct Files;
-    /// impl TableItems for Files {
-    ///     fn len(&self) -> usize { 2 }
-    ///     fn key(&self, index: usize) -> Option<String> {
-    ///         (index < 2).then(|| format!("file{index}"))
+    /// struct HeaderBar {
+    ///     clicked: Rc<RefCell<Vec<&'static str>>>,
+    /// }
+    /// impl Component for HeaderBar {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(Size::new(200.0, 30.0)?)
     ///     }
-    ///     fn cell(&self, index: usize, column: &str) -> Option<Element> {
-    ///         let text = match column {
-    ///             "name" => ["b.txt", "a.txt"].get(index)?,
-    ///             _ => ["2 KB", "1 KB"].get(index)?,
+    ///     fn pointer_input(&mut self, cx: &mut EventContext, event: PointerEvent)
+    ///         -> Result<InputOutcome, RuntimeError> {
+    ///         if event.kind() == PointerKind::Press(PointerButton::Primary) {
+    ///             if let Some(local) = cx.to_local(event.position()) {
+    ///                 let column = if local.x() < 100.0 { "name" } else { "size" };
+    ///                 self.clicked.borrow_mut().push(column);
+    ///                 return Ok(InputOutcome::Handled);
+    ///             }
+    ///         }
+    ///         Ok(InputOutcome::Ignored)
+    ///     }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         let item = |name, x| {
+    ///             Rect::new(x, 0.0, 100.0, 30.0)
+    ///                 .ok()
+    ///                 .map(|rect| SemanticItem::new(name).local_bounds(rect))
     ///         };
-    ///         Some(Element::new("text", Label::new(*text)))
+    ///         let items = [item("Name", 0.0), item("Size", 100.0)].into_iter().flatten();
+    ///         ComponentDetails {
+    ///             semantics: Some(Semantics::new(SemanticRole::Group).items(items)),
+    ///             ..ComponentDetails::default()
+    ///         }
     ///     }
     /// }
+    ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
-    /// let controller = TableController::new(
-    ///     &ui,
-    ///     ListSelection::new(&ui, SelectionMode::Single),
-    ///     [
-    ///         TableColumn::new("name", "Name").sortable(true),
-    ///         TableColumn::new("size", "Size").sortable(true),
-    ///     ],
-    ///     TableSource::new(Files),
-    /// )?;
-    /// let requests = Rc::new(RefCell::new(Vec::new()));
-    /// let seen = requests.clone();
-    /// let table = ui.mount_tree(Element::new("files", Table::new(&controller, 24.0)?
-    ///     .on_sort(move |_, sort| {
-    ///         seen.borrow_mut().push((sort.column.clone(), sort.direction));
-    ///         Ok(())
-    ///     })))?;
+    /// let clicked = Rc::new(RefCell::new(Vec::new()));
+    /// let bar = ui.mount_tree(Element::new("header", HeaderBar { clicked: clicked.clone() }))?;
     /// let mut driver = Driver::new(&mut ui);
     /// driver.settle()?;
-    /// driver.click_item(&table, 1)?;
-    /// assert_eq!(*requests.borrow(), [("size".to_owned(), SortDirection::Ascending)]);
+    /// driver.click_item(&bar, 1)?;
+    /// assert_eq!(*clicked.borrow(), ["size"]);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn click_item(&mut self, id: &WidgetId, index: usize) -> Result<(), TestError> {
@@ -1090,11 +1210,46 @@ impl<'a> Driver<'a> {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
+    /// # use pert_ui::component::{Component, KeyEvent, KeyTransition, KeyboardState, TextCommandOutcome, UpdateContext};
+    /// # struct Field { text: Signal<String>, selected_all: bool }
+    /// # impl Field {
+    /// #     fn new(text: Signal<String>) -> Self { Self { text, selected_all: false } }
+    /// # }
+    /// # impl Component for Field {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// #     fn focusable(&self) -> bool { true }
+    /// #     fn text_command(&mut self, _: &mut EventContext, command: TextCommand)
+    /// #         -> Result<TextCommandOutcome, RuntimeError> {
+    /// #         if command == TextCommand::SelectAll {
+    /// #             self.selected_all = true;
+    /// #             return Ok(TextCommandOutcome::Handled);
+    /// #         }
+    /// #         Ok(TextCommandOutcome::Unavailable)
+    /// #     }
+    /// #     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+    /// #         if std::mem::take(&mut self.selected_all) {
+    /// #             self.text.set(text.to_owned())
+    /// #         } else {
+    /// #             self.text.update(|value| value.push_str(text))
+    /// #         }
+    /// #     }
+    /// #     fn keyboard_event(&mut self, _: &mut EventContext, event: KeyEvent, _: &KeyboardState)
+    /// #         -> Result<InputOutcome, RuntimeError> {
+    /// #         if event.code == KeyCode::Backspace
+    /// #             && event.transition == KeyTransition::Pressed
+    /// #             && std::mem::take(&mut self.selected_all)
+    /// #         {
+    /// #             self.text.set(String::new())?;
+    /// #             return Ok(InputOutcome::Handled);
+    /// #         }
+    /// #         Ok(InputOutcome::Ignored)
+    /// #     }
+    /// # }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let text = ui.signal(String::from("Example"));
-    /// let field = ui.mount_tree(Element::new("field", TextField::new(text.clone())))?;
+    /// let field = ui.mount_tree(Element::new("field", Field::new(text.clone())))?;
     /// let mut driver = Driver::new(&mut ui);
     /// driver.settle()?;
     /// driver.replace_text(&field, "Replaced")?;
@@ -1158,12 +1313,32 @@ impl<'a> Driver<'a> {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
+    /// # use pert_ui::component::{Component, KeyEvent, KeyTransition, KeyboardState, UpdateContext};
+    /// # struct DraftField { target: Signal<String>, draft: String }
+    /// # impl DraftField {
+    /// #     fn new(target: Signal<String>) -> Self { Self { target, draft: String::new() } }
+    /// # }
+    /// # impl Component for DraftField {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// #     fn focusable(&self) -> bool { true }
+    /// #     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+    /// #         self.draft.push_str(text);
+    /// #         Ok(())
+    /// #     }
+    /// #     fn keyboard_event(&mut self, _: &mut EventContext, event: KeyEvent, _: &KeyboardState)
+    /// #         -> Result<InputOutcome, RuntimeError> {
+    /// #         if event.code == KeyCode::Enter && event.transition == KeyTransition::Pressed {
+    /// #             self.target.set(self.draft.trim().to_owned())?;
+    /// #             return Ok(InputOutcome::Handled);
+    /// #         }
+    /// #         Ok(InputOutcome::Ignored)
+    /// #     }
+    /// # }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let tag = ui.signal(String::new());
-    /// let field = ui.mount_tree(Element::new("tag",
-    ///     TextField::new(tag.clone()).normalize(|text| Ok(text.trim().to_owned()))))?;
+    /// let field = ui.mount_tree(Element::new("tag", DraftField::new(tag.clone())))?;
     /// let mut driver = Driver::new(&mut ui);
     /// driver.settle()?;
     /// driver.runtime_mut().focus(&field)?;
@@ -1317,12 +1492,27 @@ impl<'a> Driver<'a> {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
+    /// # use pert_ui::component::{Component, UpdateContext};
+    /// # struct DraftField { target: Signal<String>, draft: String }
+    /// # impl DraftField {
+    /// #     fn new(target: Signal<String>) -> Self { Self { target, draft: String::new() } }
+    /// # }
+    /// # impl Component for DraftField {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// #     fn focusable(&self) -> bool { true }
+    /// #     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+    /// #         self.draft.push_str(text);
+    /// #         Ok(())
+    /// #     }
+    /// #     fn focus_lost(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+    /// #         self.target.set(self.draft.trim().to_owned())
+    /// #     }
+    /// # }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let tag = ui.signal(String::new());
-    /// let field = ui.mount_tree(Element::new("tag",
-    ///     TextField::new(tag.clone()).normalize(|text| Ok(text.trim().to_owned()))))?;
+    /// let field = ui.mount_tree(Element::new("tag", DraftField::new(tag.clone())))?;
     /// let mut driver = Driver::new(&mut ui);
     /// driver.settle()?;
     /// driver.runtime_mut().focus(&field)?;
@@ -1633,7 +1823,7 @@ pub enum TestError {
     },
     /// Painting the selected window failed ([`Driver::quiet_for`]'s baseline
     /// paint), such as a component whose paint returned
-    /// [`DrawError::TooComplex`].
+    /// [`SceneError::TooComplex`].
     ///
     /// The driver and `From<DrawError> for TestError` report a runtime
     /// failure as [`Self::Runtime`] instead, so neither produces
@@ -1643,6 +1833,11 @@ pub enum TestError {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
+    /// # use pert_ui::component::{Component, UpdateContext};
+    /// # struct Title;
+    /// # impl Component for Title {
+    /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// # }
     ///
     /// /// Flushes and paints the selected window, as a host's frame does.
     /// fn frame(ui: &mut Runtime) -> Result<(), TestError> {
@@ -1653,9 +1848,9 @@ pub enum TestError {
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
-    /// ui.mount_tree(Element::new("title", Label::new("Hello")))?;
+    /// ui.mount_tree(Element::new("title", Title))?;
     /// frame(&mut ui)?;
-    /// assert_eq!(TestError::from(DrawError::TooComplex), TestError::Draw(DrawError::TooComplex));
+    /// assert_eq!(TestError::from(DrawError::Scene(SceneError::TooComplex)), TestError::Draw(DrawError::Scene(SceneError::TooComplex)));
     /// let runtime = RuntimeError::Closed;
     /// assert_eq!(TestError::from(DrawError::Runtime(runtime.clone())), TestError::Runtime(runtime));
     /// # Ok::<(), Box<dyn std::error::Error>>(())

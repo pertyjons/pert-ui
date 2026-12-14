@@ -92,9 +92,13 @@ impl EventContext {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{component::*, prelude::*};
+    /// use pert_ui::component::*;
     /// struct Chip { key: String, armed: Option<Point> }
     /// struct ChipKey(String);
+    /// struct Preview(String);
+    /// impl Component for Preview {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// impl Component for Chip {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     ///     fn pointer_input(&mut self, cx: &mut EventContext, event: PointerEvent)
@@ -113,7 +117,7 @@ impl EventContext {
     ///                     cx.start_drag(
     ///                         DragPayload::new(ChipKey(self.key.clone())),
     ///                         DropOperations::MOVE,
-    ///                         DragPreview::element(Element::new("chip", Label::new(self.key.as_str()))),
+    ///                         DragPreview::element(Element::new("chip", Preview(self.key.clone()))),
     ///                     )?;
     ///                 }
     ///             }

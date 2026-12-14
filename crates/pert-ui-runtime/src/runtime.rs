@@ -16,7 +16,7 @@ mod pointer;
 pub(crate) mod presentation;
 pub(crate) mod reveal;
 pub(crate) mod settings;
-mod surfaces;
+pub(crate) mod surfaces;
 pub(crate) mod tasks;
 pub(crate) mod theme;
 mod tree;
@@ -87,8 +87,8 @@ pub enum FailurePhase {
     /// [`Component::paint`] or [`Component::paint_foreground`].
     Paint,
     /// The children the component requested through
-    /// [`UpdateContext::request_children`], as [`crate::Dynamic`],
-    /// [`crate::Show`] and [`crate::Each`] do, were rejected before they replaced the current ones: an
+    /// [`UpdateContext::request_children`], as `Dynamic`,
+    /// `Show` and `Each` do, were rejected before they replaced the current ones: an
     /// empty or duplicated key, a changed component type under a kept key,
     /// or an error from [`Component::check_description`]. A panic is not
     /// reported here: it resumes unwinding.
@@ -126,6 +126,80 @@ pub struct WidgetId(pub(crate) Rc<Node>);
 impl WidgetId {
     pub(crate) fn incarnation(&self) -> u64 {
         self.0.serial
+    }
+    /// Whether this component is currently mounted and visible.
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        self.0.is_visible()
+    }
+    /// Creates a non-owning reference to this mounted component incarnation.
+    ///
+    /// Storing a [`WeakWidgetId`] avoids keeping an unmounted node's metadata
+    /// alive after removal while still letting a controller or helper address
+    /// the live component when it exists.
+    #[must_use]
+    pub fn downgrade(&self) -> WeakWidgetId {
+        WeakWidgetId(Rc::downgrade(&self.0))
+    }
+}
+
+/// A non-owning reference to a mounted component incarnation, created with
+/// [`WidgetId::downgrade`].
+///
+/// Upgrades to [`WidgetId`] only while the component incarnation is still
+/// alive, and provides targeted invalidation and capture release for
+/// component controllers without retaining the node.
+#[derive(Clone, Default)]
+pub struct WeakWidgetId(Weak<Node>);
+
+impl std::fmt::Debug for WeakWidgetId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WeakWidgetId")
+            .field("alive", &(self.0.strong_count() > 0))
+            .finish()
+    }
+}
+
+impl WeakWidgetId {
+    /// Upgrades to a [`WidgetId`] if the component incarnation is still alive.
+    #[must_use]
+    pub fn upgrade(&self) -> Option<WidgetId> {
+        self.0.upgrade().map(WidgetId)
+    }
+    /// Marks the referenced component dirty with `kind` if it is still alive.
+    pub fn invalidate(&self, kind: Invalidation) {
+        if let Some(node) = self.0.upgrade() {
+            node.invalidate(kind);
+        }
+    }
+    /// Marks the referenced component's logical parent dirty with `kind` if
+    /// both are still alive.
+    pub fn invalidate_parent(&self, kind: Invalidation) {
+        if let Some(node) = self.0.upgrade()
+            && let Some(parent) = node.logical_parent()
+        {
+            parent.invalidate(kind);
+        }
+    }
+    /// Releases pointer capture held by the referenced component, if any.
+    pub fn release_capture(&self) {
+        if let Some(node) = self.0.upgrade() {
+            node.release_capture();
+        }
+    }
+    /// Checks that the referenced component, if still alive, belongs to the
+    /// same runtime as `cx`.
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::ForeignRuntime`] when the component belongs to
+    /// another runtime.
+    pub fn check_runtime(&self, cx: &EventContext) -> Result<(), RuntimeError> {
+        match self.0.upgrade() {
+            Some(node) if !Rc::ptr_eq(&node.shared, &cx.node.shared) => {
+                Err(RuntimeError::ForeignRuntime)
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -175,15 +249,15 @@ impl std::fmt::Debug for WidgetId {
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{Choice, ChoiceError, RadioGroup, Runtime, RuntimeError};
-/// fn group(ui: &Runtime) -> Result<RadioGroup<u8>, RuntimeError> {
-///     let value = ui.signal(1);
-///     Ok(RadioGroup::new(value, [Choice::new(1, "One"), Choice::new(1, "Also one")])?)
+/// use pert_ui::{GeometryError, Runtime, RuntimeError, Viewport};
+/// fn configure(ui: &mut Runtime, width: f32) -> Result<(), RuntimeError> {
+///     ui.set_viewport(Viewport::new(width, 200.0, 1.0)?)?;
+///     Ok(())
 /// }
-/// let ui = Runtime::new();
+/// let mut ui = Runtime::new();
 /// assert_eq!(
-///     group(&ui).err(),
-///     Some(RuntimeError::Choice(ChoiceError::DuplicateValue { first: 0, second: 1 }))
+///     configure(&mut ui, -10.0),
+///     Err(RuntimeError::Geometry(GeometryError::Negative))
 /// );
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
@@ -287,7 +361,7 @@ pub enum RuntimeError {
     #[error("dialog is open or has an unread outcome")]
     DialogBusy,
     /// A `DraftEditorController` is already used by another mounted
-    /// [`DraftEditor`](crate::DraftEditor); the later mount fails its updates
+    /// `DraftEditor`; the later mount fails its updates
     /// until the earlier one unmounts.
     #[error("draft editor controller is used by another mounted editor")]
     DraftEditorBusy,
@@ -1242,6 +1316,16 @@ pub trait Component: std::any::Any {
         false
     }
 
+    /// A virtualized collection's row count and scrolling-axis extents, for
+    /// development validation of
+    /// [`ValidationCode::UnboundedCollection`](crate::ValidationCode::UnboundedCollection).
+    ///
+    /// The default returns `None`. Virtualized collection components override
+    /// this so development validation can detect an unbounded viewport.
+    fn collection_extent(&self) -> Option<crate::CollectionExtent> {
+        None
+    }
+
     /// Optional editing phase before capture bindings and ordinary bubbling.
     /// Custom editors return InsertText for printable insertion, Handled for
     /// editing chords (including disabled local undo), and Ignored to continue
@@ -1249,7 +1333,7 @@ pub trait Component: std::any::Any {
     ///
     /// The phase starts at the focused component and passes on to the parent
     /// of each editor that returns Ignored, so a control that owns an embedded
-    /// editor, such as a row with a [`DraftEditor`](crate::DraftEditor), answers
+    /// editor, such as a row with a `DraftEditor`, answers
     /// the keys that editor leaves to it (Enter, Escape, stepping keys) before
     /// capture-scope commands and held-input registrations see them. The first
     /// component that returns NotAnEditor, the default, ends the phase, and
@@ -1317,8 +1401,14 @@ pub trait Component: std::any::Any {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::host::HostIntegration;
-    /// use pert_ui::{Component, Element, Label, NativeWindowOptions, PresentationStatus,
+    /// use pert_ui::{Component, Element, NativeWindowOptions, PresentationStatus,
     ///     Runtime, RuntimeError, UpdateContext, WidgetId};
+    /// struct Panel;
+    /// impl Component for Panel {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    /// }
     /// struct PanelHost;
     /// impl Component for PanelHost {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -1328,7 +1418,7 @@ pub trait Component: std::any::Any {
     /// }
     /// let mut ui = Runtime::new();
     /// let owner = ui.mount_tree(Element::new("host", PanelHost)
-    ///     .children([Element::new("panel", Label::new("Tools"))]))?;
+    ///     .children([Element::new("panel", Panel)]))?;
     /// let panel = ui.children(&owner)?[0].clone();
     /// let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Tools")?)?;
     /// let window = ui.commit_detach(prepared)?;
@@ -1384,6 +1474,11 @@ pub trait Component: std::any::Any {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{component::*, prelude::*};
     /// use std::time::Duration;
+    /// struct Pane;
+    /// impl Component for Pane {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    /// }
     /// struct Layers(Vec<Element>);
     /// impl Component for Layers {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -1409,8 +1504,8 @@ pub trait Component: std::any::Any {
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let root = ui.mount_tree(Element::new("layers", Layers(vec![
-    ///     Element::new("tool", Button::new("Tool", |_| Ok(()))),
-    ///     Element::new("center", Button::new("Center", |_| Ok(()))),
+    ///     Element::new("tool", Pane),
+    ///     Element::new("center", Pane),
     /// ])))?;
     /// ui.flush(Duration::ZERO)?;
     /// let tool = ui.find_descendant(&root, "tool")?.unwrap();
@@ -1462,6 +1557,10 @@ pub trait Component: std::any::Any {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{component::*, prelude::*};
+    /// struct Leaf;
+    /// impl Component for Leaf {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// struct Magnifier(ViewTransform, Vec<Element>);
     /// impl Component for Magnifier {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
@@ -1471,11 +1570,11 @@ pub trait Component: std::any::Any {
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let view = ViewTransform::new(ViewScale::new(2.0)?, Point::new(10.0, 0.0)?);
-    /// let content = vec![Element::new("label", Label::new("Hi"))];
+    /// let content = vec![Element::new("leaf", Leaf)];
     /// let root = ui.mount_tree(Element::new("magnifier", Magnifier(view, content)))?;
     /// ui.flush(std::time::Duration::ZERO)?;
-    /// let label = ui.children(&root)?[0].clone();
-    /// let shown = ui.bounds(&label)?.expect("laid out");
+    /// let leaf = ui.children(&root)?[0].clone();
+    /// let shown = ui.bounds(&leaf)?.expect("laid out");
     /// // The default arrangement fills the 200 × 100 allocation; shown at 200%
     /// // from an offset of ten pixels.
     /// assert_eq!(shown.values(), [10.0, 0.0, 400.0, 200.0]);
@@ -1585,7 +1684,7 @@ pub trait Component: std::any::Any {
     /// ordinary descendants right after it: Tab moves past them and Shift+Tab
     /// reaches this component or the stop before it. A collection that keeps
     /// its items' content out of traversal, as
-    /// [`VirtualList::item_tab_stops`](crate::VirtualList::item_tab_stops)
+    /// `VirtualList::item_tab_stops`
     /// does, provides another keyboard route to that content.
     fn descendant_tab_stops(&self) -> bool {
         true
@@ -1695,6 +1794,10 @@ pub trait Component: std::any::Any {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{component::*, prelude::*};
     /// use std::time::Duration;
+    /// struct Item;
+    /// impl Component for Item {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// struct Board { item: Vec<Element>, at: (f32, f32), drag: Option<(Point, (f32, f32))> }
     /// impl Component for Board {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
@@ -1732,7 +1835,7 @@ pub trait Component: std::any::Any {
     /// }
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
-    /// let item = vec![Element::new("item", Label::new("Item"))];
+    /// let item = vec![Element::new("item", Item)];
     /// let board = ui.mount_tree(Element::new("board", Board { item, at: (0.0, 0.0), drag: None }))?;
     /// ui.flush(Duration::ZERO)?;
     /// let point = |x, y| Point::new(x, y);
@@ -1891,7 +1994,7 @@ pub trait Component: std::any::Any {
     /// flush. The change itself is never undone by a failing callback.
     ///
     /// The default does nothing; `Tabs` uses this hook for
-    /// [`Tabs::on_select`](crate::Tabs::on_select), through the same public
+    /// `Tabs::on_select`, through the same public
     /// mechanism a custom component uses.
     ///
     /// # Errors
@@ -1905,13 +2008,13 @@ pub trait Component: std::any::Any {
         Ok(())
     }
 
-    /// Whether a [`Row`](crate::Row) stretches this component to its content height.
+    /// Whether a `Row` stretches this component to its content height.
     ///
     /// Default is `false`: the row measures with the parent's offered height.
     /// Return `true` for a separator or other decoration that should contribute
     /// its unbounded natural height first, then fill the tallest row content,
     /// capped by the offered height. Hard minimums still apply. Vertical
-    /// [`Divider`](crate::Divider)s use this same public extension point.
+    /// `Divider`s use this same public extension point.
     /// The query reads retained properties during layout; changing the answer
     /// requires layout invalidation. It must not write state or schedule work.
     /// Opting in requests two measurement constraints in each row layout pass,
@@ -1927,7 +2030,7 @@ pub trait Component: std::any::Any {
     /// decided from the natural widths. A fill child the row did not shrink
     /// takes the width it reports at its fill height, and that width counts in
     /// the row's reported width, its overflow and the space
-    /// [`Justify`](crate::Justify) places; a fill child the row shrank keeps
+    /// `Justify` places; a fill child the row shrank keeps
     /// its final width whatever its fill measurement reports. When the natural
     /// widths fit, growing children share the space left after those widths,
     /// as before; after a shrink, no child grows back.
@@ -1936,8 +2039,8 @@ pub trait Component: std::any::Any {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Component, Constraints, Container, Element, MeasureContext,
-    ///     Row, Runtime, RuntimeError, Size, UpdateContext, Viewport};
+    /// use pert_ui::{ArrangeContext, Component, Constraints, Element, MeasureContext,
+    ///     Rect, Runtime, RuntimeError, Size, UpdateContext, Viewport};
     /// use std::time::Duration;
     /// struct Separator;
     /// impl Component for Separator {
@@ -1947,10 +2050,41 @@ pub trait Component: std::any::Any {
     ///         Ok(Size::new(1.0, space.height().unwrap_or(32.0))?)
     ///     }
     /// }
+    /// struct Fixed(Size);
+    /// impl Component for Fixed {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         Ok(self.0)
+    ///     }
+    /// }
+    /// struct Strip(Vec<Element>);
+    /// impl Component for Strip {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn take_children(&mut self) -> Vec<Element> { std::mem::take(&mut self.0) }
+    ///     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+    ///         let mut sizes = Vec::with_capacity(cx.len());
+    ///         let mut height = 0.0_f32;
+    ///         for i in 0..cx.len() {
+    ///             let natural = cx.measure(i, Constraints::default())?;
+    ///             height = height.max(natural.height());
+    ///             sizes.push(natural);
+    ///         }
+    ///         let fill_height = height.min(size.height());
+    ///         let mut x = 0.0;
+    ///         for (i, mut measured) in sizes.into_iter().enumerate() {
+    ///             if cx.measurement().fills_row_height(i)? {
+    ///                 measured = cx.measure(i, Constraints::new(None, Some(fill_height))?)?;
+    ///             }
+    ///             cx.place(i, Rect::new(x, 0.0, measured.width(), measured.height())?)?;
+    ///             x += measured.width();
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
-    /// let row = ui.mount_tree(Element::new("row", Row::new([
-    ///     Element::new("content", Container::default().preferred_size(Size::from([40, 60]))),
+    /// let row = ui.mount_tree(Element::new("row", Strip(vec![
+    ///     Element::new("content", Fixed(Size::from([40, 60]))),
     ///     Element::new("separator", Separator),
     /// ])))?;
     /// ui.flush(Duration::ZERO)?;
@@ -2005,8 +2139,11 @@ pub trait Component: std::any::Any {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Column, Component, Element, Label, Runtime,
-    ///     RuntimeError, UpdateContext};
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, UpdateContext};
+    /// struct Part;
+    /// impl Component for Part {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// struct OwnedParts(Vec<Element>);
     /// impl Component for OwnedParts {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -2016,16 +2153,17 @@ pub trait Component: std::any::Any {
     ///     fn take_children(&mut self) -> Vec<Element> { std::mem::take(&mut self.0) }
     /// }
     /// let mut ui = Runtime::new();
-    /// let root = ui.mount_tree(Element::new("root", Column::new([
+    /// let root = ui.mount_tree(Element::new("root", Part).children([
     ///     Element::new("owner", OwnedParts(vec![
-    ///         Element::new("part", Label::new("Mounted content")),
+    ///         Element::new("part", Part),
     ///     ])),
-    /// ])))?;
+    /// ]))?;
     /// let part = ui.find_descendant(&root, "part")?.unwrap();
     /// ui.reconcile_children(&root, vec![Element::new("owner", OwnedParts(vec![
-    ///     Element::new("part", Label::new("Ignored incoming content")),
+    ///     Element::new("ignored", Part),
     /// ]))])?;
     /// assert_eq!(ui.find_descendant(&root, "part")?, Some(part));
+    /// assert_eq!(ui.find_descendant(&root, "ignored")?, None);
     /// # Ok::<(), RuntimeError>(())
     /// ```
     fn retain_initial_children(&self) -> bool {
@@ -2048,7 +2186,7 @@ pub trait Component: std::any::Any {
     /// Measurements can exceed available space to preserve intrinsic minimums.
     ///
     /// A container may measure a child at several constraints in one layout
-    /// pass, as a [`Row`](crate::Row) measures a child it shrinks at its natural
+    /// pass, as a `Row` measures a child it shrinks at its natural
     /// and at its final width. The runtime keeps a component's four most
     /// recently used measurements until its layout is invalidated and reuses
     /// one for equal constraints, so a measurement must depend only on the
@@ -2251,8 +2389,12 @@ pub trait Component: std::any::Any {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{
     ///     ChildInfo, Component, Element, Invalidation, RestoreRejection, Runtime,
-    ///     Label, RuntimeError, UpdateContext, ViewState, WorkspaceError, WorkspaceValue,
+    ///     RuntimeError, UpdateContext, ViewState, WorkspaceError, WorkspaceValue,
     /// };
+    /// struct Item;
+    /// impl Component for Item {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     /// struct Selection(String);
     /// impl Component for Selection {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -2291,7 +2433,7 @@ pub trait Component: std::any::Any {
     /// }
     /// let mut ui = Runtime::new();
     /// let parent = ui.mount_tree(Element::new("picker", Selection("old".into())))?;
-    /// ui.reconcile_children(&parent, vec![Element::new("new", Label::new("New"))])?;
+    /// ui.reconcile_children(&parent, vec![Element::new("new", Item)])?;
     /// // Capture and restore use the reconciled child without a flush.
     /// let saved = ui.capture_workspace()?;
     /// assert_eq!(saved.entries().next().unwrap().1.text("selected")?, "new");
@@ -2367,19 +2509,41 @@ pub trait Component: std::any::Any {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Component, ListItems, ListSource, RowItem, Runtime, VirtualList};
-    /// struct EmptyRows;
-    /// impl ListItems for EmptyRows {
-    ///     fn len(&self) -> usize { 0 }
-    ///     fn key(&self, _: usize) -> Option<String> { None }
-    ///     fn build(&self, _: usize) -> Option<RowItem> { None }
+    /// use pert_ui::{Component, ContentRows, ListRevealReceipt, ListRevealStatus,
+    ///     ReadSignal, Runtime, RuntimeError, Signal, UpdateContext};
+    /// use std::rc::Rc;
+    /// struct Rows { items: Vec<String>, owner: Signal<()> }
+    /// impl ContentRows for Rows {
+    ///     fn len(&self) -> usize { self.items.len() }
+    ///     fn key(&self, index: usize) -> Option<String> { self.items.get(index).cloned() }
+    ///     fn text(&self, index: usize) -> Option<String> { self.items.get(index).cloned() }
+    ///     fn revision(&self) -> u64 { self.items.len() as u64 }
+    ///     fn reveal(&self, _: &str) -> Result<ListRevealReceipt, RuntimeError> {
+    ///         let receipt = ListRevealReceipt::new_for(&self.owner);
+    ///         receipt.finish(ListRevealStatus::NotFound);
+    ///         Ok(receipt)
+    ///     }
     /// }
-    /// let ui = Runtime::new();
-    /// let source = ui.signal(ListSource::new(EmptyRows));
-    /// let list = VirtualList::new(source.read_only(), 24.0)?;
-    /// let rows = list.try_content_rows()?.expect("a list offers its source");
-    /// assert!(rows.is_empty());
-    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// struct Catalog { items: ReadSignal<Vec<String>>, owner: Signal<()> }
+    /// impl Component for Catalog {
+    ///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         let _ = cx.read(&self.items)?;
+    ///         Ok(())
+    ///     }
+    ///     fn try_content_rows(&self) -> Result<Option<Rc<dyn ContentRows>>, RuntimeError> {
+    ///         let items = self.items.get()?;
+    ///         Ok(Some(Rc::new(Rows { items, owner: self.owner.clone() })))
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// let source = ui.signal(vec!["alpha".to_owned(), "beta".to_owned()]);
+    /// let catalog = Catalog { items: source.read_only(), owner: ui.signal(()) };
+    /// let rows = catalog.try_content_rows()?.expect("the catalog offers its rows");
+    /// assert_eq!(rows.len(), 2);
+    /// assert_eq!(rows.text(0).as_deref(), Some("alpha"));
+    /// ui.shutdown();
+    /// assert_eq!(catalog.try_content_rows().err(), Some(RuntimeError::Closed));
+    /// # Ok::<(), RuntimeError>(())
     /// ```
     ///
     /// # Errors
@@ -2640,7 +2804,7 @@ pub trait Component: std::any::Any {
     /// Ends focus on an in-window transfer or window focus loss, after the runtime
     /// has released this component's pointer capture, edit sessions and deadlines.
     /// A transfer into this component's own subtree, such as into an embedded
-    /// [`DraftEditor`](crate::DraftEditor), keeps them: the component still owns
+    /// `DraftEditor`, keeps them: the component still owns
     /// the interaction it started.
     ///
     /// Default calls [`Self::cancel_input`]. Local editors may save a valid draft
@@ -2668,7 +2832,7 @@ pub trait Component: std::any::Any {
     /// [`Self::focus_lost`] instead. Default does nothing.
     ///
     /// It is how a composite control applies a focus policy to the whole
-    /// subtree it owns: a row that embeds a [`DraftEditor`](crate::DraftEditor)
+    /// subtree it owns: a row that embeds a `DraftEditor`
     /// saves or cancels its draft here when focus leaves the row, with its own
     /// `&mut self` and context, in which writes are allowed.
     ///
@@ -2910,8 +3074,8 @@ impl std::fmt::Debug for UpdateContext {
 impl UpdateContext {
     /// Creates a signal on this component's runtime, for a component that
     /// owns local state it creates while it describes its children and has no
-    /// [`Runtime`] at hand, such as the open state of a [`crate::Menu`] built
-    /// with [`crate::Menu::with_state`] from [`Component::update`].
+    /// [`Runtime`] at hand, such as the open state of a `Menu` built
+    /// with `Menu::with_state` from [`Component::update`].
     ///
     /// The signal is the same type [`Runtime::signal`] returns. Creating it
     /// does not subscribe this component; reading it through [`Self::read`]
@@ -2927,7 +3091,19 @@ impl UpdateContext {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Component, Element, Label, Runtime, RuntimeError, Signal, UpdateContext};
+    /// use pert_ui::{Component, ComponentDetails, Element, Runtime, RuntimeError,
+    ///     SemanticRole, Semantics, Signal, UpdateContext};
+    ///
+    /// struct Readout(String);
+    /// impl Component for Readout {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         ComponentDetails {
+    ///             semantics: Some(Semantics::new(SemanticRole::Label).name(self.0.clone())),
+    ///             ..ComponentDetails::default()
+    ///         }
+    ///     }
+    /// }
     ///
     /// /// Describes its child once, with state created during that update.
     /// #[derive(Default)]
@@ -2940,7 +3116,7 @@ impl UpdateContext {
     ///             let count = cx.signal(3);
     ///             let text = format!("{}", count.get()?);
     ///             self.count = Some(count);
-    ///             cx.request_children(vec![Element::new("text", Label::new(text))]);
+    ///             cx.request_children(vec![Element::new("text", Readout(text))]);
     ///         }
     ///         Ok(())
     ///     }
@@ -3074,7 +3250,7 @@ impl UpdateContext {
     /// a later request succeeds; true before any request.
     ///
     /// A component that builds its children from a source, as
-    /// [`VirtualList`](crate::VirtualList) does, reads it to tell a rejected
+    /// `VirtualList` does, reads it to tell a rejected
     /// request from an applied one even when the requested keys equal the
     /// mounted ones, and requests its children again at its next update
     /// instead of assuming they are current. Reading it neither subscribes
@@ -3088,6 +3264,11 @@ impl UpdateContext {
     /// use pert_ui::component::*;
     /// use pert_ui::prelude::*;
     ///
+    /// struct Row;
+    /// impl Component for Row {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    ///
     /// /// Requests two children with the same key once, then valid ones, and
     /// /// updates again whenever `tick` changes.
     /// struct Retrying { attempts: u32, tick: ReadSignal<u32> }
@@ -3098,8 +3279,8 @@ impl UpdateContext {
     ///             self.attempts += 1;
     ///             let second = if self.attempts == 1 { "a" } else { "b" };
     ///             cx.request_children(vec![
-    ///                 Label::new("one").key("a"),
-    ///                 Label::new("two").key(second),
+    ///                 Element::new("a", Row),
+    ///                 Element::new(second, Row),
     ///             ]);
     ///         }
     ///         Ok(())
@@ -3394,6 +3575,11 @@ impl EventContext {
             )
         })
     }
+    /// Whether `signal` belongs to the same runtime as this event context.
+    #[must_use]
+    pub fn owns_signal<T>(&self, signal: &crate::Signal<T>) -> bool {
+        Rc::ptr_eq(&self.node.shared, signal.shared())
+    }
     /// Current runtime elapsed time, for deterministic input timing such as
     /// double-click recognition. Native hosts advance this when dispatching events.
     ///
@@ -3574,10 +3760,10 @@ impl EventContext {
     /// commands request focus: [`TextCommand::BeginEdit`](crate::TextCommand::BeginEdit)
     /// moves it into the editing part, and
     /// [`TextCommand::DiscardDraft`](crate::TextCommand::DiscardDraft), when it
-    /// ends an in-place session (such as an [`InlineText`](crate::InlineText)'s)
+    /// ends an in-place session (such as an `InlineText`'s)
     /// whose editor holds focus, returns it to the owning control, as Escape
-    /// does; an [`InlineText`](crate::InlineText) in
-    /// [row mode](crate::InlineText::in_row), which is not focusable at rest,
+    /// does; an `InlineText` in
+    /// row mode, which is not focusable at rest,
     /// requests none, and focus falls back to its nearest focusable ancestor,
     /// such as its list, as when Escape ends the session. Either request
     /// settles at the end of the same flush when that flush succeeds, as
@@ -3955,7 +4141,7 @@ struct Entry {
     last_opacity: Cell<crate::Opacity>,
     masks: Vec<crate::MaskImage>,
     images: Vec<crate::RasterImage>,
-    gradients: Option<Box<crate::resources::Arena<crate::Gradient>>>,
+    gradients: Vec<crate::Gradient>,
     vectors: Vec<crate::VectorGeometry>,
     foreground: usize,
     paint_dirty: Cell<bool>,
@@ -4502,11 +4688,12 @@ impl Runtime {
     #[cfg(debug_assertions)]
     fn compose_overlay(&self, scene: &mut crate::DisplayList) {
         let window = self.window.shared.serial;
+        let viewport = scene.viewport();
         match self.shared.overlay.get() {
             crate::DebugOverlay::Off => {}
             crate::DebugOverlay::Issues => overlay::issues(
-                &mut scene.fills,
-                scene.viewport,
+                scene.commands_mut(),
+                viewport,
                 // A marker whose component is gone belongs to no window any
                 // more; every window counts it rather than none.
                 self.validator
@@ -4516,8 +4703,8 @@ impl Runtime {
                 Self::MAX_OVERLAY_MARKERS,
             ),
             crate::DebugOverlay::Boxes => overlay::boxes(
-                &mut scene.fills,
-                scene.viewport,
+                scene.commands_mut(),
+                viewport,
                 self.validator.boxes(window),
                 Self::MAX_OVERLAY_BOXES,
             ),
@@ -4778,20 +4965,23 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Button, Capacity, Dynamic, IntoElement, Label, Runtime};
+    /// use pert_ui::{Capacity, Component, Element, ReadSignal, Runtime, RuntimeError, UpdateContext};
     /// use std::time::Duration;
+    /// struct Leaf;
+    /// impl Component for Leaf {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
+    /// struct Account(ReadSignal<bool>);
+    /// impl Component for Account {
+    ///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         let key = if cx.read(&self.0)? { "greeting" } else { "sign-in" };
+    ///         cx.request_children(vec![Element::new(key, Leaf)]);
+    ///         Ok(())
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
     /// let signed_in = ui.signal(false);
-    /// let root = ui.mount_tree(
-    ///     Dynamic::new(&signed_in, |_, signed_in| {
-    ///         if *signed_in {
-    ///             Label::new("Welcome back").key("greeting")
-    ///         } else {
-    ///             Button::new("Sign in", |_| Ok(())).key("sign-in")
-    ///         }
-    ///     })
-    ///     .key("account"),
-    /// )?;
+    /// let root = ui.mount_tree(Element::new("account", Account(signed_in.read_only())))?;
     /// let (answers, replies) = std::sync::mpsc::channel();
     /// // A tool thread signs in and asks whether the greeting is now shown.
     /// let mailbox = ui.mailbox(Capacity::new(4)?, move |ui, sign_in: bool| {
@@ -4992,21 +5182,31 @@ impl Runtime {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::component::*;
     /// use pert_ui::prelude::*;
-    /// use pert_ui::testing::*;
     /// use std::time::Duration;
+    ///
+    /// struct Field;
+    /// impl Component for Field {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    /// }
+    /// struct Static;
+    /// impl Component for Static {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    /// }
     ///
     /// let mut ui = Runtime::new();
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
-    /// let root = ui.mount_tree(Element::new("form", Column::new([
-    ///     Element::new("name", TextField::new(ui.signal(String::new()))),
-    ///     Element::new("title", Label::new("Name")),
-    /// ])))?;
+    /// let root = ui.mount_tree(Element::new("form", Static).children([
+    ///     Element::new("name", Field),
+    ///     Element::new("title", Static),
+    /// ]))?;
     /// ui.flush(Duration::ZERO)?;
     /// let name = ui.find(&root, &["name"])?.ok_or("not mounted")?;
     /// let title = ui.find(&root, &["title"])?.ok_or("not mounted")?;
     /// assert!(ui.can_focus(&name)?);
-    /// assert!(!ui.can_focus(&title)?); // a label takes no focus
+    /// assert!(!ui.can_focus(&title)?); // a non-focusable component takes no focus
     /// ui.set_visible(&name, false)?;
     /// assert!(!ui.can_focus(&name)?);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -5266,7 +5466,7 @@ impl Runtime {
     /// A synthesized press of a key that is physically held is a repeat
     /// ([`KeyTransition::Repeated`](crate::KeyTransition::Repeated)), as the
     /// keyboard state classifies it. Controls that act on a fresh press, such
-    /// as [`InlineText`](crate::InlineText)'s F2, ignore it. To start editing
+    /// as `InlineText`'s F2, ignore it. To start editing
     /// from code, use [`TextCommand::BeginEdit`](crate::TextCommand::BeginEdit).
     ///
     /// # Errors
@@ -5549,12 +5749,9 @@ impl Runtime {
         }
         let state = entry.component.text_input_state()?;
         let [x, y, _, _] = id.0.bounds.get()?.values();
-        let caret = crate::transform::map_rect(
-            state.caret,
-            (f64::from(x), f64::from(y)),
-            id.0.scale.get(),
-        )?
-        .intersection(id.0.clip.get()?);
+        let caret =
+            pert_ui_scene::map_rect(state.caret, (f64::from(x), f64::from(y)), id.0.scale.get())?
+                .intersection(id.0.clip.get()?);
         let [_, _, w, h] = caret.values();
         if w <= 0.0 || h <= 0.0 {
             return None;
@@ -5851,7 +6048,7 @@ impl Runtime {
     /// `NotAnEditor` without an error; when the focused component lies inside its
     /// subtree, the command goes on to that one, so a composite control whose text
     /// mode is an embedded editor (such as a row with a
-    /// [`DraftEditor`](crate::DraftEditor)) answers through it. A resting
+    /// `DraftEditor`) answers through it. A resting
     /// label has no focused descendant, so code that begins an edit targets the
     /// label itself.
     ///
@@ -5864,8 +6061,8 @@ impl Runtime {
     /// `Handled` by ending a session whose editor held focus has requested
     /// focus for itself, as Escape does. Either request moves focus at the
     /// next flush, since this call does not flush. An
-    /// [`InlineText`](crate::InlineText) in
-    /// [row mode](crate::InlineText::in_row), which is not focusable at rest,
+    /// `InlineText` in
+    /// row mode, which is not focusable at rest,
     /// requests none: at that flush focus falls back to its nearest
     /// focusable ancestor, such as its list, as when Escape ends the session.
     ///
@@ -6529,9 +6726,7 @@ impl Runtime {
                         measured_height,
                         measured_width: entry.node.measured_width(),
                         slot: entry.node.slot_extent(),
-                        collection: (entry.component.as_ref() as &dyn std::any::Any)
-                            .downcast_ref::<crate::VirtualList>()
-                            .map(crate::VirtualList::extent_for_validation),
+                        collection: entry.component.collection_extent(),
                         parent: entry.node.presentation_parent_serial(),
                         window: entry.node.window().serial,
                         key: entry.key.clone(),

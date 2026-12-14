@@ -50,11 +50,11 @@ fn float_channels_round_trip_and_reject_invalid_input() {
     for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.01, 1.01] {
         assert_eq!(
             Color::from_srgb(bad, 0.0, 0.0, 1.0),
-            Err(DrawError::InvalidColor)
+            Err(SceneError::InvalidColor)
         );
         assert_eq!(
             Color::from_srgb(0.0, 0.0, 0.0, bad),
-            Err(DrawError::InvalidColor)
+            Err(SceneError::InvalidColor)
         );
     }
     // Linear constants convert to sRGB within range.
@@ -205,8 +205,8 @@ fn alpha_replacement_and_scaling_validate_their_inputs() {
     assert_eq!(color.scale_alpha(1.0).unwrap(), color);
     assert_eq!(color.scale_alpha(0.0).unwrap().alpha(), 0.0);
     for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.01, 1.01] {
-        assert_eq!(color.with_alpha(invalid), Err(DrawError::InvalidColor));
-        assert_eq!(color.scale_alpha(invalid), Err(DrawError::InvalidColor));
+        assert_eq!(color.with_alpha(invalid), Err(SceneError::InvalidColor));
+        assert_eq!(color.scale_alpha(invalid), Err(SceneError::InvalidColor));
     }
 }
 
@@ -245,7 +245,7 @@ fn mixing_interpolates_premultiplied_channels() {
     assert_eq!(bits(signed.mix(red, 0.0).unwrap()), bits(signed));
     assert_eq!(bits(red.mix(signed, 1.0).unwrap()), bits(signed));
     for invalid in [f32::NAN, f32::INFINITY, -0.01, 1.01] {
-        assert_eq!(red.mix(clear, invalid), Err(DrawError::InvalidColor));
+        assert_eq!(red.mix(clear, invalid), Err(SceneError::InvalidColor));
     }
 }
 

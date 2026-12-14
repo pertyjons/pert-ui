@@ -34,7 +34,7 @@ pub enum TextEditError {
     },
     /// The selection's UTF-8 byte offsets held here are not boundaries within
     /// the text they select, or not in the order the operation requires: a
-    /// [`DraftSelection::Range`](crate::DraftSelection::Range) needs ordered
+    /// `DraftSelection::Range` needs ordered
     /// character boundaries, and [`TextSelection::new`](crate::TextSelection::new)
     /// needs grapheme boundaries of its layout in either order.
     #[error("selection {anchor_byte}..{focus_byte} is not a valid range of boundaries in the text")]
@@ -52,7 +52,7 @@ impl TextEditError {
     /// [`Self::TooLarge`] is the one variant that reports it.
     ///
     /// Use `str::len`, not a character count, when checking a value before writing
-    /// a [`crate::TextField`] or [`crate::TextArea`] binding. The editors reject
+    /// a `TextField` or `TextArea` binding. The editors reject
     /// oversized external values without truncating or rewriting the binding.
     /// This is also the combined byte limit of a rich text request. Every text over
     /// it, whether edited, prepared for a label or queued in a toast, is rejected
@@ -143,7 +143,7 @@ impl TextPreedit {
 /// focus: [`Self::BeginEdit`], which the editor answers by requesting focus
 /// for its editing part, and [`Self::DiscardDraft`], with which an in-place
 /// control whose editor holds focus returns it to the control (an
-/// [`InlineText`](crate::InlineText) in [row mode](crate::InlineText::in_row)
+/// `InlineText` in row mode
 /// leaves it to its nearest focusable ancestor instead); neither moves focus
 /// out of the target control.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -172,13 +172,13 @@ pub enum TextCommand {
     /// searching forward when the caret touches no word.
     PasteAfter,
     /// Selects all text, without changing it or touching the clipboard. A
-    /// text editor and a [`SelectableText`](crate::SelectableText) answer it;
+    /// text editor and a `SelectableText` answer it;
     /// an empty text reports `Unavailable`.
     SelectAll,
     /// Begins editing in an editor that has a resting state, as its own
     /// editing key (Enter or F2) does, without depending on the keyboard's
     /// state. This is how code starts a rename, for example from a list's
-    /// [`on_activate`](crate::VirtualList::on_activate) or a menu command.
+    /// `on_activate` or a menu command.
     ///
     /// It is the one command that moves focus. `Handled` means the editor
     /// began editing: its draft is open with the text selected, inspection
@@ -191,24 +191,24 @@ pub enum TextCommand {
     /// settles at the end of that flush when the flush succeeds (see
     /// [`EventContext::request_focus`](crate::EventContext::request_focus)).
     /// Inspection reports editing in the
-    /// editor's own property: [`InlineText`](crate::InlineText) reports
+    /// editor's own property: `InlineText` reports
     /// `editing: true`, and the inline rows
-    /// ([`InlineInteger`](crate::InlineInteger),
-    /// [`InlineDecimal`](crate::InlineDecimal),
-    /// [`InlineSlider`](crate::InlineSlider) and
-    /// [`InlineReadout`](crate::InlineReadout)) report `text_editing: true`.
+    /// (`InlineInteger`,
+    /// `InlineDecimal`,
+    /// `InlineSlider` and
+    /// `InlineReadout`) report `text_editing: true`.
     ///
     /// A resting editor does exactly what its Enter/F2 path does and answers
     /// `Unavailable` wherever that path does nothing, such as while it is
-    /// disabled. [`InlineText`](crate::InlineText),
-    /// [`InlineInteger`](crate::InlineInteger),
-    /// [`InlineDecimal`](crate::InlineDecimal),
-    /// [`InlineSlider`](crate::InlineSlider) and
-    /// [`InlineReadout`](crate::InlineReadout) answer it at rest, each as its
+    /// disabled. `InlineText`,
+    /// `InlineInteger`,
+    /// `InlineDecimal`,
+    /// `InlineSlider` and
+    /// `InlineReadout` answer it at rest, each as its
     /// own documentation states; an editor that is already editing, and one
     /// that has no resting state, such as a
-    /// [`TextField`](crate::TextField), answers `Unavailable`, as
-    /// [`SelectableText`](crate::SelectableText) does. A component without a
+    /// `TextField`, answers `Unavailable`, as
+    /// `SelectableText` does. A component without a
     /// text-command handler answers `NotAnEditor`. A custom editor answers it
     /// from [`Component::text_command`](crate::Component::text_command) like
     /// the other commands.
@@ -216,18 +216,47 @@ pub enum TextCommand {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{
-    ///     Element, InlineText, KeyAction, KeyCode, Runtime, TextCommand, TextCommandOutcome,
+    ///     Component, Element, EventContext, Runtime, RuntimeError, Signal, TextCommand,
+    ///     TextCommandOutcome, UpdateContext,
     /// };
     /// use std::time::Duration;
+    /// struct InlineEditor {
+    ///     value: Signal<String>,
+    ///     editing: bool,
+    /// }
+    /// impl Component for InlineEditor {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn focusable(&self) -> bool { true }
+    ///     fn text_command(
+    ///         &mut self,
+    ///         cx: &mut EventContext,
+    ///         command: TextCommand,
+    ///     ) -> Result<TextCommandOutcome, RuntimeError> {
+    ///         if command == TextCommand::BeginEdit {
+    ///             self.editing = true;
+    ///             cx.request_focus();
+    ///             return Ok(TextCommandOutcome::Handled);
+    ///         }
+    ///         Ok(TextCommandOutcome::Unavailable)
+    ///     }
+    ///     fn text_input(&mut self, _: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
+    ///         if self.editing {
+    ///             self.value.set(text.to_owned())?;
+    ///         }
+    ///         Ok(())
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
     /// let name = ui.signal(String::from("Draft"));
-    /// let label = ui.mount_tree(Element::new("name", InlineText::new(name.clone())))?;
+    /// let label = ui.mount_tree(Element::new(
+    ///     "name",
+    ///     InlineEditor { value: name.clone(), editing: false },
+    /// ))?;
     /// ui.flush(Duration::ZERO)?;
     /// let outcome = ui.text_command(&label, TextCommand::BeginEdit)?;
     /// assert_eq!(outcome, TextCommandOutcome::Handled);
-    /// ui.flush(Duration::ZERO)?; // focus moves into the editor
-    /// ui.text_input("Final")?; // replaces the selected text
-    /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
+    /// ui.flush(Duration::ZERO)?;
+    /// ui.text_input("Final")?;
     /// assert_eq!(name.get()?, "Final");
     /// # Ok::<(), pert_ui::RuntimeError>(())
     /// ```
@@ -237,11 +266,11 @@ pub enum TextCommand {
     /// The shown text returns to the value at rest; nothing is written, saved
     /// or proposed, and the local undo history is cleared as after Escape. A
     /// composition and a selection drag end first. An in-place editing
-    /// session ([`InlineText`](crate::InlineText), the text mode of
-    /// [`InlineInteger`](crate::InlineInteger),
-    /// [`InlineDecimal`](crate::InlineDecimal) and
-    /// [`InlineSlider`](crate::InlineSlider)) ends unsaved; a parameter draft
-    /// and its gesture are cancelled; a [`SearchField`](crate::SearchField)'s
+    /// session (`InlineText`, the text mode of
+    /// `InlineInteger`,
+    /// `InlineDecimal` and
+    /// `InlineSlider`) ends unsaved; a parameter draft
+    /// and its gesture are cancelled; a `SearchField`'s
     /// pending debounced query is dropped unwritten. The editor's
     /// `on_modified` reports `false`, and `on_rejection` reports `None` when
     /// a refusal was shown. An [`EditorSession`](crate::EditorSession)
@@ -256,9 +285,9 @@ pub enum TextCommand {
     /// already shows changes nothing. Because it changes no application data,
     /// an editor answers it also while it is disabled or read-only. It
     /// answers `Handled` when there was a draft and `Unavailable` when there
-    /// was none; [`TextField`](crate::TextField) and
-    /// [`TextArea`](crate::TextArea) hold one only in draft mode.
-    /// [`SelectableText`](crate::SelectableText) answers `Unavailable` and
+    /// was none; `TextField` and
+    /// `TextArea` hold one only in draft mode.
+    /// `SelectableText` answers `Unavailable` and
     /// a component without a text-command handler `NotAnEditor`.
     ///
     /// [`Runtime::text_command`](crate::Runtime::text_command) and
@@ -268,7 +297,7 @@ pub enum TextCommand {
     /// holds focus returns it to its control, as Escape does, at the next
     /// flush after `Runtime::text_command` and at the end of the delivering
     /// flush after `request_text_command`. The exception is an
-    /// [`InlineText`](crate::InlineText) in [row mode](crate::InlineText::in_row),
+    /// `InlineText` in row mode,
     /// which is not focusable at rest: as when Escape ends its session, it
     /// requests no focus, and at that flush focus falls back to its nearest
     /// focusable ancestor, such as its list.
@@ -276,28 +305,54 @@ pub enum TextCommand {
     /// The command belongs to the control that owns the draft, which decides
     /// what discarding means; aim it at that control. The in-place controls
     /// answer it themselves, whether or not their session holds focus. A
-    /// [`DraftEditor`](crate::DraftEditor) answers `Unavailable` and changes
+    /// `DraftEditor` answers `Unavailable` and changes
     /// nothing, so a command aimed at the focused editor inside a control
     /// does nothing, and a custom owner of a `DraftEditor` keeps its own
     /// policy unless its [`text_command`](crate::Component::text_command)
     /// answers this command, for example with
-    /// [`DraftEditorController::end`](crate::DraftEditorController::end).
+    /// `DraftEditorController::end`.
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{Element, IntegerInput, InspectValue, Runtime, TextCommand, TextCommandOutcome};
+    /// use pert_ui::{
+    ///     Component, ComponentDetails, Element, EventContext, InspectValue, Runtime, RuntimeError,
+    ///     Signal, TextCommand, TextCommandOutcome, UpdateContext,
+    /// };
     /// use std::time::Duration;
+    /// struct DraftField {
+    ///     bound: Signal<i64>,
+    ///     draft: Option<String>,
+    /// }
+    /// impl Component for DraftField {
+    ///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         let _ = cx.read(&self.bound)?;
+    ///         Ok(())
+    ///     }
+    ///     fn text_command(
+    ///         &mut self,
+    ///         _: &mut EventContext,
+    ///         command: TextCommand,
+    ///     ) -> Result<TextCommandOutcome, RuntimeError> {
+    ///         if command == TextCommand::DiscardDraft && self.draft.take().is_some() {
+    ///             return Ok(TextCommandOutcome::Handled);
+    ///         }
+    ///         Ok(TextCommandOutcome::Unavailable)
+    ///     }
+    ///     fn inspect(&self) -> ComponentDetails {
+    ///         let shown = self.draft.clone().unwrap_or_else(|| self.bound.get().unwrap_or(0).to_string());
+    ///         ComponentDetails {
+    ///             properties: [("text".to_owned(), InspectValue::Text(shown))].into(),
+    ///             ..ComponentDetails::default()
+    ///         }
+    ///     }
+    /// }
     /// let mut ui = Runtime::new();
     /// let count = ui.signal(7_i64);
-    /// let enabled = ui.signal(true);
-    /// let field = ui.mount_tree(Element::new("count",
-    ///     IntegerInput::new(count.clone()).enabled(enabled.read_only())))?;
+    /// let field = ui.mount_tree(Element::new(
+    ///     "count",
+    ///     DraftField { bound: count.clone(), draft: Some("42".into()) },
+    /// ))?;
     /// ui.flush(Duration::ZERO)?;
-    /// ui.focus(&field)?;
-    /// ui.text_command(&field, TextCommand::SelectAll)?;
-    /// ui.text_input("42")?;
-    /// enabled.set(false)?;
-    /// ui.flush(Duration::ZERO)?; // the disabled field keeps its draft unsaved
     /// let text = |ui: &Runtime| ui.inspect().components.into_iter()
     ///     .find(|c| c.key == "count").map(|c| c.details.properties["text"].clone());
     /// assert_eq!(text(&ui), Some(InspectValue::Text("42".into())));

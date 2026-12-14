@@ -20,7 +20,7 @@ help: the trait `StateOwner` is not implemented for `Model`
             UpdateContext
             pert_ui::Runtime
 note: required by a bound in `ListController::new`
- --> $WORKSPACE/crates/pert-ui-runtime/src/virtual_list.rs
+ --> $WORKSPACE/crates/pert-ui-widgets/src/virtual_list.rs
   |
   | impl ListController {
 ...

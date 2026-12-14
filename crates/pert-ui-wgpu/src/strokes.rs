@@ -18,7 +18,7 @@
 //! factor and the place of the span's origin in its page; and two over the
 //! page's width and height.
 use super::*;
-use pert_ui_runtime::{FrameMapping, Point, PreparedStroke, Rect, StrokeSegment, VectorGeometry};
+use pert_ui_scene::{FrameMapping, Point, PreparedStroke, Rect, StrokeSegment, VectorGeometry};
 
 /// The size of one segment record in the storage buffer.
 pub(super) const SEGMENT_BYTES: usize = 64;
@@ -48,7 +48,7 @@ pub(super) struct Encoded {
     h: f32,
     thin: f32,
     // Solid linear color or scene-local gradient index.
-    paint: pert_ui_runtime::RecordedPaint,
+    paint: pert_ui_scene::RecordedPaint,
     // Whether a segment has a miter, whose wedge is drawn apart.
     miters: bool,
     // The segment records, each with a stroke index of zero.
@@ -63,13 +63,13 @@ pub(super) fn encode(
     vector: &VectorGeometry,
     origin: Point,
     scale: f32,
-    paint: pert_ui_runtime::RecordedPaint,
+    paint: pert_ui_scene::RecordedPaint,
     clip: Option<Rect>,
     mapping: &FrameMapping,
 ) -> Result<Option<Encoded>, RenderError> {
     // A transparent solid stroke is skipped before its scale is checked, as the
     // rasterizer skips one.
-    if matches!(paint, pert_ui_runtime::Paint::Solid(color) if color.alpha() == 0.0) {
+    if matches!(paint, pert_ui_scene::Paint::Solid(color) if color.alpha() == 0.0) {
         return Ok(None);
     }
     let Some(stroke) = PreparedStroke::new(vector, origin, scale, clip, mapping)? else {
@@ -275,7 +275,7 @@ impl Frame {
             (f64::from(at[1]) - f64::from(y0) - f64::from(target.shift[1])) as f32,
         ];
         let is_gradient = match stroke.paint {
-            pert_ui_runtime::Paint::Solid(color) => {
+            pert_ui_scene::Paint::Solid(color) => {
                 let ([red, green, blue, alpha], [u, v]) = (color.channels(), offset);
                 for run in &stroke.runs {
                     let [l, t, r, b] = target.ndc_u32(*run);
@@ -287,7 +287,7 @@ impl Frame {
                 }
                 false
             }
-            pert_ui_runtime::Paint::Gradient(id) => {
+            pert_ui_scene::Paint::Gradient(id) => {
                 let index = u32::try_from(id.index()).map_err(|_| LimitError::VertexCount)?;
                 let [u, v] = offset;
                 for run in &stroke.runs {

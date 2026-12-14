@@ -1,19 +1,13 @@
 //! One shape for the text a control shows: fixed or bound, plain or rich.
 
-use crate::{IconSource, ReadSignal, RichText, RuntimeError, Signal, StringRole, UpdateContext};
+use crate::{ReadSignal, RichText, RuntimeError, Signal, StringRole, UpdateContext};
 
 /// The text a control shows: fixed plain or rich content, a
 /// `ReadSignal<String>` or `ReadSignal<RichText>` the application owns, or a
 /// [`StringRole`] of the installed [`UiStrings`](crate::UiStrings).
 ///
-/// [`Label`](crate::Label), [`Button`](crate::Button), [`Link`](crate::Link),
-/// [`Chip`](crate::Chip), [`Tooltip`](crate::Tooltip),
-/// [`MenuItem`](crate::MenuItem), [`Menu`](crate::Menu),
-/// [`Checkbox`](crate::Checkbox), [`Toggle`](crate::Toggle),
-/// [`InlineToggle`](crate::InlineToggle) and
-/// [`InlineReadout`](crate::InlineReadout)'s text take `impl Into<TextSource>`, as do
-/// titles, placeholders and the builders that replace a library text, such as
-/// a toast host's dismiss label; so `"Gain"`, a `String`, a [`RichText`], a
+/// Control captions, titles, placeholders and builders that replace a library
+/// text take `impl Into<TextSource>`, so `"Gain"`, a `String`, a [`RichText`], a
 /// read signal of either and a [`StringRole`] can be passed directly. A
 /// binding to text is how a caption follows a translation or a changing state
 /// without describing the control again; a role follows the installed string
@@ -37,23 +31,18 @@ use crate::{IconSource, ReadSignal, RichText, RuntimeError, Signal, StringRole, 
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{Element, Label, Runtime, TextSource};
-/// use std::time::Duration;
+/// use pert_ui::{Runtime, StringRole, TextSource};
 ///
-/// let mut ui = Runtime::new();
+/// let ui = Runtime::new();
 /// let title = ui.signal(String::from("Mixer"));
-/// ui.mount_tree(Element::new("title", Label::new(title.read_only())))?;
-/// ui.flush(Duration::ZERO)?;
-/// title.set("Mischpult".into())?;
-/// ui.flush(Duration::ZERO)?;
-/// let label = ui.inspect().components.into_iter().find(|c| c.key == "title").unwrap();
-/// assert_eq!(label.details.semantics.unwrap().name.as_deref(), Some("Mischpult"));
+/// let bound = TextSource::from(title.read_only());
+/// assert!(bound.is_bound());
 ///
 /// // Fixed text, plain or rich, converts the same way, and so does a role
 /// // of the string table.
 /// let fixed = TextSource::from("Mixer");
 /// assert_eq!(fixed.fixed().map(|text| text.plain_text()).as_deref(), Some("Mixer"));
-/// let library = TextSource::from(pert_ui::StringRole::SearchPlaceholder);
+/// let library = TextSource::from(StringRole::SearchPlaceholder);
 /// assert!(library.fixed().is_none());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -95,10 +84,21 @@ impl TextSource {
             _ => None,
         }
     }
+    /// Follows `role` in the installed string table, showing `initial` until
+    /// the first update read.
+    pub fn from_role_initial(role: StringRole, initial: impl Into<String>) -> Self {
+        Self(Source::Role(role, Some(RichText::from(initial.into()))))
+    }
     /// The library's default text for `role`, showing `initial` (the role's
     /// current text) until the first read.
     pub(crate) fn library(role: StringRole, initial: String) -> Self {
-        Self(Source::Role(role, Some(RichText::from(initial))))
+        Self::from_role_initial(role, initial)
+    }
+    /// The content shown before the first read: fixed content, the library's
+    /// initial text for a default role, or empty text for an application
+    /// binding.
+    pub fn initial_content(&self) -> RichText {
+        self.initial()
     }
     /// The content shown before the first read: fixed content, the library's
     /// initial text, or nothing for an application binding.
@@ -236,116 +236,6 @@ impl From<&ReadSignal<RichText>> for TextSource {
     }
 }
 
-/// A component's caption: its source, the content last read from it and the
-/// explicit icon slots, applying the [`TextSource`] contract in one place.
-#[derive(Debug)]
-pub(crate) struct Caption {
-    source: TextSource,
-    content: RichText,
-    text: String,
-    pub(crate) leading: Option<IconSource>,
-    pub(crate) trailing: Option<IconSource>,
-}
-
-impl Caption {
-    pub(crate) fn new(source: impl Into<TextSource>) -> Self {
-        let source = source.into();
-        let content = source.initial();
-        Self {
-            text: content.plain_text(),
-            content,
-            source,
-            leading: None,
-            trailing: None,
-        }
-    }
-    pub(crate) fn source(&self) -> &TextSource {
-        &self.source
-    }
-    /// The caption's plain text, for names and inspection.
-    pub(crate) fn text(&self) -> &str {
-        &self.text
-    }
-    /// Unstyled text before adding the control's icon slots.
-    pub(crate) fn as_plain(&self) -> Option<&str> {
-        self.content.as_plain()
-    }
-    /// The caption with its icon slots.
-    pub(crate) fn display(&self) -> std::borrow::Cow<'_, RichText> {
-        crate::controls::adorned_content(
-            &self.content,
-            self.leading.as_ref(),
-            self.trailing.as_ref(),
-        )
-    }
-    /// Replaces the source, keeping the read text for the same binding.
-    /// Icon slots are left alone. Returns whether the shown content changed.
-    pub(crate) fn set_source(&mut self, source: TextSource) -> bool {
-        if self.source.same_as(&source) {
-            return false;
-        }
-        self.source = source;
-        // A new binding is empty until the coming update reads it.
-        self.set_content(self.source.initial());
-        true
-    }
-    /// Adopts a new description: its source and its icon slots. Returns
-    /// whether the presentation changed.
-    pub(crate) fn reconcile(&mut self, next: Self) -> bool {
-        let slots = self.leading != next.leading || self.trailing != next.trailing;
-        self.leading = next.leading;
-        self.trailing = next.trailing;
-        self.set_source(next.source) | slots
-    }
-    /// Reads a bound source for measured text. Returns whether the content
-    /// changed.
-    pub(crate) fn update(&mut self, cx: &mut UpdateContext) -> Result<bool, RuntimeError> {
-        if !self.source.is_bound() {
-            return Ok(false);
-        }
-        let content = self.source.read(cx)?;
-        Ok(self.set_content(content))
-    }
-    /// Reads a bound source for measured text that must not be blank, such as
-    /// a title. A blank read keeps the last valid content and returns
-    /// `blank()`, so the component keeps its presentation and the update
-    /// reports a typed failure. Fixed text is checked where it is described.
-    /// Returns whether the content changed.
-    pub(crate) fn update_nonblank(
-        &mut self,
-        cx: &mut UpdateContext,
-        blank: impl FnOnce() -> RuntimeError,
-    ) -> Result<bool, RuntimeError> {
-        if !self.source.is_bound() {
-            return Ok(false);
-        }
-        let content = self.source.read(cx)?;
-        if content.plain_text().trim().is_empty() {
-            return Err(blank());
-        }
-        Ok(self.set_content(content))
-    }
-    /// Reads a bound source for text that is not measured, such as a name.
-    /// Returns whether the content changed.
-    pub(crate) fn update_paint(&mut self, cx: &mut UpdateContext) -> Result<bool, RuntimeError> {
-        if !self.source.is_bound() {
-            return Ok(false);
-        }
-        let content = self.source.read_paint(cx)?;
-        Ok(self.set_content(content))
-    }
-    /// Shows `content` directly, for a caption that follows another value
-    /// such as a parameter's name. Returns whether it changed.
-    pub(crate) fn set_content(&mut self, content: RichText) -> bool {
-        if self.content == content {
-            return false;
-        }
-        self.text = content.plain_text();
-        self.content = content;
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,20 +246,18 @@ mod tests {
         let ui = Runtime::new();
         let table = ui.signal("Close".to_owned());
         let role = StringRole::WindowClose;
-        let library = Caption::new(TextSource::library(role, "Close".into()));
-        assert_eq!(library.text(), "Close");
-        assert_eq!(Caption::new(table.read_only()).text(), "");
+        let library = TextSource::library(role, "Close".into());
+        assert_eq!(library.initial_content().plain_text(), "Close");
         assert_eq!(
-            Caption::new(role).text(),
+            TextSource::from(table.read_only())
+                .initial_content()
+                .plain_text(),
+            ""
+        );
+        assert_eq!(
+            TextSource::from(role).initial_content().plain_text(),
             "",
             "an application role is read first"
         );
-        let mut fixed = Caption::new("Old");
-        assert!(fixed.set_source(TextSource::library(role, "Close".into())));
-        assert_eq!(fixed.text(), "Close");
-        assert!(!fixed.set_source(role.into()), "the same role");
-        assert_eq!(fixed.text(), "Close");
-        assert!(fixed.set_source(table.read_only().into()));
-        assert_eq!(fixed.text(), "", "a binding never shows old text");
     }
 }

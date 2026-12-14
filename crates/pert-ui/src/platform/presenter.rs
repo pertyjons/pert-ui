@@ -26,7 +26,7 @@ mod software_only {
     #[derive(Clone, Debug, thiserror::Error)]
     pub(crate) enum RenderError {
         #[error(transparent)]
-        Drawing(#[from] pert_ui_runtime::DrawError),
+        Drawing(#[from] pert_ui_runtime::SceneError),
         #[error(transparent)]
         Limit(#[from] pert_ui_runtime::LimitError),
         #[error(transparent)]

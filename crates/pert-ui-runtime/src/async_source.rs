@@ -207,10 +207,14 @@ impl<K: Ord + Clone> RequestTracker<K> {
         self.pending.borrow().contains_key(key)
     }
 
-    /// Sets the last issued generation, so tests can reach exhaustion.
-    #[cfg(test)]
-    pub(crate) fn set_generation(&self, generation: u64) {
-        self.generation.set(generation);
+    /// Advances the last issued generation to at least `generation`.
+    ///
+    /// Monotonic: values less than or equal to the current generation have no
+    /// effect. Useful when resuming a tracker after a previously persisted
+    /// generation counter so newly issued tickets never collide with earlier
+    /// ones.
+    pub fn advance_generation(&self, generation: u64) {
+        self.generation.set(self.generation.get().max(generation));
     }
 }
 
@@ -222,7 +226,7 @@ mod tests {
     fn exhaustion_is_an_error_that_changes_nothing() {
         let tracker = RequestTracker::new();
         let pending = tracker.issue(1).unwrap();
-        tracker.set_generation(u64::MAX - 1);
+        tracker.advance_generation(u64::MAX - 1);
         let last = tracker.issue(2).unwrap();
         assert_eq!(last.generation(), u64::MAX);
         assert_eq!(tracker.issue(1).unwrap_err(), RuntimeError::Exhausted);

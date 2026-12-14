@@ -1,6 +1,238 @@
 //! Anchored presentation retains logical ownership while lifting drawing and hit order.
 use super::*;
-use crate::{SurfaceDismissal, SurfaceKind};
+use crate::layout::rect;
+use crate::{Point, Rect, Size};
+
+/// Presentation and input policy for an owner's promoted child subtree.
+///
+/// A pointer press inside an admitted interactive surface keeps focus that is
+/// already inside it rather than moving it to a focusable ancestor outside;
+/// see [`Component::focusable`](crate::Component::focusable).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SurfaceKind {
+    /// Interactive nonmodal surface. Shared routing transfers focus on admission,
+    /// consumes outside presses, dismisses on Escape and restores the opener.
+    Popover,
+    /// Noninteractive help. Drawing is lifted but pointer/focus routing skips the
+    /// entire subtree. It must not contain interactive children. The runtime
+    /// places it on the compass side of its owner's bounds that the pointer
+    /// chose when it was shown, `MetricRole::TooltipGap` away and never over
+    /// the owner; an owner that names one of several parts it paints gives
+    /// that part's rectangle instead with
+    /// [`ArrangeContext::set_help_anchor`](crate::ArrangeContext::set_help_anchor).
+    /// The runtime dismisses it on any pointer press in the window and on
+    /// an unmodified Escape. The owner supplies the look, the show delay and
+    /// the child's visibility, and should keep it hidden after
+    /// `dismiss_surface` until the pointer and focus have left; wrapping a
+    /// `Tooltip` provides all of it. See the
+    /// [tooltip help contract](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#tooltip-help).
+    Tooltip,
+    /// Window-modal content, centered in the window. Blocks input outside its
+    /// subtree; Escape requests cancellation and outside presses are consumed.
+    Dialog,
+    /// Application-modal content in one available root. Blocks every other root
+    /// until its admitted chain closes; unrelated modal admission is rejected.
+    ApplicationDialog,
+    /// Modal content centered/clipped within its logical owner's allocation.
+    /// Only that owner's subtree is blocked; unrelated views remain interactive.
+    ViewDialog,
+    /// Nonmodal notifications placed at the bottom right of the window. Admission
+    /// never transfers focus and outside presses do not dismiss notifications.
+    Notification,
+    /// A submenu using its owner's supplied child placement, preferring the right
+    /// side and flipping left within the window. Shares popover dismissal rules.
+    Submenu,
+    /// A context menu at the owner's supplied local child position, constrained
+    /// to the window. Shares popover focus and dismissal rules.
+    ContextMenu,
+}
+impl SurfaceKind {
+    pub(crate) fn nonmodal(self) -> bool {
+        matches!(self, Self::Popover | Self::Submenu | Self::ContextMenu)
+    }
+    pub(crate) fn modal(self) -> bool {
+        matches!(
+            self,
+            Self::Dialog | Self::ViewDialog | Self::ApplicationDialog
+        )
+    }
+    pub(crate) fn interactive(self) -> bool {
+        self.nonmodal() || self.modal()
+    }
+}
+/// Why the framework asks an owner to close its anchored surface.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SurfaceDismissal {
+    /// The window has no nonzero space above or below the anchor.
+    ///
+    /// The anchor is the owner's whole allocation, so an owner as tall as the
+    /// window can never present a popover, select list or other anchored
+    /// interactive surface. That includes any such owner mounted directly as
+    /// a root, because a root is allocated the entire viewport; place the
+    /// owner inside a layout container instead. Tooltip help may go beside
+    /// the anchor or be cut to the room left, and is dismissed this way only
+    /// when no room is left at all, as for an anchor that fills the window.
+    NoSpace,
+    /// Initial Escape press on the topmost interactive surface.
+    Escape,
+    /// A consumed pointer press outside the current surface chain. Tooltip
+    /// help is dismissed this way by any pointer press in its window, which
+    /// hiding the help does not consume.
+    OutsidePress,
+    /// Keyboard focus moved outside the logical owner subtree, or out of a
+    /// nonmodal surface it had entered to another part of the owner, such as
+    /// the surface's own anchor.
+    FocusLeft,
+    /// The native window lost its input context.
+    WindowFocusLost,
+    /// The owner or an ancestor became hidden. Hiding the native root ends
+    /// nonmodal surfaces this way but only suspends a modal dialog.
+    OwnerHidden,
+    /// The owning incarnation was removed.
+    OwnerRemoved,
+    /// The anchor became fully clipped or the viewport lost its extent.
+    AnchorClipped,
+    /// Another independent nonmodal surface chain opened.
+    Replaced,
+    /// Another modal chain already blocks the requested scope.
+    ModalConflict,
+}
+
+/// The compass direction of help from its anchor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum HelpSide {
+    North,
+    NorthEast,
+    East,
+    SouthEast,
+    South,
+    SouthWest,
+    West,
+    NorthWest,
+}
+impl HelpSide {
+    /// Fallbacks after the preferred side and its opposite.
+    const ORDER: [Self; 8] = [
+        Self::North,
+        Self::South,
+        Self::East,
+        Self::West,
+        Self::NorthEast,
+        Self::NorthWest,
+        Self::SouthEast,
+        Self::SouthWest,
+    ];
+    fn opposite(self) -> Self {
+        match self {
+            Self::North => Self::South,
+            Self::NorthEast => Self::SouthWest,
+            Self::East => Self::West,
+            Self::SouthEast => Self::NorthWest,
+            Self::South => Self::North,
+            Self::SouthWest => Self::NorthEast,
+            Self::West => Self::East,
+            Self::NorthWest => Self::SouthEast,
+        }
+    }
+    /// Horizontal and vertical steps: -1 west/north, 0 centered, 1 east/south.
+    fn steps(self) -> (i8, i8) {
+        match self {
+            Self::North => (0, -1),
+            Self::NorthEast => (1, -1),
+            Self::East => (1, 0),
+            Self::SouthEast => (1, 1),
+            Self::South => (0, 1),
+            Self::SouthWest => (-1, 1),
+            Self::West => (-1, 0),
+            Self::NorthWest => (-1, -1),
+        }
+    }
+    /// The side the pointer prefers: thirds of the anchor on each axis, with
+    /// the middle and a pointer outside the anchor preferring north.
+    pub(crate) fn preferred(anchor: Rect, pointer: Option<Point>) -> Self {
+        let Some(pointer) = pointer.filter(|point| anchor.contains(*point)) else {
+            return Self::North;
+        };
+        let [x, y, w, h] = anchor.values();
+        let third = |at: f32, start: f32, extent: f32| -> i8 {
+            if at < start + extent / 3.0 {
+                -1
+            } else if at > start + extent * 2.0 / 3.0 {
+                1
+            } else {
+                0
+            }
+        };
+        match (third(pointer.x(), x, w), third(pointer.y(), y, h)) {
+            (0, 1) => Self::South,
+            (1, 0) => Self::East,
+            (-1, 0) => Self::West,
+            (1, -1) => Self::NorthEast,
+            (1, 1) => Self::SouthEast,
+            (-1, 1) => Self::SouthWest,
+            (-1, -1) => Self::NorthWest,
+            _ => Self::North,
+        }
+    }
+    /// Help's rectangle on this side, slid along a cardinal side into the
+    /// window, or `None` when it does not fit whole.
+    fn fit(self, anchor: Rect, size: Size, window: Size, gap: f32) -> Option<[f32; 2]> {
+        let [ax, ay, aw, ah] = anchor.values();
+        let (w, h) = (size.width(), size.height());
+        let (sx, sy) = self.steps();
+        let along = |start: f32, extent: f32, own: f32, limit: f32| {
+            (start + (extent - own) / 2.0).clamp(0.0, (limit - own).max(0.0))
+        };
+        let x = match sx {
+            -1 => ax - gap - w,
+            1 => ax + aw + gap,
+            _ => along(ax, aw, w, window.width()),
+        };
+        let y = match sy {
+            -1 => ay - gap - h,
+            1 => ay + ah + gap,
+            _ => along(ay, ah, h, window.height()),
+        };
+        let inside = x >= 0.0 && y >= 0.0 && x + w <= window.width() && y + h <= window.height();
+        inside.then_some([x, y])
+    }
+}
+
+/// Places help of `size` beside `anchor` in a window of `window`, `gap` away
+/// and never over the anchor, as the tooltip help contract describes: the
+/// preferred side, its opposite, then the fixed order; with no side fitting
+/// whole, north or south with more room, slid into the window and cut at its
+/// edge. Returns the rectangle and the side taken.
+pub(crate) fn place_help(
+    anchor: Rect,
+    size: Size,
+    window: Size,
+    gap: f32,
+    preferred: HelpSide,
+) -> Result<(Rect, HelpSide), RuntimeError> {
+    let sides = [preferred, preferred.opposite()]
+        .into_iter()
+        .chain(HelpSide::ORDER);
+    for side in sides {
+        if let Some([x, y]) = side.fit(anchor, size, window, gap) {
+            return Ok((rect(x, y, size.width(), size.height())?, side));
+        }
+    }
+    let [ax, ay, aw, ah] = anchor.values();
+    let above = (ay - gap).max(0.0);
+    let below = (window.height() - (ay + ah + gap)).max(0.0);
+    let width = size.width().min(window.width());
+    let x = (ax + (aw - width) / 2.0).clamp(0.0, (window.width() - width).max(0.0));
+    Ok(if above >= below {
+        let height = size.height().min(above);
+        (rect(x, above - height, width, height)?, HelpSide::North)
+    } else {
+        (
+            rect(x, ay + ah + gap, width, size.height().min(below))?,
+            HelpSide::South,
+        )
+    })
+}
 
 #[derive(Clone)]
 pub(super) struct ActiveSurface {
@@ -864,8 +1096,18 @@ impl Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ArrangeContext, Button, Component, Element, Rect, UpdateContext, Viewport};
+    use crate::{ArrangeContext, Component, Element, Rect, UpdateContext, Viewport};
     use std::cell::Cell;
+
+    struct Focusable;
+    impl Component for Focusable {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn focusable(&self) -> bool {
+            true
+        }
+    }
 
     struct ChangingSurface {
         kind: Rc<Cell<SurfaceKind>>,
@@ -923,8 +1165,8 @@ mod tests {
                     kind: kind.clone(),
                     shown: shown.clone(),
                     children: vec![
-                        Element::new("opener", Button::new("Open", |_| Ok(()))),
-                        Element::new("popup", Button::new("Inside", |_| Ok(()))),
+                        Element::new("opener", Focusable),
+                        Element::new("popup", Focusable),
                     ],
                 },
             ))
@@ -974,9 +1216,7 @@ mod tests {
     fn pending_application_dialog_blocks_other_windows_before_admission() {
         let (mut ui, _, opener, kind, _) = fixture(SurfaceKind::ContextMenu);
         let primary = ui.primary_window();
-        let view = ui
-            .mount_tree(Element::new("other", Button::new("Other", |_| Ok(()))))
-            .unwrap();
+        let view = ui.mount_tree(Element::new("other", Focusable)).unwrap();
         let prepared = ui
             .prepare_detach(&view, crate::NativeWindowOptions::new("Other").unwrap())
             .unwrap();
@@ -1050,5 +1290,121 @@ mod tests {
         assert_eq!(ui.shared.application_modal.get(), None);
         assert_eq!(ui.window.surfaces[0].kind, SurfaceKind::ContextMenu);
         ui.focus(&opener).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod help_placement_tests {
+    use super::{HelpSide, place_help};
+    use crate::layout::rect;
+    use crate::{Point, Rect, Size};
+
+    fn size(w: f32, h: f32) -> Size {
+        Size::new(w, h).unwrap()
+    }
+    fn at(x: f32, y: f32) -> Option<Point> {
+        Some(Point::new(x, y).unwrap())
+    }
+    fn place(anchor: Rect, help: Size, side: HelpSide) -> [f32; 4] {
+        place_help(anchor, help, size(400.0, 300.0), 6.0, side)
+            .unwrap()
+            .0
+            .values()
+    }
+
+    #[test]
+    fn the_pointer_picks_one_of_eight_sides_and_the_middle_prefers_north() {
+        let anchor = rect(100.0, 100.0, 90.0, 30.0).unwrap();
+        let cases = [
+            ((105.0, 102.0), HelpSide::NorthWest),
+            ((145.0, 102.0), HelpSide::North),
+            ((185.0, 102.0), HelpSide::NorthEast),
+            ((105.0, 115.0), HelpSide::West),
+            ((145.0, 115.0), HelpSide::North),
+            ((185.0, 115.0), HelpSide::East),
+            ((105.0, 128.0), HelpSide::SouthWest),
+            ((145.0, 128.0), HelpSide::South),
+            ((185.0, 128.0), HelpSide::SouthEast),
+        ];
+        for ((x, y), side) in cases {
+            assert_eq!(HelpSide::preferred(anchor, at(x, y)), side, "{x},{y}");
+        }
+        assert_eq!(HelpSide::preferred(anchor, at(10.0, 10.0)), HelpSide::North);
+        assert_eq!(HelpSide::preferred(anchor, None), HelpSide::North);
+    }
+
+    #[test]
+    fn every_side_keeps_the_gap_and_never_covers_the_anchor() {
+        let anchor = rect(150.0, 120.0, 60.0, 30.0).unwrap();
+        let help = size(50.0, 20.0);
+        let expected = [
+            (HelpSide::North, [155.0, 94.0]),
+            (HelpSide::South, [155.0, 156.0]),
+            (HelpSide::East, [216.0, 125.0]),
+            (HelpSide::West, [94.0, 125.0]),
+            (HelpSide::NorthEast, [216.0, 94.0]),
+            (HelpSide::NorthWest, [94.0, 94.0]),
+            (HelpSide::SouthEast, [216.0, 156.0]),
+            (HelpSide::SouthWest, [94.0, 156.0]),
+        ];
+        for (side, [x, y]) in expected {
+            let placed = place(anchor, help, side);
+            assert_eq!(placed, [x, y, 50.0, 20.0], "{side:?}");
+            let shown = rect(placed[0], placed[1], placed[2], placed[3]).unwrap();
+            assert!(shown.intersection(anchor).is_empty(), "{side:?}");
+        }
+    }
+
+    #[test]
+    fn a_side_without_room_gives_way_to_its_opposite_then_the_fixed_order() {
+        let top = rect(150.0, 0.0, 60.0, 30.0).unwrap();
+        assert_eq!(place(top, size(50.0, 20.0), HelpSide::North)[1], 36.0);
+        let corner = rect(0.0, 0.0, 60.0, 30.0).unwrap();
+        assert_eq!(
+            place(corner, size(50.0, 20.0), HelpSide::NorthWest),
+            [66.0, 36.0, 50.0, 20.0]
+        );
+        let strip = rect(0.0, 0.0, 40.0, 300.0).unwrap();
+        assert_eq!(
+            place(strip, size(50.0, 20.0), HelpSide::West),
+            [46.0, 140.0, 50.0, 20.0]
+        );
+    }
+
+    #[test]
+    fn with_north_and_south_full_the_fixed_order_puts_help_east() {
+        let tall = rect(150.0, 10.0, 60.0, 280.0).unwrap();
+        let (placed, taken) = place_help(
+            tall,
+            size(50.0, 20.0),
+            size(400.0, 300.0),
+            6.0,
+            HelpSide::North,
+        )
+        .unwrap();
+        assert_eq!(taken, HelpSide::East);
+        assert_eq!(placed.values(), [216.0, 140.0, 50.0, 20.0]);
+    }
+
+    #[test]
+    fn north_and_south_slide_along_the_edge_but_diagonals_do_not() {
+        let right = rect(370.0, 150.0, 30.0, 20.0).unwrap();
+        assert_eq!(
+            place(right, size(80.0, 20.0), HelpSide::North),
+            [320.0, 124.0, 80.0, 20.0]
+        );
+        assert_eq!(
+            place(right, size(80.0, 20.0), HelpSide::NorthEast),
+            [284.0, 176.0, 80.0, 20.0]
+        );
+    }
+
+    #[test]
+    fn with_no_side_fitting_whole_help_is_cut_at_the_window_edge() {
+        let anchor = rect(0.0, 100.0, 400.0, 150.0).unwrap();
+        let placed = place(anchor, size(300.0, 120.0), HelpSide::South);
+        assert_eq!(placed, [50.0, 0.0, 300.0, 94.0]);
+        let full = rect(0.0, 0.0, 400.0, 300.0).unwrap();
+        assert_eq!(place(full, size(50.0, 20.0), HelpSide::North)[3], 0.0);
     }
 }

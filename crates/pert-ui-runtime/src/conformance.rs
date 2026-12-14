@@ -6,7 +6,7 @@
 //! of a built-in or a custom component can check the outcome through
 //! inspection, focus and its bindings.
 
-use crate::{Column, Element, RuntimeError, WidgetId};
+use crate::{Element, RuntimeError, WidgetId};
 
 /// Why [`redescribe`] could not re-describe a component in place.
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -155,7 +155,7 @@ pub fn redescribe(
         });
     }
     let key = before.key.clone();
-    let root = ui.mount_tree(Element::new("redescribe", Column::new([before])))?;
+    let root = ui.mount_tree(Element::new("redescribe", Host(vec![before])))?;
     let result = (|| {
         ui.flush(ui.now())?;
         let first = direct_child(ui, &root, &key)?;
@@ -205,13 +205,36 @@ pub fn redescribe(
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
-/// use pert_ui::{check_redescription, Element, Label, Runtime};
+/// use pert_ui::{
+///     Component, ComponentDetails, Element, Invalidation, ReadSignal, Runtime, RuntimeError,
+///     SemanticRole, Semantics, UpdateContext, check_redescription,
+/// };
+/// struct Caption {
+///     source: ReadSignal<String>,
+///     text: String,
+/// }
+/// impl Component for Caption {
+///     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+///         self.source = next.source;
+///         Some(Invalidation::Layout)
+///     }
+///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+///         self.text = cx.read(&self.source)?;
+///         Ok(())
+///     }
+///     fn inspect(&self) -> ComponentDetails {
+///         ComponentDetails {
+///             semantics: Some(Semantics::new(SemanticRole::Label).name(self.text.as_str())),
+///             ..ComponentDetails::default()
+///         }
+///     }
+/// }
 /// let mut ui = Runtime::new();
 /// let (before, after) = (ui.signal("Before".to_owned()), ui.signal("After".to_owned()));
-/// let label = |text: &pert_ui::Signal<String>| {
-///     Element::new("caption", Label::new(text.read_only()))
+/// let caption = |text: &pert_ui::Signal<String>| {
+///     Element::new("caption", Caption { source: text.read_only(), text: String::new() })
 /// };
-/// check_redescription(&mut ui, label(&before), label(&after), label(&after))?;
+/// check_redescription(&mut ui, caption(&before), caption(&after), caption(&after))?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn check_redescription(
@@ -224,7 +247,7 @@ pub fn check_redescription(
     let result = redescribe(ui, before, after)?;
     let reference = match ui.mount_tree(Element::new(
         "fresh",
-        Reference(vec![Element::new("column", Column::new([fresh]))]),
+        Reference(vec![Element::new("column", Host(vec![fresh]))]),
     )) {
         Ok(reference) => reference,
         Err(error) => return Err(cleanup_failed(ui, error.into(), [&result.root])),
@@ -251,6 +274,48 @@ pub fn check_redescription(
 /// The root of [`check_redescription`]'s reference tree: it lays its column
 /// out over the re-described tree, exactly as that tree's root is laid out,
 /// and declares the overlap intentional.
+struct Host(Vec<Element>);
+impl crate::Component for Host {
+    fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        std::mem::take(&mut self.0)
+    }
+    fn measure(
+        &self,
+        cx: &crate::MeasureContext<'_>,
+        available: crate::Constraints,
+    ) -> Result<crate::Size, RuntimeError> {
+        let mut width = 0.0_f32;
+        let mut height = 0.0_f32;
+        let child_constraints = crate::Constraints::new(available.width(), None)?;
+        for index in 0..cx.len() {
+            let child = cx.measure(index, child_constraints)?;
+            width = width.max(child.width());
+            height += child.height();
+        }
+        let width = available.width().map_or(width, |max| width.min(max));
+        let height = available.height().map_or(height, |max| height.min(max));
+        Ok(crate::Size::new(width, height)?)
+    }
+    fn arrange(
+        &self,
+        cx: &mut crate::ArrangeContext<'_>,
+        size: crate::Size,
+    ) -> Result<(), RuntimeError> {
+        let mut y = 0.0_f32;
+        let child_constraints = crate::Constraints::new(Some(size.width()), None)?;
+        for index in 0..cx.len() {
+            let child = cx.measure(index, child_constraints)?;
+            let height = child.height().min((size.height() - y).max(0.0));
+            cx.place(index, crate::Rect::new(0.0, y, size.width(), height)?)?;
+            y += child.height();
+        }
+        Ok(())
+    }
+}
+
 struct Reference(Vec<Element>);
 impl crate::Component for Reference {
     fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
@@ -358,11 +423,24 @@ mod tests {
 
     #[test]
     fn the_reference_laid_out_in_a_viewport_reports_no_overlap() {
+        struct Caption;
+        impl crate::Component for Caption {
+            fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn measure(
+                &self,
+                _: &crate::MeasureContext<'_>,
+                _: crate::Constraints,
+            ) -> Result<crate::Size, RuntimeError> {
+                Ok(crate::Size::new(60.0, 20.0)?)
+            }
+        }
         let _ = take_test_log();
         let mut ui = crate::Runtime::new();
         ui.set_viewport(crate::Viewport::new(200.0, 100.0, 1.0).unwrap())
             .unwrap();
-        let caption = || Element::new("caption", crate::Label::new("Caption"));
+        let caption = || Element::new("caption", Caption);
         let result = check_redescription(&mut ui, caption(), caption(), caption()).unwrap();
         assert_eq!(ui.key(&result.component).unwrap(), "caption");
         assert_eq!(take_test_log(), "", "no validation output");
