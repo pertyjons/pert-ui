@@ -791,6 +791,9 @@ impl core::marker::UnsafeUnpin for pert_ui_scene::SceneError
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::SceneError
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::SceneError
 #[non_exhaustive] pub enum pert_ui_scene::ShadowCaster
+#[non_exhaustive] pub pert_ui_scene::ShadowCaster::InnerShape
+pub pert_ui_scene::ShadowCaster::InnerShape::rect: pert_ui_scene::Rect
+pub pert_ui_scene::ShadowCaster::InnerShape::shape: pert_ui_scene::Shape
 #[non_exhaustive] pub pert_ui_scene::ShadowCaster::Mask
 pub pert_ui_scene::ShadowCaster::Mask::mask: pert_ui_scene::MaskId
 pub pert_ui_scene::ShadowCaster::Mask::rect: pert_ui_scene::Rect
@@ -803,6 +806,7 @@ pub pert_ui_scene::ShadowCaster::Vector::origin: pert_ui_scene::Point
 pub pert_ui_scene::ShadowCaster::Vector::scale: f32
 pub pert_ui_scene::ShadowCaster::Vector::vector: pert_ui_scene::VectorId
 impl pert_ui_scene::ShadowCaster
+pub const fn pert_ui_scene::ShadowCaster::inner_shape(pert_ui_scene::Rect, pert_ui_scene::Shape) -> Self
 pub const fn pert_ui_scene::ShadowCaster::mask(pert_ui_scene::Rect, pert_ui_scene::MaskId, pert_ui_scene::QuarterTurn) -> Self
 pub const fn pert_ui_scene::ShadowCaster::shape(pert_ui_scene::Rect, pert_ui_scene::Shape) -> Self
 pub const fn pert_ui_scene::ShadowCaster::vector(pert_ui_scene::VectorId, pert_ui_scene::Point, f32) -> Self
@@ -1606,8 +1610,10 @@ pub struct pert_ui_scene::PreparedShadow
 impl pert_ui_scene::PreparedShadow
 pub fn pert_ui_scene::PreparedShadow::coverage(&self, u32, u32) -> f32
 pub fn pert_ui_scene::PreparedShadow::for_each_row(&self, impl core::ops::function::FnMut(u32, u32, &[f32]))
+pub fn pert_ui_scene::PreparedShadow::inner(pert_ui_scene::Rect, pert_ui_scene::Shape, pert_ui_scene::Shadow, core::option::Option<pert_ui_scene::Rect>, &pert_ui_scene::FrameMapping) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::ShapePrepareError>
 pub fn pert_ui_scene::PreparedShadow::new(pert_ui_scene::Rect, pert_ui_scene::Shape, pert_ui_scene::Shadow, core::option::Option<pert_ui_scene::Rect>, &pert_ui_scene::FrameMapping) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::ShapePrepareError>
 pub const fn pert_ui_scene::PreparedShadow::parameters(&self) -> pert_ui_scene::ShadowParameters
+pub const fn pert_ui_scene::PreparedShadow::receiver(&self) -> core::option::Option<pert_ui_scene::Boundary>
 pub const fn pert_ui_scene::PreparedShadow::solid_box(&self) -> core::option::Option<[u32; 4]>
 pub const fn pert_ui_scene::PreparedShadow::span(&self) -> [u32; 4]
 impl core::clone::Clone for pert_ui_scene::PreparedShadow

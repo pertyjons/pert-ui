@@ -1232,7 +1232,7 @@ enum HeaderGesture {
     /// would otherwise move the column under the pointer and collapse it.
     Resize(String, f32, f32),
     /// Dragging the horizontal scrollbar: where on the thumb it was grabbed.
-    Scroll(f32),
+    Scroll(crate::ScrollbarGrab),
 }
 
 /// Rows of cells under a header that does not scroll.
@@ -1549,7 +1549,7 @@ pub struct Table {
     /// The themed ResizeWidth from the last arrangement; hit testing and the
     /// cursor have no metric access, so it is retained beside the geometry.
     grip: std::cell::Cell<f32>,
-    bar_extents: Cell<scrollbar::Extents>,
+    bar_extents: Cell<scrollbar::ScrollbarMetrics>,
     size: Cell<Size>,
     row: crate::RowHeight,
     /// The row height in the theme of the last layout, for the scrollbars,
@@ -1783,7 +1783,7 @@ impl Table {
             header_hover: None,
             rows: std::cell::Cell::new(0),
             grip: std::cell::Cell::new(0.0),
-            bar_extents: Cell::new(scrollbar::Extents::STANDARD),
+            bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
             size: Cell::new(Size::ZERO),
             row: row_height,
             row_height: Cell::new(row_height.initial()),
@@ -2059,9 +2059,17 @@ impl Table {
         }
         Ok(changed)
     }
-    fn drag_bar(&self, cx: &mut EventContext, point: Point, grab: f32) -> Result<(), RuntimeError> {
+    fn drag_bar(
+        &self,
+        cx: &mut EventContext,
+        point: Point,
+        grab: crate::ScrollbarGrab,
+    ) -> Result<(), RuntimeError> {
         let bar = self.bar()?;
-        if let Some(next) = bar.offset_for_pointer(point, grab) {
+        if let Some(next) = bar
+            .offset_for_pointer(point, grab)
+            .map(|offset| offset as f32)
+        {
             self.scroll(cx, next)?;
         }
         Ok(())
@@ -2693,7 +2701,7 @@ impl Component for Table {
         self.header.set(header);
         self.size.set(size);
         self.bar_extents
-            .set(scrollbar::Extents::read(cx.measurement()));
+            .set(scrollbar::ScrollbarMetrics::read(cx.measurement()));
         let shared = &self.state.0.shared;
         shared.resolve(size.width());
         self.grip
@@ -2849,7 +2857,7 @@ impl Component for Table {
                     && self.overflows()
                     && self.bar().is_ok_and(|bar| bar.track.contains(point)) =>
             {
-                let grab = self.bar()?.grab_offset(point);
+                let grab = self.bar()?.grab(point);
                 cx.capture_pointer()?;
                 self.focus_body(cx)?;
                 self.gesture = Some(HeaderGesture::Scroll(grab));
@@ -3083,9 +3091,9 @@ impl Component for Table {
             }
         }
         if self.overflows() {
-            let thumb = self.bar()?.thumb;
+            let bar = self.bar()?;
             let active = self.bar_hover || matches!(self.gesture, Some(HeaderGesture::Scroll(_)));
-            painter.fill_rect(thumb, scrollbar::thumb_color(painter, active));
+            bar.paint(painter, active);
         }
         Ok(())
     }

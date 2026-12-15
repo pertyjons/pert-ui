@@ -1689,7 +1689,8 @@ impl Runtime {
     /// Returns [`RuntimeError::Closed`](crate::RuntimeError::Closed) after shutdown, and
     /// `WriteDuringUpdate`, `WriteDuringLayout`, `WriteDuringPaint`,
     /// `WriteDuringInspection` or `WriteDuringDelivery` when called from inside that phase.
-    /// During a drag session it forwards the errors of re-resolving the offer: the target's
+    /// During a drag session it forwards pending update and layout failures
+    /// and the errors of re-resolving the offer: the target's
     /// [`Component::drag_event`](crate::Component::drag_event) error and
     /// `DropNotPermitted`.
     pub fn native_modifiers(&mut self, modifiers: Modifiers) -> Result<(), RuntimeError> {
@@ -1697,7 +1698,7 @@ impl Runtime {
         self.keyboard.set_modifiers(modifiers);
         let changed = self.shared.modifiers.replace(modifiers) != modifiers;
         if changed && self.drag_in_window() {
-            self.resolve_drag()?;
+            self.refresh_drag_modifiers()?;
         }
         Ok(())
     }

@@ -366,3 +366,17 @@ mod prelude_only {
         Ok(())
     }
 }
+
+#[test]
+fn unchanged_derived_input_does_not_update_its_reader() -> Result {
+    let mut ui = Runtime::new();
+    let value = ui.signal(1);
+    let positive = value.map(|x| *x > 0)?;
+    let updates = observe(&mut ui, &positive)?;
+    let before = updates.get();
+    value.set(2)?;
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
+    ui.flush(ui.now())?;
+    assert_eq!(updates.get(), before);
+    Ok(())
+}

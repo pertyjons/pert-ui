@@ -310,6 +310,8 @@ impl Runtime {
     /// state is updated even if a callback returns an error. Coordinates are logical
     /// window pixels; the platform adapter handles native DPI and wheel units.
     ///
+    /// Before dispatch, the runtime settles queued computations and flushes
+    /// pending readers in this window, including during drag and drop.
     /// The event is delivered at once and its recipient writes what its own
     /// rules write, as [`Self::text_input`] describes; the tree, derived
     /// bindings and layout show the result after the next [`Self::flush`].
@@ -475,9 +477,7 @@ impl Runtime {
             return geometry.map(|_| InputOutcome::Handled);
         }
         geometry?;
-        if !self.window.shared.pending.borrow().is_empty() {
-            self.flush(self.shared.now.get())?;
-        }
+        self.prepare_input(false)?;
         if self.surface_pointer(event)? {
             // A press an interactive surface consumed still hides help.
             let hit = (!event.is_outside())

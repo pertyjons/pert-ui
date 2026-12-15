@@ -295,6 +295,55 @@ pub enum ScrollAxes {
     /// Scroll both axes, while offering viewport width for responsive content.
     Both,
 }
+#[derive(Default)]
+struct ScrollBinding {
+    signal: Option<Signal<Length>>,
+    requested: Cell<Option<Length>>,
+    // The request may change without moving this view. Attribute it only
+    // after clamping so it cannot hide another axis's user change.
+    pending: Cell<bool>,
+}
+impl ScrollBinding {
+    fn replace(&mut self, next: Self) -> bool {
+        match (&self.signal, &next.signal) {
+            (None, None) => false,
+            (Some(a), Some(b)) if a.same_source(b) => false,
+            _ => {
+                *self = next;
+                true
+            }
+        }
+    }
+    fn read(&self, cx: &mut UpdateContext, local: f32) -> Result<(), RuntimeError> {
+        if let Some(signal) = &self.signal {
+            let value = cx.read(signal)?;
+            if self
+                .requested
+                .replace(Some(value))
+                .map_or(local, Length::get)
+                != value.get()
+            {
+                self.pending.set(true);
+            }
+        }
+        Ok(())
+    }
+    fn write(&self, before: f32, after: f32) -> Result<(), RuntimeError> {
+        if before != after
+            && let Some(signal) = &self.signal
+        {
+            let value = Length::new(after)?;
+            signal.set(value)?;
+            self.requested.set(Some(value));
+            self.pending.set(false);
+        }
+        Ok(())
+    }
+    fn desired(&self, local: f32) -> f32 {
+        self.requested.get().map_or(local, Length::get)
+    }
+}
+
 /// A clipped viewport retaining local scroll position with automatic focus reveal.
 ///
 /// Defaults to vertical scrolling. Wheel, unmodified arrows and PageUp/PageDown
@@ -321,14 +370,18 @@ pub enum ScrollAxes {
 pub struct ScrollArea {
     children: Vec<Element>,
     axes: ScrollAxes,
+    show_scrollbars: bool,
     offset: Cell<Point>,
+    horizontal: ScrollBinding,
+    vertical: ScrollBinding,
+    last_drag: Option<f32>,
     on_scroll: Option<ScrollHandler>,
     /// The offset last reported through `on_scroll` and a change waiting.
     report: crate::geometry_report::GeometryReport<Point>,
     extent: Cell<Size>,
     viewport: Cell<Size>,
-    bar_extents: Cell<scrollbar::Extents>,
-    drag: Option<(bool, f32)>,
+    bar_extents: Cell<scrollbar::ScrollbarMetrics>,
+    drag: Option<(bool, crate::ScrollbarGrab)>,
     /// The bar under the pointer, `true` for the horizontal one, presented as
     /// draggable.
     bar_hover: Option<bool>,
@@ -340,16 +393,60 @@ impl ScrollArea {
         Self {
             children: vec![content],
             axes: ScrollAxes::Vertical,
+            show_scrollbars: true,
             offset: Cell::new(Point::default()),
+            horizontal: ScrollBinding::default(),
+            vertical: ScrollBinding::default(),
+            last_drag: None,
             extent: Cell::new(Size::ZERO),
             viewport: Cell::new(Size::ZERO),
-            bar_extents: Cell::new(scrollbar::Extents::STANDARD),
+            bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
             drag: None,
             bar_hover: None,
             on_scroll: None,
             report: crate::geometry_report::GeometryReport::new(Point::default()),
         }
     }
+    /// Follows a requested vertical offset in logical pixels on the UI thread.
+    /// Share a signal between views to align their content on the next flush.
+    /// Each view clamps locally and recovers the request when space returns.
+    /// User scrolling and reveal publish moved axes from the local position.
+    /// Last write wins. A stationary thumb never undoes an application write.
+    /// Use a separate signal for each independent axis.
+    ///
+    /// Replaces the previous binding. Rebinding ends a thumb drag. Removing
+    /// the binding retains the effective position. Workspace capture saves
+    /// effective offsets, but restore leaves bound axes under signal control.
+    /// A foreign-runtime binding fails at update. A failed write propagates
+    /// through the input call. Clamping and layout never write the signal.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Runtime, Element, ScrollArea, Length, Label, Column, Viewport};
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(200.,80.,1.)?)?;
+    /// let y = ui.signal(Length::ZERO);
+    /// let rows = Column::new((0..30).map(|i| Element::new(i.to_string(), Label::new("Row"))));
+    /// let id = ui.mount_tree(Element::new("view",
+    ///     ScrollArea::new(Element::new("rows", rows)).vertical_position(y.clone())))?;
+    /// y.set(Length::from(30))?;
+    /// ui.flush(ui.now())?;
+    /// assert_eq!(ui.bounds(&ui.children(&id)?[0])?.unwrap().y(), -30.);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn vertical_position(mut self, position: Signal<Length>) -> Self {
+        self.vertical.signal = Some(position);
+        self
+    }
+
+    /// Binds the horizontal offset, increasing to the right. The same rules
+    /// as [`Self::vertical_position`] apply. Enable horizontal scrolling
+    /// through [`Self::axes`]. Disabled axes remain at zero without publishing.
+    pub fn horizontal_position(mut self, position: Signal<Length>) -> Self {
+        self.horizontal.signal = Some(position);
+        self
+    }
+
     /// Reports the scroll offset after it changed, with what changed it.
     ///
     /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
@@ -363,6 +460,8 @@ impl ScrollArea {
     /// origin of the last change, and a flush that ends where it started
     /// reports nothing. The origin is
     ///
+    /// - [`ChangeOrigin::Application`] for a changed binding, including a
+    ///   nonzero initial position and a write from a sibling view;
     /// - [`ChangeOrigin::User`] for the wheel, keys and scrollbars;
     /// - [`ChangeOrigin::Reveal`] for scrolling that reveals focus or a
     ///   requested child ([`Runtime::reveal`] and its relatives);
@@ -425,7 +524,34 @@ impl ScrollArea {
         self.axes = axes;
         self
     }
+    /// Shows overlay scrollbars on overflowing axes by default. Pass
+    /// `false` for a companion viewport whose sibling provides the bars.
+    /// No strip then intercepts child input. Wheel, keyboard, reveal and
+    /// shared positions still scroll. Replaces the previous choice. Hiding
+    /// during a thumb drag ends it at the current position.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Label, Element, ScrollArea, Runtime, Length};
+    /// let ui = Runtime::new();
+    /// let y = ui.signal(Length::ZERO);
+    /// let headers = ScrollArea::new(Element::new("headers", Label::new("Names")))
+    ///     .vertical_position(y.clone()).show_scrollbars(false);
+    /// let body = ScrollArea::new(Element::new("body", Label::new("Values")))
+    ///     .vertical_position(y);
+    /// ```
+    pub fn show_scrollbars(mut self, show: bool) -> Self {
+        self.show_scrollbars = show;
+        self
+    }
     fn bars(&self) -> (bool, bool) {
+        if self.show_scrollbars {
+            self.scrollable_axes()
+        } else {
+            (false, false)
+        }
+    }
+    fn scrollable_axes(&self) -> (bool, bool) {
         let e = self.extent.get();
         let v = self.viewport.get();
         (
@@ -477,7 +603,12 @@ impl ScrollArea {
             cx.invalidate(Invalidation::Paint);
         }
     }
-    fn drag_to(&self, cx: &mut EventContext, point: Point) -> Result<(), RuntimeError> {
+    fn drag_to(
+        &mut self,
+        cx: &mut EventContext,
+        point: Point,
+        event: PointerEvent,
+    ) -> Result<(), RuntimeError> {
         let Some((horizontal, grab)) = self.drag else {
             return Ok(());
         };
@@ -485,8 +616,19 @@ impl ScrollArea {
         if !(if horizontal { h } else { v }) {
             return Ok(());
         }
+        let (binding, along) = if horizontal {
+            (&self.horizontal, event.position().x())
+        } else {
+            (&self.vertical, event.position().y())
+        };
+        if binding.signal.is_some() && self.last_drag.replace(along) == Some(along) {
+            return Ok(());
+        }
         let bar = self.bar(horizontal)?;
-        if let Some(next) = bar.offset_for_pointer(point, grab) {
+        if let Some(next) = bar
+            .offset_for_pointer(point, grab)
+            .map(|offset| offset as f32)
+        {
             let old = self.offset.get();
             self.scroll(
                 cx,
@@ -542,6 +684,15 @@ impl ScrollArea {
                 y.clamp(0.0, (extent.height() - viewport.height()).max(0.0))
             },
         )?;
+        let old = self.offset.get();
+        // Reveal can arrive before update validates a new binding.
+        for binding in [&self.horizontal, &self.vertical] {
+            if binding.signal.as_ref().is_some_and(|s| !cx.owns_signal(s)) {
+                return Err(RuntimeError::ForeignRuntime);
+            }
+        }
+        self.horizontal.write(old.x(), next.x())?;
+        self.vertical.write(old.y(), next.y())?;
         let changed = self.offset.replace(next) != next;
         if changed {
             cx.invalidate(Invalidation::Layout);
@@ -558,7 +709,11 @@ impl Component for ScrollArea {
         let Self {
             children: _,
             axes,
+            show_scrollbars,
             offset: _,
+            horizontal,
+            vertical,
+            last_drag: _,
             extent: _,
             viewport: _,
             bar_extents: _,
@@ -573,13 +728,15 @@ impl Component for ScrollArea {
             self.report.discard(self.offset.get());
         }
         self.on_scroll = on_scroll;
-        if self.axes == axes {
+        let rebound = self.horizontal.replace(horizontal) | self.vertical.replace(vertical);
+        if self.axes == axes && self.show_scrollbars == show_scrollbars && !rebound {
             return None;
         }
         // The scroll position is retained and arrangement clamps it to the new
         // axes. A thumb drag may belong to a bar the new axes remove, so it
         // ends; the rest of that press is ignored until release.
         self.axes = axes;
+        self.show_scrollbars = show_scrollbars;
         self.drag = None;
         self.bar_hover = None;
         Some(Invalidation::Layout)
@@ -609,12 +766,27 @@ impl Component for ScrollArea {
                 Err(RestoreRejection::OutOfRange(name.to_owned()))
             }
         };
-        let offset = Point::new(axis("x")?, axis("y")?)
-            .map_err(|_| RestoreRejection::OutOfRange("x".to_owned()))?;
+        let saved_x = axis("x")?;
+        let saved_y = axis("y")?;
+        let old = self.offset.get();
+        let offset = Point::new(
+            if self.horizontal.signal.is_some() {
+                old.x()
+            } else {
+                saved_x
+            },
+            if self.vertical.signal.is_some() {
+                old.y()
+            } else {
+                saved_y
+            },
+        )
+        .map_err(|_| RestoreRejection::OutOfRange("x".to_owned()))?;
         // The saved offset is a preference. Arrangement clamps it against the
         // content and viewport this window actually has.
-        self.offset.set(offset);
-        self.changed(ChangeOrigin::Restore);
+        if self.offset.replace(offset) != offset {
+            self.changed(ChangeOrigin::Restore);
+        }
         Ok(Invalidation::Layout)
     }
     fn take_children(&mut self) -> Vec<Element> {
@@ -622,7 +794,9 @@ impl Component for ScrollArea {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.report.set_notifier(|| cx.notifier());
-        Ok(())
+        let current = self.offset.get();
+        self.horizontal.read(cx, current.x())?;
+        self.vertical.read(cx, current.y())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         if let Some((offset, origin)) = self.report.take(self.offset.get())
@@ -636,7 +810,7 @@ impl Component for ScrollArea {
         self.axes != ScrollAxes::None
     }
     fn focusable(&self) -> bool {
-        let (h, v) = self.bars();
+        let (h, v) = self.scrollable_axes();
         h || v
     }
     fn measure(
@@ -658,8 +832,10 @@ impl Component for ScrollArea {
         if cx.len() > 1 {
             return Err(LayoutError::InvalidChild.into());
         }
-        self.bar_extents
-            .set(scrollbar::Extents::read(cx.measurement()));
+        if self.show_scrollbars {
+            self.bar_extents
+                .set(scrollbar::ScrollbarMetrics::read(cx.measurement()));
+        }
         let content = self.content(cx.measurement(), Constraints::bounded(size))?;
         let extent = Size::new(
             content.width().max(size.width()),
@@ -676,17 +852,25 @@ impl Component for ScrollArea {
             if matches!(self.axes, ScrollAxes::Vertical | ScrollAxes::None) {
                 0.0
             } else {
-                old.x().min((extent.width() - size.width()).max(0.0))
+                self.horizontal
+                    .desired(old.x())
+                    .min((extent.width() - size.width()).max(0.0))
             },
             if matches!(self.axes, ScrollAxes::Horizontal | ScrollAxes::None) {
                 0.0
             } else {
-                old.y().min((extent.height() - size.height()).max(0.0))
+                self.vertical
+                    .desired(old.y())
+                    .min((extent.height() - size.height()).max(0.0))
             },
         )?;
-        if self.offset.replace(offset) != offset {
-            // Clamping completes a change already recorded, or is one itself.
-            if self.on_scroll.is_some() {
+        let moved_x = self.horizontal.pending.take() && old.x() != offset.x();
+        let moved_y = self.vertical.pending.take() && old.y() != offset.y();
+        if self.offset.replace(offset) != offset && self.on_scroll.is_some() {
+            if moved_x || moved_y {
+                self.report.record(ChangeOrigin::Application);
+            } else {
+                // Clamping completes a change already recorded, or is one itself.
                 self.report.record_if_idle(ChangeOrigin::Redescription);
             }
         }
@@ -730,20 +914,21 @@ impl Component for ScrollArea {
                     }
                     let bar = self.bar(horizontal)?;
                     if bar.track.contains(point) {
-                        let grab = bar.grab_offset(point);
+                        let grab = bar.grab(point);
                         cx.capture_pointer()?;
                         self.drag = Some((horizontal, grab));
-                        self.drag_to(cx, point)?;
+                        self.last_drag = None;
+                        self.drag_to(cx, point, event)?;
                         return Ok(InputOutcome::Handled);
                     }
                 }
             }
             PointerKind::Move if self.drag.is_some() => {
-                self.drag_to(cx, point)?;
+                self.drag_to(cx, point, event)?;
                 return Ok(InputOutcome::Handled);
             }
             PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
-                self.drag_to(cx, point)?;
+                self.drag_to(cx, point, event)?;
                 self.drag = None;
                 cx.release_pointer();
                 // The drag's emphasis ends; the bar stays emphasized only if the
@@ -842,15 +1027,7 @@ impl Component for ScrollArea {
         )
     }
     fn hit_test_foreground(&self, point: Point) -> bool {
-        let (h, v) = self.bars();
-        [(true, h), (false, v)]
-            .into_iter()
-            .any(|(horizontal, enabled)| {
-                enabled
-                    && self
-                        .bar(horizontal)
-                        .is_ok_and(|bar| bar.track.contains(point))
-            })
+        self.bar_at(point).is_some()
     }
     fn input_reset(&mut self) {
         self.drag = None;
@@ -865,10 +1042,10 @@ impl Component for ScrollArea {
         let (h, v) = self.bars();
         for (horizontal, enabled) in [(true, h), (false, v)] {
             if enabled {
-                let thumb = self.bar(horizontal)?.thumb;
+                let bar = self.bar(horizontal)?;
                 let active = self.bar_hover == Some(horizontal)
                     || self.drag.is_some_and(|(dragged, _)| dragged == horizontal);
-                painter.fill_rect(thumb, scrollbar::thumb_color(painter, active));
+                bar.paint(painter, active);
             }
         }
         Ok(())
@@ -883,7 +1060,7 @@ impl Component for ScrollArea {
             "scroll_y".into(),
             InspectValue::Number(f64::from(self.offset.get().y())),
         );
-        let (horizontal, vertical) = self.bars();
+        let (horizontal, vertical) = self.scrollable_axes();
         details.semantics = Some(
             Semantics::new(SemanticRole::ScrollArea)
                 .enabled_actions((horizontal || vertical).then_some(SemanticAction::Scroll)),

@@ -412,6 +412,16 @@ fn the_third_lesson_s_rating_works_by_pointer_and_keyboard_and_shows_its_parts()
     assert_eq!(text(&ui, "rating-text"), ["3 of 5"]);
     let [x, y, width, height] = ui.bounds(&rating).unwrap().unwrap().values();
     let last = Point::new(x + width - 4.0, y + height / 2.0).unwrap();
+    pointer_at(&mut ui, x + 5.0, last.y(), PointerKind::Move);
+    let now = ui.now();
+    ui.flush(now + std::time::Duration::from_millis(500))
+        .unwrap();
+    assert!(text(&ui, "text").contains(&"Rate 1 of 5".to_owned()));
+    pointer_at(&mut ui, last.x(), last.y(), PointerKind::Move);
+    assert!(text(&ui, "text").contains(&"Rate 5 of 5".to_owned()));
+    ui.pointer_input(PointerEvent::new(last, PointerKind::Move))
+        .unwrap();
+    assert_eq!(ui.flush(ui.now()).unwrap().components_updated, 0);
     pointer_click(&mut ui, last);
     settle(&mut ui);
     assert_eq!(text(&ui, "rating-text"), ["5 of 5"]);
@@ -427,6 +437,7 @@ fn the_third_lesson_s_rating_works_by_pointer_and_keyboard_and_shows_its_parts()
         "fn measure(",
         "fn paint(",
         "fn pointer_input(",
+        "fn child_surface(",
         "fn keyboard_event(",
         "fn inspect(",
         "fn use_rating(",

@@ -7,7 +7,11 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 
 ## Open on the development platform
 
-None.
+- [ ] 2026-12-15 `crates/pert-ui-runtime/src/runtime/compose.rs`
+  `Runtime::paint_scene` — the documented pending-update check misses queued
+  derived computations. A write through a mapped binding can compose stale
+  drawing before a flush. Settle computations before checking pending readers
+  and test both changed and unchanged mapped results.
 
 ## Needs another platform
 
@@ -47,7 +51,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
   passed on Linux Vulkan (Intel UHD Graphics 770), but Windows (DX12) and macOS
   (Metal) have no native parity evidence yet. Run `native_cpu_gpu_parity` on
   both platforms and record the results in `docs/verification.md`, including
-  the squared coverage fixtures for gradient masks and blurred shadows.
+  inner shape shadows and the squared coverage fixtures for gradient masks and blurred shadows.
   The same run covers capture read-back without row padding (0.3.157), which DX12
   offers only with `UnrestrictedBufferTextureCopyPitchSupported`; record
   whether the adapter had the feature.

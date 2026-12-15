@@ -87,6 +87,9 @@ The [standalone examples](../examples/README.md) each have their own Cargo packa
 Run `cargo run -p pert-ui-example-text-editor` for a plain text editor with
 file dialogs, unsaved change protection and a status line. It uses
 `Document::on_selection_change` to follow the caret after layout settles.
+Run `cargo run -p pert-ui-example-interval-editor` for a timeline editor built
+as a custom component: one geometry for painting and hit testing, drags that
+propose an edit the application accepts, and two linked `AxisMapping`s.
 
 The packaged examples are applications with headless sessions, run from the
 checkout:

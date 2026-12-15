@@ -207,6 +207,7 @@ impl Component for Painted {
 enum Answer {
     Accept,
     AcceptLink,
+    FailUpdate,
     Reject,
     RefuseDrop,
     Fail,
@@ -221,6 +222,7 @@ struct Target {
     name: &'static str,
     size: Size,
     answer: Answer,
+    permission: Option<ReadSignal<bool>>,
     children: Vec<Element>,
     journal: Rc<Journal>,
 }
@@ -230,6 +232,7 @@ impl Target {
             name,
             size: size(100, 60),
             answer,
+            permission: None,
             children: Vec::new(),
             journal: journal.clone(),
         }
@@ -247,7 +250,15 @@ impl Component for Target {
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.children)
     }
-    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if let Some(permission) = &self.permission
+            && !cx.read_paint(permission)?
+        {
+            if self.answer == Answer::FailUpdate {
+                return Err(RuntimeError::Hidden);
+            }
+            self.answer = Answer::Reject;
+        }
         Ok(())
     }
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
@@ -319,8 +330,14 @@ impl Stage {
         source: impl FnOnce(Source) -> Source,
         content: impl FnOnce(&Rc<Journal>) -> Vec<Element>,
     ) -> Self {
+        Self::with_runtime(Runtime::new(), source, content)
+    }
+    fn with_runtime(
+        mut ui: Runtime,
+        source: impl FnOnce(Source) -> Source,
+        content: impl FnOnce(&Rc<Journal>) -> Vec<Element>,
+    ) -> Self {
         let journal = Rc::new(Journal::default());
-        let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
             .unwrap();
         let mut children = vec![Element::new(
@@ -2157,4 +2174,79 @@ fn a_drag_with_a_preview_inside_a_dialog_keeps_modal_blocking_and_opener_focus()
     ui.flush(Duration::from_millis(48)).unwrap();
     assert_eq!(ui.focused().as_ref(), Some(&opener_id));
     ui.unmount(&root).unwrap();
+}
+
+fn restricted_drag(answer: Answer) -> (Stage, Signal<bool>) {
+    let ui = Runtime::new();
+    let locked = ui.signal(false);
+    let allowed = locked.map(|value| !*value).unwrap();
+    let mut stage = Stage::with_runtime(
+        ui,
+        |s| s,
+        |journal| {
+            let mut target = Target::new("target", answer, journal);
+            target.permission = Some(allowed);
+            vec![Element::new("target", target)]
+        },
+    );
+    stage.start();
+    stage.moved(60., 10.);
+    assert!(stage.ui.inspect().drag.unwrap().target.is_some());
+    stage.journal.take();
+    locked.set(true).unwrap();
+    (stage, locked)
+}
+
+#[test]
+fn derived_drop_lock_precedes_both_modifier_routes_and_stationary_release() {
+    for route in ["key", "native", "release"] {
+        let (mut stage, _locked) = restricted_drag(Answer::Accept);
+        if route == "key" {
+            stage
+                .ui
+                .key_input(KeyCode::ControlLeft, KeyAction::Press)
+                .unwrap();
+        } else if route == "native" {
+            stage
+                .ui
+                .native_modifiers(Modifiers {
+                    control: true,
+                    ..Modifiers::default()
+                })
+                .unwrap();
+        }
+        if route != "release" {
+            assert!(stage.ui.inspect().drag.unwrap().target.is_none(), "{route}");
+        }
+        stage.release(60., 10.);
+        assert!(!stage.ui.drag_active());
+        let outcome = if route == "release" {
+            "source: finished Refused"
+        } else {
+            "source: finished Unclaimed"
+        };
+        let events = stage.journal.take();
+        assert!(
+            events.iter().any(|entry| entry == outcome),
+            "{route}: {events:?}"
+        );
+    }
+}
+
+#[test]
+fn failed_derived_drop_update_still_cleans_up_release() {
+    let (mut stage, _locked) = restricted_drag(Answer::FailUpdate);
+    let event = PointerEvent::new(
+        point(60., 10.),
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(stage.ui.pointer_input(event), Err(RuntimeError::Hidden));
+    assert!(!stage.ui.drag_active());
+    assert!(
+        stage
+            .journal
+            .take()
+            .iter()
+            .any(|entry| entry == "source: finished Cancelled")
+    );
 }

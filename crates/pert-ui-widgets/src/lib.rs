@@ -122,7 +122,7 @@ pub use number_format::{NumberFormat, NumberLocale, NumberLocaleError};
 mod numeric_controls;
 pub use numeric_controls::{DragControl, DragFace, DragFaceState, DragValue, InlineSlider, Slider};
 mod popover;
-pub use popover::{Popover, Tooltip};
+pub use popover::{PartTooltip, Popover, Tooltip};
 mod progress;
 pub use progress::{ProgressBar, ProgressStatus, Spinner};
 mod property_grid;
@@ -135,6 +135,7 @@ mod region_layout;
 pub use region_layout::{RegionEdge, RegionLayout};
 mod resize_grip;
 mod scrollbar;
+pub use scrollbar::{ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
 mod select;
 pub use select::{InlineSelect, Select};
 mod selectable_text;
@@ -265,7 +266,10 @@ pub mod prelude {
 /// editor (`DraftEditor` and its controller, alignment and selection).
 pub mod component {
     #[doc(no_inline)]
-    pub use crate::{DraftAlign, DraftEditor, DraftEditorController, DraftSelection};
+    pub use crate::{
+        DraftAlign, DraftEditor, DraftEditorController, DraftSelection, PartTooltip,
+        ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics,
+    };
     #[doc(no_inline)]
     pub use pert_ui_runtime::component::*;
 }

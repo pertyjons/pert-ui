@@ -430,14 +430,7 @@ impl Runtime {
         let released = self.window.buttons.is_empty();
         // A pending zoom or density change cancels the capture owner, and with
         // it the session, before any position is interpreted.
-        let prepared = if self.geometry_pending()
-            || !self.window.shared.pending.borrow().is_empty()
-            || self.window.shared.layout_pending.get()
-        {
-            self.flush(self.shared.now.get()).map(|_| ())
-        } else {
-            Ok(())
-        };
+        let prepared = self.prepare_input(true);
         if self.drag.is_none() {
             if released {
                 self.window.shared.capture.set(None);
@@ -506,6 +499,15 @@ impl Runtime {
             session.failure.get_or_insert_with(|| error.to_string());
         }
         let _ = self.finish_drag(false);
+    }
+
+    /// Modifier changes can arrive without a pointer event or a host flush.
+    pub(super) fn refresh_drag_modifiers(&mut self) -> Result<(), RuntimeError> {
+        self.prepare_input(true)?;
+        if self.drag_in_window() {
+            self.resolve_drag()?;
+        }
+        Ok(())
     }
 
     /// Offers the drag to whatever is under the pointer and tells the target's

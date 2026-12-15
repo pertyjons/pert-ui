@@ -139,3 +139,19 @@ fn the_pause_icon_draws_and_can_be_replaced() -> TestResult {
     frame(&mut ui, 2)?;
     Ok(())
 }
+
+#[test]
+fn navigation_roles_draw_and_accept_overrides() -> TestResult {
+    for role in [Icon::First, Icon::Previous, Icon::Next, Icon::Last] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(200., 100., 1.)?)?;
+        ui.mount_tree(Element::new("step", Button::icon(role, "Step", |_| Ok(()))))?;
+        frame(&mut ui, 0)?;
+        ui.icons()
+            .set(role, ui.fonts().material_icon("pause_circle")?)?;
+        frame(&mut ui, 1)?;
+        ui.icons().reset(role)?;
+        frame(&mut ui, 2)?;
+    }
+    Ok(())
+}

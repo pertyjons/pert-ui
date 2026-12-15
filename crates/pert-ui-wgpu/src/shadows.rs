@@ -1,4 +1,4 @@
-//! Analytic box-shadow pipeline: fixed-size 96-byte records for each prepared
+//! Analytic box-shadow pipeline: fixed-size 128-byte records for each prepared
 //! [`DrawCommand::DrawShadow`], read from a dedicated storage buffer by
 //! instance index. Leaves `shapes.wgsl` untouched.
 //!
@@ -7,7 +7,7 @@
 //! and one [`shapes::SolidBox`] drawn through the fill pipeline; any smaller
 //! shadow emits one record over its whole span.
 //!
-//! Record layout (six 16-byte groups = 96 bytes, little-endian, matching
+//! Record layout (eight 16-byte groups = 128 bytes, little-endian, matching
 //! `Shadow` in `shadows.wgsl`):
 //!
 //! | Group | Contents |
@@ -17,12 +17,13 @@
 //! | 2 | premultiplied linear shadow RGBA |
 //! | 3 | prepared shadow-box edges `x0, y0, x1, y1` relative to span origin |
 //! | 4 | corner sizes clockwise from top-left |
-//! | 5 (`u32`) | packed corner kinds (2 bits each: 1 round, 2 cut); 0; 0; 0 |
+//! | 5, 6 | stationary inner receiver edges and corner sizes |
+//! | 7 (`u32`) | packed corner kinds (2 bits each: 1 round, 2 cut), receiver kinds, inner flag, 0 |
 use super::*;
 use pert_ui_scene::{Boundary, CornerKind, FrameMapping, PreparedShadow, Rect, Shadow, Shape};
 
 /// Size of one shadow record in the storage buffer.
-pub(super) const RECORD_BYTES: usize = 96;
+pub(super) const RECORD_BYTES: usize = 128;
 
 fn kinds(boundary: &Boundary) -> Result<u32, RenderError> {
     let mut packed = 0u32;
@@ -46,7 +47,7 @@ fn kinds(boundary: &Boundary) -> Result<u32, RenderError> {
 /// returns how many were appended, plus an optional [`shapes::SolidBox`] for
 /// large uniform interiors.
 pub(super) fn append(
-    (rect, shape, shadow): (Rect, Shape, Shadow),
+    (rect, shape, shadow, inner): (Rect, Shape, Shadow, bool),
     color: Color,
     clip: Option<Rect>,
     mapping: &FrameMapping,
@@ -57,7 +58,12 @@ pub(super) fn append(
     if alpha == 0.0 {
         return Ok((0, None));
     }
-    let Some(prepared) = PreparedShadow::new(rect, shape, shadow, clip, mapping)? else {
+    let prepare = if inner {
+        PreparedShadow::inner
+    } else {
+        PreparedShadow::new
+    };
+    let Some(prepared) = prepare(rect, shape, shadow, clip, mapping)? else {
         return Ok((0, None));
     };
     let premul = [red * alpha, green * alpha, blue * alpha, alpha];
@@ -65,7 +71,7 @@ pub(super) fn append(
     let ndc = |part: [u32; 4]| target.ndc_u32(part);
     let params = prepared.parameters();
     let boundary = params.boundary();
-    let mut groups = [[0.0f32; 4]; 5];
+    let mut groups = [[0.0f32; 4]; 7];
     groups[1] = [
         (x0 as i32 + target.shift[0]) as f32,
         (y0 as i32 + target.shift[1]) as f32,
@@ -75,7 +81,13 @@ pub(super) fn append(
     groups[2] = premul;
     groups[3] = boundary.edges();
     groups[4] = boundary.corners().map(|corner| corner.size());
-    let meta = [kinds(&boundary)?, 0u32, 0u32, 0u32];
+    let mut meta = [kinds(&boundary)?, 0u32, 0u32, 0u32];
+    if let Some(receiver) = prepared.receiver() {
+        groups[5] = receiver.edges();
+        groups[6] = receiver.corners().map(|corner| corner.size());
+        meta[1] = kinds(&receiver)?;
+        meta[2] = 1;
+    }
 
     let mut count = 0u32;
     let mut push = |part: [u32; 4]| {

@@ -604,3 +604,50 @@ fn nonmodal_popover_shadow_darkens_pixels_outside_its_panel_in_cpu_render()
     );
     Ok(())
 }
+
+#[test]
+fn an_inner_shadow_uses_the_receiving_clip_even_if_the_hole_is_absent()
+-> Result<(), Box<dyn std::error::Error>> {
+    struct Well;
+    impl Component for Well {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+            Ok(Size::from([60, 40]))
+        }
+        fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+            p.with_opacity(Opacity::new(0.7)?, |p| {
+                p.inner_shadow_shape(
+                    Rect::new(-8., -6., 80., 60.)?,
+                    Shape::rounded(Length::from(9)),
+                    Shadow::new(Length::ZERO).with_offset(Point::new(500., 0.)?),
+                    Color::WHITE,
+                );
+                Ok(())
+            })
+        }
+    }
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(240., 160., 1.)?)?;
+    ui.mount_tree(Element::new(
+        "frame",
+        Container::new(Element::new(
+            "col",
+            Column::new([Element::new("well", Well)]),
+        ))
+        .padding(24),
+    ))?;
+    ui.flush(ui.now())?;
+    let scene = ui.paint()?;
+    let clip = scene.commands().iter().find_map(|cmd| match *cmd {
+        DrawCommand::DrawShadow {
+            caster: ShadowCaster::InnerShape { .. },
+            clip,
+            ..
+        } => clip,
+        _ => None,
+    });
+    assert_eq!(clip, Some(Rect::new(24., 24., 60., 40.)?));
+    Ok(())
+}

@@ -7,6 +7,18 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `PartTooltip<K>` for individual parts painted by one component.
+  `Tooltip` and `PartTooltip` accept optional `shadow` and `shadow_role`
+  builders. Outer shadows can extend up to the anchor.
+
+- Added the `examples/interval-editor` application: a custom component that
+  arranges patterns on lanes and edits the notes inside them, with playback,
+  velocity, help for painted parts, and depth and light mixed from the theme,
+  which a host can copy. Lanes and zoomed notes scroll smoothly together
+  at independent scales during playback. Lane buttons select matching patterns
+  and scroll with the grid. `ScrollArea::show_scrollbars(false)` hides the duplicate
+  overlay on a synchronized viewport.
+- The text editor example is drawn by the GPU instead of the CPU renderer.
 - `ToolWindow::actions` now uses `Element::workspace_collision_slot` to
   distinguish header controls from body controls at the same workspace
   path. Existing unique revision-2 addresses stay unchanged.
@@ -15,6 +27,18 @@ history (this file at commit f5fde76).
   checks reuse static edge keys.
 - The headless log explorer bounds its follow workload so a slow flush
   can finish while retaining a separate full-mailbox check.
+
+- Pointer, drag and key input now observe pending derived permissions before dispatch.
+- Added `ScrollArea::{horizontal_position, vertical_position}` for application
+  scrolling and shared axes, plus `ScrollbarMetrics`, `ScrollbarGeometry`
+  and `ScrollbarGrab` for custom viewports with double-precision offsets.
+- Added `AxisMapping::{tick_step_from, ticks_from}` for custom ruler steps,
+  `Icon::{First, Previous, Next, Last}`, and `Transition` with `Easing`
+  for scalar animation that respects reduced motion.
+- Added `Painter::inner_shadow_shape`, `ShadowCaster::InnerShape` and
+  `ShadowCaster::inner_shape`, with `PreparedShadow::{inner, receiver}` for
+  renderers. The gallery shadow editor previews inner rims and shows the
+  corresponding paint code. The wgpu shadow record grows from 96 to 128 bytes.
 
 - The gallery's Animation pages let you steer Amiga-inspired pixel effects,
   wireframes, scrolling text and particles with the keyboard and mouse.

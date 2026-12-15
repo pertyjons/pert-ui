@@ -405,8 +405,14 @@ only restrict. Several settings on one description, and a container's
 setting combined with an item's own, compose with `Permission::and`, so the
 stricter wins and a fixed denial cannot be lifted by a bound permission. A
 component reads its permissions in update, so a bound permission takes effect
-at the next flush; revoking one while the user exercises it cancels that
-interaction as the component documents (a divider restores its preference).
+at the next flush. Before pointer, drag or key dispatch the runtime settles
+queued signal computations and flushes pending component updates. A write
+before input therefore reaches a visible subscriber through map and combine
+just as a direct write does. The computation queue spans windows, so a failed
+computation can fail input in another window. This does not update component
+fields during the handler that wrote the signal. Revoking a permission while
+the user exercises it cancels that interaction as the component documents
+(a divider restores its preference).
 Table resize/reorder restrictions and VirtualList/Tree reorder restrictions use
 this policy without creating capabilities: column flags and list callbacks remain
 required. Revocation cancels armed/active reordering before data changes. An
@@ -538,6 +544,20 @@ neither does an unchanged value. A description replaces or removes the
 callback; one without a callback discards changes not yet delivered; a failing
 callback keeps the change and is not replayed. The values stay inspectable and
 persisted as before.
+
+A `ScrollArea` can follow a shared `Signal<Length>` per axis. The signal
+holds the requested offset in logical pixels. Each area clamps to its own
+range at layout without changing the request, even on restore. Capture saves
+the effective position. A bound axis validates but ignores its saved offset.
+A nonzero initial position and subsequent changes observed from the signal
+report `Application` when they move the view. A user action or reveal publishes
+only moved axes from the effective position, even in a shorter sibling.
+The writer keeps its origin and other readers see an application write.
+The last write wins before presentation. Rebinding ends a thumb drag and
+unbinding retains the effective offset. A companion viewport can use
+`show_scrollbars(false)` when another view provides the shared thumb. This
+removes both the foreground paint and its hit region, ending an active thumb
+drag without changing scrolling, focus, reveal or inspection semantics. The default unbound behavior is local.
 
 ### Container composition and validation
 
@@ -1284,6 +1304,24 @@ owner supplies the look, the delay and its child's visibility, and should
 hide on `dismiss_surface` until the pointer and focus have left, as the
 built-ins do. Wrapping `Tooltip` gives a custom anchor all of it; the
 surfaces guide shows a custom owner.
+
+For parts painted by a single owner, `PartTooltip<K>` provides the timing,
+themed panel and measurement. The owner hit tests by stable key, supplies
+the local rectangle on update and forwards every press, even before the
+panel exists. A miss or an empty rectangle ends hover. Repeating a hit
+does not invalidate the owner. Recompute the hit when content moves under
+a stationary pointer. An eligible part waits 500 ms, including after a
+drag or a change of part during the wait. While visible, help switches
+directly between parts without another delay. A dismissal suppresses the
+current key until the hit changes. The helper is pointer-only. Built-in
+keyboard controls retain their own focus rules and delay on retargeting.
+Custom timing and content remain possible through the surface contract.
+
+`Tooltip` and `PartTooltip` have no shadow by default. The last `shadow`
+or `shadow_role` sets the outer shadow. It does not change hit testing,
+the panel size or placement. The window clips the shadow to the side
+facing away from the anchor, above or below for diagonal placement.
+A panel cut to fit keeps its allocation as its clip.
 
 - **Look.** Help text is `TextStyle::Micro` in `ColorRole::OnTooltip`, inside
   a `PaintRole::TooltipBackground` fill (base `ColorRole::Tooltip`) with a
@@ -2433,6 +2471,8 @@ component under the pointer, and marked by `PointerEvent::is_refresh`. It is
 not delivered during a drag session, which retargets through its own service.
 Built-in components rely on it to follow geometry that changed under a
 stationary pointer (subregion hover, a held scrollbar thumb, text selection).
+A bound ScrollArea thumb writes only on actual movement along its axis after
+the press, so layout refresh and stationary release respect a new position.
 A pointer handler must converge on it: it invalidates only when the state it
 derives from the event changed, since an unconditional layout invalidation makes
 every layout produce the next move. In debug builds an `UpdateLimit` report

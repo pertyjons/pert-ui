@@ -5459,6 +5459,8 @@ impl Runtime {
     /// drive components directly; a test that claims what an application's
     /// user sees from a key uses `command_key_input` instead.
     ///
+    /// Before dispatch, the runtime settles queued computations and flushes
+    /// pending readers in this window. This includes derived permissions.
     /// The key is delivered at once and its recipient writes what its own
     /// rules write, as [`Self::text_input`] describes; the tree, derived
     /// bindings and layout show the result after the next [`Self::flush`].
@@ -5529,7 +5531,7 @@ impl Runtime {
                     return self.finish_drag(false).map(|_| ());
                 }
                 if modifiers_changed {
-                    self.resolve_drag()?;
+                    self.refresh_drag_modifiers()?;
                 }
             }
             self.key_transition(event, &mut recipients)
@@ -5617,14 +5619,26 @@ impl Runtime {
                 && self.entries[serial].component.receives_unfocused_keys()
         })
     }
+    // Derived writes queue computations before they invalidate component
+    // readers. Only flush if settlement actually leaves work in this window.
+    fn prepare_input(&mut self, require_layout: bool) -> Result<(), RuntimeError> {
+        if !self.shared.computations.borrow().is_empty() {
+            self.shared.settle_computations()?;
+        }
+        if !self.window.shared.pending.borrow().is_empty()
+            || (require_layout
+                && (self.geometry_pending() || self.window.shared.layout_pending.get()))
+        {
+            self.flush(self.shared.now.get())?;
+        }
+        Ok(())
+    }
     fn key_transition(
         &mut self,
         event: crate::KeyEvent,
         recipients: &mut Vec<WidgetId>,
     ) -> Result<(), RuntimeError> {
-        if !self.window.shared.pending.borrow().is_empty() {
-            self.flush(self.shared.now.get())?;
-        }
+        self.prepare_input(false)?;
         if event.code == crate::KeyCode::Escape
             && event.transition == crate::KeyTransition::Pressed
             && (self.tooltip_escape()?

@@ -54,7 +54,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Start here › Welcome | `welcome` | Choose what you want to build below, or type a component's name in the field at the left. |
 | Start here › 1. Compose a view | `compose` | Choose a step and see which line of code adds which part. |
 | Start here › 2. Give it state | `remember` | Type a name and press Add. The list, the count and the button follow the same two signals. |
-| Start here › 3. Build your own | `build` | Click a star, or focus the rating and press the arrow keys. Then step through how it is made. |
+| Start here › 3. Build your own | `build` | Hover over a star and slide to another for help. Click to rate, or focus the rating and press the arrow keys. Then step through how it is made. |
 | Layout & navigation › Rows, columns & grids | `layout` | Choose Row, let Two grow and change Justify. Watch the space move and the code follow. |
 | Layout & navigation › Split panes | `splits` | Choose a sizing rule, then drag the divider. Lock it and try the same drag again. |
 | Layout & navigation › Nested regions | `shells` | Resize an edge and watch the center adjust. Lock the edge and try the same drag again. |
@@ -474,7 +474,10 @@ page:
 cargo run --locked -p pert-ui-gallery -- --page shadow-editor
 ```
 
-Choose what casts the shadow: text, a box, a stroked line or a filled star.
+Choose **Box** for an outer shadow or **Inner** to shade the inside of a
+rounded box. Try **Glow** for an even rim, then increase the vertical offset
+to darken the top with a black tint. The text, line and star options cast
+outer shadows.
 **Start from** sets the sliders to a drop shadow, a hard shadow, a glow, an
 outline or a lifted card; then move the blur radius, the offset, the spread
 and the opacity, and pick the color, a theme role or black or white. The

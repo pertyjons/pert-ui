@@ -158,7 +158,9 @@ pub use runtime::reveal::{
 pub use runtime::surfaces::{SurfaceDismissal, SurfaceKind};
 pub use runtime::tasks::{ShownTaskReceipt, TaskReceipt, TaskStatus};
 mod permission;
+mod transition;
 pub use permission::Permission;
+pub use transition::{Easing, Transition};
 mod text_source;
 pub use text_source::TextSource;
 mod signal;
@@ -319,8 +321,6 @@ pub mod prelude {
 /// ```
 pub mod component {
     #[doc(no_inline)]
-    pub use crate::ClickCounter;
-    #[doc(no_inline)]
     pub use crate::{
         ActivationState, ArrangeContext, ChildInfo, ChildReveal, CollectionExtent, Component,
         ComponentDetails, ContentRows, ControlBox, ControlBoxKind, ControlState, EventContext,
@@ -335,6 +335,8 @@ pub mod component {
         InspectValue, InspectedRamp, OverlapPolicy, PaintInspection, SemanticAction, SemanticItem,
         SemanticRole, SemanticValue, Semantics, ShortcutBinding, ShortcutScope, ValidationHints,
     };
+    #[doc(no_inline)]
+    pub use crate::{ClickCounter, Easing, Transition};
     #[doc(no_inline)]
     pub use crate::{
         Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand, FillRule,

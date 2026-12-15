@@ -111,6 +111,19 @@ selects, dialogs, toasts, decorated floating windows and floating tool-window
 frames) draw shadows in `ColorRole::Shadow`; setting that role to a
 transparent color disables them.
 
+`Painter::inner_shadow_shape` records a `ShadowCaster::InnerShape` after the
+fill. Its ordinary component clip and sharp snapped shape bound the result,
+including in isolated layers. `PreparedShadow::inner` prepares a translated
+hole with opposite spread in that same pixel span. Positive spread thickens
+the shaded rim. A missing hole shades the whole shape. Zero blur subtracts
+the sharp hole coverage, floored at zero, avoiding a coincident-edge seam.
+With blur the snapped receiver coverage multiplies one minus unsnapped hole
+coverage. Both renderers normalize the vertical quadrature weights to the
+Gaussian integral over each corner band to avoid a faint interior tint.
+The wgpu shadow record now occupies
+128 bytes including the optional receiver boundary, so fewer shadows fit
+the same storage binding. A gradient still suits a single straight edge.
+
 Coverage shadows cast the same `Shadow` (offset, blur radius, spread) from
 any coverage rather than a shape: `Painter::shadow_mask` and
 `shadow_mask_turned` from a `MaskImage`, `Painter::shadow_path` from a filled

@@ -405,7 +405,8 @@ impl Component for Popover {
 /// dismissal are retained.
 #[must_use]
 pub struct Tooltip {
-    children: Vec<Element>,
+    content: Option<(Element, Element)>,
+    shadow: Option<(Shadow, crate::containers::ShadowColor)>,
     timer: HelpTimer,
 }
 description_debug!(Tooltip);
@@ -454,18 +455,33 @@ impl Tooltip {
     fn with_help(anchor: Element, help: Label) -> Self {
         let help = help.style(HELP_TEXT).color_role(ColorRole::OnTooltip);
         Self {
-            children: vec![
-                Element::new("anchor", Container::new(anchor)).structural(),
-                Element::new("popup", help_panel(Element::new("help", help).structural()))
-                    .structural(),
-            ],
+            content: Some((anchor, Element::new("help", help).structural())),
+            shadow: None,
             timer: HelpTimer::default(),
         }
+    }
+    /// Sets an outer shadow with a literal color, replacing either earlier
+    /// shadow. Default is none. Window and anchor clip the shadow without
+    /// changing placement, measurements or hit testing.
+    pub fn shadow(mut self, shadow: Shadow, color: Color) -> Self {
+        self.shadow = Some((shadow, crate::containers::ShadowColor::Literal(color)));
+        self
+    }
+    /// Like [`Self::shadow`], following a theme color such as [`ColorRole::Shadow`].
+    pub fn shadow_role(mut self, shadow: Shadow, role: ColorRole) -> Self {
+        self.shadow = Some((shadow, crate::containers::ShadowColor::Role(role)));
+        self
     }
 }
 impl Component for Tooltip {
     fn take_children(&mut self) -> Vec<Element> {
-        std::mem::take(&mut self.children)
+        let Some((anchor, help)) = self.content.take() else {
+            return Vec::new();
+        };
+        vec![
+            Element::new("anchor", Container::new(anchor)).structural(),
+            Element::new("popup", decorated_help(help, self.shadow)).structural(),
+        ]
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let (hovered, focused) = (cx.hovered(), cx.focus_within());
@@ -653,4 +669,226 @@ pub(crate) fn arrange_help(cx: &mut ArrangeContext<'_>, size: Size) -> Result<()
     }
     let help = measure_help(cx, 0)?;
     cx.place(0, rect(0.0, size.height(), help.width(), help.height())?)
+}
+
+/// Delayed pointer help for individually painted parts of one component.
+///
+/// Keep one helper on the UI thread per mounted owner. Use stable, distinct
+/// keys, even when two parts have the same caption. The first part waits
+/// 500 ms. Moving directly to another part while shown switches immediately.
+/// Leaving, dragging or changing parts while waiting starts a fresh delay on
+/// the next eligible part. A press or Escape suppresses the dismissed part
+/// until the pointer leaves it. Keyboard focus alone never shows part help.
+/// For a whole control with keyboard help use [`Tooltip`].
+///
+/// The owner supplies hit testing, forwards moves, presses and departures,
+/// and includes [`Self::panel`] among its self-managed children. Reserve
+/// the key `help` for it. Keep forwarding dismissals for Escape and presses
+/// elsewhere. Like [`UpdateContext::request_children`], this requires an
+/// owner that manages its children for the rest of the mount.
+///
+/// ```
+/// # use pert_ui_widgets as pert_ui;
+/// use pert_ui::component::*;
+/// #[derive(Default)]
+/// struct Strip { help: PartTooltip<bool> }
+/// impl Component for Strip {
+///     fn pointer_input(&mut self, cx: &mut EventContext, e: PointerEvent)
+///         -> Result<InputOutcome, RuntimeError> {
+///         let right = cx.to_local(e.position()).map(|p| p.x() >= 50.0);
+///         match e.kind() {
+///             PointerKind::Move => self.help.point(cx, right),
+///             PointerKind::Press(_) => {
+///                 self.help.point(cx, right);
+///                 self.help.dismiss(cx);
+///             }
+///             _ => {}
+///         }
+///         Ok(InputOutcome::Ignored)
+///     }
+///     fn hover_changed(&mut self, cx: &mut EventContext, inside: bool) {
+///         if !inside { self.help.point(cx, None); }
+///     }
+///     fn dismiss_surface(&mut self, cx: &mut EventContext, _: SurfaceDismissal)
+///         -> Result<(), RuntimeError> {
+///         self.help.dismiss(cx);
+///         Ok(())
+///     }
+///     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+///         (key == "help").then_some(SurfaceKind::Tooltip)
+///     }
+///     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+///         let part = self.help.hovered().copied().map(|right| {
+///             Rect::new(if right { 50.0 } else { 0.0 }, 0.0, 50.0, 24.0)
+///                 .map(|rect| (right, rect))
+///         }).transpose()?;
+///         if self.help.update(cx, part, false, |right| {
+///             if *right { "Right".into() } else { "Left".into() }
+///         })? {
+///             cx.request_children(self.help.panel().into_iter().collect());
+///         }
+///         Ok(())
+///     }
+///     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+///         Ok(Size::from([100, 24]))
+///     }
+///     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+///         self.help.arrange(cx, 0)
+///     }
+/// }
+/// # let mut ui = pert_ui::Runtime::new();
+/// # ui.mount_tree(Element::new("strip", Strip::default()))?;
+/// # Ok::<(), RuntimeError>(())
+/// ```
+#[must_use]
+pub struct PartTooltip<K> {
+    over: Option<K>,
+    timer: HelpTimer,
+    anchor: Option<Rect>,
+    adopted_anchor: Option<Rect>,
+    text: Option<String>,
+    shadow: Option<(Shadow, crate::containers::ShadowColor)>,
+}
+description_debug!(PartTooltip<K>);
+impl<K> Default for PartTooltip<K> {
+    fn default() -> Self {
+        Self {
+            over: None,
+            timer: HelpTimer::default(),
+            anchor: None,
+            adopted_anchor: None,
+            text: None,
+            shadow: None,
+        }
+    }
+}
+impl<K: Eq> PartTooltip<K> {
+    /// Starts hidden with no shadow or scheduled work.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the panel's outer shadow in a literal color before mounting.
+    /// Replaces either earlier shadow. The window and anchor clip the shadow.
+    pub fn shadow(mut self, shadow: Shadow, color: Color) -> Self {
+        self.shadow = Some((shadow, crate::containers::ShadowColor::Literal(color)));
+        self
+    }
+    /// Like [`Self::shadow`], following a theme color such as [`ColorRole::Shadow`].
+    pub fn shadow_role(mut self, shadow: Shadow, role: ColorRole) -> Self {
+        self.shadow = Some((shadow, crate::containers::ShadowColor::Role(role)));
+        self
+    }
+    /// Records a move or press over a part, or `None` on leaving it.
+    /// Repeating the same key schedules no work.
+    pub fn point(&mut self, cx: &EventContext, over: Option<K>) {
+        if self.over != over {
+            self.retarget(over);
+            cx.invalidate(Invalidation::Paint);
+        }
+    }
+    fn retarget(&mut self, over: Option<K>) {
+        if self.over != over && (over.is_none() || !self.timer.shown()) {
+            self.timer.retarget();
+        }
+        self.over = over;
+    }
+    /// The latest hit from [`Self::point`] or [`Self::update`], even while suppressed.
+    pub fn hovered(&self) -> Option<&K> {
+        self.over.as_ref()
+    }
+
+    /// Cancels pending or visible help. Call on every press after hit testing,
+    /// even before a child exists, and from [`Component::dismiss_surface`].
+    pub fn dismiss(&mut self, cx: &EventContext) {
+        self.timer.dismiss();
+        cx.invalidate(Invalidation::Paint);
+    }
+
+    /// Advances help for the current key and rectangle in owner-local logical
+    /// coordinates. Recompute the hit if content moved under a still pointer.
+    /// Pass `None` for a miss and set `busy` during drags to suspend the delay.
+    /// Formats text only on visible updates. Moving the anchor requests layout.
+    ///
+    /// Returns true when the owner must request its children again, including
+    /// [`Self::panel`]. Also include the panel on independent sibling changes.
+    ///
+    /// # Errors
+    /// Returns the runtime's scheduling error if the deadline cannot be represented.
+    pub fn update(
+        &mut self,
+        cx: &mut UpdateContext,
+        part: Option<(K, Rect)>,
+        busy: bool,
+        text: impl FnOnce(&K) -> String,
+    ) -> Result<bool, RuntimeError> {
+        let (key, rect) = part.filter(|(_, r)| !r.is_empty()).unzip();
+        self.retarget(key);
+        if busy {
+            self.timer.update_silent(self.over.is_some(), false);
+        } else {
+            self.timer.update(cx, self.over.is_some(), false)?;
+        }
+        let shown = self.over.as_ref().filter(|_| self.timer.shown());
+        let anchor = shown.and(rect);
+        if cx.children_adopted() {
+            self.adopted_anchor = self.anchor;
+        }
+        if anchor != self.anchor {
+            self.anchor = anchor;
+            cx.request_layout();
+        }
+        let next = shown.map(text);
+        let changed = self.text != next;
+        self.text = next;
+        Ok(changed || !cx.children_adopted())
+    }
+    /// The current themed tooltip child with key `help`, absent while hidden.
+    /// Declare its surface as [`SurfaceKind::Tooltip`] in the owner.
+    #[must_use]
+    pub fn panel(&self) -> Option<Element> {
+        let label = Label::new(self.text.as_ref()?.clone())
+            .clearing_refused()
+            .style(HELP_TEXT)
+            .color_role(ColorRole::OnTooltip);
+        let panel = decorated_help(Element::new("text", label), self.shadow);
+        Some(Element::new("help", panel))
+    }
+    /// Measures and places the panel at its visible child index using the
+    /// theme width and window limits. Does nothing while hidden. After a
+    /// rejected child request, places the retained panel at its prior anchor.
+    /// If layout changes hit geometry, call [`ArrangeContext::request_update`]
+    /// when that geometry changes so the same flush refreshes the hit.
+    ///
+    /// # Errors
+    /// Returns layout errors for a wrong child index or failed measurement or placement.
+    pub fn arrange(&self, cx: &mut ArrangeContext<'_>, index: usize) -> Result<(), RuntimeError> {
+        let anchor = if cx.children_adopted() {
+            self.anchor
+        } else {
+            self.adopted_anchor
+        };
+        if let Some(anchor) = anchor {
+            if cx.measurement().key(index)? != "help" {
+                return Err(LayoutError::InvalidChild.into());
+            }
+            let size = measure_help(cx, index)?;
+            cx.place(index, Rect::from_size(size))?;
+            cx.set_help_anchor(anchor);
+        }
+        Ok(())
+    }
+}
+
+fn decorated_help(
+    content: Element,
+    shadow: Option<(Shadow, crate::containers::ShadowColor)>,
+) -> Container {
+    use crate::containers::ShadowColor;
+    let panel = help_panel(content);
+    match shadow {
+        Some((shadow, ShadowColor::Literal(color))) => panel.shadow(shadow, color),
+        Some((shadow, ShadowColor::Role(role))) => panel.shadow_role(shadow, role),
+        None => panel,
+    }
 }

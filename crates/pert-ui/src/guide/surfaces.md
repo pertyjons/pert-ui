@@ -79,6 +79,23 @@ provide the same dependency-driven activation and timing used by Tooltip;
 escape hatch. Dismissal callbacks must hide their surface on the next update;
 errors from infallible teardown/focus-loss operations surface on the next flush.
 
+For one component that paints many parts, use [`PartTooltip`]. Its example
+shows how to forward hits and mount a single help child. A direct move
+between parts updates visible help immediately. Both kinds of help can
+cast an optional shadow without changing their placement.
+
+```rust
+use pert_ui::{Button, ColorRole, Element, PartTooltip, Shadow, Tooltip};
+
+let button = Element::new("save", Button::new("Save", |_| Ok(())));
+let tip = Tooltip::new(button, "Save this document")
+    .shadow_role(Shadow::POPUP, ColorRole::Shadow);
+let _parts = PartTooltip::<u64>::new()
+    .shadow_role(Shadow::POPUP, ColorRole::Shadow);
+let _wrapped = Element::new("save-tip", tip);
+```
+
+For custom timing or content, the lower-level surface API remains available.
 A custom help owner marks its help child as a `SurfaceKind::Tooltip` surface
 and gives it only a size: the runtime moves it to its compass side, keeps it
 off the anchor and dismisses it on a press. The anchor is the owner's whole
@@ -106,10 +123,7 @@ impl HoverHelp {
         let label = Label::new(text.to_owned())
             .style(TextStyle::Micro)
             .color_role(ColorRole::OnTooltip);
-        let panel = Container::new(Element::new("text", label))
-            .background_paint_role(PaintRole::TooltipBackground)
-            .border_role(ColorRole::TooltipBorder)
-            .padding(MetricRole::TooltipPadding);
+        let panel = Container::help_panel(Element::new("text", label));
         let children = vec![anchor, Element::new("help", panel)];
         Self { children, since: None, shown: false, dismissed: false }
     }

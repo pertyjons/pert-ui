@@ -250,7 +250,7 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
         }
         // A coverage shadow is drawn as a mask, whose tier is the interior's.
         if let DrawCommand::DrawShadow {
-            caster: pert_ui_widgets::ShadowCaster::Shape { rect, shape, .. },
+            caster,
             shadow,
             color,
             clip,
@@ -263,6 +263,47 @@ fn edge_pixels(scene: &DisplayList) -> Result<Vec<u8>, Box<dyn std::error::Error
             if edges.is_empty() {
                 edges = vec![0u8; (SIZE * SIZE) as usize];
             }
+            use pert_ui_widgets::ShadowCaster;
+            let (rect, shape, shadow) = match caster {
+                ShadowCaster::Shape { rect, shape, .. } => (rect, shape, shadow),
+                ShadowCaster::InnerShape { rect, shape, .. } => {
+                    // A sharp inner rim has two boundaries. Count this
+                    // command at most once even when their edges coincide.
+                    if shadow.blur_radius() != Length::ZERO {
+                        continue;
+                    }
+                    let receiver = ShapeGeometry::Rect { rect, shape };
+                    if let Some(base) = PreparedShape::new(&receiver, None, clip, &mapping)? {
+                        let [x0, y0, x1, y1] = base.span();
+                        let inner = PreparedShadow::inner(rect, shape, shadow, clip, &mapping)?;
+                        let hole = PreparedShadow::new(
+                            rect,
+                            shape,
+                            shadow.with_spread(-shadow.spread())?,
+                            clip,
+                            &mapping,
+                        )?;
+                        if let Some(inner) = inner {
+                            for y in y0..y1 {
+                                for x in x0..x1 {
+                                    let cov = base.coverage(x, y);
+                                    let receiver_edge = !cov.exact_arithmetic()
+                                        && cov.outer_distance().abs() < clear;
+                                    let hole_edge = hole.as_ref().is_some_and(|h| {
+                                        let value = h.coverage(x, y);
+                                        value > 0. && value < 1. && inner.coverage(x, y) > 0.
+                                    });
+                                    let edge = &mut edges[(y * SIZE + x) as usize];
+                                    *edge =
+                                        edge.saturating_add(u8::from(receiver_edge || hole_edge));
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+                _ => continue,
+            };
             if let Some(prepared) = PreparedShadow::new(rect, shape, shadow, clip, &mapping)? {
                 let sigma = prepared.parameters().sigma();
                 // Blurred shadows sit in the 1-step tolerance tier; zero-blur
@@ -1508,7 +1549,63 @@ fn shadow_corpus() -> Result<Vec<Case>, Box<dyn std::error::Error>> {
         ),
     ];
     let light_bg = Color::from_srgb8(235, 238, 244, 255);
+    cases.push(shapes(
+        "inner shadow collapsed and coincident holes",
+        false,
+        1.,
+        |p| {
+            p.fill_rect(
+                Rect::new(0., 0., 64., 64.)?,
+                Color::from_srgb8(0, 0, 0, 255),
+            );
+            for (x, spread) in [(2., 80.), (34., 0.)] {
+                p.inner_shadow_shape(
+                    Rect::new(x, 4., 26., 52.)?,
+                    Shape::rounded(Length::from(5)),
+                    Shadow::new(Length::ZERO).with_spread(spread)?,
+                    Color::WHITE,
+                );
+            }
+            Ok(())
+        },
+    )?);
     for (scale, n_round, n_cut, n_diag, n_sharp, n_glow) in scales {
+        cases.push(shapes(
+            match scale {
+                1.0 => "inner shadow 100%",
+                1.25 => "inner shadow 125%",
+                _ => "inner shadow 200%",
+            },
+            false,
+            scale,
+            move |p| {
+                p.fill_rect(
+                    Rect::new(0., 0., 64., 64.)?,
+                    Color::from_srgb8(0, 0, 0, 255),
+                );
+                let shape = Shape::rounded(Length::from(9))
+                    .with_corner(CornerPosition::BottomRight, Corner::cut(Length::from(8)));
+                p.inner_shadow_shape(
+                    Rect::new(1.3, 1.7, 30., 28.)?,
+                    shape,
+                    Shadow::new(Length::from(4))
+                        .with_offset(Point::new(1., 2.)?)
+                        .with_spread(-0.5)?,
+                    Color::WHITE,
+                );
+                p.with_opacity(pert_ui_widgets::Opacity::new(0.8)?, |p| {
+                    p.with_shape_clip(Rect::new(6., 32., 48., 29.)?, shape, |p| {
+                        p.inner_shadow_shape(
+                            Rect::new(3., 34., 42., 24.)?,
+                            shape,
+                            Shadow::new(Length::ZERO).with_spread(3.)?,
+                            Color::WHITE,
+                        );
+                        Ok::<(), DrawError>(())
+                    })
+                })
+            },
+        )?);
         cases.push(shapes(n_round, false, scale, move |p| {
             p.fill_rect(Rect::new(0.0, 0.0, 64.0, 64.0)?, light_bg);
             let shadow = Shadow::new(Length::new(8.0)?).with_offset(Point::new(0.0, 3.0)?);

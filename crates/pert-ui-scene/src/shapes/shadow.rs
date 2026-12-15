@@ -52,7 +52,8 @@ const GL8_W: [f32; 8] = [
 /// spread, cast from a box or from coverage.
 ///
 /// One value describes every shadow: `Painter::shadow_shape` and
-/// `Container::shadow` cast it from a shape,
+/// `Container::shadow` cast it from a shape, `Painter::inner_shadow_shape`
+/// shades the inside of a shape,
 /// `Painter::shadow_mask` from a coverage mask, `Painter::shadow_path`
 /// from a filled or stroked path and
 /// `TextLayout::paint_shadow` and
@@ -132,7 +133,9 @@ impl Shadow {
     }
 
     /// Replaces the signed spread in logical pixels. Positive values grow the
-    /// caster outward before it is blurred; negative values shrink it.
+    /// caster outward before it is blurred and negative values shrink it.
+    /// For an inner shadow positive spread shrinks the hole and thickens
+    /// the rim. Negative spread expands the hole.
     ///
     /// # Errors
     /// Returns [`GeometryError::NonFinite`] for `NaN` or infinite input.
@@ -435,6 +438,14 @@ pub enum ShadowCaster {
         /// Corner silhouette of the casting rectangle.
         shape: Shape,
     },
+    /// Shadow inside a stationary shape, prepared by [`PreparedShadow::inner`].
+    #[non_exhaustive]
+    InnerShape {
+        /// Unshifted clipping rectangle in logical pixels.
+        rect: Rect,
+        /// Corner silhouette of the receiving shape.
+        shape: Shape,
+    },
     /// A coverage mask drawn over `rect` turned by `turn`, as
     /// [`DrawCommand::DrawMask`](crate::DrawCommand::DrawMask) places it.
     #[non_exhaustive]
@@ -490,6 +501,11 @@ impl ShadowCaster {
     pub const fn shape(rect: Rect, shape: crate::Shape) -> Self {
         Self::Shape { rect, shape }
     }
+    /// Creates an inner shadow for a stationary shape.
+    #[must_use]
+    pub const fn inner_shape(rect: Rect, shape: Shape) -> Self {
+        Self::InnerShape { rect, shape }
+    }
     /// Creates a coverage-mask shadow caster.
     #[must_use]
     pub const fn mask(rect: Rect, mask: crate::MaskId, turn: crate::QuarterTurn) -> Self {
@@ -522,6 +538,7 @@ pub struct PreparedShadow {
     span: [u32; 4],
     parameters: ShadowParameters,
     solid_box: Option<[u32; 4]>,
+    receiver: Option<Boundary>,
 }
 
 impl PreparedShadow {
@@ -541,6 +558,65 @@ impl PreparedShadow {
         shadow: Shadow,
         clip: Option<Rect>,
         mapping: &FrameMapping,
+    ) -> Result<Option<Self>, ShapePrepareError> {
+        Self::prepare(rect, shape, shadow, clip, mapping, None)
+    }
+
+    /// Prepares an inner shadow in the snapped, unshifted shape. Positive
+    /// spread shrinks the hole. Its offset moves the hole, exposing the
+    /// opposite edge. An absent hole shades the entire receiver.
+    ///
+    /// Returns `None` if the receiving shape has no visible span or the
+    /// sharp hole coincides with it.
+    ///
+    /// # Errors
+    /// As for [`Self::new`], both boundaries must fit the evaluation domain.
+    pub fn inner(
+        rect: Rect,
+        shape: Shape,
+        shadow: Shadow,
+        clip: Option<Rect>,
+        mapping: &FrameMapping,
+    ) -> Result<Option<Self>, ShapePrepareError> {
+        let Some(base) = Self::new(rect, shape, Shadow::new(Length::ZERO), clip, mapping)? else {
+            return Ok(None);
+        };
+        let hole = Shadow {
+            spread: -shadow.spread,
+            ..shadow
+        };
+        let Some(mut prepared) = Self::prepare(rect, shape, hole, clip, mapping, Some(base.span))?
+        else {
+            return Ok(Some(base));
+        };
+        if prepared.parameters == base.parameters {
+            return Ok(None);
+        }
+        prepared.receiver = Some(base.parameters.boundary);
+        // The hole's uniform interior is transparent, never a solid color run.
+        prepared.solid_box = None;
+        Ok(Some(prepared))
+    }
+
+    /// When present, [`Self::parameters`] describe a hole relative to the
+    /// same span as this sharp receiving boundary. With zero blur subtract
+    /// hole coverage from receiver coverage, floored at zero. With blur
+    /// multiply receiver coverage by one minus the hole's coverage. A
+    /// blurred hole uses vertical quadrature weights normalized to the
+    /// Gaussian integral over each corner band. A collapsed or invisible
+    /// hole is lowered to an ordinary sharp fill.
+    #[must_use]
+    pub const fn receiver(&self) -> Option<Boundary> {
+        self.receiver
+    }
+
+    fn prepare(
+        rect: Rect,
+        shape: Shape,
+        shadow: Shadow,
+        clip: Option<Rect>,
+        mapping: &FrameMapping,
+        receiver_span: Option<[u32; 4]>,
     ) -> Result<Option<Self>, ShapePrepareError> {
         let [rx, ry, rw, rh] = rect.values().map(f64::from);
         let dx = f64::from(shadow.offset.x());
@@ -634,18 +710,26 @@ impl PreparedShadow {
             }
         });
 
-        let Some(span) = Span::new(
-            [
-                (edges[0] - margin).floor(),
-                (edges[1] - margin).floor(),
-                (edges[2] + margin).ceil(),
-                (edges[3] + margin).ceil(),
-            ],
-            clip,
-            mapping,
-        )?
-        else {
-            return Ok(None);
+        let bounds = [
+            (edges[0] - margin).floor(),
+            (edges[1] - margin).floor(),
+            (edges[2] + margin).ceil(),
+            (edges[3] + margin).ceil(),
+        ];
+        // Only the already clipped receiver needs evaluation. A large
+        // hole can exceed the span limit even on a tiny receiver.
+        let span = if let Some(pixels) = receiver_span {
+            let [x0, y0, x1, y1] = pixels.map(f64::from);
+            let [a, b, c, d] = bounds;
+            if a >= x1 || b >= y1 || c <= x0 || d <= y0 {
+                return Ok(None);
+            }
+            Span { x0, y0, x1, y1 }
+        } else {
+            let Some(span) = Span::new(bounds, clip, mapping)? else {
+                return Ok(None);
+            };
+            span
         };
 
         let max_corner = sizes.iter().fold(0.0f64, |a, b| a.max(*b));
@@ -685,6 +769,7 @@ impl PreparedShadow {
                 sigma: sigma_f32,
             },
             solid_box,
+            receiver: None,
         }))
     }
 
@@ -730,6 +815,27 @@ impl PreparedShadow {
         }
         let px = (x - x0) as f32 + 0.5;
         let py = (y - y0) as f32 + 0.5;
+        self.composite(px, py, self.box_coverage(px, py))
+    }
+
+    fn composite(&self, px: f32, py: f32, coverage: f32) -> f32 {
+        let Some(receiver) = self.receiver else {
+            return coverage;
+        };
+        // A fully covered hole leaves no color even at a partially covered
+        // receiver edge. Skip the second distance calculation in its interior.
+        if coverage == 1.0 {
+            return 0.0;
+        }
+        let outer = ramp(receiver.distance([px, py]).0);
+        if self.parameters.sigma == 0. {
+            (outer - coverage).max(0.)
+        } else {
+            outer * (1. - coverage)
+        }
+    }
+
+    fn box_coverage(&self, px: f32, py: f32) -> f32 {
         let sigma = self.parameters.sigma;
         if sigma == 0.0 {
             let (distance, _) = self.parameters.boundary.distance([px, py]);
@@ -796,6 +902,12 @@ impl PreparedShadow {
                     &mut caches,
                     &mut row[..left_end],
                 );
+                if self.receiver.is_some() {
+                    // Inner shadows always evaluate the full row.
+                    for (i, cov) in row[..left_end].iter_mut().enumerate() {
+                        *cov = self.composite(i as f32 + 0.5, py, *cov);
+                    }
+                }
                 visit(y, sx0, &row[..left_end]);
             }
             if right_start < width {
@@ -887,6 +999,7 @@ impl PreparedShadow {
                     top_hi,
                     BandEnds::Top,
                     inv_sigma,
+                    self.receiver.is_some(),
                 )
             });
             let top_cache = if let Some(nodes) = top_nodes.as_ref()
@@ -920,6 +1033,7 @@ impl PreparedShadow {
                     bot_hi,
                     BandEnds::Bottom,
                     inv_sigma,
+                    self.receiver.is_some(),
                 )
             });
             let bot_cache = if let Some(nodes) = bot_nodes.as_ref()
@@ -983,8 +1097,19 @@ impl PreparedShadow {
             let right_r = corners[1].size().max(corners[2].size());
             let left_lim = x0 + left_r + m;
             let right_lim = x1 - right_r - m;
-            let nodes =
-                BandNodes::new(py, x0, y0, x1, y1, corners, a, b, BandEnds::Both, inv_sigma);
+            let nodes = BandNodes::new(
+                py,
+                x0,
+                y0,
+                x1,
+                y1,
+                corners,
+                a,
+                b,
+                BandEnds::Both,
+                inv_sigma,
+                self.receiver.is_some(),
+            );
             let both_cache = if a == y0 && b == y1 {
                 Some(caches.both.get_or_insert_with(|| {
                     FullBandCache::new(
@@ -1046,6 +1171,7 @@ impl PreparedShadow {
                             b,
                             BandEnds::Top,
                             inv_sigma,
+                            self.receiver.is_some(),
                             inv_s2,
                         )
                     } else {
@@ -1072,6 +1198,7 @@ impl PreparedShadow {
                             b,
                             BandEnds::Bottom,
                             inv_sigma,
+                            self.receiver.is_some(),
                             inv_s2,
                         )
                     } else {
@@ -1103,6 +1230,7 @@ impl PreparedShadow {
                     b,
                     BandEnds::Both,
                     inv_sigma,
+                    self.receiver.is_some(),
                     inv_s2,
                 )
             } else {
@@ -1122,7 +1250,7 @@ struct BandCaches {
 
 /// Precomputed 8-node Gauss-Legendre vertical geometry and weights for one row.
 struct BandNodes {
-    half: f32,
+    factor: f32,
     xl: [f32; 8],
     xr: [f32; 8],
     w_gy: [f32; 8],
@@ -1141,6 +1269,7 @@ impl BandNodes {
         b: f32,
         ends: BandEnds,
         inv_sigma: f32,
+        inner: bool,
     ) -> Self {
         let mid = 0.5 * (a + b);
         let half = 0.5 * (b - a);
@@ -1165,13 +1294,29 @@ impl BandNodes {
             };
             xl[i] = x0 + il;
             xr[i] = x1 - ir;
-            if xr[i] > xl[i] {
-                let dy = (py - y) * inv_sigma;
-                let gy = (-0.5 * dy * dy).exp() * (INV_SQRT_2PI * inv_sigma);
-                w_gy[i] = GL8_W[i] * gy;
-            }
+            let dy = (py - y) * inv_sigma;
+            let gy = (-0.5 * dy * dy).exp() * (INV_SQRT_2PI * inv_sigma);
+            w_gy[i] = GL8_W[i] * gy;
         }
-        Self { half, xl, xr, w_gy }
+        // Inverting a near-opaque hole makes a small integration error
+        // visible against black. Match the exact vertical integral wherever
+        // the horizontal profile is constant, including at the band cutoff.
+        let factor = if inner {
+            let weight: f32 = w_gy.iter().sum();
+            if weight > 0. {
+                gauss_interval(py, a, b, inv_sigma * FRAC_1_SQRT_2) / weight
+            } else {
+                0.
+            }
+        } else {
+            half
+        };
+        Self {
+            factor,
+            xl,
+            xr,
+            w_gy,
+        }
     }
 
     fn eval(&self, px: f32, inv_s2: f32) -> f32 {
@@ -1181,7 +1326,7 @@ impl BandNodes {
                 acc += self.w_gy[i] * gauss_interval(px, self.xl[i], self.xr[i], inv_s2);
             }
         }
-        acc * self.half
+        acc * self.factor
     }
 }
 
@@ -1249,7 +1394,7 @@ impl FullBandCache {
                 acc += nodes.w_gy[i] * ex[i];
             }
         }
-        acc * nodes.half
+        acc * nodes.factor
     }
 }
 
@@ -1273,37 +1418,10 @@ fn integrate_band(
     b: f32,
     ends: BandEnds,
     inv_sigma: f32,
+    inner: bool,
     inv_s2: f32,
 ) -> f32 {
-    let mid = 0.5 * (a + b);
-    let half = 0.5 * (b - a);
-    let mut acc = 0.0f32;
-    for i in 0..8 {
-        let y = mid + half * GL8_X[i];
-        let (il, ir) = match ends {
-            BandEnds::Top => (
-                corner_inset(y - y0, corners[0]),
-                corner_inset(y - y0, corners[1]),
-            ),
-            BandEnds::Bottom => (
-                corner_inset(y1 - y, corners[3]),
-                corner_inset(y1 - y, corners[2]),
-            ),
-            BandEnds::Both => (
-                corner_inset(y - y0, corners[0]).max(corner_inset(y1 - y, corners[3])),
-                corner_inset(y - y0, corners[1]).max(corner_inset(y1 - y, corners[2])),
-            ),
-        };
-        let xl = x0 + il;
-        let xr = x1 - ir;
-        if xr > xl {
-            let ex = gauss_interval(px, xl, xr, inv_s2);
-            let dy = (py - y) * inv_sigma;
-            let gy = (-0.5 * dy * dy).exp() * (INV_SQRT_2PI * inv_sigma);
-            acc += GL8_W[i] * gy * ex;
-        }
-    }
-    acc * half
+    BandNodes::new(py, x0, y0, x1, y1, corners, a, b, ends, inv_sigma, inner).eval(px, inv_s2)
 }
 
 /// Horizontal inset from a vertical edge for a corner at vertical distance `d`
@@ -1404,6 +1522,88 @@ mod tests {
 
     fn unit_mapping(w: u32, h: u32) -> FrameMapping {
         FrameMapping::new(w, h, Viewport::new(w as f32, h as f32, 1.0).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn wide_hole_uses_only_the_receiver_span() {
+        let map = unit_mapping(100_000, 40);
+        let rim = PreparedShadow::inner(
+            Rect::new(50_000., 10., 20., 20.).unwrap(),
+            Shape::RECTANGLE,
+            Shadow::new(Length::from(2)).with_spread(-50_000.).unwrap(),
+            None,
+            &map,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(rim.span(), [49_999, 9, 50_021, 31]);
+        assert!(rim.coverage(50_010, 20) < 1e-5);
+    }
+
+    #[test]
+    fn inner_rim_follows_the_stationary_shape_and_scanlines_match() {
+        let map = unit_mapping(160, 160);
+        let rect = Rect::new(10., 10., 140., 140.).unwrap();
+        let shape = Shape::rounded(Length::from(30));
+        let inner = |shadow, clip| {
+            PreparedShadow::inner(rect, shape, shadow, clip, &map)
+                .unwrap()
+                .unwrap()
+        };
+        let sharp = Shadow::new(Length::ZERO);
+        assert!(
+            PreparedShadow::inner(rect, shape, sharp, None, &map)
+                .unwrap()
+                .is_none()
+        );
+        let rim = inner(Shadow::new(Length::from(8)), None);
+        assert_eq!(rim.coverage(10, 10), 0.);
+        for (x, y) in [(10, 80), (149, 80), (80, 10), (80, 149)] {
+            assert!(rim.coverage(x, y) > 0.35);
+        }
+        assert!(rim.coverage(80, 80) < 1e-5);
+        assert!(rim.coverage(10, 80) > rim.coverage(14, 80));
+        rim.for_each_row(|y, start, row| {
+            for (i, &coverage) in row.iter().enumerate() {
+                let x = start + i as u32;
+                assert_eq!(coverage, rim.coverage(x, y));
+            }
+        });
+        let clip = Some(Rect::new(11., 40., 10., 50.).unwrap());
+        for shadow in [
+            sharp.with_spread(80.).unwrap(),
+            sharp.with_offset(Point::new(300., 0.).unwrap()),
+            sharp.with_offset(Point::new(30., 0.).unwrap()),
+        ] {
+            let full = inner(shadow, clip);
+            assert_eq!(full.coverage(12, 60), 1.);
+            assert_eq!(full.coverage(24, 60), 0.);
+        }
+    }
+
+    #[test]
+    fn large_inner_corners_leave_no_haze_at_the_band_boundary() {
+        let map = unit_mapping(300, 300);
+        let rim = PreparedShadow::inner(
+            Rect::new(0., 0., 300., 300.).unwrap(),
+            Shape::rounded(Length::from(60)),
+            Shadow::new(Length::from(10)),
+            None,
+            &map,
+        )
+        .unwrap()
+        .unwrap();
+        for x in 70..90 {
+            let c = rim.coverage(x, 30);
+            assert!(c < 0.0001, "unexpected coverage at {x}: {c}");
+        }
+        rim.for_each_row(|y, start, row| {
+            if y == 30 {
+                for x in 70..90 {
+                    assert_eq!(row[(x - start) as usize], rim.coverage(x, y));
+                }
+            }
+        });
     }
 
     #[test]

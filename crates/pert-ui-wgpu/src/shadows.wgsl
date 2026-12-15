@@ -1,5 +1,5 @@
-// Analytic outer box shadows: fixed-size records read from a storage buffer
-// by instance index. Mirrors `pert_ui_runtime::PreparedShadow::coverage` in
+// Analytic inner and outer box shadows: fixed-size records read from a storage buffer
+// by instance index. Mirrors `pert_ui_scene::PreparedShadow::coverage` in
 // `f32` and in the same operation order; `shadows.rs` documents the record.
 struct Shadow {
     // The drawn part of the span in normalized device coordinates: l, t, r, b.
@@ -12,6 +12,8 @@ struct Shadow {
     edges: vec4<f32>,
     // Corner sizes clockwise from top-left: tl, tr, br, bl.
     corners: vec4<f32>,
+    receiver_edges: vec4<f32>,
+    receiver_corners: vec4<f32>,
     // Corner kinds packed 2 bits each from top-left clockwise (1 round, 2 cut).
     flags: vec4<u32>,
 };
@@ -140,6 +142,7 @@ fn integrate_band(
     ends: u32,
     inv_sigma: f32,
     inv_s2: f32,
+    inner: bool,
 ) -> f32 {
     let mid = 0.5 * (a + b);
     let half = 0.5 * (b - a);
@@ -148,6 +151,7 @@ fn integrate_band(
     let k2 = (kinds >> 4u) & 3u;
     let k3 = (kinds >> 6u) & 3u;
     var acc = 0.0;
+    var weight = 0.0;
     for (var i = 0u; i < 8u; i += 1u) {
         let y = mid + half * GL8_X[i];
         var il = 0.0;
@@ -170,12 +174,17 @@ fn integrate_band(
         }
         let xl = edges.x + il;
         let xr = edges.z - ir;
+        let dy = (p.y - y) * inv_sigma;
+        let gy = exp(-0.5 * dy * dy) * (INV_SQRT_2PI * inv_sigma);
+        let w = GL8_W[i] * gy;
+        weight += w;
         if xr > xl {
-            let ex = gauss_interval(p.x, xl, xr, inv_s2);
-            let dy = (p.y - y) * inv_sigma;
-            let gy = exp(-0.5 * dy * dy) * (INV_SQRT_2PI * inv_sigma);
-            acc += GL8_W[i] * gy * ex;
+            acc += w * gauss_interval(p.x, xl, xr, inv_s2);
         }
+    }
+    // Normalize the hole's weights as in BandNodes::new.
+    if inner && weight > 0.0 {
+        return acc * (gauss_interval(p.y, a, b, inv_s2) / weight);
     }
     return acc * half;
 }
@@ -183,9 +192,19 @@ fn integrate_band(
 @fragment fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
     let s = shadows[input.record];
     let p = input.position.xy - s.origin_sigma.xy;
+    let coverage = box_coverage(s, p);
+    if s.flags.z == 0u {
+        return s.color * coverage;
+    }
+    let receiver = ramp(boundary_distance(p, s.receiver_edges, s.receiver_corners, s.flags.y));
+    let rim = select(receiver * (1.0 - coverage), max(0.0, receiver - coverage), s.origin_sigma.z == 0.0);
+    return s.color * rim;
+}
+
+fn box_coverage(s: Shadow, p: vec2<f32>) -> f32 {
     let sigma = s.origin_sigma.z;
     if sigma == 0.0 {
-        return s.color * ramp(boundary_distance(p, s.edges, s.corners, s.flags.x));
+        return ramp(boundary_distance(p, s.edges, s.corners, s.flags.x));
     }
     let inv_sigma = 1.0 / sigma;
     let inv_s2 = inv_sigma * FRAC_1_SQRT_2;
@@ -205,7 +224,7 @@ fn integrate_band(
                 let need_x = (s.corners.x > 0.0 && p.x < s.edges.x + s.corners.x + m)
                     || (s.corners.y > 0.0 && p.x > s.edges.z - s.corners.y - m);
                 if need_x {
-                    cov += integrate_band(p, s.edges, s.corners, s.flags.x, a, b, 0u, inv_sigma, inv_s2);
+                    cov += integrate_band(p, s.edges, s.corners, s.flags.x, a, b, 0u, inv_sigma, inv_s2, s.flags.z != 0u);
                 } else {
                     cov += gauss_interval(p.y, a, b, inv_s2) * gx;
                 }
@@ -218,7 +237,7 @@ fn integrate_band(
                 let need_x = (s.corners.w > 0.0 && p.x < s.edges.x + s.corners.w + m)
                     || (s.corners.z > 0.0 && p.x > s.edges.z - s.corners.z - m);
                 if need_x {
-                    cov += integrate_band(p, s.edges, s.corners, s.flags.x, a, b, 1u, inv_sigma, inv_s2);
+                    cov += integrate_band(p, s.edges, s.corners, s.flags.x, a, b, 1u, inv_sigma, inv_s2, s.flags.z != 0u);
                 } else {
                     cov += gauss_interval(p.y, a, b, inv_s2) * gx;
                 }
@@ -233,11 +252,11 @@ fn integrate_band(
             let need_x = (left_r > 0.0 && p.x < s.edges.x + left_r + m)
                 || (right_r > 0.0 && p.x > s.edges.z - right_r - m);
             if need_x {
-                cov = integrate_band(p, s.edges, s.corners, s.flags.x, a, b, 2u, inv_sigma, inv_s2);
+                cov = integrate_band(p, s.edges, s.corners, s.flags.x, a, b, 2u, inv_sigma, inv_s2, s.flags.z != 0u);
             } else {
                 cov = gauss_interval(p.y, a, b, inv_s2) * gx;
             }
         }
     }
-    return s.color * clamp(cov, 0.0, 1.0);
+    return clamp(cov, 0.0, 1.0);
 }

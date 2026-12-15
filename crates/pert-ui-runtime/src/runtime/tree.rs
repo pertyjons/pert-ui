@@ -2114,17 +2114,29 @@ impl Runtime {
         clip: Rect,
         staged: &mut Vec<Staged>,
     ) -> Result<(), RuntimeError> {
+        self.arrange_with_shadow_clip(serial, placement, clip, clip, staged)
+    }
+
+    /// The surface root's shadow may have more room than its contents.
+    /// Keep that exception local even when a custom root lets children overflow.
+    fn arrange_with_shadow_clip(
+        &self,
+        serial: u64,
+        placement: Rect,
+        content_clip: Rect,
+        inherited_clip: Rect,
+        staged: &mut Vec<Staged>,
+    ) -> Result<(), RuntimeError> {
         let entry = &self.entries[&serial];
         let [x, y, w, h] = placement.values();
         let size = self.child_limits(serial)?.constrain(Size::new(w, h)?);
         let scale = entry.node.scale.get();
         let bounds = rect(x, y, size.width() * scale, size.height() * scale)?;
-        let inherited_clip = clip;
-        let clip = clip.intersection(bounds);
+        let clip = content_clip.intersection(bounds);
         let children_clip = if entry.component.clips_children() {
             clip
         } else {
-            inherited_clip
+            content_clip
         };
         let changed =
             entry.node.bounds.get() != Some(bounds) || entry.node.size.get() != Some(size);
@@ -2330,10 +2342,23 @@ impl Runtime {
                         side,
                     )?;
                     self.window.help_sides.borrow_mut().insert(*child, taken);
-                    // Clipped to its place, so a panel larger than the room
-                    // left for it never paints over the anchor.
-                    let clip = surface.intersection(window);
-                    self.arrange_node(*child, surface, clip, staged)?;
+                    // A panel cut to fit must keep its hard minimum from
+                    // painting outside that allocation. Otherwise allow its
+                    // outer shadow in the space up to the anchor.
+                    let content_clip = surface.intersection(window);
+                    let shadow_clip =
+                        if surface.is_empty() || surface.height() < h || surface.width() < w {
+                            content_clip
+                        } else {
+                            taken.shadow_clip(anchor, window)?
+                        };
+                    self.arrange_with_shadow_clip(
+                        *child,
+                        surface,
+                        content_clip,
+                        shadow_clip,
+                        staged,
+                    )?;
                     continue;
                 }
                 let [ax, ay, _, ah] = bounds.values();

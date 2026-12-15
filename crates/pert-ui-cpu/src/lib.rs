@@ -324,7 +324,9 @@ impl CpuRenderer {
                 }
                 DrawCommand::DrawShape { .. } => PreparedOp::Shape(shapes_iter.next().flatten()),
                 DrawCommand::DrawShadow {
-                    caster: pert_ui_scene::ShadowCaster::Shape { .. },
+                    caster:
+                        pert_ui_scene::ShadowCaster::Shape { .. }
+                        | pert_ui_scene::ShadowCaster::InnerShape { .. },
                     ..
                 } => PreparedOp::Shadow(shadows_iter.next().flatten()),
                 // Lowering turned every coverage shadow into masks.
@@ -540,11 +542,18 @@ fn check(
             ..
         } => {
             match *caster {
-                pert_ui_scene::ShadowCaster::Shape { rect, shape, .. } => {
+                pert_ui_scene::ShadowCaster::Shape { rect, shape, .. }
+                | pert_ui_scene::ShadowCaster::InnerShape { rect, shape, .. } => {
                     if color.alpha() == 0.0 {
                         return Ok(Checked::Shadow(None));
                     }
-                    let prepared = PreparedShadow::new(rect, shape, *shadow, *clip, mapping)?;
+                    let prepare =
+                        if matches!(caster, pert_ui_scene::ShadowCaster::InnerShape { .. }) {
+                            PreparedShadow::inner
+                        } else {
+                            PreparedShadow::new
+                        };
+                    let prepared = prepare(rect, shape, *shadow, *clip, mapping)?;
                     return Ok(Checked::Shadow(
                         prepared.map(|prepared| (prepared, premultiplied(*color))),
                     ));

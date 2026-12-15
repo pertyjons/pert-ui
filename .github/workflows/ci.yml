@@ -58,6 +58,7 @@ jobs:
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
           cargo run --locked -p pert-ui-example-text-editor -- --headless
+          cargo run --locked -p pert-ui-example-interval-editor -- --headless
           cargo run --locked -p pert-ui-gallery -- --headless
       - run: cargo test --locked --workspace --doc
       - run: cargo doc --locked --workspace --no-deps
@@ -222,9 +223,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pkg-${{ matrix.toolchain }}-
       - name: Inspect library contents
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --list
+        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --exclude pert-ui-example-interval-editor --list
       - name: Verify library packages
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor
+        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --exclude pert-ui-example-interval-editor
 
   diagnostics:
     # Snapshots of the compiler messages pert-ui shapes with diagnostic

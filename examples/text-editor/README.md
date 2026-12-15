@@ -1,9 +1,9 @@
 # Text editor
 
-Open a single plain text document in a CPU-rendered desktop window.
+Open a single plain text document in a desktop window, drawn by the GPU.
 
 ```sh
-cargo run --locked -p pert-ui-example-text-editor
+cargo run --release --locked -p pert-ui-example-text-editor
 ```
 
 The **File**, **Edit** and **View** menus sit across the top (press `F10` to

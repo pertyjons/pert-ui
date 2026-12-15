@@ -12,6 +12,7 @@ type Choices = &'static [(&'static str, &'static str)];
 const CASTERS: Choices = &[
     ("text", "Text"),
     ("box", "Box"),
+    ("inner", "Inner"),
     ("stroke", "Line"),
     ("fill", "Star"),
 ];
@@ -198,8 +199,13 @@ impl ShadowSettings {
                  .border_role(ColorRole::PanelBorder)\n    \
                  .{method}(shadow, {color})\n    .key(\"sample\")"
             ),
-            "stroke" | "fill" => {
-                let (figure, draw) = if self.caster == "stroke" {
+            "inner" | "stroke" | "fill" => {
+                let (figure, draw) = if self.caster == "inner" {
+                    (
+                        "let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;\n    let shape = Shape::rounded(Length::from(16));",
+                        "p.fill_shape(rect, shape, p.color(ColorRole::Surface))?;\n    p.inner_shadow_shape(rect, shape, shadow, color);\n    Ok(())",
+                    )
+                } else if self.caster == "stroke" {
                     (
                         "let trace = (0..=64)\n        .map(|i| {\n            let t = i as f32 / 64.0;\n            Point::new(16.0 + 248.0 * t, 60.0 - 36.0 * (t * 12.0).sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polyline(trace)?;\n    let style = StrokeStyle::new(Length::new(4.0)?)\n        .with_cap(LineCap::Round)\n        .with_join(LineJoin::Round);",
                         "p.shadow_path(&figure, VectorStyle::Stroke(style), shadow, color)?;\n    p.stroke_path(&figure, style, p.color(ColorRole::OnSurface))",
@@ -244,8 +250,12 @@ impl ShadowSettings {
                 }
                 .key("sample")
             }
-            "stroke" | "fill" => Figure {
-                filled: self.caster == "fill",
+            "inner" | "stroke" | "fill" => Figure {
+                kind: match self.caster {
+                    "inner" => FigureKind::Well,
+                    "stroke" => FigureKind::Wave,
+                    _ => FigureKind::Star,
+                },
                 shadow,
                 tint,
             }
@@ -263,13 +273,28 @@ impl ShadowSettings {
     }
 }
 
-/// A stroked wave or a filled star casting `shadow`.
+#[derive(Clone, Copy, PartialEq)]
+enum FigureKind {
+    Well,
+    Wave,
+    Star,
+}
+
+/// A custom drawing whose shadow follows the editor settings.
+#[derive(PartialEq)]
 struct Figure {
-    filled: bool,
+    kind: FigureKind,
     shadow: Shadow,
     tint: Tint,
 }
 impl Component for Figure {
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+        if *self == next {
+            return None;
+        }
+        *self = next;
+        Some(Invalidation::Paint)
+    }
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
@@ -281,7 +306,13 @@ impl Component for Figure {
             Tint::Role(role) => p.color(role),
             Tint::Literal(color) => color,
         };
-        if self.filled {
+        if self.kind == FigureKind::Well {
+            let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;
+            let shape = Shape::rounded(Length::from(16));
+            p.fill_shape(rect, shape, p.color(ColorRole::Surface))?;
+            p.inner_shadow_shape(rect, shape, self.shadow, color);
+            Ok(())
+        } else if self.kind == FigureKind::Star {
             let star = (0..10)
                 .map(|i| {
                     let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);
@@ -313,10 +344,10 @@ impl Component for Figure {
         }
     }
     fn inspect(&self) -> ComponentDetails {
-        let name = if self.filled {
-            "A star casting the edited shadow"
-        } else {
-            "A wave casting the edited shadow"
+        let name = match self.kind {
+            FigureKind::Well => "A rounded box with the edited inner shadow",
+            FigureKind::Star => "A star casting the edited shadow",
+            FigureKind::Wave => "A wave casting the edited shadow",
         };
         ComponentDetails {
             semantics: Some(Semantics::new(SemanticRole::Image).name(name)),
@@ -472,7 +503,7 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
         [
             label(
                 "shadow-about",
-                "One Shadow, with an offset, a blur radius and a spread, cast by text, a box or a path. Start from an effect, then move the sliders; the code below builds what the preview shows.",
+                "Choose Box for an outer shadow or Inner to shade the inside of a rounded box. Try Glow with both offsets at zero for an even rim. The code follows the preview.",
             ),
             Beside::new(options, 280.0, detail, 320.0).key("shadow-body"),
         ],

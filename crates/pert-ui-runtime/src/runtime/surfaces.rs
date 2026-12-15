@@ -147,6 +147,24 @@ impl HelpSide {
             Self::NorthWest => (-1, -1),
         }
     }
+    /// Room for an outer shadow on the chosen side, up to the anchor.
+    /// A diagonal can use the entire horizontal strip above or below it.
+    pub(super) fn shadow_clip(self, anchor: Rect, window: Rect) -> Result<Rect, RuntimeError> {
+        let [x, y, w, h] = anchor.values();
+        let [_, _, width, height] = window.values();
+        let bottom = (y + h).clamp(0.0, height);
+        let right = (x + w).clamp(0.0, width);
+        match self {
+            Self::North | Self::NorthEast | Self::NorthWest => {
+                rect(0.0, 0.0, width, y.clamp(0.0, height))
+            }
+            Self::South | Self::SouthEast | Self::SouthWest => {
+                rect(0.0, bottom, width, height - bottom)
+            }
+            Self::East => rect(right, 0.0, width - right, height),
+            Self::West => rect(0.0, 0.0, x.clamp(0.0, width), height),
+        }
+    }
     /// The side the pointer prefers: thirds of the anchor on each axis, with
     /// the middle and a pointer outside the anchor preferring north.
     pub(crate) fn preferred(anchor: Rect, pointer: Option<Point>) -> Self {

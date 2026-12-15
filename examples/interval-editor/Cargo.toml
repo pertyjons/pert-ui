@@ -1,0 +1,15 @@
+[package]
+name = "pert-ui-example-interval-editor"
+description = "An editor for intervals on rows along a shared time axis, built with pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+pert-ui = { workspace = true, features = ["desktop"] }
+
+[lints]
+workspace = true

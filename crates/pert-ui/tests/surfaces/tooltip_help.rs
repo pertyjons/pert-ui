@@ -1087,3 +1087,148 @@ fn an_inline_choice_shows_help_beside_the_segment_it_names() {
         x + w / 2.0
     );
 }
+
+#[test]
+fn tooltip_shadow_extends_into_the_gap_but_stops_at_the_anchor() {
+    let tip = Tooltip::new(
+        Element::new("button", Button::new("Help", |_| Ok(()))),
+        "Help",
+    )
+    .shadow_role(Shadow::POPUP, ColorRole::Shadow)
+    .shadow(Shadow::POPUP, Color::SURFACE);
+    let (mut ui, root) = placed_element(ui(), [150.0, 120.0, 90.0, 30.0], Element::new("tip", tip));
+    hover(&mut ui, 195.0, 135.0);
+    let [_, y, _, h] = bounds(&ui, &root, "popup");
+    assert_eq!(y + h, 120.0 - GAP);
+    let scene = ui.paint().unwrap();
+    let shadows: Vec<_> = scene
+        .commands()
+        .iter()
+        .filter_map(|command| match *command {
+            DrawCommand::DrawShadow { color, clip, .. } => Some((color, clip)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        shadows,
+        [(
+            Color::SURFACE,
+            Some(Rect::new(0.0, 0.0, 400.0, 120.0).unwrap())
+        )]
+    );
+}
+
+#[test]
+fn part_help_tracks_a_moving_hit_and_coexists_with_another_child() {
+    struct Owner {
+        help: PartTooltip<u64>,
+        reject: ReadSignal<bool>,
+        hit: ReadSignal<Option<(u64, Rect, String)>>,
+    }
+    impl Component for Owner {
+        fn take_children(&mut self) -> Vec<Element> {
+            vec![Element::new("other-label", Label::new("Sibling"))]
+        }
+        fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+            (key == "help").then_some(SurfaceKind::Tooltip)
+        }
+        fn dismiss_surface(
+            &mut self,
+            cx: &mut EventContext,
+            _: SurfaceDismissal,
+        ) -> Result<(), RuntimeError> {
+            self.help.dismiss(cx);
+            Ok(())
+        }
+        fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+            let reject = cx.read_paint(&self.reject)?;
+            let hit = cx.read_paint(&self.hit)?;
+            let part = hit.as_ref().map(|(id, rect, _)| (*id, *rect));
+            let changed = self.help.update(cx, part, false, |_| hit.unwrap().2)?;
+            if changed {
+                let mut children = vec![Element::new("other-label", Label::new("Sibling"))];
+                children.extend(self.help.panel());
+                if reject {
+                    children.push(Element::new("other-label", Label::new("Duplicate")));
+                }
+                cx.request_children(children);
+            }
+            Ok(())
+        }
+        fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+            Ok(Size::from([120, 30]))
+        }
+        fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+            cx.place(0, Rect::new(0.0, 0.0, 40.0, 20.0)?)?;
+            self.help.arrange(cx, 1)
+        }
+    }
+    let ui = ui();
+    let left = Rect::new(0.0, 0.0, 60.0, 30.0).unwrap();
+    let right = Rect::new(60.0, 0.0, 60.0, 30.0).unwrap();
+    let hit = ui.signal(Some((1, left, String::from("First"))));
+    let reject = ui.signal(true);
+    let owner = Owner {
+        reject: reject.read_only(),
+        hit: hit.read_only(),
+        help: PartTooltip::new()
+            .shadow(Shadow::POPUP, Color::SURFACE)
+            .shadow_role(Shadow::POPUP, ColorRole::Shadow),
+    };
+    let (mut ui, root) = placed_element(
+        ui,
+        [100.0, 120.0, 120.0, 30.0],
+        Element::new("owner", owner),
+    );
+    let sibling = find(&ui, &root, "other-label").unwrap();
+    later(&mut ui, 499);
+    assert!(find(&ui, &root, "help").is_none());
+    hit.set(Some((2, right, "Second".into()))).unwrap();
+    later(&mut ui, 0);
+    later(&mut ui, 499);
+    assert!(find(&ui, &root, "help").is_none());
+    // A refused show keeps just the sibling until a retry succeeds.
+    let now = ui.now() + Duration::from_millis(1);
+    assert!(matches!(ui.flush(now), Err(RuntimeError::DuplicateKey(_))));
+    later(&mut ui, 0);
+    assert!(find(&ui, &root, "help").is_none());
+    reject.set(false).unwrap();
+    later(&mut ui, 0);
+    let [x, _, w, _] = bounds(&ui, &root, "help");
+    assert_eq!(x + w / 2.0, 190.0);
+    assert!(ui.paint().unwrap().commands().iter().any(
+        |c| matches!(c, DrawCommand::DrawShadow { clip: Some(clip), .. } if clip.width() > w)
+    ));
+    hit.set(Some((2, left, "Second".into()))).unwrap();
+    later(&mut ui, 0);
+    let [x, _, w, _] = bounds(&ui, &root, "help");
+    assert_eq!(x + w / 2.0, 130.0);
+    hit.set(Some((2, left, "A longer description".into())))
+        .unwrap();
+    later(&mut ui, 0);
+    assert!(bounds(&ui, &root, "help")[2] > w);
+    let narrow = ThemeMetrics::for_density(Density::Standard)
+        .with_metric(MetricRole::TooltipMaxWidth, Length::from(64))
+        .unwrap();
+    ui.theme().set_metrics(Density::Standard, narrow).unwrap();
+    later(&mut ui, 0);
+    assert!(bounds(&ui, &root, "help")[2] <= 64.0);
+    // A refused hide still places the old panel.
+    let old = bounds(&ui, &root, "help");
+    reject.set(true).unwrap();
+    assert!(matches!(
+        ui.key_input(KeyCode::Escape, KeyAction::Press),
+        Err(RuntimeError::DuplicateKey(_))
+    ));
+    later(&mut ui, 0);
+    assert_eq!(bounds(&ui, &root, "help"), old);
+    reject.set(false).unwrap();
+    ui.key_input(KeyCode::Escape, KeyAction::Release).unwrap();
+    later(&mut ui, 0);
+    later(&mut ui, 1000);
+    assert!(find(&ui, &root, "help").is_none());
+    hit.set(None).unwrap();
+    later(&mut ui, 0);
+    assert_eq!(find(&ui, &root, "other-label"), Some(sibling));
+    assert!(ui.next_deadline().is_none());
+}

@@ -1123,6 +1123,22 @@ fn the_shadow_editor_applies_effects_and_casters_to_its_preview_and_code() {
         .unwrap();
     assert!(clip.is_none_or(|clip| clip.width() > 200.0), "{clip:?}");
     assert!(code(&ui).contains("Container::new"));
+    press(&mut ui, KeyCode::ArrowRight);
+    assert!(
+        matches!(cast(&mut ui).as_slice(),[(ShadowCaster::InnerShape { .. }, shadow)]
+        if shadow.spread()==2. && shadow.blur_radius().get()==12.)
+    );
+    let source = code(&ui);
+    assert!(source.contains("p.inner_shadow_shape(rect, shape, shadow, color)"));
+    assert!(source.contains("p.fill_shape") && source.contains("ColorRole::Primary"));
+    let hard = find(&ui, &editor, "effect-hard");
+    click(&mut ui, &hard);
+    assert!(
+        matches!(cast(&mut ui).as_slice(),[(ShadowCaster::InnerShape { .. }, shadow)]
+        if shadow.blur_radius().get()==0. && shadow.offset().y()==3.)
+    );
+    assert!(code(&ui).contains("ColorRole::Secondary"));
+    ui.focus(&casters).unwrap();
     // The star is a path, which casts from its coverage.
     press(&mut ui, KeyCode::ArrowRight);
     press(&mut ui, KeyCode::ArrowRight);

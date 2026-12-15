@@ -202,6 +202,87 @@ impl<P> core::marker::Unpin for pert_ui_widgets::DraftEditorController<P>
 impl<P> core::marker::UnsafeUnpin for pert_ui_widgets::DraftEditorController<P>
 impl<P> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DraftEditorController<P>
 impl<P> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DraftEditorController<P>
+pub struct pert_ui_widgets::component::PartTooltip<K>
+impl<K: core::cmp::Eq> pert_ui_widgets::PartTooltip<K>
+pub fn pert_ui_widgets::PartTooltip<K>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, usize) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::PartTooltip<K>::dismiss(&mut self, &pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_widgets::PartTooltip<K>::hovered(&self) -> core::option::Option<&K>
+pub fn pert_ui_widgets::PartTooltip<K>::new() -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::panel(&self) -> core::option::Option<pert_ui_runtime::layout::Element>
+pub fn pert_ui_widgets::PartTooltip<K>::point(&mut self, &pert_ui_runtime::runtime::EventContext, core::option::Option<K>)
+pub fn pert_ui_widgets::PartTooltip<K>::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext, core::option::Option<(K, pert_ui_scene::display_list::Rect)>, bool, impl core::ops::function::FnOnce(&K) -> alloc::string::String) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+impl<K> core::default::Default for pert_ui_widgets::PartTooltip<K>
+pub fn pert_ui_widgets::PartTooltip<K>::default() -> Self
+impl<K> core::fmt::Debug for pert_ui_widgets::PartTooltip<K>
+pub fn pert_ui_widgets::PartTooltip<K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<K> core::marker::Freeze for pert_ui_widgets::PartTooltip<K> where K: core::marker::Freeze
+impl<K> core::marker::Send for pert_ui_widgets::PartTooltip<K> where K: core::marker::Send
+impl<K> core::marker::Sync for pert_ui_widgets::PartTooltip<K> where K: core::marker::Sync
+impl<K> core::marker::Unpin for pert_ui_widgets::PartTooltip<K> where K: core::marker::Unpin
+impl<K> core::marker::UnsafeUnpin for pert_ui_widgets::PartTooltip<K> where K: core::marker::UnsafeUnpin
+impl<K> core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::PartTooltip<K> where K: core::panic::unwind_safe::RefUnwindSafe
+impl<K> core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::PartTooltip<K> where K: core::panic::unwind_safe::UnwindSafe
+pub struct pert_ui_widgets::component::ScrollbarGeometry
+impl pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::grab(&self, pert_ui_scene::primitives::Point) -> pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGeometry::new(pert_ui_widgets::ScrollbarMetrics, pert_ui_scene::display_list::Rect, pert_ui_runtime::layout::Orientation, f64, f64, f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ScrollbarGeometry::offset_for_pointer(&self, pert_ui_scene::primitives::Point, pert_ui_widgets::ScrollbarGrab) -> core::option::Option<f64>
+pub fn pert_ui_widgets::ScrollbarGeometry::paint(&self, &mut pert_ui_runtime::drawing::Painter, bool)
+pub const fn pert_ui_widgets::ScrollbarGeometry::thumb(self) -> pert_ui_scene::display_list::Rect
+pub const fn pert_ui_widgets::ScrollbarGeometry::track(self) -> pert_ui_scene::display_list::Rect
+impl core::clone::Clone for pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Freeze for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Send for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Sync for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Unpin for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollbarGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollbarGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollbarGeometry
+pub struct pert_ui_widgets::component::ScrollbarGrab
+impl core::clone::Clone for pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGrab::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGrab::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGrab::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ScrollbarGrab
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Freeze for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Send for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Sync for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Unpin for pert_ui_widgets::ScrollbarGrab
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollbarGrab
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollbarGrab
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollbarGrab
+pub struct pert_ui_widgets::component::ScrollbarMetrics
+impl pert_ui_widgets::ScrollbarMetrics
+pub const pert_ui_widgets::ScrollbarMetrics::STANDARD: Self
+pub const fn pert_ui_widgets::ScrollbarMetrics::lane(self) -> f32
+pub fn pert_ui_widgets::ScrollbarMetrics::read(&pert_ui_runtime::layout::MeasureContext<'_>) -> Self
+impl core::clone::Clone for pert_ui_widgets::ScrollbarMetrics
+pub fn pert_ui_widgets::ScrollbarMetrics::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarMetrics
+pub fn pert_ui_widgets::ScrollbarMetrics::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScrollbarMetrics
+pub fn pert_ui_widgets::ScrollbarMetrics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Freeze for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Send for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Sync for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Unpin for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollbarMetrics
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollbarMetrics
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollbarMetrics
 pub mod pert_ui_widgets::live
 pub use pert_ui_widgets::live::<<pert_ui_runtime::live::*>>
 pub struct pert_ui_widgets::live::LevelMeter
@@ -3878,8 +3959,11 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScaleLimits
 pub struct pert_ui_widgets::prelude::ScrollArea
 impl pert_ui_widgets::ScrollArea
 pub fn pert_ui_widgets::ScrollArea::axes(self, pert_ui_widgets::ScrollAxes) -> Self
+pub fn pert_ui_widgets::ScrollArea::horizontal_position(self, pert_ui_runtime::signal::Signal<pert_ui_scene::primitives::Length>) -> Self
 pub fn pert_ui_widgets::ScrollArea::new(pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::ScrollArea::on_scroll(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Point, pert_ui_runtime::runtime::notify::ChangeOrigin) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::ScrollArea::show_scrollbars(self, bool) -> Self
+pub fn pert_ui_widgets::ScrollArea::vertical_position(self, pert_ui_runtime::signal::Signal<pert_ui_scene::primitives::Length>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ScrollArea
 pub fn pert_ui_widgets::ScrollArea::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::ScrollArea
@@ -4582,6 +4666,8 @@ pub struct pert_ui_widgets::prelude::Tooltip
 impl pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::command(&pert_ui_runtime::runtime::Runtime, pert_ui_runtime::layout::Element, &pert_ui_runtime::runtime::commands::CommandId) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::new(pert_ui_runtime::layout::Element, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
+pub fn pert_ui_widgets::Tooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Tooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::Tooltip
@@ -6845,7 +6931,9 @@ pub fn pert_ui_widgets::AxisMapping::pixel(self, f64) -> f64
 pub const fn pert_ui_widgets::AxisMapping::pixels_per_unit(self) -> f64
 pub const fn pert_ui_widgets::AxisMapping::start(self) -> f64
 pub fn pert_ui_widgets::AxisMapping::tick_step(self, f64) -> core::option::Option<f64>
+pub fn pert_ui_widgets::AxisMapping::tick_step_from(self, f64, &[f64]) -> core::option::Option<f64>
 pub fn pert_ui_widgets::AxisMapping::ticks(self, f64, f64) -> impl core::iter::traits::iterator::Iterator<Item = f64>
+pub fn pert_ui_widgets::AxisMapping::ticks_from(self, f64, f64, &[f64]) -> impl core::iter::traits::iterator::Iterator<Item = f64> + use<>
 pub fn pert_ui_widgets::AxisMapping::value(self, f64) -> f64
 pub fn pert_ui_widgets::AxisMapping::visible(self, f64) -> (f64, f64)
 pub fn pert_ui_widgets::AxisMapping::zoomed_at(self, f64, f64) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
@@ -9475,6 +9563,28 @@ impl core::marker::Unpin for pert_ui_widgets::NumberLocale
 impl core::marker::UnsafeUnpin for pert_ui_widgets::NumberLocale
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::NumberLocale
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::NumberLocale
+pub struct pert_ui_widgets::PartTooltip<K>
+impl<K: core::cmp::Eq> pert_ui_widgets::PartTooltip<K>
+pub fn pert_ui_widgets::PartTooltip<K>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, usize) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::PartTooltip<K>::dismiss(&mut self, &pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_widgets::PartTooltip<K>::hovered(&self) -> core::option::Option<&K>
+pub fn pert_ui_widgets::PartTooltip<K>::new() -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::panel(&self) -> core::option::Option<pert_ui_runtime::layout::Element>
+pub fn pert_ui_widgets::PartTooltip<K>::point(&mut self, &pert_ui_runtime::runtime::EventContext, core::option::Option<K>)
+pub fn pert_ui_widgets::PartTooltip<K>::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
+pub fn pert_ui_widgets::PartTooltip<K>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext, core::option::Option<(K, pert_ui_scene::display_list::Rect)>, bool, impl core::ops::function::FnOnce(&K) -> alloc::string::String) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+impl<K> core::default::Default for pert_ui_widgets::PartTooltip<K>
+pub fn pert_ui_widgets::PartTooltip<K>::default() -> Self
+impl<K> core::fmt::Debug for pert_ui_widgets::PartTooltip<K>
+pub fn pert_ui_widgets::PartTooltip<K>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<K> core::marker::Freeze for pert_ui_widgets::PartTooltip<K> where K: core::marker::Freeze
+impl<K> core::marker::Send for pert_ui_widgets::PartTooltip<K> where K: core::marker::Send
+impl<K> core::marker::Sync for pert_ui_widgets::PartTooltip<K> where K: core::marker::Sync
+impl<K> core::marker::Unpin for pert_ui_widgets::PartTooltip<K> where K: core::marker::Unpin
+impl<K> core::marker::UnsafeUnpin for pert_ui_widgets::PartTooltip<K> where K: core::marker::UnsafeUnpin
+impl<K> core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::PartTooltip<K> where K: core::panic::unwind_safe::RefUnwindSafe
+impl<K> core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::PartTooltip<K> where K: core::panic::unwind_safe::UnwindSafe
 pub struct pert_ui_widgets::PickItem
 pub pert_ui_widgets::PickItem::detail: core::option::Option<alloc::string::String>
 pub pert_ui_widgets::PickItem::disabled: bool
@@ -9825,8 +9935,11 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScaleLimits
 pub struct pert_ui_widgets::ScrollArea
 impl pert_ui_widgets::ScrollArea
 pub fn pert_ui_widgets::ScrollArea::axes(self, pert_ui_widgets::ScrollAxes) -> Self
+pub fn pert_ui_widgets::ScrollArea::horizontal_position(self, pert_ui_runtime::signal::Signal<pert_ui_scene::primitives::Length>) -> Self
 pub fn pert_ui_widgets::ScrollArea::new(pert_ui_runtime::layout::Element) -> Self
 pub fn pert_ui_widgets::ScrollArea::on_scroll(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Point, pert_ui_runtime::runtime::notify::ChangeOrigin) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::ScrollArea::show_scrollbars(self, bool) -> Self
+pub fn pert_ui_widgets::ScrollArea::vertical_position(self, pert_ui_runtime::signal::Signal<pert_ui_scene::primitives::Length>) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ScrollArea
 pub fn pert_ui_widgets::ScrollArea::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::ScrollArea
@@ -9855,6 +9968,65 @@ impl core::marker::Unpin for pert_ui_widgets::ScrollArea
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollArea
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollArea
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollArea
+pub struct pert_ui_widgets::ScrollbarGeometry
+impl pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::grab(&self, pert_ui_scene::primitives::Point) -> pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGeometry::new(pert_ui_widgets::ScrollbarMetrics, pert_ui_scene::display_list::Rect, pert_ui_runtime::layout::Orientation, f64, f64, f32) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ScrollbarGeometry::offset_for_pointer(&self, pert_ui_scene::primitives::Point, pert_ui_widgets::ScrollbarGrab) -> core::option::Option<f64>
+pub fn pert_ui_widgets::ScrollbarGeometry::paint(&self, &mut pert_ui_runtime::drawing::Painter, bool)
+pub const fn pert_ui_widgets::ScrollbarGeometry::thumb(self) -> pert_ui_scene::display_list::Rect
+pub const fn pert_ui_widgets::ScrollbarGeometry::track(self) -> pert_ui_scene::display_list::Rect
+impl core::clone::Clone for pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScrollbarGeometry
+pub fn pert_ui_widgets::ScrollbarGeometry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Freeze for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Send for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Sync for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::Unpin for pert_ui_widgets::ScrollbarGeometry
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollbarGeometry
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollbarGeometry
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollbarGeometry
+pub struct pert_ui_widgets::ScrollbarGrab
+impl core::clone::Clone for pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGrab::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGrab::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScrollbarGrab
+pub fn pert_ui_widgets::ScrollbarGrab::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ScrollbarGrab
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Freeze for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Send for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Sync for pert_ui_widgets::ScrollbarGrab
+impl core::marker::Unpin for pert_ui_widgets::ScrollbarGrab
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollbarGrab
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollbarGrab
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollbarGrab
+pub struct pert_ui_widgets::ScrollbarMetrics
+impl pert_ui_widgets::ScrollbarMetrics
+pub const pert_ui_widgets::ScrollbarMetrics::STANDARD: Self
+pub const fn pert_ui_widgets::ScrollbarMetrics::lane(self) -> f32
+pub fn pert_ui_widgets::ScrollbarMetrics::read(&pert_ui_runtime::layout::MeasureContext<'_>) -> Self
+impl core::clone::Clone for pert_ui_widgets::ScrollbarMetrics
+pub fn pert_ui_widgets::ScrollbarMetrics::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ScrollbarMetrics
+pub fn pert_ui_widgets::ScrollbarMetrics::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ScrollbarMetrics
+pub fn pert_ui_widgets::ScrollbarMetrics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Freeze for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Send for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Sync for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::Unpin for pert_ui_widgets::ScrollbarMetrics
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollbarMetrics
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollbarMetrics
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollbarMetrics
 pub struct pert_ui_widgets::SearchField
 impl pert_ui_widgets::SearchField
 pub fn pert_ui_widgets::SearchField::debounce(self, core::time::Duration) -> Self
@@ -10805,6 +10977,8 @@ pub struct pert_ui_widgets::Tooltip
 impl pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::command(&pert_ui_runtime::runtime::Runtime, pert_ui_runtime::layout::Element, &pert_ui_runtime::runtime::commands::CommandId) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::Tooltip::new(pert_ui_runtime::layout::Element, impl core::convert::Into<pert_ui_runtime::text_source::TextSource>) -> Self
+pub fn pert_ui_widgets::Tooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::Tooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
 impl core::fmt::Debug for pert_ui_widgets::Tooltip
 pub fn pert_ui_widgets::Tooltip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::Tooltip

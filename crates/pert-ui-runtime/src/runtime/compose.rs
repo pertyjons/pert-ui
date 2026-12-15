@@ -514,7 +514,13 @@ impl Runtime {
                             ..
                         } => {
                             let local_clip = local_clip.map(place).transpose()?;
-                            let clip = match (inherited_clip, local_clip) {
+                            let parent = if matches!(caster, crate::ShadowCaster::InnerShape { .. })
+                            {
+                                clip
+                            } else {
+                                inherited_clip
+                            };
+                            let clip = match (parent, local_clip) {
                                 (Some(a), Some(b)) => Some(a.intersection(b)),
                                 (a, b) => a.or(b),
                             };
@@ -523,6 +529,17 @@ impl Runtime {
                             }
                             let shadow = shadow.scaled(view)?;
                             let caster = match caster {
+                                crate::ShadowCaster::InnerShape { rect, shape, .. } => {
+                                    let rect = place(rect)?;
+                                    let shape = shape.scaled(view)?;
+                                    let geometry = crate::ShapeGeometry::Rect { rect, shape };
+                                    if rect.is_empty()
+                                        || clip.is_some_and(|clip| geometry.misses(clip, viewport))
+                                    {
+                                        continue;
+                                    }
+                                    crate::ShadowCaster::inner_shape(rect, shape)
+                                }
                                 crate::ShadowCaster::Shape { rect, shape, .. } => {
                                     let rect = place(rect)?;
                                     if rect.is_empty() {
@@ -764,6 +781,9 @@ fn command_logical_bounds(
             ..
         } => {
             let bounds = match caster {
+                crate::ShadowCaster::InnerShape { rect, shape, .. } => {
+                    Some(crate::ShapeGeometry::Rect { rect, shape }.conservative_bounds(viewport)?)
+                }
                 crate::ShadowCaster::Shape { rect, .. } => {
                     shadow.conservative_bounds(rect, viewport)?
                 }

@@ -240,3 +240,27 @@ fn a_fixed_layout_lock_wins_over_edge_permissions() {
     assert_eq!(resizable(&ui, "split-left"), InspectValue::Bool(false));
     assert_eq!(drag(&mut ui, &left, 104.0, 20.0), 100.0);
 }
+
+#[test]
+fn derived_lock_is_observed_before_release_and_key_without_a_flush() {
+    let mut ui = runtime(208.0);
+    let locked = ui.signal(false);
+    let enabled = ui.signal(true);
+    let unlocked = locked.map(|v| !v).unwrap();
+    let allowed = ReadSignal::combine((&unlocked, &enabled), |(a, b)| *a && *b).unwrap();
+    let id = split(&mut ui, pane().resizable(allowed));
+    pointer(&mut ui, 104., PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, 134., PointerKind::Move);
+    assert_eq!(first(&ui, &id), 130.);
+    locked.set(true).unwrap();
+    pointer(&mut ui, 134., PointerKind::Release(PointerButton::Primary));
+    assert_eq!(first(&ui, &id), 100.);
+    locked.set(false).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    ui.focus(&id).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    enabled.set(false).unwrap();
+    ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(first(&ui, &id), 100.);
+}

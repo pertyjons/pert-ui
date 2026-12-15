@@ -219,9 +219,9 @@ pub(crate) struct OptionList<T> {
     descriptions: RefCell<Vec<Option<TextLayout>>>,
     viewport: Cell<Size>,
     /// The scrollbar's theme extents, read at arrangement.
-    bar_extents: Cell<crate::scrollbar::Extents>,
+    bar_extents: Cell<crate::scrollbar::ScrollbarMetrics>,
     /// Where a held press grabbed the scrollbar thumb, while it is dragged.
-    bar_drag: Option<f32>,
+    bar_drag: Option<crate::ScrollbarGrab>,
     /// Whether the pointer is over the scrollbar's lane.
     bar_hover: bool,
 }
@@ -273,7 +273,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
             }),
             descriptions: RefCell::default(),
             viewport: Cell::new(Size::ZERO),
-            bar_extents: Cell::new(crate::scrollbar::Extents::STANDARD),
+            bar_extents: Cell::new(crate::scrollbar::ScrollbarMetrics::STANDARD),
             bar_drag: None,
             bar_hover: false,
         }
@@ -297,11 +297,11 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
         .ok()
     }
     /// Scrolls so the thumb position grabbed at `grab` follows `point`.
-    fn drag_bar(&self, cx: &mut EventContext, point: Point, grab: f32) {
-        if let Some(next) = self
-            .bar()
-            .and_then(|bar| bar.offset_for_pointer(point, grab))
-            && self.geometry.offset.replace(next) != next
+    fn drag_bar(&self, cx: &mut EventContext, point: Point, grab: crate::ScrollbarGrab) {
+        if let Some(next) = self.bar().and_then(|bar| {
+            bar.offset_for_pointer(point, grab)
+                .map(|offset| offset as f32)
+        }) && self.geometry.offset.replace(next) != next
         {
             // A menu branch places an open submenu from the offset.
             cx.invalidate(Invalidation::Layout);
@@ -322,10 +322,7 @@ impl<T: Clone + Eq + 'static> OptionList<T> {
     }
     fn paint_bar(&self, p: &mut Painter) {
         if let Some(bar) = self.bar() {
-            p.fill_rect(
-                bar.thumb,
-                crate::scrollbar::thumb_color(p, self.bar_hover || self.bar_drag.is_some()),
-            );
+            bar.paint(p, self.bar_hover || self.bar_drag.is_some());
         }
     }
     /// The bands a dropdown's list puts between its rows: a heading before
@@ -1023,7 +1020,8 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
         *self.descriptions.borrow_mut() = descriptions;
         self.viewport
             .set(Size::new(s.width(), s.height() - footer)?);
-        self.bar_extents.set(crate::scrollbar::Extents::read(m));
+        self.bar_extents
+            .set(crate::scrollbar::ScrollbarMetrics::read(m));
         *self.text.borrow_mut() = texts;
         if let Some(menu) = &self.menu {
             let shortcuts = menu
@@ -1116,7 +1114,7 @@ impl<T: Clone + Eq + 'static> Component for OptionList<T> {
             self.end_rest(cx);
             match (e.kind(), local, self.bar()) {
                 (PointerKind::Press(PointerButton::Primary), Some(point), Some(bar)) => {
-                    let grab = bar.grab_offset(point);
+                    let grab = bar.grab(point);
                     cx.capture_pointer()?;
                     self.bar_drag = Some(grab);
                     self.pressed = None;

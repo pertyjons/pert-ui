@@ -1337,7 +1337,8 @@ fn tooltip_sides() -> Result<Element, RuntimeError> {
                 Tooltip::new(
                     Element::new("sides-target", target),
                     "Help on the side you chose",
-                ),
+                )
+                .shadow_role(pert_ui::Shadow::POPUP, ColorRole::Shadow),
             ),
         ],
     ))

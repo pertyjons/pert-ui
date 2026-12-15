@@ -1055,6 +1055,29 @@ impl core::marker::Unpin for pert_ui_runtime::DropResponse
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DropResponse
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DropResponse
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DropResponse
+#[non_exhaustive] pub enum pert_ui_runtime::component::Easing
+pub pert_ui_runtime::component::Easing::EaseIn
+pub pert_ui_runtime::component::Easing::EaseInOut
+pub pert_ui_runtime::component::Easing::EaseOut
+pub pert_ui_runtime::component::Easing::Linear
+impl core::clone::Clone for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::Easing
+impl core::cmp::PartialEq for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::Easing
+impl core::marker::StructuralPartialEq for pert_ui_runtime::Easing
+impl core::marker::Freeze for pert_ui_runtime::Easing
+impl core::marker::Send for pert_ui_runtime::Easing
+impl core::marker::Sync for pert_ui_runtime::Easing
+impl core::marker::Unpin for pert_ui_runtime::Easing
+impl core::marker::UnsafeUnpin for pert_ui_runtime::Easing
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Easing
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Easing
 #[non_exhaustive] pub enum pert_ui_runtime::component::EditorOutcome
 pub pert_ui_runtime::component::EditorOutcome::Cancelled
 pub pert_ui_runtime::component::EditorOutcome::Refused
@@ -1164,19 +1187,23 @@ pub pert_ui_runtime::component::Icon::Duplicate
 pub pert_ui_runtime::component::Icon::Edit
 pub pert_ui_runtime::component::Icon::Error
 pub pert_ui_runtime::component::Icon::File
+pub pert_ui_runtime::component::Icon::First
 pub pert_ui_runtime::component::Icon::Folder
 pub pert_ui_runtime::component::Icon::Forward
 pub pert_ui_runtime::component::Icon::History
 pub pert_ui_runtime::component::Icon::Info
+pub pert_ui_runtime::component::Icon::Last
 pub pert_ui_runtime::component::Icon::Link
 pub pert_ui_runtime::component::Icon::Microphone
 pub pert_ui_runtime::component::Icon::MoreHorizontal
 pub pert_ui_runtime::component::Icon::MoreVertical
+pub pert_ui_runtime::component::Icon::Next
 pub pert_ui_runtime::component::Icon::OpenInNew
 pub pert_ui_runtime::component::Icon::Paste
 pub pert_ui_runtime::component::Icon::Pause
 pub pert_ui_runtime::component::Icon::PlayArrow
 pub pert_ui_runtime::component::Icon::Power
+pub pert_ui_runtime::component::Icon::Previous
 pub pert_ui_runtime::component::Icon::RadioChecked
 pub pert_ui_runtime::component::Icon::RadioUnchecked
 pub pert_ui_runtime::component::Icon::Record
@@ -3253,6 +3280,7 @@ pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_scene::display_li
 pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_scene::primitives::Point; 3], impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_contrast(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::inner_shadow_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
 pub fn pert_ui_runtime::Painter::shadow_mask(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
 pub fn pert_ui_runtime::Painter::shadow_mask_turned(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn)
 pub fn pert_ui_runtime::Painter::shadow_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::vector_scene::VectorStyle, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -3750,6 +3778,29 @@ impl core::marker::Unpin for pert_ui_runtime::TextPreedit
 impl core::marker::UnsafeUnpin for pert_ui_runtime::TextPreedit
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::TextPreedit
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextPreedit
+pub struct pert_ui_runtime::component::Transition
+impl pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::easing(self, pert_ui_runtime::Easing) -> Self
+pub fn pert_ui_runtime::Transition::is_active(&self, core::time::Duration) -> bool
+pub fn pert_ui_runtime::Transition::new(f32, core::time::Duration) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::Transition::set_target(&mut self, core::time::Duration, f32) -> core::result::Result<(), pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::Transition::update(&mut self, &mut pert_ui_runtime::UpdateContext, f32) -> core::result::Result<f32, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Transition::value_at(&self, core::time::Duration) -> f32
+impl core::clone::Clone for pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::Transition
+impl core::marker::StructuralPartialEq for pert_ui_runtime::Transition
+impl core::marker::Freeze for pert_ui_runtime::Transition
+impl core::marker::Send for pert_ui_runtime::Transition
+impl core::marker::Sync for pert_ui_runtime::Transition
+impl core::marker::Unpin for pert_ui_runtime::Transition
+impl core::marker::UnsafeUnpin for pert_ui_runtime::Transition
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Transition
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Transition
 pub struct pert_ui_runtime::component::UpdateContext
 impl pert_ui_runtime::UpdateContext
 pub fn pert_ui_runtime::UpdateContext::animate(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -8126,19 +8177,23 @@ pub pert_ui_runtime::prelude::Icon::Duplicate
 pub pert_ui_runtime::prelude::Icon::Edit
 pub pert_ui_runtime::prelude::Icon::Error
 pub pert_ui_runtime::prelude::Icon::File
+pub pert_ui_runtime::prelude::Icon::First
 pub pert_ui_runtime::prelude::Icon::Folder
 pub pert_ui_runtime::prelude::Icon::Forward
 pub pert_ui_runtime::prelude::Icon::History
 pub pert_ui_runtime::prelude::Icon::Info
+pub pert_ui_runtime::prelude::Icon::Last
 pub pert_ui_runtime::prelude::Icon::Link
 pub pert_ui_runtime::prelude::Icon::Microphone
 pub pert_ui_runtime::prelude::Icon::MoreHorizontal
 pub pert_ui_runtime::prelude::Icon::MoreVertical
+pub pert_ui_runtime::prelude::Icon::Next
 pub pert_ui_runtime::prelude::Icon::OpenInNew
 pub pert_ui_runtime::prelude::Icon::Paste
 pub pert_ui_runtime::prelude::Icon::Pause
 pub pert_ui_runtime::prelude::Icon::PlayArrow
 pub pert_ui_runtime::prelude::Icon::Power
+pub pert_ui_runtime::prelude::Icon::Previous
 pub pert_ui_runtime::prelude::Icon::RadioChecked
 pub pert_ui_runtime::prelude::Icon::RadioUnchecked
 pub pert_ui_runtime::prelude::Icon::Record
@@ -12349,6 +12404,29 @@ impl core::marker::Unpin for pert_ui_runtime::DropResponse
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DropResponse
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DropResponse
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DropResponse
+#[non_exhaustive] pub enum pert_ui_runtime::Easing
+pub pert_ui_runtime::Easing::EaseIn
+pub pert_ui_runtime::Easing::EaseInOut
+pub pert_ui_runtime::Easing::EaseOut
+pub pert_ui_runtime::Easing::Linear
+impl core::clone::Clone for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::Easing
+impl core::cmp::PartialEq for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::Easing
+pub fn pert_ui_runtime::Easing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::Easing
+impl core::marker::StructuralPartialEq for pert_ui_runtime::Easing
+impl core::marker::Freeze for pert_ui_runtime::Easing
+impl core::marker::Send for pert_ui_runtime::Easing
+impl core::marker::Sync for pert_ui_runtime::Easing
+impl core::marker::Unpin for pert_ui_runtime::Easing
+impl core::marker::UnsafeUnpin for pert_ui_runtime::Easing
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Easing
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Easing
 #[non_exhaustive] pub enum pert_ui_runtime::EditorOutcome
 pub pert_ui_runtime::EditorOutcome::Cancelled
 pub pert_ui_runtime::EditorOutcome::Refused
@@ -12678,19 +12756,23 @@ pub pert_ui_runtime::Icon::Duplicate
 pub pert_ui_runtime::Icon::Edit
 pub pert_ui_runtime::Icon::Error
 pub pert_ui_runtime::Icon::File
+pub pert_ui_runtime::Icon::First
 pub pert_ui_runtime::Icon::Folder
 pub pert_ui_runtime::Icon::Forward
 pub pert_ui_runtime::Icon::History
 pub pert_ui_runtime::Icon::Info
+pub pert_ui_runtime::Icon::Last
 pub pert_ui_runtime::Icon::Link
 pub pert_ui_runtime::Icon::Microphone
 pub pert_ui_runtime::Icon::MoreHorizontal
 pub pert_ui_runtime::Icon::MoreVertical
+pub pert_ui_runtime::Icon::Next
 pub pert_ui_runtime::Icon::OpenInNew
 pub pert_ui_runtime::Icon::Paste
 pub pert_ui_runtime::Icon::Pause
 pub pert_ui_runtime::Icon::PlayArrow
 pub pert_ui_runtime::Icon::Power
+pub pert_ui_runtime::Icon::Previous
 pub pert_ui_runtime::Icon::RadioChecked
 pub pert_ui_runtime::Icon::RadioUnchecked
 pub pert_ui_runtime::Icon::Record
@@ -16824,6 +16906,7 @@ pub fn pert_ui_runtime::Painter::fill_shape(&mut self, pert_ui_scene::display_li
 pub fn pert_ui_runtime::Painter::fill_triangle(&mut self, [pert_ui_scene::primitives::Point; 3], impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_contrast(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::Painter::focus_ring(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape) -> core::result::Result<(), pert_ui_runtime::DrawError>
+pub fn pert_ui_runtime::Painter::inner_shadow_shape(&mut self, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::prepare::Shape, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
 pub fn pert_ui_runtime::Painter::shadow_mask(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color)
 pub fn pert_ui_runtime::Painter::shadow_mask_turned(&mut self, &pert_ui_scene::display_list::MaskImage, pert_ui_scene::display_list::Rect, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color, pert_ui_scene::transform::QuarterTurn)
 pub fn pert_ui_runtime::Painter::shadow_path(&mut self, &pert_ui_scene::geometry::Path, pert_ui_scene::vector_scene::VectorStyle, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
@@ -18392,6 +18475,29 @@ impl core::marker::Unpin for pert_ui_runtime::ThemeSource
 impl core::marker::UnsafeUnpin for pert_ui_runtime::ThemeSource
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::ThemeSource
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::ThemeSource
+pub struct pert_ui_runtime::Transition
+impl pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::easing(self, pert_ui_runtime::Easing) -> Self
+pub fn pert_ui_runtime::Transition::is_active(&self, core::time::Duration) -> bool
+pub fn pert_ui_runtime::Transition::new(f32, core::time::Duration) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::Transition::set_target(&mut self, core::time::Duration, f32) -> core::result::Result<(), pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::Transition::update(&mut self, &mut pert_ui_runtime::UpdateContext, f32) -> core::result::Result<f32, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Transition::value_at(&self, core::time::Duration) -> f32
+impl core::clone::Clone for pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::Transition
+pub fn pert_ui_runtime::Transition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::Transition
+impl core::marker::StructuralPartialEq for pert_ui_runtime::Transition
+impl core::marker::Freeze for pert_ui_runtime::Transition
+impl core::marker::Send for pert_ui_runtime::Transition
+impl core::marker::Sync for pert_ui_runtime::Transition
+impl core::marker::Unpin for pert_ui_runtime::Transition
+impl core::marker::UnsafeUnpin for pert_ui_runtime::Transition
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Transition
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Transition
 pub struct pert_ui_runtime::UiSender<T>
 impl<T: core::marker::Send> pert_ui_runtime::UiSender<T>
 pub fn pert_ui_runtime::UiSender<T>::is_closed(&self) -> bool

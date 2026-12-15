@@ -1222,7 +1222,10 @@ pub enum DrawCommand {
         /// Additional window-coordinate clipping rectangle.
         clip: Option<Rect>,
     },
-    /// Draw an outer shadow cast by a box, a coverage mask or vector geometry.
+    /// Draw a shadow cast by a box, a coverage mask or vector geometry.
+    /// [`ShadowCaster::InnerShape`](crate::ShadowCaster::InnerShape) uses
+    /// [`PreparedShadow::inner`](crate::PreparedShadow::inner) and the
+    /// receiving boundary described by [`crate::PreparedShadow::receiver`].
     ///
     /// A [`ShadowCaster::Shape`](crate::ShadowCaster::Shape) is analytic: a
     /// backend prepares it with

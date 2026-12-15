@@ -92,8 +92,8 @@ cargo test --locked --workspace
 cargo test --locked --workspace --doc
 cargo test --locked --release --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
-cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --list
-cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor
+cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --exclude pert-ui-example-interval-editor --list
+cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --exclude pert-ui-example-interval-editor
 ```
 
 The gallery is the place to learn the library by using it. A searchable list holds

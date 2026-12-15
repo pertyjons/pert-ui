@@ -57,6 +57,12 @@ let _scene = ui.paint()?;
 and suspending deadlines. [`ScrollArea`] defaults to vertical scrolling and reveals
 focused descendants automatically. Wheel/arrows/page keys scroll; Home/End reach
 the bounds. Thin indicators use retained foreground drawing above children.
+For aligned sibling views, give each [`ScrollArea::vertical_position`] the
+same signal from `ui.signal(Length::ZERO)`. Use [`ScrollArea::show_scrollbars`]
+with `false` on a row header to leave one draggable thumb on the body. Set it to scroll from code.
+Each view keeps its own visible range. [`ScrollArea::horizontal_position`]
+works independently. For a custom viewport read [`ScrollbarMetrics`] during
+arrangement and use [`ScrollbarGeometry`] for hit testing, dragging and paint.
 
 Custom containers share [`Component::child_visible`], `can_reveal`, `reveal`,
 `clips_children` and `paint_foreground`, plus [`ArrangeContext::place_clipped`]
@@ -1500,7 +1506,8 @@ zoom them uniformly with the wheel, pinch gestures and the keyboard, within
 [`ScaleLimits`]; a [`ZoomController`] reads and sets the view from application code,
 serves one mounted view at a time, and the view is part of the workspace. Views that zoom one axis at a time, such
 as timelines and plots, map their own positions with an [`AxisMapping`] per axis
-and draw undistorted. Custom containers scale and offset their children through
+and draw undistorted. [`AxisMapping::ticks_from`] selects from your own
+intervals when decimal steps do not fit your ruler. Custom containers scale and offset their children through
 [`Component::child_transform`] with a [`ViewTransform`]; clipping, hit testing and
 focus reveal follow it.
 

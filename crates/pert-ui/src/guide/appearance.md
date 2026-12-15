@@ -251,6 +251,11 @@ assert_eq!(ui.paint()?.viewport().scale(), 1.875);
 
 # Shadows, glows and outlines
 
+For a fade or hover effect, retain a [`Transition`] and call
+[`Transition::update`] with the desired value each update. This follows the
+motion preference and stops requesting frames at the target. For a continuous
+animation, use [`UpdateContext::animate`] directly.
+
 One [`Shadow`] value (offset, blur radius and spread, in logical pixels)
 describes every shadow. [`Container::shadow`] casts it from the container's
 box; [`Label::shadow`] and [`Label::shadow_role`] from the label's text, which
@@ -259,7 +264,9 @@ spread, and an outline with a spread alone. A custom component casts it from
 a shape with [`Painter::shadow_shape`], from text with
 [`TextLayout::paint_shadow`], from a path with [`Painter::shadow_path`] and
 from a coverage mask with [`Painter::shadow_mask`], recording the shadow
-before what casts it. A shadow never changes layout and reaches past its
+before what casts it. For a recessed edge call [`Painter::inner_shadow_shape`]
+after the fill. Its rim stays inside the shape. Shadows never change layout.
+An outer shadow reaches past its
 component's bounds up to the enclosing clip. Text, path and mask shadows are
 derived from their coverage once and reused while nothing they depend on
 changes.

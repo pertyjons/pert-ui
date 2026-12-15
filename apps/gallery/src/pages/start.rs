@@ -429,7 +429,7 @@ struct Rating {
     value: Signal<u8>,
     shown: u8,
     /// The star under the pointer, previewed before it is chosen.
-    preview: Option<u8>,
+    help: PartTooltip<u8>,
     focused: bool,
     /// The arrow keys this component acts on until they are released.
     held: Vec<KeyCode>,
@@ -443,7 +443,7 @@ impl Rating {
         Self {
             value: value.clone(),
             shown: 0,
-            preview: None,
+            help: PartTooltip::new().shadow_role(Shadow::POPUP, ColorRole::Shadow),
             focused: false,
             held: Vec::new(),
         }
@@ -471,7 +471,38 @@ impl Component for Rating {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.shown = cx.read_paint(&self.value.read_only())?;
         self.focused = cx.focused();
+        let part = self
+            .help
+            .hovered()
+            .copied()
+            .map(|star| {
+                let left = Self::SIDE * f32::from(star - 1);
+                Rect::new(left, 0.0, Self::SIDE, Self::SIDE).map(|rect| (star, rect))
+            })
+            .transpose()?;
+        if self.help.update(cx, part, false, |star| {
+            format!("Rate {star} of {}", Self::STARS)
+        })? {
+            cx.request_children(self.help.panel().into_iter().collect());
+        }
         Ok(())
+    }
+
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "help").then_some(SurfaceKind::Tooltip)
+    }
+
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        _: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        self.help.dismiss(cx);
+        Ok(())
+    }
+
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+        self.help.arrange(cx, 0)
     }
 
     fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
@@ -479,7 +510,7 @@ impl Component for Rating {
     }
 
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let lit = self.preview.unwrap_or(self.shown);
+        let lit = self.help.hovered().copied().unwrap_or(self.shown);
         for star in 1..=Self::STARS {
             let path = Self::outline(Self::SIDE * f32::from(star - 1))?;
             let role = if star <= lit {
@@ -508,20 +539,19 @@ impl Component for Rating {
             .filter(|_| cx.pointer_inside())
             .map(|point| self.star_at(point));
         match event.kind() {
-            PointerKind::Press(PointerButton::Primary) => {
+            PointerKind::Press(button) => {
+                self.help.point(cx, star);
+                self.help.dismiss(cx);
+                if button != PointerButton::Primary {
+                    return Ok(InputOutcome::Ignored);
+                }
                 cx.request_focus();
                 if let Some(star) = star {
                     self.value.set(star)?;
                 }
             }
-            PointerKind::Move => {
-                self.preview = star;
-                cx.invalidate(Invalidation::Paint);
-            }
-            PointerKind::Leave => {
-                self.preview = None;
-                cx.invalidate(Invalidation::Paint);
-            }
+            PointerKind::Move => self.help.point(cx, star),
+            PointerKind::Leave => self.help.point(cx, None),
             _ => return Ok(InputOutcome::Ignored),
         }
         Ok(InputOutcome::Handled)
@@ -529,8 +559,7 @@ impl Component for Rating {
 
     fn hover_changed(&mut self, cx: &mut EventContext, hovered: bool) {
         if !hovered {
-            self.preview = None;
-            cx.invalidate(Invalidation::Paint);
+            self.help.point(cx, None);
         }
     }
 
@@ -633,6 +662,15 @@ const PARTS: &[Part] = &[
         ],
     ),
     (
+        "Help for each star",
+        "Rest on a star, then slide to another. PartTooltip shares one panel across the stars. It waits half a second on entry and switches immediately while visible. A click or Escape hides it until you leave the star.",
+        &[
+            ("Component", "child_surface"),
+            ("Component", "dismiss_surface"),
+            ("Component", "arrange"),
+        ],
+    ),
+    (
         "Keyboard",
         "Everything a pointer can do needs a key. A focusable component takes part in Tab navigation and receives the keys while it has focus.",
         &[("Component", "keyboard_event"), ("Component", "focusable")],
@@ -699,7 +737,7 @@ pub(crate) fn build(ui: &Runtime) -> Result<Element, RuntimeError> {
     Ok(page([
         lesson(
             "build-lesson",
-            "A rating in eight parts",
+            "Build a star rating",
             controls.key("build-controls"),
             about,
             shown,

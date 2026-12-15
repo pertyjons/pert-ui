@@ -1498,16 +1498,20 @@ fn geometry_commands(
         } = *command
         {
             // Lowering turned every coverage shadow into masks.
-            let pert_ui_scene::ShadowCaster::Shape { rect, shape, .. } = caster else {
-                return Err(RenderError::UnsupportedGraphics(
-                    "unlowered coverage shadow".into(),
-                ));
+            let (rect, shape, inner) = match caster {
+                pert_ui_scene::ShadowCaster::Shape { rect, shape, .. } => (rect, shape, false),
+                pert_ui_scene::ShadowCaster::InnerShape { rect, shape, .. } => (rect, shape, true),
+                _ => {
+                    return Err(RenderError::UnsupportedGraphics(
+                        "unlowered coverage shadow".into(),
+                    ));
+                }
             };
             let start = u32::try_from(shadow_records.len() / shadows::RECORD_BYTES)
                 .map_err(|_| LimitError::VertexCount)?;
             let (count, solid_box) = match mapping {
                 Some(mapping) => shadows::append(
-                    (rect, shape, shadow),
+                    (rect, shape, shadow, inner),
                     color,
                     clip,
                     mapping,

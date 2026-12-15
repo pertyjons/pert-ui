@@ -291,6 +291,36 @@ impl Painter {
         ));
     }
 
+    /// Shades the inside rim of a shape, usually after filling it.
+    /// Positive spread thickens the rim. A positive y offset darkens the
+    /// top. The stationary shape clips the shadow, including rounded or cut
+    /// corners, together with the ordinary component and painter clips.
+    /// A zero-area rectangle or transparent color records nothing.
+    /// Uses the same physical evaluation limits as [`Self::shadow_shape`].
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Painter, Rect, Shape, Length, Shadow, Color, DrawError};
+    /// fn well(p: &mut Painter) -> Result<(), DrawError> {
+    ///     let rect = Rect::new(4., 4., 60., 30.)?;
+    ///     let shape = Shape::rounded(Length::from(6));
+    ///     p.fill_shape(rect, shape, Color::WHITE)?;
+    ///     p.inner_shadow_shape(rect, shape, Shadow::new(Length::from(5)),
+    ///         Color::from_srgb8(0, 0, 0, 100));
+    ///     Ok(())
+    /// }
+    /// ```
+    pub fn inner_shadow_shape(&mut self, rect: Rect, shape: Shape, shadow: Shadow, color: Color) {
+        if !rect.is_empty() && color.alpha() != 0. {
+            self.list.push(DrawCommand::draw_shadow(
+                crate::ShadowCaster::inner_shape(rect, shape),
+                shadow,
+                color,
+                self.clip,
+            ));
+        }
+    }
+
     /// Draws an outer shadow cast by the coverage of `image` drawn over
     /// `rect`, with `shadow` geometry and straight-alpha linear `color`: a
     /// drop shadow, a glow or an outline, as [`Shadow`] shows.

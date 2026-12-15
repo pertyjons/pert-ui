@@ -5,7 +5,6 @@ use pert_ui::InspectValue;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
-use std::time::Duration;
 
 pub(super) fn mounted() -> (Runtime, WidgetId) {
     let mut ui = Runtime::new();
@@ -157,7 +156,7 @@ pub(super) fn pointer_click(ui: &mut Runtime, point: Point) {
     ] {
         ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
     }
-    ui.flush(Duration::ZERO).unwrap();
+    settle(ui);
 }
 /// The first inspected parameter's state; the gallery's parameters are continuous.
 pub(super) fn first_parameter(ui: &mut Runtime) -> ParameterSnapshot<f32> {

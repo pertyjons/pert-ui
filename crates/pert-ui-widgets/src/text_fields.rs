@@ -1373,7 +1373,7 @@ pub(super) struct Availability {
 
 pub(super) struct Editor<M = ()> {
     area: Cell<Option<Rect>>,
-    bar_extents: Cell<scrollbar::Extents>,
+    bar_extents: Cell<scrollbar::ScrollbarMetrics>,
     embedded: bool,
     /// Where a single line shorter than the editing area sits: at its start,
     /// centered, or flush with its end as a right-aligned value display does.
@@ -1431,7 +1431,7 @@ pub(super) struct Editor<M = ()> {
     prepared: RefCell<Option<Prepared>>,
     scroll: Cell<[f32; 2]>,
     reveal: Cell<bool>,
-    bar_drag: Option<f32>,
+    bar_drag: Option<crate::ScrollbarGrab>,
     /// The pointer rests over the scrollbar, presented as draggable.
     bar_hover: bool,
     hovered: bool,
@@ -1562,7 +1562,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             selection: Cell::default(),
             prepared: RefCell::new(None),
             area: Cell::new(None),
-            bar_extents: Cell::new(scrollbar::Extents::STANDARD),
+            bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
             embedded: false,
             align: DraftAlign::Start,
             active: true,
@@ -2835,7 +2835,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         Ok(self.area.get().unwrap_or(inner))
     }
     fn arrange(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        self.bar_extents.set(scrollbar::Extents::read(cx));
+        self.bar_extents.set(scrollbar::ScrollbarMetrics::read(cx));
         let inner = self.inner(cx, size)?;
         let wrap = self.multi.then_some(inner.width().max(1.0));
         let layout = cx.text(&self.display().0, wrap, self.style)?;
@@ -3125,10 +3125,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         let Some(grab) = self.bar_drag else {
             return Ok(());
         };
-        let Some(next) = self
-            .bar()?
-            .and_then(|bar| bar.offset_for_pointer(point, grab))
-        else {
+        let Some(next) = self.bar()?.and_then(|bar| {
+            bar.offset_for_pointer(point, grab)
+                .map(|offset| offset as f32)
+        }) else {
             return Ok(());
         };
         let old = self.scroll.get();
@@ -3279,7 +3279,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         })?;
         if let Some(bar) = self.bar_geometry(inner, layout.size().height())? {
             let active = self.bar_hover || self.bar_drag.is_some();
-            p.fill_rect(bar.thumb, scrollbar::thumb_color(p, active));
+            bar.paint(p, active);
         }
         if self.counter
             && let Some(area) = self.counter_rect.get()
@@ -3861,7 +3861,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         {
             let point = Self::local(cx, e)?;
             if bar.track.contains(point) {
-                let grab = bar.grab_offset(point);
+                let grab = bar.grab(point);
                 cx.capture_pointer()?;
                 self.bar_drag = Some(grab);
                 // A scroll gesture must not extend a word/select-all click run.

@@ -586,7 +586,7 @@ pub struct VirtualList {
     /// that a long collection keeps every row distinct and a small scroll moves.
     offset: Cell<f64>,
     viewport: Cell<Size>,
-    bar_extents: Cell<scrollbar::Extents>,
+    bar_extents: Cell<scrollbar::ScrollbarMetrics>,
     /// The items requested at the last update, in order: `(index, key)`.
     mounted: Vec<(usize, String)>,
     range: (usize, usize),
@@ -595,7 +595,7 @@ pub struct VirtualList {
     revealing: Revealing,
     /// Layout gave the rows another height since the last update.
     extent_changed: Cell<bool>,
-    drag: Option<f32>,
+    drag: Option<crate::ScrollbarGrab>,
     focused: bool,
     active: Option<String>,
     active_index: Option<usize>,
@@ -930,7 +930,7 @@ impl VirtualList {
             replacement_pending: Cell::new(false),
             offset: Cell::new(0.0),
             viewport: Cell::new(Size::ZERO),
-            bar_extents: Cell::new(scrollbar::Extents::STANDARD),
+            bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
             mounted: Vec::new(),
             range: (0, 0),
             needed: Cell::new(None),
@@ -1912,10 +1912,8 @@ impl VirtualList {
             extents,
             Rect::from_size(self.viewport.get()),
             !self.horizontal,
-            // The bar is drawn in `f32`; its thumb moves in whole pixels, far
-            // coarser than the rounding of either value.
-            self.axis().extent() as f32,
-            self.offset.get() as f32,
+            self.axis().extent(),
+            self.offset.get(),
             reserved,
         )
     }
@@ -1933,7 +1931,7 @@ impl VirtualList {
         }
         let bar = self.bar()?;
         if let Some(next) = bar.offset_for_pointer(point, grab) {
-            self.scroll(cx, f64::from(next))?;
+            self.scroll(cx, next)?;
         }
         Ok(())
     }
@@ -2428,7 +2426,7 @@ impl Component for VirtualList {
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         self.viewport.set(size);
         self.bar_extents
-            .set(scrollbar::Extents::read(cx.measurement()));
+            .set(scrollbar::ScrollbarMetrics::read(cx.measurement()));
         self.follow_row_height(cx.measurement())?;
         if self.axis().is_estimated() {
             self.measure_lines(cx, size)?;
@@ -2540,7 +2538,7 @@ impl Component for VirtualList {
                 if self.overflows() {
                     let bar = self.bar()?;
                     if bar.track.contains(point) {
-                        let grab = bar.grab_offset(point);
+                        let grab = bar.grab(point);
                         cx.capture_pointer()?;
                         self.drag = Some(grab);
                         self.drag_to(cx, point)?;
@@ -3019,9 +3017,9 @@ impl Component for VirtualList {
             painter.fill_rect(line, painter.color(ColorRole::Primary));
         }
         if self.overflows() {
-            let thumb = self.bar()?.thumb;
+            let bar = self.bar()?;
             let active = self.bar_hover || self.drag.is_some();
-            painter.fill_rect(thumb, scrollbar::thumb_color(painter, active));
+            bar.paint(painter, active);
         }
         Ok(())
     }

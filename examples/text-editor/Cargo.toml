@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-pert-ui = { workspace = true, features = ["desktop-cpu"] }
+pert-ui = { workspace = true, features = ["desktop"] }
 pert-ui-extras = { workspace = true, features = ["document"] }
 unicode-segmentation.workspace = true
 

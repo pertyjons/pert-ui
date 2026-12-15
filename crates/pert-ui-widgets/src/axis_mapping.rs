@@ -145,9 +145,50 @@ impl AxisMapping {
     /// `f64` can no longer tell one from the next, as it cannot for fine marks
     /// far from zero.
     pub fn ticks(self, extent_pixels: f64, min_pixels: f64) -> impl Iterator<Item = f64> {
-        let step = self
-            .tick_step(min_pixels)
-            .filter(|_| extent_pixels.is_finite() && extent_pixels >= 0.0);
+        self.marks(extent_pixels, self.tick_step(min_pixels))
+    }
+
+    /// Smallest supplied domain step whose product with the scale is at least
+    /// `min_pixels`. Order and duplicates do not matter. Returns `None` if
+    /// no step fits, or if any step or the spacing is nonpositive or nonfinite.
+    #[must_use]
+    pub fn tick_step_from(self, min_pixels: f64, steps: &[f64]) -> Option<f64> {
+        if !min_pixels.is_finite()
+            || min_pixels <= 0.0
+            || steps.iter().any(|s| !s.is_finite() || *s <= 0.0)
+        {
+            return None;
+        }
+        steps
+            .iter()
+            .copied()
+            .filter(|s| s * self.pixels_per_unit >= min_pixels)
+            .min_by(f64::total_cmp)
+    }
+
+    /// Visible multiples of [`Self::tick_step_from`] with the same inclusive
+    /// endpoints, precision limits and count bound as [`Self::ticks`].
+    /// Invalid inputs or no qualifying step give an empty iterator.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::AxisMapping;
+    /// let axis = AxisMapping::new(-60.0, 0.5)?;
+    /// assert_eq!(axis.ticks_from(90.0, 20.0, &[1.0, 15.0, 60.0]).collect::<Vec<_>>(),
+    ///            [-60.0, 0.0, 60.0, 120.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn ticks_from(
+        self,
+        extent_pixels: f64,
+        min_pixels: f64,
+        steps: &[f64],
+    ) -> impl Iterator<Item = f64> + use<> {
+        self.marks(extent_pixels, self.tick_step_from(min_pixels, steps))
+    }
+
+    fn marks(self, extent_pixels: f64, step: Option<f64>) -> impl Iterator<Item = f64> {
+        let step = step.filter(|_| extent_pixels.is_finite() && extent_pixels >= 0.0);
         let (first, start, end, step) = match step {
             Some(step) => (
                 (self.start / step).ceil(),
@@ -173,6 +214,24 @@ impl AxisMapping {
 mod tests {
     use super::*;
 
+    #[test]
+    fn supplied_steps_are_validated_and_selected_in_pixels() {
+        let steps = [3840., 240., 960., 240.];
+        let start = 960. * 1_000_000_000.;
+        let axis = AxisMapping::new(start, 10. / 240.).unwrap();
+        assert_eq!(axis.tick_step_from(10., &steps), Some(240.));
+        assert_eq!(axis.tick_step_from(11., &steps), Some(960.));
+        assert_eq!(axis.tick_step_from(41., &steps), Some(3840.));
+        assert_eq!(axis.tick_step_from(161., &steps), None);
+        assert_eq!(
+            axis.ticks_from(20., 10., &steps).collect::<Vec<_>>(),
+            [start, start + 240., start + 480.]
+        );
+        for bad in [0., -1., f64::NAN, f64::INFINITY] {
+            assert_eq!(axis.tick_step_from(10., &[240., bad]), None);
+        }
+        assert_eq!(axis.ticks_from(1e12, 10., &steps).count(), MAX_TICKS);
+    }
     #[test]
     fn rejects_invalid_mappings() {
         assert_eq!(

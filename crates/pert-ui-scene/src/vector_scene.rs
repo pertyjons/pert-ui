@@ -497,7 +497,8 @@ impl VectorRasterizer {
     /// misses the clip; the derivation fails with
     /// [`SceneError::CoverageTooLarge`] beyond the limits of
     /// `Painter::shadow_mask`. One cast from a
-    /// [`ShadowCaster::Shape`](crate::ShadowCaster::Shape) stays for the
+    /// [`ShadowCaster::Shape`](crate::ShadowCaster::Shape) or
+    /// [`ShadowCaster::InnerShape`](crate::ShadowCaster::InnerShape) stays for the
     /// renderer. Blurred masks use [`crate::MaskBlend::Squared`].
     /// Derived coverage is kept, like a fill's, for the scenes that
     /// still use it.
@@ -809,7 +810,9 @@ impl ShadowLowering<'_> {
     ) -> Result<Lowered, SceneError> {
         // References are checked before anything is skipped.
         let source = match caster {
-            crate::ShadowCaster::Shape { .. } => return Ok(Lowered::Keep),
+            crate::ShadowCaster::Shape { .. } | crate::ShadowCaster::InnerShape { .. } => {
+                return Ok(Lowered::Keep);
+            }
             crate::ShadowCaster::Mask { mask, .. } => {
                 Ok(self.scene.mask(mask).ok_or(SceneError::MissingMask(mask))?)
             }

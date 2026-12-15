@@ -57,6 +57,14 @@ pub enum Icon {
     RadioChecked,
     /// Unselected radio option.
     RadioUnchecked,
+    /// Jump to the first item.
+    First,
+    /// Step to the preceding item.
+    Previous,
+    /// Step to the following item.
+    Next,
+    /// Jump to the last item.
+    Last,
     /// Start or resume.
     PlayArrow,
     /// Pause, keeping the position to resume from.
@@ -135,6 +143,10 @@ crate::tables::variant_list! {
         CheckboxUnchecked,
         RadioChecked,
         RadioUnchecked,
+        First,
+        Previous,
+        Next,
+        Last,
         PlayArrow,
         Pause,
         Stop,
@@ -203,6 +215,10 @@ impl Icon {
             Self::CheckboxUnchecked => '\u{e835}',
             Self::RadioChecked => '\u{e837}',
             Self::RadioUnchecked => '\u{e836}',
+            Self::First => '\u{e5dc}',
+            Self::Previous => '\u{e045}',
+            Self::Next => '\u{e044}',
+            Self::Last => '\u{e5dd}',
             Self::PlayArrow => '\u{e037}',
             Self::Pause => '\u{e034}',
             Self::Stop => '\u{e047}',

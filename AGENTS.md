@@ -252,6 +252,7 @@ cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_e
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
 cargo run --locked -p pert-ui-example-text-editor -- --headless
+cargo run --locked -p pert-ui-example-interval-editor -- --headless
 cargo run --locked -p pert-ui-gallery -- --headless
 RUSTDOCFLAGS="-D warnings" cargo test --locked --workspace --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
@@ -353,6 +354,28 @@ of a known deviation.
   and data invariants: clamps a non-finite input instead of rejecting it. Return
   an error from a fallible constructor and add a rejection test.
 ```
+
+### Missing or improvable functionality
+
+When work in this repository, such as an example or the gallery, shows that
+pert-ui lacks a function or that existing functionality could be better, add
+it to `WISHLIST.md`, creating the file if it is missing. Do this also when a
+workaround was found. TODO.md holds deviations from these instructions and
+the design; the wishlist holds what a user of the library would want.
+
+Check in the code that the function is really missing, and search the file for
+an entry to extend, before adding one. Each entry has a heading that names the
+capability, the requester, date and status, and explains:
+
+- what is missing or could be better, with the version or commit and the
+  public API or file involved;
+- the purpose: what someone was building and what they need it for;
+- why it matters: what the workaround costs or what goes wrong without it;
+- a possible direction, and how to check that the wish is met.
+
+An entry is a wish, not a decision. Do not implement it without instruction,
+and mention new entries in the reply. Git ignores `WISHLIST.md`, so tracked
+files must not link to it.
 
 ## Publishing and compatibility
 

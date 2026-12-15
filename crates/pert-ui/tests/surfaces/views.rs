@@ -814,3 +814,248 @@ fn redescribed_group_rebinds_bound_title_accessible_name() {
     ui.flush(Duration::ZERO).unwrap();
     assert_eq!(group_name(&ui).as_deref(), Some("Routing"));
 }
+
+#[test]
+fn horizontal_binding_reports_initial_and_revealed_positions_and_detaches() {
+    let mut ui = ui(120., 60.);
+    let x = ui.signal(Length::from(20));
+    let event = Rc::new(Cell::new(None));
+    let area = |binding: Option<Signal<Length>>| {
+        let seen = event.clone();
+        let mut scroll = ScrollArea::new(Element::new(
+            "row",
+            Row::new((0..30).map(|i| button(&i.to_string()))),
+        ))
+        .axes(ScrollAxes::Horizontal)
+        .on_scroll(move |_, point, origin| {
+            seen.set(Some((point.x(), origin)));
+            Ok(())
+        });
+        if let Some(binding) = binding {
+            scroll = scroll.horizontal_position(binding);
+        }
+        Element::new("scroll", scroll)
+    };
+    let root = ui
+        .mount_tree(Element::new("root", View::new(area(Some(x.clone())))))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(event.take(), Some((20., ChangeOrigin::Application)));
+    let row = find(&ui, &root, "row").unwrap();
+    let last = ui.children(&row).unwrap()[29].clone();
+    ui.reveal(&last).unwrap();
+    ui.flush(ui.now()).unwrap();
+    let revealed = x.get().unwrap().get();
+    assert!(revealed > 20.);
+    assert_eq!(event.take(), Some((revealed, ChangeOrigin::Reveal)));
+    ui.reconcile_children(&root, vec![area(None)]).unwrap();
+    x.set(Length::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(bounds(&ui, &row)[0], -revealed);
+    assert_eq!(event.take(), None);
+    let other = Runtime::new();
+    ui.reconcile_children(&root, vec![area(Some(other.signal(Length::ZERO)))])
+        .unwrap();
+    assert!(matches!(
+        ui.flush(ui.now()),
+        Err(RuntimeError::ForeignRuntime)
+    ));
+}
+
+#[test]
+fn shared_scroll_positions_follow_either_area_and_clamp_only_locally() {
+    use std::cell::RefCell;
+    let mut ui = ui(400., 80.);
+    let position = ui.signal(Length::ZERO);
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let area = |key: &'static str, rows| {
+        let log = log.clone();
+        Element::new(
+            key,
+            ScrollArea::new(Element::new(
+                "content",
+                Column::new((0..rows).map(|i| button(&i.to_string()))),
+            ))
+            .vertical_position(position.clone())
+            .on_scroll(move |_, point, origin| {
+                log.borrow_mut().push((key, point.y(), origin));
+                Ok(())
+            }),
+        )
+    };
+    let root = ui
+        .mount_tree(Element::new(
+            "root",
+            SplitPane::new(SplitAxis::LeftRight, area("left", 12), area("right", 30)),
+        ))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let left = find(&ui, &root, "left").unwrap();
+    let right = find(&ui, &root, "right").unwrap();
+    let y = |ui: &Runtime, id: &WidgetId| -bounds(ui, &ui.children(id).unwrap()[0])[1];
+    for (x, source, other, expected) in [(20., "left", "right", 30.), (260., "right", "left", 60.)]
+    {
+        ui.pointer_input(PointerEvent::new(
+            Point::new(x, 20.).unwrap(),
+            PointerKind::Scroll(Point::new(0., 30.).unwrap()),
+        ))
+        .unwrap();
+        ui.flush(ui.now()).unwrap();
+        assert_eq!((y(&ui, &left), y(&ui, &right)), (expected, expected));
+        assert_eq!(position.get().unwrap().get(), expected);
+        ui.flush(ui.now()).unwrap();
+        let mut events = log.borrow_mut();
+        assert_eq!(events.len(), 2);
+        assert!(events.contains(&(source, expected, ChangeOrigin::User)));
+        assert!(events.contains(&(other, expected, ChangeOrigin::Application)));
+        events.clear();
+    }
+    let saved = ui.capture_workspace().unwrap();
+    position.set(Length::from(500)).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert!(y(&ui, &left) < 500.);
+    assert_eq!(y(&ui, &right), 500.);
+    assert!(
+        ui.restore_workspace(&saved)
+            .unwrap()
+            .applied()
+            .next()
+            .is_some()
+    );
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(y(&ui, &right), 500.);
+    assert_eq!(position.get().unwrap().get(), 500.);
+    ui.set_viewport(Viewport::new(400., 900., 1.).unwrap())
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert!(y(&ui, &right) < 500.);
+    ui.set_viewport(Viewport::new(400., 80., 1.).unwrap())
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(y(&ui, &right), 500.);
+}
+
+#[test]
+fn shared_scroll_position_survives_stationary_drag_and_rebinding() {
+    let mut ui = ui(200., 80.);
+    let a = ui.signal(Length::ZERO);
+    let b = ui.signal(Length::from(20));
+    let area = |binding: Signal<Length>| {
+        Element::new(
+            "scroll",
+            ScrollArea::new(Element::new(
+                "rows",
+                Column::new((0..30).map(|i| button(&i.to_string()))),
+            ))
+            .vertical_position(binding),
+        )
+    };
+    let root = ui
+        .mount_tree(Element::new("root", View::new(area(a.clone()))))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let rows = find(&ui, &root, "rows").unwrap();
+    let at = Point::new(198., 3.).unwrap();
+    ui.pointer_input(PointerEvent::new(
+        at,
+        PointerKind::Press(PointerButton::Primary),
+    ))
+    .unwrap();
+    a.set(Length::from(100)).unwrap();
+    ui.flush(ui.now()).unwrap();
+    ui.pointer_input(PointerEvent::new(
+        at,
+        PointerKind::Release(PointerButton::Primary),
+    ))
+    .unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(bounds(&ui, &rows)[1], -100.);
+    ui.reconcile_children(&root, vec![area(b)]).unwrap();
+    ui.flush(ui.now()).unwrap();
+    a.set(Length::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(bounds(&ui, &rows)[1], -20.);
+}
+
+#[test]
+fn a_disabled_bound_axis_does_not_claim_a_user_scroll() {
+    let mut ui = ui(200., 80.);
+    let x = ui.signal(Length::ZERO);
+    let origin = Rc::new(Cell::new(None));
+    let seen = origin.clone();
+    let area = ScrollArea::new(Element::new(
+        "rows",
+        Column::new((0..30).map(|i| button(&i.to_string()))),
+    ))
+    .horizontal_position(x.clone())
+    .on_scroll(move |_, _, why| {
+        seen.set(Some(why));
+        Ok(())
+    });
+    ui.mount_tree(Element::new("area", area)).unwrap();
+    ui.flush(ui.now()).unwrap();
+    ui.pointer_input(PointerEvent::new(
+        Point::new(10., 10.).unwrap(),
+        PointerKind::Scroll(Point::new(0., 30.).unwrap()),
+    ))
+    .unwrap();
+    x.set(Length::from(30)).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(origin.get(), Some(ChangeOrigin::User));
+}
+
+#[test]
+fn hiding_overlay_bars_returns_the_strip_to_children_and_keeps_navigation() {
+    let mut ui = ui(120., 80.);
+    let hits = Rc::new(Cell::new(0));
+    let offset = ui.signal(Length::ZERO);
+    let area = |show: bool| {
+        let hits = hits.clone();
+        let content = Container::new(Element::new(
+            "target",
+            Button::new("Click", move |_| {
+                hits.set(hits.get() + 1);
+                Ok(())
+            }),
+        ))
+        .size_limits(SizeLimits::at_least(Size::from([120, 400])));
+        Element::new(
+            "area",
+            ScrollArea::new(Element::new("content", content))
+                .vertical_position(offset.clone())
+                .show_scrollbars(!show)
+                .show_scrollbars(show),
+        )
+    };
+    let root = ui
+        .mount_tree(Element::new("root", View::new(area(true))))
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let scroll = find(&ui, &root, "area").unwrap();
+    let send = |ui: &mut Runtime, y, kind| {
+        ui.pointer_input(PointerEvent::new(Point::new(118., y).unwrap(), kind))
+            .unwrap();
+        ui.flush(ui.now()).unwrap();
+    };
+    let press = PointerKind::Press(PointerButton::Primary);
+    let release = PointerKind::Release(PointerButton::Primary);
+    send(&mut ui, 4., press);
+    ui.reconcile_children(&root, vec![area(false)]).unwrap();
+    ui.flush(ui.now()).unwrap();
+    send(&mut ui, 50., PointerKind::Move);
+    send(&mut ui, 50., release);
+    assert_eq!(offset.get().unwrap(), Length::ZERO);
+    send(&mut ui, 20., press);
+    send(&mut ui, 20., release);
+    assert_eq!(hits.get(), 1);
+    send(
+        &mut ui,
+        20.,
+        PointerKind::Scroll(Point::new(0., 30.).unwrap()),
+    );
+    assert_eq!(offset.get().unwrap(), Length::from(30));
+    ui.focus(&scroll).unwrap();
+    ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(offset.get().unwrap(), Length::from(320));
+}
