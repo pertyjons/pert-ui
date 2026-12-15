@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The gallery's Animation pages let you steer Amiga-inspired pixel effects,
+  wireframes, scrolling text and particles with the keyboard and mouse.
+
 - Tabs are joined to their content. The strip paints no background or cards:
   the selected title has a `Divider` outline that the baseline leaves open
   beneath it and a `Primary` accent along its upper edge, and the other

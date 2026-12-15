@@ -12,6 +12,7 @@ use std::{
 /// Every file that builds examples, by the end of its path.
 const FILES: &[(&str, &str)] = &[
     ("src/live.rs", include_str!("live.rs")),
+    ("pages/animation.rs", include_str!("pages/animation.rs")),
     ("pages/chips.rs", include_str!("pages/chips.rs")),
     ("pages/controls.rs", include_str!("pages/controls.rs")),
     ("pages/data.rs", include_str!("pages/data.rs")),

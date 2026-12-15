@@ -99,6 +99,10 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
 | Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare linear, radial and sweep gradients below it. |
 | Text, graphics & appearance › Level & trace | `meters` | Start the producer. Both meters read the same signal and the trace shows the recent samples. |
+| Animation › Pixel effects | `pixels` | Click the plasma and press Space to cycle palettes, then press 2 to fly through the tunnel. |
+| Animation › Vector graphics | `vectors` | Drag to rotate, then press 2 to twist the mesh into rubber. |
+| Animation › Scrollers | `scrollers` | Edit the greeting, then click the preview and hold Up to deepen the wave. |
+| Animation › Particles | `particles` | Click the stars and hold Space for warp speed, then press 2 and Space for a ripple. |
 | Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
 | Tools & runtime › Profiler | `profiling` | Interact with another page, then come back: the snapshot shows which work ran. |
 | Tools & runtime › Debug overlay | `overlay` | Choose Validation issues and arrange the sample wrongly to see the affected bounds. |
@@ -131,8 +135,20 @@ dismiss buttons on **Menus, windows & feedback › Dialogs & notifications**, an
 corner grips on **Menus, windows & feedback › Floating windows**. The expander in the tree on
 **Lists, tables & files › Collections** highlights independently of its row.
 
-Settings › Motion › Reduced stills the Progress page's indeterminate bar and
-spinner; they then schedule nothing.
+The **Animation** pages open on a still frame. Click the preview to play
+and take keyboard focus, or Tab to it and press P. Hold several arrows,
+Shift and Space together, or drag to steer. The key strip shows held
+controls. With the preview focused, 1 and 2 switch effects, P toggles
+playback, R resets the effect, F changes the preview height and Escape
+restores the smaller size. The greeting on **Scrollers** is editable.
+
+These original effects borrow from the Amiga demoscene. **Vector graphics**
+projects a mesh into `Painter` strokes. The other previews generate complete
+320 × 256 RGBA frames and scale them with nearest-neighbour sampling.
+Open **Code** to see how the preview requests frames with `animate()`.
+
+Settings › Motion › Reduced stills the Animation previews and the Progress
+page's indeterminate bar and spinner. They then schedule nothing.
 
 Press Ctrl+Shift+P (Cmd+Shift+P on macOS), or choose Help › Show all commands,
 for the command palette: type to filter the gallery's commands, move with

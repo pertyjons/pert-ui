@@ -2,6 +2,7 @@
 //!
 //! The shared helpers are in `support`; the tests are grouped by the gallery's
 //! categories, with the shell's own tests apart.
+mod animation;
 mod chips;
 mod controls;
 mod data;

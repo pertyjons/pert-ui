@@ -1,6 +1,7 @@
 //! The gallery's pages, one module for each category of the page list as the
 //! README's table names them. The shell and the helpers the pages
 //! share stay in `crate::gallery`.
+pub(crate) mod animation;
 pub(crate) mod bench;
 pub(crate) mod chips;
 pub(crate) mod controls;

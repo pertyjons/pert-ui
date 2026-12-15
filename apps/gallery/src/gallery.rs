@@ -331,6 +331,10 @@ impl Gallery {
                         crate::pages::gradients::gradients(ui, self.sun_id.clone(), &desk)?
                     }
                     Page::Meters => workload.widgets_element()?,
+                    Page::Pixels => crate::pages::animation::pixels(ui)?,
+                    Page::Vectors => crate::pages::animation::vectors(ui)?,
+                    Page::Scrollers => crate::pages::animation::scrollers(ui)?,
+                    Page::Particles => crate::pages::animation::particles(ui)?,
                     Page::Workspace => workspace_page(ui),
                     Page::Profiling => profiling(ui, &places),
                     Page::Overlay => debug_overlay(ui)?,
