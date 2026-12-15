@@ -386,6 +386,7 @@ pub(crate) fn rect(x: f32, y: f32, width: f32, height: f32) -> Result<Rect, Runt
 pub struct Element {
     pub(crate) key: String,
     pub(crate) addressing: Addressing,
+    pub(crate) collision_slot: bool,
     pub(crate) exposed_part: Option<String>,
     pub(crate) label: Option<String>,
     pub(crate) rich_label: Option<crate::RichText>,
@@ -475,6 +476,7 @@ impl Element {
         Self {
             key: key.into(),
             addressing: Addressing::Own,
+            collision_slot: false,
             exposed_part: None,
             label: None,
             rich_label: None,
@@ -998,6 +1000,53 @@ impl Element {
     /// The marking is fixed at mount; reconciliation does not change it.
     pub fn structural(mut self) -> Self {
         self.addressing = Addressing::Structural;
+        self.collision_slot = false;
+        self
+    }
+    /// Marks a legacy wrapper as [structural](Self::structural), reserving
+    /// its key as a fallback workspace segment for ambiguous descendants.
+    ///
+    /// Prefer [`Self::slot`] for new containers. This is for containers whose
+    /// existing documents omit the wrapper. When exactly two components
+    /// share a path and only one has a fallback wrapper, that component
+    /// gains the nearest wrapper's key at its position in the path, provided
+    /// the resulting path is free. Unique paths, including distinct children
+    /// of identically named parents, stay unchanged. Reserve the wrapper
+    /// key and mount competing branches together. Any remaining conflict
+    /// with a participant fails capture or explicit restore with
+    /// [`WorkspaceError::DuplicatePath`](crate::WorkspaceError::DuplicatePath).
+    ///
+    /// This affects persistence only. Inspection and lookup still see the
+    /// structural tree. Like other addressing builders this replaces earlier
+    /// addressing and is fixed at mount. Changing which addresses compete
+    /// across sessions requires the host to migrate the affected entries.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{Component, Element, Runtime, RuntimeError, UpdateContext,
+    ///     ViewState, WorkspaceError};
+    /// struct Panel;
+    /// impl Component for Panel {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+    ///         Ok(())
+    ///     }
+    ///     fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
+    ///         Ok(Some(ViewState::new("panel")?))
+    ///     }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// let header = Element::new("header", Panel).workspace_collision_slot()
+    ///     .children([Element::new("details", Panel)]);
+    /// ui.mount_tree(Element::new("tool", Panel)
+    ///     .children([Element::new("details", Panel), header]))?;
+    /// let saved = ui.capture_workspace()?;
+    /// let paths: Vec<_> = saved.entries().map(|(path, _)| path.to_string()).collect();
+    /// assert_eq!(paths, ["tool", "tool/details", "tool/header/details"]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn workspace_collision_slot(mut self) -> Self {
+        self.addressing = Addressing::Structural;
+        self.collision_slot = true;
         self
     }
     /// Exposes this element as a named part of its enclosing composite.
@@ -1056,6 +1105,7 @@ impl Element {
     /// `center`, and are part of the document format.
     pub fn slot(mut self, name: impl Into<String>) -> Self {
         self.addressing = Addressing::Slot(name.into());
+        self.collision_slot = false;
         self
     }
     /// Names an internal element whose own state is worth persisting, for
@@ -1069,6 +1119,7 @@ impl Element {
     /// wrap it.
     pub fn part(mut self, name: impl Into<String>) -> Self {
         self.addressing = Addressing::Part(name.into());
+        self.collision_slot = false;
         self
     }
 }

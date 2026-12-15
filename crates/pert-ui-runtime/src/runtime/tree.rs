@@ -1483,6 +1483,7 @@ impl Runtime {
         let mut entry = Entry {
             key: element.key,
             addressing: element.addressing,
+            collision_slot: element.collision_slot,
             exposed_part: element.exposed_part,
             label: element.label,
             rich_label: element.rich_label,

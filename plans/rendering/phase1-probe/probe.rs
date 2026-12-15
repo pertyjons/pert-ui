@@ -1,5 +1,4 @@
-//! Phase 1 before/after probe (the first and the last slice of
-//! plans/rendering/phase1-plan.md). Throwaway measurement, not shipped:
+//! Phase 1 before/after probe (see results/summary.md). Throwaway measurement, not shipped:
 //! `run.sh` assembles a scratch crate per target checkout from that
 //! checkout's gallery and examples plus this harness and the two adapters,
 //! and its `main` calls [`run`]. The harness uses only the public API, the

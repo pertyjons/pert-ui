@@ -1,9 +1,8 @@
 # Stroke prototype (slice 0 of candidate F)
 
-The preparation and the per-pixel coverage of
-[stroke-spec.md](../stroke-spec.md), built outside the library, to decide
-the [gate](../stroke-spec.md#slice-0-measure-before-building) before any of
-it enters `pert-ui`. It is evidence only, like the other probes here.
+This standalone prototype compared tiled segment lists with per-segment
+quads before implementation. See the [tile results](results/summary.md)
+and [coverage atlas decision](results/quads/summary.md).
 
 - `src/stroke.rs`: preparation in `f64` (normalization, joins, support,
   span, segment clipping, tile lists or cells, provisional budgets) and the

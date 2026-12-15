@@ -387,34 +387,36 @@ impl Model {
             .map(|window| window.key.clone())
             .collect()
     }
+    /// Stacking and visibility only need counts, without allocating or sorting.
+    pub(super) fn expanded_on(
+        &self,
+        edge: ToolEdge,
+        overlay: bool,
+    ) -> impl Iterator<Item = &Window> {
+        self.windows.iter().filter(move |window| {
+            window.edge == edge
+                && window.expanded
+                && window.mode == ToolWindowMode::Docked
+                && window.overlay == overlay
+        })
+    }
+
+    pub(super) fn has_pair_on(&self, edge: ToolEdge) -> bool {
+        [false, true]
+            .into_iter()
+            .any(|overlay| self.expanded_on(edge, overlay).count() == 2)
+    }
+
     /// The expanded docked tool windows of an edge, start group first: the
     /// ones that take space from the center.
     pub(super) fn open_on(&self, edge: ToolEdge) -> Vec<&Window> {
-        let mut open: Vec<&Window> = self
-            .windows
-            .iter()
-            .filter(|window| {
-                window.edge == edge
-                    && window.expanded
-                    && window.mode == ToolWindowMode::Docked
-                    && !window.overlay
-            })
-            .collect();
+        let mut open: Vec<_> = self.expanded_on(edge, false).collect();
         open.sort_by_key(|window| window.group == StripeGroup::End);
         open
     }
     /// The expanded overlay tool windows of an edge, start group first.
     pub(super) fn overlays_on(&self, edge: ToolEdge) -> Vec<&Window> {
-        let mut open: Vec<&Window> = self
-            .windows
-            .iter()
-            .filter(|window| {
-                window.edge == edge
-                    && window.expanded
-                    && window.mode == ToolWindowMode::Docked
-                    && window.overlay
-            })
-            .collect();
+        let mut open: Vec<_> = self.expanded_on(edge, true).collect();
         open.sort_by_key(|window| window.group == StripeGroup::End);
         open
     }

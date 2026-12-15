@@ -2,9 +2,11 @@
 
 Status: **Codex-reviewed and corrected; the maintainer decided on 2026-11-06**
 (see [Decisions](#decisions)). Written
-2026-11-05 on branch `rendering-phase0` at `78246d1` (0.3.102), for phase 0
-of [the plan](../rendering-capabilities.md). Nothing here is a commitment;
-the ranking at the end is a recommendation.
+2026-11-05 on branch `rendering-phase0` at `78246d1` (0.3.102), for the initial
+rendering study. The rankings and TODO references describe that checkout.
+See [rendering and platform contracts](../../docs/rendering-platform.md)
+for current behavior and [verification](../../docs/verification.md) for
+later measurements.
 
 The detailed sections are separate files beside this one:
 

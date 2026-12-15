@@ -1,5 +1,4 @@
-//! The preparation and the reference coverage of
-//! `plans/rendering/stroke-spec.md`, outside the library.
+//! Prototype stroke preparation and reference coverage outside the library.
 //!
 //! Preparation works in `f64` and narrows to `f32` records; the reference
 //! evaluates the records in `f32` in the order `stroke.wgsl` does.

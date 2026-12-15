@@ -8,9 +8,9 @@ the gallery's Violet preset on the dark palette, and the captures under
 without an operating-system window frame or a GPU presentation. A still image
 does not demonstrate hover, focus, animation or interaction behavior.
 
-The whole-window PNGs are 1280 × 800 pixels at scale 1. Component PNGs were
+The PNGs under [Views](#views) are 1280 × 800 pixels at scale 1. Component PNGs were
 captured at scale 2, with the pixels outside the captured component removed by
-the capture API. The WebP files used in the root README are lossless copies of
+the capture API. The still WebP files in the root README are lossless copies of
 the matching PNGs. Choose PNG for inspection or reuse, and WebP when a smaller
 web download is helpful.
 
@@ -27,6 +27,7 @@ Each view is the whole window on the page with the given key.
 
 | Screenshot | Gallery page (key) | What it shows |
 |---|---|---|
+| [Amiga scrollers](amiga-scrollers.png) | Animation › Scrollers (`scrollers`) | A sine scroller with a bitmap greeting, copper bars and a checkerboard ball. |
 | [Welcome](welcome.png) | Start here › Welcome (`welcome`) | What to build and the pages that show it, beside the searchable page list. |
 | [Build your own](build-your-own.png) | Start here › 3. Build your own (`build`) | A lesson that builds a rating component one method at a time, with its source. |
 | [Toolbar](toolbar.png) | Controls & forms › Toolbar (`toolbar`) | The dark Violet palette, grouped actions and readouts, an editable name and compact numeric controls. |
@@ -91,6 +92,8 @@ argument selects a page by key, the second selects the whole window or a
 component, and the last is the output PNG path:
 
 ```sh
+cargo run --locked -p pert-ui-gallery -- --screenshot scrollers window docs/screenshots/amiga-scrollers.png
+cargo run --locked -p pert-ui-gallery -- --screenshot windows window docs/screenshots/floating-windows.png
 cargo run --locked -p pert-ui-gallery -- --screenshot --theme violet toolbar window docs/screenshots/toolbar.png
 cargo run --locked -p pert-ui-gallery -- --screenshot --scale 2 controls key:boolean docs/screenshots/checkbox-toggle.png
 ```
@@ -105,11 +108,11 @@ ImageMagick, for example:
 magick docs/screenshots/floating-windows.png -strip -define webp:lossless=true -quality 100 docs/screenshots/floating-windows.webp
 ```
 
-The tour is rebuilt from its PNGs, in the order the root README lists them:
+The gallery tour starts with the Amiga greeting. Rebuild it from the PNGs in playback order.
 
 ```sh
 cd docs/screenshots
-magick -delay 300 -loop 0 welcome.png toolbar.png tool-windows.png \
+magick -delay 300 -loop 0 amiga-scrollers.png welcome.png toolbar.png tool-windows.png \
   floating-windows.png controls.png input-parameters.png control-matrix.png \
   property-grid.png color-controls.png chips.png collections.png \
   text-input.png typography.png fonts-icons.png typeface-glyphs.png \

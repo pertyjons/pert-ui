@@ -12,13 +12,41 @@ use std::{
 
 type OnChange = Box<dyn FnMut(&mut EventContext, &ToolWindowChange) -> Result<(), RuntimeError>>;
 
+/// Shared by construction and the repeated lookups during layout and input.
+struct EdgeKeys {
+    stripe: &'static str,
+    divider: &'static str,
+    overlay_divider: &'static str,
+    split: &'static str,
+}
+
+impl ToolEdge {
+    const fn keys(self) -> EdgeKeys {
+        macro_rules! keys {
+            ($edge:literal) => {
+                EdgeKeys {
+                    stripe: concat!("stripe-", $edge),
+                    divider: concat!("divider-", $edge),
+                    overlay_divider: concat!("overlay-divider-", $edge),
+                    split: concat!("split-", $edge),
+                }
+            };
+        }
+        match self {
+            Self::Left => keys!("left"),
+            Self::Right => keys!("right"),
+            Self::Top => keys!("top"),
+            Self::Bottom => keys!("bottom"),
+        }
+    }
+}
+
 /// Keys the layout uses for its own children; a tool window may not use them.
 fn reserved(key: &str) -> bool {
     key == "center"
-        || ToolEdge::ALL.iter().any(|edge| {
-            ["stripe", "divider", "overlay-divider", "split"]
-                .iter()
-                .any(|part| key == format!("{part}-{}", edge.name()))
+        || ToolEdge::ALL.into_iter().any(|edge| {
+            let keys = edge.keys();
+            [keys.stripe, keys.divider, keys.overlay_divider, keys.split].contains(&key)
         })
 }
 
@@ -493,6 +521,12 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// a [`SemanticRole::Toolbar`] with one item per button (expanded state,
 /// whether the user may toggle it), each panel as a [`SemanticRole::Group`]
 /// named by its title, and each divider as a [`SemanticRole::Splitter`].
+/// The `panels` inspection property maps each exact tool key to its `edge`,
+/// `group`, `mode`, `expanded`, `overlay` and `detached` values. An optional
+/// `extent` is the committed size preference in logical pixels. Use this
+/// object for tooling. The `expanded`, `overlay`, `modes`, `detached` and
+/// `placement` text summaries are for display only and do not escape
+/// commas or colons in keys.
 ///
 /// # Errors
 /// Mounting or reconciling the layout fails, changing nothing, with
@@ -1059,9 +1093,8 @@ impl Component for ToolWindowLayout {
             // lie over the overlays whichever was raised last.
             None => {
                 let over = ToolEdge::ALL.into_iter().any(|edge| {
-                    key == format!("overlay-divider-{}", edge.name())
-                        || key == format!("split-{}", edge.name())
-                            && model.overlays_on(edge).len() == 2
+                    key == edge.keys().overlay_divider
+                        || key == edge.keys().split && model.expanded_on(edge, true).count() == 2
                 });
                 if over { 2 } else { 0 }
             }
@@ -1184,7 +1217,7 @@ impl Component for ToolWindowLayout {
                     cx.place_clipped(index, rect, rect)?;
                 }
             }
-            if let Some(index) = index_of(cx, &format!("split-{}", edge.name()))? {
+            if let Some(index) = index_of(cx, edge.keys().split)? {
                 let rect = rect(geometry.length, thickness)?;
                 cx.place_clipped(index, rect, rect)?;
             }
@@ -1192,7 +1225,7 @@ impl Component for ToolWindowLayout {
         };
         // The split of an edge without a pair is arranged by nothing.
         for edge in ToolEdge::ALL {
-            if model.borrow().pair_on(edge).is_none() {
+            if !model.borrow().has_pair_on(edge) {
                 *model.borrow_mut().split_geometry.get_mut(edge) = None;
             }
         }
@@ -1200,7 +1233,7 @@ impl Component for ToolWindowLayout {
         // Stripes take the outer edges: left and right at full height first.
         // Children read the model while measuring, so it is not borrowed here.
         for edge in ToolEdge::ALL {
-            let Some(index) = index_of(cx, &format!("stripe-{}", edge.name()))? else {
+            let Some(index) = index_of(cx, edge.keys().stripe)? else {
                 continue;
             };
             // A stripe an invalid description kept stays hidden and takes no
@@ -1343,7 +1376,7 @@ impl Component for ToolWindowLayout {
                         Rect::new(x0, y1 - extent - rule, cross, rule)?,
                     ),
                 };
-                if let Some(index) = index_of(cx, &format!("divider-{}", edge.name()))? {
+                if let Some(index) = index_of(cx, edge.keys().divider)? {
                     cx.place_clipped(index, box_rect, clip_rect)?;
                 }
                 match edge {
@@ -1409,7 +1442,7 @@ impl Component for ToolWindowLayout {
                 ToolEdge::Top => Rect::new(x0, y0 + start, cross, rule)?,
                 ToolEdge::Bottom => Rect::new(x0, y1 - start - rule, cross, rule)?,
             };
-            if let Some(index) = index_of(cx, &format!("overlay-divider-{}", edge.name()))? {
+            if let Some(index) = index_of(cx, edge.keys().overlay_divider)? {
                 cx.place_clipped(index, line, line)?;
             }
         }
@@ -1674,6 +1707,33 @@ impl Component for ToolWindowLayout {
             semantics: Some(Semantics::new(SemanticRole::Group)),
             ..ComponentDetails::default()
         };
+        let panels = model
+            .windows
+            .iter()
+            .map(|window| {
+                let mut fields = BTreeMap::from([
+                    ("edge".into(), InspectValue::Text(window.edge.name().into())),
+                    (
+                        "group".into(),
+                        InspectValue::Text(window.group.name().into()),
+                    ),
+                    ("mode".into(), InspectValue::Text(window.mode.name().into())),
+                    ("expanded".into(), InspectValue::Bool(window.expanded)),
+                    ("overlay".into(), InspectValue::Bool(window.overlay)),
+                    (
+                        "detached".into(),
+                        InspectValue::Bool(model.detached.contains_key(&window.key)),
+                    ),
+                ]);
+                if let Some(extent) = window.extent {
+                    fields.insert("extent".into(), InspectValue::Number(f64::from(extent)));
+                }
+                (window.key.clone(), InspectValue::Object(fields))
+            })
+            .collect();
+        details
+            .properties
+            .insert("panels".into(), InspectValue::Object(panels));
         let expanded: Vec<&str> = model
             .windows
             .iter()
@@ -1788,7 +1848,7 @@ impl ToolWindowLayout {
             if !valid || *model.edges.get(edge) != EdgeMode::None {
                 children.push(
                     Element::new(
-                        format!("divider-{}", edge.name()),
+                        edge.keys().divider,
                         divider::EdgeDivider::new(
                             self.link.clone(),
                             edge,
@@ -1804,12 +1864,12 @@ impl ToolWindowLayout {
         for edge in ToolEdge::ALL {
             if !valid || *model.edges.get(edge) != EdgeMode::None {
                 for (part, kind) in [
-                    ("overlay-divider", model::DividerKind::Overlay),
-                    ("split", model::DividerKind::Split),
+                    (edge.keys().overlay_divider, model::DividerKind::Overlay),
+                    (edge.keys().split, model::DividerKind::Split),
                 ] {
                     children.push(
                         Element::new(
-                            format!("{part}-{}", edge.name()),
+                            part,
                             divider::EdgeDivider::new(self.link.clone(), edge, kind),
                         )
                         .structural(),
@@ -1826,7 +1886,7 @@ impl ToolWindowLayout {
             if !valid || *model.edges.get(edge) == EdgeMode::Stripe {
                 children.push(
                     Element::new(
-                        format!("stripe-{}", edge.name()),
+                        edge.keys().stripe,
                         stripe::Stripe::new(self.link.clone(), edge, content),
                     )
                     .structural(),
@@ -2071,18 +2131,19 @@ impl ToolWindowLayout {
             return true;
         }
         for edge in ToolEdge::ALL {
-            if key == format!("stripe-{}", edge.name()) {
+            if key == edge.keys().stripe {
                 return *model.edges.get(edge) == EdgeMode::Stripe;
             }
-            if key == format!("divider-{}", edge.name()) {
-                return *model.edges.get(edge) != EdgeMode::None && !model.open_on(edge).is_empty();
-            }
-            if key == format!("overlay-divider-{}", edge.name()) {
+            if key == edge.keys().divider {
                 return *model.edges.get(edge) != EdgeMode::None
-                    && !model.overlays_on(edge).is_empty();
+                    && model.expanded_on(edge, false).next().is_some();
             }
-            if key == format!("split-{}", edge.name()) {
-                return *model.edges.get(edge) != EdgeMode::None && model.pair_on(edge).is_some();
+            if key == edge.keys().overlay_divider {
+                return *model.edges.get(edge) != EdgeMode::None
+                    && model.expanded_on(edge, true).next().is_some();
+            }
+            if key == edge.keys().split {
+                return *model.edges.get(edge) != EdgeMode::None && model.has_pair_on(edge);
             }
         }
         false

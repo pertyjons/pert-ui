@@ -1,6 +1,6 @@
 # Phase 0, item 2 (gradients) and item 6 (peniko as the paint model)
 
-Contribution to `plans/rendering-capabilities.md` phase 0. Facts checked on
+Contribution to the [phase 0 report](phase0-report.md). Facts checked on
 2026-11-05 against crates.io's API, docs.rs and the specifications as cited;
 anything marked **(memory)** was not re-verified today. Repository paths are
 at `rendering-phase0` (78246d1, 0.3.102). Everything under "design sketch"

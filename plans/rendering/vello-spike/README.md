@@ -1,7 +1,7 @@
 # vello_cpu / vello_gpu measurement spike
 
 Throwaway evidence for phase 0, item 6 of
-[plans/rendering-capabilities.md](../../rendering-capabilities.md): what
+the [rendering study](../phase0-report.md): what
 vello_cpu 0.3.0 and vello_gpu 0.3.0 cost and look like on the same content as
 pert-ui's CPU and wgpu renderers. Nothing here is a dependency of the
 library, and the crate never joins the repository workspace (its own

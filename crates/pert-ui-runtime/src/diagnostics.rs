@@ -1018,6 +1018,8 @@ pub struct ComponentInspection {
     /// this component introduces, without library-internal structure. `None`
     /// for a structural component, which shares its nearest addressable
     /// ancestor's address, and for a drag preview. Schema 12 added this field.
+    /// This logical path precedes persistence-only disambiguation by
+    /// [`Element::workspace_collision_slot`](crate::Element::workspace_collision_slot).
     pub path: Option<Vec<String>>,
     /// Lifetime owner incarnation, retained when presentation detaches.
     pub parent: Option<u64>,

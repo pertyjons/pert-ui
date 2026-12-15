@@ -7,6 +7,15 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- `ToolWindow::actions` now uses `Element::workspace_collision_slot` to
+  distinguish header controls from body controls at the same workspace
+  path. Existing unique revision-2 addresses stay unchanged.
+- Tool window inspection now exposes a `panels` object keyed by the exact
+  tool keys, including commas and colons. Repeated layout and visibility
+  checks reuse static edge keys.
+- The headless log explorer bounds its follow workload so a slow flush
+  can finish while retaining a separate full-mailbox check.
+
 - The gallery's Animation pages let you steer Amiga-inspired pixel effects,
   wireframes, scrolling text and particles with the keyboard and mouse.
 

@@ -2230,3 +2230,228 @@ fn focus_in_stripe_content_dismisses_overlays_and_toggles_denied_keeps_options_f
     );
     Ok(())
 }
+
+#[test]
+fn header_actions_and_body_have_independent_workspace_paths() -> TestResult {
+    let mount = |body_key: &str, body_open: bool| -> Result<Runtime, RuntimeError> {
+        let mut ui = ui();
+        let body = Element::new(
+            body_key,
+            Collapsible::new("Body", button("item")).expanded(body_open),
+        );
+        let header = Element::new(
+            "details",
+            Collapsible::new("Header", button("item")).expanded(!body_open),
+        );
+        ui.mount_tree(Element::new(
+            "frame",
+            ToolWindowLayout::new(button("editor"))
+                .window(ToolWindow::new("files", "Files", body).actions(header)),
+        ))?;
+        flush(&mut ui);
+        Ok(ui)
+    };
+    let source = mount("details", true)?;
+    let saved = source.capture_workspace()?;
+    let flags: std::collections::BTreeMap<_, _> = saved
+        .entries()
+        .filter(|(_, state)| state.kind() == "collapsible")
+        .map(|(path, state)| (path.to_string(), state.flag("expanded").unwrap()))
+        .collect();
+    assert!(flags["frame/files/details"]);
+    assert!(!flags["frame/files/actions/details"]);
+    let mut target = mount("details", false)?;
+    assert!(
+        target
+            .restore_workspace(&Workspace::decode(&saved.encode())?)?
+            .is_complete()
+    );
+    flush(&mut target);
+    assert_eq!(target.capture_workspace()?, saved);
+
+    // Existing layouts with distinct keys still accept the original header path.
+    let mut legacy_target = mount("body", true)?;
+    let legacy = Workspace::decode(
+        "pert-ui-workspace 2\nentry \"frame/files/details\" collapsible expanded=true\n",
+    )?;
+    assert!(legacy_target.restore_workspace(&legacy)?.is_complete());
+    flush(&mut legacy_target);
+    assert!(
+        legacy_target
+            .capture_workspace()?
+            .entries()
+            .any(|(path, state)| path.to_string() == "frame/files/details"
+                && state.flag("expanded") == Ok(true))
+    );
+    Ok(())
+}
+
+#[test]
+fn nested_actions_keep_their_revision_two_addresses() -> TestResult {
+    let mut ui = ui();
+    let inner = Element::new(
+        "actions",
+        Collapsible::new("Inner", button("item")).expanded(false),
+    );
+    let outer = Element::new("actions", Collapsible::new("Outer", inner).expanded(true));
+    ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("editor"))
+            .window(ToolWindow::new("files", "Files", button("body")).actions(outer)),
+    ))?;
+    flush(&mut ui);
+    let legacy = Workspace::decode(concat!(
+        "pert-ui-workspace 2\n",
+        "entry \"frame/files/actions\" collapsible expanded=false\n",
+        "entry \"frame/files/actions/actions\" collapsible expanded=true\n"
+    ))?;
+    assert!(ui.restore_workspace(&legacy)?.is_complete());
+    flush(&mut ui);
+    let saved = ui.capture_workspace()?;
+    for (path, state) in legacy.entries() {
+        assert!(saved.entries().any(|entry| entry == (path, state)));
+    }
+    Ok(())
+}
+
+#[test]
+fn explicit_header_slots_and_distinct_descendants_keep_old_addresses() -> TestResult {
+    let mut ui = ui();
+    let inner = Element::new(
+        "actions",
+        Collapsible::new("Inner", button("item")).expanded(false),
+    );
+    let outer =
+        Element::new("filter", Collapsible::new("Outer", inner).expanded(true)).slot("actions");
+    let group = |key: &str| {
+        Element::new(
+            "group",
+            Column::new([
+                Element::new(key, Collapsible::new(key, button("child"))),
+                Element::new("same", Collapsible::new("Same", button("child"))),
+            ]),
+        )
+    };
+    ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("editor"))
+            .window(ToolWindow::new("files", "Files", button("filter")).actions(outer))
+            .window(ToolWindow::new("tools", "Tools", group("body")).actions(group("header"))),
+    ))?;
+    flush(&mut ui);
+    let document = Workspace::decode(concat!(
+        "pert-ui-workspace 2\n",
+        "entry \"frame/files/actions\" collapsible expanded=false\n",
+        "entry \"frame/files/actions/actions\" collapsible expanded=true\n",
+        "entry \"frame/tools/group/body\" collapsible expanded=true\n",
+        "entry \"frame/tools/group/header\" collapsible expanded=false\n",
+        "entry \"frame/tools/group/same\" collapsible expanded=false\n",
+        "entry \"frame/tools/actions/group/same\" collapsible expanded=true\n"
+    ))?;
+    assert!(ui.restore_workspace(&document)?.is_complete());
+    flush(&mut ui);
+    let saved = ui.capture_workspace()?;
+    for (path, state) in document.entries() {
+        assert!(
+            saved.entries().any(|entry| entry == (path, state)),
+            "{path}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn late_mount_restores_both_colliding_controls() -> TestResult {
+    let mut ui = ui();
+    let document = Workspace::decode(concat!(
+        "pert-ui-workspace 2\n",
+        "entry \"frame/files/details\" collapsible expanded=false\n",
+        "entry \"frame/files/actions/details\" collapsible expanded=true\n"
+    ))?;
+    assert_eq!(ui.restore_workspace(&document)?.pending().count(), 2);
+    let details = |open| {
+        Element::new(
+            "details",
+            Collapsible::new("Details", button("item")).expanded(open),
+        )
+    };
+    ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("editor"))
+            .window(ToolWindow::new("files", "Files", details(true)).actions(details(false))),
+    ))?;
+    flush(&mut ui);
+    assert!(ui.workspace_report().is_complete());
+    let saved = ui.capture_workspace()?;
+    for (path, state) in document.entries() {
+        assert!(
+            saved.entries().any(|entry| entry == (path, state)),
+            "{path}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn changing_the_body_key_recomputes_the_header_slot() -> TestResult {
+    let mut ui = ui();
+    let frame = |key: &str| {
+        Element::new(
+            "frame",
+            ToolWindowLayout::new(button("editor")).window(
+                ToolWindow::new("files", "Files", button(key)).actions(Element::new(
+                    "filter",
+                    Collapsible::new("Header", button("item")),
+                )),
+            ),
+        )
+    };
+    let parent = ui.mount_tree(Element::new("column", Column::new([frame("body")])))?;
+    flush(&mut ui);
+    for (key, expected) in [
+        ("filter", "column/frame/files/actions/filter"),
+        ("body", "column/frame/files/filter"),
+    ] {
+        ui.reconcile_children(&parent, vec![frame(key)])?;
+        flush(&mut ui);
+        assert!(
+            ui.capture_workspace()?
+                .entries()
+                .any(|(path, _)| path.to_string() == expected)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn inspection_preserves_tool_keys_with_summary_delimiters() -> TestResult {
+    let mut ui = ui();
+    let controller = ToolWindowController::new();
+    let key = "one,two:three";
+    ui.mount_tree(Element::new(
+        "frame",
+        ToolWindowLayout::new(button("editor"))
+            .window(window(key, ToolEdge::Left).expanded(true))
+            .window(window("one", ToolEdge::Right))
+            .controller(&controller),
+    ))?;
+    flush(&mut ui);
+    controller.set_extent(key, Length::from(180))?;
+    flush(&mut ui);
+    let observed = details(&ui, "frame");
+    let InspectValue::Object(panels) = &observed.properties["panels"] else {
+        panic!("expected a panel map")
+    };
+    let InspectValue::Object(fields) = &panels[key] else {
+        panic!("expected panel properties")
+    };
+    assert_eq!(panels.len(), 2);
+    assert_eq!(fields["expanded"], InspectValue::Bool(true));
+    assert_eq!(fields["edge"], InspectValue::Text("left".into()));
+    assert_eq!(fields["extent"], InspectValue::Number(180.));
+    assert_eq!(
+        observed.properties["expanded"],
+        InspectValue::Text(key.into())
+    );
+    Ok(())
+}

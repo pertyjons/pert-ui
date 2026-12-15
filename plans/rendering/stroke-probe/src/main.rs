@@ -1,4 +1,4 @@
-//! Slice 0 prototype of `plans/rendering/stroke-spec.md`: strokes covered
+//! Stroke prototype (see README.md): strokes covered
 //! per pixel from their segments, on the GPU (tiled segment lists, or
 //! per-segment quads into a coverage atlas) and the CPU, against today's
 //! mask path. See README.md for the modes and how to run them.

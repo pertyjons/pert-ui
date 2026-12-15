@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarizes the phase 1 probe's runs (plans/rendering/phase1-plan.md).
+"""Summarizes the phase 1 probe's runs.
 
     python3 -I plans/rendering/phase1-probe/summarize.py RESULTS_DIR [BEFORE AFTER]
 

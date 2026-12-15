@@ -2,7 +2,7 @@
 # Builds the phase 1 probe (probe.rs) against one or more checkouts and runs
 # them in alternating rounds. Slice 0 runs the checkout before phase 1, and
 # slice 6 runs the same unchanged probe against the checkouts before and
-# after (plans/rendering/phase1-plan.md). It needs an unlocked desktop
+# after. It needs an unlocked desktop
 # session with a hardware GPU: a window opens for the wgpu renderer, which
 # then renders offscreen. PROBE_GPU=0 leaves the GPU out and needs no window.
 #

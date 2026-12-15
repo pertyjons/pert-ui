@@ -40,13 +40,11 @@ across the full target platform matrix.
 
 ## Gallery screenshots
 
-A tour of the component gallery, one page every three seconds: the welcome
-page, toolbar, tool windows, floating windows, choices, knobs and sliders, the
-control matrix, property grid, color controls, chips, collections, text input,
-typography, fonts and icons, typefaces and glyphs, gradients, vector shapes,
-images, theme presets and theme surfaces.
+The gallery tour opens with an Amiga-inspired sine scroller, then visits
+the gallery's controls, layouts, drawing examples and theme editors. Each
+page stays on screen for three seconds.
 
-![A slideshow of the pert-ui component gallery's pages](docs/screenshots/gallery-tour.webp)
+![Gallery tour opening with a checkerboard ball and scrolling Amiga greeting](docs/screenshots/gallery-tour.webp)
 
 The Control matrix page in each of the gallery's themes: the built-in dark
 and light themes, a palette made from one violet color, and the Dracula,

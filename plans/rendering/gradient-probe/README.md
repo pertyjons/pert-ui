@@ -8,7 +8,7 @@ For hard conic stops, carry a prepared ray and test its side. Extending that
 classification to arbitrary stop lists and Repeat/Reflect boundaries must
 pass parity tests before the complete paint API ships.
 
-The [specification](../gradient-spec.md) describes the proposed library API.
+See [gradient paints](../../../docs/rendering-platform.md#gradient-paints) for the implemented contract.
 This experiment is a standalone crate outside the workspace. It draws to an
 sRGB attachment with hardware blending on wgpu/Vulkan and reads actual
 RGBA8 pixels back. The scalar Rust implementation composites over the same

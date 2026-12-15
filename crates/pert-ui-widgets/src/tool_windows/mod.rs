@@ -509,7 +509,13 @@ impl ToolWindow {
     }
     /// Content for the panel header, placed before the hide button, such as
     /// an application [`Menu`] or icon buttons. Its element key is the
-    /// application's; the header wraps it under the key `actions`.
+    /// application's. The header uses [`Element::workspace_collision_slot`]
+    /// to keep unique revision-2 addresses. If the body and header would
+    /// both address `files/filter`, the body keeps it and the header uses
+    /// `files/actions/filter`. This applies per address, including nested
+    /// controls. Explicit slots and unique descendants keep their paths.
+    /// Mount competing controls together. If the application changes which
+    /// addresses overlap, migrate those preferences before restoring.
     pub fn actions(mut self, actions: Element) -> Self {
         self.actions = Some(actions);
         self

@@ -1946,6 +1946,18 @@ back to its default workspace as for any unsupported document. Layout clamps sav
 sizes to current usable bounds without rewriting the preference merely because
 the current window is smaller. The host chooses storage and I/O policy.
 
+A tool window's header uses `Element::workspace_collision_slot` for
+revision-2 compatibility. Capture, restore and delayed restore group
+mounted components by their logical paths. For an ambiguous pair with
+only one marked branch, the marked component gains its nearest fallback
+wrapper key at the wrapper's position if the resulting path is free. In a
+tool window this inserts `actions` after the panel key. Unique paths stay
+unchanged even below identically keyed parents. Unresolved collisions
+follow the usual duplicate-path rules. Inspection and lookup retain their
+logical paths. New containers should use fixed slots. Legacy containers
+must mount competing branches together, and hosts changing which paths
+overlap must migrate affected entries before restore.
+
 A `Dialog`'s content is addressed under its documented `dialog` segment, which
 is therefore part of the path of content that has workspace state. It is the
 one segment `Dialog` itself adds to such paths; the rest of its structure is
@@ -1996,6 +2008,11 @@ rejects every other revision ("inspection schema version N is not
 supported"), so a snapshot of another revision does not decode as this one.
 The version is a snapshot's first field, so an order-keeping serializer writes
 it first; a tool that reads several revisions compares it before decoding.
+For `ToolWindowLayout`, read the `panels` inspection property by exact tool
+key for placement, mode, expansion, overlay, detachment and any committed
+extent. Comma- and colon-separated summaries are display text only. Tool
+keys may contain those delimiters.
+
 `Element::expose_part` declares scoped UI-local part metadata independently of
 keys, semantic names and workspace addressing. `Runtime::find_exposed_part`
 and `Driver::exposed_parts` traverse internal structural/part/slot wrappers,
@@ -2462,6 +2479,10 @@ instead of leaving a folder loading. A host must keep its own project, undo
 and persistent domain state.
 
 ### File dialog sessions
+
+The library draws the picker inside its host window. `FileDialog::in_window`
+makes it modal to that window and `FileDialog::in_view` scopes it to a view.
+Neither opens a separate native window or invokes the system file picker.
 
 A `FileDialogController` owns one session at a time and wraps a
 `DialogController`, so the dialog rules for busy, owners, visibility and

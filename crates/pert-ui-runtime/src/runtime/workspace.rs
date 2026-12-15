@@ -191,6 +191,61 @@ impl Runtime {
         &self.workspace_report
     }
 
+    /// Group by the original paths before resolving any legacy collisions.
+    /// Never qualify a whole subtree: its unique descendants can already
+    /// have saved state. Do not retry if a reserved segment itself collides.
+    fn workspace_addresses(&self) -> BTreeMap<Vec<String>, Vec<u64>> {
+        let mut mounted: BTreeMap<Vec<String>, Vec<u64>> = BTreeMap::new();
+        for &serial in self.entries.keys() {
+            if let Some(segments) = self.workspace_segments(serial) {
+                mounted.entry(segments).or_default().push(serial);
+            }
+        }
+        let mut qualified = Vec::new();
+        for (path, group) in &mounted {
+            // Only a unique fallback in a pair has a defined resolution.
+            // More participants, or two competing slots, remain ambiguous.
+            let [first, second] = group.as_slice() else {
+                continue;
+            };
+            let (index, wrapper, below) =
+                match (self.collision_slot(*first), self.collision_slot(*second)) {
+                    (Some((id, depth)), None) => (0, id, depth),
+                    (None, Some((id, depth))) => (1, id, depth),
+                    _ => continue,
+                };
+            let mut address = path.clone();
+            address.insert(path.len() - below, self.entries[&wrapper].key.clone());
+            if !mounted.contains_key(&address) {
+                qualified.push((path.clone(), index, address));
+            }
+        }
+        for (path, index, address) in qualified {
+            if let Some(group) = mounted.get_mut(&path) {
+                let serial = group.swap_remove(index);
+                mounted.entry(address).or_default().push(serial);
+            }
+        }
+        mounted
+    }
+
+    /// Nearest fallback wrapper and the number of segments below it.
+    fn collision_slot(&self, serial: u64) -> Option<(u64, usize)> {
+        let mut below = 1;
+        let mut parent = self.entries.get(&serial)?.node.logical_parent_serial();
+        while let Some(id) = parent {
+            let entry = self.entries.get(&id)?;
+            if entry.collision_slot {
+                return Some((id, below));
+            }
+            if matches!(entry.addressing, Addressing::Own | Addressing::Slot(_)) {
+                below += 1;
+            }
+            parent = entry.node.logical_parent_serial();
+        }
+        None
+    }
+
     /// Every addressable mounted component by its raw path segments.
     ///
     /// Nonparticipants are included, so that one can never silently shadow a
@@ -200,12 +255,7 @@ impl Runtime {
     /// A collision is an error when a participant takes part in it; a collision
     /// among nonparticipants only matters to a document entry addressing it.
     fn workspace_index(&self) -> Result<WorkspaceIndex, crate::WorkspaceError> {
-        let mut mounted: BTreeMap<Vec<String>, Vec<u64>> = BTreeMap::new();
-        for serial in self.entries.keys() {
-            if let Some(segments) = self.workspace_segments(*serial) {
-                mounted.entry(segments).or_default().push(*serial);
-            }
-        }
+        let mounted = self.workspace_addresses();
         let mut index = WorkspaceIndex::default();
         for (segments, serials) in mounted {
             let mut participant = None;
@@ -348,21 +398,13 @@ impl Runtime {
         }
         // Address strings are enough to match already validated pending paths.
         // Include nonparticipants and retain collisions explicitly.
-        let mut mounted = BTreeMap::new();
-        for serial in self.entries.keys() {
-            if let Some(segments) = self.workspace_segments(*serial) {
-                mounted
-                    .entry(segments)
-                    .and_modify(|value| *value = None)
-                    .or_insert(Some(*serial));
-            }
-        }
+        let mounted = self.workspace_addresses();
         let pending = std::mem::take(&mut self.workspace_pending);
         let mut report = std::mem::take(&mut self.workspace_report);
         for (path, state) in pending {
             let segments: Vec<_> = path.segments().map(str::to_owned).collect();
-            match mounted.get(&segments) {
-                Some(Some(serial)) => {
+            match mounted.get(&segments).map(Vec::as_slice) {
+                Some([serial]) => {
                     report.pending.retain(|pending| *pending != path);
                     // A failure is reported by `apply_workspace_entry` below.
                     let mounted_state = self.read_workspace_state(*serial);
@@ -383,7 +425,7 @@ impl Runtime {
                         );
                     }
                 }
-                Some(None) => {
+                Some(_) => {
                     report.pending.retain(|pending| *pending != path);
                     report.ignored.push((path, IgnoredEntry::AmbiguousPath));
                 }

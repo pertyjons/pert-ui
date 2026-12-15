@@ -324,9 +324,9 @@ pub struct Explorer {
     sender: UiSender<Message>,
     _mailbox: Mailbox<Message>,
     commands: RefCell<Vec<CommandId>>,
-    /// Delay between simulated live-tail batches (100 ms interactively,
-    /// shortened in headless sessions so verification does not sit idle).
-    pub tail_interval: Cell<Duration>,
+    /// Delay between simulated batches. The headless follow checks use
+    /// None for a single batch so the worker cannot refill a slow flush.
+    pub tail_interval: Cell<Option<Duration>>,
 }
 
 impl Explorer {
@@ -381,7 +381,7 @@ impl Explorer {
             sender: mailbox.sender(),
             _mailbox: mailbox,
             commands: RefCell::default(),
-            tail_interval: Cell::new(Duration::from_millis(100)),
+            tail_interval: Cell::new(Some(Duration::from_millis(100))),
             store,
         });
         *slot.borrow_mut() = Some(Rc::downgrade(&explorer));
@@ -784,6 +784,7 @@ impl Explorer {
                     }
                     Err(SendError::Closed(_)) => return,
                 }
+                let Some(interval) = interval else { break };
                 std::thread::sleep(interval);
             }
         });

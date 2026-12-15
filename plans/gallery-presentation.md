@@ -1,12 +1,10 @@
 # Gallery presentation review
 
-Reviewed on 2026-12-12 at 0.3.167. The
-[earlier gallery review](gallery-review.md) settled the navigation, the page
-structure and the workbench pattern. This plan keeps those and addresses what
-a visitor sees: whether each page *shows* its concept, looks finished and
-leads with what matters. It changes the gallery app only. A finding that
-turns out to need a library change is reported and recorded separately, not
-folded into a slice.
+The remaining work is listed under [Progress](#progress). The findings
+below describe the gallery at 0.3.167 on 2026-12-12. For current navigation,
+lessons and workbenches see the [gallery guide](../apps/gallery/README.md).
+This plan covers presentation in the gallery app. Record any required
+library changes separately.
 
 ## Method and evidence
 
@@ -252,8 +250,8 @@ Taken when implementation started on 2026-12-12:
 
 ## Progress
 
-Slices 1 to 7 are done as 0.3.168 to 0.3.173 on the
-`gallery-presentation` branch. Slice 8 started with control matrix
+Slices 1 to 7 are done as 0.3.168 to 0.3.173 and merged.
+Slice 8 started with control matrix
 segments, the Buttons press count, the region layout locks in one row,
 the progress statuses in two columns after the bench, and named copy
 modifiers on Drag & drop.
@@ -269,7 +267,11 @@ Left open, for a later round:
   breadcrumbs, keyboard keycaps, the transforms grid (drawn by the
   library's canvas), chips, editing, input, properties, toolbar, menus,
   popups, windows, tool-windows, collections, files and the file dialog.
-- The native interaction check after slices 2 and 4.
+
+Both native interaction checks subsequently passed on Fedora GNOME/Wayland
+on 2026-12-13 (see [native evidence](../docs/verification.md#native-evidence)).
+The whole-window captures and both tours were refreshed on 2026-12-15
+with the Animation category visible.
 
 A read-only Codex review of 2c97c8f..5373507 on 2026-12-12 found no
 blocker. Its seven defects and nine nits were fixed in 0.3.176: the hex

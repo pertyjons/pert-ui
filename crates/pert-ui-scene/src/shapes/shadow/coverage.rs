@@ -4,8 +4,8 @@
 //!
 //! Distances are in frame pixels. `step` gives the size of one source pixel
 //! in frame pixels along each source axis, so a mask drawn larger or smaller
-//! than its pixels is derived with the right reach. See
-//! `plans/rendering/coverage-shadows-spec.md` ("Derivation").
+//! than its pixels is derived with the right reach. A quarter turn that
+//! swaps axes maps source width to frame height and vice versa.
 use crate::{GeometryError, MaskImage, SceneError};
 
 /// The largest blur standard deviation, in source pixels, that one pass

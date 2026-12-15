@@ -47,7 +47,7 @@ slice 0's tile measurements, are not comparable this way.
 
 The first gate, which this path does not meet. The maintainer revised it on
 2026-11-13 after these results, and this path meets the
-[revised gate](../../../stroke-spec.md#slice-0-measure-before-building):
+revised gate:
 below today's path for both polylines at both scales, the knob 0.07 ms
 above it within the 0.1 ms allowed for a second render pass.
 

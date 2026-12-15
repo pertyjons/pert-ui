@@ -548,6 +548,4 @@ renderer that fuses a multiplication into the sum decides such a pixel as one
 that does not. The native parity corpus covers linear, radial and sweep
 gradients across color spaces, scales, extend modes, hard stops, masks,
 vectors, arcs and triangles. See the
-[gradient specification](../plans/rendering/gradient-spec.md), the
-[phase 2 completion specification](../plans/rendering/gradient-completion-spec.md)
-and the [prototype measurements](../plans/rendering/gradient-probe/README.md).
+[prototype measurements](../plans/rendering/gradient-probe/README.md).

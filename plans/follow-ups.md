@@ -9,10 +9,12 @@ is already decided. It is not a design: decisions that hold stay in
 or the plan that made them. Verified deviations from AGENTS.md or the
 design notes belong in [TODO.md](../TODO.md), not here.
 
-Completed plans, design checkpoints, review reports and run records under
-`plans/` were removed on 2026-11-05. A `plans/` path cited in backticks that
-no longer exists is in Git history up to commit f5fde76 (`git show
-f5fde76:<path>`).
+For active work see [application authors](app-author-improvements.md)
+and [gallery presentation](gallery-presentation.md#progress). Historical
+plans retired on 2026-11-05 are available at `f5fde76`. For the plans
+retired on 2026-12-15 use `git show 321c58c:plans/<filename>`.
+The [rendering study](rendering/phase0-report.md) and
+[usability kit](usability/README.md) remain available for reference.
 
 Remove an item when a plan takes it up, and link that plan from the item
 until then if one is being written.
@@ -53,6 +55,17 @@ until then if one is being written.
   refusals are reported per control family, and a reveal controller serves
   one mounted view. Reopen only for an application need that the current
   ownership cannot serve.
+
+## Layout and rendering
+
+- The layout audit left baseline alignment across a row, keyboard-only
+  focus indication, shared popup placement and further control state
+  migrations for separate decisions. The original rationale is in
+  `git show 321c58c:plans/layout-consistency.md` under “Explicitly deferred”.
+- The rendering study deferred further CPU speed and latency work,
+  renderer-side fill coverage, a glyph atlas and general affine transforms.
+  Revisit them with a measured workload. Native platform parity checks
+  remain in [TODO.md](../TODO.md#needs-another-platform).
 
 ## Text and editing
 

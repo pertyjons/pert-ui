@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the slice 0 stroke prototype (plans/rendering/stroke-spec.md)
+# Builds the slice 0 stroke prototype
 # against this checkout and runs its three modes into RESULTS_DIR:
 #
 #   plans/rendering/stroke-probe/run.sh RESULTS_DIR

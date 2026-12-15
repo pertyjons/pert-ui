@@ -259,7 +259,7 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     }
 
     // Following a live tail reveals the last row the filter field leaves.
-    explorer.tail_interval.set(Duration::from_millis(10));
+    explorer.tail_interval.set(None);
     explorer.query.set("timeout".to_owned())?;
     for _ in 0..20 {
         s.settle()?;
@@ -309,6 +309,7 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
 
     // A tail the UI does not drain fills the mailbox: the lines it could not
     // deliver, and those still queued when it stops, are reported as lost.
+    explorer.tail_interval.set(Some(Duration::from_millis(10)));
     let lost_before = explorer.lost.load(std::sync::atomic::Ordering::Acquire);
     explorer.set_tail(true)?;
     let start = Instant::now();
@@ -324,12 +325,13 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
         "undrained tail: {lost} lines lost; {}",
         explorer.status.get()?
     );
-    if lost == 0 || !explorer.status.get()?.contains("lost") {
+    if lost == lost_before || !explorer.status.get()?.contains("lost") {
         return Err("a full mailbox loses lines and says so".into());
     }
     unique(&explorer)?;
 
     // Follow turned on while a file loads starts the tail only after it.
+    explorer.tail_interval.set(None);
     explorer.load(path.clone())?;
     explorer.follow.set(true)?;
     explorer.set_tail(true)?;
@@ -341,7 +343,9 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
         }
         std::thread::sleep(Duration::from_millis(1));
     }
-    let loaded = explorer.store.borrow().entries.len();
+    // The single tail batch may arrive in the same flush as Loaded.
+    // Compare with the file alone, as measured on the first load.
+    let loaded = stored as usize;
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(2)
         && explorer.store.borrow().entries.len() <= loaded

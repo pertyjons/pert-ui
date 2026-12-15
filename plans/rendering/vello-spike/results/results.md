@@ -1,7 +1,7 @@
 # vello spike results (2026-11-05)
 
 Evidence for phase 0, item 6 of
-[plans/rendering-capabilities.md](../../../rendering-capabilities.md). Every
+the [rendering study](../../phase0-report.md). Every
 number below was measured on the one machine described here; none is a claim
 about other machines, platforms or drivers. How to reproduce:
 [../README.md](../README.md). The raw outputs are `raw-workloads-{1,2,3}.md`

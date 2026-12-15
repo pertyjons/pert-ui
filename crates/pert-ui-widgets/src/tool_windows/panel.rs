@@ -68,7 +68,8 @@ impl Panel {
         // focus when the panel is entered.
         let mut children = vec![content];
         if let Some(actions) = actions {
-            children.push(Element::new("actions", Container::new(actions)).structural());
+            children
+                .push(Element::new("actions", Container::new(actions)).workspace_collision_slot());
         }
         if options {
             children.push(

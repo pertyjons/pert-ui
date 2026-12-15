@@ -4120,6 +4120,7 @@ type PreviousLabel = (u64, Option<String>, Option<crate::RichText>);
 struct Entry {
     key: String,
     addressing: crate::layout::Addressing,
+    collision_slot: bool,
     exposed_part: Option<String>,
     label: Option<String>,
     rich_label: Option<crate::RichText>,

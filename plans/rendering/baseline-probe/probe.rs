@@ -1,5 +1,5 @@
 //! Frame-cost baseline on the gallery's real pages (phase 0, item 4 of
-//! plans/rendering-capabilities.md). Throwaway measurement, not shipped:
+//! plans/rendering/phase0-report.md). Throwaway measurement, not shipped:
 //! `run.sh` copies the gallery's sources next to this file into a scratch
 //! crate whose `main` calls [`run`].
 //!

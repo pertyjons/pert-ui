@@ -31,6 +31,30 @@ fn ambiguous_addresses_reject_capture_and_restore_before_settings_change() {
 }
 
 #[test]
+fn a_workspace_collision_slot_never_claims_an_existing_path() {
+    let details = || {
+        Element::new(
+            "details",
+            Collapsible::new("Details", Element::spacer("child")),
+        )
+    };
+    let mut ui = runtime();
+    ui.mount_tree(Element::new(
+        "main",
+        Column::new([
+            details(),
+            Element::new("header", Column::new([details()])).workspace_collision_slot(),
+            Element::new("other", Column::new([details()])).slot("header"),
+        ]),
+    ))
+    .unwrap();
+    let error = WorkspaceError::DuplicatePath("main/details".into());
+    assert_eq!(ui.capture_workspace(), Err(error.clone()));
+    let saved = Workspace::new(WorkspaceSettings::default(), []).unwrap();
+    assert_eq!(ui.restore_workspace(&saved), Err(error));
+}
+
+#[test]
 fn malformed_duplicate_fields_and_invalid_public_maps_cannot_round_trip() {
     for (body, reason) in [
         ("settings mode=dark mode=light", "duplicate setting"),

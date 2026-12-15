@@ -7,42 +7,13 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 
 ## Open on the development platform
 
-Work that can be done on the Linux development machine (Fedora,
-GNOME/Wayland).
-
-- [ ] 2026-12-14 `crates/pert-ui-widgets/src/tool_windows/panel.rs`
-  `Panel::new` — Workspace addressing: the `"actions"` wrapper is marked
-  `.structural()`, so a persistable control inside `ToolWindow::actions` that
-  shares a key with a persistable control in the panel's body collides with
-  `DuplicatePath` during workspace capture/restore. Give the header actions slot
-  a non-structural workspace segment (with an explicit compatibility rule for
-  existing workspace documents) and add a collision test.
-- [ ] 2026-12-14 `crates/pert-ui-widgets/src/tool_windows/layout.rs`
-  `ToolWindowLayout` — Performance hygiene: hot layout, stacking and
-  visibility queries allocate `format!("divider-{}", edge.name())` /
-  `format!("stripe-{}", edge.name())` strings on each pass. Replace those
-  comparisons with zero-allocation static strings or prefix/suffix matching.
-- [ ] 2026-12-14 `crates/pert-ui-widgets/src/tool_windows/layout.rs`
-  `ToolWindowLayout::inspect` — Inspection diagnostics: comma- and
-  colon-separated inspection summaries (`expanded`, `overlay`, `extents`, etc.)
-  do not escape keys containing `,` or `:`. Document them as display-only
-  summaries or migrate to structured inspection values when supported.
-- [ ] 2026-12-14 `crates/pert-ui/examples/log_explorer/session.rs`
-  `tail_interval` — Verification and review: `cargo run --locked -p pert-ui
-  --features png,svg,desktop-cpu --example log_explorer -- --lines 10000`
-  reproducibly hits `RuntimeError::UpdateLimit` during the live-tail follow
-  phase in debug builds because `tail_interval` (10 ms) pushes new tail batches
-  faster than a 10,000-line debug flush completes, re-triggering the mailbox
-  within the same flush (`--lines 1000` passes with 4.39 ms worst flush). Bound
-  per-flush mailbox draining or increase `tail_interval` / gate follow batches
-  per frame so `--lines 10000` settles deterministically in debug builds.
-- [ ] 2026-12-14 `docs/screenshots/floating-windows.png`, its `.webp` copy
-  and `docs/screenshots/gallery-tour.webp` — Public API and documentation
-  are one deliverable: the captures show tab strips as filled cards with an
-  accent underline, which the joined tabs of 0.3.177 replaced. Capture the
-  `windows` page again with `--screenshot` and rebuild the lossless WebP copy
-  and the tour; the development machine has no WebP encoder installed
-  (`cwebp`, `img2webp`), so the PNG alone would leave the copies out of step.
+- [ ] 2026-12-15 `apps/gallery/src/tests/data.rs`
+  `the_images_page_decodes_with_background_work_and_delivers_on_the_ui_thread`
+  — Verification and review: the workspace suite intermittently fails the
+  final idle assertion after request 2 is visible and the image and draw
+  counts match. The test waits for request 2 alone. Track completion of
+  both requests and check that the runtime settles within the timeout while
+  the newer result stays visible.
 
 ## Needs another platform
 
@@ -91,7 +62,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
 
 - [ ] **NATIVE-01** 2026-09-20 `docs/verification.md` — Verification and
   review: the native gallery save/restart/restore passes on Fedora
-  GNOME/Wayland (last on 2026-12-13, Fedora 45), but Windows, macOS, Fedora KDE
+  GNOME/Wayland (last on 2026-12-15, Fedora 45), but Windows, macOS, Fedora KDE
   and Ubuntu 26.04 GNOME/KDE from the [native
   evidence](docs/verification.md#native-evidence) matrix have no restart
   check. Run `cargo run --locked -p pert-ui-native-checks --

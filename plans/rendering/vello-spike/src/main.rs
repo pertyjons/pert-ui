@@ -1,5 +1,5 @@
 //! vello_cpu / vello_gpu measurement spike (phase 0, item 6 of
-//! plans/rendering-capabilities.md). Throwaway evidence, not shipped.
+//! plans/rendering/phase0-report.md). Throwaway evidence, not shipped.
 //!
 //! Draws the same workloads through pert-ui's CPU and wgpu renderers and
 //! through vello_cpu (single- and multithreaded) and vello_gpu, timing each

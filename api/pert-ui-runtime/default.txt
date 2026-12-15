@@ -2865,6 +2865,7 @@ pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_
 pub fn pert_ui_runtime::Element::with_label_leading(self, core::option::Option<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::Element::with_rich_label(self, pert_ui_runtime::RichText) -> Self
 pub fn pert_ui_runtime::Element::with_searchable(self, bool) -> Self
+pub fn pert_ui_runtime::Element::workspace_collision_slot(self) -> Self
 impl core::convert::From<pert_ui_runtime::Element> for pert_ui_runtime::RowItem
 pub fn pert_ui_runtime::RowItem::from(pert_ui_runtime::Element) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Element
@@ -8546,6 +8547,7 @@ pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_
 pub fn pert_ui_runtime::Element::with_label_leading(self, core::option::Option<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::Element::with_rich_label(self, pert_ui_runtime::RichText) -> Self
 pub fn pert_ui_runtime::Element::with_searchable(self, bool) -> Self
+pub fn pert_ui_runtime::Element::workspace_collision_slot(self) -> Self
 impl core::convert::From<pert_ui_runtime::Element> for pert_ui_runtime::RowItem
 pub fn pert_ui_runtime::RowItem::from(pert_ui_runtime::Element) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Element
@@ -15437,6 +15439,7 @@ pub fn pert_ui_runtime::Element::with_label(self, impl core::convert::Into<pert_
 pub fn pert_ui_runtime::Element::with_label_leading(self, core::option::Option<pert_ui_runtime::IconSource>) -> Self
 pub fn pert_ui_runtime::Element::with_rich_label(self, pert_ui_runtime::RichText) -> Self
 pub fn pert_ui_runtime::Element::with_searchable(self, bool) -> Self
+pub fn pert_ui_runtime::Element::workspace_collision_slot(self) -> Self
 impl core::convert::From<pert_ui_runtime::Element> for pert_ui_runtime::RowItem
 pub fn pert_ui_runtime::RowItem::from(pert_ui_runtime::Element) -> Self
 impl core::fmt::Debug for pert_ui_runtime::Element
