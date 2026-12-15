@@ -7,13 +7,7 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
 
 ## Open on the development platform
 
-- [ ] 2026-12-15 `apps/gallery/src/tests/data.rs`
-  `the_images_page_decodes_with_background_work_and_delivers_on_the_ui_thread`
-  — Verification and review: the workspace suite intermittently fails the
-  final idle assertion after request 2 is visible and the image and draw
-  counts match. The test waits for request 2 alone. Track completion of
-  both requests and check that the runtime settles within the timeout while
-  the newer result stays visible.
+None.
 
 ## Needs another platform
 

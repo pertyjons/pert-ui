@@ -382,8 +382,12 @@ fn the_images_page_decodes_with_background_work_and_delivers_on_the_ui_thread() 
     click(&mut ui, &button);
     click(&mut ui, &button);
     // The work delivers when it finishes; its result marks the runtime due.
+    // Wait for both results: request 1 can arrive after request 2 is shown,
+    // which would make the runtime due again at the idle check below.
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
-    while text(&ui, "worker-status") != ["Decoded on a worker thread (request 2)."] {
+    while text(&ui, "worker-status") != ["Decoded on a worker thread (request 2)."]
+        || text(&ui, "worker-received") != ["Results received: 2"]
+    {
         assert_ne!(
             text(&ui, "worker-status"),
             ["Decoded on a worker thread (request 1)."],
@@ -391,7 +395,7 @@ fn the_images_page_decodes_with_background_work_and_delivers_on_the_ui_thread() 
         );
         assert!(
             std::time::Instant::now() < deadline,
-            "the worker never delivered"
+            "the workers never delivered both results"
         );
         std::thread::sleep(Duration::from_millis(5));
         settle(&mut ui);

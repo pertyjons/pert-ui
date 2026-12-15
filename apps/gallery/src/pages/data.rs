@@ -718,15 +718,20 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
     let decoded = ui.signal(None::<RasterImage>);
     let decode_status = ui.signal("Not decoded yet.".to_owned());
     let latest = Rc::new(std::cell::Cell::new(0_u32));
+    // Every result counts here, a dropped one too.
+    let received = ui.signal(0_u32);
+    let received_text = received.map(|count| format!("Results received: {count}"))?;
     let (target, status) = (decoded.clone(), decode_status.clone());
     let decode = Button::new("Decode on a worker", move |cx| {
         latest.set(latest.get() + 1);
         let (generation, current) = (latest.get(), latest.clone());
         let (target, status) = (target.clone(), status.clone());
+        let received = received.clone();
         status.set("Decoding…".to_owned())?;
         cx.spawn(
             || images::decode(BADGE),
             move |result| {
+                received.update(|count| *count += 1)?;
                 if generation != current.get() {
                     return Ok(());
                 }
@@ -800,6 +805,7 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
                 ),
                 Element::new("decode-on-worker", decode),
                 Element::new("worker-status", Label::new(decode_status.read_only())),
+                Element::new("worker-received", Label::new(received_text)),
                 Element::new(
                     "worker-image",
                     Image::bound(decoded.read_only()).size(Size::from([96, 64])),
