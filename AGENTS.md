@@ -248,6 +248,7 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example live_mixer
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_documents
+cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example layout_checks
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_editor
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000

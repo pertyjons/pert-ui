@@ -111,6 +111,11 @@ checkout:
 - [`dynamic_documents`](../crates/pert-ui/examples/dynamic_documents.rs)
   opens documents with dynamic resources and external acceptance of edits,
   headless only: `cargo run -p pert-ui --example dynamic_documents`.
+- [`layout_checks`](../crates/pert-ui/examples/layout_checks/main.rs) holds
+  checks a test can copy: what is in view and receives a press, cancelled
+  drags, alignment, cut-off text, changes between inspections, repeatable
+  images and replayed input, headless only:
+  `cargo run -p pert-ui --example layout_checks --features cpu`.
 
 The first four also open a window with `-- --window`. The
 [gallery guide](../apps/gallery/README.md) shows every component on live

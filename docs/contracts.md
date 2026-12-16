@@ -2067,7 +2067,12 @@ the owned DTO does not reproduce the scope walk. Its serialized field is require
 and nullable, and a present blank name is invalid. Workspace schema 2 and its
 address markers are unchanged.
 
-Unknown geometry remains absent until measured.
+Unknown geometry remains absent until measured. `ComponentInspection::visible`
+says only that presentation is enabled: a component with no visible area, such
+as one scrolled out of view, has an empty clip, and neither says whether the
+pointer reaches it. Profiling one isolated press or release shows it: each
+component whose `pointer_input` was called has `ProfileOperation::PointerButton`
+work. The rustdoc of that variant says when the answer is complete.
 
 A record's geometry is the last successful layout's. Layout stages every
 arrangement and commits bounds, clip and the view scale they were computed at

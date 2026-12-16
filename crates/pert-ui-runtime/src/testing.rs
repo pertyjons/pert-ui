@@ -970,6 +970,9 @@ impl<'a> Driver<'a> {
     /// [`Runtime::pointer_input`] at the middle of [`Runtime::bounds`].
     /// Whether the press reaches the target is not checked: a surface over it
     /// is a result the test asserts on.
+    /// [`ProfileOperation::PointerButton`](crate::ProfileOperation::PointerButton)
+    /// describes how profiling shows which components received one press sent
+    /// through [`Runtime::pointer_input`].
     ///
     /// The clock moves only by the settle, so two clicks at one point are
     /// [`Self::FRAME`] apart. That is within

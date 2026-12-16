@@ -7,6 +7,11 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added the `layout_checks` example and a testing guide section on what is in
+  view and which component receives a press, with helpers an application's
+  tests can copy for cancelled drags, alignment, painted parts, cut-off text,
+  comparing inspections and images, and replaying input.
+
 - Added `PartTooltip<K>` for individual parts painted by one component.
   `Tooltip` and `PartTooltip` accept optional `shadow` and `shadow_role`
   builders. Outer shadows can extend up to the anchor.

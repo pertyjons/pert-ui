@@ -16,7 +16,21 @@ use std::{
 pub enum ProfileOperation {
     /// Pointer position delivery, including hit testing and pending layout.
     PointerMove,
-    /// Pointer button press or release delivery.
+    /// Pointer button press or release delivery. Besides the runtime-wide
+    /// scope, each component whose
+    /// [`pointer_input`](crate::Component::pointer_input) is called with the
+    /// event has one: the component that was hit or that captured the
+    /// pointer, then the ancestors the event bubbles to while ignored. An
+    /// event that hits nothing while no component has captured the pointer, or
+    /// that a surface uses, such as a press outside an open menu or modal
+    /// dialog, has only the runtime-wide scope.
+    ///
+    /// To see who received one event, clear the profile before it and read it
+    /// after. Callbacks must not clear or pause profiling meanwhile, which
+    /// discards the open scopes. The answer is then complete when the
+    /// runtime-wide scope has exactly one call, since a callback that sends
+    /// further events adds theirs, and [`ProfileSnapshot::dropped_scopes`] is
+    /// zero. Aggregates are not in delivery order.
     PointerButton,
     /// Pointer leave delivery.
     PointerLeave,

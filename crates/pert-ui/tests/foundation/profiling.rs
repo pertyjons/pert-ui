@@ -96,6 +96,124 @@ fn input_callbacks_layout_and_parameters_are_attributed_and_pause_is_idle() {
     owned(&profile);
 }
 #[test]
+fn a_button_event_is_attributed_to_the_components_that_were_given_it() {
+    use std::{cell::RefCell, rc::Rc};
+    type Log = Rc<RefCell<Vec<&'static str>>>;
+    /// Logs the button events it is given, beside the profiler.
+    struct Pane {
+        name: &'static str,
+        outcome: InputOutcome,
+        log: Log,
+        children: Vec<Element>,
+    }
+    impl Component for Pane {
+        fn take_children(&mut self) -> Vec<Element> {
+            std::mem::take(&mut self.children)
+        }
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
+            for index in 0..cx.len() {
+                cx.place(index, Rect::new(index as f32 * 50.0, 0.0, 40.0, 40.0)?)?;
+            }
+            Ok(())
+        }
+        fn hit_test(&self, _: Point) -> bool {
+            self.name != "root"
+        }
+        fn pointer_input(
+            &mut self,
+            cx: &mut EventContext,
+            event: PointerEvent,
+        ) -> Result<InputOutcome, RuntimeError> {
+            match event.kind() {
+                PointerKind::Press(_) if self.outcome == InputOutcome::Handled => {
+                    cx.capture_pointer()?;
+                }
+                PointerKind::Press(_) | PointerKind::Release(_) => {}
+                _ => return Ok(InputOutcome::Ignored),
+            }
+            self.log.borrow_mut().push(self.name);
+            Ok(self.outcome)
+        }
+    }
+    let press = PointerKind::Press(PointerButton::Primary);
+    let release = PointerKind::Release(PointerButton::Primary);
+    for (outcome, steps) in [
+        // Captured: the release over the other pane goes to the first.
+        (
+            InputOutcome::Handled,
+            vec![(20.0, press, vec!["hit"]), (70.0, release, vec!["hit"])],
+        ),
+        // Ignored: each event bubbles from the pane under the pointer.
+        (
+            InputOutcome::Ignored,
+            vec![
+                (20.0, press, vec!["hit", "root"]),
+                (70.0, release, vec!["other", "root"]),
+            ],
+        ),
+        // Nothing there.
+        (
+            InputOutcome::Handled,
+            vec![(200.0, press, vec![]), (200.0, release, vec![])],
+        ),
+    ] {
+        let log = Log::default();
+        let pane = |name, children| {
+            let log = log.clone();
+            Element::new(
+                name,
+                Pane {
+                    name,
+                    outcome,
+                    log,
+                    children,
+                },
+            )
+        };
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(320.0, 100.0, 1.0).unwrap())
+            .unwrap();
+        let panes = vec![pane("hit", vec![]), pane("other", vec![])];
+        let root = ui.mount_tree(pane("root", panes)).unwrap();
+        let children = ui.children(&root).unwrap();
+        ui.flush(Duration::ZERO).unwrap();
+        ui.set_profiling(true).unwrap();
+        for (x, kind, expected) in steps {
+            ui.clear_profile().unwrap();
+            log.borrow_mut().clear();
+            ui.pointer_input(PointerEvent::new(Point::new(x, 20.0).unwrap(), kind))
+                .unwrap();
+            assert_eq!(*log.borrow(), expected);
+            let stats = ui.profile().stats;
+            let buttons = || {
+                stats
+                    .iter()
+                    .filter(|s| s.operation == ProfileOperation::PointerButton)
+            };
+            let mut attributed: Vec<_> = buttons().filter_map(|s| s.component).collect();
+            attributed.sort_unstable();
+            let mut given: Vec<_> = expected
+                .iter()
+                .map(|name| {
+                    let id = if *name == "root" {
+                        &root
+                    } else {
+                        &children[usize::from(*name == "other")]
+                    };
+                    ui.inspection_id(id).unwrap()
+                })
+                .collect();
+            given.sort_unstable();
+            assert_eq!(attributed, given);
+            let whole: Vec<_> = buttons().filter(|s| s.component.is_none()).collect();
+            assert!(whole.len() == 1 && whole[0].calls == 1);
+        }
+    }
+}
+#[test]
 fn rejected_foreign_ids_are_never_attributed_to_same_numbered_local_components() {
     let mut local = Runtime::new();
     let mut foreign = Runtime::new();

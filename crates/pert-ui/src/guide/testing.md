@@ -191,6 +191,80 @@ A point that is not one component, such as a cell of a canvas the application
 draws, takes [`Runtime::pointer_input`] with [`PointerEvent`]s at that point;
 its documentation shows a click built by hand.
 
+# What can be seen and what receives a press
+
+An inspection reports where a component was laid out and what its ancestors cut
+off, without flushing, scrolling or moving focus. Three facts are separate:
+
+- no [border box](BoxModelInspection::border_box): not laid out yet in the
+  window it is in, so nothing is known about its place;
+- an empty [clip](ValidationHints::clip): no visible area, as when scrolled
+  out of view, although [`visible`](ComponentInspection::visible) is true; a clip smaller than the
+  border box cuts part of it off;
+- a clip equal to the border box: inside every clip, which still does not say
+  that the pointer reaches it, since another component can lie over it.
+
+Only input tells who receives input: assert on its effect, as below. Where an
+effect does not name the component, [profile](Runtime::set_profiling) that one
+event: each component it was given to has [`ProfileOperation::PointerButton`]
+work, whose documentation says what is left out.
+[`Driver::click`](crate::testing::Driver::click)
+scrolls to its target first; to test the interface as it stands, send the press
+with [`Runtime::pointer_input`]:
+
+```rust
+use pert_ui::prelude::*;
+use pert_ui::testing::*;
+
+let mut ui = Runtime::new();
+ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
+let pressed = ui.signal(None);
+let button = |key: &'static str| {
+    let pressed = pressed.clone();
+    Element::new(key, Button::new("Add", move |_| pressed.set(Some(key))))
+};
+let root = ui.mount_tree(Element::new("list", ScrollArea::new(Element::new(
+    "rows",
+    Column::new([button("first"), button("second"), button("third")]),
+))))?;
+let mut driver = Driver::new(&mut ui);
+driver.settle()?;
+let first = driver.find(&root, &["rows", "first"])?;
+let third = driver.find(&root, &["rows", "third"])?;
+
+let ui = driver.runtime_mut();
+let inspect = |ui: &Runtime, id: &WidgetId| -> Result<_, RuntimeError> {
+    let query = InspectionQuery::components(Selector::id(ui.inspection_id(id)?));
+    Ok(ui.query(&query).components.remove(0))
+};
+let hidden = inspect(ui, &third)?;
+assert!(hidden.visible);
+assert_eq!(hidden.details.validation.clip.map(|[_, _, _, height]| height), Some(0.0));
+let shown = inspect(ui, &first)?;
+assert_eq!(shown.details.validation.clip, shown.details.box_model.border_box);
+
+// Pressing where each was laid out, without scrolling.
+for (button, expected) in [(hidden, None), (shown, Some("first"))] {
+    let [x, y, width, height] = button.details.box_model.border_box.ok_or("not laid out")?;
+    let middle = Point::new(x + width / 2.0, y + height / 2.0)?;
+    for kind in [
+        PointerKind::Press(PointerButton::Primary),
+        PointerKind::Release(PointerButton::Primary),
+    ] {
+        ui.pointer_input(PointerEvent::new(middle, kind))?;
+    }
+    assert_eq!(pressed.get()?, expected);
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The packaged
+[`layout_checks` example](https://github.com/pertyjons/pert-ui/blob/main/crates/pert-ui/examples/layout_checks/main.rs)
+has helpers to copy for this and for related checks: drags that are cancelled
+without leaving a button held, alignment at any zoom, parts a component paints
+itself, text that is cut off, comparing inspections and images, and replaying
+recorded input.
+
 # Typing and replacing text
 
 [`Driver::type_text`](crate::testing::Driver::type_text) types at the caret of

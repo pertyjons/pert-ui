@@ -1041,7 +1041,11 @@ pub struct ComponentInspection {
     /// field; schema 16 made it the committed layout's scale.
     #[cfg_attr(feature = "serde", serde(with = "crate::serde_float::f32"))]
     pub view_scale: f32,
-    /// Whether presentation is enabled for this mount.
+    /// Whether presentation is enabled for this mount. It stays true for a
+    /// component that is scrolled out of view, whose
+    /// [clip](crate::ValidationHints::clip) is empty, for one not laid out
+    /// yet, which has no [border box](BoxModelInspection::border_box), and
+    /// for one another component covers.
     pub visible: bool,
     /// Whether this mount owns keyboard/edit focus.
     pub focused: bool,
