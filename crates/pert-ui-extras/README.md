@@ -37,6 +37,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+Add `.line_numbers(true)` and `.highlight_caret_line(true)` for orientation.
+A `DocumentController` selects and reveals a range from application code, for
+example the next match of a search.
+
 Input uses LF line endings. Validation rejects oversized documents and
 paragraphs before adoption. Enable `document-serde` to include `document`
 and serialize `TextDocument` as a string. Loading validates the text and

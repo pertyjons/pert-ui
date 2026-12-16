@@ -91,6 +91,17 @@ impl DocumentLayout {
         self.0.wrap = wrap;
         self
     }
+    /// Shows line numbers as [`Document::line_numbers`] does. Local points
+    /// and rectangles then include the margin.
+    pub fn line_numbers(mut self, show: bool) -> Self {
+        self.0.line_numbers = show;
+        self
+    }
+    /// Fills the focus's visual line as [`Document::highlight_caret_line`] does.
+    pub fn highlight_caret_line(mut self, highlight: bool) -> Self {
+        self.0.caret_line = highlight;
+        self
+    }
     /// Prepares the visible rows for the owner's local size in logical pixels.
     ///
     /// # Errors
@@ -107,16 +118,8 @@ impl DocumentLayout {
     /// # Errors
     /// Rejects out-of-range offsets and positions inside a grapheme.
     pub fn select(&mut self, anchor: usize, focus: usize) -> Result<(), TextEditError> {
-        let valid = self.0.doc.as_ref().is_some_and(|doc| {
-            [anchor, focus]
-                .into_iter()
-                .all(|at| at <= doc.len() && snap(doc, at) == at)
-        });
-        if !valid {
-            return Err(TextEditError::InvalidSelection {
-                anchor_byte: anchor,
-                focus_byte: focus,
-            });
+        if let Some(doc) = &self.0.doc {
+            check_boundaries(doc, anchor, focus)?;
         }
         self.0.preferred_x = None;
         self.0.selection = Selection {
@@ -146,9 +149,12 @@ impl DocumentLayout {
         else {
             return Ok(false);
         };
-        let hit = row
-            .layout
-            .at_point(Point::new(p.x() + v.left, p.y() - row.y)?);
+        let x = if extension == SelectionExtension::Collapse && p.x() < v.gutter {
+            0.
+        } else {
+            p.x() - v.origin_x()
+        };
+        let hit = row.layout.at_point(Point::new(x, p.y() - row.y)?);
         let at = row.start + hit.focus_byte();
         self.0.preferred_x = None;
         let s = &mut self.0.selection;
@@ -179,10 +185,11 @@ impl DocumentLayout {
     pub fn caret(&self) -> Option<Rect> {
         self.0.view.borrow().caret
     }
-    /// Last arranged width for text in logical pixels, excluding the scrollbar lane.
+    /// Last arranged width for text in logical pixels, excluding the
+    /// scrollbar lane and the line number margin.
     pub fn text_width(&self) -> f32 {
         let v = self.0.view.borrow();
-        (v.size.width() - v.lane).max(0.)
+        (v.size.width() - v.lane - v.gutter).max(0.)
     }
     /// Last arranged scrollbar thumb for pointer hit testing, if needed.
     ///

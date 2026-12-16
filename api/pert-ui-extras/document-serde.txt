@@ -66,8 +66,11 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::TextD
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::TextDocumentError
 pub struct pert_ui_extras::document::Document(_)
 impl pert_ui_extras::document::Document
+pub fn pert_ui_extras::document::Document::controller(self, &pert_ui_extras::document::DocumentController) -> Self
 pub fn pert_ui_extras::document::Document::disabled(self) -> Self
 pub fn pert_ui_extras::document::Document::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_extras::document::Document::highlight_caret_line(self, bool) -> Self
+pub fn pert_ui_extras::document::Document::line_numbers(self, bool) -> Self
 pub fn pert_ui_extras::document::Document::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_extras::document::Document::wrap(self, bool) -> Self
 impl pert_ui_extras::document::Document
@@ -102,6 +105,7 @@ pub fn pert_ui_extras::document::Document::text_input_state(&self) -> core::opti
 pub fn pert_ui_extras::document::Document::text_key_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::runtime::commands::CommandKeyInput, pert_ui_runtime::input::KeyTransition, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::runtime::commands::TextKeyOutcome, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::Document::text_preedit(&mut self, &mut pert_ui_runtime::runtime::EventContext, &pert_ui_runtime::text_input::TextPreedit) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::Document::timer_elapsed(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::document::Document::unmounted(&mut self)
 pub fn pert_ui_extras::document::Document::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::Document::visibility_changed(&mut self, bool)
 impl !core::marker::Freeze for pert_ui_extras::document::Document
@@ -111,11 +115,28 @@ impl core::marker::Unpin for pert_ui_extras::document::Document
 impl core::marker::UnsafeUnpin for pert_ui_extras::document::Document
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::Document
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::Document
+pub struct pert_ui_extras::document::DocumentController
+impl pert_ui_extras::document::DocumentController
+pub fn pert_ui_extras::document::DocumentController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
+pub fn pert_ui_extras::document::DocumentController::select(&self, &pert_ui_extras::document::DocumentRevision, usize, usize) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+impl core::clone::Clone for pert_ui_extras::document::DocumentController
+pub fn pert_ui_extras::document::DocumentController::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_extras::document::DocumentController
+pub fn pert_ui_extras::document::DocumentController::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::document::DocumentController
+impl !core::marker::Send for pert_ui_extras::document::DocumentController
+impl !core::marker::Sync for pert_ui_extras::document::DocumentController
+impl core::marker::Unpin for pert_ui_extras::document::DocumentController
+impl core::marker::UnsafeUnpin for pert_ui_extras::document::DocumentController
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::DocumentController
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::DocumentController
 pub struct pert_ui_extras::document::DocumentLayout(_)
 impl pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::arrange(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::DocumentLayout::caret(&self) -> core::option::Option<pert_ui_scene::display_list::Rect>
+pub fn pert_ui_extras::document::DocumentLayout::highlight_caret_line(self, bool) -> Self
 pub fn pert_ui_extras::document::DocumentLayout::horizontal_offset(&self) -> f32
+pub fn pert_ui_extras::document::DocumentLayout::line_numbers(self, bool) -> Self
 pub fn pert_ui_extras::document::DocumentLayout::move_focus(&mut self, &pert_ui_runtime::runtime::EventContext, pert_ui_runtime::text_selection::TextMovement, pert_ui_runtime::text_selection::SelectionExtension) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::document::DocumentLayout::new(pert_ui_extras::document::TextDocument) -> Self
 pub fn pert_ui_extras::document::DocumentLayout::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>

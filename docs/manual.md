@@ -77,6 +77,12 @@ a reader. Changing constructors drops composition and local history.
 External replacements reset selection, scroll and history. Use `on_change`
 for successful user writes, including local undo and redo.
 
+Connect a `DocumentController` for commands such as Find Next and Go to Line.
+Search a snapshot in the application, then pass its revision and byte range to
+`select`, which scrolls the range into view and returns `false` if the document
+has changed since. `line_numbers` adds a margin, and `highlight_caret_line`
+marks the visual line with the caret.
+
 See the [complete example](../crates/pert-ui-extras/README.md#large-documents)
 and **Controls & forms › Large documents** in the gallery. Use `TextArea`
 for multiline forms backed by a string.
@@ -85,7 +91,7 @@ for multiline forms backed by a string.
 
 The [standalone examples](../examples/README.md) each have their own Cargo package.
 Run `cargo run -p pert-ui-example-text-editor` for a plain text editor with
-file dialogs, unsaved change protection and a status line. It uses
+file dialogs, find, line numbers, unsaved change protection and a status line. It uses
 `Document::on_selection_change` to follow the caret after layout settles.
 Run `cargo run -p pert-ui-example-interval-editor` for a timeline editor built
 as a custom component: one geometry for painting and hit testing, drags that

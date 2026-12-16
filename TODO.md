@@ -12,6 +12,13 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
   derived computations. A write through a mapped binding can compose stale
   drawing before a flush. Settle computations before checking pending readers
   and test both changed and unchanged mapped results.
+- [ ] 2026-12-16 `crates/pert-ui-extras/src/document/control.rs`
+  `Control::arrange` — State and interaction contracts: a caret inside the
+  spaces hanging past the left edge of a wrapped right-to-left line gets a
+  negative x (-178 for byte 60 of two words with 80 spaces between them at
+  300 px). The reveal clamps the horizontal offset to zero, so the caret is
+  clipped while the IME rectangle is clamped into view. Clamp the drawn caret
+  as the IME rectangle is, and test it.
 
 ## Needs another platform
 

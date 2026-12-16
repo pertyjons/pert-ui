@@ -11,16 +11,22 @@ reach them from the keyboard), with the document name on the right. The file
 dialog starts in the working directory. **Save** asks for a name the first
 time. **Save as** chooses another destination. A dot beside the name marks
 unsaved changes. Cancel the discard prompt to keep editing. The **View** menu
-toggles word wrap and switches between monospace/proportional typography and
+toggles word wrap and line numbers and switches between monospace/proportional typography and
 dark/light themes without clearing undo history. The status line reports the
 wrap mode, logical line, grapheme column (both starting at one), and UTF-8
-bytes.
+bytes. The line with the caret is highlighted.
+
+**Edit › Find** opens a bar above the text. Press Enter in the search field
+for the next match; the search is case sensitive and continues from the top.
+The **ab** toggle limits it to whole words.
+Enter a number in the other field to go to that line.
 
 | Action | Shortcut |
 |---|---|
 | New, Open, Save, Save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
 | Undo, Redo | Ctrl+Z, Ctrl+Shift+Z |
 | Cut, Copy, Paste, Select all | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A |
+| Find, Go to line | Ctrl+F, Ctrl+G |
 
 On macOS use Command in place of Ctrl. The editor also has a clipboard
 context menu. Cut and Copy require a selection. The status line reports
@@ -32,7 +38,8 @@ file command failures and refused Edit menu actions.
   binds `Document::edit` to a signal. A new file gets a fresh signal so it
   starts with empty undo history. Changing wrap or font style keeps the
   signal and widget key. The selection callback updates the status line even
-  when navigation leaves the text unchanged.
+  when navigation leaves the text unchanged. Find and Go to line search the
+  snapshot themselves and select the result through a `DocumentController`.
 - [files.rs](src/files.rs) lists directories, reads files and writes
   snapshots on a worker. Completion returns through a UI mailbox. Save
   records the revision it actually wrote. Further edits stay dirty.

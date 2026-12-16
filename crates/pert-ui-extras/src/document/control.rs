@@ -1,7 +1,7 @@
 //! Shared document viewport and editor event handling.
 use super::{ChangeKind, TextChange, TextDocument, heights::Heights};
 use pert_ui::*;
-use std::{cell::RefCell, collections::VecDeque, fmt, ops::Range};
+use std::{cell::RefCell, collections::VecDeque, fmt, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
 type SelectionCallback =
@@ -138,8 +138,10 @@ impl Document {
     }
 }
 
+mod controller;
 mod layout;
 use DocumentSelection as Selection;
+pub use controller::DocumentController;
 pub use layout::DocumentLayout;
 
 /// A directed selection in a single document snapshot. Both endpoints
@@ -183,6 +185,7 @@ struct Row {
     len: usize,
     y: f32,
     layout: ParagraphLayout,
+    number: Option<ParagraphLayout>,
 }
 #[derive(Default)]
 struct ViewportState {
@@ -193,6 +196,12 @@ struct ViewportState {
     heights: Heights,
     caret: Option<Rect>,
     reveal: bool,
+    // Whether the next reveal also brings the selection's anchor into view.
+    reveal_anchor: bool,
+    // Width of the filled line number margin, zero without one.
+    margin: f32,
+    // Left edge of the text viewport: the margin and a gap beside it.
+    gutter: f32,
     width: Option<f32>,
     style: Option<TextStyle>,
     total: f64,
@@ -223,6 +232,11 @@ struct Control {
     writer: Option<Signal<TextDocument>>,
     style: TextStyle,
     wrap: bool,
+    line_numbers: bool,
+    caret_line: bool,
+    controller: Option<DocumentController>,
+    // Tells this mount from others that held the same controller.
+    owner: Rc<()>,
     enable: Permission,
     edit: Permission,
     enabled: bool,
@@ -270,6 +284,10 @@ impl Control {
             writer: None,
             style: TextStyle::Monospace,
             wrap: true,
+            line_numbers: false,
+            caret_line: false,
+            controller: None,
+            owner: Rc::default(),
             enable: Permission::allowed(),
             edit: Permission::allowed(),
             enabled: true,
@@ -338,12 +356,17 @@ impl Control {
         };
         let enabled = self.enable.read(cx)?;
         let writable = enabled && self.writer.is_some() && self.edit.read(cx)?;
+        let request = match &self.controller {
+            Some(controller) => controller.receive(cx, &self.owner, &self.source, &doc)?,
+            None => None,
+        };
         let changed = self
             .doc
             .as_ref()
             .is_none_or(|old| old.revision != doc.revision);
         if std::mem::take(&mut self.cancel_pending)
             || changed
+            || request.is_some()
             || (!enabled && self.enabled)
             || (!writable && self.writable)
         {
@@ -371,6 +394,22 @@ impl Control {
             self.view = RefCell::default();
             self.doc = Some(doc)
         }
+        if let Some((anchor, focus)) = request {
+            self.preferred_x = None;
+            self.selection = Selection {
+                anchor,
+                focus,
+                local: None,
+            };
+            let v = self.view.get_mut();
+            v.reveal = true;
+            v.reveal_anchor = true;
+            // An unchanged selection is not reported, so its origin must not
+            // be left for the next user movement.
+            if self.selection_state() != self.reported {
+                self.origin = ChangeOrigin::Application;
+            }
+        }
         self.enabled = enabled;
         self.writable = writable;
         self.focused = cx.focused();
@@ -397,7 +436,27 @@ impl Control {
             .paragraph(" ", None, self.style, ParagraphDirection::LeftToRight)?
             .size()
             .width();
-        let width = (size.width() - v.lane).max(1.);
+        (v.margin, v.gutter) = if self.line_numbers {
+            // Zeros stand in for the widest number. Three digits at least keep
+            // the margin still while a short document grows.
+            let digits = doc.paragraph_count().to_string().len().max(3);
+            let widest = cx
+                .paragraph(
+                    &"0".repeat(digits),
+                    None,
+                    self.style,
+                    ParagraphDirection::LeftToRight,
+                )?
+                .size()
+                .width();
+            let gap = cx.metric(MetricRole::ItemGap);
+            let room = (size.width() - v.lane).max(0.) * 0.5;
+            let gutter = (widest + 3. * gap).min(room);
+            ((gutter - gap).max(0.), gutter)
+        } else {
+            (0., 0.)
+        };
+        let width = (size.width() - v.lane - v.gutter).max(1.);
         let wrap = self.wrap.then_some(width);
         let unit = cx
             .paragraph("", wrap, self.style, ParagraphDirection::LeftToRight)?
@@ -473,30 +532,54 @@ impl Control {
         };
         let (focus, byte) = doc.tree.locate(selection.focus);
         if v.reveal {
-            let layout = build(focus)?;
-            v.heights.set(focus, layout.size().height().into());
-            let local = match selection.local {
-                Some(s) => s,
-                None => layout.selection(byte, byte)?,
-            };
-            let caret = layout.caret(local)?;
-            if let Some(base) = &self.committed
-                && let Some(old) = base.caret.filter(|c| c.y() >= 0. && c.y() < size.height())
-            {
-                v.scroll = anchored(&mut v.heights, focus, f64::from(old.y() - caret.y()))?.max(0.);
+            let mut ends = [None, Some((focus, byte, selection.local))];
+            if std::mem::take(&mut v.reveal_anchor) && selection.anchor != selection.focus {
+                let (i, at) = doc.tree.locate(selection.anchor);
+                ends[0] = Some((i, at, None));
+                // Estimates between the ends could place the focus in view
+                // when it is not. Stop once they cannot both fit.
+                let mut measured = 0.;
+                let ends_at = (i.min(focus), i.max(focus));
+                for i in ends_at.0..=ends_at.1 {
+                    let h = f64::from(build(i)?.size().height().max(1.));
+                    v.heights.set(i, h);
+                    // An end may contribute as little as one visual line.
+                    if i != ends_at.0 && i != ends_at.1 {
+                        measured += h;
+                    }
+                    if measured > height {
+                        break;
+                    }
+                }
             }
-            let y = v.heights.top(focus) + f64::from(caret.y());
-            let bottom = y + f64::from(caret.height());
-            if bottom > v.scroll + height {
-                v.scroll = anchored(
-                    &mut v.heights,
-                    focus,
-                    height - f64::from(caret.y() + caret.height()),
-                )?;
-            } else {
-                v.scroll = v.scroll.min(y);
+            // The focus comes last and wins if both ends do not fit.
+            for (index, at, local) in ends.into_iter().flatten() {
+                let layout = build(index)?;
+                v.heights.set(index, layout.size().height().into());
+                let local = match local {
+                    Some(s) => s,
+                    None => layout.selection(at, at)?,
+                };
+                let caret = layout.caret(local)?;
+                if let Some(base) = &self.committed
+                    && let Some(old) = base.caret.filter(|c| c.y() >= 0. && c.y() < size.height())
+                {
+                    v.scroll =
+                        anchored(&mut v.heights, index, f64::from(old.y() - caret.y()))?.max(0.);
+                }
+                let y = v.heights.top(index) + f64::from(caret.y());
+                let bottom = y + f64::from(caret.height());
+                if bottom > v.scroll + height {
+                    v.scroll = anchored(
+                        &mut v.heights,
+                        index,
+                        height - f64::from(caret.y() + caret.height()),
+                    )?;
+                } else {
+                    v.scroll = v.scroll.min(y);
+                }
+                v.left = v.left.min(caret.x()).max(caret.x() + 1. - width).max(0.);
             }
-            v.left = v.left.min(caret.x()).max(caret.x() + 1. - width).max(0.);
             v.reveal = false;
         }
         let limit = (v.heights.top(count) - height).max(0.);
@@ -528,9 +611,20 @@ impl Control {
                     Some(s) => s,
                     None => layout.selection(byte, byte)?,
                 };
-                v.caret = Some(shifted(layout.caret(caret)?, -v.left, y)?);
+                v.caret = Some(shifted(layout.caret(caret)?, v.origin_x(), y)?);
             }
+            let number = if v.gutter > 0. {
+                Some(cx.paragraph(
+                    &(i + 1).to_string(),
+                    None,
+                    self.style,
+                    ParagraphDirection::LeftToRight,
+                )?)
+            } else {
+                None
+            };
             v.rows.push(Row {
+                number,
                 index: i,
                 start: doc.tree.start(i),
                 len: doc.tree.line(i).len(),
@@ -543,7 +637,7 @@ impl Control {
             let w = c.width().min(width);
             let h = c.height().min(size.height());
             Some(Rect::new(
-                c.x().clamp(0., width - w),
+                c.x().clamp(v.gutter, v.gutter + width - w),
                 c.y().clamp(0., size.height() - h),
                 w,
                 h,
@@ -554,7 +648,12 @@ impl Control {
             } else {
                 (size.height() - unit).max(0.)
             };
-            Some(Rect::new(0., y, width.min(1.), unit.min(size.height()))?)
+            Some(Rect::new(
+                v.gutter,
+                y,
+                width.min(1.),
+                unit.min(size.height()),
+            )?)
         };
         v.total = v.heights.top(count);
         v.scroll = (v.heights.top(first) - f64::from(top)).max(0.);
@@ -566,8 +665,40 @@ impl Control {
             return Ok(());
         };
         let v = self.view.borrow();
-        let viewport = Rect::new(0., 0., (v.size.width() - v.lane).max(0.), v.size.height())?;
+        let right = (v.size.width() - v.lane).max(0.);
+        let viewport = Rect::new(v.gutter, 0., (right - v.gutter).max(0.), v.size.height())?;
         let fg = p.color(ColorRole::OnSurface);
+        if v.margin > 0. {
+            p.fill_rect(
+                Rect::new(0., 0., v.margin, v.size.height())?,
+                p.color(ColorRole::SurfaceContainer),
+            );
+        }
+        if self.caret_line
+            && let Some(c) = v.caret
+        {
+            let line = Rect::new(0., c.y(), right, c.height())?.intersection(Rect::new(
+                0.,
+                0.,
+                right,
+                v.size.height(),
+            )?);
+            p.fill_rect(line, p.color(ColorRole::SurfaceHover));
+        }
+        if v.margin > 0. {
+            let margin = Rect::new(0., 0., v.margin, v.size.height())?;
+            let gap = p.metric(MetricRole::ItemGap);
+            let muted = p.color(ColorRole::Muted);
+            p.with_clip(margin, |p| -> Result<(), DrawError> {
+                for row in &v.rows {
+                    if let Some(number) = &row.number {
+                        let x = (v.margin - gap - number.size().width()).max(0.);
+                        number.paint(p, Point::new(x, row.y)?, margin, muted)?;
+                    }
+                }
+                Ok(())
+            })?;
+        }
         let highlight = p.color(ColorRole::TextSelection);
         p.with_clip(viewport, |p| -> Result<(), DrawError> {
             for row in &v.rows {
@@ -577,7 +708,7 @@ impl Control {
                     .layout
                     .selection(local(r.start), local(r.end))
                     .map_err(RuntimeError::from)?;
-                let origin = Point::new(-v.left, row.y)?;
+                let origin = Point::new(v.origin_x(), row.y)?;
                 let mut boxes = if selected.byte_range().is_empty() {
                     Vec::new()
                 } else {
@@ -597,11 +728,11 @@ impl Control {
                     boxes.push(Rect::new(x, end.y(), v.space, end.height())?);
                 }
                 for b in &boxes {
-                    p.fill_rect(shifted(*b, -v.left, row.y)?, highlight)
+                    p.fill_rect(shifted(*b, v.origin_x(), row.y)?, highlight)
                 }
                 row.layout.paint(p, origin, viewport, fg)?;
                 for b in boxes {
-                    let rect = shifted(b, -v.left, row.y)?.intersection(viewport);
+                    let rect = shifted(b, v.origin_x(), row.y)?.intersection(viewport);
                     if rect.width() == 0. || rect.height() == 0. {
                         continue;
                     }
@@ -618,7 +749,7 @@ impl Control {
                     for b in row.layout.rectangles(pre)? {
                         p.fill_rect(
                             Rect::new(
-                                b.x() - v.left,
+                                b.x() + v.origin_x(),
                                 row.y + b.y() + b.height() - 1.,
                                 b.width(),
                                 1.,
@@ -653,13 +784,17 @@ impl Control {
     }
 }
 impl ViewportState {
+    /// Local x of the text's left edge, beside the margin and scrolled.
+    fn origin_x(&self) -> f32 {
+        self.gutter - self.left
+    }
     fn horizontal_limit(&self) -> f32 {
         let widest = self
             .rows
             .iter()
             .map(|r| r.layout.size().width())
             .fold(0., f32::max);
-        (widest - self.size.width() + self.lane).max(0.)
+        (widest - self.size.width() + self.lane + self.gutter).max(0.)
     }
     fn thumb(&self) -> Result<Option<Rect>, GeometryError> {
         let h = self.size.height();
@@ -722,6 +857,18 @@ fn snap(doc: &TextDocument, at: usize) -> usize {
             .take_while(|&n| n <= k)
             .last()
             .unwrap_or(0)
+}
+fn check_boundaries(doc: &TextDocument, anchor: usize, focus: usize) -> Result<(), TextEditError> {
+    if [anchor, focus]
+        .into_iter()
+        .all(|at| at <= doc.len() && snap(doc, at) == at)
+    {
+        return Ok(());
+    }
+    Err(TextEditError::InvalidSelection {
+        anchor_byte: anchor,
+        focus_byte: focus,
+    })
 }
 fn extent(doc: &TextDocument, range: &Range<usize>) -> (usize, usize) {
     let first = doc.tree.locate(range.start).0;
@@ -1327,7 +1474,12 @@ impl Control {
                 .find(|r| r.y + r.layout.size().height() > p.y())
                 .or_else(|| v.rows.last())
             {
-                let at = Point::new(p.x() + v.left, p.y() - row.y)?;
+                let mut x = p.x() - v.origin_x();
+                if matches!(e.kind(), PointerKind::Press(_)) && p.x() < v.gutter {
+                    // Not the scrolled text hidden behind the margin.
+                    x = 0.;
+                }
+                let at = Point::new(x, p.y() - row.y)?;
                 let clicks = self.clicks.press_event(cx, e).unwrap_or(1);
                 let unit = match &self.drag_unit {
                     Some((true, _)) => 2,
@@ -1361,7 +1513,7 @@ impl Control {
                 v.reveal = true;
                 if p.y() < 0.
                     || p.y() > v.size.height()
-                    || (!self.wrap && (p.x() < 0. || p.x() > v.size.width() - v.lane))
+                    || (!self.wrap && (p.x() < v.gutter || p.x() > v.size.width() - v.lane))
                 {
                     cx.set_timer(std::time::Duration::from_millis(16))?
                 } else {
@@ -1389,12 +1541,27 @@ impl Control {
             self.doc = None;
             self.view = RefCell::default()
         }
+        if let Some(old) = &self.controller
+            && !next.controller.as_ref().is_some_and(|c| c.same(old))
+        {
+            old.detach(&self.owner);
+        }
+        self.controller = next.controller;
         self.source = next.source;
+        if let Some(controller) = &self.controller {
+            if !same {
+                // Another source can hold a clone with the same revision.
+                controller.detach(&self.owner);
+            }
+            controller.attach(&self.owner, &self.source);
+        }
         self.writer = next.writer;
         self.edit = next.edit;
         self.enable = next.enable;
         self.style = next.style;
         self.wrap = next.wrap;
+        self.line_numbers = next.line_numbers;
+        self.caret_line = next.caret_line;
         self.callback = next.callback;
         if self.observer.is_none() || next.observer.is_none() {
             self.reported = None;
@@ -1475,6 +1642,31 @@ impl Document {
         self.0.wrap = wrap;
         self
     }
+    /// Shows one-based line numbers in a margin beside the text, filled with
+    /// [`ColorRole::SurfaceContainer`]. Off by default. A wrapped line is numbered once, at its first visual line.
+    /// The margin scrolls vertically with the text and stays in place
+    /// horizontally. Its width follows the digits of the last line number,
+    /// with room for at least three, and takes at most half the width.
+    /// Pressing a number places the caret at the left edge of that visual line.
+    pub fn line_numbers(mut self, show: bool) -> Self {
+        self.0.line_numbers = show;
+        self
+    }
+    /// Fills the visual line containing the selection's focus with
+    /// [`ColorRole::SurfaceHover`], including the line number margin. Off by
+    /// default. The fill lies behind the text and the selection and stays
+    /// while the document lacks keyboard focus.
+    pub fn highlight_caret_line(mut self, highlight: bool) -> Self {
+        self.0.caret_line = highlight;
+        self
+    }
+    /// Lets `controller` select and reveal ranges. Replaces an earlier
+    /// controller. A redescription without one, or with another, drops a
+    /// request the old controller has not delivered.
+    pub fn controller(mut self, controller: &DocumentController) -> Self {
+        self.0.controller = Some(controller.clone());
+        self
+    }
     /// Restricts interaction and focus. Permissions compose by AND.
     /// Losing permission cancels active input.
     pub fn enabled(mut self, p: impl Into<Permission>) -> Self {
@@ -1497,7 +1689,9 @@ impl Component for Document {
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
         let v = self.0.view.borrow();
         self.0.enabled.then_some(
-            if point.x() >= v.size.width() - v.lane && v.total > f64::from(v.size.height()) {
+            if point.x() < v.gutter
+                || point.x() >= v.size.width() - v.lane && v.total > f64::from(v.size.height())
+            {
                 CursorIcon::Default
             } else {
                 CursorIcon::Text
@@ -1653,7 +1847,7 @@ impl Component for Document {
         let dx = if c.wrap {
             0.
         } else {
-            p.x() - p.x().clamp(0., w)
+            p.x() - p.x().clamp(v.gutter.min(w), w)
         };
         let left = (v.left + dx.clamp(-48., 48.)).clamp(0., v.horizontal_limit());
         if next != v.scroll || left != v.left {
@@ -1668,7 +1862,9 @@ impl Component for Document {
                 .find(|r| r.y + r.layout.size().height() > y)
                 .or_else(|| v.rows.last())
             {
-                let hit = row.layout.at_point(Point::new(p.x() + v.left, y - row.y)?);
+                let hit = row
+                    .layout
+                    .at_point(Point::new(p.x() - v.origin_x(), y - row.y)?);
                 c.selection.focus = row.start + hit.focus_byte();
                 c.selection.local = Some(hit);
             }
@@ -1682,6 +1878,11 @@ impl Component for Document {
         self.0.stop_input(cx);
         cx.invalidate(Invalidation::Layout);
         Ok(())
+    }
+    fn unmounted(&mut self) {
+        if let Some(controller) = &self.0.controller {
+            controller.detach(&self.0.owner);
+        }
     }
     fn visibility_changed(&mut self, visible: bool) {
         if !visible {

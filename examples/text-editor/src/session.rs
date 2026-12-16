@@ -38,6 +38,73 @@ impl Clipboard for MemoryClipboard {
     }
 }
 
+/// Finds text and goes to lines far outside the viewport.
+fn navigate(ui: &mut Runtime, app: &Editor, editor: &WidgetId) -> Outcome {
+    let before = app.text.borrow().get()?;
+    ui.focus(editor)?;
+    ui.text_command(editor, TextCommand::SelectAll)?;
+    ui.set_clipboard_text(&format!("needle\n{}needle", "hay\n".repeat(500)))?;
+    ui.text_command(editor, TextCommand::Paste)?;
+    let mut d = Driver::new(ui);
+    d.chord(KeyChord::primary('f'), KeyCode::KeyF)?;
+    d.type_text("needle")?;
+    let field = ui.focused().ok_or("Find has no focus")?;
+    // The caret is at the end, so the first match is found from the top.
+    for place in ["Ln 1, Col 7 ", "Ln 502, Col 7 ", "Ln 1, Col 7 "] {
+        Driver::new(ui).key(KeyCode::Enter)?;
+        assert!(
+            app.position.get()?.starts_with(place),
+            "{}",
+            app.position.get()?
+        );
+        assert_eq!(ui.focused().as_ref(), Some(&field));
+    }
+    // Whole words skip the matches inside "needle".
+    let find = |ui: &Runtime, key: &str| -> std::result::Result<_, Box<dyn std::error::Error>> {
+        Ok(ui
+            .find_descendant(app.root.get().ok_or("Missing root")?, key)?
+            .ok_or_else(|| format!("Missing {key}"))?)
+    };
+    let (next, whole_words) = (find(ui, "next")?, find(ui, "whole-words")?);
+    app.query.set("need".into())?;
+    Driver::new(ui).click(&next)?;
+    assert!(app.position.get()?.starts_with("Ln 502, Col 5 "));
+    Driver::new(ui).click(&whole_words)?;
+    assert!(app.whole_words.get()?);
+    Driver::new(ui).click(&next)?;
+    assert_eq!(app.message.get()?, "No match for “need”");
+    app.query.set("needle".into())?;
+    Driver::new(ui).click(&next)?;
+    assert!(app.position.get()?.starts_with("Ln 1, Col 7 "));
+    ui.focus(&field)?;
+    // Edit > Cut reaches the focused search field, not the match.
+    let document = app.text.borrow().get()?.revision();
+    ui.text_command(&field, TextCommand::SelectAll)?;
+    let edit_menu = ui
+        .find_descendant(app.root.get().ok_or("Missing root")?, "title/edit")?
+        .ok_or("Missing Edit menu")?;
+    let mut d = Driver::new(ui);
+    d.click(&edit_menu)?;
+    d.key(KeyCode::Home)?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(app.text.borrow().get()?.revision(), document);
+    assert!(app.query.get()?.is_empty());
+    let mut d = Driver::new(ui);
+    d.chord(KeyChord::primary('g'), KeyCode::KeyG)?;
+    d.type_text("503")?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(app.message.get()?, "Enter a line from 1 to 502");
+    d.chord(KeyChord::primary('g'), KeyCode::KeyG)?;
+    d.type_text("400")?;
+    d.key(KeyCode::Enter)?;
+    assert!(app.position.get()?.starts_with("Ln 400, Col 1 "));
+    assert_eq!(ui.focused().as_ref(), Some(editor));
+    // Navigation is not part of the history.
+    Driver::new(ui).chord(KeyChord::primary('z'), KeyCode::KeyZ)?;
+    assert_eq!(app.text.borrow().get()?.revision(), before.revision());
+    Ok(())
+}
+
 fn exercise(dir: &Path) -> Outcome {
     let mut host = application(dir.to_owned())?.headless()?;
     let app = host.state().clone();
@@ -66,12 +133,14 @@ fn exercise(dir: &Path) -> Outcome {
     // View -> Font -> Proportional switches document typography in place.
     d.click(&view_menu)?;
     d.key(KeyCode::ArrowDown)?;
+    d.key(KeyCode::ArrowDown)?;
     d.key(KeyCode::ArrowRight)?;
     d.key(KeyCode::ArrowDown)?;
     d.key(KeyCode::Enter)?;
     assert_eq!(app.font.get()?, TextStyle::Body);
     // View -> Theme -> Light switches the active theme mode.
     d.click(&view_menu)?;
+    d.key(KeyCode::ArrowDown)?;
     d.key(KeyCode::ArrowDown)?;
     d.key(KeyCode::ArrowDown)?;
     d.key(KeyCode::ArrowRight)?;
@@ -90,6 +159,9 @@ fn exercise(dir: &Path) -> Outcome {
     // Check the actual selection and clipboard, independently of undo.
     d.click(&edit_menu)?;
     d.key(KeyCode::End)?;
+    // Select all sits above Find and Go to line.
+    d.key(KeyCode::ArrowUp)?;
+    d.key(KeyCode::ArrowUp)?;
     d.key(KeyCode::Enter)?;
     d.click(&edit_menu)?;
     d.key(KeyCode::Home)?;
@@ -193,6 +265,7 @@ fn exercise(dir: &Path) -> Outcome {
         ui.validation_report().issues
     );
     let window = host.main_window();
+    navigate(host.runtime_mut(), &app, &editor)?;
     let NativeCloseAction::Defer(decision) = host.admit_close(&window)? else {
         return Err("Expected close confirmation".into());
     };

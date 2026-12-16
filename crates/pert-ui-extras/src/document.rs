@@ -315,7 +315,9 @@ impl<'de> serde::Deserialize<'de> for TextDocument {
 
 mod control;
 mod heights;
-pub use control::{Document, DocumentLayout, DocumentSelection, DocumentSource};
+pub use control::{
+    Document, DocumentController, DocumentLayout, DocumentSelection, DocumentSource,
+};
 
 #[cfg(test)]
 mod tests {

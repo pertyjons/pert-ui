@@ -1170,13 +1170,18 @@ pub(crate) fn documents(ui: &Runtime) -> Result<Element, AppError> {
         [
             intro(
                 "document-help",
-                "Edit the first view. Both share the text, and each keeps its own selection. Try Page Down, then undo an edit.",
+                "Edit the first view. Both share the text, and each keeps its own selection. The first also shows line numbers and marks the caret line. Try Page Down, then undo an edit.",
             ),
             stage(
                 "document-edit-stage",
                 220,
-                Element::new("document-edit", Document::edit(value.clone()))
-                    .with_label("Document editor"),
+                Element::new(
+                    "document-edit",
+                    Document::edit(value.clone())
+                        .line_numbers(true)
+                        .highlight_caret_line(true),
+                )
+                .with_label("Document editor"),
             ),
             label("document-preview-label", "Read-only preview"),
             stage(

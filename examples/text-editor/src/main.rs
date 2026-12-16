@@ -4,7 +4,7 @@ mod session;
 
 use files::{Job, Reply};
 use pert_ui::*;
-use pert_ui_extras::document::{Document, DocumentRevision, TextDocument};
+use pert_ui_extras::document::{Document, DocumentController, DocumentRevision, TextDocument};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     path::PathBuf,
@@ -22,6 +22,14 @@ struct Editor {
     path: Signal<Option<PathBuf>>,
     dirty: Signal<bool>,
     wrap: Signal<bool>,
+    line_numbers: Signal<bool>,
+    navigator: DocumentController,
+    // Where the next search starts.
+    search_from: Rc<Cell<usize>>,
+    finding: Signal<bool>,
+    query: Signal<String>,
+    whole_words: Signal<bool>,
+    line: Signal<String>,
     font: Signal<TextStyle>,
     position: Signal<String>,
     message: Signal<String>,
@@ -86,6 +94,16 @@ fn error(message: &str) -> RuntimeError {
     ApplicationError::new(std::io::Error::other(message.to_owned())).into()
 }
 
+/// Whether `range` neither starts nor ends inside a word.
+fn is_whole_word(text: &str, range: std::ops::Range<usize>) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    let splits = |at: usize| {
+        text[..at].chars().next_back().is_some_and(word)
+            && text[at..].chars().next().is_some_and(word)
+    };
+    !splits(range.start) && !splits(range.end)
+}
+
 impl Editor {
     fn document(&self) -> Result<Element> {
         let (position, saved, dirty, message) = (
@@ -96,9 +114,13 @@ impl Editor {
         );
         let selected = self.selected.clone();
         let has_text = self.has_text.clone();
+        let search_from = self.search_from.clone();
         let editor = Document::edit(self.text.borrow().clone())
             .style(self.font.get()?)
             .wrap(self.wrap.get()?)
+            .line_numbers(self.line_numbers.get()?)
+            .highlight_caret_line(true)
+            .controller(&self.navigator)
             .on_change(move |_, doc| {
                 dirty.set(doc.revision() != saved.get()?)?;
                 message.set(String::new())
@@ -106,6 +128,7 @@ impl Editor {
             .on_selection_change(move |selection, doc, _| {
                 selected.set(!selection.range().is_empty())?;
                 has_text.set(!doc.is_empty())?;
+                search_from.set(selection.range().end);
                 let (line, byte) = doc
                     .paragraph_at(selection.focus_byte())
                     .ok_or_else(|| error("Invalid caret position"))?;
@@ -123,6 +146,148 @@ impl Editor {
         Ok(Element::new("editor", editor)
             .with_label("Document")
             .with_grow(1))
+    }
+
+    /// Selects the next match after the selection, continuing from the top.
+    fn find_next(&self) -> Result {
+        let query = self.query.get()?;
+        if query.is_empty() {
+            return Ok(());
+        }
+        let whole_words = self.whole_words.get()?;
+        let doc = self.text.borrow().get()?;
+        let text = doc.to_string();
+        let from = self.search_from.get().min(text.len());
+        for (start, wrapped) in [(from, false), (0, true)] {
+            let mut start = start;
+            while let Some(at) = text[start..].find(&query).map(|n| start + n) {
+                if wrapped && at >= from {
+                    break;
+                }
+                let end = at + query.len();
+                start = at + text[at..].chars().next().map_or(1, char::len_utf8);
+                if whole_words && !is_whole_word(&text, at..end) {
+                    continue;
+                }
+                match self.navigator.select(&doc.revision(), at, end) {
+                    Ok(true) => return self.message.set(String::new()),
+                    Ok(false) => return self.message.set("The document changed".into()),
+                    // Part of a grapheme, such as a letter without its accent.
+                    Err(RuntimeError::TextEdit(_)) => {}
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        self.message.set(format!("No match for “{query}”"))
+    }
+
+    /// Moves the caret to the start of a line and the keyboard to the text.
+    fn go_to_line(&self, cx: &mut EventContext) -> Result {
+        let entered = self.line.get()?;
+        let doc = self.text.borrow().get()?;
+        let start = entered
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .and_then(|n| doc.paragraph_start(n));
+        let Some(at) = start else {
+            return self
+                .message
+                .set(format!("Enter a line from 1 to {}", doc.paragraph_count()));
+        };
+        if !self.navigator.select(&doc.revision(), at, at)? {
+            return self.message.set("The document changed".into());
+        }
+        self.message.set(String::new())?;
+        let id = self.editor.get().ok_or_else(|| error("Missing editor"))?;
+        let id = id.clone();
+        cx.defer(move |ui| ui.focus(&id))?;
+        Ok(())
+    }
+
+    fn show_find(&self, ui: &mut Runtime, field: &str) -> Result {
+        self.finding.set(true)?;
+        ui.flush(ui.now())?;
+        let root = self
+            .root
+            .get()
+            .ok_or_else(|| error("Editor is not mounted"))?;
+        let id = ui
+            .find_descendant(root, field)?
+            .ok_or_else(|| error("Missing find bar"))?;
+        ui.focus(&id)?;
+        ui.text_command(&id, TextCommand::SelectAll)?;
+        Ok(())
+    }
+
+    fn is_find_field(&self, ui: &Runtime, id: &WidgetId) -> Result<bool> {
+        let Some(root) = self.root.get() else {
+            return Ok(false);
+        };
+        Ok(ui.find_descendant(root, "query")?.as_ref() == Some(id)
+            || ui.find_descendant(root, "line")?.as_ref() == Some(id))
+    }
+
+    fn find_bar(self: &Rc<Self>) -> Show {
+        let app = self.clone();
+        Show::new(&self.finding, move |_| {
+            let (enter, next, line, close) = (app.clone(), app.clone(), app.clone(), app.clone());
+            let bar = Row::new([
+                Element::new(
+                    "query",
+                    SearchField::new(app.query.clone())
+                        .placeholder("Find")
+                        .on_key(move |_, key| match key {
+                            SearchKey::Submit => enter.find_next(),
+                            _ => Ok(()),
+                        }),
+                )
+                .with_label("Find")
+                .with_grow(1),
+                // An inline toggle shows its name as help by itself.
+                Element::new(
+                    "whole-words",
+                    InlineToggle::new(app.whole_words.clone(), "Match whole words").glyph("ab"),
+                ),
+                Element::new(
+                    "next-help",
+                    Tooltip::new(
+                        Button::icon(Icon::ChevronDown, "Find next", move |_| next.find_next())
+                            .key("next"),
+                        "Find next (Enter)",
+                    ),
+                ),
+                Element::new(
+                    "line",
+                    TextField::new(app.line.clone())
+                        .placeholder("Go to line")
+                        .on_submit(move |cx, _| line.go_to_line(cx)),
+                )
+                .with_label("Go to line"),
+                Element::new(
+                    "close-help",
+                    Tooltip::new(
+                        Button::icon(Icon::Close, "Close find", move |cx| {
+                            close.finding.set(false)?;
+                            let id = close.editor.get().ok_or_else(|| error("Missing editor"))?;
+                            let id = id.clone();
+                            cx.defer(move |ui| ui.focus(&id))?;
+                            Ok(())
+                        })
+                        .key("close-find"),
+                        "Close find",
+                    ),
+                ),
+            ])
+            .align(Align::Center);
+            Element::new(
+                "find-bar",
+                Container::new(Element::new("find-row", bar))
+                    .background_role(ColorRole::Surface)
+                    .padding(MetricRole::ControlPaddingY),
+            )
+        })
     }
 
     fn refresh(&self, ui: &mut Runtime) -> Result {
@@ -285,29 +450,35 @@ impl Editor {
             );
         }
 
-        let text_action = |key: &str,
-                           label: &'static str,
-                           command: TextCommand,
-                           chord: KeyChord,
-                           icon: Option<Icon>| {
+        let mut text_action = |key: &str,
+                               label: &'static str,
+                               command: TextCommand,
+                               chord: KeyChord,
+                               icon: Option<Icon>|
+         -> Result<MenuItem> {
             let app = self.clone();
-            let mut item = MenuItem::new(key, label, move |cx| {
-                let id = app
-                    .editor
-                    .get()
-                    .cloned()
-                    .ok_or_else(|| error("Missing editor"))?;
-                let message = app.message.clone();
-                // A queued text request alone does not report a refused paste or cut.
-                cx.defer(move |ui| {
-                    if ui.text_command(&id, command)? != TextCommandOutcome::Handled {
-                        message.set(format!("{label} unavailable"))?;
+            // The fields handle the chord themselves. The command's context
+            // keeps the focus from before the menu opened.
+            let id = ui.register_command(
+                label,
+                CommandScope::Application,
+                vec![],
+                move |ui, context| {
+                    let editor = app.editor.get().ok_or_else(|| error("Missing editor"))?;
+                    let target = match &context.focused {
+                        Some(focused) if app.is_find_field(ui, focused)? => focused,
+                        _ => editor,
+                    };
+                    if ui.text_command(target, command)? != TextCommandOutcome::Handled {
+                        app.message.set(format!("{label} unavailable"))?;
                     }
                     Ok(())
-                })?;
-                Ok(())
-            })
-            .shortcut(chord);
+                },
+            )?;
+            let receipts = self.file_command.clone();
+            let mut item =
+                MenuItem::command(ui, key, &id, move |_, receipt| receipts.set(Some(receipt)))?
+                    .shortcut(chord);
             item = match command {
                 TextCommand::Cut | TextCommand::Copy => item.enabled(self.selected.read_only()),
                 TextCommand::SelectAll => item.enabled(self.has_text.read_only()),
@@ -316,30 +487,30 @@ impl Editor {
             if let Some(icon) = icon {
                 item = item.leading_icon(icon);
             }
-            item
+            Ok(item)
         };
-        let edit_items = vec![
+        let mut edit_items = vec![
             text_action(
                 "cut",
                 "Cut",
                 TextCommand::Cut,
                 KeyChord::primary('x'),
                 Some(Icon::Cut),
-            ),
+            )?,
             text_action(
                 "copy",
                 "Copy",
                 TextCommand::Copy,
                 KeyChord::primary('c'),
                 Some(Icon::Copy),
-            ),
+            )?,
             text_action(
                 "paste",
                 "Paste",
                 TextCommand::Paste,
                 KeyChord::primary('v'),
                 Some(Icon::Paste),
-            ),
+            )?,
             MenuItem::separator(),
             text_action(
                 "select-all",
@@ -347,8 +518,25 @@ impl Editor {
                 TextCommand::SelectAll,
                 KeyChord::primary('a'),
                 None,
-            ),
+            )?,
+            MenuItem::separator(),
         ];
+        for (key, title, field, letter) in [
+            ("find", "Find…", "query", 'f'),
+            ("go-to-line", "Go to line…", "line", 'g'),
+        ] {
+            let app = self.clone();
+            let id = ui.register_command(
+                title,
+                CommandScope::Application,
+                vec![KeyChord::primary(letter)],
+                move |ui, _| app.show_find(ui, field),
+            )?;
+            let command = self.file_command.clone();
+            edit_items.push(MenuItem::command(ui, key, &id, move |_, receipt| {
+                command.set(Some(receipt))
+            })?);
+        }
 
         let refresh_on_change = || {
             let app = self.clone();
@@ -381,6 +569,8 @@ impl Editor {
 
         let view_items = vec![
             MenuItem::toggle("wrap", &self.wrap, "Word wrap").on_change(refresh_on_change()),
+            MenuItem::toggle("line-numbers", &self.line_numbers, "Line numbers")
+                .on_change(refresh_on_change()),
             MenuItem::separator(),
             MenuItem::submenu("font", "Font", font_items),
             MenuItem::submenu("theme", "Theme", theme_items),
@@ -460,6 +650,7 @@ impl Editor {
         .background_role(ColorRole::Surface)
         .padding(MetricRole::ControlPaddingY);
         let workspace = Column::new([
+            Element::new("find", self.find_bar()),
             Element::new("paper", paper).with_grow(1),
             Element::new("status-divider", Divider::new().spacing(0)),
             Element::new("status", status),
@@ -564,6 +755,13 @@ fn build(ui: &mut Runtime, folder: PathBuf) -> std::result::Result<Rc<Editor>, A
         path: ui.signal(None),
         dirty: ui.signal(false),
         wrap: ui.signal(true),
+        line_numbers: ui.signal(true),
+        navigator: DocumentController::new(ui),
+        search_from: Rc::default(),
+        finding: ui.signal(false),
+        query: ui.signal(String::new()),
+        whole_words: ui.signal(false),
+        line: ui.signal(String::new()),
         font: ui.signal(TextStyle::Monospace),
         message: ui.signal(String::new()),
         position: ui.signal(String::new()),

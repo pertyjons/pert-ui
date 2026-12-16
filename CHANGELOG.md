@@ -7,6 +7,13 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `DocumentController` and `Document::controller`, which select and
+  reveal a byte range in a mounted document, for Find Next and Go to Line. A
+  request for a replaced document is refused.
+- Added `line_numbers` and `highlight_caret_line` to `Document` and
+  `DocumentLayout`, both off by default. The text editor example shows line
+  numbers and has Find and Go to line.
+
 - Added the `layout_checks` example and a testing guide section on what is in
   view and which component receives a press, with helpers an application's
   tests can copy for cancelled drags, alignment, painted parts, cut-off text,
