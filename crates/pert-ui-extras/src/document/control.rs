@@ -192,6 +192,8 @@ struct ViewportState {
     rows: Vec<Row>,
     size: Size,
     scroll: f64,
+    // The next arrangement shows the end of the document.
+    to_end: bool,
     left: f32,
     heights: Heights,
     caret: Option<Rect>,
@@ -202,8 +204,11 @@ struct ViewportState {
     margin: f32,
     // Left edge of the text viewport: the margin and a gap beside it.
     gutter: f32,
+    // Space on either side of the numbers and between the margin and the text.
+    number_gap: f32,
     width: Option<f32>,
     style: Option<TextStyle>,
+    font: Option<FontId>,
     total: f64,
     lane: f32,
     bar: f32,
@@ -220,6 +225,14 @@ struct Entry {
     bytes: usize,
 }
 
+/// What the width reserved for line numbers depends on.
+#[derive(PartialEq)]
+struct NumberKey {
+    font: FontId,
+    size: f32,
+    scale: f64,
+    places: usize,
+}
 struct Projection {
     doc: TextDocument,
     selection: Selection,
@@ -264,6 +277,7 @@ struct Control {
     drag_unit: Option<(bool, Range<usize>)>,
     session: Option<u64>,
     view: RefCell<ViewportState>,
+    widest_number: RefCell<Option<(NumberKey, [f32; 2])>>,
 }
 
 fn direction(doc: &TextDocument, i: usize) -> ParagraphDirection {
@@ -315,6 +329,7 @@ impl Control {
             drag_unit: None,
             session: Some(1),
             view: RefCell::default(),
+            widest_number: RefCell::default(),
         }
     }
     fn stop_input(&mut self, cx: &EventContext) {
@@ -422,6 +437,60 @@ impl Control {
             Some((self.doc.as_ref()?, self.selection))
         }
     }
+    /// Advance of the widest number with this many digits, and how far a
+    /// digit's ink can pass its advance. Digits can differ in width
+    /// and kern against their neighbors, so every pair is measured, once for
+    /// each font, size and scale. Kerning that tightens a pair is left out: a
+    /// font may apply it to every other pair only.
+    fn widest_number(
+        &self,
+        cx: &MeasureContext<'_>,
+        places: usize,
+    ) -> Result<[f32; 2], RuntimeError> {
+        let key = NumberKey {
+            font: cx.font(self.style)?,
+            size: cx.metric(self.style.metric()),
+            scale: cx.raster_scale(),
+            places,
+        };
+        if let Some((old, width)) = &*self.widest_number.borrow()
+            && *old == key
+        {
+            return Ok(*width);
+        }
+        let width = |number: u8, places: usize| -> Result<f32, RuntimeError> {
+            let text = format!("{number:0places$}");
+            let layout = cx.paragraph(&text, None, self.style, ParagraphDirection::LeftToRight)?;
+            Ok(layout.size().width())
+        };
+        let mut single = [0_f32; 10];
+        let mut overhang = 0_f32;
+        for (digit, single) in (0..).zip(&mut single) {
+            *single = width(digit, 1)?;
+            let painted = cx.text(&digit.to_string(), None, self.style)?.size();
+            overhang = overhang.max(painted.width() - *single);
+        }
+        // The most a digit adds after each possible predecessor.
+        let mut added = [[0_f32; 10]; 10];
+        for (pair, added) in (0..).zip(added.as_flattened_mut()) {
+            let [before, digit] = [pair / 10, pair % 10].map(|d| single[usize::from(d)]);
+            *added = (width(pair, 2)? - before).max(digit);
+        }
+        // The widest number so far that ends in each digit.
+        let mut ending = single;
+        for _ in 1..places {
+            ending = std::array::from_fn(|digit| {
+                ending
+                    .iter()
+                    .zip(&added)
+                    .map(|(before, added)| before + added[digit])
+                    .fold(0., f32::max)
+            });
+        }
+        let widest = [ending.into_iter().fold(0., f32::max), overhang];
+        *self.widest_number.borrow_mut() = Some((key, widest));
+        Ok(widest)
+    }
     fn arrange(&self, cx: &MeasureContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let Some((doc, selection)) = self.shown() else {
             return Ok(());
@@ -429,6 +498,7 @@ impl Control {
         let mut state = self.view.borrow_mut();
         let v = &mut *state;
         let old_space = v.space;
+        let old_room = v.size.width() - v.lane - v.gutter;
         v.lane = cx.metric(MetricRole::ScrollbarLane);
         v.bar = cx.metric(MetricRole::ScrollbarThumb);
         v.min_thumb = cx.metric(MetricRole::ScrollbarMinimumThumb);
@@ -436,25 +506,24 @@ impl Control {
             .paragraph(" ", None, self.style, ParagraphDirection::LeftToRight)?
             .size()
             .width();
-        (v.margin, v.gutter) = if self.line_numbers {
-            // Zeros stand in for the widest number. Three digits at least keep
-            // the margin still while a short document grows.
-            let digits = doc.paragraph_count().to_string().len().max(3);
-            let widest = cx
-                .paragraph(
-                    &"0".repeat(digits),
-                    None,
-                    self.style,
-                    ParagraphDirection::LeftToRight,
-                )?
-                .size()
-                .width();
+        (v.margin, v.gutter, v.number_gap) = if self.line_numbers {
+            // Three digits at least keep the margin still while a short
+            // document grows.
+            let places = doc.paragraph_count().to_string().len().max(3);
+            let [widest, overhang] = self.widest_number(cx, places)?;
             let gap = cx.metric(MetricRole::ItemGap);
             let room = (size.width() - v.lane).max(0.) * 0.5;
-            let gutter = (widest + 3. * gap).min(room);
-            ((gutter - gap).max(0.), gutter)
+            // A cut number would read as another one. The gaps give way
+            // first, as far as the ink allows, and numbers that still do not fit
+            // are not shown.
+            if widest + 3. * overhang > room {
+                (0., 0., 0.)
+            } else {
+                let gap = gap.min((room - widest) / 3.).max(overhang);
+                (widest + 2. * gap, widest + 3. * gap, gap)
+            }
         } else {
-            (0., 0.)
+            (0., 0., 0.)
         };
         let width = (size.width() - v.lane - v.gutter).max(1.);
         let wrap = self.wrap.then_some(width);
@@ -463,14 +532,19 @@ impl Control {
             .size()
             .height()
             .max(1.);
+        // Two fonts can share the line height and the space width and still
+        // wrap differently, so the font is compared by identity.
+        let font = Some(cx.font(self.style)?);
         let reflow = wrap != v.width
             || v.heights.estimate != f64::from(unit)
             || v.space != old_space
-            || v.style != Some(self.style);
+            || v.style != Some(self.style)
+            || v.font != font;
         if wrap.is_some() && v.width.is_none() {
             v.left = 0.;
         }
         v.style = Some(self.style);
+        v.font = font;
         let (focus, byte) = doc.tree.locate(selection.focus);
         let build = |i: usize| cx.paragraph(doc.tree.line(i), wrap, self.style, direction(doc, i));
         // A reflow or jump can land below many unmeasured wrapped paragraphs.
@@ -531,6 +605,8 @@ impl Control {
             selection
         };
         let (focus, byte) = doc.tree.locate(selection.focus);
+        let revealed = v.reveal;
+        let to_end = std::mem::take(&mut v.to_end) && !revealed;
         if v.reveal {
             let mut ends = [None, Some((focus, byte, selection.local))];
             if std::mem::take(&mut v.reveal_anchor) && selection.anchor != selection.focus {
@@ -582,8 +658,24 @@ impl Control {
             }
             v.reveal = false;
         }
-        let limit = (v.heights.top(count) - height).max(0.);
-        v.scroll = v.scroll.clamp(0., limit);
+        // Estimates are one visual line each, so they can place the end of the
+        // document too high and pull the view up. Before the limit applies,
+        // measure the rows that fill the view, and at the real end the last
+        // rows, so that the view ends exactly there.
+        v.scroll = v.scroll.max(0.);
+        if to_end {
+            v.scroll = anchored(&mut v.heights, count, height)?.max(0.);
+        } else if v.scroll + height > v.heights.top(count) {
+            let mut i = v.heights.at(v.scroll, count);
+            while i < count && v.heights.top(i) < v.scroll + height {
+                let h = build(i)?.size().height().max(1.);
+                v.heights.set(i, h.into());
+                i += 1;
+            }
+            if v.scroll + height > v.heights.top(count) {
+                v.scroll = anchored(&mut v.heights, count, height)?.max(0.);
+            }
+        }
         let anchor = v.heights.at(v.scroll, count);
         let mut y = (v.heights.top(anchor) - v.scroll) as f32;
         let pad = size.height() * 0.5 + 2. * unit;
@@ -632,6 +724,14 @@ impl Control {
                 layout,
             });
             y += h;
+        }
+        // A wider view can show more of the line than the old offset did.
+        if !self.wrap && !revealed && width > old_room {
+            let left = v.left.min(v.horizontal_limit());
+            if let Some(caret) = &mut v.caret {
+                *caret = shifted(*caret, v.left - left, 0.)?;
+            }
+            v.left = left;
         }
         v.ime = if let Some(c) = v.caret {
             let w = c.width().min(width);
@@ -687,12 +787,11 @@ impl Control {
         }
         if v.margin > 0. {
             let margin = Rect::new(0., 0., v.margin, v.size.height())?;
-            let gap = p.metric(MetricRole::ItemGap);
             let muted = p.color(ColorRole::Muted);
             p.with_clip(margin, |p| -> Result<(), DrawError> {
                 for row in &v.rows {
                     if let Some(number) = &row.number {
-                        let x = (v.margin - gap - number.size().width()).max(0.);
+                        let x = (v.margin - v.number_gap - number.size().width()).max(0.);
                         number.paint(p, Point::new(x, row.y)?, margin, muted)?;
                     }
                 }
@@ -1413,6 +1512,9 @@ impl Control {
         }
         let v = self.view.get_mut();
         let limit = (v.total - f64::from(v.size.height())).max(0.);
+        // Movement drags the thumb and a press beside it brings it there. A press
+        // on it leaves the view in place, and the wheel keeps its own offset.
+        let mut moves_thumb = e.kind() == PointerKind::Move;
         match e.kind() {
             PointerKind::Press(PointerButton::Secondary)
                 if !e.is_outside() && !self.dragging && self.thumb.is_none() =>
@@ -1423,6 +1525,7 @@ impl Control {
             PointerKind::Scroll(delta) => {
                 let d = cx.to_local_delta(delta);
                 let old = (v.scroll, v.left);
+                v.to_end = false;
                 v.scroll = (v.scroll + f64::from(d.y())).clamp(0., limit);
                 v.left = (v.left + d.x()).clamp(0., v.horizontal_limit());
                 if old == (v.scroll, v.left) {
@@ -1436,7 +1539,9 @@ impl Control {
                 self.drag_unit = None;
                 self.drag_point = None;
                 cx.cancel_timer();
-                self.thumb = None;
+                if self.thumb.take().is_some() {
+                    cx.invalidate(Invalidation::Paint);
+                }
                 cx.release_pointer();
                 return Ok(Handled);
             }
@@ -1447,6 +1552,7 @@ impl Control {
                 if let Some(t) = v.thumb()?
                     && p.x() >= v.size.width() - v.lane
                 {
+                    moves_thumb = p.y() < t.y() || p.y() > t.y() + t.height();
                     self.thumb = Some((p.y() - t.y()).clamp(0., t.height()));
                 } else {
                     self.dragging = true
@@ -1456,11 +1562,15 @@ impl Control {
             _ => return Ok(Ignored),
         }
         if let Some(grab) = self.thumb
+            && moves_thumb
             && let Some(t) = v.thumb()?
         {
-            v.scroll =
-                f64::from(((p.y() - grab) / (v.size.height() - t.height()).max(1.)).clamp(0., 1.))
-                    * limit;
+            let travel = (v.size.height() - t.height()).max(f32::MIN_POSITIVE);
+            let fraction = ((p.y() - grab) / travel).clamp(0., 1.);
+            // The limit can rest on estimates. The end of the track means the
+            // end of the document, which arrangement finds by measuring.
+            v.scroll = f64::from(fraction) * limit;
+            v.to_end = fraction == 1.;
         } else if self.dragging {
             if self.composing {
                 self.reset();
@@ -1646,7 +1756,9 @@ impl Document {
     /// [`ColorRole::SurfaceContainer`]. Off by default. A wrapped line is numbered once, at its first visual line.
     /// The margin scrolls vertically with the text and stays in place
     /// horizontally. Its width follows the digits of the last line number,
-    /// with room for at least three, and takes at most half the width.
+    /// with room for at least three, and takes at most half the width:
+    /// the space around the numbers shrinks first, and where the numbers do not
+    /// fit, the margin is left out rather than cutting them.
     /// Pressing a number places the caret at the left edge of that visual line.
     pub fn line_numbers(mut self, show: bool) -> Self {
         self.0.line_numbers = show;

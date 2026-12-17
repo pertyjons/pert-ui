@@ -1210,6 +1210,69 @@ impl MeasureContext<'_> {
         self.runtime.metric(self.node, role)
     }
 
+    /// Returns the font `style` currently resolves to and subscribes this layout
+    /// callback to changes of its [`FontRole`](crate::FontRole), as preparing
+    /// text in that style does.
+    ///
+    /// Text prepared through [`Self::text`] and [`Self::paragraph`] is cached
+    /// and needs no such check. Compare the identity when a component retains
+    /// measurements of its own across layout passes, such as the heights of rows
+    /// outside the view: two fonts can agree in every size sampled and still
+    /// break lines differently. The identity covers the font alone, so compare
+    /// the style's [`metric`](crate::TextStyle::metric), [`Self::raster_scale`]
+    /// and the wrapping width beside it.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::*;
+    /// use std::cell::RefCell;
+    /// /// Adds up many rows, and measures them again only when a measurement
+    /// /// could differ.
+    /// #[derive(Debug, Default)]
+    /// struct Rows {
+    ///     rows: Vec<String>,
+    ///     measured: RefCell<Option<((FontId, f32, f64), Size)>>,
+    /// }
+    /// impl Component for Rows {
+    ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+    ///     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+    ///         let style = TextStyle::Body;
+    ///         let key = (cx.font(style)?, cx.metric(style.metric()), cx.raster_scale());
+    ///         if let Some((old, size)) = &*self.measured.borrow()
+    ///             && *old == key
+    ///         {
+    ///             return Ok(*size);
+    ///         }
+    ///         let (mut width, mut height) = (0.0_f32, 0.0);
+    ///         for row in &self.rows {
+    ///             let size = cx.text(row, None, style)?.size();
+    ///             width = width.max(size.width());
+    ///             height += size.height();
+    ///         }
+    ///         let size = Size::new(width, height)?;
+    ///         *self.measured.borrow_mut() = Some((key, size));
+    ///         Ok(size)
+    ///     }
+    ///     fn paint(&self, _: &mut Painter) -> Result<(), DrawError> { Ok(()) }
+    /// }
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
+    /// let rows = Rows { rows: vec!["One".into(), "Two".into()], ..Rows::default() };
+    /// ui.mount_tree(Element::new("rows", rows))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`RuntimeError::Text`] when the bundled fonts cannot be loaded and
+    /// `BorrowConflict` when called while text is being prepared.
+    pub fn font(&self, style: crate::TextStyle) -> Result<crate::FontId, RuntimeError> {
+        let role = style.font_role();
+        self.runtime.track_fonts(self.node);
+        self.font_reads.set(self.font_reads.get() | role.mask());
+        self.runtime.default_font_id(role)
+    }
+
     /// Prepares shared default typography at this component's effective scale:
     /// the viewport scale times the accumulated
     /// [view scale](crate::ViewTransform) of its ancestors, so text inside a

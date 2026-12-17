@@ -3077,6 +3077,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::column_span(&self, usize) -> core::r
 pub fn pert_ui_runtime::MeasureContext<'_>::density(&self) -> pert_ui_runtime::Density
 pub fn pert_ui_runtime::MeasureContext<'_>::fills_row_height(&self, usize) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, pert_ui_runtime::TextStyle, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::font(&self, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::grow(&self, usize) -> core::result::Result<u16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::is_empty(&self) -> bool
 pub fn pert_ui_runtime::MeasureContext<'_>::key(&self, usize) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>
@@ -16163,6 +16164,7 @@ pub fn pert_ui_runtime::MeasureContext<'_>::column_span(&self, usize) -> core::r
 pub fn pert_ui_runtime::MeasureContext<'_>::density(&self) -> pert_ui_runtime::Density
 pub fn pert_ui_runtime::MeasureContext<'_>::fills_row_height(&self, usize) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::fitted_text(&self, &str, f32, pert_ui_runtime::TextStyle, pert_ui_runtime::TextOverflow) -> core::result::Result<pert_ui_runtime::FittedText, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::MeasureContext<'_>::font(&self, pert_ui_runtime::TextStyle) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::grow(&self, usize) -> core::result::Result<u16, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::MeasureContext<'_>::is_empty(&self) -> bool
 pub fn pert_ui_runtime::MeasureContext<'_>::key(&self, usize) -> core::result::Result<&str, pert_ui_runtime::RuntimeError>

@@ -636,8 +636,11 @@ macro_rules! editor_api {
             /// the minimum when there is no maximum. The count is Muted, or in
             /// the Error role for a nonempty draft outside the limits. An empty
             /// draft stays Muted even when required. Without a limit it shows
-            /// the count alone. Space is reserved for the widest count a draft
-            /// can reach, so typing never reflows the field and no count is
+            /// the count alone. Space is reserved for the longest count a draft
+            /// can reach, with the font's widest digit in every place, so typing
+            /// never reflows the field. A font whose kerning or ink makes mixed
+            /// digits wider than that may use the empty space before the
+            /// counter; what passes it, or does not fit a narrow field, is
             /// clipped. Default: off.
             pub fn counter(mut self, shown: bool) -> Self {
                 self.0.counter = shown;
@@ -2866,17 +2869,43 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         self.max_length.is_some_and(|max| count > max)
             || self.min_length.is_some_and(|min| count > 0 && count < min)
     }
-    /// The widest counter text the editor can show: the count's digits for
-    /// the most graphemes a draft can hold (at most one per byte of
+    /// Room for the counter: the count's digits for the most graphemes a draft
+    /// can hold (at most one per byte of
     /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES)),
-    /// because typing past the maximum is allowed until a save refuses it. The
-    /// reserved space therefore never changes and never clips a count.
-    fn counter_template(&self) -> String {
-        let count = "8".repeat(crate::TextEditError::MAX_TEXT_BYTES.to_string().len());
-        match self.max_length.or(self.min_length) {
-            Some(limit) => format!("{count}/{limit}"),
-            None => count,
+    /// because typing past the maximum is allowed until a save refuses it.
+    /// Digits can differ in width, so the widest one fills every place. The
+    /// reserved space depends on the limits and the font and never on the count,
+    /// because an edit repaints without arranging again. A font whose kerning or
+    /// ink makes mixed digits wider than one repeated digit paints into the
+    /// empty space before the counter; see [`Self::counter_clip`].
+    fn counter_size(&self, cx: &MeasureContext<'_>) -> Result<Size, RuntimeError> {
+        let places = crate::TextEditError::MAX_TEXT_BYTES.to_string().len();
+        let limit = match self.max_length.or(self.min_length) {
+            Some(limit) => format!("/{limit}"),
+            None => String::new(),
+        };
+        let (mut width, mut height) = (0.0_f32, 0.0_f32);
+        for digit in '0'..='9' {
+            let widest = digit.to_string().repeat(places) + &limit;
+            let widest = cx.text(&widest, None, TextStyle::Caption)?.size();
+            width = width.max(widest.width());
+            height = height.max(widest.height());
         }
+        Ok(Size::new(width, height)?)
+    }
+    /// Where the counter may paint: its reserved `area` and the empty space
+    /// before it, which is the rest of its line in a multiline editor and the
+    /// gap after the suffix or the editing area `inner` in a single-line one.
+    fn counter_clip(&self, area: Rect, inner: Rect) -> Result<Rect, RuntimeError> {
+        let left = if self.multi {
+            inner.x()
+        } else {
+            let before = self.suffix_rect.get().unwrap_or(inner);
+            before.x() + before.width()
+        };
+        let left = left.min(area.x());
+        let width = area.x() + area.width() - left;
+        rect(left, area.y(), width, area.height())
     }
     /// Reserves the leading icon, the suffix, the counter, the clear button
     /// and the reveal button inside the frame and sets the editing area to
@@ -2925,9 +2954,9 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             self.clear_rect.set(Some(end_button(&mut w)?));
         }
         if self.counter {
-            let template = cx.text(&self.counter_template(), None, TextStyle::Caption)?;
-            let width = template.size().width().min(w);
-            let line = template.size().height().min(h);
+            let reserved = self.counter_size(cx)?;
+            let width = reserved.width().min(w);
+            let line = reserved.height().min(h);
             if self.multi {
                 // A multiline editor keeps a caption line at its bottom.
                 self.counter_rect
@@ -3293,7 +3322,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             } else {
                 ColorRole::Muted
             };
-            p.with_clip(area, |p| {
+            p.with_clip(self.counter_clip(area, inner)?, |p| {
                 count.paint(
                     p,
                     crate::Point::new(

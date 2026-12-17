@@ -298,6 +298,9 @@ impl Runtime {
             shared: Rc::downgrade(&self.shared),
         }
     }
+    pub(crate) fn default_font_id(&self, role: FontRole) -> Result<FontId, RuntimeError> {
+        self.text.with_service(|s| Ok(s.registry.default_id(role)))
+    }
     pub(crate) fn track_fonts(&self, node: &Rc<Node>) {
         self.shared.font_subscribers.borrow_mut().track(node);
     }

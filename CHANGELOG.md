@@ -13,6 +13,15 @@ history (this file at commit f5fde76).
 - Added `line_numbers` and `highlight_caret_line` to `Document` and
   `DocumentLayout`, both off by default. The text editor example shows line
   numbers and has Find and Go to line.
+- Added `MeasureContext::font`, the font a text style resolves to, for
+  components that keep measurements of their own across layout passes.
+- `Document` and `DocumentLayout` discard the heights of rows outside the view
+  on every change of the default font, and line numbers and text counters have
+  room for the widest digit in fonts whose digits differ in width.
+- A `Document` near its end keeps its place when the width or the font changes,
+  and dragging its scrollbar thumb to the end of the track reaches the end of
+  the document and loses its highlight on release. In a narrow view the line
+  number margin is left out where the numbers do not fit.
 
 - Added the `layout_checks` example and a testing guide section on what is in
   view and which component receives a press, with helpers an application's

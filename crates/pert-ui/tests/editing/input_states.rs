@@ -731,3 +731,135 @@ fn a_press_on_the_reveal_button_breaks_a_click_series() {
         }
     }
 }
+
+/// The painted extents of the counter's masks and the clips they are drawn in.
+fn counter_masks(ui: &mut Runtime, role: ColorRole) -> Vec<(Rect, Rect)> {
+    let color = Palette::dark().color(role);
+    let scene = ui.paint().unwrap();
+    scene
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            DrawCommand::DrawMask {
+                rect,
+                clip: Some(clip),
+                paint: Paint::Solid(tint),
+                ..
+            } if *tint == color => Some((*rect, *clip)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_counter_holds_every_count_when_digits_differ_in_width() {
+    // One digit at a time is the widest, and in the last font the digits are
+    // equal but their ink passes the advance.
+    let wide = |wide| {
+        let advance = move |c| match c {
+            // Narrow enough for a single line of sixteen thousand.
+            ' ' => 20,
+            c if c == wide => 900,
+            _ => 400,
+        };
+        support::font::boxes(advance, |_| 0)
+    };
+    let even = support::font::boxes(|c| if c == ' ' { 20 } else { 500 }, |_| 90);
+    let fonts = ('0'..='9').map(|c| (c, wide(c))).chain([('9', even)]);
+    for (digit, data) in fonts {
+        // A five-digit count with as many of the wide digit as fit.
+        let count = (10_000..=TextEditError::MAX_TEXT_BYTES)
+            .max_by_key(|n| n.to_string().matches(digit).count())
+            .unwrap();
+        for (multiline, limit, scale) in [
+            (false, None, 1.25),
+            (false, Some(7), 1.0),
+            (true, None, 1.0),
+        ] {
+            let mut ui = Runtime::new();
+            ui.set_viewport(Viewport::new(320.0, 200.0, scale).unwrap())
+                .unwrap();
+            let font = ui.fonts().register(data.clone()).unwrap();
+            ui.fonts().set_default(FontRole::Body, font).unwrap();
+            let value = ui.signal(" ".repeat(count));
+            let field = if multiline {
+                let area = TextArea::new(value).counter(true).max_length(limit);
+                Element::new("field", area)
+            } else {
+                let field = TextField::new(value).counter(true).max_length(limit);
+                Element::new("field", field)
+            };
+            ui.mount_tree(field).unwrap();
+            frame(&mut ui);
+            let role = if limit.is_some() {
+                ColorRole::Error
+            } else {
+                ColorRole::Muted
+            };
+            let masks = counter_masks(&mut ui, role);
+            assert!(!masks.is_empty(), "{digit} {limit:?}");
+            // The text ends at the right edge, so too little room cuts its start.
+            for (mask, clip) in masks {
+                assert!(
+                    mask.x() >= clip.x() - 0.01,
+                    "{digit} {multiline} {limit:?} {count}: {mask:?} in {clip:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_count_typed_wider_than_any_repeated_digit_is_not_cut() {
+    // A narrow 1 whose ink reaches far to the left makes 10000 wider than any
+    // digit repeated five times. Typing repaints without arranging again.
+    for multiline in [false, true] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
+            .unwrap();
+        let data = support::font::boxes(
+            |c| match c {
+                // Narrow enough for a single line of ten thousand.
+                ' ' => 20,
+                '1' => 100,
+                _ => 500,
+            },
+            |c| if c == '1' { 700 } else { 0 },
+        );
+        let font = ui.fonts().register(data).unwrap();
+        ui.fonts().set_default(FontRole::Body, font).unwrap();
+        let value = ui.signal(" ".repeat(9_999));
+        let field = if multiline {
+            Element::new("field", TextArea::new(value).counter(true))
+        } else {
+            Element::new("field", TextField::new(value).counter(true))
+        };
+        let id = ui.mount_tree(field).unwrap();
+        frame(&mut ui);
+        ui.focus(&id).unwrap();
+        ui.text_input(" ").unwrap();
+        frame(&mut ui);
+        let masks = counter_masks(&mut ui, ColorRole::Muted);
+        assert!(!masks.is_empty());
+        for (mask, clip) in masks {
+            assert!(
+                mask.x() >= clip.x() - 0.01,
+                "{multiline} {mask:?} in {clip:?}"
+            );
+        }
+        if !multiline {
+            // Without a gap the overflow stops where the editing area ends:
+            // five digits of 6 pixels are reserved.
+            let metrics = ThemeMetrics::for_density(Density::Standard)
+                .with_metric(MetricRole::IconGap, Length::from(0))
+                .unwrap();
+            ui.theme().set_metrics(Density::Standard, metrics).unwrap();
+            frame(&mut ui);
+            let masks = counter_masks(&mut ui, ColorRole::Muted);
+            assert!(!masks.is_empty());
+            for (_, clip) in masks {
+                assert!((clip.width() - 30.0).abs() < 0.01, "{clip:?}");
+            }
+        }
+    }
+}

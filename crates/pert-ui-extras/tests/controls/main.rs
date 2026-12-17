@@ -4,5 +4,7 @@ mod document;
 #[cfg(feature = "document")]
 mod document_navigation;
 mod fader;
+#[cfg(feature = "document")]
+mod font;
 mod knob;
 mod stepped_knob;

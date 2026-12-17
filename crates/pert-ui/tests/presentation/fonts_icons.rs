@@ -628,3 +628,50 @@ fn default_button_and_tab_heights_do_not_depend_on_icons_across_densities() -> R
     }
     Ok(())
 }
+
+/// Records the font its style resolves to in each layout pass, and shapes no text.
+struct FontReader(Rc<RefCell<Vec<FontId>>>);
+impl Component for FontReader {
+    fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn measure(
+        &self,
+        _: &MeasureContext<'_>,
+        _: Constraints,
+    ) -> std::result::Result<Size, RuntimeError> {
+        Ok(Size::new(10.0, 10.0)?)
+    }
+    fn arrange(
+        &self,
+        cx: &mut ArrangeContext<'_>,
+        _: Size,
+    ) -> std::result::Result<(), RuntimeError> {
+        let font = cx.measurement().font(TextStyle::Heading)?;
+        self.0.borrow_mut().push(font);
+        Ok(())
+    }
+    fn paint(&self, _: &mut Painter) -> std::result::Result<(), DrawError> {
+        Ok(())
+    }
+}
+#[test]
+fn reading_a_styles_font_subscribes_the_layout_to_its_role() -> Result {
+    let mut ui = ui();
+    let fonts = ui.fonts();
+    let body = fonts.default_font(FontRole::Body)?;
+    let mono = fonts.default_font(FontRole::Monospace)?;
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    ui.mount_tree(Element::new("reader", FontReader(seen.clone())))?;
+    draw(&mut ui);
+    assert_eq!(seen.take(), std::slice::from_ref(&body));
+    // Another role's change does not arrange it again.
+    fonts.set_default(FontRole::Monospace, body)?;
+    draw(&mut ui);
+    assert!(seen.borrow().is_empty());
+    // Heading follows Body until it is overridden.
+    fonts.set_default(FontRole::Body, mono.clone())?;
+    draw(&mut ui);
+    assert_eq!(seen.take(), [mono]);
+    Ok(())
+}

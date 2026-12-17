@@ -10,6 +10,8 @@
 //! reports the calling line.
 #![allow(dead_code)]
 
+pub mod font;
+
 use pert_ui::{
     Color, DisplayList, DrawCommand, KeyAction, KeyCode, Paint, Rect, Runtime, Semantics,
     ShapeGeometry, ShownTaskReceipt, TaskReceipt, TaskStatus, WidgetId,

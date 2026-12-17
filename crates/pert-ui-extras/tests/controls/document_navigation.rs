@@ -1,4 +1,5 @@
 //! Application navigation, line numbers and the caret line in documents.
+use super::font;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use pert_ui_extras::document::*;
@@ -541,5 +542,440 @@ fn the_caret_line_is_filled_behind_selection_and_preedit_in_both_modes() -> Resu
         assert!((line(1.)..line(2.)).any(|y| close(shot.at(end, y), ColorRole::OnSurface)));
         assert!(close(shot.at(200, line(1.)), ColorRole::SurfaceHover));
     }
+    Ok(())
+}
+
+/// Two fonts with the same space; `m` is twice as wide in the second.
+fn font_pair(ui: &Runtime) -> Result<[FontId; 2]> {
+    let font = |m| {
+        let data = font::boxes(move |c| if c == 'm' { m } else { 500 }, |_| 0);
+        ui.fonts().register(data)
+    };
+    Ok([font(500)?, font(1000)?])
+}
+fn wheel(ui: &mut Runtime, y: f32) -> Result {
+    let kind = PointerKind::Scroll(Point::new(0., y)?);
+    ui.pointer_input(PointerEvent::new(Point::new(100., 70.)?, kind))?;
+    frame(ui);
+    Ok(())
+}
+fn thumb(ui: &mut Runtime) -> Result<Rect> {
+    let color = Palette::dark().color(ColorRole::ScrollbarThumb);
+    let scene = ui.paint()?;
+    let mut found = scene.commands().iter().filter_map(|c| match c {
+        DrawCommand::FillRect { rect, color: c } if *c == color => Some(*rect),
+        _ => None,
+    });
+    Ok(found.next().ok_or("no thumb")?)
+}
+
+#[test]
+fn a_font_with_the_same_space_measures_offscreen_rows_again() -> Result {
+    let text = TextDocument::new(&vec!["mmmm mmmm ".repeat(8); 12].join("\n"))?;
+    // Measures every row with the first font, returns to `stop` and changes
+    // to the second.
+    let run = |text: &TextDocument, stop: f32| -> Result<Runtime> {
+        let mut ui = window(300.)?;
+        let [narrow, wide] = font_pair(&ui)?;
+        ui.fonts().set_default(FontRole::Body, narrow)?;
+        let view = Document::view(text.clone()).style(TextStyle::Body);
+        ui.mount_tree(Element::new("editor", view))?;
+        frame(&mut ui);
+        for _ in 0..200 {
+            wheel(&mut ui, 60.)?;
+        }
+        for _ in 0..200 {
+            wheel(&mut ui, -60.)?;
+        }
+        wheel(&mut ui, stop)?;
+        ui.fonts().set_default(FontRole::Body, wide)?;
+        frame(&mut ui);
+        Ok(ui)
+    };
+    // At the top, no measured height of the first font is left: the rows
+    // outside the view are estimates again, as after any other reflow.
+    let mut fresh = window(300.)?;
+    let [_, wide] = font_pair(&fresh)?;
+    fresh.fonts().set_default(FontRole::Body, wide)?;
+    let view = Document::view(text.clone()).style(TextStyle::Body);
+    fresh.mount_tree(Element::new("editor", view))?;
+    frame(&mut fresh);
+    let mut changed = run(&text, 0.)?;
+    assert_eq!(thumb(&mut changed)?, thumb(&mut fresh)?);
+
+    // Lower down, the row at the top of the view stays there.
+    let long = TextDocument::new(&vec!["mmmm mmmm ".repeat(8); 60].join("\n"))?;
+    let mut middle = run(&long, 400.)?;
+    let row = visible(&middle).start;
+    assert!(row > 0, "{row}");
+    let [narrow, wide] = font_pair(&middle)?;
+    for font in [narrow, wide] {
+        middle.fonts().set_default(FontRole::Body, font)?;
+        frame(&mut middle);
+        assert_eq!(visible(&middle).start, row);
+    }
+
+    // A change during a composition reaches the rows kept for its end.
+    let mut ui = window(300.)?;
+    let [narrow, wide] = font_pair(&ui)?;
+    ui.fonts().set_default(FontRole::Body, narrow)?;
+    let doc = ui.signal(text);
+    let editor = Document::edit(doc).style(TextStyle::Body);
+    let id = ui.mount_tree(Element::new("editor", editor))?;
+    frame(&mut ui);
+    for y in [60.; 200].into_iter().chain([-60.; 200]) {
+        wheel(&mut ui, y)?;
+    }
+    ui.focus(&id)?;
+    frame(&mut ui);
+    ui.text_preedit(&TextPreedit::new("x", Some(1..1))?)?;
+    frame(&mut ui);
+    ui.fonts().set_default(FontRole::Body, wide)?;
+    frame(&mut ui);
+    ui.text_preedit(&TextPreedit::new("", None)?)?;
+    frame(&mut ui);
+    assert_eq!(thumb(&mut ui)?, thumb(&mut fresh)?);
+    Ok(())
+}
+
+#[test]
+fn a_reflow_near_the_end_keeps_the_view_in_place() -> Result {
+    let text = TextDocument::new(&vec!["mmmm mmmm ".repeat(8); 12].join("\n"))?;
+    let mut ui = window(300.)?;
+    let [narrow, wide] = font_pair(&ui)?;
+    ui.fonts().set_default(FontRole::Body, narrow.clone())?;
+    let view = Document::view(text).style(TextStyle::Body);
+    ui.mount_tree(Element::new("editor", view))?;
+    frame(&mut ui);
+    for _ in 0..200 {
+        wheel(&mut ui, 60.)?;
+    }
+    // Two visual lines for each paragraph, then four, then two.
+    assert_eq!(visible(&ui), 8..12);
+    let top = visible(&ui).start;
+    ui.fonts().set_default(FontRole::Body, wide.clone())?;
+    frame(&mut ui);
+    assert_eq!(visible(&ui).start, top);
+    ui.fonts().set_default(FontRole::Body, narrow.clone())?;
+    frame(&mut ui);
+    assert_eq!(visible(&ui), 8..12);
+
+    // At the end of the taller text, the shorter text also ends with the view.
+    ui.fonts().set_default(FontRole::Body, wide)?;
+    frame(&mut ui);
+    for _ in 0..200 {
+        wheel(&mut ui, 60.)?;
+    }
+    assert_eq!(visible(&ui), 10..12);
+    ui.fonts().set_default(FontRole::Body, narrow)?;
+    frame(&mut ui);
+    assert_eq!(visible(&ui), 8..12);
+    let bar = thumb(&mut ui)?;
+    assert!((bar.y() + bar.height() - 140.).abs() < 0.01, "{bar:?}");
+
+    // The same holds for a change of width.
+    let top = visible(&ui).start;
+    for width in [200., 300.] {
+        ui.set_viewport(Viewport::new(width, 140., 1.)?)?;
+        frame(&mut ui);
+        assert_eq!(visible(&ui).start, top, "{width}");
+    }
+    Ok(())
+}
+
+#[test]
+fn the_margin_has_room_for_kerned_numbers_without_a_gap() -> Result {
+    let layout = DocumentLayout::new(TextDocument::new(&"\n".repeat(700))?)
+        .style(TextStyle::Body)
+        .line_numbers(true);
+    let layout = Rc::new(RefCell::new(layout));
+    let mut ui = window(300.)?;
+    let metrics = ThemeMetrics::for_density(Density::Standard)
+        .with_metric(MetricRole::ItemGap, Length::from(0))?;
+    ui.theme().set_metrics(Density::Standard, metrics)?;
+    // 121 and 212 are the widest numbers: 1500 units and twice 600 between.
+    let pairs = [('1', '2', 600), ('2', '1', 600)];
+    let font = font::kerned(|_| 500, |_| 0, &pairs);
+    let font = ui.fonts().register(font)?;
+    ui.fonts().set_default(FontRole::Body, font)?;
+    let size = Size::new(300., 140.)?;
+    ui.mount_tree(Element::new("probe", Probe(layout.clone(), size)))?;
+    frame(&mut ui);
+    let lane = ui.theme().metrics(Density::Standard)?;
+    let lane = lane.metric(MetricRole::ScrollbarLane);
+    let margin = 300. - lane - layout.borrow().text_width();
+    assert!((margin - 2.7 * 14.).abs() < 0.1, "{margin}");
+    // A font that tightens pairs may skip every other one, so a number is
+    // given the room of its digits alone.
+    let pairs: Vec<_> = ('0'..='9')
+        .flat_map(|a| ('0'..='9').map(move |b| (a, b, -100)))
+        .collect();
+    let tight = ui.fonts().register(font::kerned(|_| 500, |_| 0, &pairs))?;
+    let loose = ui.fonts().default_font(FontRole::Body)?;
+    ui.fonts().set_default(FontRole::Body, tight)?;
+    frame(&mut ui);
+    let margin = 300. - lane - layout.borrow().text_width();
+    assert!((margin - 1.5 * 14.).abs() < 0.1, "{margin}");
+    ui.fonts().set_default(FontRole::Body, loose)?;
+    // A larger font is measured again.
+    let metrics = ui
+        .theme()
+        .metrics(Density::Standard)?
+        .with_metric(MetricRole::BodySize, Length::from(20))?;
+    ui.theme().set_metrics(Density::Standard, metrics)?;
+    frame(&mut ui);
+    let margin = 300. - lane - layout.borrow().text_width();
+    assert!((margin - 2.7 * 20.).abs() < 0.1, "{margin}");
+    Ok(())
+}
+
+#[test]
+fn the_margin_has_room_for_the_widest_digit() -> Result {
+    let text = TextDocument::new(&"\n".repeat(700))?;
+    let margin = |wide: Option<char>| -> Result<f32> {
+        let layout = DocumentLayout::new(text.clone())
+            .style(TextStyle::Body)
+            .line_numbers(true);
+        let layout = Rc::new(RefCell::new(layout));
+        let mut ui = window(300.)?;
+        let data = font::boxes(move |c| if Some(c) == wide { 1000 } else { 500 }, |_| 0);
+        let font = ui.fonts().register(data)?;
+        ui.fonts().set_default(FontRole::Body, font)?;
+        let size = Size::new(300., 140.)?;
+        ui.mount_tree(Element::new("probe", Probe(layout.clone(), size)))?;
+        frame(&mut ui);
+        let width = 300. - layout.borrow().text_width();
+        Ok(width)
+    };
+    let even = margin(None)?;
+    for digit in '0'..='9' {
+        let wide = margin(Some(digit))?;
+        // Three digits at 14 logical pixels per em, each half an em wider.
+        assert!((wide - even - 21.).abs() < 0.1, "{digit}: {wide} {even}");
+    }
+    Ok(())
+}
+
+#[test]
+fn dragging_the_thumb_to_the_end_reaches_the_last_row() -> Result {
+    let mut ui = window(300.)?;
+    let row = "a long row that wraps over several visual lines here ".repeat(3);
+    let text = TextDocument::new(&vec![row; 400].join("\n"))?;
+    ui.mount_tree(Element::new("editor", Document::view(text)))?;
+    frame(&mut ui);
+    let bar = thumb(&mut ui)?;
+    let pointer = |ui: &mut Runtime, y, kind| -> Result {
+        ui.pointer_input(PointerEvent::new(Point::new(bar.x() + 1., y)?, kind))?;
+        frame(ui);
+        Ok(())
+    };
+    let grab = bar.y() + 2.;
+    let button = PointerButton::Primary;
+    pointer(&mut ui, grab, PointerKind::Press(button))?;
+    // A position inside the track still maps to a share of the document.
+    pointer(&mut ui, 70., PointerKind::Move)?;
+    let middle = visible(&ui);
+    assert!(middle.start > 100 && middle.end < 300, "{middle:?}");
+    // Straight to the end, past rows that were never measured. Until the next
+    // frame, inspection reports an offset inside the document as arranged.
+    let past = PointerEvent::new(Point::new(bar.x() + 1., 200.)?, PointerKind::Move);
+    ui.pointer_input(past)?;
+    assert!(scroll(&ui) < 400. * 400., "{}", scroll(&ui));
+    frame(&mut ui);
+    assert_eq!(visible(&ui).end, 400);
+    // The wheel also works while the thumb is held there.
+    pointer(&mut ui, 139., PointerKind::Scroll(Point::new(0., -120.)?))?;
+    assert!(visible(&ui).end < 400, "{:?}", visible(&ui));
+    pointer(&mut ui, 200., PointerKind::Move)?;
+    assert_eq!(visible(&ui).end, 400);
+    let end = scroll(&ui);
+    pointer(&mut ui, 200., PointerKind::Release(button))?;
+    assert_eq!(scroll(&ui), end);
+    let bar = thumb(&mut ui)?;
+    assert!((bar.y() + bar.height() - 140.).abs() < 0.01, "{bar:?}");
+    // A click on the track beside the thumb scrolls there without movement.
+    pointer(&mut ui, 1., PointerKind::Press(button))?;
+    pointer(&mut ui, 1., PointerKind::Release(button))?;
+    assert!(visible(&ui).start < 20, "{:?}", visible(&ui));
+    pointer(&mut ui, 139.9, PointerKind::Press(button))?;
+    pointer(&mut ui, 200., PointerKind::Move)?;
+    pointer(&mut ui, 200., PointerKind::Release(button))?;
+    assert_eq!(visible(&ui).end, 400);
+    let end = scroll(&ui);
+    // Nothing is left below.
+    wheel(&mut ui, 60.)?;
+    assert_eq!(scroll(&ui), end);
+    Ok(())
+}
+
+#[test]
+fn a_narrow_view_never_cuts_a_line_number() -> Result {
+    // Three digits take 21 pixels.
+    let (mut shown, mut hidden) = (0, 0);
+    for width in 20..140 {
+        let width = width as f32;
+        let layout = DocumentLayout::new(TextDocument::new(&"\n".repeat(700))?)
+            .style(TextStyle::Body)
+            .line_numbers(true);
+        let layout = Rc::new(RefCell::new(layout));
+        let mut ui = window(width)?;
+        let font = ui.fonts().register(font::boxes(|_| 500, |_| 0))?;
+        ui.fonts().set_default(FontRole::Body, font)?;
+        let probe = Probe(layout.clone(), Size::new(width, 140.)?);
+        ui.mount_tree(Element::new("probe", probe))?;
+        // Into the rows with three digits.
+        layout.borrow_mut().scroll_by(4000.)?;
+        frame(&mut ui);
+        let lane = ui.theme().metrics(Density::Standard)?;
+        let lane = lane.metric(MetricRole::ScrollbarLane);
+        let room = width - lane;
+        let gutter = room - layout.borrow().text_width();
+        let color = Palette::dark().color(ColorRole::Muted);
+        let scene = ui.paint()?;
+        let numbers: Vec<_> = scene
+            .commands()
+            .iter()
+            .filter_map(|c| match c {
+                DrawCommand::DrawMask {
+                    rect,
+                    clip: Some(clip),
+                    paint: Paint::Solid(tint),
+                    ..
+                } if *tint == color => Some((*rect, *clip)),
+                _ => None,
+            })
+            .collect();
+        if room / 2. < 21. {
+            assert!(
+                gutter.abs() < 0.01 && numbers.is_empty(),
+                "{width} {gutter} {numbers:?}"
+            );
+            hidden += 1;
+            continue;
+        }
+        shown += 1;
+        assert!(gutter >= 20.99 && gutter <= room / 2. + 0.01, "{width}");
+        assert!(!numbers.is_empty(), "{width}");
+        for (mask, clip) in numbers {
+            // Masks cover whole pixels around the ink.
+            assert!(
+                mask.x() > clip.x() - 1. && mask.x() + mask.width() < clip.x() + clip.width() + 1.,
+                "{width}: {mask:?} in {clip:?}"
+            );
+        }
+    }
+    assert!(shown > 0 && hidden > 0);
+    Ok(())
+}
+
+#[test]
+fn a_short_track_still_maps_its_end_to_the_end() -> Result {
+    // The minimum thumb leaves half a pixel of travel.
+    let least = ThemeMetrics::for_density(Density::Standard);
+    let least = least.metric(MetricRole::ScrollbarMinimumThumb);
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., least + 0.5, 1.)?)?;
+    let text = TextDocument::new(&"row\n".repeat(400))?;
+    ui.mount_tree(Element::new("editor", Document::view(text)))?;
+    frame(&mut ui);
+    let bar = thumb(&mut ui)?;
+    for (y, kind) in [
+        (2., PointerKind::Press(PointerButton::Primary)),
+        (2.5, PointerKind::Move),
+    ] {
+        let point = Point::new(bar.x() + 1., y)?;
+        ui.pointer_input(PointerEvent::new(point, kind))?;
+        frame(&mut ui);
+    }
+    assert_eq!(visible(&ui).end, 401);
+
+    // A thumb that fills its track does not move the view when pressed.
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., least, 1.)?)?;
+    let text = TextDocument::new(&"row\n".repeat(400))?;
+    ui.mount_tree(Element::new("editor", Document::view(text)))?;
+    frame(&mut ui);
+    let at = Point::new(bar.x() + 1., 2.)?;
+    let wheel = PointerKind::Scroll(Point::new(0., 600.)?);
+    ui.pointer_input(PointerEvent::new(at, wheel))?;
+    frame(&mut ui);
+    let before = scroll(&ui);
+    assert!(before > 0.);
+    let press = PointerKind::Press(PointerButton::Primary);
+    ui.pointer_input(PointerEvent::new(at, press))?;
+    frame(&mut ui);
+    assert_eq!(scroll(&ui), before);
+    Ok(())
+}
+
+#[test]
+fn line_numbers_keep_room_for_ink_outside_the_advance() -> Result {
+    // Three digits of 7 pixels, each with 2.8 pixels of ink on both sides.
+    for width in 40..120 {
+        let width = width as f32;
+        let layout = DocumentLayout::new(TextDocument::new(&"\n".repeat(700))?)
+            .style(TextStyle::Body)
+            .line_numbers(true);
+        let layout = Rc::new(RefCell::new(layout));
+        let mut ui = window(width)?;
+        let font = ui.fonts().register(font::boxes(|_| 500, |_| 200))?;
+        ui.fonts().set_default(FontRole::Body, font)?;
+        let metrics = ui
+            .theme()
+            .metrics(Density::Standard)?
+            .with_metric(MetricRole::ItemGap, Length::from(0))?;
+        let lane = metrics.metric(MetricRole::ScrollbarLane);
+        ui.theme().set_metrics(Density::Standard, metrics)?;
+        let probe = Probe(layout.clone(), Size::new(width, 140.)?);
+        ui.mount_tree(Element::new("probe", probe))?;
+        layout.borrow_mut().scroll_by(4000.)?;
+        frame(&mut ui);
+        let gutter = width - lane - layout.borrow().text_width();
+        let color = Palette::dark().color(ColorRole::Muted);
+        let scene = ui.paint()?;
+        let (mut left, mut right) = (f32::MAX, 0_f32);
+        for command in scene.commands() {
+            if let DrawCommand::DrawMask { rect, paint, .. } = command
+                && *paint == Paint::Solid(color)
+            {
+                left = left.min(rect.x());
+                right = right.max(rect.x() + rect.width());
+            }
+        }
+        if gutter > 0.01 {
+            assert!(right - left >= 26.6, "{width}: {left}..{right}");
+        } else {
+            assert_eq!(right, 0., "{width}");
+            assert!(width < 100., "{width}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_view_that_grows_shows_the_start_of_lines_that_fit() -> Result {
+    let mut ui = window(100.)?;
+    let font = ui.fonts().register(font::boxes(|_| 500, |_| 0))?;
+    ui.fonts().set_default(FontRole::Body, font)?;
+    let text = TextDocument::new(&"x".repeat(20))?;
+    let view = Document::view(text).style(TextStyle::Body).wrap(false);
+    ui.mount_tree(Element::new("editor", view))?;
+    frame(&mut ui);
+    let wheel = PointerKind::Scroll(Point::new(500., 0.)?);
+    ui.pointer_input(PointerEvent::new(Point::new(50., 10.)?, wheel))?;
+    frame(&mut ui);
+    let text_end = |ui: &mut Runtime| -> Result<f32> {
+        let scene = ui.paint()?;
+        let masks = scene.commands().iter().filter_map(|c| match c {
+            DrawCommand::DrawMask { rect, .. } => Some(rect.x() + rect.width()),
+            _ => None,
+        });
+        Ok(masks.fold(0., f32::max))
+    };
+    // The 140 pixels of text end at the right edge, then fit from the left.
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    frame(&mut ui);
+    let end = text_end(&mut ui)?;
+    assert!((end - 140.).abs() <= 1., "{end}");
     Ok(())
 }
