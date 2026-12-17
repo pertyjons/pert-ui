@@ -11,8 +11,8 @@ No API, dependency or schedule is approved by this evaluation; it records priori
 domain boundaries, contract tensions and a probe-first order of work.
 
 **Status 2026-12-17:** the example-package move (step 0, `50d36f5`) and the general
-helpers H1 and H2 (step 1, 0.3.183) are done. Next is step 2, the controlled
-`InlineToggle` (#8). None of the numbered proposals is implemented yet.
+helpers H1 and H2 (step 1, 0.3.183) are done. Step 2 added the controlled
+`InlineToggle` (#8). Next is the direct-manipulation probe in step 3.
 
 **Guiding rules:**
 
@@ -35,7 +35,7 @@ helpers H1 and H2 (step 1, 0.3.183) are done. Next is step 2, the controlled
 
 | # | Proposal | Recommended home / disposition | General value | Priority | Estimated effort (impl / total incl. tests & docs) |
 |---:|---|---|---|---|---|
-| 8 | Controlled `InlineToggle::controlled(bool, ...)` | `pert-ui-widgets` | **Very high** — parity with `Checkbox`/`Toggle`, no contract change | **P1 (Quick win)** | **Very small** (~60–90 LOC / ~250–350 total) |
+| 8 | Controlled `InlineToggle::controlled(bool, ...)` | `pert-ui-widgets` | **Very high** — parity with `Checkbox`/`Toggle`, no contract change | **Done (step 2)** | **Very small** (~60–90 LOC / ~250–350 total) |
 | 1 | Drag handles (small pointer-drag helper, not `DragSession`) | **Probe first** -> `pert-ui-runtime` (`component`) if proven | **High** — crop handles, vector points, diagrams, grips | **P1 (Probe -> extract)** | **Medium** (~200–350 LOC / ~700–1,100 total) |
 | 2 | Live value feedback during drags | **Probe existing `SurfaceKind::Tooltip` first** -> `PartTooltip` mode or new `SurfaceKind` | **High** — immediate readout near window edges during drags | **P1 (Probe -> decide)** | **Medium** (~250–450 LOC / ~800–1,400 total; higher for a new `SurfaceKind`) |
 | 3 | Geometry queries (**segment, polyline, `Rect`**; defer `Path`) | `pert-ui-scene` | **High** — pure 2D hit testing in logical pixels | **P1 (Scoped)** | **Small–Medium** (~200–350 LOC / ~600–1,000 total; `Path` deferred) |
@@ -76,7 +76,7 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
 
 ### Phase 1 (P1) — One immediate parity win + coordinated direct-manipulation probe
 
-#### #8. Controlled `InlineToggle` — implement directly (`bool` only)
+#### #8. Controlled `InlineToggle` — done (`bool` only)
 
 - **Current code:** `Checkbox::controlled` and `Toggle::controlled` in
   [choice_controls.rs](../crates/pert-ui-widgets/src/choice_controls.rs) use
@@ -88,9 +88,11 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
   a controlled control's displayed value changes *only* through redescription. Adding
   a `ReadSignal<bool>` constructor to `controlled` would alter that contract and mix
   controlled and bound semantics.
-- **Action:** Add `InlineToggle::controlled(checked: bool, name, on_change)` only.
-  Verify Studio's workspace-restoration check using `Dynamic` over
-  `ToolWindowController::expanded_binding`.
+- **Result:** `InlineToggle::controlled(checked: bool, name, on_change)` works with
+  `Dynamic` over `ToolWindowController::expanded_binding`. The [workspace
+  test](../crates/pert-ui/tests/surfaces/tool_windows.rs) covers pre-flush
+  restoration, clicks and reset. The [controlled control
+  tests](../crates/pert-ui/tests/controls/controlled.rs) cover refusal.
 - **Retires / stop condition:** Retires mirrored `Signal<bool>` state and deferred
   post-mount sync for controlled toolbar toggles. Stop there if `Dynamic` +
   `InlineToggle::controlled` satisfies restoration before the first flush, toggle
@@ -385,8 +387,8 @@ of #3 (`Rect::intersects` and `contains_rect`, segments and polylines) are still
 0. Done in `50d36f5`: the example applications are packages in `examples/`.
 1. Done in 0.3.183: **H1** and **H2**. The remaining queries of **#3** are
    left to the probe in step 3.
-2. Implement **#8** (`InlineToggle::controlled(bool, ...)`) and verify workspace
-   restoration with `Dynamic` over `ToolWindowController::expanded_binding`.
+2. Done: **#8** (`InlineToggle::controlled(bool, ...)`) with workspace restoration
+   through `Dynamic` over `ToolWindowController::expanded_binding`.
 3. Probe **#1, #2, segment/polyline #3, #4 and captured #11** together in
    `examples/diagram-editor` plus an unrelated second view (crop handle or image tone
    curve) using today's public APIs.

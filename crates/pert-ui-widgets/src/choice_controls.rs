@@ -410,8 +410,8 @@ impl Component for BooleanControl {
         } = next;
         self.on_change = on_change;
         let mut invalidation = None;
-        if let Some(controlled) = (&*value as &dyn std::any::Any).downcast_ref::<Controlled>() {
-            self.checked = controlled.0;
+        if let Some(checked) = Controlled::described(&*value) {
+            self.checked = checked;
         }
         if !same_binding(&self.value, &value) {
             // A pending activation belongs to the old target: cancel it rather

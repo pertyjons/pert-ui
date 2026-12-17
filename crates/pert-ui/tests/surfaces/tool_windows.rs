@@ -1702,6 +1702,64 @@ fn stripe_help_follows_whether_the_button_shows_its_name() -> TestResult {
 }
 
 #[test]
+fn controlled_inline_toggle_follows_workspace_restore_clicks_and_reset() -> TestResult {
+    let mut ui = ui();
+    let tools = ToolWindowController::new();
+    let open = tools.expanded_binding(&ui, "files")?;
+    let build = || {
+        let controller = tools.clone();
+        let toggle = Dynamic::new(open.clone(), move |_, &expanded| {
+            let tools = controller.clone();
+            InlineToggle::controlled(expanded, "Files", move |_, next| {
+                if next {
+                    tools.expand("files")?;
+                } else {
+                    tools.collapse("files")?;
+                }
+                Ok(())
+            })
+            .icon(Icon::Folder)
+            .key("show-files")
+        });
+        ToolWindowLayout::new(toggle.key("toolbar"))
+            .window(window("files", ToolEdge::Left).expanded(true))
+            .controller(&tools)
+            .key("frame")
+    };
+    let check = |ui: &Runtime, expanded| {
+        assert_eq!(shown(ui, "files-body"), expanded);
+        assert_eq!(
+            details(ui, "show-files").properties.get("checked"),
+            Some(&InspectValue::Bool(expanded))
+        );
+    };
+    let root = ui.mount_tree(build())?;
+    flush(&mut ui);
+    check(&ui, true);
+    let defaults = ui.capture_workspace()?;
+    tools.collapse("files")?;
+    flush(&mut ui);
+    let collapsed = ui.capture_workspace()?;
+    tools.expand("files")?;
+    flush(&mut ui);
+    check(&ui, true);
+
+    let root = ui.replace_root(&root, build())?;
+    assert!(ui.restore_workspace(&collapsed)?.is_complete());
+    flush(&mut ui);
+    check(&ui, false);
+    let toggle = find(&ui, &root, "show-files");
+    testing::Driver::new(&mut ui).click(&toggle)?;
+    check(&ui, true);
+    testing::Driver::new(&mut ui).click(&toggle)?;
+    check(&ui, false);
+    assert!(ui.restore_workspace(&defaults)?.is_complete());
+    flush(&mut ui);
+    check(&ui, true);
+    Ok(())
+}
+
+#[test]
 fn expanded_binding_reflects_pre_flush_workspace_restore_and_root_replacement() -> TestResult {
     // Wishlist #2: collapse Keyboard, capture workspace, replace_root + restore_workspace
     // before the first flush, and verify the reactive binding reads false right away,

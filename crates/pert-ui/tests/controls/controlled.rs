@@ -1,4 +1,5 @@
-//! Controlled controls: `Checkbox::controlled`, `Toggle::controlled` and
+//! Controlled controls: `Checkbox::controlled`, `Toggle::controlled`,
+//! `InlineToggle::controlled` and
 //! `InlineText::controlled` show the value their description carries and
 //! propose each user change to their callback without writing anything.
 //!
@@ -17,8 +18,9 @@ type Log<T> = Rc<RefCell<Vec<T>>>;
 enum Kind {
     Checkbox,
     Toggle,
+    InlineToggle,
 }
-const KINDS: [Kind; 2] = [Kind::Checkbox, Kind::Toggle];
+const KINDS: [Kind; 3] = [Kind::Checkbox, Kind::Toggle, Kind::InlineToggle];
 
 /// A controlled checkbox or toggle keyed `"box"` that records its proposals.
 fn boolean(kind: Kind, checked: bool, log: &Log<bool>) -> Element {
@@ -30,6 +32,7 @@ fn boolean(kind: Kind, checked: bool, log: &Log<bool>) -> Element {
     match kind {
         Kind::Checkbox => Checkbox::controlled(checked, "Box", on_change).key("box"),
         Kind::Toggle => Toggle::controlled(checked, "Box", on_change).key("box"),
+        Kind::InlineToggle => InlineToggle::controlled(checked, "Box", on_change).key("box"),
     }
 }
 
@@ -38,6 +41,7 @@ fn bound(kind: Kind, value: &Signal<bool>) -> Element {
     match kind {
         Kind::Checkbox => Checkbox::new(value, "Box").key("box"),
         Kind::Toggle => Toggle::new(value, "Box").key("box"),
+        Kind::InlineToggle => InlineToggle::new(value, "Box").key("box"),
     }
 }
 
@@ -143,7 +147,7 @@ fn text(value: &str) -> Option<InspectValue> {
     Some(InspectValue::Text(value.to_owned()))
 }
 
-// ---- Checkbox::controlled and Toggle::controlled ----
+// ---- Controlled boolean controls ----
 
 /// Contract: the callback runs where a signal-bound control writes, with the
 /// negation of the value shown.
@@ -219,6 +223,7 @@ fn an_applied_proposal_shows_after_one_flush() -> TestResult {
                 match kind {
                     Kind::Checkbox => Checkbox::controlled(on, "Box", apply).key("box"),
                     Kind::Toggle => Toggle::controlled(on, "Box", apply).key("box"),
+                    Kind::InlineToggle => InlineToggle::controlled(on, "Box", apply).key("box"),
                 }
             })
             .key("root"),
@@ -263,6 +268,10 @@ fn a_changed_value_cancels_an_armed_press() -> TestResult {
         let mut s = Stage::new(boolean(kind, false, &log))?;
         s.pointer("box", PointerKind::Press(PointerButton::Primary))?;
         s.redescribe(boolean(kind, true, &log))?;
+        assert!(
+            s.shows(true),
+            "{kind:?}: the new value is shown before flush"
+        );
         s.flush()?;
         assert!(s.shows(true), "{kind:?}: the new value is shown");
         s.pointer("box", PointerKind::Release(PointerButton::Primary))?;
@@ -315,6 +324,9 @@ fn replaced_boolean(kind: Kind, constructor: &Log<bool>, replacement: &Log<bool>
         Kind::Toggle => Toggle::controlled(false, "Box", constructed)
             .on_change(replacing)
             .key("box"),
+        Kind::InlineToggle => InlineToggle::controlled(false, "Box", constructed)
+            .on_change(replacing)
+            .key("box"),
     }
 }
 
@@ -365,6 +377,7 @@ fn a_callback_error_propagates_and_is_not_replayed() -> TestResult {
         let control = match kind {
             Kind::Checkbox => Checkbox::controlled(false, "Box", failing).key("box"),
             Kind::Toggle => Toggle::controlled(false, "Box", failing).key("box"),
+            Kind::InlineToggle => InlineToggle::controlled(false, "Box", failing).key("box"),
         };
         let mut s = Stage::new(control)?;
         let id = s.id("box")?;

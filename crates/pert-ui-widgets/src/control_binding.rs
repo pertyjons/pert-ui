@@ -109,6 +109,15 @@ impl<T: Clone + PartialEq + 'static> ValueBinding<T> for Signal<T> {
 /// and the control shows it without ever writing it.
 pub(crate) struct Controlled(pub(crate) bool);
 
+impl Controlled {
+    /// Only a controlled description supplies a value before the next update.
+    pub(crate) fn described(binding: &dyn ValueBinding<bool>) -> Option<bool> {
+        (binding as &dyn std::any::Any)
+            .downcast_ref::<Self>()
+            .map(|value| value.0)
+    }
+}
+
 impl ValueBinding<bool> for Controlled {
     fn read(&self, _: &mut UpdateContext) -> Result<Reading<bool>, RuntimeError> {
         Ok(Reading {

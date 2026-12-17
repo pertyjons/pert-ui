@@ -746,9 +746,9 @@ experimental.
 Boolean controls and single-choice controls offer `on_change` after a successful
 local write or remote proposal submission, not after authority acceptance; it
 runs [in the input](#in-the-input).
-A [controlled](#controlled-controls) `Checkbox` or `Toggle` writes nothing: its
-`on_change`, like a controlled `InlineText`'s `on_save`, receives the user's
-proposal where the other paths write.
+A [controlled](#controlled-controls) `Checkbox`, `Toggle` or `InlineToggle` writes
+nothing. Its `on_change`, like a controlled `InlineText`'s `on_save`, receives
+the user's proposal where the other paths write.
 Application writes, same-value choices and refused edits do not call it. Failure
 propagates without rollback or replay. A redescribed handler replaces the old
 one, including removal. Select closes before invoking its list-context callback;
@@ -961,8 +961,8 @@ permission rules instead; bindings that switch presence or work
 
 ### Controlled controls
 
-`Checkbox::controlled`, `Toggle::controlled` and `InlineText::controlled` take
-a value the application owns, in their description, and a callback. They suit
+`Checkbox::controlled`, `Toggle::controlled`, `InlineToggle::controlled` and
+`InlineText::controlled` take an application-owned value and a callback. They suit
 data the application changes synchronously in its own model, such as the
 records behind a list's rows or a table's cells, whose descriptions carry no
 state owner. A controlled control has no host, revision or pending state, as
@@ -1002,11 +1002,11 @@ This is the exception to validating descriptions up front that
 [component redescription](#component-redescription) names.
 
 Callback timing: the callback runs at the moments a signal-bound control
-writes. `Checkbox` and `Toggle` call `on_change` at a matched primary release
-inside and a matched unmodified Enter or Space release, with the negation of
-the value shown; two activations before the next description propose the
-same value twice. `InlineText` calls `on_save` at Enter and when focus leaves
-the label, after the normalizer, with the normalized draft, only when it
+writes. `Checkbox`, `Toggle` and `InlineToggle` call `on_change` at a matched
+primary release inside and a matched unmodified Enter or Space release, with
+the negation of the value shown. Two activations before the next description
+propose the same value twice. `InlineText` calls `on_save` at Enter and when
+focus leaves the label, after the normalizer, with the normalized draft, only when it
 differs from the described text. A new description, Escape, hiding, removal,
 revoked permission, a refused draft and an inspection read never call it.
 A callback error propagates from the input call, with nothing to roll back;
@@ -1016,7 +1016,7 @@ save report.
 Redescription: the same value changes nothing, so a pending activation stays
 armed and an open draft stays open; a collection may describe its rows as
 often as it likes without disturbing an edit. A changed value is shown at
-once: it cancels a checkbox's pending activation, so a press made against
+once: it cancels a boolean control's pending activation, so a press made against
 one value never releases into a proposal against another, and ends an open
 `InlineText` session unsaved, as an application write does with a bound
 label. Changing the path under the same key, such as from `new` to

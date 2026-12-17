@@ -78,7 +78,8 @@ pub trait ListItems {
     ///   nothing, so after the source is replaced the new description shows
     ///   the changed record after the next flush.
     /// - **Controlled.** [`Checkbox::controlled`](crate::Checkbox::controlled),
-    ///   [`Toggle::controlled`](crate::Toggle::controlled) and
+    ///   [`Toggle::controlled`](crate::Toggle::controlled),
+    ///   [`InlineToggle::controlled`](crate::InlineToggle::controlled) and
     ///   [`InlineText::controlled`](crate::InlineText::controlled) take the
     ///   record's value itself and propose each user change to their
     ///   callback, which writes it to the application's records. They bind

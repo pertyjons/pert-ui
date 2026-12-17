@@ -7,6 +7,10 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `InlineToggle::controlled` for toolbar toggles whose value the
+  application owns. Each activation proposes a change. Only a new description
+  changes the displayed value.
+
 - Added `Driver::pointer`, `click_at`, `drag` and `begin_drag` for pointer
   input at window points in a headless test. `begin_drag` returns a
   `testing::PointerDrag` with `move_to`, `release` and `cancel`; dropping it

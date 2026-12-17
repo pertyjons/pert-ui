@@ -2,7 +2,7 @@
 //! accessible name and delayed help.
 use crate::ActivationState;
 use crate::choice_controls::{focus_ring, rounded};
-use crate::control_binding::{ValueBinding, same_binding};
+use crate::control_binding::{Controlled, ValueBinding, same_binding};
 use crate::popover::{HelpTimer, arrange_help};
 use crate::support::centered;
 use crate::support::{activation_key, key_result};
@@ -11,21 +11,22 @@ use crate::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// A latched square toggle for toolbars and channel strips, bound to a UI-local
-/// `Signal<bool>` or a boolean [`Parameter`], showing an icon or a glyph of at
-/// most two characters.
+/// A latched square toggle for toolbars and channel strips, showing an icon or
+/// a glyph of at most two characters. Bind it to a UI-local `Signal<bool>` or
+/// boolean [`Parameter`], or supply the value with [`Self::controlled`].
 ///
 /// The control is `ControlHeight` square for icon content; text content adds
 /// `ControlPaddingX`. It rests frameless like title-bar actions, fills with
 /// `SurfaceHover` on hover, `ButtonPressed` with `OnButtonPressed` content
 /// while pressed and, when on, `Primary` with `OnPrimary` content like a
 /// checked checkbox. Primary release inside or a
-/// matched unmodified Enter/Space release toggles the value once; OS repeats do not.
+/// matched unmodified Enter/Space release toggles the value once or
+/// proposes the change on a controlled toggle. OS repeats do not activate it.
 /// Escape, focus loss, hiding and removal cancel pending activation; an idle
 /// toggle leaves Escape to View, Window and Application commands. External
 /// writes repaint only subscribed controls. Re-describing the toggle under the
 /// same key applies its binding, name, content and enablement, cancelling a pending
-/// activation when the binding changes.
+/// activation when the binding or controlled value changes.
 ///
 /// The accessible name given at construction, or by [`Self::name`], feeds
 /// inspection and a delayed help surface on hover or keyboard focus, using the
@@ -103,6 +104,57 @@ impl InlineToggle {
     pub fn new(value: impl Into<Signal<bool>>, name: impl Into<TextSource>) -> Self {
         let value: Signal<bool> = value.into();
         Self::bound(Rc::new(value), name.into())
+    }
+    /// Shows the application's `checked` value with the same accessible name
+    /// and default glyph as [`Self::new`].
+    ///
+    /// Each activation calls `on_change` synchronously with `!checked`. Only a
+    /// new description changes the displayed value. To refuse, keep the old
+    /// value. Repeated activations then propose the same change. A changed
+    /// value cancels a pending press. Callback errors propagate to the input
+    /// caller without rollback or replay. [`Self::on_change`] replaces the callback.
+    ///
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    ///
+    /// Use [`Dynamic`] to follow a read-only source such as
+    /// [`ToolWindowController::expanded_binding`] without mirroring its state.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Dynamic, Element, Icon, InlineToggle, Label, Runtime, ToolWindow,
+    ///     ToolWindowController, ToolWindowLayout, Viewport, testing::Driver};
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
+    /// let tools = ToolWindowController::new();
+    /// let open = tools.expanded_binding(&ui, "files")?;
+    /// let controller = tools.clone();
+    /// let toggle = Dynamic::new(open, move |_, &expanded| {
+    ///     let tools = controller.clone();
+    ///     Element::new("show-files", InlineToggle::controlled(expanded, "Files", move |_, next| {
+    ///         if next { tools.expand("files")?; } else { tools.collapse("files")?; }
+    ///         Ok(())
+    ///     }).icon(Icon::Folder))
+    /// });
+    /// let layout = ToolWindowLayout::new(Element::new("center", toggle))
+    ///     .window(ToolWindow::new("files", "Files", Element::new("tree", Label::new("Files")))
+    ///         .icon(Icon::Folder).expanded(false))
+    ///     .controller(&tools);
+    /// let root = ui.mount_tree(Element::new("workspace", layout))?;
+    /// ui.flush(ui.now())?;
+    /// let button = ui.find_descendant(&root, "show-files")?.unwrap();
+    /// Driver::new(&mut ui).click(&button)?;
+    /// assert!(tools.is_expanded("files")?);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn controlled(
+        checked: bool,
+        name: impl Into<TextSource>,
+        on_change: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,
+    ) -> Self {
+        let mut toggle = Self::bound(Rc::new(Controlled(checked)), name.into());
+        toggle.checked = checked;
+        toggle.on_change = Some(Box::new(on_change));
+        toggle
     }
     /// Creates a toggle bound to a boolean parameter and named by it.
     ///
@@ -225,6 +277,8 @@ impl InlineToggle {
         self
     }
     /// Reports successful user writes or remote submissions as [`Toggle::on_change`].
+    /// On a [controlled](Self::controlled) toggle this replaces the constructor
+    /// callback and receives the proposed value without a write.
     /// Application writes and authority responses do not call it. Failures do not
     /// roll back or replay the write; redescription replaces the handler.
     ///
@@ -278,6 +332,9 @@ impl Component for InlineToggle {
         } = next;
         self.on_change = on_change;
         let mut invalidation = None;
+        if let Some(checked) = Controlled::described(&*value) {
+            self.checked = checked;
+        }
         if !same_binding(&self.value, &value) {
             // A pending activation belongs to the old target: cancel it rather
             // than let its release toggle the new one.

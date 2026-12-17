@@ -439,7 +439,8 @@ impl<T> Signal<T> {
     /// `ProgressBar::new`, with no binding. An
     /// editing control should be controlled where it can be:
     /// `Checkbox::controlled`,
-    /// `Toggle::controlled` and
+    /// `Toggle::controlled`,
+    /// `InlineToggle::controlled` and
     /// `InlineText::controlled` take the
     /// record's value and propose each change, with no binding. For an
     /// editing control without a controlled form, a per-row binding made here
