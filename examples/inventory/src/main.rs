@@ -24,11 +24,10 @@
 //!   buttons (`Button::command_icon`) whose help names the shortcut
 //!   (`Tooltip::command`), and inline fields and filters in the toolbar.
 //!
-//! Without arguments the example runs a headless session over generated
-//! items and checks its results, which needs no window:
-//! `cargo run -p pert-ui --example inventory --no-default-features`.
-//! `--items N` sets the number of items. With the `native` feature,
-//! `--window` opens it.
+//! Without arguments the application opens its window. `--headless` runs
+//! a session over generated items instead and checks its results, which needs
+//! no window: `cargo run -p pert-ui-example-inventory -- --headless`.
+//! `--items N` sets the number of items.
 mod app;
 mod model;
 mod session;
@@ -43,7 +42,6 @@ fn items() -> Result<usize, Box<dyn std::error::Error>> {
     }
 }
 
-#[cfg(feature = "native")]
 fn window(items: usize) -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::prelude::*;
     App::new("Inventory", move |ui| {
@@ -60,16 +58,9 @@ fn window(items: usize) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let items = items()?;
-    if std::env::args().any(|argument| argument == "--window") {
-        #[cfg(feature = "native")]
-        {
-            window(items)
-        }
-        #[cfg(not(feature = "native"))]
-        {
-            Err("--window needs the `native` feature".into())
-        }
-    } else {
+    if std::env::args().any(|argument| argument == "--headless") {
         session::run(items)
+    } else {
+        window(items)
     }
 }

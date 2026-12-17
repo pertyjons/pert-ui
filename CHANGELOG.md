@@ -7,6 +7,13 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- The diagram editor, live mixer, log explorer and inventory examples moved
+  from the `pert-ui` package to their own packages in `examples/`, beside the
+  text and interval editors, and no longer ship with the library. They open
+  their window by default: replace `cargo run -p pert-ui --example live_mixer
+  -- --window` with `cargo run -p pert-ui-example-live-mixer`, and add
+  `-- --headless` for the session that used to be the default.
+
 - Added `DocumentController` and `Document::controller`, which select and
   reveal a byte range in a mounted document, for Find Next and Go to Line. A
   request for a replaced document is refused.

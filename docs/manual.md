@@ -89,42 +89,44 @@ for multiline forms backed by a string.
 
 ## Example applications
 
-The [standalone examples](../examples/README.md) each have their own Cargo package.
-Run `cargo run -p pert-ui-example-text-editor` for a plain text editor with
-file dialogs, find, line numbers, unsaved change protection and a status line. It uses
-`Document::on_selection_change` to follow the caret after layout settles.
-Run `cargo run -p pert-ui-example-interval-editor` for a timeline editor built
-as a custom component: one geometry for painting and hit testing, drags that
-propose an edit the application accepts, and two linked `AxisMapping`s.
+The [example applications](../examples/README.md) each have their own Cargo
+package in `examples/`. Run one from the checkout to open its window, or add
+`-- --headless` for a session that checks its results without a window:
 
-The packaged examples are applications with headless sessions, run from the
-checkout:
+- [Text editor](../examples/text-editor/README.md), a plain text editor with
+  file dialogs, find, line numbers, unsaved change protection and a status
+  line. It uses `Document::on_selection_change` to follow the caret after
+  layout settles: `cargo run -p pert-ui-example-text-editor`.
+- [Interval editor](../examples/interval-editor/README.md), a timeline editor
+  built as a custom component: one geometry for painting and hit testing,
+  drags that propose an edit the application accepts, and two linked
+  `AxisMapping`s: `cargo run -p pert-ui-example-interval-editor`.
+- [Diagram editor](../examples/diagram-editor/README.md), a canvas widget with
+  an application around it: `cargo run -p pert-ui-example-diagram-editor`.
+- [Live mixer](../examples/live-mixer/README.md) connects a producer thread to
+  meters and parameters, with undo, retry of undelivered edits and a saved
+  layout: `cargo run -p pert-ui-example-live-mixer`.
+- [Log explorer](../examples/log-explorer/README.md) shows bounded collections
+  over hundreds of thousands of lines, worker loading, a live tail and
+  copying: `cargo run -p pert-ui-example-log-explorer`.
+- [Inventory](../examples/inventory/README.md) edits a table in place like a
+  spreadsheet, with commands, undo and row copy and paste:
+  `cargo run -p pert-ui-example-inventory`.
 
-- [`live_mixer`](../crates/pert-ui/examples/live_mixer.rs) connects a
-  producer thread to meters and parameters, with undo, retry of undelivered
-  edits and a saved layout:
-  `cargo run -p pert-ui --example live_mixer --no-default-features`.
-- [`diagram_editor`](../crates/pert-ui/examples/diagram_editor/main.rs) is a
-  canvas widget with an application around it:
-  `cargo run -p pert-ui --example diagram_editor --no-default-features --features cpu`.
-- [`log_explorer`](../crates/pert-ui/examples/log_explorer/main.rs) shows
-  bounded collections over hundreds of thousands of lines, worker loading, a
-  live tail and copying:
-  `cargo run -p pert-ui --example log_explorer --no-default-features`.
-- [`inventory`](../crates/pert-ui/examples/inventory/main.rs) edits a table
-  in place like a spreadsheet, with commands, undo and row copy and paste:
-  `cargo run -p pert-ui --example inventory --no-default-features`.
+Shorter examples ship with the library and, besides
+[`getting_started`](../crates/pert-ui/examples/getting_started.rs), run
+without a window:
+
 - [`dynamic_documents`](../crates/pert-ui/examples/dynamic_documents.rs)
-  opens documents with dynamic resources and external acceptance of edits,
-  headless only: `cargo run -p pert-ui --example dynamic_documents`.
+  opens documents with dynamic resources and external acceptance of edits:
+  `cargo run -p pert-ui --example dynamic_documents`.
 - [`layout_checks`](../crates/pert-ui/examples/layout_checks/main.rs) holds
   checks a test can copy: what is in view and receives a press, cancelled
   drags, alignment, cut-off text, changes between inspections, repeatable
-  images and replayed input, headless only:
+  images and replayed input:
   `cargo run -p pert-ui --example layout_checks --features cpu`.
 
-The first four also open a window with `-- --window`. The
-[gallery guide](../apps/gallery/README.md) shows every component on live
+The [gallery guide](../apps/gallery/README.md) shows every component on live
 pages, and [verification](verification.md) records execution evidence and
 the native-platform gaps.
 

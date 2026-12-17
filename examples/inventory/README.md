@@ -1,0 +1,30 @@
+# Inventory
+
+An inventory table edited in place like a spreadsheet.
+
+```sh
+cargo run --release --locked -p pert-ui-example-inventory
+```
+
+Press Enter or F2, double-click or type to edit a cell. Enter keeps the value,
+Escape cancels, and Tab and Shift+Tab move between editable cells. A refused
+value stays open for correction. `-- --items N` sets the number of generated
+items, by default 10,000.
+
+| Action | Shortcut |
+|---|---|
+| Add item, Duplicate, Delete | Ctrl+N, Ctrl+D, Delete |
+| Undo, Redo | Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y |
+| Copy rows, Paste rows | Ctrl+C, Ctrl+V |
+
+On macOS use Command in place of Ctrl.
+
+## How it works
+
+- [main.rs](src/main.rs) lists what the example shows and starts the window.
+- [model.rs](src/model.rs) is the application-owned store, which checks a
+  group of edits before any of it applies, with undo and redo.
+- [app.rs](src/app.rs) builds the table with one editor per column, the
+  filters and the shared commands.
+- [session.rs](src/session.rs) drives the application without a window. Run
+  `cargo run --locked -p pert-ui-example-inventory -- --headless`.

@@ -1,8 +1,8 @@
 //! The deterministic headless session: drives the editor through pointer
 //! and key input, the test driver's keys and shortcuts on the native command
 //! path, and checks the document, the selection, the inspector and the files
-//! it writes. With the `native` feature it also starts the application with
-//! `App::headless` and checks its close admission.
+//! it writes. It also starts the application with `App::headless` and checks
+//! its close admission.
 use crate::app::{self, DiagramApp};
 use crate::editor::Tool;
 use crate::model::{Diagram, NodeId};
@@ -568,7 +568,6 @@ pub fn run(dir: PathBuf) -> Outcome {
     s.shortcut('z', KeyCode::KeyZ, false)?;
 
     // Export renders the document by itself.
-    #[cfg(feature = "cpu")]
     {
         let png = app::export_png(&*s.doc()?)?;
         assert!(png.starts_with(b"\x89PNG"));
@@ -586,7 +585,6 @@ pub fn run(dir: PathBuf) -> Outcome {
     s.ui.shutdown();
     let cleanup = s.ui.take_shutdown_errors();
     assert!(cleanup.is_empty(), "{cleanup:?}");
-    #[cfg(feature = "native")]
     close_admission(dir.join("close"))?;
     let _ = std::fs::remove_dir_all(&dir);
     println!("diagram editor: headless session passed");
@@ -594,7 +592,6 @@ pub fn run(dir: PathBuf) -> Outcome {
 }
 
 /// Whether the editor `id` shows a draft it refuses.
-#[cfg(feature = "native")]
 fn refused(ui: &mut Runtime, id: &WidgetId) -> Result<bool, Box<dyn std::error::Error>> {
     Ok(Driver::new(ui).semantics(id)?.invalid)
 }
@@ -603,7 +600,6 @@ fn refused(ui: &mut Runtime, id: &WidgetId) -> Result<bool, Box<dyn std::error::
 /// `App::headless` in a folder of its own, and each close request through
 /// `HeadlessApp::admit_close`. Closing asks only with unsaved changes, in
 /// the diagram or a draft an inspector field keeps.
-#[cfg(feature = "native")]
 fn close_admission(dir: PathBuf) -> Outcome {
     use pert_ui::windowing::WindowCloseAction;
     type Headless = HeadlessApp<Rc<DiagramApp>>;

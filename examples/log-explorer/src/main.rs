@@ -26,11 +26,10 @@
 //! - a detail pane whose text can be selected and copied
 //!   (`SelectableText`).
 //!
-//! Without arguments the example runs a measured headless session over a
-//! generated log and checks its results, which needs no window:
-//! `cargo run -p pert-ui --example log_explorer --no-default-features`.
-//! `--lines N` sets the generated log's length. With the `native` feature,
-//! `--window` opens it.
+//! Without arguments the application opens its window. `--headless` runs
+//! a measured session over a generated log instead and checks its results, which needs
+//! no window: `cargo run -p pert-ui-example-log-explorer -- --headless`.
+//! `--lines N` sets the generated log's length.
 mod app;
 mod model;
 mod session;
@@ -45,7 +44,6 @@ fn lines() -> Result<u64, Box<dyn std::error::Error>> {
     }
 }
 
-#[cfg(feature = "native")]
 fn window(path: std::path::PathBuf) -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::prelude::*;
     App::new("Log explorer", move |ui| {
@@ -64,17 +62,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path =
         std::env::temp_dir().join(format!("pert-ui-log-explorer-{}.log", std::process::id()));
     model::generate(&path, lines()?)?;
-    let result = if std::env::args().any(|argument| argument == "--window") {
-        #[cfg(feature = "native")]
-        {
-            window(path.clone())
-        }
-        #[cfg(not(feature = "native"))]
-        {
-            Err("--window needs the `native` feature".into())
-        }
-    } else {
+    let result = if std::env::args().any(|argument| argument == "--headless") {
         session::run(path.clone(), lines()?)
+    } else {
+        window(path.clone())
     };
     std::fs::remove_file(&path)?;
     result

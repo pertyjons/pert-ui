@@ -238,8 +238,8 @@ Run it headlessly from a checkout with
 `Submitted` is a proposal, not authoritative acceptance; retain and inspect its
 [`AuthorityReceipt`] when delivery can be delayed or disconnected.
 
-The packaged
-[live mixer example](https://github.com/pertyjons/pert-ui/blob/main/crates/pert-ui/examples/live_mixer.rs)
+The
+[live mixer example](https://github.com/pertyjons/pert-ui/blob/main/examples/live-mixer/src/main.rs)
 puts the live-data and parameter paths together over an application-owned
 simulation: a producer thread behind a bounded command queue publishes levels
 through a [`series_bridge`] to [`LevelMeter`]s. Parameter sinks send the base
@@ -250,7 +250,6 @@ together with any undo or reset that did not reach the engine, sending current
 values so nothing stale overwrites a newer write. Undo and reset also work
 during a drag, which they end. The layout is saved and restored as a
 workspace, with decode failures and partial restores shown to the user. Dropping the engine stops and joins
-its thread. It runs a deterministic headless session with
-`cargo run -p pert-ui --example live_mixer --no-default-features`, and opens a
-window with `--window` when built with the `native` feature. The simulation is
-an ordinary thread and makes no real-time claim.
+its thread. Open it from a checkout with
+`cargo run -p pert-ui-example-live-mixer`, or add `-- --headless` for its
+deterministic session without a window. The simulation is an ordinary thread and makes no real-time claim.

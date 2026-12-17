@@ -534,12 +534,6 @@ fn representative_programs_import_only_their_globs() {
         &["pert_ui::component::*"],
         false,
     );
-    check(
-        "the diagram editor's canvas",
-        include_str!("../../examples/diagram_editor/canvas.rs"),
-        &["pert_ui::component::*"],
-        false,
-    );
 }
 
 /// A `testing` import after `fn main`'s closing brace is at module level,

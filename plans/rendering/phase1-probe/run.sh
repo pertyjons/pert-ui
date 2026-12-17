@@ -11,7 +11,7 @@
 # Each REV is exported with `git archive` into
 # target/phase1-probe/checkouts/LABEL. A scratch crate per checkout takes the
 # gallery's sources (with an adapter appended to its transforms page, for
-# the zoom workload's private cards), `live_mixer.rs` as the module `mixer` and the diagram
+# the zoom workload's private cards), the live mixer as the module `mixer` and the diagram
 # editor as the module `diagram` from that checkout, each example with its
 # `main` removed and an adapter from this folder appended; the diagram
 # editor's `crate::` paths become `crate::diagram::`. The harness and the
@@ -75,13 +75,20 @@ build() {
   fi
   cat "$here/gallery_adapter.rs" >> "$out/src/pages/layout/transforms.rs"
   echo 'pub(crate) use transforms::probe_zoom_canvas;' >> "$out/src/pages/layout.rs"
-  examples=$co/crates/pert-ui/examples
-  { strip_main "$examples/live_mixer.rs"; cat "$here/mixer_adapter.rs"; } > "$out/src/mixer.rs"
+  # Older checkouts kept the example applications in the facade package.
+  if [ -d "$co/examples/live-mixer" ]; then
+    mixer=$co/examples/live-mixer/src/main.rs
+    diagram=$co/examples/diagram-editor/src
+  else
+    mixer=$co/crates/pert-ui/examples/live_mixer.rs
+    diagram=$co/crates/pert-ui/examples/diagram_editor
+  fi
+  { strip_main "$mixer"; cat "$here/mixer_adapter.rs"; } > "$out/src/mixer.rs"
   for file in app canvas editor model session; do
-    sed 's/crate::/crate::diagram::/g' "$examples/diagram_editor/$file.rs" > "$out/src/diagram/$file.rs"
+    sed 's/crate::/crate::diagram::/g' "$diagram/$file.rs" > "$out/src/diagram/$file.rs"
   done
   {
-    strip_main "$examples/diagram_editor/main.rs" | sed 's/crate::/crate::diagram::/g'
+    strip_main "$diagram/main.rs" | sed 's/crate::/crate::diagram::/g'
     cat "$here/diagram_adapter.rs"
   } > "$out/src/diagram/mod.rs"
   {

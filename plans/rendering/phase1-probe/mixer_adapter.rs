@@ -1,7 +1,7 @@
 
 // ---------------------------------------------------------------------------
 // Phase 1 probe adapter, appended by plans/rendering/phase1-probe/run.sh to a
-// scratch copy of `live_mixer.rs` whose `main` was removed. It lives in the
+// scratch copy of the live mixer whose `main` was removed. It lives in the
 // example's module so it can reach the private `build`, `Command` and
 // `level`; the repository's example does not change.
 

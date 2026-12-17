@@ -246,14 +246,14 @@ Workspace gate, as CI runs it (`--locked` keeps `Cargo.lock` authoritative):
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example live_mixer
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_documents
 cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example layout_checks
-cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_editor
-cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
-cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
 cargo run --locked -p pert-ui-example-text-editor -- --headless
 cargo run --locked -p pert-ui-example-interval-editor -- --headless
+cargo run --locked -p pert-ui-example-diagram-editor -- --headless
+cargo run --locked -p pert-ui-example-live-mixer -- --headless
+cargo run --locked -p pert-ui-example-log-explorer -- --headless --lines 10000
+cargo run --locked -p pert-ui-example-inventory -- --headless --items 2000
 cargo run --locked -p pert-ui-gallery -- --headless
 RUSTDOCFLAGS="-D warnings" cargo test --locked --workspace --doc
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
@@ -262,7 +262,10 @@ cargo test --locked -p pert-ui-diagnostics -- --ignored
 
 The `cargo run` lines run the headless sessions in the facade and `examples/`. The facade uses the
 features the workspace build unifies so its examples are reused; a new
-headless example joins them here and in the workflow. The last line checks the
+headless example joins them here and in the workflow. An example application
+is its own package in `examples/`, opens its window by default and runs its
+session with `--headless`; `crates/pert-ui/examples` holds short API examples
+and test patterns that ship with the library. The last line checks the
 `trybuild` snapshots of the compiler messages pert-ui shapes; a changed message
 or a toolchain update regenerates them with `TRYBUILD=overwrite`, and the
 `.stderr` diff is reviewed like the `api/` listing

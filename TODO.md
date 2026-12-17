@@ -41,7 +41,7 @@ the [native evidence](docs/verification.md#native-evidence) record.
   none. Run `cargo run --locked -p pert-ui-native-checks -- interaction` and
   the hand check listed in the evidence table there and record the results.
 - [ ] **NATIVE-05** 2026-10-20 `docs/verification.md` — Verification and
-  review: the `diagram_editor`, `log_explorer` and `inventory` example
+  review: the diagram editor, log explorer and inventory example
   windows, `SelectableText`, table cell editing and Tab traversal scopes have
   Linux hand-check evidence (Fedora 44 GNOME/Wayland, 2026-10-28 and
   2026-11-05) but none on Windows or macOS. Run them by hand there (the

@@ -802,15 +802,15 @@ collection's bookkeeping still cost in proportion to the rows they touch:
 - A table builds every column of each mounted row, also the columns scrolled
   out of view.
 
-The [log explorer example](https://github.com/pertyjons/pert-ui/blob/main/crates/pert-ui/examples/log_explorer/main.rs)
+The [log explorer example](https://github.com/pertyjons/pert-ui/blob/main/examples/log-explorer/src/main.rs)
 puts this together over a generated log of hundreds of thousands of lines:
 bounded tables and a tree, row identities with a reverse index, loading in
 batches on a worker, appended lines inserted into each table's order instead
 of rebuilding it, a live tail that follows the last shown row, an Errors view
 that detaches, copying per table and selectable detail text. Its headless
 session reports mounted counts and flush times and checks that the counts
-stay bounded: `cargo run -p pert-ui --example log_explorer --no-default-features`,
-or open it with `cargo run -p pert-ui --example log_explorer -- --window`.
+stay bounded: `cargo run -p pert-ui-example-log-explorer -- --headless`. Leave
+`-- --headless` out to open its window.
 
 # An editable list of records
 
@@ -1079,7 +1079,7 @@ A single press on a title selects its row, a double click renames it, and
 Enter on the list renames the active row; with the label's default press
 behavior a press would focus the title instead and the row would never see
 it. The [inventory
-example](https://github.com/pertyjons/pert-ui/blob/main/crates/pert-ui/examples/inventory/main.rs)
+example](https://github.com/pertyjons/pert-ui/blob/main/examples/inventory/src/main.rs)
 applies the controlled checkbox to a table's checkbox column, and a
 [`Table`] edits text cells in place through its own editor instead.
 

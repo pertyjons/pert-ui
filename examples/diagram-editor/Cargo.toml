@@ -1,0 +1,16 @@
+[package]
+name = "pert-ui-example-diagram-editor"
+description = "A diagram editor around a custom canvas widget, built with pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+# `cpu` renders the PNG export without a window.
+pert-ui = { workspace = true, features = ["desktop", "cpu"] }
+
+[lints]
+workspace = true

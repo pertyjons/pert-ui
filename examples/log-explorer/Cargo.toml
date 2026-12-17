@@ -1,0 +1,15 @@
+[package]
+name = "pert-ui-example-log-explorer"
+description = "An explorer for logs of hundreds of thousands of lines, built with pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+pert-ui = { workspace = true, features = ["desktop"] }
+
+[lints]
+workspace = true

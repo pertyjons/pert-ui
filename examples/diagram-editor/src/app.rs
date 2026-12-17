@@ -200,7 +200,6 @@ pub struct DiagramApp {
 
 /// Renders the document by itself, sized to its content, on a second
 /// runtime with a light theme and the CPU renderer, and returns PNG bytes.
-#[cfg(feature = "cpu")]
 pub fn export_png(diagram: &Diagram) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     use pert_ui::cpu::CpuRenderer;
     use pert_ui::{CaptureRequest, CaptureTarget, ThemeMode, Viewport};
@@ -300,12 +299,9 @@ fn register(
         vec![primary('e')],
         move |_, _| {
             let path = f.dir.join("export.png");
-            #[cfg(feature = "cpu")]
             let written = export_png(&*e.diagram()?)
                 .map_err(|error| error.to_string())
                 .and_then(|png| std::fs::write(&path, png).map_err(|error| error.to_string()));
-            #[cfg(not(feature = "cpu"))]
-            let written: Result<(), String> = Err("this build has no `cpu` feature".to_owned());
             e.status.set(match written {
                 Ok(()) => format!("Exported {}", path.display()),
                 Err(error) => format!("Export failed: {error}"),
@@ -997,7 +993,6 @@ fn mount(
 /// refuses stays unsaved, and the inspector's form counts it. The layout is
 /// saved, and with unsaved changes, in the diagram or a draft the inspector
 /// keeps, the user is asked before they are discarded.
-#[cfg(feature = "native")]
 pub fn close_requested(
     app: &DiagramApp,
     ui: &mut Runtime,

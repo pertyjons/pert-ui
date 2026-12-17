@@ -26,24 +26,21 @@
 //! through a `FileBrowser` dialog and saved on background threads, work a
 //! closing dialog starts queued with `EventContext::defer`, a saved
 //! tool-window layout, close admission that also counts the drafts the
-//! inspector's fields keep, through a `FormFields` they report to, and, with
-//! the `cpu` feature, PNG export through a second runtime in the light theme.
+//! inspector's fields keep, through a `FormFields` they report to, and PNG
+//! export through a second runtime in the light theme, rendered on the CPU.
 //!
-//! Without arguments the example runs a deterministic headless session and
-//! checks its results, which needs no window:
-//! `cargo run -p pert-ui --example diagram_editor --no-default-features --features cpu`.
-//! Its close checks start the application with `App::headless`, so they need
-//! the `native` feature, which the default features include.
-//! With the `native` feature, `--window` opens it; files go to the folder
+//! Without arguments the application opens its window; files go to the folder
 //! given with `--dir`, by default `pert-ui-diagram-editor` in the system's
-//! temporary folder.
+//! temporary folder. `--headless` runs a deterministic session instead and
+//! checks its results, which needs no window:
+//! `cargo run -p pert-ui-example-diagram-editor -- --headless`.
+//! Its close checks start the application with `App::headless`.
 mod app;
 mod canvas;
 mod editor;
 mod model;
 mod session;
 
-#[cfg(feature = "native")]
 fn folder() -> std::path::PathBuf {
     std::env::args()
         .skip_while(|argument| argument != "--dir")
@@ -56,7 +53,6 @@ fn folder() -> std::path::PathBuf {
 
 /// The application, saving its files in `dir`: the window runs it, and the
 /// session's close checks start it headless.
-#[cfg(feature = "native")]
 fn application(
     dir: std::path::PathBuf,
 ) -> Result<pert_ui::App<std::rc::Rc<app::DiagramApp>>, Box<dyn std::error::Error>> {
@@ -92,20 +88,30 @@ fn application(
     }))
 }
 
-#[cfg(feature = "native")]
 fn window() -> Result<(), Box<dyn std::error::Error>> {
     application(folder())?.run()?;
     Ok(())
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().any(|argument| argument == "--window") {
-        #[cfg(feature = "native")]
+    if !std::env::args().any(|argument| argument == "--headless") {
         return window();
-        #[cfg(not(feature = "native"))]
-        return Err("--window needs the `native` feature".into());
     }
     session::run(
         std::env::temp_dir().join(format!("pert-ui-diagram-session-{}", std::process::id())),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    /// The canvas module shows that a widget needs only the `component` glob.
+    #[test]
+    fn the_canvas_imports_only_component_from_pert_ui() {
+        let uses: Vec<&str> = include_str!("canvas.rs")
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//") && line.contains("pert_ui"))
+            .collect();
+        assert_eq!(uses, ["use pert_ui::component::*;"]);
+    }
 }

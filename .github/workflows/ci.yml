@@ -45,21 +45,22 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - name: Run the examples' headless sessions
-        # The features are those the workspace build above unifies (the
-        # gallery adds png, svg and desktop-cpu), so the examples it built are
-        # reused, and diagram_editor's CPU export runs. Each session bounds its
-        # own waits; the timeout contains a hang that slips through.
+        # The facade examples name the features the workspace build above
+        # unifies (the gallery adds png, svg and desktop-cpu), so the ones it
+        # built are reused; the packages in examples/ choose their own. Each
+        # session bounds its own waits; the timeout contains a hang that slips
+        # through.
         timeout-minutes: 10
         shell: bash
         run: |
-          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example live_mixer
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_documents
           cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example layout_checks
-          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example diagram_editor
-          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example log_explorer -- --lines 10000
-          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example inventory -- --items 2000
           cargo run --locked -p pert-ui-example-text-editor -- --headless
           cargo run --locked -p pert-ui-example-interval-editor -- --headless
+          cargo run --locked -p pert-ui-example-diagram-editor -- --headless
+          cargo run --locked -p pert-ui-example-live-mixer -- --headless
+          cargo run --locked -p pert-ui-example-log-explorer -- --headless --lines 10000
+          cargo run --locked -p pert-ui-example-inventory -- --headless --items 2000
           cargo run --locked -p pert-ui-gallery -- --headless
       - run: cargo test --locked --workspace --doc
       - run: cargo doc --locked --workspace --no-deps
@@ -224,9 +225,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pkg-${{ matrix.toolchain }}-
       - name: Inspect library contents
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --exclude pert-ui-example-interval-editor --list
+        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude 'pert-ui-example-*' --list
       - name: Verify library packages
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude pert-ui-example-text-editor --exclude pert-ui-example-interval-editor
+        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude 'pert-ui-example-*'
 
   diagnostics:
     # Snapshots of the compiler messages pert-ui shapes with diagnostic

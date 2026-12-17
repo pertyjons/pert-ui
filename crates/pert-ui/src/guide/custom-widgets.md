@@ -1,14 +1,13 @@
 A custom widget is a [`Component`]. The [getting-started
 chapter](crate::guide::getting_started) shows a minimal one; this chapter covers
 what a widget that is dragged, clicked, typed into and inspected needs, and how
-an application around such a widget keeps its own document. The packaged
-[diagram editor example](https://github.com/pertyjons/pert-ui/blob/main/crates/pert-ui/examples/diagram_editor/main.rs)
+an application around such a widget keeps its own document. The
+[diagram editor example](https://github.com/pertyjons/pert-ui/blob/main/examples/diagram-editor/src/main.rs)
 puts every section together: a canvas container with one child per node, pan
 and zoom, selection, dragging, connecting, renaming in place, an inspector and
-an outline over an application-owned document with its own undo history. Run
-its deterministic headless session from a checkout with
-`cargo run -p pert-ui --example diagram_editor --no-default-features --features cpu`,
-or open it with `cargo run -p pert-ui --example diagram_editor --features cpu -- --window`.
+an outline over an application-owned document with its own undo history. Open
+it from a checkout with `cargo run -p pert-ui-example-diagram-editor`, or add
+`-- --headless` for its deterministic session without a window.
 
 # Imports
 

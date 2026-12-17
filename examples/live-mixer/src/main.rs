@@ -17,10 +17,9 @@
 //! The simulation is not real-time safe: it is an ordinary thread, and a real
 //! producer follows the time-critical endpoint rules in AGENTS.md.
 //!
-//! Without arguments the example runs a deterministic headless session and
-//! checks its results, which needs no window:
-//! `cargo run -p pert-ui --example live_mixer --no-default-features`. With the
-//! `native` feature, `--window` opens it in a native window instead.
+//! Without arguments the application opens its window. `--headless` runs a
+//! deterministic session instead and checks its results, which needs no
+//! window: `cargo run -p pert-ui-example-live-mixer -- --headless`.
 use pert_ui::{
     Capacity, CommandReceipt, CommandScope, Delivery, DeliveryMonitor, DeliverySnapshot,
     EditOutcome, InspectValue, KeyChord, KeyCode, LevelMeter, Mailbox, MetricRole, Orientation,
@@ -781,7 +780,6 @@ fn headless() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-#[cfg(feature = "native")]
 fn window() -> Result<(), Box<dyn std::error::Error>> {
     App::new("Live mixer", |ui| {
         let (mixer, _root) = build(ui)?;
@@ -799,11 +797,9 @@ fn window() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().any(|argument| argument == "--window") {
-        #[cfg(feature = "native")]
-        return window();
-        #[cfg(not(feature = "native"))]
-        return Err("--window needs the `native` feature".into());
+    if std::env::args().any(|argument| argument == "--headless") {
+        headless()
+    } else {
+        window()
     }
-    headless()
 }

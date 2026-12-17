@@ -13,8 +13,8 @@ Git history (this file at commit f5fde76).
 Run the smallest gate covering the change. The verification table and the
 workspace gate commands are in [AGENTS.md](../AGENTS.md) under
 "Verification and review", and `.github/workflows/ci.yml` is authoritative:
-it runs formatting, Clippy, the workspace tests, the packaged and standalone examples'
-headless sessions, the doctests, strict rustdoc, the diagnostics snapshots and
+it runs formatting, Clippy, the workspace tests, the facade examples' and
+example applications' headless sessions, the doctests, strict rustdoc, the diagnostics snapshots and
 the API listing gate. This page explains those checks rather than repeating
 the command list, so the list is kept in step in one place beside the
 workflow.
@@ -591,11 +591,11 @@ measured. Package counts are from `cargo tree -e normal` for `pert-ui` alone.
 
 ## Example applications
 
-The packaged examples' headless sessions run in the workspace gate; what each
-session drives is in its source. Local release-profile measurements on Fedora
+The headless sessions of the applications in `examples/` run in the workspace
+gate; what each session drives is in its source. Local release-profile measurements on Fedora
 44 x86_64 (24 threads):
 
-- `log_explorer` over 50 000 generated lines (0.3.31): loading about 36 ms, a
+- `log-explorer` over 50 000 generated lines (0.3.31): loading about 36 ms, a
   wheel step 4.13 ms, sorting 25 ms, content search 7 ms and an inspection
   snapshot from another thread 3 ms, with at most about 600 components
   mounted. Debug-profile development validation reported no unbounded
@@ -606,7 +606,7 @@ session drives is in its source. Local release-profile measurements on Fedora
   66 ms.
 
 On 2026-10-20 (0.3.51), with temporary instrumentation that is not kept, the
-`log_explorer` wheel step was split; each value is the median of three runs:
+`log-explorer` wheel step was split; each value is the median of three runs:
 
 | Lines | Wheel step | Text preparation | Shapings | Shaping | Rasterizations | Rasterization |
 |---|---|---|---|---|---|---|
