@@ -1,6 +1,7 @@
 //! Standard and inline controls bound to boolean, choice and stepped parameters
 //! through the public facade: one begin/commit per change, spec-supplied
 //! domains, cancellation, shared bindings and unavailable/faulted states.
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use std::{cell::RefCell, rc::Rc};
 
@@ -380,9 +381,9 @@ fn inline_integer_gestures_own_one_session_until_release() -> TestResult {
     // A focused wheel event is one complete edit.
     ui.key_input(KeyCode::Escape, KeyAction::Release)?;
     frame(&mut ui);
-    let [x, y, w, h] = ui.bounds(&row)?.ok_or("arranged")?.values();
+    let center = ui.bounds(&row)?.ok_or("arranged")?.center();
     ui.pointer_input(PointerEvent::new(
-        Point::new(x + w / 2.0, y + h / 2.0)?,
+        center,
         PointerKind::Scroll(Point::new(0.0, 1.0)?),
     ))?;
     assert_eq!(octave.snapshot().get()?.base, 2);
@@ -473,14 +474,7 @@ fn parameter_stepper_escape_releases_the_session_and_draft() -> TestResult {
     ))?;
     assert_eq!(value.snapshot().get()?.base, 0);
     assert_eq!(value.snapshot().get()?.preview, None);
-    ui.pointer_input(PointerEvent::new(
-        plus,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        plus,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).click_at(plus)?;
     assert_eq!(value.snapshot().get()?.base, 1);
     assert!(matches!(
         log.borrow().as_slice(),
@@ -559,12 +553,9 @@ fn an_inline_slider_drops_a_press_when_its_parameter_becomes_read_only() -> Test
     let shown = semantics(&ui, "control")?;
     assert!(shown.read_only && !shown.disabled);
     // The press is gone: moving and releasing neither edits nor opens text.
-    let moved = Point::new(point.x() - 40.0, point.y())?;
-    ui.pointer_input(PointerEvent::new(moved, PointerKind::Move))?;
-    ui.pointer_input(PointerEvent::new(
-        moved,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    let moved = point.offset(-40.0, 0.0)?;
+    Driver::new(&mut ui).pointer(moved, PointerKind::Move)?;
+    Driver::new(&mut ui).pointer(moved, PointerKind::Release(PointerButton::Primary))?;
     frame(&mut ui);
     assert_eq!(gain.snapshot().get()?.base, 0.25);
     Ok(())
@@ -931,18 +922,15 @@ fn inline_integer_pointer_previews_survive_frames_and_release_local_or_remote() 
             PointerKind::Press(PointerButton::Primary),
         ))?;
         for offset in [8.0, 16.0] {
-            ui.pointer_input(PointerEvent::new(
-                Point::new(point.x() + offset, point.y())?,
-                PointerKind::Move,
-            ))?;
+            Driver::new(&mut ui).pointer(point.offset(offset, 0.0)?, PointerKind::Move)?;
             frame(&mut ui);
         }
         assert_eq!(previews.borrow().as_slice(), [6, 8]);
         assert_eq!(parameter.snapshot().get()?.base, 4);
-        ui.pointer_input(PointerEvent::new(
-            Point::new(point.x() + 16.0, point.y())?,
+        Driver::new(&mut ui).pointer(
+            point.offset(16.0, 0.0)?,
             PointerKind::Release(PointerButton::Primary),
-        ))?;
+        )?;
         frame(&mut ui);
         if let Some(authority) = authority.as_ref() {
             let request = authority.request().expect("released drag submitted");
@@ -956,16 +944,8 @@ fn inline_integer_pointer_previews_survive_frames_and_release_local_or_remote() 
             [EditOutcome::Committed { value: 8, .. }]
         ));
         assert_eq!(parameter.snapshot().get()?.edit_source, None);
-        let [x, y, w, h] = ui.bounds(&children[1])?.ok_or("button bounds")?.values();
-        let point = Point::new(x + w / 2.0, y + h / 2.0)?;
-        ui.pointer_input(PointerEvent::new(
-            point,
-            PointerKind::Press(PointerButton::Primary),
-        ))?;
-        ui.pointer_input(PointerEvent::new(
-            point,
-            PointerKind::Release(PointerButton::Primary),
-        ))?;
+        let point = ui.bounds(&children[1])?.ok_or("button bounds")?.center();
+        Driver::new(&mut ui).click_at(point)?;
         assert_eq!(
             clicks.get(),
             1,
@@ -1126,10 +1106,7 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
         Some(InspectValue::Bool(true))
     );
     let bounds = ui.bounds(&drag)?.ok_or("arranged")?;
-    let center = Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
+    let center = bounds.center();
     let outcome = ui.pointer_input(PointerEvent::new(
         center,
         PointerKind::Press(PointerButton::Primary),

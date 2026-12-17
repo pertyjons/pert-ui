@@ -33,14 +33,9 @@ fn chord(ui: &mut Runtime, modifier: KeyCode, code: KeyCode) {
     ui.key_input(modifier, KeyAction::Release).unwrap();
     frame(ui);
 }
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-}
 fn click(ui: &mut Runtime, x: f32, y: f32, time: u64) {
     ui.flush(Duration::from_millis(time)).unwrap();
-    pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::click_at(ui, Point::new(x, y).unwrap());
     frame(ui);
 }
 #[derive(Clone, Default)]
@@ -177,7 +172,7 @@ fn concealed_text_paints_the_same_dots_and_caret_whatever_the_glyphs() {
     mount(&mut ui, TextField::new(secret.clone()).concealed(true));
     let paint = |ui: &mut Runtime| {
         key(ui, KeyCode::End);
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.paint().unwrap().commands().to_vec()
     };
     let narrow = paint(&mut ui);

@@ -406,16 +406,7 @@ fn highlighted_picker_labels_use_the_foreground_paired_with_the_fill() {
                     rect,
                     paint: pert_ui::Paint::Solid(color),
                     ..
-                } if bounds.contains(
-                    Point::new(
-                        rect.x() + rect.width() / 2.0,
-                        rect.y() + rect.height() / 2.0,
-                    )
-                    .unwrap(),
-                ) =>
-                {
-                    Some(*color)
-                }
+                } if bounds.contains(rect.center()) => Some(*color),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -462,12 +453,11 @@ fn highlighted_rows_survive_scroll_reconciliation() {
     let row = support::widget(&s.ui, &s.root, "item-0");
     let label = support::widget(&s.ui, &row, "name");
     let bounds = s.ui.bounds(&row).unwrap().unwrap();
-    s.ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut s.ui,
         Point::new(bounds.x() + 20.0, bounds.y() + bounds.height() / 2.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, 40.0).unwrap()),
-    ))
-    .unwrap();
-    s.ui.flush(s.ui.now()).unwrap();
+    );
     settle(&mut s.ui);
     assert!(s.ui.bounds(&row).unwrap().unwrap().y() < bounds.y());
     assert_eq!(support::widget(&s.ui, &s.root, "item-0"), row);
@@ -741,11 +731,11 @@ fn reopening_modal_picker_as_nonmodal_updates_dismissal_and_restores_original_op
     s.ui.reconcile_children(&s.root, vec![Element::new("picker", next)])
         .unwrap();
     s.open();
-    s.ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut s.ui,
         Point::new(790.0, 590.0).unwrap(),
         PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
+    );
     settle(&mut s.ui);
     assert_eq!(s.picker.status().unwrap(), PickStatus::Closed);
     assert_eq!(s.ui.focused(), Some(opener));

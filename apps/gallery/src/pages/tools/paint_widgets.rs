@@ -28,15 +28,6 @@ fn ring(
     )
 }
 
-fn inset(rect: Rect, by: f32) -> Result<Rect, DrawError> {
-    Ok(Rect::new(
-        rect.x() + by,
-        rect.y() + by,
-        (rect.width() - 2. * by).max(0.),
-        (rect.height() - 2. * by).max(0.),
-    )?)
-}
-
 /// A color over white and black halves, so that its transparency shows.
 fn paint_color(p: &mut Painter, rect: Rect, color: Color) -> Result<(), DrawError> {
     if color.alpha() < 1. {
@@ -324,7 +315,7 @@ impl Component for Tile {
             size.width(),
             (size.height() - self.caption_height()).max(0.),
         )?;
-        let face = inset(outer, 4.)?;
+        let face = outer.inset(4.into());
         if face.is_empty() {
             return Ok(());
         }
@@ -338,7 +329,7 @@ impl Component for Tile {
         if self.is_chosen {
             ring(
                 p,
-                inset(outer, 1.)?,
+                outer.inset(1.into()),
                 2.,
                 TILE_RADIUS + 2.,
                 ColorRole::Primary,
@@ -822,7 +813,7 @@ impl Component for PaintCanvas {
         if self.focused {
             ring(
                 p,
-                inset(Rect::from_size(size), 2.)?,
+                Rect::from_size(size).inset(2.into()),
                 2.,
                 radius,
                 ColorRole::FocusRing,
@@ -1076,7 +1067,7 @@ impl Component for ColorBar {
         if self.focused {
             ring(
                 p,
-                inset(Rect::from_size(size), 1.)?,
+                Rect::from_size(size).inset(1.into()),
                 2.,
                 TILE_RADIUS,
                 ColorRole::FocusRing,
@@ -1115,7 +1106,7 @@ impl Component for ColorBar {
                 Some(backdrop) => color.over(backdrop).into(),
                 None => color,
             };
-            p.fill_shape(inset(swatch, border)?, round(2.)?, color)?;
+            p.fill_shape(swatch.inset(Length::new(border)?), round(2.)?, color)?;
         }
         Ok(())
     }

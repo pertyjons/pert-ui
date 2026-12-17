@@ -836,7 +836,7 @@ mod rendered {
             Point::new(60.0, 40.0)?,
             Point::new(110.0, 15.0)?,
         ];
-        let moved = points.map(|p| Point::new(p.x() + 4.0, p.y() + 6.0).unwrap());
+        let moved = points.map(|p| p.offset(4.0, 6.0).unwrap());
         let style = StrokeStyle::new(Length::new(3.0)?);
         let color = Color::from_linear(0.2, 0.0, 0.4, 1.0)?;
         let shadowed = canvas(

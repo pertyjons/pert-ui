@@ -405,7 +405,7 @@ impl Component for Triangles {
         painter.fill_triangle([vertices[2], vertices[1], vertices[0]], Color::ACCENT)?;
         painter.with_clip(Rect::new(30.0, 0.0, 10.0, 20.0)?, |p| {
             p.fill_triangle(
-                vertices.map(|v| Point::new(v.x() + 30.0, v.y()).unwrap()),
+                vertices.map(|v| v.offset(30.0, 0.0).unwrap()),
                 Color::ACCENT,
             )
         })?;

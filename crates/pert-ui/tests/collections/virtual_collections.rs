@@ -2,8 +2,9 @@
 //! collections, through the facade. `virtual_list.rs` keeps the list's original
 //! contracts; these are what the shared pieces added.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::{cell::RefCell, collections::BTreeSet, rc::Rc, time::Duration};
+use std::{cell::RefCell, collections::BTreeSet, rc::Rc};
 use support::press;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -38,7 +39,7 @@ fn mounted(
     ui.set_viewport(Viewport::new(size.0, size.1, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(count)));
     let id = ui.mount_tree(Element::new("list", list(items.read_only())?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok((ui, id))
 }
 fn bounds(ui: &Runtime, list: &WidgetId, key: &str) -> Rect {
@@ -60,17 +61,10 @@ fn held(ui: &mut Runtime, modifier: KeyCode, key: KeyCode) {
     ui.key_input(modifier, KeyAction::Press).unwrap();
     press(ui, key);
     ui.key_input(modifier, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 fn click(ui: &mut Runtime, x: f32, y: f32) {
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-    }
-    ui.flush(Duration::ZERO).unwrap();
+    support::click_at(ui, Point::new(x, y).unwrap());
 }
 /// The selection's keys, shared as `ListSelection::selected` holds them.
 fn set(keys: &[&str]) -> Rc<BTreeSet<String>> {
@@ -123,11 +117,10 @@ fn a_horizontal_list_scrolls_along_x_even_from_a_vertical_wheel() -> TestResult 
         bounds(&ui, &list, "item-1").values(),
         [50.0, 0.0, 50.0, 60.0]
     );
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(10.0, 10.0)?,
         PointerKind::Scroll(Point::new(0.0, 500.0)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     assert!(is_mounted(&ui, &list, "item-10") && !is_mounted(&ui, &list, "item-0"));
     assert_eq!(bounds(&ui, &list, "item-10").x(), 0.0);
     Ok(())
@@ -150,7 +143,7 @@ fn navigation_crosses_items_that_are_not_mounted() -> TestResult {
                 Ok(())
             }),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // With a selection the list is a Tab stop even before it has an active item.
     ui.focus(&list)?;
     assert_eq!(selection.active().get()?, None);
@@ -202,7 +195,7 @@ fn a_grid_moves_by_item_across_and_by_line_along() -> TestResult {
             .lanes(4)?
             .selection(selection.clone()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&list)?;
     let active = |selection: &ListSelection| selection.active().get().unwrap().unwrap();
     press(&mut ui, KeyCode::ArrowRight);
@@ -226,7 +219,7 @@ fn multiple_selection_toggles_extends_and_moves_without_selecting() -> TestResul
         "list",
         VirtualList::new(items.read_only(), ROW)?.selection(selection.clone()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let selected = |selection: &ListSelection| selection.selected().get().unwrap();
 
     // A press on a row its content did not handle selects it and focuses the list.
@@ -289,7 +282,7 @@ fn a_rejected_write_leaves_the_range_anchor_where_it_was() -> TestResult {
         VirtualList::new(items.read_only(), ROW)?.selection(selection.clone()),
     ))?;
     selection.set_active(Some("item-2".into()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // A derived binding evaluates where writes are refused.
     let writer = selection.clone();
     let refused = ui
@@ -321,10 +314,10 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
         "list",
         VirtualList::new(items.read_only(), ROW)?.selection(selection.clone()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     selection.select(["item-1".to_owned(), "item-3".to_owned()])?;
     selection.set_active(Some("item-1".into()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // The tops of what `role` fills, and of the rows the focus ring outlines.
     let seen = |ui: &mut Runtime, role: ColorRole| {
         let color = Palette::dark().color(role);
@@ -350,7 +343,7 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
     // one among them gets no ring but one band in the text color, which
     // tells it from the other selected row.
     ui.focus(&list)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         seen(&mut ui, ColorRole::SelectionFocused),
         (vec![ROW, ROW * 3.0], vec![])
@@ -361,7 +354,7 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
         ui.theme()
             .set_color(ThemeMode::Dark, ColorRole::OnSelection, text)
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let tops: Vec<f32> = support::colored(&ui.paint().unwrap(), text)
             .iter()
             .map(|rect| rect.y())
@@ -370,12 +363,12 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
     };
     assert_eq!(band(&mut ui), [ROW]);
     selection.set_active(Some("item-3".into()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(band(&mut ui), [ROW * 3.0]);
     // An active row that is not selected has no fill to show focus, so it
     // keeps the ring.
     selection.set_active(Some("item-2".into()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         seen(&mut ui, ColorRole::SelectionFocused),
         (vec![ROW, ROW * 3.0], vec![ROW * 2.0])
@@ -388,11 +381,11 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
         "single",
         VirtualList::new(items.read_only(), ROW)?.selection(single.clone()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     single.select(["item-1".to_owned()])?;
     single.set_active(Some("item-1".into()))?;
     ui.focus(&list)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(seen(&mut ui, ColorRole::SelectionFocused).0, [ROW]);
     assert_eq!(band(&mut ui), none);
     Ok(())
@@ -408,7 +401,7 @@ fn the_selection_is_application_state_that_the_list_draws_and_never_prunes() -> 
         "list",
         VirtualList::new(items.read_only(), ROW)?.selection(selection.clone()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let fill = |ui: &mut Runtime| {
         let theme = ui.theme();
         let color = theme
@@ -428,7 +421,7 @@ fn the_selection_is_application_state_that_the_list_draws_and_never_prunes() -> 
     assert!(fill(&mut ui).is_empty());
     // The application writes the selection; the list draws it beneath the rows.
     selection.select(["item-1".to_owned(), "item-3".to_owned(), "gone".to_owned()])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(fill(&mut ui), [ROW, ROW * 3.0]);
     // The list holds the selection's own set, not a copy of it: the signal,
     // the list and this read share one allocation.
@@ -436,7 +429,7 @@ fn the_selection_is_application_state_that_the_list_draws_and_never_prunes() -> 
 
     // A smaller source drops rows from view; the selection is left as it was.
     items.set(ListSource::new(Labels(2)))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(fill(&mut ui), [ROW]);
     assert_eq!(
         selection.selected().get()?,
@@ -528,12 +521,11 @@ impl ListItems for Mixed {
     }
 }
 fn wheel(ui: &mut Runtime, delta: f32) {
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        ui,
         Point::new(10.0, 10.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, delta).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
 }
 fn mounted_rows(ui: &Runtime, list: &WidgetId) -> Vec<(usize, Rect)> {
     let mut rows: Vec<_> = ui
@@ -559,7 +551,7 @@ fn estimated_rows_take_their_own_heights_and_stack_without_gaps() -> TestResult 
         "list",
         VirtualList::estimated(items.read_only(), 30.0)?.overscan(1),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let rows = mounted_rows(&ui, &list);
     assert_eq!(rows[0].1.y(), 0.0);
     for pair in rows.windows(2) {
@@ -594,7 +586,7 @@ fn rows_measured_above_the_viewport_do_not_move_what_is_on_screen() -> TestResul
         "list",
         VirtualList::estimated(items.read_only(), 30.0)?.overscan(0),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // Jump far down in one step, so every row above is still an estimate.
     wheel(&mut ui, 30_000.0);
     for _ in 0..40 {
@@ -641,7 +633,7 @@ fn rows_given_a_theme_measurement_follow_the_density() -> TestResult {
     };
     for density in [Density::Standard, Density::Comfortable, Density::Compact] {
         ui.theme().set_density(density)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let height = control(&ui, density)?;
         assert_eq!(bounds(&ui, &list, "item-0").height(), height, "{density:?}");
         assert_eq!(bounds(&ui, &list, "item-1").y(), height, "{density:?}");
@@ -660,7 +652,7 @@ fn rows_given_a_theme_measurement_follow_the_density() -> TestResult {
         .with_metric(MetricRole::ControlHeight, Length::from(0))?;
     theme.set_metrics(Density::Compact, zero)?;
     assert!(matches!(
-        ui.flush(Duration::ZERO),
+        ui.flush(ui.now()),
         Err(RuntimeError::Geometry(GeometryError::Empty))
     ));
     Ok(())
@@ -680,7 +672,7 @@ fn a_density_change_keeps_the_top_row_and_a_pending_reveal() -> TestResult {
             .controller(controller.clone()),
     ))?;
     let receipt = controller.reveal("item-500")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         matches!(receipt.status(), ListRevealStatus::Mounted(_)),
         "{:?}",
@@ -699,7 +691,7 @@ fn a_density_change_keeps_the_top_row_and_a_pending_reveal() -> TestResult {
     let before = bounds(&ui, &list, &top).y();
     for density in [Density::Compact, Density::Standard] {
         ui.theme().set_density(density)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(is_mounted(&ui, &list, &top), "{density:?}");
         let y = bounds(&ui, &list, &top).y();
         assert!((y - before).abs() <= 40.0 && y >= -40.0, "{density:?}: {y}");
@@ -725,7 +717,7 @@ fn a_density_change_reaims_a_pending_reveal_even_when_the_mounted_range_is_uncha
             .controller(controller.clone()),
     ))?;
     let receipt = controller.reveal("item-9")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         matches!(receipt.status(), ListRevealStatus::Mounted(_)),
         "{:?}",

@@ -22,9 +22,10 @@ fn static_live_wheel_scrolling_reuses_prepared_controls() {
         ui.flush(ui.now()).unwrap();
         ui.paint().unwrap();
         let scroll_bounds = ui.bounds(&scroll).unwrap();
-        let [x, y, w, h] = scroll_bounds.unwrap().values();
+        let shown = scroll_bounds.unwrap();
+        let [_, y, _, h] = shown.values();
         assert!(h > 0.0 && y >= 0.0 && y + h <= 640.0);
-        let position = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
+        let position = shown.center();
         let trace_bounds = ui.bounds(&trace).unwrap();
         let before_y = ui.bounds(&first).unwrap().unwrap().y();
         ui.clear_profile().unwrap();

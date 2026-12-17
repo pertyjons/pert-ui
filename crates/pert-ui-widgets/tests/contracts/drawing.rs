@@ -1,4 +1,5 @@
 //! Public drawing extensions and retained cache behavior without a window/GPU.
+use pert_ui_widgets::testing::Driver;
 use pert_ui_widgets::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -38,7 +39,7 @@ fn scene_keeps_parent_body_child_and_foreground_order() -> TestResult {
         "parent",
         LayeredParent(vec![Element::new("child", Child)]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert_eq!(scene.commands().len(), 3);
     let colors = scene
@@ -98,22 +99,22 @@ fn unchanged_components_keep_drawing_across_other_updates_and_exposure() -> Test
         ))?);
     }
     assert_eq!(ui.paint(), Err(DrawError::PendingUpdates));
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.paint()?.len(), 2);
     ui.paint()?;
     assert_eq!([counts[0].get(), counts[1].get()], [1, 1]);
     value.set(1)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     assert_eq!([counts[0].get(), counts[1].get()], [2, 1]);
     ui.set_visible(&ids[0], false)?;
     assert_eq!(ui.paint()?.len(), 1);
     ui.set_viewport(Viewport::new(800.0, 600.0, 2.0)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     assert_eq!([counts[0].get(), counts[1].get()], [2, 2]);
     ui.set_visible(&ids[0], true)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     assert_eq!([counts[0].get(), counts[1].get()], [3, 2]);
     assert_eq!(ui.next_deadline(), None);
@@ -138,11 +139,11 @@ fn failed_paint_is_retryable_and_restores_write_phase() -> TestResult {
             fail: fail.clone(),
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.paint(), Err(DrawError::Scene(SceneError::InvalidColor)));
     value.set(1)?;
     fail.set(false);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.paint()?.len(), 1);
     assert_eq!(paints.get(), 2);
     Ok(())
@@ -228,7 +229,7 @@ fn text_prepared_in_measure_paints_its_coverage_in_every_mode() -> TestResult {
                 layout: std::cell::RefCell::new(None),
             },
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let scene = ui.paint()?;
         let masks: Vec<_> = scene
             .commands()
@@ -344,7 +345,7 @@ fn shape_clips_elide_soundly_and_layers_restore_on_panic() -> TestResult {
             )
         };
         ui.mount_tree(elem)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         Ok(ui.paint()?)
     };
 
@@ -408,7 +409,7 @@ fn shape_clips_elide_soundly_and_layers_restore_on_panic() -> TestResult {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new("t", TransparentGroup(ran.clone())))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert!(ran.get());
     assert!(scene.is_empty());
@@ -443,7 +444,7 @@ fn shape_clips_elide_soundly_and_layers_restore_on_panic() -> TestResult {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new("recover", PanicRecover))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert_eq!(scene.commands().len(), 1);
     assert!(matches!(scene.commands()[0], DrawCommand::FillRect { .. }));
@@ -501,7 +502,7 @@ fn container_opacity_signal_merging_non_drawing_wrappers_and_view_scaling() -> T
             child: Some(Element::new("child", CountedFill(Rc::new(Cell::new(0))))),
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert!(matches!(
         scene.commands(),
@@ -525,7 +526,7 @@ fn container_opacity_signal_merging_non_drawing_wrappers_and_view_scaling() -> T
             .clip_shape(Shape::rounded(Length::from(12)))
             .opacity_signal(op.read_only()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert_eq!(child_paints.get(), 1);
     assert!(matches!(
@@ -541,7 +542,7 @@ fn container_opacity_signal_merging_non_drawing_wrappers_and_view_scaling() -> T
         ] if *opacity == Opacity::new(0.6)?
     ));
     op.set(Opacity::new(0.3)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert_eq!(
         child_paints.get(),
@@ -574,7 +575,7 @@ fn container_opacity_signal_merging_non_drawing_wrappers_and_view_scaling() -> T
         )])
         .controller(&zoom),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let Some(DrawCommand::PushLayer {
         clip: Some(layer_clip),
@@ -626,7 +627,7 @@ fn promoted_overlay_escapes_ancestor_layer_and_transparent_skips_subtree() -> Te
             .opacity(Opacity::new(0.5)?),
         )]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     // The card's PushLayer/PopLayer closes before the promoted popover's FillRect.
     let commands = scene.commands();
@@ -670,7 +671,7 @@ fn promoted_overlay_escapes_ancestor_layer_and_transparent_skips_subtree() -> Te
             .preferred_size(Size::new(40.0, 40.0)?)
             .opacity(Opacity::TRANSPARENT),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert_eq!(paints.get(), 1, "dirty presented child still paints once");
     assert!(
@@ -703,7 +704,7 @@ fn container_clip_shape_matches_border_and_non_presented_opacity_schedules_paint
             .border_role(ColorRole::PanelBorder)
             .clip_shape(custom),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let shapes: Vec<Shape> = scene
         .commands()
@@ -773,13 +774,13 @@ fn container_clip_shape_matches_border_and_non_presented_opacity_schedules_paint
             child: Some(Element::new("child", Fill)),
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let _ = ui.paint()?;
     assert!(!testing::HostIntegration::needs_paint(&ui));
 
     // Change 0.5 -> 0.8 on non-presented wrapper.
     alpha.set(Opacity::new(0.8)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         testing::HostIntegration::needs_paint(&ui),
         "opacity change on non-presented wrapper must schedule paint"
@@ -793,7 +794,7 @@ fn container_clip_shape_matches_border_and_non_presented_opacity_schedules_paint
 
     // Change 0.8 -> 1.0 (opaque) on non-presented wrapper.
     alpha.set(Opacity::OPAQUE)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         testing::HostIntegration::needs_paint(&ui),
         "returning non-presented wrapper to OPAQUE must schedule paint"
@@ -832,7 +833,7 @@ fn bordered_container_and_group_clip_children_to_rounded_corners() -> TestResult
             .background(Color::SURFACE)
             .border_role(ColorRole::PanelBorder),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert!(
         scene.commands().iter().any(|c| matches!(
@@ -856,7 +857,7 @@ fn bordered_container_and_group_clip_children_to_rounded_corners() -> TestResult
             .border_role(ColorRole::PanelBorder)
             .clip_shape(Shape::RECTANGLE),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert!(
         scene
@@ -876,7 +877,7 @@ fn bordered_container_and_group_clip_children_to_rounded_corners() -> TestResult
             group = group.frameless();
         }
         ui.mount_tree(Element::new("group", group))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let scene = ui.paint()?;
         assert!(
             scene
@@ -915,7 +916,7 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
         ),
     );
     ui.mount_tree(Element::new("layer", WindowLayer::new([resizable_win])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert!(
         scene
@@ -939,7 +940,7 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
     )
     .resizable(false);
     ui.mount_tree(Element::new("layer", WindowLayer::new([fixed_win])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert!(
         scene.commands().iter().any(|c| matches!(
@@ -965,7 +966,7 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
         )
         .closable(closable);
         ui.mount_tree(Element::new("layer", WindowLayer::new([win])))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         // Hover over the title bar (near top-left inside the window border).
         let bounds = ui
             .inspect()
@@ -974,11 +975,10 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
             .find(|c| c.key == "win")
             .and_then(|c| c.details.box_model.border_box)
             .expect("floating window bounds");
-        ui.pointer_input(PointerEvent::new(
+        Driver::new(&mut ui).pointer(
             Point::new(bounds[0] + 20.0, bounds[1] + 10.0)?,
             PointerKind::Move,
-        ))?;
-        ui.flush(Duration::ZERO)?;
+        )?;
         let scene = ui.paint()?;
         // Find the hovered title overlay DrawShape (smallest width <= full window width,
         // non-square top-left corner, y inside border).
@@ -1017,9 +1017,9 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
         )
         .controller(&controller);
     ui.mount_tree(Element::new("frame", layout))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     controller.expand("files")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert!(
         scene.commands().iter().any(|c| matches!(
@@ -1067,9 +1067,7 @@ fn drag_preview_defaults_to_translucent_group_and_accepts_opacity_override() -> 
                 }
                 PointerKind::Move => {
                     if let Some(start) = self.armed
-                        && (event.position().x() - start.x())
-                            .hypot(event.position().y() - start.y())
-                            >= DRAG_THRESHOLD
+                        && event.position().distance(start) >= DRAG_THRESHOLD
                     {
                         self.armed = None;
                         let mut preview = DragPreview::element(Element::new(
@@ -1110,16 +1108,12 @@ fn drag_preview_defaults_to_translucent_group_and_accepts_opacity_override() -> 
                 preview_opacity: override_op,
             },
         ))?;
-        ui.flush(Duration::ZERO)?;
-        ui.pointer_input(PointerEvent::new(
+        ui.flush(ui.now())?;
+        Driver::new(&mut ui).pointer(
             Point::new(10.0, 10.0)?,
             PointerKind::Press(PointerButton::Primary),
-        ))?;
-        ui.pointer_input(PointerEvent::new(
-            Point::new(30.0, 10.0)?,
-            PointerKind::Move,
-        ))?;
-        ui.flush(Duration::ZERO)?;
+        )?;
+        Driver::new(&mut ui).pointer(Point::new(30.0, 10.0)?, PointerKind::Move)?;
         let scene = ui.paint()?;
         let found_layer = scene.commands().iter().find_map(|c| match *c {
             DrawCommand::PushLayer { opacity, .. } if !opacity.is_opaque() => Some(opacity),
@@ -1186,7 +1180,7 @@ fn a_shape_under_a_view_transform_is_composed_at_its_displayed_size()
         )])
         .controller(&zoom),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let shapes = |ui: &mut Runtime| -> Result<Vec<(ShapeGeometry, Option<Border>)>, DrawError> {
         Ok(ui
             .paint()?

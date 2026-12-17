@@ -75,14 +75,9 @@ fn shown(ui: &Runtime, id: &WidgetId) -> String {
         other => panic!("text {other:?}"),
     }
 }
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-}
 fn click(ui: &mut Runtime, x: f32, y: f32, time: u64) {
     ui.flush(Duration::from_millis(time)).unwrap();
-    pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::click_at(ui, Point::new(x, y).unwrap());
     frame(ui);
 }
 fn key(ui: &mut Runtime, code: KeyCode) {
@@ -128,15 +123,15 @@ fn a_drag_selects_and_the_copy_chord_copies_exactly_that() {
         copied,
         ..
     } = setup(TEXT);
-    pointer(
+    support::pointer(
         &mut ui,
         1.0,
         8.0,
         PointerKind::Press(PointerButton::Primary),
     );
     assert_eq!(ui.focused(), Some(text.clone()), "the press focused it");
-    pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         60.0,
         8.0,
@@ -154,18 +149,7 @@ fn a_drag_selects_and_the_copy_chord_copies_exactly_that() {
     key(&mut ui, KeyCode::End);
     ui.flush(Duration::from_millis(1000)).unwrap();
     ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
-    pointer(
-        &mut ui,
-        60.0,
-        8.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(
-        &mut ui,
-        60.0,
-        8.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
+    support::click_at(&mut ui, Point::new(60.0, 8.0).unwrap());
     ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)
         .unwrap();
     frame(&mut ui);
@@ -237,18 +221,18 @@ fn the_editors_movement_keys_move_and_extend_the_selection() {
 #[test]
 fn escape_ends_a_drag_then_collapses_then_bubbles() {
     let Setup { mut ui, text, .. } = setup(TEXT);
-    pointer(
+    support::pointer(
         &mut ui,
         1.0,
         8.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     let dragged = selection(&ui, &text);
     key(&mut ui, KeyCode::Escape);
     // The drag ended and kept its selection: moving no longer extends it.
-    pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     assert_eq!(selection(&ui, &text), dragged);
     key(&mut ui, KeyCode::Escape);
@@ -343,13 +327,13 @@ fn the_context_menu_copies_the_selection_it_keeps() {
     for _ in 0..3 {
         shifted(&mut ui, KeyCode::ArrowRight);
     }
-    pointer(
+    support::pointer(
         &mut ui,
         80.0,
         8.0,
         PointerKind::Press(PointerButton::Secondary),
     );
-    pointer(
+    support::pointer(
         &mut ui,
         80.0,
         8.0,
@@ -515,7 +499,7 @@ fn a_replacement_ends_a_drag_and_empty_text_gives_up_focus() {
         value,
         ..
     } = setup(TEXT);
-    pointer(
+    support::pointer(
         &mut ui,
         1.0,
         8.0,
@@ -524,7 +508,7 @@ fn a_replacement_ends_a_drag_and_empty_text_gives_up_focus() {
     frame(&mut ui);
     value.set("the quick brown fox jumps".into()).unwrap();
     frame(&mut ui);
-    pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     assert_eq!(selection(&ui, &text), "0..0", "the drag ended");
     assert_eq!(ui.focused(), Some(text.clone()));
@@ -719,7 +703,7 @@ fn a_binding_from_another_runtime_fails_the_update() {
     ui.mount_tree(SelectableText::new(foreign.read_only()).key("text"))
         .unwrap();
     assert_eq!(
-        ui.flush(Duration::ZERO).unwrap_err(),
+        ui.flush(ui.now()).unwrap_err(),
         RuntimeError::ForeignRuntime
     );
 }
@@ -780,13 +764,13 @@ fn semantics_name_it_by_its_text_and_content_search_finds_it() {
 #[test]
 fn cancelled_input_ends_a_drag_and_keeps_the_selection() {
     let Setup { mut ui, text, .. } = setup(TEXT);
-    pointer(
+    support::pointer(
         &mut ui,
         1.0,
         8.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     let dragged = selection(&ui, &text);
     ui.cancel_input().unwrap();
@@ -794,7 +778,7 @@ fn cancelled_input_ends_a_drag_and_keeps_the_selection() {
     assert_eq!(ui.focused(), Some(text.clone()), "focus stays");
     // A move over the text itself, which it receives without capture.
     assert!(ui.bounds(&text).unwrap().unwrap().width() > 100.0);
-    pointer(&mut ui, 100.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     assert_eq!(selection(&ui, &text), dragged);
 }
@@ -830,17 +814,17 @@ fn native_keys_are_read_by_their_layout_identity() {
 #[test]
 fn native_escape_ends_a_drag_before_collapsing() {
     let Setup { mut ui, text, .. } = setup(TEXT);
-    pointer(
+    support::pointer(
         &mut ui,
         1.0,
         8.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     let dragged = selection(&ui, &text);
     native_escape(&mut ui);
-    pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     assert_eq!(
         selection(&ui, &text),
@@ -906,23 +890,23 @@ fn another_source_ends_a_drag_and_the_same_source_keeps_it() {
         .unwrap();
     frame(&mut ui);
     let text = widget(&ui, &root, "text");
-    pointer(
+    support::pointer(
         &mut ui,
         1.0,
         8.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 40.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 40.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     which.set(1).unwrap();
     frame(&mut ui);
-    pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 60.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     let kept = selection(&ui, &text);
     assert_ne!(kept, "0..0", "the same source keeps the drag going");
     which.set(2).unwrap();
     frame(&mut ui);
-    pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
+    support::pointer(&mut ui, 200.0, 8.0, PointerKind::Move);
     frame(&mut ui);
     assert_eq!(selection(&ui, &text), kept, "another source ended it");
 }

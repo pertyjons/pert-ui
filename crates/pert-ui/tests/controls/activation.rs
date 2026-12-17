@@ -2,7 +2,7 @@
 //! ColorSwatch and the choice controls follow one ownership rule, so no
 //! interleaving activates twice.
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -66,10 +66,9 @@ fn activations(build: Build, steps: &[Step]) -> u32 {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let children = ui.children(&root).unwrap();
-    let [x, y, w, h] = ui.bounds(&children[0]).unwrap().unwrap().values();
-    let center = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
+    let center = ui.bounds(&children[0]).unwrap().unwrap().center();
     let pointer = |ui: &mut Runtime, kind| {
         ui.pointer_input(PointerEvent::new(center, kind)).unwrap();
     };
@@ -78,7 +77,7 @@ fn activations(build: Build, steps: &[Step]) -> u32 {
     };
     pointer(&mut ui, PointerKind::Move);
     ui.focus(&children[0]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let mut last = probe();
     let mut count = 0;
     for step in steps {
@@ -93,7 +92,7 @@ fn activations(build: Build, steps: &[Step]) -> u32 {
             PointerUp => pointer(&mut ui, PointerKind::Release(PointerButton::Primary)),
             FocusLoss => ui.focus(&children[1]).unwrap(),
         }
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         if probe() != last {
             count += 1;
             last = probe();
@@ -285,7 +284,7 @@ fn escape_reaches_commands_unless_a_focused_control_cancels_something() -> Resul
         let logical = CommandKey::Named(KeyCode::Escape);
         key(ui, KeyCode::Escape, logical, KeyAction::Press)?;
         key(ui, KeyCode::Escape, logical, KeyAction::Release)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         Ok(())
     }
     for (name, make, arm, logical) in ESCAPE_CASES {
@@ -308,7 +307,7 @@ fn escape_reaches_commands_unless_a_focused_control_cancels_something() -> Resul
         let mut hosts = Hosts::new();
         let control = make(&mut ui, &mut hosts)?;
         ui.mount_tree(Element::new("column", Column::new([control])))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         escape(&mut ui)?;
         assert_eq!(hits.get(), 1, "{name}: nothing focused");
 
@@ -318,10 +317,10 @@ fn escape_reaches_commands_unless_a_focused_control_cancels_something() -> Resul
         assert_eq!(hits.get(), 2, "{name}: an idle control lets Escape through");
 
         key(&mut ui, arm, logical, KeyAction::Press)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         escape(&mut ui)?;
         key(&mut ui, arm, logical, KeyAction::Release)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert_eq!(hits.get(), 2, "{name}: Escape cancelled the armed input");
     }
     Ok(())

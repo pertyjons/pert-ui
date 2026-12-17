@@ -2,16 +2,11 @@
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::time::Duration;
 fn ui() -> Runtime {
     let ui = Runtime::new();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui
-}
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
 }
 #[test]
 fn shared_controls_preview_commit_cancel_and_external_conflict() {
@@ -34,7 +29,7 @@ fn shared_controls_preview_commit_cancel_and_external_conflict() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let ids = ui.children(&root).unwrap();
     ui.focus(&ids[0]).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
@@ -52,15 +47,15 @@ fn shared_controls_preview_commit_cancel_and_external_conflict() {
     ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
         .unwrap();
     assert_eq!(p.snapshot().get().unwrap().base, 20.0);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
     assert_eq!(p.snapshot().get().unwrap().preview, Some(100.0));
     ui.clear_focus();
     assert_eq!(p.snapshot().get().unwrap().base, 20.0);
     assert_eq!(p.snapshot().get().unwrap().preview, None);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
-    assert_eq!(ui.flush(Duration::ZERO).unwrap().components_updated, 0);
+    assert_eq!(ui.flush(ui.now()).unwrap().components_updated, 0);
     assert!(ui.next_deadline().is_none());
     ui.focus(&ids[1]).unwrap();
     ui.key_input(KeyCode::Home, KeyAction::Press).unwrap();
@@ -83,15 +78,15 @@ fn logarithmic_drag_and_readonly_follow_the_parameter() {
     let id = ui
         .mount_tree(Element::new("slider", Slider::new(p.clone())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    pointer(
+    ui.flush(ui.now()).unwrap();
+    support::pointer(
         &mut ui,
         200.0,
         100.0,
         PointerKind::Press(PointerButton::Primary),
     );
     assert!((p.snapshot().get().unwrap().preview.unwrap() - 10.0).abs() < 0.01);
-    pointer(
+    support::pointer(
         &mut ui,
         200.0,
         100.0,
@@ -113,19 +108,8 @@ fn logarithmic_drag_and_readonly_follow_the_parameter() {
     );
     let before = p.snapshot().get().unwrap().base;
     host.replace_spec(p.spec().unwrap().read_only()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    pointer(
-        &mut ui,
-        399.0,
-        100.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(
-        &mut ui,
-        399.0,
-        100.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
+    ui.flush(ui.now()).unwrap();
+    support::click_at(&mut ui, Point::new(399.0, 100.0).unwrap());
     assert_eq!(p.snapshot().get().unwrap().base, before);
     ui.focus(&id).unwrap();
     ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
@@ -147,31 +131,31 @@ fn vertical_pointer_gestures_cancel_on_escape_and_hide() {
                 Slider::new(p.clone()).orientation(Orientation::Vertical),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
-        pointer(
+        ui.flush(ui.now()).unwrap();
+        support::pointer(
             &mut ui,
             100.0,
             100.0,
             PointerKind::Press(PointerButton::Primary),
         );
-        pointer(&mut ui, 100.0, 70.0, PointerKind::Move);
+        support::pointer(&mut ui, 100.0, 70.0, PointerKind::Move);
         assert!(p.snapshot().get().unwrap().preview.unwrap() > 0.5);
         ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
         assert_eq!(p.snapshot().get().unwrap().preview, None);
-        pointer(
+        support::pointer(
             &mut ui,
             100.0,
             70.0,
             PointerKind::Release(PointerButton::Primary),
         );
         assert_eq!(p.snapshot().get().unwrap().base, 0.5);
-        pointer(
+        support::pointer(
             &mut ui,
             100.0,
             100.0,
             PointerKind::Press(PointerButton::Primary),
         );
-        pointer(&mut ui, 100.0, 70.0, PointerKind::Move);
+        support::pointer(&mut ui, 100.0, 70.0, PointerKind::Move);
         ui.set_visible(&id, false).unwrap();
         assert_eq!(p.snapshot().get().unwrap().preview, None);
     }
@@ -191,22 +175,22 @@ fn pointer_conflict_retains_terminal_reason_and_fine_drag_uses_held_modifiers() 
         Slider::new(p.clone()).orientation(Orientation::Vertical),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // A pressed Shift keeps the gesture relative instead of jumping to the press.
     ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
-    pointer(
+    support::pointer(
         &mut ui,
         100.0,
         100.0,
         PointerKind::Press(PointerButton::Primary),
     );
     assert_eq!(p.snapshot().get().unwrap().preview, None);
-    pointer(&mut ui, 100.0, 84.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 84.0, PointerKind::Move);
     let fine = p.snapshot().get().unwrap().preview.unwrap() - 0.5;
     assert!(fine > 0.0);
     host.write_base(0.2).unwrap();
-    pointer(&mut ui, 100.0, 70.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, 100.0, 70.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         100.0,
         70.0,
@@ -225,7 +209,7 @@ fn pointer_conflict_retains_terminal_reason_and_fine_drag_uses_held_modifiers() 
     );
     ui.clear_focus();
     ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
-    pointer(
+    support::pointer(
         &mut ui,
         100.0,
         100.0,
@@ -235,11 +219,11 @@ fn pointer_conflict_retains_terminal_reason_and_fine_drag_uses_held_modifiers() 
     ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)
         .unwrap();
     assert_eq!(p.snapshot().get().unwrap().preview, None);
-    pointer(&mut ui, 100.0, 84.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 84.0, PointerKind::Move);
     let coarse = p.snapshot().get().unwrap().preview.unwrap() - 0.2;
     assert!((coarse / fine - 10.0).abs() < 0.0001);
     host.write_base(0.7).unwrap();
-    pointer(
+    support::pointer(
         &mut ui,
         100.0,
         84.0,
@@ -269,7 +253,7 @@ fn constrained_slider_geometry_matches_visible_track_endpoints() {
             Slider::new(p.clone()).orientation(orientation),
         ))
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.paint().unwrap();
         for (position, expected) in [(4.0, 0.0), (5.0, 0.5), (6.0, 1.0)] {
             let (x, y) = if orientation == Orientation::Horizontal {
@@ -277,8 +261,7 @@ fn constrained_slider_geometry_matches_visible_track_endpoints() {
             } else {
                 (4.0, 10.0 - position)
             };
-            pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-            pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+            support::click_at(&mut ui, Point::new(x, y).unwrap());
             assert!((p.snapshot().get().unwrap().base - expected).abs() < 0.0001);
         }
     }
@@ -348,7 +331,7 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
                 ]),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let ids = ui.children(&root).unwrap();
         let bounds: Vec<_> = ids.iter().map(|id| ui.bounds(id).unwrap()).collect();
         let original = ui.paint().unwrap();
@@ -360,7 +343,7 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
             -999.999, -100.0, -10.0, -0.001, -0.0, 1.11, 8.88, 10.0, 99.999,
         ] {
             host.write_base(value).unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
             let scene = ui.paint().unwrap();
             let pixels = |scene: &DisplayList| {
                 scene
@@ -405,7 +388,7 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
                 bounds
             );
         }
-        assert_eq!(ui.flush(Duration::ZERO).unwrap().components_updated, 0);
+        assert_eq!(ui.flush(ui.now()).unwrap().components_updated, 0);
         assert!(ui.next_deadline().is_none());
         assert!(
             ui.profile().stats.iter().all(|s| !matches!(
@@ -416,7 +399,7 @@ fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
         );
         host.replace_spec(ParameterSpec::new("Value", -10000.0, 10000.0, 0.0).unwrap())
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert!(ui.bounds(&ids[0]).unwrap().unwrap().width() > bounds[0].unwrap().width());
         assert!(
             ui.profile()
@@ -446,7 +429,7 @@ fn labeled_slider_endpoints_follow_the_painted_track_and_text_does_not_edit() {
                 .unit("%"),
         ))
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let scene = ui.paint().unwrap();
         // The track and its ends are shapes in the outline color.
         let bounds = support::colored(&scene, Palette::dark().color(ColorRole::Outline))
@@ -471,24 +454,18 @@ fn labeled_slider_endpoints_follow_the_painted_track_and_text_does_not_edit() {
             [(x + w / 2.0, y + h, 0.0), (x + w / 2.0, y, 100.0)]
         };
         for (x, y, value) in points {
-            pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-            ui.flush(Duration::ZERO).unwrap();
+            support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+            ui.flush(ui.now()).unwrap();
             assert_eq!(parameter.snapshot().get().unwrap().preview, Some(value));
-            pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+            support::pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
             assert_eq!(parameter.snapshot().get().unwrap().base, value);
         }
-        let [x, y, w, h] = readout_rects(&scene)[0].0.values();
-        pointer(
-            &mut ui,
-            x + w / 2.0,
-            y + h / 2.0,
-            PointerKind::Press(PointerButton::Primary),
-        );
+        let middle = readout_rects(&scene)[0].0.center();
+        support::pointer_at(&mut ui, middle, PointerKind::Press(PointerButton::Primary));
         assert!(parameter.snapshot().get().unwrap().preview.is_none());
-        pointer(
+        support::pointer_at(
             &mut ui,
-            x + w / 2.0,
-            y + h / 2.0,
+            middle,
             PointerKind::Release(PointerButton::Primary),
         );
     }
@@ -506,11 +483,11 @@ fn optional_readouts_and_tiny_allocations_remain_valid() {
             .unwrap();
         ui.mount_tree(Element::new("slider", Slider::new(p).show_value(show)))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert_eq!(readout_rects(&ui.paint().unwrap()).len(), usize::from(show));
         for (w, h) in [(8.0, 8.0), (1.0, 20.0), (20.0, 1.0), (0.0, 0.0)] {
             ui.set_viewport(Viewport::new(w, h, 1.0).unwrap()).unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
             ui.paint().unwrap();
         }
     }
@@ -527,13 +504,13 @@ fn slider_without_text_does_not_subscribe_to_text_color() {
         .unwrap();
     ui.mount_tree(Element::new("slider", Slider::new(parameter)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
     ui.set_profiling(true).unwrap();
     ui.theme()
         .set_color(ThemeMode::Dark, ColorRole::OnSurface, Color::ACCENT)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
     assert!(
         ui.profile()
@@ -544,7 +521,7 @@ fn slider_without_text_does_not_subscribe_to_text_color() {
     ui.theme()
         .set_color(ThemeMode::Dark, ColorRole::Primary, Color::MUTED)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
     assert!(
         ui.profile()
@@ -574,7 +551,7 @@ fn focused_wheel_steps_commit_once_with_mapping_fine_adjustment_and_limits() {
             )
         };
         let id = ui.mount_tree(element).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let wheel = |ui: &mut Runtime, dy| {
             ui.pointer_input(PointerEvent::new(
                 Point::new(200.0, 100.0).unwrap(),
@@ -614,7 +591,7 @@ fn focused_wheel_steps_commit_once_with_mapping_fine_adjustment_and_limits() {
         assert_eq!(p.snapshot().get().unwrap().base, 1.0);
         assert!(p.snapshot().get().unwrap().preview.is_none());
         ui.clear_focus();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert!(ui.next_deadline().is_none());
     }
 }
@@ -637,7 +614,7 @@ fn wheel_preserves_active_key_and_pointer_edits_and_disabled_controls() {
             if key {
                 ui.key_input(KeyCode::ArrowUp, KeyAction::Press).unwrap();
             } else {
-                pointer(
+                support::pointer(
                     &mut ui,
                     200.0,
                     100.0,
@@ -645,7 +622,7 @@ fn wheel_preserves_active_key_and_pointer_edits_and_disabled_controls() {
                 );
             }
             let before = p.snapshot().get().unwrap();
-            pointer(
+            support::pointer(
                 &mut ui,
                 200.0,
                 100.0,
@@ -655,7 +632,7 @@ fn wheel_preserves_active_key_and_pointer_edits_and_disabled_controls() {
             ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
             ui.key_input(KeyCode::Escape, KeyAction::Release).unwrap();
             ui.key_input(KeyCode::ArrowUp, KeyAction::Release).unwrap();
-            pointer(
+            support::pointer(
                 &mut ui,
                 200.0,
                 100.0,
@@ -669,7 +646,7 @@ fn wheel_preserves_active_key_and_pointer_edits_and_disabled_controls() {
             .mount_tree(Element::new("disabled", Slider::new(p.clone()).disabled()))
             .unwrap();
         ui.focus(&disabled).unwrap();
-        pointer(
+        support::pointer(
             &mut ui,
             200.0,
             100.0,
@@ -692,7 +669,7 @@ fn horizontal_slider_drags_left_right_and_shift_reduces_that_motion() {
             .unwrap();
         ui.mount_tree(Element::new("slider", Slider::new(p.clone())))
             .unwrap();
-        pointer(
+        support::pointer(
             &mut ui,
             200.0,
             100.0,
@@ -702,13 +679,13 @@ fn horizontal_slider_drags_left_right_and_shift_reduces_that_motion() {
         if fine {
             ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
         }
-        pointer(&mut ui, 200.0, 60.0, PointerKind::Move);
+        support::pointer(&mut ui, 200.0, 60.0, PointerKind::Move);
         assert_eq!(p.snapshot().get().unwrap().preview, Some(start));
-        pointer(&mut ui, 240.0, 60.0, PointerKind::Move);
+        support::pointer(&mut ui, 240.0, 60.0, PointerKind::Move);
         let right = p.snapshot().get().unwrap().preview.unwrap();
         assert!(right > start);
         distances.push(right - start);
-        pointer(&mut ui, 160.0, 60.0, PointerKind::Move);
+        support::pointer(&mut ui, 160.0, 60.0, PointerKind::Move);
         assert!(p.snapshot().get().unwrap().preview.unwrap() < start);
         ui.clear_focus();
         assert_eq!(p.snapshot().get().unwrap().base, 0.5);
@@ -734,7 +711,7 @@ fn slider_fill_follows_logarithmic_normalized_values_without_layout_or_idle_work
     let id = ui
         .mount_tree(Element::new("slider", Slider::new(parameter)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let primary = ui
         .theme()
         .palette(ThemeMode::Dark)
@@ -751,10 +728,10 @@ fn slider_fill_follows_logarithmic_normalized_values_without_layout_or_idle_work
     let bounds = ui.bounds(&id).unwrap();
     ui.clear_profile().unwrap();
     host.write_base(10.0).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let middle = ui.paint().unwrap();
     host.write_base(100.0).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let maximum = ui.paint().unwrap();
     assert!(coverage(&minimum) < coverage(&middle) && coverage(&middle) < coverage(&maximum));
     assert_eq!(ui.bounds(&id).unwrap(), bounds);
@@ -782,7 +759,7 @@ fn a_power_mapped_slider_follows_its_curve_and_new_metadata_ends_its_edit() {
     let id = ui
         .mount_tree(Element::new("gain", Slider::new(p.clone())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // The normalized position follows the curve, not the linear fraction.
     let normalized = ui.inspect().components[0].details.properties["normalized"].clone();
     let InspectValue::Number(normalized) = normalized else {
@@ -793,19 +770,19 @@ fn a_power_mapped_slider_follows_its_curve_and_new_metadata_ends_its_edit() {
         "{normalized}"
     );
     let [x, y, w, h] = ui.bounds(&id).unwrap().unwrap().values();
-    pointer(
+    support::pointer(
         &mut ui,
         x + w / 2.0,
         y + h / 2.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, x + w * 0.6, y + h / 2.0, PointerKind::Move);
+    support::pointer(&mut ui, x + w * 0.6, y + h / 2.0, PointerKind::Move);
     assert!(p.snapshot().get().unwrap().preview.is_some());
     // Replacing the metadata during the drag ends the edit as a conflict.
     host.replace_spec(ParameterSpec::new("Gain", -60.0, 12.0, 0.0).unwrap())
         .unwrap();
     assert_eq!(p.snapshot().get().unwrap().preview, None);
-    pointer(
+    support::pointer(
         &mut ui,
         x + w * 0.6,
         y + h / 2.0,
@@ -837,19 +814,19 @@ fn a_dynamic_over_a_parameter_snapshot_redescribes_during_a_gesture()
             .key("readout"),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(*described.borrow(), [None]);
     let ids = ui.children(&root)?;
     ui.focus(&ids[0])?;
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         *described.borrow(),
         [None, Some(51.0)],
         "the preview of the held gesture is described"
     );
     ui.key_input(KeyCode::ArrowRight, KeyAction::Release)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         *described.borrow(),
         [None, Some(51.0), None],
@@ -896,7 +873,7 @@ fn bundled_monospace_keeps_the_decimal_and_unit_at_the_same_pixels() {
     // Column runs of visible text in each readout. The period and the V
     // each occupy an isolated run in the bundled font.
     let positions = |ui: &mut Runtime| {
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let scene = ui.paint().unwrap();
         let frame = pert_ui::cpu::CpuRenderer::new().render(&scene).unwrap();
         let mut result = Vec::new();

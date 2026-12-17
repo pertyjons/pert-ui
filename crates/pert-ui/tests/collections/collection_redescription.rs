@@ -2,8 +2,9 @@
 //! controller, source and structure, while their callbacks follow the new
 //! description, including removal.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 use support::{key, settle};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -325,7 +326,7 @@ fn a_callback_removed_and_reinstalled_before_delivery_discards_the_undelivered_c
                 Element::new("wiring", last),
             ]),
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         selection.set_active(Some("row1".into()))?;
         settle(&mut ui);
         assert_eq!(phase.get()?, 2, "both sharing callbacks ran");
@@ -368,12 +369,7 @@ fn a_redescribed_table_replaces_and_removes_its_sort_callback() -> TestResult {
         }
     };
     let click = |f: &mut Stage| -> TestResult {
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            f.ui.pointer_input(PointerEvent::new(Point::new(40.0, 10.0)?, kind))?;
-        }
+        Driver::new(&mut f.ui).click_at(Point::new(40.0, 10.0)?)?;
         settle(&mut f.ui);
         Ok(())
     };
@@ -488,7 +484,7 @@ fn drag_first_row(ui: &mut Runtime) -> TestResult {
         (90.0, PointerKind::Move),
         (90.0, PointerKind::Release(PointerButton::Primary)),
     ] {
-        ui.pointer_input(PointerEvent::new(Point::new(80.0, y)?, kind))?;
+        Driver::new(ui).pointer(Point::new(80.0, y)?, kind)?;
         settle(ui);
     }
     Ok(())

@@ -1376,8 +1376,7 @@ impl Component for Tabs {
                 if (self.reorder.is_some() || !self.near_strip(point))
                     && !cx.drag_active()
                     && self.pressed_at.is_some_and(|start| {
-                        (event.position().x() - start.x()).hypot(event.position().y() - start.y())
-                            >= DRAG_THRESHOLD
+                        event.position().distance(start) >= DRAG_THRESHOLD
                     })
                     && let Some(Target::Tab(key, view)) = &self.armed
                     && self.draggable(key) =>

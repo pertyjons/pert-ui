@@ -1123,8 +1123,7 @@ fn a_custom_surface_owner_is_told_why_its_surface_closed() {
 
     // A press outside the owner and its surface.
     open(&mut ui);
-    let [x, y, w, h] = ui.bounds(&elsewhere).unwrap().unwrap().values();
-    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    let (x, y) = support::xy(ui.bounds(&elsewhere).unwrap().unwrap().center());
     point(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
     point(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
     ui.flush(Duration::ZERO).unwrap();

@@ -2,8 +2,9 @@
 //! describe children from a binding, retain children whose key and type stay,
 //! release the rest, and follow a new description of themselves.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -33,11 +34,11 @@ fn a_child_that_keeps_its_key_and_type_is_retained_with_its_focus() -> TestResul
         })
         .key("dynamic"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let button = support::key_path(&ui, &root, &["button"]).ok_or("the button is mounted")?;
     ui.focus(&button)?;
     count.set(2)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         support::key_path(&ui, &root, &["button"]),
         Some(button.clone())
@@ -60,22 +61,22 @@ fn a_child_with_another_key_replaces_the_old_one_and_a_type_change_is_refused() 
         })
         .key("dynamic"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let zero = support::key_path(&ui, &root, &["a"]).ok_or("mounted")?;
     mode.set(1)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(ui.key(&zero).is_err(), "the old key unmounted");
     let one = support::key_path(&ui, &root, &["b"]).ok_or("mounted")?;
     // A kept key cannot change its component type: the flush fails and the
     // previous child stays until a valid description arrives.
     mode.set(2)?;
     assert!(matches!(
-        ui.flush(Duration::ZERO),
+        ui.flush(ui.now()),
         Err(RuntimeError::ChildTypeChanged(_))
     ));
     assert_eq!(support::key_path(&ui, &root, &["b"]), Some(one.clone()));
     mode.set(3)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(ui.key(&one).is_err());
     assert!(support::key_path(&ui, &root, &["c"]).is_some());
     Ok(())
@@ -94,13 +95,13 @@ fn an_unchanged_value_describes_nothing_again() -> TestResult {
         })
         .key("dynamic"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(built.get(), 1);
     value.set(1)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(built.get(), 1);
     value.set(2)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(built.get(), 2);
     Ok(())
 }
@@ -118,18 +119,18 @@ fn a_new_description_replaces_the_build_callback_and_the_binding() -> TestResult
         ]
     };
     let root = ui.mount_tree(Column::new(describe(&first, "Old")).key("root"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let value = support::key_path(&ui, &root, &["dynamic", "value"]).ok_or("mounted")?;
     // The same value with a new callback still describes the child again.
     ui.reconcile_children(&root, describe(&first, "New"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(name_of(&ui, "value").as_deref(), Some("New 1"));
     // A new binding is followed, and the old one no longer is.
     ui.reconcile_children(&root, describe(&second, "New"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(name_of(&ui, "value").as_deref(), Some("New 10"));
     first.set(2)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(name_of(&ui, "value").as_deref(), Some("New 10"));
     assert_eq!(
         support::key_path(&ui, &root, &["dynamic", "value"]),
@@ -183,28 +184,28 @@ fn show_unmounts_a_hidden_child_and_releases_its_subscriptions() -> TestResult {
         .key("show")])
         .key("column"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let root = support::key_path(&ui, &column, &["show"]).ok_or("mounted")?;
     let reader = support::key_path(&ui, &root, &["reader"]).ok_or("mounted")?;
     source.set(1)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let while_shown = updates.get();
     assert!(while_shown >= 2);
     shown.set(false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(ui.key(&reader).is_err(), "hiding unmounts the child");
     assert!(ui.children(&root)?.is_empty());
     let bounds = ui.bounds(&root)?.ok_or("laid out")?;
     assert_eq!((bounds.width(), bounds.height()), (0.0, 0.0));
     source.set(2)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         updates.get(),
         while_shown,
         "the unmounted reader is not updated"
     );
     shown.set(true)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let again = support::key_path(&ui, &root, &["reader"]).ok_or("mounted again")?;
     assert_ne!(again, reader, "showing again builds a fresh child");
     Ok(())
@@ -222,7 +223,7 @@ fn each_retains_items_by_key_across_reorder_and_removal() -> TestResult {
         )
         .key("each"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let ids = |ui: &Runtime| -> Result<Vec<String>, RuntimeError> {
         // The default container has no address, but it keeps its key.
         let column = ui
@@ -237,7 +238,7 @@ fn each_retains_items_by_key_across_reorder_and_removal() -> TestResult {
     let two = ui.find(&root, &["item-2"])?.ok_or("mounted")?;
     ui.focus(&two)?;
     items.set(vec![3, 2])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ids(&ui)?, ["item-3", "item-2"]);
     assert_eq!(ui.find(&root, &["item-2"])?, Some(two.clone()));
     assert_eq!(ui.focused(), Some(two));
@@ -251,17 +252,17 @@ fn a_duplicate_key_fails_the_flush_and_a_valid_list_recovers() -> TestResult {
     let root = ui.mount_tree(
         Each::new(&items, Clone::clone, |_, item| Label::new(item.as_str())).key("each"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let a = ui.find(&root, &["a"])?.ok_or("mounted")?;
     items.set(vec!["a".to_owned(), "a".to_owned()])?;
-    assert!(ui.flush(Duration::ZERO).is_err());
+    assert!(ui.flush(ui.now()).is_err());
     assert_eq!(
         ui.find(&root, &["a"])?,
         Some(a.clone()),
         "the previous items stay"
     );
     items.set(vec!["a".to_owned(), "b".to_owned()])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.find(&root, &["a"])?, Some(a));
     assert!(ui.find(&root, &["b"])?.is_some());
     Ok(())
@@ -278,7 +279,7 @@ fn each_places_items_in_the_container_it_is_given() -> TestResult {
         .within(|items| Row::new(items).key("row"))
         .key("each"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let first = ui.find(&root, &["row", "1"])?.ok_or("mounted")?;
     let second = ui.find(&root, &["row", "2"])?.ok_or("mounted")?;
     let (a, b) = (
@@ -308,7 +309,7 @@ fn a_description_callback_creates_state_but_cannot_write() -> TestResult {
         })
         .key("dynamic"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(support::key_path(&ui, &root, &["select"]).is_some());
     assert_eq!(
         *written.borrow(),
@@ -329,12 +330,12 @@ fn a_new_value_is_described_even_when_the_old_one_compares_equal_later() -> Test
         })
         .key("dynamic"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // A distinct allocation is a change; changing the old one afterwards makes
     // the two compare equal, which must not hide the accepted write.
     source.set(Rc::new(Cell::new(1)))?;
     first.set(1);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(support::key_path(&ui, &root, &["value"]).is_some());
     assert_eq!(name_of(&ui, "value").as_deref(), Some("1"));
     Ok(())
@@ -355,11 +356,7 @@ fn press_button(ui: &mut Runtime, root: &WidgetId) -> Result<Point, Box<dyn std:
 }
 
 fn release(ui: &mut Runtime, at: Point) -> TestResult {
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(ui).pointer(at, PointerKind::Release(PointerButton::Primary))?;
     Ok(())
 }
 
@@ -380,15 +377,15 @@ fn a_press_survives_a_compatible_description_and_ends_with_its_child() -> TestRe
         })
         .key("dynamic"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let at = press_button(&mut ui, &root)?;
     mode.set(1)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     release(&mut ui, at)?;
     assert_eq!(clicks.get()?, 1, "a kept button keeps its press");
     let at = press_button(&mut ui, &root)?;
     mode.set(2)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     release(&mut ui, at)?;
     assert_eq!(
         clicks.get()?,
@@ -411,12 +408,12 @@ fn hiding_a_pressed_child_cancels_its_activation() -> TestResult {
         })
         .key("show"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let at = press_button(&mut ui, &root)?;
     shown.set(false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     shown.set(true)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     release(&mut ui, at)?;
     assert_eq!(clicks.get()?, 0);
     Ok(())

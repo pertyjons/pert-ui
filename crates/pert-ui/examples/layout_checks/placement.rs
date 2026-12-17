@@ -55,7 +55,7 @@ pub fn middle(component: &ComponentInspection) -> Checked<Point> {
         .box_model
         .border_box
         .ok_or("not laid out")?;
-    Ok(Point::new(x + width / 2.0, y + height / 2.0)?)
+    Ok(Rect::new(x, y, width, height)?.center())
 }
 
 /// The components one event was given to: the one it was aimed at, or that

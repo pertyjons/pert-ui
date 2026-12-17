@@ -1,9 +1,10 @@
 //! App-wide zoom, native geometry and gesture cancellation through public APIs.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 fn draw(ui: &mut Runtime) -> DisplayList {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap()
 }
 #[test]
@@ -25,7 +26,7 @@ fn zoom_and_native_dpi_compose_and_noop_changes_settle() {
         );
         assert_eq!(ui.key(&root).unwrap(), "label");
         assert!(!settings.set_zoom(UiZoom::new(factor).unwrap()).unwrap());
-        assert_eq!(ui.flush(Duration::ZERO).unwrap().components_updated, 0);
+        assert_eq!(ui.flush(ui.now()).unwrap().components_updated, 0);
         assert!(!ui.needs_paint());
         assert_eq!(ui.next_deadline(), None);
     }
@@ -95,16 +96,7 @@ fn zoom_cancels_a_pressed_button_without_activation_and_keeps_focus() {
     draw(&mut ui);
     assert_eq!(clicks.get(), 0);
     assert_eq!(ui.focused(), Some(button));
-    ui.pointer_input(PointerEvent::new(
-        Point::new(10.0, 10.0).unwrap(),
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.pointer_input(PointerEvent::new(
-        Point::new(10.0, 10.0).unwrap(),
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    support::click_at(&mut ui, Point::new(10.0, 10.0).unwrap());
     assert_eq!(clicks.get(), 1);
 }
 #[test]
@@ -332,7 +324,7 @@ fn cancellation_callback_zoom_writes_coalesce_without_double_rescaling() {
     assert_eq!(ui.viewport().scale(), 1.5);
     assert_eq!(cancels.get(), 1);
     assert_eq!(ui.cursor_icon(), CursorIcon::ResizeHorizontal);
-    assert_eq!(ui.flush(Duration::ZERO).unwrap().components_updated, 0);
+    assert_eq!(ui.flush(ui.now()).unwrap().components_updated, 0);
     assert_eq!(ui.cursor_icon(), CursorIcon::ResizeHorizontal);
     assert_eq!(ui.next_deadline(), None);
 }
@@ -391,7 +383,7 @@ fn zoom_lowers_only_the_font_raster_scale_so_a_long_line_can_cross_the_raster_si
         },
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let side = TextLimit::MAX_RASTER_SIDE as f32;
     let logical = width.get();
     assert!(
@@ -401,12 +393,12 @@ fn zoom_lowers_only_the_font_raster_scale_so_a_long_line_can_cross_the_raster_si
     let settings = ui.ui_settings();
     assert_eq!(settings.set_zoom(UiZoom::MAX), Ok(true));
     assert_eq!(
-        ui.flush(Duration::ZERO),
+        ui.flush(ui.now()),
         Err(RuntimeError::Text(TextError::TooLarge(
             TextLimit::RasterSide
         )))
     );
     assert_eq!(settings.set_zoom(UiZoom::default()), Ok(true));
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(width.get(), logical, "the line recovers at 100%");
 }

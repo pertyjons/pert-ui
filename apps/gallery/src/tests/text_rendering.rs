@@ -1,12 +1,12 @@
 //! Regression checks for selectable text rendering and retained scrolling text.
 use super::support::{find, mounted, open, press, settle};
+use pert_ui::testing::Driver;
 use pert_ui::{
     Color, Column, Component, Container, DisplayList, DrawCommand, DrawError, Element, FrameImage,
-    Icon, KeyCode, Label, MaskImage, Painter, Point, PointerEvent, PointerKind, Rect, RichText,
-    Runtime, RuntimeError, ScrollArea, Size, TextColor, TextRenderingMode, TextStyle,
-    UpdateContext, Viewport, cpu::CpuRenderer,
+    Icon, KeyCode, Label, MaskImage, Painter, Point, PointerKind, Rect, RichText, Runtime,
+    RuntimeError, ScrollArea, Size, TextColor, TextRenderingMode, TextStyle, UpdateContext,
+    Viewport, cpu::CpuRenderer,
 };
-use std::time::Duration;
 use std::{cell::Cell, rc::Rc};
 
 type TestResult<T> = Result<T, Box<dyn std::error::Error>>;
@@ -82,7 +82,7 @@ fn phase_line_accepts_text_at_line_mask_raster_limit() -> TestResult<()> {
         ui.set_viewport(Viewport::new(300.0, 80.0, 1.0)?)?;
         ui.ui_settings().set_text_rendering(mode)?;
         ui.mount_tree(Element::new("long", LongText(count)))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         Ok(ui.paint().is_ok())
     };
     let mut accepted = 1;
@@ -151,23 +151,21 @@ fn phase_line_reuses_local_commands_after_whole_pixel_scroll() -> TestResult<()>
             ]),
         )),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     let original = count.get();
     for delta in [20.0, 1.0] {
-        ui.pointer_input(PointerEvent::new(
+        Driver::new(&mut ui).pointer(
             Point::new(10.0, 10.0)?,
             PointerKind::Scroll(Point::new(0.0, delta)?),
-        ))?;
-        ui.flush(Duration::ZERO)?;
+        )?;
         ui.paint()?;
         assert_eq!(count.get(), original, "whole-pixel scroll repainted text");
     }
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(10.0, 10.0)?,
         PointerKind::Scroll(Point::new(0.0, 0.25)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     ui.paint()?;
     assert_eq!(
         count.get(),
@@ -258,7 +256,7 @@ fn inline_icon_tracks_text_across_pixel_phases_and_zoom() -> TestResult<()> {
                                 icon,
                             },
                         ))?;
-                        ui.flush(Duration::ZERO)?;
+                        ui.flush(ui.now())?;
                         let scene = ui.paint()?;
                         if mode == TextRenderingMode::PhaseLine {
                             for command in scene.commands() {
@@ -310,12 +308,12 @@ fn live_text_modes_change_coverage_without_adding_commands() -> TestResult<()> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(400.0, 70.0, 1.0)?)?;
     ui.mount_tree(Element::new("text", LiveText))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let mut frames = Vec::new();
     let mut counts = Vec::new();
     for mode in [TextRenderingMode::LineMask, TextRenderingMode::PhaseLine] {
         ui.ui_settings().set_text_rendering(mode)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let scene = ui.paint()?;
         counts.push(
             scene
@@ -363,11 +361,11 @@ fn phase_modes_keep_vertical_ink_aligned_with_line_mask() -> TestResult<()> {
             let mut ui = Runtime::new();
             ui.set_viewport(Viewport::new(400.0, 70.0, scale as f64)?)?;
             ui.mount_tree(Element::new("text", PhaseProbeText(y)))?;
-            ui.flush(Duration::ZERO)?;
+            ui.flush(ui.now())?;
             let mut centers = Vec::new();
             for mode in [TextRenderingMode::LineMask, TextRenderingMode::PhaseLine] {
                 ui.ui_settings().set_text_rendering(mode)?;
-                ui.flush(Duration::ZERO)?;
+                ui.flush(ui.now())?;
                 let frame = CpuRenderer::new().render(&ui.paint()?)?;
                 centers.push(vertical_ink_center(&frame));
             }
@@ -421,14 +419,13 @@ fn phase_line_repaints_when_scroll_changes_physical_origin() -> TestResult<()> {
     ))?;
     ui.ui_settings()
         .set_text_rendering(TextRenderingMode::PhaseLine)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let mut vertical_masks = Vec::new();
     for delta in [20.0, 0.5, 0.5] {
-        ui.pointer_input(PointerEvent::new(
+        Driver::new(&mut ui).pointer(
             Point::new(10.0, 10.0)?,
             PointerKind::Scroll(Point::new(0.0, delta)?),
-        ))?;
-        ui.flush(Duration::ZERO)?;
+        )?;
         let (mask, phase) = source_mask(&ui.paint()?)?;
         assert!(phase.iter().all(|value| value.abs() < 0.001));
         vertical_masks.push(mask.content_key());
@@ -440,11 +437,10 @@ fn phase_line_repaints_when_scroll_changes_physical_origin() -> TestResult<()> {
     let mut horizontal_masks = Vec::new();
     for delta in [0.0, 0.5, 0.5] {
         if delta != 0.0 {
-            ui.pointer_input(PointerEvent::new(
+            Driver::new(&mut ui).pointer(
                 Point::new(10.0, 10.0)?,
                 PointerKind::Scroll(Point::new(delta, 0.0)?),
-            ))?;
-            ui.flush(Duration::ZERO)?;
+            )?;
         }
         let (mask, phase) = source_mask(&ui.paint()?)?;
         assert!(phase.iter().all(|value| value.abs() < 0.001));

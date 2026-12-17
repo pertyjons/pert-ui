@@ -3,6 +3,7 @@
 use pert_ui::Palette;
 use pert_ui::component::*;
 use pert_ui::prelude::*;
+use pert_ui::testing::Driver;
 use pert_ui::windowing::{
     EdgeMode, FloatingWindow, ToolEdge, ToolWindow, ToolWindowController, ToolWindowLayout,
     ToolWindowMode, WindowLayer,
@@ -57,7 +58,7 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
         ))
         .padding(24),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let shadow_cmd = scene
         .commands()
@@ -110,7 +111,7 @@ fn shadow_extends_past_own_bounds_but_respects_ancestor_and_local_clips()
         ))
         .padding(24),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let clipped = scene
         .commands()
@@ -148,7 +149,7 @@ fn hidden_and_culled_shadows_are_omitted_and_zoom_view_scales_geometry()
         ))
         .visible_signal(visible.read_only()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(shadow_count(&ui.paint()?), 0);
 
     // ZoomView scales rect, blur_radius, offset and spread, and culls when
@@ -172,7 +173,7 @@ fn hidden_and_culled_shadows_are_omitted_and_zoom_view_scales_geometry()
         .controller(&zoom),
     ))?;
     zoom.set(ViewTransform::new(ViewScale::new(2.0)?, Point::ZERO))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let (rect, scaled_shadow) = scene
         .commands()
@@ -197,7 +198,7 @@ fn hidden_and_culled_shadows_are_omitted_and_zoom_view_scales_geometry()
         ViewScale::new(1.0)?,
         Point::new(-5000.0, -5000.0)?,
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(shadow_count(&ui.paint()?), 0);
     Ok(())
 }
@@ -241,13 +242,13 @@ fn container_reconcile_repaints_on_shadow_change_without_layout()
             Element::new("card", card)
         }),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let _ = ui.paint()?;
     let after_mount = measures.get();
 
     // Switching shadow -> shadow_role updates painted command without relayout.
     mode.set(1)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(measures.get(), after_mount);
     let scene = ui.paint()?;
     let drawn = scene
@@ -262,7 +263,7 @@ fn container_reconcile_repaints_on_shadow_change_without_layout()
 
     // Removing the shadow repaints without relayout and emits 0 shadows.
     mode.set(2)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(measures.get(), after_mount);
     assert_eq!(shadow_count(&ui.paint()?), 0);
     Ok(())
@@ -279,7 +280,7 @@ fn toast_shadows_draw_before_toast_cards() -> Result<(), Box<dyn std::error::Err
     ))?;
     queue.push(Toast::new("First notice"))?;
     queue.push(Toast::new("Second notice"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
 
     let mut shadow_indices = Vec::new();
@@ -312,7 +313,7 @@ fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
         .position(Point::new(40.0, 40.0)?)?
         .initial_size(Size::new(200.0, 140.0)?)?;
     ui.mount_tree(Element::new("layer", WindowLayer::new([win])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(shadow_count(&ui.paint()?), 1);
 
     // Floating ToolWindow casts one shadow even when float permission is
@@ -341,7 +342,7 @@ fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
                 .expanded(true),
             ),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(shadow_count(&ui.paint()?), 1);
 
     // Toolbar overflow panel casts one shadow when opened.
@@ -368,7 +369,7 @@ fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
     )?
     .overflow(ToolbarOverflow::Collapse);
     let root = ui.mount_tree(Element::new("col", Column::new([Element::new("bar", bar)])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(shadow_count(&ui.paint()?), 0);
     let more = ui
         .find_descendant(&root, "more")?
@@ -383,15 +384,7 @@ fn floating_window_tool_window_and_toolbar_overflow_cast_shadows()
         bounds.x() + bounds.width() * 0.5,
         bounds.y() + bounds.height() * 0.5,
     )?;
-    ui.pointer_input(PointerEvent::new(
-        click,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        click,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).click_at(click)?;
     assert_eq!(shadow_count(&ui.paint()?), 1);
     Ok(())
 }
@@ -414,7 +407,7 @@ fn container_shadow_role_follows_theme_mode_and_transparent_disables_it()
         ))
         .padding(20),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let dark_scene = ui.paint()?;
     let dark_color = dark_scene
         .commands()
@@ -427,7 +420,7 @@ fn container_shadow_role_follows_theme_mode_and_transparent_disables_it()
     assert_eq!(dark_color, Palette::dark().color(ColorRole::Shadow));
 
     ui.theme().set_mode(ThemeMode::Light)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let light_scene = ui.paint()?;
     let light_color = light_scene
         .commands()
@@ -445,7 +438,7 @@ fn container_shadow_role_follows_theme_mode_and_transparent_disables_it()
         ColorRole::Shadow,
         Color::from_srgb8(0, 0, 0, 0),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(shadow_count(&ui.paint()?), 0);
     Ok(())
 }
@@ -469,7 +462,7 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
         ))
         .padding(20),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     assert_eq!(shadow_count(&scene), 1);
 
@@ -490,9 +483,9 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
         ))
         .padding(20),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     pick.open(vec![PickItem::new("a", "Alpha")])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let (rect, clip) = scene
         .commands()
@@ -524,9 +517,9 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
             Element::new("msg", Label::new("Modal content")),
         ),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     dialog.open()?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(shadow_count(&ui.paint()?), 1);
 
     // Tooltip does not emit a shadow in phase 3.
@@ -543,11 +536,8 @@ fn built_in_elevated_surfaces_cast_shadows_while_tooltips_do_not()
         ))
         .padding(40),
     ))?;
-    ui.flush(Duration::ZERO)?;
-    ui.pointer_input(PointerEvent::new(
-        Point::new(50.0, 50.0)?,
-        PointerKind::Move,
-    ))?;
+    ui.flush(ui.now())?;
+    Driver::new(&mut ui).pointer(Point::new(50.0, 50.0)?, PointerKind::Move)?;
     ui.flush(Duration::from_secs(2))?;
     assert_eq!(shadow_count(&ui.paint()?), 0);
     Ok(())
@@ -577,7 +567,7 @@ fn nonmodal_popover_shadow_darkens_pixels_outside_its_panel_in_cpu_render()
         .background(Color::WHITE)
         .padding(24),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let (rect, _) = scene
         .commands()

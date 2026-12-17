@@ -2,8 +2,9 @@
 //! each change of their `ListSelection` with its origin, after the flush
 //! settles, and the application can follow the user's choice.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log = Rc<RefCell<Vec<ListSelectionChange>>>;
@@ -56,15 +57,7 @@ fn press(ui: &mut Runtime, code: KeyCode) -> Result<(), RuntimeError> {
 fn click(ui: &mut Runtime, row: &WidgetId) -> TestResult {
     let bounds = ui.bounds(row)?.ok_or("the row is laid out")?;
     let at = Point::new(bounds.x() + 10.0, bounds.y() + bounds.height() / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(ui).click_at(at)?;
     Ok(())
 }
 
@@ -87,7 +80,7 @@ fn list(mode: SelectionMode) -> Result<List, Box<dyn std::error::Error>> {
             .on_selection_change(record)
             .key("list"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok(List {
         ui,
         list,
@@ -122,7 +115,7 @@ fn application_writes_report_application_and_coalesce_until_the_next_update() ->
     let mut f = list(SelectionMode::Single)?;
     f.selection.set_active(Some("pear".to_owned()))?;
     f.selection.set_active(Some("plum".to_owned()))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(
         origins(&f.log),
         [(Some("plum".to_owned()), ChangeOrigin::Application)]
@@ -131,7 +124,7 @@ fn application_writes_report_application_and_coalesce_until_the_next_update() ->
     // A write back to the reported state is no change.
     f.selection.set_active(Some("apple".to_owned()))?;
     f.selection.set_active(Some("plum".to_owned()))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(f.log.borrow().len(), 1);
     Ok(())
 }
@@ -167,12 +160,9 @@ fn a_callback_may_write_and_its_error_does_not_undo_the_change() -> TestResult {
             })
             .key("list"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     selection.set_active(Some("pear".to_owned()))?;
-    assert_eq!(
-        ui.flush(Duration::ZERO).err(),
-        Some(RuntimeError::Exhausted)
-    );
+    assert_eq!(ui.flush(ui.now()).err(), Some(RuntimeError::Exhausted));
     assert_eq!(detail.get()?, "pear");
     assert_eq!(selection.active().get()?.as_deref(), Some("pear"));
     Ok(())
@@ -207,7 +197,7 @@ fn collections_sharing_a_selection_report_a_user_choice_as_the_users() -> TestRe
         ])
         .key("row"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let pear = support::key_path(&ui, &row, &["left-frame", "left", "pear"]).ok_or("mounted")?;
     click(&mut ui, &pear)?;
     let expected = [(Some("pear".to_owned()), ChangeOrigin::User)];
@@ -234,14 +224,14 @@ fn a_hidden_list_reports_a_change_made_meanwhile_when_shown() -> TestResult {
         .visible_signal(&shown)
         .key("view"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     shown.set(false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     selection.set_active(Some("pear".to_owned()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(log.borrow().is_empty(), "a hidden list does not update");
     shown.set(true)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         origins(&log),
         [(Some("pear".to_owned()), ChangeOrigin::Application)]
@@ -278,16 +268,16 @@ fn a_tree_reports_cross_keys_as_user_and_controller_writes_as_application() -> T
             .on_selection_change(record)
             .key("tree"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     state.set_expanded("a", true)?;
     selection.set_active(Some("a".to_owned()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&tree)?;
     // Right on an expanded node moves to its first child.
     press(&mut ui, KeyCode::ArrowRight)?;
     // Collapsing the parent through the controller moves the active node up.
     state.set_expanded("a", false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         origins(&log),
         [
@@ -329,7 +319,7 @@ fn a_table_reports_a_row_click_as_user() -> TestResult {
             .on_selection_change(record)
             .key("table"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let row = ui.find_descendant(&table, "n1")?.ok_or("mounted")?;
     click(&mut ui, &row)?;
     assert_eq!(origins(&log), [(Some("n1".to_owned()), ChangeOrigin::User)]);
@@ -351,15 +341,15 @@ fn a_filter_moving_the_active_row_off_a_hidden_one_reports_application() -> Test
     let root = ui.mount_tree(
         CollectionFilter::with_query(query.clone(), filter, list.key("list")).key("filter-root"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let list = ui.find_descendant(&root, "list")?.ok_or("mounted")?;
     ui.focus(&list)?;
     selection.set_active(Some("banana".to_owned()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // With the collection focused, the query changes elsewhere: the move off
     // the hidden row is the application's.
     query.set("blue".to_owned())?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         origins(&log).last(),
         Some(&(Some("blueberry".to_owned()), ChangeOrigin::Application))
@@ -374,7 +364,7 @@ fn narrowing_the_mode_keeps_the_active_item_and_reports_the_application() -> Tes
     f.selection
         .select(["apple".to_owned(), "plum".to_owned()])?;
     f.selection.set_active(Some("plum".to_owned()))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     f.log.borrow_mut().clear();
 
     f.selection.set_mode(SelectionMode::Single)?;
@@ -383,7 +373,7 @@ fn narrowing_the_mode_keeps_the_active_item_and_reports_the_application() -> Tes
         *clone.selected().get()?,
         ["plum".to_owned()].into_iter().collect()
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let log = f.log.borrow().clone();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].origin, ChangeOrigin::Application);
@@ -421,12 +411,12 @@ fn a_refused_mode_change_reports_the_refusal_even_for_the_same_mode() -> TestRes
 fn widening_the_mode_changes_no_key_and_reports_nothing() -> TestResult {
     let mut f = list(SelectionMode::Single)?;
     f.selection.set_active(Some("pear".to_owned()))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     f.log.borrow_mut().clear();
 
     f.selection.set_mode(SelectionMode::Single)?;
     f.selection.set_mode(SelectionMode::Multiple)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(f.log.borrow().is_empty());
     assert_eq!(
         *f.selection.selected().get()?,

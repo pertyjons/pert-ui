@@ -1,4 +1,5 @@
 //! The knob shares the slider's edit protocol with a rotary presentation.
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use pert_ui_extras::*;
 use std::time::Duration;
@@ -32,7 +33,7 @@ fn setup_spec(spec: ParameterSpec<f32>, knob: impl FnOnce(Parameter<f32>) -> Kno
             Row::new([Element::new("knob", knob(parameter.clone()))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let knob = ui.children(&root).unwrap()[0].clone();
     let bounds = ui.bounds(&knob).unwrap().unwrap();
     let center = Point::new(
@@ -51,11 +52,7 @@ fn setup_spec(spec: ParameterSpec<f32>, knob: impl FnOnce(Parameter<f32>) -> Kno
 }
 
 fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-}
-
-fn offset(point: Point, dy: f32) -> Point {
-    Point::new(point.x(), point.y() + dy).unwrap()
+    Driver::new(ui).pointer(point, kind).unwrap();
 }
 
 fn base(parameter: &Parameter<f32>) -> f32 {
@@ -96,15 +93,11 @@ fn press_keeps_the_value_and_vertical_drag_moves_relative_to_it() {
     // The press begins an edit without jumping to the pointer position.
     assert_eq!((snapshot.base, snapshot.preview), (0.0, None));
     // Upward by a quarter of the travel adds a quarter of the 200-wide range.
-    let up = offset(center, -travel() / 4.0);
+    let up = center.offset(0.0, -travel() / 4.0).unwrap();
     pointer(&mut ui, up, PointerKind::Move);
     assert_near(parameter.snapshot().get().unwrap().preview.unwrap(), 50.0);
     // Horizontal movement does not change a knob.
-    pointer(
-        &mut ui,
-        Point::new(up.x() + 80.0, up.y()).unwrap(),
-        PointerKind::Move,
-    );
+    pointer(&mut ui, up.offset(80.0, 0.0).unwrap(), PointerKind::Move);
     assert_near(parameter.snapshot().get().unwrap().preview.unwrap(), 50.0);
     pointer(&mut ui, up, PointerKind::Release(PointerButton::Primary));
     assert_near(base(&parameter), 50.0);
@@ -122,7 +115,7 @@ fn shift_divides_drag_sensitivity_by_ten() {
     } = setup(Knob::new);
     ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    let down = offset(center, travel() / 4.0);
+    let down = center.offset(0.0, travel() / 4.0).unwrap();
     pointer(&mut ui, down, PointerKind::Move);
     pointer(&mut ui, down, PointerKind::Release(PointerButton::Primary));
     assert_near(base(&parameter), -5.0);
@@ -140,7 +133,11 @@ fn escape_cancels_a_drag_and_keeps_the_base() {
     } = setup(Knob::new);
     ui.focus(&knob).unwrap();
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, offset(center, -40.0), PointerKind::Move);
+    pointer(
+        &mut ui,
+        center.offset(0.0, -40.0).unwrap(),
+        PointerKind::Move,
+    );
     assert!(parameter.snapshot().get().unwrap().preview.is_some());
     ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
     let snapshot = parameter.snapshot().get().unwrap();
@@ -148,7 +145,7 @@ fn escape_cancels_a_drag_and_keeps_the_base() {
     // The release after a cancellation commits nothing.
     pointer(
         &mut ui,
-        offset(center, -40.0),
+        center.offset(0.0, -40.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
     );
     assert_eq!(base(&parameter), 0.0);
@@ -235,7 +232,7 @@ fn rebinding_a_knob_ends_its_click_sequence() {
     let root = ui
         .mount_tree(Element::new("row", Row::new(row(&first))))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let knob = ui.children(&root).unwrap()[0].clone();
     let bounds = ui.bounds(&knob).unwrap().unwrap();
     let center = Point::new(
@@ -286,7 +283,7 @@ fn slow_presses_and_a_drag_before_a_press_are_not_a_double_click() {
     // the second half of a double-click.
     ui.flush(Duration::from_millis(2000)).unwrap();
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    let up = offset(center, -travel() / 20.0);
+    let up = center.offset(0.0, -travel() / 20.0).unwrap();
     pointer(&mut ui, up, PointerKind::Move);
     pointer(&mut ui, up, PointerKind::Release(PointerButton::Primary));
     assert_near(base(&parameter), 70.0);
@@ -337,7 +334,7 @@ fn keyboard_and_wheel_match_the_slider() {
 fn inspection_reports_slider_semantics() {
     let Setup { mut ui, host, .. } = setup(Knob::new);
     host.write_base(25.0).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let snapshot = ui.inspect();
     let component = snapshot
         .components
@@ -382,7 +379,7 @@ fn arc_origin_changes_in_place_and_only_the_painted_arc() {
         )],
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.children(&root).unwrap(), vec![knob.clone()]);
     assert_eq!(ui.bounds(&knob).unwrap(), bounds);
     // The default origin at the default value draws no value arc.
@@ -403,10 +400,14 @@ fn removal_during_a_drag_cancels_the_edit() {
         ..
     } = setup(Knob::new);
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, offset(center, -40.0), PointerKind::Move);
+    pointer(
+        &mut ui,
+        center.offset(0.0, -40.0).unwrap(),
+        PointerKind::Move,
+    );
     assert!(parameter.snapshot().get().unwrap().preview.is_some());
     ui.reconcile_children(&root, Vec::new()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let snapshot = parameter.snapshot().get().unwrap();
     assert_eq!((snapshot.base, snapshot.preview), (0.0, None));
     assert_eq!(snapshot.revision.get(), 0);
@@ -432,7 +433,7 @@ fn a_press_without_movement_commits_the_exact_starting_value() {
             Row::new([Element::new("slider", Slider::new(parameter.clone()))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let slider = ui.children(&root).unwrap()[0].clone();
     let bounds = ui.bounds(&slider).unwrap().unwrap();
     let point = Point::new(
@@ -462,7 +463,7 @@ fn a_double_click_needs_the_second_press_near_the_first_and_pairs_are_consumed()
     };
     host.write_base(60.0).unwrap();
     // Five pixels away horizontally: two single clicks.
-    let aside = Point::new(center.x() + 5.0, center.y()).unwrap();
+    let aside = center.offset(5.0, 0.0).unwrap();
     click(&mut ui, 10, center);
     click(&mut ui, 100, aside);
     assert_eq!(base(&parameter), 60.0);
@@ -495,7 +496,7 @@ fn a_refused_press_does_not_arm_a_double_click() {
             Knob::new(parameter.clone()).enabled(&allowed),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let bounds = ui.bounds(&knob).unwrap().unwrap();
     let center = Point::new(
         bounds.x() + bounds.width() / 2.0,
@@ -548,7 +549,7 @@ fn an_enabled_knob_whose_edit_is_refused_does_not_arm_a_double_click() {
     let knob = ui
         .mount_tree(Element::new("knob", Knob::new(parameter.clone())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let bounds = ui.bounds(&knob).unwrap().unwrap();
     let center = Point::new(
         bounds.x() + bounds.width() / 2.0,
@@ -600,7 +601,11 @@ fn changing_the_face_preserves_the_drag() {
         center,
     } = setup(Knob::new);
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, offset(center, -20.0), PointerKind::Move);
+    pointer(
+        &mut ui,
+        center.offset(0.0, -20.0).unwrap(),
+        PointerKind::Move,
+    );
     let before = parameter.snapshot().get().unwrap();
     let bounds = ui.bounds(&knob).unwrap();
     for variant in [
@@ -616,7 +621,7 @@ fn changing_the_face_preserves_the_drag() {
             )],
         )
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let now = parameter.snapshot().get().unwrap();
         assert_eq!(
             (now.preview, now.edit_source),
@@ -626,7 +631,7 @@ fn changing_the_face_preserves_the_drag() {
     }
     pointer(
         &mut ui,
-        offset(center, -20.0),
+        center.offset(0.0, -20.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
     );
     assert_eq!(Some(base(&parameter)), before.preview);
@@ -656,7 +661,7 @@ fn compact_faces_show_the_active_extent_on_both_sides_of_default() {
             let mut counts = Vec::new();
             for v in [-100.0, -50.0, 0.0, 50.0, 100.0] {
                 host.write_base(v).unwrap();
-                ui.flush(Duration::ZERO).unwrap();
+                ui.flush(ui.now()).unwrap();
                 let frame = pert_ui::cpu::CpuRenderer::new()
                     .render(&ui.paint().unwrap())
                     .unwrap();
@@ -700,7 +705,7 @@ fn a_readout_follows_the_selected_style_and_restores_the_live_default() {
     let describe = |ui: &mut Runtime, dial| {
         ui.reconcile_children(&root, vec![Element::new("knob", dial)])
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     };
     let dial = || Knob::new(parameter.clone());
     describe(&mut ui, dial().show_value(true).style(TextStyle::Heading));
@@ -714,7 +719,7 @@ fn a_readout_follows_the_selected_style_and_restores_the_live_default() {
                 .unwrap(),
         )
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bounds(&ui), heading);
     describe(&mut ui, dial().show_value(true));
     assert!(bounds(&ui).height() > heading.height());
@@ -766,20 +771,24 @@ fn each_face_uses_live_theme_roles_for_hover_focus_conflict_and_disabled_state()
                 _ => false,
             })
         };
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let idle = ui.paint().unwrap();
         assert!(uses(&idle, ColorRole::Primary));
         assert!(uses(&idle, ColorRole::SurfaceContainer));
         pointer(&mut ui, center, PointerKind::Move);
         ui.focus(&knob).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let hover = ui.paint().unwrap();
         assert!(uses(&hover, ColorRole::SurfaceHover));
         assert!(uses(&hover, ColorRole::FocusRing));
         pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-        pointer(&mut ui, offset(center, -10.0), PointerKind::Move);
+        pointer(
+            &mut ui,
+            center.offset(0.0, -10.0).unwrap(),
+            PointerKind::Move,
+        );
         host.write_base(17.0).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert!(uses(&ui.paint().unwrap(), ColorRole::Error));
         ui.reconcile_children(
             &root,
@@ -789,7 +798,7 @@ fn each_face_uses_live_theme_roles_for_hover_focus_conflict_and_disabled_state()
             )],
         )
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let disabled = ui.paint().unwrap();
         assert!(uses(&disabled, ColorRole::Muted));
         assert!(!uses(&disabled, ColorRole::Primary));
@@ -860,9 +869,9 @@ fn a_drag_past_the_end_that_moved_the_pointer_still_commits() {
         ..
     } = setup(Knob::new);
     host.write_base(100.0).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    let up = offset(center, -travel() / 4.0);
+    let up = center.offset(0.0, -travel() / 4.0).unwrap();
     pointer(&mut ui, up, PointerKind::Move);
     pointer(&mut ui, up, PointerKind::Release(PointerButton::Primary));
     // The value stayed at the maximum, but the continuous knob moved, so its
@@ -911,13 +920,13 @@ fn a_knob_turned_through_many_values_adds_no_coverage_resource()
         ParameterSpec::new("Level", 0.0, 1.0, 0.0)?,
     )?;
     let knob = ui.mount_tree(Element::new("level", Knob::new(level.clone())))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&knob)?;
     let mut values = Vec::new();
     for _ in 0..200 {
         ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
         ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let scene = ui.paint()?;
         assert!(scene.masks().is_empty() && scene.images().is_empty());
         assert!(
@@ -941,7 +950,7 @@ fn density_tracks_identical_metric_presets_and_diameter_can_be_overridden() {
         .set_metrics(Density::Compact, ThemeMetrics::default())
         .unwrap();
     theme.set_density(Density::Compact).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.bounds(&knob).unwrap().unwrap().width(), 32.0);
     let custom = setup(|p| Knob::new(p).diameter(Length::from(64)));
     assert_eq!(
@@ -979,7 +988,7 @@ fn travel_changes_on_redescription_and_zero_stroke_omits_the_face() {
     };
     ui.reconcile_children(&root, vec![Element::new("knob", describe(100_u16))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!ui.paint().unwrap().commands().iter().any(|c| matches!(
         c,
         DrawCommand::DrawShape { .. } | DrawCommand::DrawVector { .. }
@@ -987,7 +996,7 @@ fn travel_changes_on_redescription_and_zero_stroke_omits_the_face() {
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
     pointer(
         &mut ui,
-        offset(center, -25.0),
+        center.offset(0.0, -25.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
     );
     assert_near(base(&parameter), 50.0);

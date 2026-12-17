@@ -1,7 +1,6 @@
 //! The shared permission type and the resizing permissions built on it.
 use crate::support;
 use pert_ui::*;
-use std::time::Duration;
 use support::find;
 
 fn runtime(width: f32) -> Runtime {
@@ -27,9 +26,7 @@ fn first(ui: &Runtime, split: &WidgetId) -> f32 {
     (width * 100.0).round() / 100.0
 }
 fn pointer(ui: &mut Runtime, x: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, 20.0).unwrap(), kind))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(ui, Point::new(x, 20.0).unwrap(), kind);
 }
 /// Drags the divider of a 208-wide equal split from its center by `delta`
 /// and releases, returning the first child's width afterwards.
@@ -55,7 +52,7 @@ fn resizable(ui: &Runtime, key: &str) -> InspectValue {
 }
 fn split(ui: &mut Runtime, pane: SplitPane) -> WidgetId {
     let id = ui.mount_tree(Element::new("split", pane)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     id
 }
 fn pane() -> SplitPane {
@@ -120,7 +117,7 @@ fn every_split_permission_state_governs_pointer_and_keyboard() {
         assert_eq!(drag(&mut ui, &id, 104.0, 20.0), 100.0);
         assert!(ui.focus(&id).is_ok());
         ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert_eq!(first(&ui, &id), 100.0);
     }
     // Bound: follows the signal at run time.
@@ -129,7 +126,7 @@ fn every_split_permission_state_governs_pointer_and_keyboard() {
     let id = split(&mut ui, pane().resizable(allowed.read_only()));
     assert_eq!(drag(&mut ui, &id, 104.0, 20.0), 100.0);
     allowed.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(resizable(&ui, "split"), InspectValue::Bool(true));
     assert_eq!(drag(&mut ui, &id, 104.0, 20.0), 120.0);
 }
@@ -155,14 +152,14 @@ fn a_lock_and_a_bound_permission_on_one_description_compose() {
     );
     assert_eq!(drag(&mut ui, &id, 104.0, 20.0), 120.0);
     item.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(drag(&mut ui, &id, 124.0, 20.0), 120.0);
     item.set(true).unwrap();
     layout.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(drag(&mut ui, &id, 124.0, 20.0), 120.0);
     layout.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(drag(&mut ui, &id, 124.0, 20.0), 140.0);
 }
 
@@ -175,11 +172,11 @@ fn revoking_during_a_held_drag_cancels_it_and_granting_again_allows_the_next_pre
     pointer(&mut ui, 134.0, PointerKind::Move);
     assert_eq!(first(&ui, &id), 130.0);
     allowed.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &id), 100.0);
     // Granting again mid-press does not resume the cancelled drag.
     allowed.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     pointer(&mut ui, 154.0, PointerKind::Move);
     pointer(&mut ui, 154.0, PointerKind::Release(PointerButton::Primary));
     assert_eq!(first(&ui, &id), 100.0);
@@ -204,7 +201,7 @@ fn a_region_layout_restricts_every_edge_but_enables_none() {
                 .resizable(editing.read_only()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let left = find(&ui, &shell, "split-left").unwrap();
     assert_eq!(resizable(&ui, "split-left"), InspectValue::Bool(true));
     // The right edge has no permission of its own and stays locked.
@@ -212,11 +209,11 @@ fn a_region_layout_restricts_every_edge_but_enables_none() {
     assert_eq!(drag(&mut ui, &left, 104.0, 20.0), 120.0);
     // The layout-wide signal locks the left edge at run time.
     editing.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(resizable(&ui, "split-left"), InspectValue::Bool(false));
     assert_eq!(drag(&mut ui, &left, 124.0, 20.0), 120.0);
     editing.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(drag(&mut ui, &left, 124.0, 20.0), 140.0);
 }
 
@@ -235,7 +232,7 @@ fn a_fixed_layout_lock_wins_over_edge_permissions() {
                 .resizable(false),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let left = find(&ui, &shell, "split-left").unwrap();
     assert_eq!(resizable(&ui, "split-left"), InspectValue::Bool(false));
     assert_eq!(drag(&mut ui, &left, 104.0, 20.0), 100.0);
@@ -256,11 +253,11 @@ fn derived_lock_is_observed_before_release_and_key_without_a_flush() {
     pointer(&mut ui, 134., PointerKind::Release(PointerButton::Primary));
     assert_eq!(first(&ui, &id), 100.);
     locked.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&id).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     enabled.set(false).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &id), 100.);
 }

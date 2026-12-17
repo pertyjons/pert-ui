@@ -597,8 +597,7 @@ fn a_press_is_delivered_although_its_focus_transfer_failed_twice() -> TestResult
     let z = ui.find_descendant(&root, "z")?.ok_or("z")?;
     ui.focus(&x)?;
     log.borrow_mut().clear();
-    let [left, top, width, height] = ui.bounds(&z)?.ok_or("z unplaced")?.values();
-    let point = Point::new(left + width / 2.0, top + height / 2.0)?;
+    let point = ui.bounds(&z)?.ok_or("z unplaced")?.center();
     let press = ui.pointer_input(PointerEvent::new(
         point,
         PointerKind::Press(PointerButton::Primary),

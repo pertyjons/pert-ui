@@ -13,8 +13,6 @@ use pert_ui::{
 };
 use std::{cell::Cell, collections::BTreeSet, rc::Rc, time::Duration};
 
-/// A press must move this far, in pixels, before it drags.
-const SLOP: f32 = 4.0;
 /// The opacity of lines between rows and between labelled positions, which
 /// should stay behind the intervals.
 const FAINT: f32 = 0.35;
@@ -557,8 +555,7 @@ impl IntervalGrid {
         let Some(gesture) = &self.gesture else {
             return Ok(());
         };
-        let (dx, dy) = (at.x() - gesture.from.x(), at.y() - gesture.from.y());
-        if !gesture.dragging && dx.hypot(dy) < SLOP {
+        if !gesture.dragging && at.distance(gesture.from) < DRAG_THRESHOLD {
             return Ok(());
         }
         if !gesture.dragging {
@@ -577,7 +574,7 @@ impl IntervalGrid {
         };
         // A drag across the rows leaves the time alone, even of an interval
         // that is not on a snapping position.
-        let ticks = if dx.abs() < SLOP {
+        let ticks = if (at.x() - gesture.from.x()).abs() < DRAG_THRESHOLD {
             None
         } else {
             Some(geometry.tick(at.x()) - gesture.tick)

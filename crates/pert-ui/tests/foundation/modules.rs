@@ -85,10 +85,10 @@ mod every_name {
             CommandKeyInput, ComponentDetails, ComponentInspection, Depth, Detail, DrawError,
             Driver, ExposedPart, FlushReport, FocusDirection, FrameImage, HostIntegration,
             InputOutcome, InspectValue, InspectionQuery, InspectionReply, KeyAction, Magnification,
-            NativeWindowId, Pending, PointerButton, PointerEvent, PointerKind, QueryResult,
-            QuietReport, Rect, RevealRefusal, Selector, SemanticAction, SemanticItem, SemanticRole,
-            SemanticValue, Semantics, TestError, ValidationCode, ValidationIssue, ValidationMarker,
-            ValidationReport, Viewport, WaitError,
+            NativeWindowId, Pending, PointerButton, PointerDrag, PointerEvent, PointerKind,
+            QueryResult, QuietReport, Rect, RevealRefusal, Selector, SemanticAction, SemanticItem,
+            SemanticRole, SemanticValue, Semantics, TestError, ValidationCode, ValidationIssue,
+            ValidationMarker, ValidationReport, Viewport, WaitError,
         };
         #[cfg(feature = "cpu")]
         use pert_ui::testing::{CpuRenderError, CpuRenderer};
@@ -245,8 +245,8 @@ mod every_glob_combines {
         ParameterMapping as _, ParameterSnapshot as _, ParameterSpec as _, ParameterState as _,
         ParameterValue as _, Path as _, PathBuilder as _, PathElement as _, Pending as _,
         Permission as _, PhysicalExtent as _, PickChoice as _, PickItem as _, PickMatcher as _,
-        PickPending as _, PickStatus as _, Point as _, PointerButton as _, PointerEvent as _,
-        PointerKind as _, Popover as _, PowerExponent as _, PreparedDetach as _,
+        PickPending as _, PickStatus as _, Point as _, PointerButton as _, PointerDrag as _,
+        PointerEvent as _, PointerKind as _, Popover as _, PowerExponent as _, PreparedDetach as _,
         PresentationAction as _, PresentationRate as _, PresentationReceipt as _,
         PresentationRequest as _, PresentationStatus as _, PreviewEvent as _, PreviewOutcome as _,
         ProfileOperation as _, ProfileSample as _, ProfileSnapshot as _, ProfileStats as _,

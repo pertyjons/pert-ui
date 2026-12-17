@@ -184,8 +184,8 @@ let page = ui.mount_tree(Element::new("page", Column::new([owner])))?;
 ui.flush(Duration::ZERO)?;
 let owner = ui.children(&page)?[0].clone();
 let [save, help] = <[WidgetId; 2]>::try_from(ui.children(&owner)?).unwrap();
-let [x, y, w, h] = ui.bounds(&save)?.unwrap().values();
-let center = Point::new(x + w / 2.0, y + h / 2.0)?;
+let anchor = ui.bounds(&save)?.unwrap();
+let center = anchor.center();
 ui.pointer_input(PointerEvent::new(center, PointerKind::Move))?;
 ui.flush(ui.now())?;
 ui.flush(ui.now() + Duration::from_millis(500))?;
@@ -193,7 +193,7 @@ let shown = |ui: &Runtime| ui.inspect().components.iter().any(|c| c.key == "help
 assert!(shown(&ui));
 // The anchor is at the window's top edge, so help goes south of it.
 let [_, top, _, _] = ui.bounds(&help)?.unwrap().values();
-assert!(top >= y + h, "never over the anchor");
+assert!(top >= anchor.y() + anchor.height(), "never over the anchor");
 // A press hides it, and it stays away while the pointer rests there.
 ui.pointer_input(PointerEvent::new(center, PointerKind::Press(PointerButton::Primary)))?;
 ui.pointer_input(PointerEvent::new(center, PointerKind::Release(PointerButton::Primary)))?;

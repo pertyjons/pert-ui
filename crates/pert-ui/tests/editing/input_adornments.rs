@@ -26,13 +26,7 @@ fn chord(ui: &mut Runtime, modifier: KeyCode, code: KeyCode) {
 }
 fn click(ui: &mut Runtime, x: f32, y: f32, time: u64) {
     ui.flush(Duration::from_millis(time)).unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-    }
+    support::click_at(ui, Point::new(x, y).unwrap());
     frame(ui);
 }
 /// Mounts `field` beside a button and focuses the field.

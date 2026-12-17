@@ -3,7 +3,7 @@
 //! under it.
 use crate::support;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 use support::{find, press};
 
 fn ui() -> Runtime {
@@ -11,12 +11,6 @@ fn ui() -> Runtime {
     ui.set_viewport(Viewport::new(600.0, 500.0, 1.0).unwrap())
         .unwrap();
     ui
-}
-
-fn point(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
 }
 
 /// The open list: its bounds, scroll offset and largest scroll offset.
@@ -62,21 +56,21 @@ fn drag_the_thumb_to_the_end(ui: &mut Runtime) {
     assert!(maximum > 0.0, "the rows overflow");
     assert!(thumb_painted(ui));
     let lane = x + width - 2.0;
-    point(ui, lane, y + 4.0, PointerKind::Move);
-    point(
+    support::pointer(ui, lane, y + 4.0, PointerKind::Move);
+    support::pointer(
         ui,
         lane,
         y + 4.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    point(ui, lane, y + height / 2.0, PointerKind::Move);
+    support::pointer(ui, lane, y + height / 2.0, PointerKind::Move);
     let (_, halfway, _) = list(ui);
     assert!(
         halfway > 0.0 && halfway < maximum,
         "the thumb follows the pointer: {halfway} of {maximum}"
     );
-    point(ui, lane, y + height + 40.0, PointerKind::Move);
-    point(
+    support::pointer(ui, lane, y + height + 40.0, PointerKind::Move);
+    support::pointer(
         ui,
         lane,
         y + height + 40.0,
@@ -104,7 +98,7 @@ fn a_long_dropdown_shows_a_scrollbar_whose_thumb_drags_without_choosing() {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!thumb_painted(&mut ui), "nothing scrolls while closed");
     let dropdown = find(&ui, &root, "select").unwrap();
     ui.focus(&dropdown).unwrap();
@@ -113,19 +107,8 @@ fn a_long_dropdown_shows_a_scrollbar_whose_thumb_drags_without_choosing() {
     assert_eq!(value.get().unwrap(), 0, "the drag chose nothing");
     // The list is still open, and a row chooses as before.
     let ([x, y, width, _], ..) = list(&ui);
-    point(&mut ui, x + width / 2.0, y + 6.0, PointerKind::Move);
-    point(
-        &mut ui,
-        x + width / 2.0,
-        y + 6.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    point(
-        &mut ui,
-        x + width / 2.0,
-        y + 6.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
+    support::pointer(&mut ui, x + width / 2.0, y + 6.0, PointerKind::Move);
+    support::click_at(&mut ui, Point::new(x + width / 2.0, y + 6.0).unwrap());
     assert!(value.get().unwrap() >= 12, "a row near the end was chosen");
 }
 
@@ -147,7 +130,7 @@ fn a_short_list_has_no_scrollbar() {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let dropdown = find(&ui, &root, "select").unwrap();
     ui.focus(&dropdown).unwrap();
     press(&mut ui, KeyCode::Enter);
@@ -180,7 +163,7 @@ fn a_long_menu_shows_a_scrollbar_whose_thumb_drags_without_running_a_row() {
             Column::new([Element::new("menu", menu)]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let trigger = find(&ui, &root, "trigger").unwrap();
     ui.focus(&trigger).unwrap();
     press(&mut ui, KeyCode::Enter);
@@ -202,7 +185,7 @@ fn long_menu(ui: &mut Runtime, enabled: &Signal<bool>) {
             Column::new([Element::new("menu", menu)]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let trigger = find(ui, &root, "trigger").unwrap();
     ui.focus(&trigger).unwrap();
     press(ui, KeyCode::Enter);
@@ -223,14 +206,14 @@ fn the_thumb_shows_that_it_can_be_dragged_only_under_the_pointer() {
         };
     assert!(painted(&mut ui, ColorRole::ScrollbarThumb));
     let ([x, y, width, height], ..) = list(&ui);
-    point(
+    support::pointer(
         &mut ui,
         x + width - 2.0,
         y + height / 2.0,
         PointerKind::Move,
     );
     assert!(painted(&mut ui, ColorRole::ScrollbarThumbHover));
-    point(
+    support::pointer(
         &mut ui,
         x + width / 2.0,
         y + height / 2.0,
@@ -246,14 +229,14 @@ fn keys_choose_nothing_during_a_thumb_drag_and_escape_leaves_no_drag_behind() {
     long_menu(&mut ui, &enabled);
     let ([x, y, width, height], ..) = list(&ui);
     let lane = x + width - 2.0;
-    point(&mut ui, lane, y + 4.0, PointerKind::Move);
-    point(
+    support::pointer(&mut ui, lane, y + 4.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         lane,
         y + 4.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    point(&mut ui, lane, y + height / 2.0, PointerKind::Move);
+    support::pointer(&mut ui, lane, y + height / 2.0, PointerKind::Move);
     let (_, dragged, _) = list(&ui);
     assert!(dragged > 0.0);
     // Enter chooses nothing while the thumb is held.
@@ -262,7 +245,7 @@ fn keys_choose_nothing_during_a_thumb_drag_and_escape_leaves_no_drag_behind() {
     // Escape closes the menu, as it does during a held row press, and the
     // drag ends with it: opened again, the pointer drags nothing.
     press(&mut ui, KeyCode::Escape);
-    point(
+    support::pointer(
         &mut ui,
         lane,
         y + height / 2.0,
@@ -270,7 +253,7 @@ fn keys_choose_nothing_during_a_thumb_drag_and_escape_leaves_no_drag_behind() {
     );
     press(&mut ui, KeyCode::Enter);
     assert_eq!(list(&ui).1, 0.0, "opened again from the top");
-    point(&mut ui, lane, y + height - 4.0, PointerKind::Move);
+    support::pointer(&mut ui, lane, y + height - 4.0, PointerKind::Move);
     assert_eq!(list(&ui).1, 0.0);
 }
 
@@ -281,35 +264,35 @@ fn a_row_change_during_a_thumb_drag_ends_the_drag() {
     long_menu(&mut ui, &enabled);
     let ([x, y, width, height], ..) = list(&ui);
     let lane = x + width - 2.0;
-    point(&mut ui, lane, y + 4.0, PointerKind::Move);
-    point(
+    support::pointer(&mut ui, lane, y + 4.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         lane,
         y + 4.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    point(&mut ui, lane, y + height / 3.0, PointerKind::Move);
+    support::pointer(&mut ui, lane, y + height / 3.0, PointerKind::Move);
     let (_, dragged, _) = list(&ui);
     assert!(dragged > 0.0);
     // A row's bound enablement changes while the thumb is held: the list
     // cancels its pending input, and with it the drag.
     enabled.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // The list shows its highlighted row again, wherever the thumb was.
     let (_, dragged, _) = list(&ui);
-    point(&mut ui, lane, y + height - 4.0, PointerKind::Move);
+    support::pointer(&mut ui, lane, y + height - 4.0, PointerKind::Move);
     assert_eq!(
         list(&ui).1,
         dragged,
         "no drag is left to follow the pointer"
     );
-    point(
+    support::pointer(
         &mut ui,
         lane,
         y + height - 4.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    point(
+    support::pointer(
         &mut ui,
         x + width / 2.0,
         y + height / 2.0,

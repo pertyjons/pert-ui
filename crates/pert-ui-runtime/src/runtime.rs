@@ -1791,7 +1791,7 @@ pub trait Component: std::any::Any {
     ///
     /// ```
     /// # use pert_ui_runtime as pert_ui;
-    /// use pert_ui::{component::*, prelude::*};
+    /// use pert_ui::{component::*, prelude::*, testing::Driver};
     /// use std::time::Duration;
     /// struct Item;
     /// impl Component for Item {
@@ -1837,11 +1837,8 @@ pub trait Component: std::any::Any {
     /// let item = vec![Element::new("item", Item)];
     /// let board = ui.mount_tree(Element::new("board", Board { item, at: (0.0, 0.0), drag: None }))?;
     /// ui.flush(Duration::ZERO)?;
-    /// let point = |x, y| Point::new(x, y);
-    /// ui.pointer_input(PointerEvent::new(point(10.0, 10.0)?, PointerKind::Press(PointerButton::Primary)))?;
-    /// ui.pointer_input(PointerEvent::new(point(60.0, 30.0)?, PointerKind::Move))?;
-    /// ui.flush(Duration::ZERO)?; // settles: the repeated move changes nothing
-    /// ui.pointer_input(PointerEvent::new(point(60.0, 30.0)?, PointerKind::Release(PointerButton::Primary)))?;
+    /// // Each step settles: the repeated move changes nothing.
+    /// Driver::new(&mut ui).drag(Point::new(10.0, 10.0)?, Point::new(60.0, 30.0)?)?;
     /// let moved = ui.find_descendant(&board, "item")?.expect("the item");
     /// assert_eq!(ui.bounds(&moved)?.map(|b| (b.x(), b.y())), Some((50.0, 20.0)));
     /// # Ok::<(), Box<dyn std::error::Error>>(())

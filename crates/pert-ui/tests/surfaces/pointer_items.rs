@@ -156,7 +156,7 @@ fn tabs_click_unselected_titles_and_report_settled_selection_once() -> TestResul
 fn tab_bounds_follow_live_scroll_exclude_arrows_and_do_not_retarget_recreated_keys() -> TestResult {
     let mut ui = runtime(230.0)?;
     let tabs = ui.mount_tree(Tabs::new([tab("a"), tab("b"), tab("c"), tab("d")]).key("tabs"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let before = items(&ui, &tabs);
     assert!(before[0].bounds.is_some());
     assert!(before[3].bounds.is_none());
@@ -303,7 +303,7 @@ fn a_scrolled_partly_visible_option_has_only_its_visible_click_rectangle() -> Te
 fn hidden_tab_title_items_have_no_window_bounds() -> TestResult {
     let mut ui = runtime(600.0)?;
     let tabs = ui.mount_tree(Tabs::new([tab("a"), tab("b")]).key("tabs"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(items(&ui, &tabs)[0].bounds.is_some());
     ui.set_visible(&tabs, false)?;
     ui.flush(ui.now())?;
@@ -316,7 +316,7 @@ fn a_detached_tab_title_still_has_bounds_and_requests_window_activation() -> Tes
     use pert_ui::testing::HostIntegration;
     let mut ui = runtime(600.0)?;
     let tabs = ui.mount_tree(Tabs::new([tab("a"), tab("b")]).key("tabs"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let view = ui.find(&tabs, &["a"])?.ok_or("tab a")?;
     let primary = ui.primary_window();
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("A")?)?;
@@ -372,7 +372,7 @@ fn title_bounds_use_committed_view_scale_ancestor_clip_and_bound_title_widths() 
         ))
         .key("frame"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let tabs = ui.find(&root, &["tabs"])?.ok_or("tabs")?;
     let before = items(&ui, &tabs);
     let record = ui
@@ -533,12 +533,11 @@ fn a_pointer_context_request_opens_its_scoped_menu_and_a_row_click_runs_it() -> 
     let context = driver.find(&root, &["context"])?;
     let target = driver.find(&context, &["target"])?;
     let rows = driver.exposed_part(&context, "items")?;
-    let [x, y, w, h] = driver
+    let at = driver
         .runtime()
         .bounds(&target)?
         .ok_or("target bounds")?
-        .values();
-    let at = Point::new(x + w / 2.0, y + h / 2.0)?;
+        .center();
     driver.runtime_mut().pointer_input(PointerEvent::new(
         at,
         PointerKind::Press(PointerButton::Secondary),
@@ -776,12 +775,11 @@ fn a_scrolled_stripe_reports_the_buttons_it_shows() -> TestResult {
     let before = shown(driver.runtime());
     assert!(before[0] && !before[11], "the stripe overflows: {before:?}");
     // Scrolling the stripe moves its buttons with it.
-    let [x, y, w, h] = driver
+    let center = driver
         .runtime()
         .bounds(&stripe)?
         .ok_or("laid out")?
-        .values();
-    let center = Point::new(x + w / 2.0, y + h / 2.0)?;
+        .center();
     drop(driver);
     for _ in 0..20 {
         ui.pointer_input(PointerEvent::new(
@@ -816,17 +814,13 @@ fn a_partly_scrolled_stripe_clips_its_edge_button_and_clicks_its_visible_part() 
         );
     }
     let root = ui.mount_tree(layout.key("frame"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let stripe = ui.find_descendant(&root, "stripe-left")?.ok_or("stripe")?;
     let full = items(&ui, &stripe)[0].bounds.ok_or("laid out")?[3];
     // A small scroll leaves the first button partly above the stripe.
-    let [x, y, w, h] = ui.bounds(&stripe)?.ok_or("laid out")?.values();
-    let center = Point::new(x + w / 2.0, y + h / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        center,
-        PointerKind::Scroll(Point::new(0.0, full / 3.0)?),
-    ))?;
-    ui.flush(ui.now())?;
+    let shown = ui.bounds(&stripe)?.ok_or("laid out")?;
+    let center = shown.center();
+    Driver::new(&mut ui).pointer(center, PointerKind::Scroll(Point::new(0.0, full / 3.0)?))?;
     let scrolled = items(&ui, &stripe);
     let [_, first_y, _, first_h] = scrolled[0].bounds.ok_or("partly visible")?;
     assert!(
@@ -834,7 +828,7 @@ fn a_partly_scrolled_stripe_clips_its_edge_button_and_clicks_its_visible_part() 
         "clipped to {first_h} of {full}"
     );
     assert!(
-        (first_y - y).abs() < 0.5,
+        (first_y - shown.y()).abs() < 0.5,
         "the clipped part starts at the stripe's top"
     );
     assert!(

@@ -350,8 +350,7 @@ impl Runtime {
     /// let clicks = ui.signal(0);
     /// let button = ui.mount_tree(Element::new("add", ClickTarget(clicks.clone())))?;
     /// ui.flush(Duration::ZERO)?; // lays the button out
-    /// let [x, y, width, height] = ui.bounds(&button)?.ok_or("not laid out")?.values();
-    /// let middle = Point::new(x + width / 2.0, y + height / 2.0)?;
+    /// let middle = ui.bounds(&button)?.ok_or("not laid out")?.center();
     /// for kind in [
     ///     PointerKind::Press(PointerButton::Primary),
     ///     PointerKind::Release(PointerButton::Primary),

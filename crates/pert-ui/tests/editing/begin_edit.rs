@@ -2,13 +2,13 @@
 //! editors that answer it, when its focus request settles, routing and
 //! admission, and the editors that have nothing to begin.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
     rc::Rc,
-    time::Duration,
 };
 use support::{settle, widget};
 
@@ -929,17 +929,14 @@ fn begin_edit_waits_for_an_inline_number_rows_step_gesture_to_end() -> TestResul
         start,
         PointerKind::Press(PointerButton::Primary),
     ))?;
-    let moved = Point::new(start.x() + 8.0, start.y())?;
+    let moved = start.offset(8.0, 0.0)?;
     ui.pointer_input(PointerEvent::new(moved, PointerKind::Move))?;
     assert_eq!(
         ui.text_command(&row, TextCommand::BeginEdit)?,
         TextCommandOutcome::Unavailable
     );
     assert!(!text_editing(&ui));
-    ui.pointer_input(PointerEvent::new(
-        moved,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).pointer(moved, PointerKind::Release(PointerButton::Primary))?;
     settle(&mut ui);
     assert_eq!(count.get()?, 12, "the drag saves on release as before");
     assert!(!text_editing(&ui));
@@ -1104,17 +1101,14 @@ fn begin_edit_waits_for_an_inline_sliders_gesture_to_end() -> TestResult {
         TextCommandOutcome::Unavailable,
         "a pressed value, before it moves"
     );
-    let moved = Point::new(start.x() + 16.0, start.y())?;
+    let moved = start.offset(16.0, 0.0)?;
     ui.pointer_input(PointerEvent::new(moved, PointerKind::Move))?;
     assert_eq!(
         ui.text_command(&row, TextCommand::BeginEdit)?,
         TextCommandOutcome::Unavailable
     );
     assert!(!text_editing(&ui));
-    ui.pointer_input(PointerEvent::new(
-        moved,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).pointer(moved, PointerKind::Release(PointerButton::Primary))?;
     settle(&mut ui);
     assert!(
         (amount.snapshot().get()?.base - 60.0).abs() < 0.0001,
@@ -1195,7 +1189,7 @@ fn editors_without_a_resting_state_have_nothing_to_begin() -> TestResult {
             Element::new("selectable", SelectableText::new("Selectable")),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let field = widget(&ui, &root, "field");
     let selectable = widget(&ui, &root, "selectable");
     assert_eq!(

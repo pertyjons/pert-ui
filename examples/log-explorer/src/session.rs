@@ -140,15 +140,12 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
 
     // Scrolling the main table with the wheel.
     let table = s.widget("table")?;
-    let [x, y, w, h] = s.ui.bounds(&table)?.ok_or("table laid out")?.values();
-    let over = Point::new(x + w / 2.0, y + h / 2.0)?;
+    let bounds = s.ui.bounds(&table)?.ok_or("table laid out")?;
+    let over = bounds.center();
     let start = Instant::now();
     for _ in 0..100 {
-        s.ui.pointer_input(PointerEvent::new(
-            over,
-            PointerKind::Scroll(Point::new(0.0, 120.0)?),
-        ))?;
-        s.settle()?;
+        let wheel = PointerKind::Scroll(Point::new(0.0, 120.0)?);
+        s.driver().pointer(over, wheel)?;
     }
     report("100 wheel steps, each", start.elapsed() / 100);
     s.bounded("while scrolled")?;
@@ -199,14 +196,8 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
 
     // A click on a row selects it and shows it in the detail pane; Copy
     // lines copies the focused table's selection.
-    let row = Point::new(x + 200.0, y + 22.0 + 2.5 * 22.0)?;
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        s.ui.pointer_input(PointerEvent::new(row, kind))?;
-    }
-    s.settle()?;
+    let row = Point::new(bounds.x() + 200.0, bounds.y() + 22.0 + 2.5 * 22.0)?;
+    s.driver().click_at(row)?;
     s.driver().chord(KeyChord::primary('c'), KeyCode::KeyC)?;
     let copied = clipboard.0.borrow().clone();
     if copied.lines().count() != 1 || !explorer.status.get()?.starts_with("Copied 1") {

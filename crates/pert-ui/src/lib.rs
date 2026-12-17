@@ -208,8 +208,10 @@ pub mod component {
 
 /// Driving an application in a headless test, for `use pert_ui::testing::*`.
 ///
-/// [`Driver`](testing::Driver) clicks a component, replaces or types text,
-/// presses keys and chords, clears focus, settles the runtime after each step,
+/// [`Driver`](testing::Driver) clicks a component or a point, drags
+/// ([`PointerDrag`](testing::PointerDrag) for a drag a test holds), replaces
+/// or types text, presses keys and chords, clears focus, settles the runtime
+/// after each step,
 /// checks that a window stays quiet over an interval
 /// ([`QuietReport`](testing::QuietReport)), finds a component's
 /// [`Semantics`] and lists the components one address segment below a parent
@@ -359,7 +361,9 @@ pub mod testing {
     // Each name of `pert_ui_runtime::testing`, listed so the page shows them;
     // pert-ui-diagnostics' closure check keeps the two lists equal.
     #[doc(inline)]
-    pub use pert_ui_runtime::testing::{AddressChild, Driver, ExposedPart, QuietReport, TestError};
+    pub use pert_ui_runtime::testing::{
+        AddressChild, Driver, ExposedPart, PointerDrag, QuietReport, TestError,
+    };
     #[doc(no_inline)]
     pub use pert_ui_runtime::testing::{
         Capture, CaptureError, CaptureRequest, CaptureTarget, ClickCounter, CommandKeyInput,
@@ -502,7 +506,7 @@ pub mod testing {
 /// //    host shows there.
 /// let open = ui.find(&root, &["open"])?.ok_or("mounted")?;
 /// let bounds = ui.bounds(&open)?.ok_or("the button is laid out")?;
-/// let centre = Point::new(bounds.x() + bounds.width() / 2.0, bounds.y() + bounds.height() / 2.0)?;
+/// let centre = bounds.center();
 /// ui.pointer_input(PointerEvent::new(centre, PointerKind::Move))?;
 /// let _cursor: CursorIcon = ui.cursor_icon();
 /// ui.pointer_input(PointerEvent::new(centre, PointerKind::Press(PointerButton::Primary)))?;

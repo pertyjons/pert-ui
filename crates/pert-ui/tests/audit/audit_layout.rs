@@ -54,11 +54,11 @@ fn nested_padding_and_descendant_minimums_survive_a_small_preference() {
     assert_eq!(bounds(&ui, &root, "inner").width(), 392.0);
     assert_eq!(bounds(&ui, &root, "grid").width(), 376.0);
     assert!(ui.validation_report().issues.is_empty());
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(10.0, 10.0).unwrap(),
         PointerKind::Scroll(Point::new(1000.0, 0.0).unwrap()),
-    ))
-    .unwrap();
+    );
     frame(&mut ui);
     assert_eq!(bounds(&ui, &root, "outer").x(), -108.0);
     assert_eq!(

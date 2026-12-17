@@ -2,7 +2,6 @@
 use crate::support;
 use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::time::Duration;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -25,17 +24,10 @@ fn revocation_repaints_a_held_button_and_reenable_does_not_replay_it() -> TestRe
             .enabled(&enabled)
             .key("button"),
     )?;
-    ui.flush(Duration::ZERO)?;
-    let bounds = ui.bounds(&button)?.ok_or("button bounds")?;
-    let point = Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
     ui.flush(ui.now())?;
+    let bounds = ui.bounds(&button)?.ok_or("button bounds")?;
+    let point = bounds.center();
+    Driver::new(&mut ui).pointer(point, PointerKind::Press(PointerButton::Primary))?;
     let palette = ui.theme().palette(ThemeMode::Dark)?;
     assert!(uses(&ui.paint()?, palette.color(ColorRole::ButtonPressed)));
 
@@ -71,7 +63,7 @@ fn disabled_role_and_border_overrides_repaint_without_layout() -> TestResult {
     let mut ui = runtime()?;
     ui.set_profiling(true)?;
     let button = ui.mount_tree(Button::new("Apply", |_| Ok(())).disabled().key("button"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     let bounds = ui.bounds(&button)?;
     for (role, color) in [
@@ -126,7 +118,7 @@ fn disabled_frameless_and_contextual_command_buttons_keep_their_contracts() -> T
             .frameless()
             .key("frameless"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let palette = ui.theme().palette(ThemeMode::Dark)?;
     let scene = ui.paint()?;
     for role in [ColorRole::Button, ColorRole::Surface, ColorRole::Outline] {
@@ -162,7 +154,7 @@ fn disabled_frameless_and_contextual_command_buttons_keep_their_contracts() -> T
     ui.command_enabled(&command, |_, _| Ok(false))?;
     let contextual =
         ui.mount_tree(Button::command(&ui, &command, |_, _| Ok(()))?.key("contextual"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let mut driver = Driver::new(&mut ui);
     assert!(
         !driver.semantics(&contextual)?.disabled,
@@ -256,7 +248,7 @@ fn cpu_pixels_and_adjacent_fields_show_the_shared_inactive_frame() -> TestResult
             .gap(16)
             .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let mut driver = Driver::new(&mut ui);
         driver.settle()?;
         let enabled = driver.find(&root, &["comparison", "enabled", "button"])?;
@@ -303,7 +295,7 @@ fn cpu_pixels_and_adjacent_fields_show_the_shared_inactive_frame() -> TestResult
 fn cpu_border_width_changes_coverage_inward_and_zero_leaves_the_fill() -> TestResult {
     let mut ui = runtime()?;
     let button = ui.mount_tree(Button::new("Apply", |_| Ok(())).disabled().key("button"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let bounds = ui.bounds(&button)?.ok_or("button bounds")?;
     let palette = ui.theme().palette(ThemeMode::Dark)?;
     for (width, samples) in [
@@ -372,7 +364,7 @@ fn a_button_reports_the_colors_it_last_painted() -> TestResult {
             .enabled(&enabled)
             .key("framed"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         painted(&ui, &framed)?,
         (None, None, None),
@@ -426,16 +418,12 @@ fn a_button_reports_the_colors_it_last_painted() -> TestResult {
 fn a_frameless_button_reports_a_frame_only_while_it_paints_one() -> TestResult {
     let mut ui = runtime()?;
     let button = ui.mount_tree(Button::new("Tool", |_| Ok(())).frameless().key("tool"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     assert_eq!(painted(&ui, &button)?.0, None, "no frame at rest");
     let bounds = ui.bounds(&button)?.ok_or("laid out")?;
-    let center = Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
-    ui.pointer_input(PointerEvent::new(center, PointerKind::Move))?;
-    ui.flush(ui.now())?;
+    let center = bounds.center();
+    Driver::new(&mut ui).pointer(center, PointerKind::Move)?;
     ui.paint()?;
     let hover = ui
         .theme()
@@ -465,7 +453,7 @@ fn disabled_dropdown_anchors_use_the_inactive_button_frame() -> TestResult {
             ])
             .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.paint()?;
         let palette = ui.theme().palette(mode)?;
         let channels = |role| Some(palette.color(role).channels());
@@ -514,10 +502,7 @@ fn disabled_dropdown_anchors_use_the_inactive_button_frame() -> TestResult {
 /// whose origin lies there and text masks inside it.
 fn drawn_in(scene: &DisplayList, bounds: Rect) -> Vec<Color> {
     let inside = |rect: &Rect| {
-        let (x, y) = (
-            rect.x() + rect.width() / 2.0,
-            rect.y() + rect.height() / 2.0,
-        );
+        let (x, y) = support::xy(rect.center());
         x >= bounds.x()
             && x <= bounds.x() + bounds.width()
             && y >= bounds.y()
@@ -577,7 +562,7 @@ fn disabled_dropdown_anchors_draw_the_inactive_frame_and_follow_roles_and_border
         ])
         .key("root"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // The anchors report their frame once painted.
     let scene = ui.paint()?;
     let anchors = ["single-choice", "multi-choice"]
@@ -649,18 +634,11 @@ fn a_pressed_frameless_button_reports_its_pressed_frame_and_inspection_schedules
 -> TestResult {
     let mut ui = runtime()?;
     let button = ui.mount_tree(Button::new("Tool", |_| Ok(())).frameless().key("tool"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     let bounds = ui.bounds(&button)?.ok_or("laid out")?;
-    let center = Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
-    ui.pointer_input(PointerEvent::new(
-        center,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.flush(ui.now())?;
+    let center = bounds.center();
+    Driver::new(&mut ui).pointer(center, PointerKind::Press(PointerButton::Primary))?;
     ui.paint()?;
     let pressed = ui
         .theme()
@@ -812,7 +790,7 @@ fn disabled_dropdown_anchors_mute_icon_captions_and_chips_and_follow_overridden_
         ])
         .key("root"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     let find = |key: &str| -> TestResult<WidgetId> {
         Ok(ui.find_descendant(&root, key)?.ok_or("mounted")?)

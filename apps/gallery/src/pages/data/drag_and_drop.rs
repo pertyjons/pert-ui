@@ -300,8 +300,7 @@ impl Component for Chip {
             }
             PointerKind::Move => {
                 if let Some(start) = self.armed
-                    && (event.position().x() - start.x()).hypot(event.position().y() - start.y())
-                        >= DRAG_THRESHOLD
+                    && event.position().distance(start) >= DRAG_THRESHOLD
                 {
                     cx.start_drag(
                         DragPayload::new(Swatch(self.name)),

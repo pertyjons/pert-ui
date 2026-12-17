@@ -1,6 +1,7 @@
 //! A table in tests: its column titles as items with window bounds, which
 //! `Driver::click_item` clicks, the cell addresses, and development
 //! validation of content taller than its row.
+use crate::support;
 use pert_ui::testing::{Driver, HostIntegration, TestError};
 use pert_ui::*;
 use std::{
@@ -217,11 +218,7 @@ fn within(inner: [f32; 4], outer: [f32; 4]) -> bool {
 fn wheel(ui: &mut Runtime, table: &WidgetId, by: f32) {
     let bounds = ui.bounds(table).unwrap().unwrap();
     let at = Point::new(bounds.x() + 20.0, bounds.y() + 10.0).unwrap();
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Scroll(Point::new(by, 0.0).unwrap()),
-    ))
-    .unwrap();
+    support::pointer_at(ui, at, PointerKind::Scroll(Point::new(by, 0.0).unwrap()));
     settle(ui);
 }
 

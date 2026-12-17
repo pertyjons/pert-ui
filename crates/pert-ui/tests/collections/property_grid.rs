@@ -1,7 +1,7 @@
 //! Property grids: aligned columns, keyed rows, the resizable label column,
 //! the shared width binding and workspace persistence.
+use crate::support;
 use pert_ui::*;
-use std::time::Duration;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -13,7 +13,7 @@ fn ui() -> Runtime {
 }
 
 fn flush(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
@@ -36,12 +36,6 @@ fn label_width(ui: &Runtime, key: &str) -> f64 {
         InspectValue::Number(width) => width,
         ref other => panic!("label_width is {other:?}"),
     }
-}
-
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    flush(ui);
 }
 
 fn key(ui: &mut Runtime, code: KeyCode, action: KeyAction) {
@@ -198,7 +192,7 @@ fn invalid_rows_are_rejected_before_the_grid_mounts() {
     ui.mount_tree(Element::new("grid", PropertyGrid::new([])).children([button("raw")]))
         .unwrap();
     assert_eq!(
-        ui.flush(Duration::ZERO),
+        ui.flush(ui.now()),
         Err(RuntimeError::Layout(LayoutError::BlankLabel))
     );
 }
@@ -262,18 +256,18 @@ fn dragging_the_zone_previews_commits_on_release_and_escape_cancels() -> TestRes
     ui.mount_tree(grid(&["a", "b"]))?;
     flush(&mut ui);
     let zone = 64.0 + 4.0;
-    pointer(
+    support::pointer(
         &mut ui,
         zone,
         5.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, zone + 50.0, 5.0, PointerKind::Move);
+    support::pointer(&mut ui, zone + 50.0, 5.0, PointerKind::Move);
     assert_eq!(label_width(&ui, "grid"), 114.0);
     key(&mut ui, KeyCode::Escape, KeyAction::Press);
     key(&mut ui, KeyCode::Escape, KeyAction::Release);
     assert_eq!(label_width(&ui, "grid"), 64.0, "Escape restores the width");
-    pointer(
+    support::pointer(
         &mut ui,
         zone + 50.0,
         5.0,
@@ -281,33 +275,17 @@ fn dragging_the_zone_previews_commits_on_release_and_escape_cancels() -> TestRes
     );
     assert_eq!(label_width(&ui, "grid"), 64.0);
 
-    pointer(
+    support::drag_between(
         &mut ui,
-        zone,
-        5.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(&mut ui, zone + 30.0, 5.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        zone + 30.0,
-        5.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(zone, 5.0).unwrap(),
+        Point::new(zone + 30.0, 5.0).unwrap(),
     );
     assert_eq!(label_width(&ui, "grid"), 94.0);
     // Dragging far past either bound clamps the column.
-    pointer(
+    support::drag_between(
         &mut ui,
-        94.0 + 4.0,
-        5.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(&mut ui, 0.0, 5.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        0.0,
-        5.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(94.0 + 4.0, 5.0).unwrap(),
+        Point::new(0.0, 5.0).unwrap(),
     );
     assert_eq!(label_width(&ui, "grid"), 64.0, "never below ControlWidth");
     Ok(())
@@ -318,18 +296,10 @@ fn a_press_outside_the_zone_is_left_to_the_editor() -> TestResult {
     let mut ui = ui();
     ui.mount_tree(grid(&["a"]))?;
     flush(&mut ui);
-    pointer(
+    support::drag_between(
         &mut ui,
-        20.0,
-        5.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(&mut ui, 120.0, 5.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        120.0,
-        5.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(20.0, 5.0).unwrap(),
+        Point::new(120.0, 5.0).unwrap(),
     );
     assert_eq!(label_width(&ui, "grid"), 64.0);
     Ok(())
@@ -372,19 +342,19 @@ fn hiding_during_a_drag_cancels_it() -> TestResult {
     let root = ui.mount_tree(Element::new("column", Column::new([grid(&["a"])])))?;
     flush(&mut ui);
     let grid_id = find(&ui, &root, "grid");
-    pointer(
+    support::pointer(
         &mut ui,
         68.0,
         5.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 118.0, 5.0, PointerKind::Move);
+    support::pointer(&mut ui, 118.0, 5.0, PointerKind::Move);
     ui.set_visible(&grid_id, false)?;
     flush(&mut ui);
     ui.set_visible(&grid_id, true)?;
     flush(&mut ui);
     assert_eq!(label_width(&ui, "grid"), 64.0);
-    pointer(
+    support::pointer(
         &mut ui,
         118.0,
         5.0,
@@ -416,18 +386,18 @@ fn grids_bound_to_one_signal_stay_aligned_and_are_not_persisted() -> TestResult 
     assert_eq!(label_width(&ui, "second"), 100.0);
     let first = ui.bounds(&find(&ui, &root, "first"))?.unwrap();
     let y = first.y() + 5.0;
-    pointer(
+    support::pointer(
         &mut ui,
         104.0,
         y,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 144.0, y, PointerKind::Move);
+    support::pointer(&mut ui, 144.0, y, PointerKind::Move);
     // The drag previews on its own grid; the signal is written on release.
     assert_eq!(label_width(&ui, "first"), 140.0);
     assert_eq!(label_width(&ui, "second"), 100.0);
     assert_eq!(width.get()?, Length::new(100.0)?);
-    pointer(
+    support::pointer(
         &mut ui,
         144.0,
         y,
@@ -437,16 +407,16 @@ fn grids_bound_to_one_signal_stay_aligned_and_are_not_persisted() -> TestResult 
     assert_eq!(label_width(&ui, "second"), 140.0);
 
     // An application write during a drag wins over it.
-    pointer(
+    support::pointer(
         &mut ui,
         144.0,
         y,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 184.0, y, PointerKind::Move);
+    support::pointer(&mut ui, 184.0, y, PointerKind::Move);
     width.set(Length::new(90.0)?)?;
     flush(&mut ui);
-    pointer(
+    support::pointer(
         &mut ui,
         184.0,
         y,
@@ -484,16 +454,16 @@ fn an_unbound_width_persists_once_resized_and_round_trips() -> TestResult {
         state.get("label-width").is_none(),
         "the column follows its labels"
     );
-    pointer(
+    support::pointer(
         &mut ui,
         68.0,
         5.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 98.0, 5.0, PointerKind::Move);
+    support::pointer(&mut ui, 98.0, 5.0, PointerKind::Move);
     // A capture during a drag reports the committed width: none yet.
     assert_eq!(ui.capture_workspace()?, untouched);
-    pointer(
+    support::pointer(
         &mut ui,
         98.0,
         5.0,
@@ -584,14 +554,14 @@ fn restore_rejects_invalid_documents_and_a_resize_in_progress() -> TestResult {
     assert_eq!(restore(&mut ui, text).len(), 1);
     let valid =
         ViewState::new("property-grid")?.with("label-width", WorkspaceValue::number(90.0)?)?;
-    pointer(
+    support::pointer(
         &mut ui,
         68.0,
         5.0,
         PointerKind::Press(PointerButton::Primary),
     );
     assert_eq!(restore(&mut ui, valid.clone()), [RestoreRejection::Busy]);
-    pointer(
+    support::pointer(
         &mut ui,
         68.0,
         5.0,
@@ -617,18 +587,10 @@ fn a_grid_that_is_not_resizable_takes_no_focus_and_ignores_the_zone() -> TestRes
     ui.focus_next(FocusDirection::Forward)?;
     flush(&mut ui);
     assert_eq!(ui.focused(), Some(find(&ui, &root, "a-editor")));
-    pointer(
+    support::drag_between(
         &mut ui,
-        68.0,
-        5.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(&mut ui, 118.0, 5.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        118.0,
-        5.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(68.0, 5.0).unwrap(),
+        Point::new(118.0, 5.0).unwrap(),
     );
     assert_eq!(label_width(&ui, "grid"), 64.0);
     assert!(details(&ui, "grid").semantics.unwrap().actions.is_empty());
@@ -728,13 +690,13 @@ fn a_revoked_resize_permission_cancels_a_drag_and_restores_the_width() -> TestRe
         PropertyGrid::new(rows(&["a", "b"])).resizable(allowed.read_only()),
     ))?;
     flush(&mut ui);
-    pointer(
+    support::pointer(
         &mut ui,
         68.0,
         5.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 118.0, 5.0, PointerKind::Move);
+    support::pointer(&mut ui, 118.0, 5.0, PointerKind::Move);
     assert_eq!(label_width(&ui, "grid"), 114.0);
     allowed.set(false)?;
     flush(&mut ui);
@@ -747,8 +709,8 @@ fn a_revoked_resize_permission_cancels_a_drag_and_restores_the_width() -> TestRe
         details(&ui, "grid").properties["resizable"],
         InspectValue::Bool(false)
     );
-    pointer(&mut ui, 140.0, 5.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, 140.0, 5.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         140.0,
         5.0,
@@ -761,29 +723,21 @@ fn a_revoked_resize_permission_cancels_a_drag_and_restores_the_width() -> TestRe
     );
     allowed.set(true)?;
     flush(&mut ui);
-    pointer(
+    support::drag_between(
         &mut ui,
-        68.0,
-        5.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(&mut ui, 98.0, 5.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        98.0,
-        5.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(68.0, 5.0).unwrap(),
+        Point::new(98.0, 5.0).unwrap(),
     );
     assert_eq!(label_width(&ui, "grid"), 94.0, "a new press resizes again");
     // A fixed denial cannot be lifted by a later bound permission.
     let mut locked = ui_locked()?;
-    pointer(
+    support::pointer(
         &mut locked,
         68.0,
         5.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut locked, 118.0, 5.0, PointerKind::Move);
+    support::pointer(&mut locked, 118.0, 5.0, PointerKind::Move);
     assert_eq!(label_width(&locked, "grid"), 64.0);
     Ok(())
 }

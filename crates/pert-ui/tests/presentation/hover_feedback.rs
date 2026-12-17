@@ -1,7 +1,6 @@
 //! Hover feedback on editable surfaces through the public facade.
 use crate::support;
 use pert_ui::*;
-use std::time::Duration;
 
 fn runtime() -> Runtime {
     let ui = Runtime::new();
@@ -11,12 +10,7 @@ fn runtime() -> Runtime {
 }
 
 fn move_to(ui: &mut Runtime, x: f32, y: f32) {
-    ui.pointer_input(PointerEvent::new(
-        Point::new(x, y).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(ui, Point::new(x, y).unwrap(), PointerKind::Move);
 }
 
 fn count(ui: &mut Runtime, role: ColorRole) -> usize {
@@ -41,14 +35,11 @@ fn slider_track_hover_appears_and_clears_without_moving_the_control() {
     let id = ui
         .mount_tree(Element::new("slider", Slider::new(parameter)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let bounds = ui.bounds(&id).unwrap().unwrap();
     let rest = count(&mut ui, ColorRole::SurfaceHover);
-    move_to(
-        &mut ui,
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    );
+    let (x, y) = support::xy(bounds.center());
+    move_to(&mut ui, x, y);
     assert!(count(&mut ui, ColorRole::SurfaceHover) > rest);
     assert_eq!(ui.bounds(&id).unwrap().unwrap(), bounds);
     move_to(&mut ui, 500.0, 200.0);
@@ -66,7 +57,7 @@ fn disabled_slider_keeps_its_resting_presentation_on_hover() {
         .unwrap();
     ui.mount_tree(Element::new("slider", Slider::new(parameter).disabled()))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let resting = ui.paint().unwrap().commands().to_vec();
     move_to(&mut ui, 200.0, 20.0);
     assert_eq!(ui.paint().unwrap().commands(), resting);
@@ -83,7 +74,7 @@ fn text_and_inline_number_fields_share_neutral_hover_feedback() {
     ] {
         let mut ui = runtime();
         let id = ui.mount_tree(control(&ui)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let bounds = ui.bounds(&id).unwrap().unwrap();
         let rest = count(&mut ui, ColorRole::SurfaceHover);
         move_to(
@@ -112,7 +103,7 @@ fn toast_buttons_use_action_hover_color() {
     queue
         .push(Toast::new("Saved").action("Undo", |_| Ok(())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let button = ui
         .theme()
         .palette(ThemeMode::Dark)
@@ -126,11 +117,8 @@ fn toast_buttons_use_action_hover_color() {
         .filter(|command| support::paints_with(command, button))
         .find_map(support::extent)
         .expect("toast action is painted");
-    move_to(
-        &mut ui,
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    );
+    let (x, y) = support::xy(rect.center());
+    move_to(&mut ui, x, y);
     assert!(count(&mut ui, ColorRole::ButtonHover) > 0);
     move_to(&mut ui, 500.0, 200.0);
     assert_eq!(count(&mut ui, ColorRole::ButtonHover), 0);

@@ -93,13 +93,7 @@ fn hits_match(ui: &mut Runtime, pressed: &Signal<Option<usize>>) -> Checked {
         ] {
             pressed.set(None)?;
             let at = Point::new(x, y)?;
-            for kind in [
-                PointerKind::Press(PointerButton::Primary),
-                PointerKind::Release(PointerButton::Primary),
-            ] {
-                ui.pointer_input(PointerEvent::new(at, kind))?;
-            }
-            Driver::new(ui).settle()?;
+            Driver::new(ui).click_at(at)?;
             assert_eq!(
                 pressed.get()? == Some(index),
                 inside,

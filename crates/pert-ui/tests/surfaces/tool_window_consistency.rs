@@ -1,15 +1,9 @@
 //! Tool window layouts keep their state and their presented parts in step:
 //! an application change made outside a flush, a workspace restore, a reveal
 //! and a redescription never leave a layout that cannot be laid out.
+use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::time::Duration;
-
-fn center(rect: Rect) -> (f32, f32) {
-    (
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    )
-}
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -36,12 +30,6 @@ fn rect(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
         .unwrap()
         .unwrap_or_else(|| panic!("{key} is not mounted"));
     ui.bounds(&id).unwrap().unwrap()
-}
-
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
 }
 
 /// What makes the runtime lay out again between an application change and
@@ -83,11 +71,11 @@ fn fixture() -> Fixture {
                 .controller(&controller),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     for key in ["files", "outline", "log"] {
         controller.expand(key).unwrap();
     }
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     Fixture {
         ui,
         root,
@@ -115,7 +103,7 @@ impl Fixture {
     fn settle(&mut self, what: &str) {
         for pass in ["first", "second"] {
             assert_eq!(
-                self.ui.flush(Duration::ZERO).map(drop),
+                self.ui.flush(self.ui.now()).map(drop),
                 Ok(()),
                 "{what}: {pass} flush"
             );
@@ -343,10 +331,10 @@ fn a_restore_a_reveal_and_a_redescription_before_another_layout_pass_stay_consis
             Element::new("frame", layout)
         };
         let parent = ui.mount_tree(Element::new("stack", Column::new([describe(true)])))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         controller.expand("files")?;
         controller.expand("log")?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.reconcile_children(&parent, vec![describe(false)])?;
         match disturbance {
             Disturbance::Viewport => ui.set_viewport(Viewport::new(990.0, 560.0, 1.0)?)?,
@@ -354,7 +342,7 @@ fn a_restore_a_reveal_and_a_redescription_before_another_layout_pass_stay_consis
         }
         for pass in ["first", "second"] {
             assert_eq!(
-                ui.flush(Duration::ZERO).map(drop),
+                ui.flush(ui.now()).map(drop),
                 Ok(()),
                 "redescription, {disturbance:?}: {pass} flush"
             );
@@ -380,16 +368,16 @@ fn a_layout_recovers_from_a_failed_flush_once_its_state_is_valid_again() -> Test
             .window(ToolWindow::new("bad", "", button("bad-body")))
             .controller(&controller),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     controller.expand("good")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(shown(&ui, "good-body"));
 
     controller.set_mode("bad", ToolWindowMode::Window)?;
     controller.expand("bad")?;
     ui.set_viewport(Viewport::new(990.0, 560.0, 1.0)?)?;
     assert_eq!(
-        ui.flush(Duration::ZERO).map(drop),
+        ui.flush(ui.now()).map(drop),
         Err(RuntimeError::EmptyWindowTitle)
     );
     // The refused tool window docked over its group's sibling.
@@ -397,11 +385,7 @@ fn a_layout_recovers_from_a_failed_flush_once_its_state_is_valid_again() -> Test
     assert!(controller.is_expanded("bad")?);
     assert!(!controller.is_expanded("good")?);
     for pass in ["first", "second"] {
-        assert_eq!(
-            ui.flush(Duration::ZERO).map(drop),
-            Ok(()),
-            "{pass} flush after"
-        );
+        assert_eq!(ui.flush(ui.now()).map(drop), Ok(()), "{pass} flush after");
     }
     assert!(shown(&ui, "bad-body"));
     assert!(!shown(&ui, "good-body"));
@@ -426,24 +410,21 @@ fn a_redescription_that_revokes_a_permission_cancels_the_held_gesture() -> TestR
         )
     };
     let parent = ui.mount_tree(Element::new("stack", Column::new([describe(true, true)])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let root = ui.find_descendant(&parent, "frame")?.unwrap();
     controller.expand("files")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let before = rect(&ui, &root, "files").width();
     let divider = rect(&ui, &root, "divider-left");
-    let (x, y) = (
-        divider.x() + divider.width() / 2.0,
-        divider.y() + divider.height() / 2.0,
-    );
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 30.0, y, PointerKind::Move);
+    let (x, y) = support::xy(divider.center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 30.0, y, PointerKind::Move);
     assert_eq!(rect(&ui, &root, "files").width(), before + 30.0);
     ui.reconcile_children(&parent, vec![describe(false, true)])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(rect(&ui, &root, "files").width(), before, "restored");
-    pointer(&mut ui, x + 60.0, y, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x + 60.0, y, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x + 60.0,
         y,
@@ -451,28 +432,25 @@ fn a_redescription_that_revokes_a_permission_cancels_the_held_gesture() -> TestR
     );
     assert_eq!(rect(&ui, &root, "files").width(), before);
     // A fresh press on the divider no longer resizes.
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 30.0, y, PointerKind::Move);
-    pointer(
+    support::drag_between(
         &mut ui,
-        x + 30.0,
-        y,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(x, y).unwrap(),
+        Point::new(x + 30.0, y).unwrap(),
     );
     assert_eq!(rect(&ui, &root, "files").width(), before);
 
     // Moving a floating frame: the panel follows the redescribed permission.
     controller.set_mode("files", ToolWindowMode::Floating)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let start = rect(&ui, &root, "files");
     let (x, y) = (start.x() + 24.0, start.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 30.0, y + 20.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 30.0, y + 20.0, PointerKind::Move);
     assert_ne!(rect(&ui, &root, "files"), start);
     ui.reconcile_children(&parent, vec![describe(false, false)])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(rect(&ui, &root, "files"), start, "restored");
-    pointer(&mut ui, x + 80.0, y + 70.0, PointerKind::Move);
+    support::pointer(&mut ui, x + 80.0, y + 70.0, PointerKind::Move);
     assert_eq!(rect(&ui, &root, "files"), start);
     Ok(())
 }
@@ -494,16 +472,13 @@ fn uncommitted_floating_and_split_drags_stay_out_of_workspace_capture() -> TestR
             )
             .controller(&controller),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let before_split = ui.capture_workspace()?;
     let split = rect(&ui, &root, "split-left");
-    let (x, y) = (
-        split.x() + split.width() / 2.0,
-        split.y() + split.height() / 2.0,
-    );
+    let (x, y) = support::xy(split.center());
     let initial_height = rect(&ui, &root, "files").height();
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x, y + 40.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x, y + 40.0, PointerKind::Move);
     assert!(rect(&ui, &root, "files").height() > initial_height);
     assert_eq!(
         ui.capture_workspace()?,
@@ -511,8 +486,8 @@ fn uncommitted_floating_and_split_drags_stay_out_of_workspace_capture() -> TestR
         "uncommitted split drag must not appear in workspace capture"
     );
     ui.key_input(KeyCode::Escape, KeyAction::Press)?;
-    ui.flush(Duration::ZERO)?;
-    pointer(
+    ui.flush(ui.now())?;
+    support::pointer(
         &mut ui,
         x,
         y + 40.0,
@@ -522,19 +497,19 @@ fn uncommitted_floating_and_split_drags_stay_out_of_workspace_capture() -> TestR
 
     // Floating frame move preview stays out of capture until release.
     controller.set_mode("files", ToolWindowMode::Floating)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let before_float = ui.capture_workspace()?;
     let frame = rect(&ui, &root, "files");
     let (fx, fy) = (frame.x() + 24.0, frame.y() + 8.0);
-    pointer(&mut ui, fx, fy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, fx + 30.0, fy + 20.0, PointerKind::Move);
+    support::pointer(&mut ui, fx, fy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, fx + 30.0, fy + 20.0, PointerKind::Move);
     assert_ne!(rect(&ui, &root, "files"), frame);
     assert_eq!(
         ui.capture_workspace()?,
         before_float,
         "uncommitted floating drag must not appear in workspace capture"
     );
-    pointer(
+    support::pointer(
         &mut ui,
         fx + 30.0,
         fy + 20.0,
@@ -565,23 +540,20 @@ fn a_held_divider_cancels_when_a_replacement_panel_expands() -> TestResult {
             .window(window("search", ToolEdge::Left).extent(Length::new(220.0)?))
             .controller(&controller),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let divider = rect(&ui, &root, "divider-left");
-    let (x, y) = (
-        divider.x() + divider.width() / 2.0,
-        divider.y() + divider.height() / 2.0,
-    );
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 30.0, y, PointerKind::Move);
+    let (x, y) = support::xy(divider.center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 30.0, y, PointerKind::Move);
     assert_eq!(rect(&ui, &root, "files").width(), 190.0);
 
     // Expanding another tool in the same group replaces the resized panel;
     // the held drag must cancel instead of retargeting `search`.
     controller.expand("search")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(rect(&ui, &root, "search").width(), 220.0);
-    pointer(&mut ui, x + 80.0, y, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x + 80.0, y, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x + 80.0,
         y,
@@ -610,29 +582,23 @@ fn a_recreated_tool_window_rejects_a_stale_stripe_drag() -> TestResult {
         Element::new("frame", layout)
     };
     let parent = ui.mount_tree(Element::new("stack", Column::new([describe(true)])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let root = ui.find_descendant(&parent, "frame")?.unwrap();
     let left_stripe = rect(&ui, &root, "stripe-left");
     let right_stripe = rect(&ui, &root, "stripe-right");
-    let (sx, sy) = (
-        left_stripe.x() + left_stripe.width() / 2.0,
-        left_stripe.y() + left_stripe.height() / 2.0,
-    );
-    pointer(&mut ui, sx, sy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, sx + 30.0, sy, PointerKind::Move);
+    let (sx, sy) = support::xy(left_stripe.center());
+    support::pointer(&mut ui, sx, sy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, sx + 30.0, sy, PointerKind::Move);
 
     // Remove and recreate `a` while the drag session is active.
     ui.reconcile_children(&parent, vec![describe(false)])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.reconcile_children(&parent, vec![describe(true)])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
 
-    let (dx, dy) = (
-        right_stripe.x() + right_stripe.width() / 2.0,
-        right_stripe.y() + right_stripe.height() / 2.0,
-    );
-    pointer(&mut ui, dx, dy, PointerKind::Move);
-    pointer(
+    let (dx, dy) = support::xy(right_stripe.center());
+    support::pointer(&mut ui, dx, dy, PointerKind::Move);
+    support::pointer(
         &mut ui,
         dx,
         dy,
@@ -645,10 +611,10 @@ fn a_recreated_tool_window_rejects_a_stale_stripe_drag() -> TestResult {
     );
 
     // Positive control: a fresh drag of the recreated tool moves it to Right.
-    pointer(&mut ui, sx, sy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, sx + 30.0, sy, PointerKind::Move);
-    pointer(&mut ui, dx, dy, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, sx, sy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, sx + 30.0, sy, PointerKind::Move);
+    support::pointer(&mut ui, dx, dy, PointerKind::Move);
+    support::pointer(
         &mut ui,
         dx,
         dy,
@@ -670,10 +636,10 @@ fn batched_replacement_and_controller_write_do_not_strand_preview() -> TestResul
             .window(window("b", ToolEdge::Left))
             .controller(&controller),
     ))?;
-    ui.flush(Duration::ZERO)?;
-    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx + 60.0, dy, PointerKind::Move);
+    ui.flush(ui.now())?;
+    let (dx, dy) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, dx + 60.0, dy, PointerKind::Move);
     assert!(
         controller.extent("a")?.is_some(),
         "drag established preview"
@@ -683,8 +649,8 @@ fn batched_replacement_and_controller_write_do_not_strand_preview() -> TestResul
     // write `b`'s extent via the controller, ending the edge's resize.
     controller.expand("b")?;
     controller.set_extent("b", Length::new(260.0)?)?;
-    ui.flush(Duration::ZERO)?;
-    pointer(
+    ui.flush(ui.now())?;
+    support::pointer(
         &mut ui,
         dx + 60.0,
         dy,
@@ -693,7 +659,7 @@ fn batched_replacement_and_controller_write_do_not_strand_preview() -> TestResul
 
     // Reopening `a` must not see the stranded preview from the abandoned drag.
     controller.expand("a")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         controller.extent("a")?,
         None,
@@ -719,7 +685,7 @@ fn armed_stripe_press_and_key_reject_recreated_tool_without_intervening_flush() 
         Element::new("frame", layout)
     };
     let parent = ui.mount_tree(Element::new("stack", Column::new([describe(true)])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let root = ui.find_descendant(&parent, "frame")?.unwrap();
     let left_stripe = rect(&ui, &root, "stripe-left");
     let (sx, sy) = (
@@ -729,14 +695,13 @@ fn armed_stripe_press_and_key_reject_recreated_tool_without_intervening_flush() 
 
     // Arm a pointer press, remove and recreate `a` without flushing in between,
     // then release: must not activate the recreated tool.
-    pointer(&mut ui, sx, sy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, sx, sy, PointerKind::Press(PointerButton::Primary));
     ui.reconcile_children(&parent, vec![describe(false)])?;
     ui.reconcile_children(&parent, vec![describe(true)])?;
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(sx, sy)?,
         PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     assert!(
         !controller.is_expanded("a")?,
         "armed pointer release must not toggle recreated incarnation"
@@ -745,12 +710,12 @@ fn armed_stripe_press_and_key_reject_recreated_tool_without_intervening_flush() 
     // Same for keyboard Enter press + recreate without flush + release.
     let stripe = ui.find_descendant(&root, "stripe-left")?.unwrap();
     ui.focus(&stripe)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.key_input(KeyCode::Enter, KeyAction::Press)?;
     ui.reconcile_children(&parent, vec![describe(false)])?;
     ui.reconcile_children(&parent, vec![describe(true)])?;
     ui.key_input(KeyCode::Enter, KeyAction::Release)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         !controller.is_expanded("a")?,
         "armed keyboard release must not toggle recreated incarnation"
@@ -774,18 +739,18 @@ fn split_divider_drag_cancels_when_pair_switches_layer() -> TestResult {
             )
             .controller(&controller),
     ))?;
-    ui.flush(Duration::ZERO)?;
-    let (dx, dy) = center(rect(&ui, &root, "split-left"));
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx, dy + 40.0, PointerKind::Move);
+    ui.flush(ui.now())?;
+    let (dx, dy) = support::xy(rect(&ui, &root, "split-left").center());
+    support::pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, dx, dy + 40.0, PointerKind::Move);
     assert!(controller.group_split(ToolEdge::Left)?.is_some());
 
     // Switch both panels to overlay before flush: keys & incarnations match,
     // but the presentation layer changed, so the held split drag must cancel.
     controller.set_overlay("a", true)?;
     controller.set_overlay("b", true)?;
-    ui.flush(Duration::ZERO)?;
-    pointer(
+    ui.flush(ui.now())?;
+    support::pointer(
         &mut ui,
         dx,
         dy + 80.0,
@@ -814,10 +779,10 @@ fn a_no_op_reorder_keeps_the_persisted_global_order() -> TestResult {
             .window(window("c", ToolEdge::Left))
             .controller(&controller),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let before = ui.capture_workspace()?;
     assert!(!controller.reorder("a", 0)?);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         ui.capture_workspace()?,
         before,
@@ -840,16 +805,16 @@ fn revoking_toggle_permission_during_a_press_cancels_activation_even_if_restored
             .toggles(allow_toggle.read_only())
             .controller(&controller),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let stripe = rect(&ui, &root, "stripe-left");
     let (x, y) = (stripe.x() + stripe.width() / 2.0, stripe.y() + 14.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
     // Revoke toggle while dragging remains allowed, then restore before release.
     allow_toggle.set(false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     allow_toggle.set(true)?;
-    ui.flush(Duration::ZERO)?;
-    pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    ui.flush(ui.now())?;
+    support::pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
     assert!(
         !controller.is_expanded("files")?,
         "a press whose toggle permission was revoked must not activate on release"
@@ -873,7 +838,7 @@ fn restore_notifications_report_the_restored_geometry() -> TestResult {
                 Ok(())
             }),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     recorded.borrow_mut().clear();
 
     let state = ViewState::new("tool-windows")?
@@ -892,7 +857,7 @@ fn restore_notifications_report_the_restored_geometry() -> TestResult {
         )?)?
         .is_complete()
     );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let expansion = recorded
         .borrow()
         .iter()
@@ -926,14 +891,14 @@ fn an_armed_stripe_press_survives_a_same_edge_redescription() -> TestResult {
         )
     };
     let parent = ui.mount_tree(Element::new("stack", Column::new([describe("Files")])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let root = ui.find_descendant(&parent, "frame")?.unwrap();
     let stripe = rect(&ui, &root, "stripe-left");
     let (x, y) = (stripe.x() + stripe.width() / 2.0, stripe.y() + 14.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
     ui.reconcile_children(&parent, vec![describe("Files updated")])?;
-    ui.flush(Duration::ZERO)?;
-    pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    ui.flush(ui.now())?;
+    support::pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
     assert!(
         controller.is_expanded("files")?,
         "an armed press must still toggle after a same-edge redescription"

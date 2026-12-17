@@ -3,6 +3,7 @@
 //! synchronous UI-thread host with undo, a fault-injection adapter with a
 //! bounded downstream queue, and a custom control reproducing the built-in
 //! parameter protocol.
+use pert_ui::testing::Driver;
 use std::{
     cell::RefCell,
     collections::{BTreeMap, VecDeque},
@@ -313,14 +314,7 @@ fn a_synchronous_host_translates_descriptors_and_records_undo_once() -> TestResu
     ui.flush(std::time::Duration::ZERO)?;
     let [x, y, _, _] = ui.bounds(&nudge)?.ok_or("arranged")?.values();
     let at = Point::new(x + 1.0, y + 1.0)?;
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).click_at(at)?;
     assert_eq!(voices.snapshot().get()?.base, 2);
 
     let AnyParameter::Continuous(gain) = panel["gain"].0.clone() else {

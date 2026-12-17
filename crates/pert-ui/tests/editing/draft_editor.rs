@@ -775,8 +775,8 @@ fn describing_center_alignment_again_moves_the_open_draft() -> TestResult {
 }
 
 fn center(ui: &Runtime, id: &WidgetId) -> Result<Point, Error> {
-    let [x, y, w, h] = ui.bounds(id)?.ok_or("unplaced")?.values();
-    Ok(Point::new(x + w / 2.0, y + h / 2.0)?)
+    let center = ui.bounds(id)?.ok_or("unplaced")?.center();
+    Ok(center)
 }
 
 fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) -> Result<(), RuntimeError> {
@@ -911,11 +911,7 @@ fn escape_during_a_drag_selection_stays_in_the_editor() -> TestResult {
     f.press(KeyCode::Enter);
     let point = center(&f.ui, &f.editor())?;
     pointer(&mut f.ui, point, PointerKind::Press(PointerButton::Primary))?;
-    pointer(
-        &mut f.ui,
-        Point::new(point.x() - 20.0, point.y())?,
-        PointerKind::Move,
-    )?;
+    pointer(&mut f.ui, point.offset(-20.0, 0.0)?, PointerKind::Move)?;
     f.log.borrow_mut().keys.clear();
     f.press(KeyCode::Escape);
     assert!(f.draft.is_active());
@@ -1484,11 +1480,7 @@ fn set_read_only_releases_the_drags_pointer_capture() -> TestResult {
     let editor = find(&ui, &row, "editor").ok_or("no editor")?;
     let point = center(&ui, &editor)?;
     pointer(&mut ui, point, PointerKind::Press(PointerButton::Primary))?;
-    pointer(
-        &mut ui,
-        Point::new(point.x() - 20.0, point.y())?,
-        PointerKind::Move,
-    )?;
+    pointer(&mut ui, point.offset(-20.0, 0.0)?, PointerKind::Move)?;
     draft.set_read_only(true);
     let probe = find(&ui, &root, "probe").ok_or("no probe")?;
     let over = center(&ui, &probe)?;

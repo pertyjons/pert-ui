@@ -4,9 +4,10 @@
 //! `drag_and_drop.rs`; these pin what it adds: keyed payloads and positions, the
 //! insertion line, a multiple selection dragged together, moving between two
 //! lists as one edit, auto-scroll, and the keyboard equivalent.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 const ROW: f32 = 40.0;
 
@@ -138,7 +139,7 @@ fn stage(contents: &[&[&str]], height: f32, mode: SelectionMode) -> Stage {
             Row::new(elements).gap(Length::new(0.0).unwrap()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let lists = ui
         .children(&root)
         .unwrap()
@@ -185,10 +186,7 @@ fn interactive_list_row_highlights_only_while_hovered() {
 
 impl Stage {
     fn pointer(&mut self, x: f32, y: f32, kind: PointerKind) {
-        self.ui
-            .pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-        self.ui.flush(self.ui.now()).unwrap();
+        support::pointer_at(&mut self.ui, Point::new(x, y).unwrap(), kind);
     }
     fn press(&mut self, x: f32, y: f32) {
         self.pointer(x, y, PointerKind::Press(PointerButton::Primary));
@@ -530,7 +528,7 @@ fn a_list_that_is_not_reorderable_neither_starts_nor_accepts_a_drag() {
                 .selection(ListSelection::new(&ui, SelectionMode::Single)),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     for (y, kind) in [
         (20.0, PointerKind::Press(PointerButton::Primary)),
         (60.0, PointerKind::Move),
@@ -568,7 +566,7 @@ fn a_reorderable_list_offers_the_move_action_and_a_plain_one_does_not() {
     .unwrap()
     .selection(ListSelection::new(&ui, SelectionMode::Single));
     let list = ui.mount_tree(Element::new("plain", plain)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!actions(&ui, &list).contains(&SemanticAction::Move));
 }
 
@@ -596,12 +594,12 @@ fn a_dragged_row_preview_is_keyed_like_the_mounted_row() {
         .unwrap()
         .reorderable(|_, _| Ok(false));
     ui.mount_tree(list.key("list")).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let at = |x: f32, y: f32, kind| PointerEvent::new(Point::new(x, y).unwrap(), kind);
     ui.pointer_input(at(20.0, 20.0, PointerKind::Press(PointerButton::Primary)))
         .unwrap();
     ui.pointer_input(at(26.0, 20.0, PointerKind::Move)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(ui.drag_active(), "the preview mounts and the drag starts");
     ui.pointer_input(at(26.0, 20.0, PointerKind::Release(PointerButton::Primary)))
         .unwrap();
@@ -648,7 +646,7 @@ fn alt_with_an_arrow_in_a_row_field_moves_the_row() {
             Ok(true)
         });
     let root = ui.mount_tree(Element::new("list", list)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let field = ui.find_descendant(&root, "a").unwrap().unwrap();
     ui.focus(&field).unwrap();
     selection.set_active(Some("a".into())).unwrap();

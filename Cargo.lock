@@ -1768,7 +1768,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pert-ui"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "arboard",
  "image",
@@ -1786,7 +1786,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-core"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "loom",
  "serde",
@@ -1796,7 +1796,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-cpu"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui-runtime",
  "pert-ui-scene",
@@ -1806,7 +1806,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-diagnostics"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
  "trybuild",
@@ -1814,42 +1814,42 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-example-diagram-editor"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
 ]
 
 [[package]]
 name = "pert-ui-example-interval-editor"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
 ]
 
 [[package]]
 name = "pert-ui-example-inventory"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
 ]
 
 [[package]]
 name = "pert-ui-example-live-mixer"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
 ]
 
 [[package]]
 name = "pert-ui-example-log-explorer"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
 ]
 
 [[package]]
 name = "pert-ui-example-text-editor"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
  "pert-ui-extras",
@@ -1858,7 +1858,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-extras"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "icu_properties",
  "pert-ui",
@@ -1870,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-gallery"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
  "pert-ui-extras",
@@ -1878,7 +1878,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-native-checks"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui",
  "pert-ui-wgpu",
@@ -1888,7 +1888,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-runtime"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "parley",
  "pert-ui-core",
@@ -1902,7 +1902,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-scene"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "miniz_oxide 0.9.1",
  "png",
@@ -1913,7 +1913,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-wgpu"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui-cpu",
  "pert-ui-runtime",
@@ -1927,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "pert-ui-widgets"
-version = "0.3.182"
+version = "0.3.183"
 dependencies = [
  "pert-ui-core",
  "pert-ui-runtime",

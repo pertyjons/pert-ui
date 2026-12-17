@@ -1,18 +1,19 @@
 use pert_ui::parameter::NormalizedValue;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use pert_ui_extras::*;
-use std::time::Duration;
 
 const PRESS: PointerKind = PointerKind::Press(PointerButton::Primary);
 const RELEASE: PointerKind = PointerKind::Release(PointerButton::Primary);
 
 fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
+    Driver::new(ui)
+        .pointer(Point::new(x, y).unwrap(), kind)
         .unwrap();
 }
 fn settle(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 fn setup() -> (Runtime, Parameter<f32>, ParameterHost<f32>) {
     let mut ui = Runtime::new();

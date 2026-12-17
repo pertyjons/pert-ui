@@ -1,0 +1,401 @@
+# Evaluation and plan: General editor capabilities
+
+pert-ui, 2026-12-17 · Codebase evaluation of [studio-editor-gaps.md](studio-editor-gaps.md)
+(reviewed against `b34478f` and the in-progress example-package move, including an
+independent read-only review by Claude).
+
+This document evaluates each proposal in [studio-editor-gaps.md](studio-editor-gaps.md)
+against the current codebase, [architecture](../docs/architecture.md),
+[contracts](../docs/contracts.md), [follow-ups](follow-ups.md) and [AGENTS.md](../AGENTS.md).
+No API, dependency or schedule is approved by this evaluation; it records priorities,
+domain boundaries, contract tensions and a probe-first order of work.
+
+**Status 2026-12-17:** the example-package move (step 0, `50d36f5`) and the general
+helpers H1 and H2 (step 1, 0.3.183) are done. Next is step 2, the controlled
+`InlineToggle` (#8). None of the numbered proposals is implemented yet.
+
+**Guiding rules:**
+
+1. **No DAW or domain specialization.** Every library addition must serve unrelated
+   desktop applications (image/vector editors, CAD, spreadsheets, telemetry/monitoring
+   tools, code/config editors) without encoding musical rules, units, document
+   transactions, graph validity or application-owned latches.
+2. **Probe first, extract only proven shared code.** Most candidates in
+   [studio-editor-gaps.md](studio-editor-gaps.md) are proposed experiments. Each
+   library addition needs two independent consumers, a record of the smallest
+   composition tried with current public APIs, what existing code or pattern it
+   retires (per [AGENTS.md](../AGENTS.md)) and a clear stop condition.
+3. **Realistic scope estimates.** Estimates in the table separate **implementation
+   code** from **total volume including tests, rustdoc, `api/` listings, gallery
+   updates and changelog**, which typically dominate in this repository.
+
+---
+
+## Summary table of all proposals
+
+| # | Proposal | Recommended home / disposition | General value | Priority | Estimated effort (impl / total incl. tests & docs) |
+|---:|---|---|---|---|---|
+| 8 | Controlled `InlineToggle::controlled(bool, ...)` | `pert-ui-widgets` | **Very high** — parity with `Checkbox`/`Toggle`, no contract change | **P1 (Quick win)** | **Very small** (~60–90 LOC / ~250–350 total) |
+| 1 | Drag handles (small pointer-drag helper, not `DragSession`) | **Probe first** -> `pert-ui-runtime` (`component`) if proven | **High** — crop handles, vector points, diagrams, grips | **P1 (Probe -> extract)** | **Medium** (~200–350 LOC / ~700–1,100 total) |
+| 2 | Live value feedback during drags | **Probe existing `SurfaceKind::Tooltip` first** -> `PartTooltip` mode or new `SurfaceKind` | **High** — immediate readout near window edges during drags | **P1 (Probe -> decide)** | **Medium** (~250–450 LOC / ~800–1,400 total; higher for a new `SurfaceKind`) |
+| 3 | Geometry queries (**segment, polyline, `Rect`**; defer `Path`) | `pert-ui-scene` | **High** — pure 2D hit testing in logical pixels | **P1 (Scoped)** | **Small–Medium** (~200–350 LOC / ~600–1,000 total; `Path` deferred) |
+| 11 | Edge scrolling during pointer-captured drags (separate from internal D&D cleanup) | **Probe first** -> small helper in `pert-ui-widgets` or `pert-ui-runtime` | **Medium–High** — canvases, lists, cropping near viewport edges | **P1/P2 (Probe)** | **Small** (~120–220 LOC / ~400–650 total) |
+| 4 | Rectangular selection (marquee) | **Probe in examples first** — thin helper or retain as example | **Medium** — small core (normalized rect + set op) | **P1/P2 (Probe)** | **Small** (~120–220 LOC / ~350–600 total) |
+| 7a | Reference marks on `Knob` (and optionally `Slider`) | `pert-ui-extras` (`Knob`) / `pert-ui-widgets` | **Medium–High** — direct parity with `Fader::markers` | **P2** | **Small** (~60–120 LOC / ~250–400 total) |
+| 7b | Secondary read-only position (`snapshot.effective`) in `DragFaceState` | `pert-ui-widgets` + `pert-ui-extras` | **High** — wires up existing `ParameterHost::set_effective` | **P2** | **Small–Medium** (~150–280 LOC / ~500–850 total) |
+| 7c | Separate displayed working range + warning band on numeric controls | **Needs maintainer decision** (library vs custom `DragFace`/component) | **Medium–High** — affects drag, keys, wheel, paint and inspection | **Decision first** | **Large** (~500–900 LOC / ~1,500–2,500 total) |
+| 7d | Accumulated wheel deltas for precision touchpads | **Experiment** on `DragControl` / `Slider` | **Medium** — smoother touchpad input without changing focus rules | **P2 (Experiment)** | **Small** (~80–150 LOC / ~250–450 total) |
+| 12 | Decorations (corner badges / overlays) | `pert-ui-widgets` (needs clipping/overflow decision first) | **Medium–High** — no general overlay/badge wrapper exists today | **P2** | **Medium** (~200–350 LOC / ~650–1,000 total) |
+| 13 | Two-handle range slider (`RangeSlider`) | `pert-ui-extras` | **Medium–High** — price filters, time windows, histograms | **P2** | **Medium–Large** (~450–700 LOC / ~1,400–2,200 total) |
+| 14 | Meter extensions (**threshold bands, reference marks, secondary reading**; keep latch in host) | `pert-ui-extras` (or narrow builders on `LevelMeter`) | **Medium** — temperature, CPU load, battery, telemetry | **P2** | **Medium** (~250–450 LOC / ~800–1,300 total) |
+| 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **P2** | **Small–Medium** (~150–300 LOC / ~500–900 total) |
+| 9b | Table editing part 2: frozen leading columns + grouped headers | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
+| 9c | Table editing part 3: cell ranges + rectangular copy/paste | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — spreadsheet editing with validation and refusal | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
+| 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **P2 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
+| 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
+| 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | `pert-ui-widgets` (axis) + `pert-ui-extras` (optional `plot` feature) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
+| 16 | Following appended data (requires `VirtualList` scroll observation first) | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **P2/P3 (Separate design)** | **Medium** (~300–550 LOC / ~900–1,500 total; more with incremental append) |
+| 5 | Editable curves (tone curve / animation easing) | **Examples / probes first** on top of #1–#4 | **Medium** — high domain-policy risk; good integration probe | **P3 (Example first)** | **Large** (~500–800 LOC as example; ~2,000–3,500 total as extras control) |
+| 19 | Mixed property values (indeterminate `Checkbox` + multi-edit pattern) | `pert-ui-runtime` (`SemanticValue` / schema) + `pert-ui-widgets` | **Medium** — multi-object inspectors; requires versioned inspection schema change | **P3 (Probe first)** | **Medium** (~300–500 LOC / ~1,000–1,500 total incl. schema) |
+| 20 | Overview navigator (minimap) | `pert-ui-widgets` (geometry notification on `ZoomView`) + example | **Low–Medium** — `arranged` is a non-reactive `Cell`; drawing stays in host | **P3** | **Medium** (~250–450 LOC / ~750–1,200 total) |
+| 17 | Diagram editing helpers (snapping, alignment guides, connection preview) | **New example work in `examples/diagram-editor`** | **Low–Medium** — absent from example today; routing belongs in host | **P3 (Example)** | **Medium** (~300–600 LOC in example) |
+| 10 | Coordinated viewports | **Composition first** (no new API now) | **Low** — `ScrollArea` already has shared `Signal<Length>` + `show_scrollbars(false)` | **Defer** | **Minimal** (~0 library LOC now) |
+| 18 | Clipped text inspection | **Keep deferred** | **Low (now)** — explicitly deferred by maintainer 2026-12-16 | **Deferred** | **Small** (~80–150 LOC / ~300 total if reopened) |
+
+---
+
+## Codebase analysis and contract findings
+
+### Prerequisite (Step 0, done in `50d36f5`)
+
+The example-package move (`examples/*`) landed first so
+the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
+`examples/log-explorer`, etc.) are stable before probes begin.
+
+---
+
+### Phase 1 (P1) — One immediate parity win + coordinated direct-manipulation probe
+
+#### #8. Controlled `InlineToggle` — implement directly (`bool` only)
+
+- **Current code:** `Checkbox::controlled` and `Toggle::controlled` in
+  [choice_controls.rs](../crates/pert-ui-widgets/src/choice_controls.rs) use
+  `control_binding::Controlled(bool)` in
+  [control_binding.rs](../crates/pert-ui-widgets/src/control_binding.rs).
+  [inline_controls.rs](../crates/pert-ui-widgets/src/inline_controls.rs) already
+  uses the same `Rc<dyn ValueBinding<bool>>` seam.
+- **Contract boundary:** Per [contracts.md](../docs/contracts.md#controlled-controls),
+  a controlled control's displayed value changes *only* through redescription. Adding
+  a `ReadSignal<bool>` constructor to `controlled` would alter that contract and mix
+  controlled and bound semantics.
+- **Action:** Add `InlineToggle::controlled(checked: bool, name, on_change)` only.
+  Verify Studio's workspace-restoration check using `Dynamic` over
+  `ToolWindowController::expanded_binding`.
+- **Retires / stop condition:** Retires mirrored `Signal<bool>` state and deferred
+  post-mount sync for controlled toolbar toggles. Stop there if `Dynamic` +
+  `InlineToggle::controlled` satisfies restoration before the first flush, toggle
+  clicks and layout reset.
+
+#### #1, #2, #3 (scoped), #4 and #11 — probe together before extracting APIs
+
+Probe these together in **two independent consumers**:
+[examples/diagram-editor](../examples/diagram-editor/) and an unrelated second view
+(such as a crop handle or an image tone curve), using today's public facade first.
+Extract only the parts both consumers actually duplicate without domain policy.
+
+##### #1. Drag handles (pointer-drag helper)
+
+- **Current code:** The library already has `ActivationState`
+  ([activation.rs](../crates/pert-ui-runtime/src/activation.rs)), `ClickCounter`,
+  `DRAG_THRESHOLD`, public `ScrollbarGeometry`/`ScrollbarGrab`
+  ([scrollbar.rs](../crates/pert-ui-widgets/src/scrollbar.rs)), and internal drags in
+  `SplitPane`, `Table` dividers and `ColorPicker`. Neither `diagram-editor` nor
+  `interval-editor` currently wires `Permission` into its canvas (the interval editor
+  checks a local `locked` flag). Since 0.3.183 both use `DRAG_THRESHOLD` instead of
+  their own constants.
+- **Required invariants if extracted:**
+  - **Coordinate spaces:** Measure the movement threshold (`DRAG_THRESHOLD`) in
+    *window pixels*, but keep the grab anchor/offset in *content space* so zoom and
+    edge scrolling do not cause jumps.
+  - **Synthetic refresh moves:** The runtime replays the last pointer move after
+    layout. A helper that invalidates on an unchanged result can prevent a flush from
+    settling.
+  - **Naming:** Avoid `DragSession` (collides conceptually with drag and drop:
+    `DragPhase`, `DragEvent`).
+- **Retires:** Duplicated press/slop/move/cancel boilerplate in custom canvases such
+  as [examples/diagram-editor/src/canvas.rs](../examples/diagram-editor/src/canvas.rs).
+
+##### #2. Live value feedback during drags
+
+- **Current code:** `help_press` in
+  [pointer.rs](../crates/pert-ui-runtime/src/runtime/pointer.rs) dismisses help only
+  on `PointerKind::Press`, *before* the press reaches its target. A custom owner can
+  therefore already show a `SurfaceKind::Tooltip` child on the first drag move and
+  position it with `ArrangeContext::set_help_anchor`.
+- **Actual gaps in current code:**
+  1. `PartTooltip` ([popover.rs](../crates/pert-ui-widgets/src/popover.rs)) enforces
+     a 500 ms `HelpTimer` and hides help while `busy == true`.
+  2. **Escape interception:** [commands.rs](../crates/pert-ui-runtime/src/runtime/commands.rs)
+     lets shown `SurfaceKind::Tooltip` consume an unmodified `Escape` *before* the
+     focused component sees it, so an owner using `SurfaceKind::Tooltip` must cancel
+     its drag inside `dismiss_surface(Escape)`. Pressing another mouse button during
+     the drag also triggers `help_press` and dismisses the surface.
+- **Action:** Probe `SurfaceKind::Tooltip` first in the drag probe. Then choose
+  between an immediate mode on `PartTooltip` and a dedicated `SurfaceKind`. A new
+  `SurfaceKind` must explicitly specify Escape routing, secondary button presses,
+  modal admission, stacking order, coexistence with hover help and side stability
+  near window edges.
+
+##### #3. Geometry queries (`pert-ui-scene`)
+
+- **Current code:** [display_list.rs](../crates/pert-ui-scene/src/display_list.rs)
+  provides `Rect::contains` and `Rect::intersection`, and since 0.3.183 (H2)
+  `center`, `inset`, `offset`, `from_corners` and `union`; `Point` has `offset` and
+  `distance`. Curve flattening in
+  [geometry/raster.rs](../crates/pert-ui-scene/src/geometry/raster.rs) is private,
+  fallible and parameterized by physical-pixel tolerance.
+- **Scoped action:** Start with what two consumers concretely need in logical
+  coordinates:
+  - `Rect::intersects` / `Rect::contains_rect`
+  - Point-to-segment projection and distance (handling zero-length segments and ties)
+  - Nearest point and distance along a polyline
+- **Defer:** `Path::contains` and `Path::stroke_contains` wait until two consumers
+  need them; they require an explicit scale/tolerance, a fallible error path and a
+  cost bound.
+
+##### #11. Edge scrolling during pointer-captured drags
+
+- **Current code:** `AUTOSCROLL_ZONE`, `AUTOSCROLL_STEP` and `AUTOSCROLL_INTERVAL`
+  are already shared constants from
+  [virtual_list.rs](../crates/pert-ui-widgets/src/virtual_list.rs). Three widgets
+  (`VirtualList`, `Table`, `tool_windows/stripe`) repeat the depth ramp while `Tabs`
+  uses constant speed, and all four tick *only* while `cx.drag_active()` (drag and
+  drop).
+- **Action:** Keep any internal D&D cleanup separate from a public helper for
+  pointer-captured gestures (changing existing D&D to time-based velocity would alter
+  current behavior). Probe a small captured edge-scroll helper in `diagram-editor`
+  first, verifying smooth edge advance, preserved document anchor and immediate stop
+  on cancellation.
+
+##### #4. Rectangular selection (marquee)
+
+- **Current code:** [examples/diagram-editor/src/canvas.rs](../examples/diagram-editor/src/canvas.rs)
+  implements a local rubber band; [list_selection.rs](../crates/pert-ui-widgets/src/list_selection.rs)
+  covers ordered 1D collections only.
+- **Action:** Probe alongside #1 and #3 in two consumers. Because the core is a
+  normalized rectangle, an overlap/containment check and a set operation, retain it
+  as example code unless a genuinely reusable contract emerges.
+
+---
+
+### Phase 2A (P2) — Settings-panel controls (consumer-driven)
+
+#### #7. Numeric controls — split into four independent items
+
+`DragControl` ([numeric_controls.rs](../crates/pert-ui-widgets/src/numeric_controls.rs))
+uses one normalized position from `ParameterSpec` across dragging, keyboard steps,
+wheel steps, painting and inspection. Meanwhile,
+[parameter_binding.rs](../crates/pert-ui-runtime/src/parameter_binding.rs) already
+provides `ParameterHost::set_effective` and `snapshot.effective`, a read-only overlay
+that may lie outside the editable domain.
+
+- **7a. Reference marks on `Knob` (and optionally `Slider`):** Small, direct parity
+  with `Fader::markers` ([fader.rs](../crates/pert-ui-extras/src/fader.rs)).
+- **7b. Secondary read-only position in `DragFaceState`:** Build on `snapshot.effective`.
+  `DragFaceState` is `#[non_exhaustive]`, so adding an optional secondary position is
+  compatible and domain-neutral (e.g., setpoint vs measured value).
+- **7c. Separate displayed working range + warning band:** **Requires an explicit
+  maintainer decision first.** It is not presentation-only: drag, keys, wheel, paint
+  and inspection all depend on `ParameterSpec` normalization, and rescaling or
+  extending travel during editing conflicts with the preference for one fixed mapping
+  (leaving specialized scales to a custom `DragFace` or component).
+- **7d. Accumulated wheel deltas:** Run as an isolated experiment comparing mouse
+  wheels and precision touchpads while preserving the focused-only default pending
+  evidence against accidental changes.
+
+#### #12. Decorations (corner badges / overlays)
+
+- **Current code:** [crates/pert-ui-widgets/src/lib.rs](../crates/pert-ui-widgets/src/lib.rs)
+  has no general overlay/badge wrapper around existing controls.
+- **Prerequisite design decision:** Containers clip children to their allocation.
+  Decide whether a badge sits inside the control's bounds, reserves margin or paints
+  beyond bounds, and verify how hoverable badges with tooltips coexist with control
+  hit areas and focus rings across all `Density` presets.
+
+#### #13. Two-handle range slider (`RangeSlider`)
+
+- **Home:** `pert-ui-extras` (alongside `Knob` and `Fader`), when a settings-panel
+  probe motivates it. Continuous or stepped `(start, end)` over `Signal<(T, T)>` (and
+  optionally controlled form), optional minimum separation, whole-range dragging,
+  keyboard and pointer reachability when handles coincide, cancellation and
+  inspection.
+
+#### #14. Meter extensions
+
+- **Current code:** `LevelMeter` in
+  [live_widgets.rs](../crates/pert-ui-widgets/src/live_widgets.rs) stays intentionally
+  minimal.
+- **Domain boundary:** Threshold bands (`ColorRole` ranges), reference marks and a
+  secondary reading are general telemetry concepts (temperature, CPU load, battery).
+  **Keep resettable warning latches in the host** — a latched warning is
+  application state and closely resembles an audio clip indicator.
+
+---
+
+### Phase 2B — Major tracks requiring separate scoped designs (per `follow-ups.md`)
+
+1. **#9. Table editing** ([table.rs](../crates/pert-ui-widgets/src/table.rs),
+   [table/editing.rs](../crates/pert-ui-widgets/src/table/editing.rs)):
+   - **9a:** `Tab` already commits and opens the next editable cell. Limit 9a to
+     configurable **Enter** movement (defining behavior when saving re-sorts the row)
+     and a domain-neutral keyed row decoration (no playback or follow policy).
+   - **9b (separate design):** Frozen leading columns and grouped headers; must cover
+     column reordering, resizing, `reveal`, horizontal scrolling and hit testing.
+   - **9c (separate design, synced with [follow-ups.md](follow-ups.md)):** Cell range
+     selection and rectangular copy/paste with validation and refusal.
+2. **#15. Text decorations in `Document`**
+   ([document/control.rs](../crates/pert-ui-extras/src/document/control.rs)):
+   - **15a (separate design):** Limit the first slice to **paint-only**,
+     revision-checked decorations (color/style spans, diagnostic underlines, gutter
+     marks) that cannot alter text layout or wrapping. Stale revisions are discarded.
+   - **15b (separate design later):** `DocumentLayout::caret()` is already public
+     ([layout.rs](../crates/pert-ui-extras/src/document/control/layout.rs)), while
+     mounted `Document` does not expose it. Neither `Popover`
+     ([popover.rs](../crates/pert-ui-widgets/src/popover.rs)) nor `QuickPick`
+     ([quick_pick.rs](../crates/pert-ui-widgets/src/quick_pick.rs)) works for code
+     completion because both transfer focus away from the editor. This needs a
+     separate design for a caret-anchored interactive list that leaves focus in the
+     editor and accepts forwarded navigation keys.
+3. **#6. Interactive plots**:
+   - **6a:** `Trace` ([live_widgets.rs](../crates/pert-ui-widgets/src/live_widgets.rs))
+     reduces by *sample index* and ignores intra-column gaps, while logarithmic
+     normalization already exists in `ParameterSpec`. Irregular `(x, y)` series need
+     a **new x-binned min/max reduction** that preserves gaps, plus logarithmic
+     ticks, panning and anchored zoom alongside `AxisMapping`
+     ([axis_mapping.rs](../crates/pert-ui-widgets/src/axis_mapping.rs)).
+   - **6b:** Optional `plot` feature in `pert-ui-extras` (lines, points, bars,
+     ranges, filled areas, reference marks, legends, linked cursors) benchmarked
+     against a hand-painted baseline.
+4. **#16. Following appended data**:
+   - **Current gap:** `VirtualList`
+     ([virtual_list.rs](../crates/pert-ui-widgets/src/virtual_list.rs)) exposes no
+     public scroll offset or `on_scroll`, so an application cannot detect that the
+     user scrolled up. Step 1 is list scroll observation and defined behavior under
+     sorting and filtering; follow policy (and optional incremental source updates
+     from [follow-ups.md](follow-ups.md)) follows.
+
+---
+
+### Phase 3 (P3), Examples and Deferred items
+
+- **#5. Editable curves:** Start with two unrelated examples (image tone curve and
+  animation easing) over Phase 1 primitives. Keep interpolation and point-ordering
+  rules out of any shared API.
+- **#17. Diagram editing helpers:** New example work in
+  [examples/diagram-editor](../examples/diagram-editor/) (snapping and alignment
+  guides do not exist there yet). Keep graph validity and routing in the host.
+- **#19. Mixed property values:** `SemanticValue` in
+  [diagnostics.rs](../crates/pert-ui-runtime/src/diagnostics.rs) has only
+  `Bool(bool)`. An indeterminate `Checkbox` therefore requires a versioned inspection
+  schema change and a defined rule for what activating a mixed checkbox proposes.
+  Probe in a multi-object inspector first; keep `PropertyGrid`
+  ([property_grid.rs](../crates/pert-ui-widgets/src/property_grid.rs)) model-free.
+- **#20. Overview navigator (minimap):** `ZoomController`'s `arranged` state
+  ([zoom_view.rs](../crates/pert-ui-widgets/src/zoom_view.rs)) is a non-reactive
+  `Cell` updated during layout, where signal writes are forbidden. Exposing bounds
+  requires a geometry notification, not a trivial getter. Keep overview drawing in
+  the host.
+- **#10. Coordinated viewports:** Defer; compose shared `ScrollArea` `Signal<Length>`
+  axes, `show_scrollbars(false)` (verified in
+  [interval-evaluation.md](interval-evaluation.md)) and `AxisMapping` first.
+- **#18. Clipped text inspection:** Keep deferred per the maintainer's 2026-12-16
+  decision.
+
+---
+
+## Additional general helpers (H1–H4)
+
+Added 2026-12-17 after a search at `50d36f5` for code that the examples, the gallery
+and the tests already repeat. These are not proposals from
+[studio-editor-gaps.md](studio-editor-gaps.md). Names and signatures below are
+sketches, not available APIs.
+
+| # | Helper | Home | Priority | Retires |
+|---:|---|---|---|---|
+| H1 | Pointer and drag input in the test `Driver` | `pert-ui-runtime` (`testing`) | Done in 0.3.183 | Local `pointer`, `click` and `drag` helpers in tests and example sessions |
+| H2 | Everyday `Rect` and `Point` operations | `pert-ui-scene` | Done in 0.3.183 | Private `inset` copies and hand-written center and distance arithmetic |
+| H3 | List rows from ordinary data | `pert-ui-widgets` | **P2 (try in examples first)** | Small `ListItems` implementations over a vector |
+| H4 | Ordering rows by a `TableSort` | `pert-ui-widgets` (`Table`) | **P2 (with H3)** | Direction (and tie-break) code in each sorted table |
+
+### H1. Pointer and drag input in the test driver
+
+Done in 0.3.183: `Driver::pointer`, `click_at`, `drag` and `begin_drag`, which returns a
+`PointerDrag`. Each event settles; dropping an unfinished drag cancels it and releases the
+button. A drag stays with the window it began in, and `cancel` refuses a held Escape.
+
+At the maintainer's request existing tests, examples and gallery code moved over wherever
+the helpers fit, not only code changed for other reasons. `Runtime::pointer_input` remains
+where a test checks input before a flush, an exact event sequence or an exact time, and
+where a window loop or an example owns the clock. Keep it there: such a test stays green
+with the driver but no longer checks its point.
+
+### H2. Everyday geometry operations
+
+Done in 0.3.183: `Rect::center`, `inset`, `offset`, `from_corners` and `union`, and
+`Point::offset` and `distance`. `union` and `from_corners` were included at the
+maintainer's request regardless of how many places use them. `from_corners` covers the
+normalized rectangle in #4. `Painter::fill_triangle` keeps its own bounds calculation,
+since rounding in two steps could admit a triangle that is too large. The remaining parts
+of #3 (`Rect::intersects` and `contains_rect`, segments and polylines) are still open.
+
+### H3. List rows from ordinary data
+
+- **Current code:** Every small list implements `ListItems`
+  ([virtual_list.rs](../crates/pert-ui-widgets/src/virtual_list.rs)) with the same
+  `len`, `key`, `build` and `text` over a vector, as the diagram editor's `Outline` and
+  several gallery lists do.
+- **Action:** Try an adapter built from the items, a key function and a row function,
+  with optional search text. Rewrite the diagram outline and two gallery lists with it
+  before settling the shape. Consider tables only if the list form proves useful.
+- **Contract boundary:** The adapter implements `ListItems`, so list behavior does not
+  change. The trait remains the advanced form for large, lazy or indexed sources; the
+  adapter retires it for small in-memory lists. Keys come from item identity, never
+  from the index.
+- **Stop condition:** Drop it if the rewritten lists are not clearly shorter and as easy
+  to read.
+
+### H4. Ordering rows by a `TableSort`
+
+- **Current code:** [log-explorer](../examples/log-explorer/src/app.rs) and
+  [inventory](../examples/inventory/src/app.rs) each write the column match and the
+  direction. Log Explorer breaks ties by line identity; Inventory relies on a stable
+  sort, so its ties keep store order in both directions.
+- **Action:** Try a small method on `TableSort` or `SortDirection` that applies the
+  direction to a comparison and then breaks ties by row identity. Comparing columns and
+  storing the order stay in the application.
+- **Invariants:** Document whether ties keep their order when the direction is reversed,
+  and test it. The two examples differ today: Log Explorer reverses its tie-break
+  together with the column.
+- **Stop condition:** Both examples use it and their session checks still pass.
+
+---
+
+## Recommended execution order
+
+0. Done in `50d36f5`: the example applications are packages in `examples/`.
+1. Done in 0.3.183: **H1** and **H2**. The remaining queries of **#3** are
+   left to the probe in step 3.
+2. Implement **#8** (`InlineToggle::controlled(bool, ...)`) and verify workspace
+   restoration with `Dynamic` over `ToolWindowController::expanded_binding`.
+3. Probe **#1, #2, segment/polyline #3, #4 and captured #11** together in
+   `examples/diagram-editor` plus an unrelated second view (crop handle or image tone
+   curve) using today's public APIs.
+4. Extract only what both consumers share, naming what each addition retires. Keep
+   marquee (#4) as example code if its shared core stays tiny.
+5. Try **H3** and **H4** in the existing examples as a separate step, and add them only if
+   the examples get simpler.
+6. Take up **#7a, #7b, #12, #13 and #14** when a settings-panel probe motivates them;
+   get an explicit maintainer decision on **#7c** and on **#12**'s clipping rule.
+7. Open separate consumer-backed designs for **#9a–c** (`Table`), **#15a**
+   (paint-only `Document` decorations), **#16** (`VirtualList` scroll observation +
+   follow) and **#6** (`Plot`), and later probes for **#15b**, **#19** and **#20**.

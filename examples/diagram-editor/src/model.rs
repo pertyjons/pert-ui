@@ -60,7 +60,8 @@ impl Node {
             .unwrap_or(Rect::from_size(pert_ui::Size::ZERO))
     }
     pub fn center(&self) -> (f32, f32) {
-        (self.x + self.width / 2.0, self.y + self.height / 2.0)
+        let center = self.rect().center();
+        (center.x(), center.y())
     }
     pub fn contains(&self, point: Point) -> bool {
         match self.shape {
@@ -172,17 +173,9 @@ impl Diagram {
     }
     /// The bounding box of every node, in diagram coordinates.
     pub fn bounds(&self) -> Option<Rect> {
-        let mut nodes = self.nodes.iter();
-        let first = nodes.next()?.rect();
-        let [mut l, mut t, w, h] = first.values();
-        let (mut r, mut b) = (l + w, t + h);
-        for node in nodes {
-            l = l.min(node.x);
-            t = t.min(node.y);
-            r = r.max(node.x + node.width);
-            b = b.max(node.y + node.height);
-        }
-        Rect::new(l, t, r - l, b - t).ok()
+        let mut nodes = self.nodes.iter().map(Node::rect);
+        let first = nodes.next()?;
+        nodes.try_fold(first, |all, node| all.union(node).ok())
     }
 
     pub fn encode(&self) -> String {

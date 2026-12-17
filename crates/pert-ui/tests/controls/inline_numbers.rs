@@ -3,9 +3,6 @@ use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use support::{frame, key};
-fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-}
 fn mount(ui: &mut Runtime, control: impl Component + 'static) -> WidgetId {
     ui.set_viewport(Viewport::new(600.0, 200.0, 1.0).unwrap())
         .unwrap();
@@ -37,8 +34,7 @@ fn property(ui: &Runtime, key: &str) -> InspectValue {
 }
 fn click(ui: &mut Runtime, id: &WidgetId) {
     let p = point(ui, id);
-    pointer(ui, p, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, p, PointerKind::Release(PointerButton::Primary));
+    support::click_at(ui, p);
     frame(ui);
 }
 #[test]
@@ -71,7 +67,7 @@ fn inline_integer_click_text_precision_keys_wheel_and_idle() {
     key(&mut ui, KeyCode::ArrowUp);
     assert_eq!(value.get().unwrap(), 43);
     let p = point(&ui, &id);
-    pointer(
+    support::pointer_at(
         &mut ui,
         p,
         PointerKind::Scroll(Point::new(0.0, -1.0).unwrap()),
@@ -100,18 +96,10 @@ fn integer_drag_threshold_exact_large_values_and_cancellation() {
     let value = ui.signal(original);
     let id = mount(&mut ui, InlineInteger::new(value.clone()));
     let start = point(&ui, &id);
-    pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary));
-    pointer(
-        &mut ui,
-        Point::new(start.x() + 2.0, start.y()).unwrap(),
-        PointerKind::Move,
-    );
+    support::pointer_at(&mut ui, start, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, start.offset(2.0, 0.0).unwrap(), PointerKind::Move);
     assert_eq!(value.get().unwrap(), original);
-    pointer(
-        &mut ui,
-        Point::new(start.x() + 8.0, start.y()).unwrap(),
-        PointerKind::Move,
-    );
+    support::pointer_at(&mut ui, start.offset(8.0, 0.0).unwrap(), PointerKind::Move);
     frame(&mut ui);
     assert_eq!(
         property(&ui, "display_value"),
@@ -124,11 +112,11 @@ fn integer_drag_threshold_exact_large_values_and_cancellation() {
         property(&ui, "display_value"),
         InspectValue::Text(original.to_string())
     );
-    pointer(&mut ui, start, PointerKind::Release(PointerButton::Primary));
-    pointer(&mut ui, start, PointerKind::Press(PointerButton::Primary));
-    pointer(
+    support::pointer_at(&mut ui, start, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, start, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(
         &mut ui,
-        Point::new(start.x() + 8.0, start.y()).unwrap(),
+        start.offset(8.0, 0.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
     );
     assert_eq!(value.get().unwrap(), original + 2);
@@ -184,27 +172,21 @@ fn revoked_numeric_input_discards_drag_before_reenabling_integer_and_decimal() {
         frame(&mut ui);
         let field = ui.children(&root).unwrap()[0].clone();
         let p = point(&ui, &field);
-        let moved = Point::new(p.x() + 12.0, p.y()).unwrap();
-        pointer(&mut ui, p, PointerKind::Press(PointerButton::Primary));
-        pointer(&mut ui, moved, PointerKind::Move);
+        let moved = p.offset(12.0, 0.0).unwrap();
+        support::pointer_at(&mut ui, p, PointerKind::Press(PointerButton::Primary));
+        support::pointer_at(&mut ui, moved, PointerKind::Move);
         ui.reconcile_children(&root, vec![control(true)]).unwrap();
         if flush_revocation {
             frame(&mut ui);
-            pointer(&mut ui, moved, PointerKind::Release(PointerButton::Primary));
+            support::pointer_at(&mut ui, moved, PointerKind::Release(PointerButton::Primary));
         }
         ui.reconcile_children(&root, vec![control(false)]).unwrap();
         frame(&mut ui);
-        pointer(&mut ui, moved, PointerKind::Release(PointerButton::Primary));
-        pointer(
-            &mut ui,
-            Point::new(p.x() + 24.0, p.y()).unwrap(),
-            PointerKind::Move,
-        );
+        support::pointer_at(&mut ui, moved, PointerKind::Release(PointerButton::Primary));
+        support::pointer_at(&mut ui, p.offset(24.0, 0.0).unwrap(), PointerKind::Move);
         assert_eq!(integer.get().unwrap(), 5);
         assert_eq!(fraction.get().unwrap(), 5.0);
-        pointer(&mut ui, p, PointerKind::Press(PointerButton::Primary));
-        pointer(&mut ui, moved, PointerKind::Move);
-        pointer(&mut ui, moved, PointerKind::Release(PointerButton::Primary));
+        support::drag_between(&mut ui, p, moved);
         if decimal {
             assert!(fraction.get().unwrap() > 5.0);
         } else {
@@ -263,14 +245,10 @@ fn external_signal_update_wins_over_drag_and_text_before_next_frame() {
     assert_eq!(value.get().unwrap(), 20);
     key(&mut ui, KeyCode::Escape);
     let p = point(&ui, &id);
-    pointer(&mut ui, p, PointerKind::Press(PointerButton::Primary));
-    pointer(
-        &mut ui,
-        Point::new(p.x() + 8.0, p.y()).unwrap(),
-        PointerKind::Move,
-    );
+    support::pointer_at(&mut ui, p, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, p.offset(8.0, 0.0).unwrap(), PointerKind::Move);
     value.set(30).unwrap();
-    pointer(&mut ui, p, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, p, PointerKind::Release(PointerButton::Primary));
     frame(&mut ui);
     assert_eq!(value.get().unwrap(), 30);
     assert!(ui.text_input_state().is_none());
@@ -366,29 +344,21 @@ fn slider_value_scrub_commits_once_and_external_changes_do_not_replay() {
         .unwrap();
     let id = mount(&mut ui, InlineSlider::new(parameter.clone()));
     let p = point(&ui, &id);
-    pointer(&mut ui, p, PointerKind::Press(PointerButton::Primary));
-    pointer(
-        &mut ui,
-        Point::new(p.x() + 16.0, p.y()).unwrap(),
-        PointerKind::Move,
-    );
+    support::pointer_at(&mut ui, p, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, p.offset(16.0, 0.0).unwrap(), PointerKind::Move);
     assert_eq!(parameter.snapshot().get().unwrap().base, 50.0);
     assert!((parameter.snapshot().get().unwrap().preview.unwrap() - 60.0).abs() < 0.0001);
-    pointer(
+    support::pointer_at(
         &mut ui,
-        Point::new(p.x() + 16.0, p.y()).unwrap(),
+        p.offset(16.0, 0.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
     );
     assert_eq!(parameter.snapshot().get().unwrap().revision.get(), 1);
-    pointer(&mut ui, p, PointerKind::Press(PointerButton::Primary));
-    pointer(
-        &mut ui,
-        Point::new(p.x() + 16.0, p.y()).unwrap(),
-        PointerKind::Move,
-    );
+    support::pointer_at(&mut ui, p, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, p.offset(16.0, 0.0).unwrap(), PointerKind::Move);
     host.write_base(15.0).unwrap();
     frame(&mut ui);
-    pointer(&mut ui, p, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, p, PointerKind::Release(PointerButton::Primary));
     assert_eq!(parameter.snapshot().get().unwrap().base, 15.0);
 }
 #[test]
@@ -704,8 +674,7 @@ fn inline_slider_pointer_endpoints_match_the_painted_track() {
     // The track is one rounded shape, so its rectangle includes the caps.
     for (x, value) in [(x, 0.0), (x + w, 100.0)] {
         let p = Point::new(x, y + h / 2.0).unwrap();
-        pointer(&mut ui, p, PointerKind::Press(PointerButton::Primary));
-        pointer(&mut ui, p, PointerKind::Release(PointerButton::Primary));
+        support::click_at(&mut ui, p);
         assert_eq!(parameter.snapshot().get().unwrap().base, value);
     }
 }

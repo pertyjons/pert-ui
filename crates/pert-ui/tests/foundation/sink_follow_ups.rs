@@ -1,5 +1,6 @@
 //! Updating bindings after a parameter sink: a capacity-one refresh mailbox
 //! the sink sends to, and host writes the application forwards itself.
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -41,7 +42,7 @@ fn app(capacity: usize) -> Result<App, Box<dyn std::error::Error>> {
         Ok(())
     })?;
     let fader = ui.mount_tree(Element::new("fader", Slider::new(gain.clone())))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok(App {
         ui,
         gain,
@@ -109,7 +110,7 @@ fn a_sink_cannot_write_while_it_runs() -> TestResult {
         Ok(())
     })?;
     let fader = ui.mount_tree(Element::new("fader", Slider::new(gain)))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&fader)?;
     ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
     ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
@@ -138,7 +139,7 @@ fn a_failing_refresh_is_reported_by_its_flush_without_faulting_the_parameter() -
         Ok(())
     })?;
     let fader = ui.mount_tree(Element::new("fader", Slider::new(gain)))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&fader)?;
     ui.key_input(KeyCode::ArrowUp, KeyAction::Press)?;
     ui.key_input(KeyCode::ArrowUp, KeyAction::Release)?;
@@ -217,11 +218,11 @@ fn a_host_write_during_a_gesture_ends_it_before_returning() -> TestResult {
         Ok(())
     })?;
     let fader = ui.mount_tree(Element::new("fader", Slider::new(gain.clone())))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // Without an edit a host write calls no sink.
     host.write_base(0.4)?;
     assert!(events.borrow().is_empty());
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     for undo in [0.25, 0.4] {
         let [x, y, w, h] = ui.bounds(&fader)?.ok_or("laid out")?.values();
         let at = |x| Point::new(x, y + h / 2.0).unwrap();
@@ -238,13 +239,12 @@ fn a_host_write_during_a_gesture_ends_it_before_returning() -> TestResult {
         assert_eq!(begin, 0.4);
         assert_eq!(outcome, EditOutcome::Rejected(EditError::Conflict));
         assert_eq!(gain.snapshot().get()?.base, undo);
-        ui.pointer_input(PointerEvent::new(
+        Driver::new(&mut ui).pointer(
             at(x + w * 0.8),
             PointerKind::Release(PointerButton::Primary),
-        ))?;
-        ui.flush(Duration::ZERO)?;
+        )?;
         host.write_base(0.4)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
     }
     assert_eq!(events.borrow().len(), 2);
     Ok(())

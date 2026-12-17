@@ -146,7 +146,7 @@ fn windows(ui: &mut Runtime) -> Result<Windows, RuntimeError> {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let panel = ui.find(&root, &["panel"])?.ok_or(RuntimeError::Unmounted)?;
     let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
     let detached = ui.commit_detach(prepared)?;
@@ -505,7 +505,7 @@ fn a_hidden_detached_window_is_not_flushed_by_its_admission() -> TestResult {
                 View::new(Element::new("failing", FailingFocusLoss)),
             )]),
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let panel = ui.find(&root, &["panel"])?.ok_or(RuntimeError::Unmounted)?;
         let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
         let detached = ui.commit_detach(prepared)?;
@@ -602,7 +602,7 @@ fn a_detached_windows_failed_focus_loss_aborts_closing_the_main_window() -> Test
                 View::new(Element::new("failing", FailingFocusLoss)),
             )]),
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let panel = ui.find(&root, &["panel"])?.ok_or(RuntimeError::Unmounted)?;
         let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
         let detached = ui.commit_detach(prepared)?;
@@ -752,8 +752,7 @@ fn the_close_policy_sees_an_unfocused_refused_draft_after_revocation() -> TestRe
         .ok_or("other")?;
     Driver::new(app.runtime_mut()).replace_text(&field, "4x")?;
     app.runtime_mut().focus(&other)?;
-    let [x, y, w, h] = app.runtime().bounds(&field)?.ok_or("bounds")?.values();
-    let point = Point::new(x + w / 2.0, y + h / 2.0)?;
+    let point = app.runtime().bounds(&field)?.ok_or("bounds")?.center();
     app.runtime_mut()
         .pointer_input(PointerEvent::new(point, PointerKind::Move))?;
     app.state().enabled.set(false)?;

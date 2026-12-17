@@ -84,9 +84,9 @@ impl DragFace for Dial {
             let n = state.position;
             let at = |position: f32, fraction: f32| {
                 let angle = (KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * position).to_radians();
-                Point::new(
-                    center.x() + radius * fraction * angle.cos(),
-                    center.y() + radius * fraction * angle.sin(),
+                center.offset(
+                    radius * fraction * angle.cos(),
+                    radius * fraction * angle.sin(),
                 )
             };
             let disc = |p: &mut Painter, point: Point, r: f32, color| {

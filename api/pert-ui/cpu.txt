@@ -208,6 +208,7 @@ pub use pert_ui::testing::Magnification
 pub use pert_ui::testing::NativeWindowId
 pub use pert_ui::testing::Pending
 pub use pert_ui::testing::PointerButton
+pub use pert_ui::testing::PointerDrag
 pub use pert_ui::testing::PointerEvent
 pub use pert_ui::testing::PointerKind
 pub use pert_ui::testing::QueryResult

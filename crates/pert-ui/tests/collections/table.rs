@@ -1,9 +1,10 @@
 //! The table as a consumer of the virtualized list and the shared selection:
 //! columns, a header that does not scroll, sorting by callback and resizing.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 const ROW: f32 = 24.0;
@@ -63,7 +64,7 @@ fn fixture(count: u32) -> Result<Fixture, Box<dyn std::error::Error>> {
             sorted.set_source(TableSource::new(Numbers(numbers)))
         }),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok(Fixture {
         ui,
         state,
@@ -86,17 +87,9 @@ fn actionable_header_and_resize_edge_use_distinct_hover_colors() -> TestResult {
         })
     };
     assert!(!has(&mut f.ui, ColorRole::ResizeHandleHover));
-    f.ui.pointer_input(PointerEvent::new(
-        Point::new(50.0, 10.0)?,
-        PointerKind::Move,
-    ))?;
-    f.ui.flush(Duration::ZERO)?;
+    Driver::new(&mut f.ui).pointer(Point::new(50.0, 10.0)?, PointerKind::Move)?;
     assert!(has(&mut f.ui, ColorRole::SurfaceHover));
-    f.ui.pointer_input(PointerEvent::new(
-        Point::new(100.0, 10.0)?,
-        PointerKind::Move,
-    ))?;
-    f.ui.flush(Duration::ZERO)?;
+    Driver::new(&mut f.ui).pointer(Point::new(100.0, 10.0)?, PointerKind::Move)?;
     assert!(has(&mut f.ui, ColorRole::ResizeHandleHover));
     Ok(())
 }
@@ -122,22 +115,17 @@ fn cells(f: &Fixture) -> Vec<(f32, f32)> {
         })
         .collect()
 }
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-}
-
 #[test]
 fn workspace_widths_restore_but_refuse_an_owned_resize() -> TestResult {
     let mut f = fixture(20)?;
     let saved = f.ui.capture_workspace()?;
-    pointer(
+    support::pointer(
         &mut f.ui,
         100.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut f.ui, 150.0, 10.0, PointerKind::Move);
+    support::pointer(&mut f.ui, 150.0, 10.0, PointerKind::Move);
     let during = f.ui.capture_workspace()?;
     let report = f.ui.restore_workspace(&saved)?;
     assert!(
@@ -146,16 +134,16 @@ fn workspace_widths_restore_but_refuse_an_owned_resize() -> TestResult {
             .any(|(_, reason)| *reason == RestoreRejection::Busy)
     );
     assert_eq!(f.ui.capture_workspace()?, during);
-    pointer(
+    support::pointer(
         &mut f.ui,
         150.0,
         10.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f)[0].1, 150.0);
     assert!(f.ui.restore_workspace(&saved)?.is_complete());
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f)[0].1, 100.0);
     Ok(())
 }
@@ -191,23 +179,15 @@ fn a_sized_column_whose_key_cannot_be_stored_fails_capture_by_path() -> TestResu
         TableSource::new(Numbers((0..5).collect())),
     )?;
     ui.mount_tree(Element::new("table", Table::new(&state, ROW)?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // Before the user sizes it, the column has no entry to write.
     assert_eq!(ui.capture_workspace()?.len(), 1);
-    pointer(
+    support::drag_between(
         &mut ui,
-        100.0,
-        10.0,
-        PointerKind::Press(PointerButton::Primary),
+        Point::new(100.0, 10.0).unwrap(),
+        Point::new(130.0, 10.0).unwrap(),
     );
-    pointer(&mut ui, 130.0, 10.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        130.0,
-        10.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // The table used to fall out of a capture that reported success.
     match ui.capture_workspace() {
         Err(WorkspaceError::Participant { path, source }) => {
@@ -227,27 +207,19 @@ fn only_widths_the_user_sized_are_captured() -> TestResult {
     let described = f.ui.capture_workspace()?;
     assert!(captured_widths(&described).is_empty());
 
-    pointer(
+    support::drag_between(
         &mut f.ui,
-        100.0,
-        10.0,
-        PointerKind::Press(PointerButton::Primary),
+        Point::new(100.0, 10.0).unwrap(),
+        Point::new(130.0, 10.0).unwrap(),
     );
-    pointer(&mut f.ui, 130.0, 10.0, PointerKind::Move);
-    pointer(
-        &mut f.ui,
-        130.0,
-        10.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let dragged = f.ui.capture_workspace()?;
     assert_eq!(captured_widths(&dragged), [("number".to_owned(), 130.0)]);
 
     // Restoring the described capture makes the column the application's
     // again, so capturing reproduces it.
     assert!(f.ui.restore_workspace(&described)?.is_complete());
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f)[0].1, 100.0);
     assert_eq!(f.ui.capture_workspace()?, described);
 
@@ -265,7 +237,7 @@ fn only_widths_the_user_sized_are_captured() -> TestResult {
         )],
     )?;
     assert!(f.ui.restore_workspace(&older)?.is_complete());
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f)[0].1, 100.0);
     assert_eq!(f.ui.capture_workspace()?, older);
     Ok(())
@@ -285,7 +257,7 @@ fn restoring_returns_a_dragged_flexible_column_to_its_share() -> TestResult {
         TableSource::new(Numbers((0..20).collect())),
     )?;
     ui.mount_tree(Element::new("table", Table::new(&state, ROW)?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let described = &state.columns()[0];
     assert_eq!(
         (described.flex_weight(), described.fixed_width()),
@@ -296,20 +268,12 @@ fn restoring_returns_a_dragged_flexible_column_to_its_share() -> TestResult {
 
     // The flexible column takes the 300 pixels the fixed one leaves; dragging
     // its edge fixes it at the width it was given.
-    pointer(
+    support::drag_between(
         &mut ui,
-        300.0,
-        10.0,
-        PointerKind::Press(PointerButton::Primary),
+        Point::new(300.0, 10.0).unwrap(),
+        Point::new(250.0, 10.0).unwrap(),
     );
-    pointer(&mut ui, 250.0, 10.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        250.0,
-        10.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let dragged = &state.columns()[0];
     assert_eq!(
         (dragged.flex_weight(), dragged.fixed_width()),
@@ -320,7 +284,7 @@ fn restoring_returns_a_dragged_flexible_column_to_its_share() -> TestResult {
     // The saved entry lists no width for it, so it returns to its share, and
     // capturing again reproduces the entry.
     assert!(ui.restore_workspace(&saved)?.is_complete());
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(state.columns()[0].flex_weight(), Some(1.0));
     assert_eq!(ui.capture_workspace()?, saved);
     Ok(())
@@ -341,7 +305,7 @@ fn a_missing_cell_is_drawn_empty_rather_than_failing_the_row() -> TestResult {
         TableSource::new(Numbers((0..3).collect())),
     )?;
     let table = ui.mount_tree(Element::new("table", Table::new(&state, ROW)?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let body = ui.children(&table)?[0].clone();
     let rows = ui.children(&body)?;
     assert_eq!(rows.len(), 3);
@@ -367,13 +331,13 @@ fn rows_are_virtualized_under_a_header_that_does_not_scroll() -> TestResult {
     // A fixed column keeps its width and the flexible one takes the rest.
     assert_eq!(cells(&f), [(0.0, 100.0), (100.0, 300.0)]);
 
-    pointer(
+    support::pointer(
         &mut f.ui,
         50.0,
         100.0,
         PointerKind::Scroll(Point::new(0.0, ROW * 1_000.0)?),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(row_keys(&f).contains(&"n1000".to_owned()));
     assert_eq!(
         f.ui.bounds(&body(&f))?.unwrap().y(),
@@ -389,7 +353,7 @@ fn the_controller_reveals_a_row_by_key_below_the_header() -> TestResult {
     let mut f = fixture(100_000)?;
     let header = ThemeMetrics::default().metric(MetricRole::ControlHeight);
     let receipt = f.state.reveal("n77777")?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let row =
         f.ui.children(&body(&f))?
             .into_iter()
@@ -402,7 +366,7 @@ fn the_controller_reveals_a_row_by_key_below_the_header() -> TestResult {
     // An unknown key changes nothing.
     let mounted = row_keys(&f);
     let unknown = f.state.reveal("n-nope")?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(row_keys(&f), mounted);
     assert_eq!(unknown.status(), ListRevealStatus::NotFound);
 
@@ -411,10 +375,10 @@ fn the_controller_reveals_a_row_by_key_below_the_header() -> TestResult {
     f.ui.unmount(&f.table)?;
     f.table =
         f.ui.mount_tree(Element::new("again", Table::new(&f.state, ROW)?))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(row_keys(&f)[0], "n0");
     let _ = f.state.reveal("n500")?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(row_keys(&f).contains(&"n500".to_owned()));
     Ok(())
 }
@@ -423,19 +387,8 @@ fn the_controller_reveals_a_row_by_key_below_the_header() -> TestResult {
 fn a_sortable_header_reports_and_the_application_sorts() -> TestResult {
     let mut f = fixture(50)?;
     let click = |f: &mut Fixture, x: f32| {
-        pointer(
-            &mut f.ui,
-            x,
-            10.0,
-            PointerKind::Press(PointerButton::Primary),
-        );
-        pointer(
-            &mut f.ui,
-            x,
-            10.0,
-            PointerKind::Release(PointerButton::Primary),
-        );
-        f.ui.flush(Duration::ZERO).unwrap();
+        support::click_at(&mut f.ui, Point::new(x, 10.0).unwrap());
+        f.ui.flush(f.ui.now()).unwrap();
     };
     assert_eq!(f.state.sort().get()?, None);
     click(&mut f, 40.0);
@@ -456,13 +409,13 @@ fn a_sortable_header_reports_and_the_application_sorts() -> TestResult {
     click(&mut f, 300.0);
     assert_eq!(f.sorts.borrow().len(), 2);
     // A press that leaves its column before release is abandoned.
-    pointer(
+    support::pointer(
         &mut f.ui,
         40.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(
+    support::pointer(
         &mut f.ui,
         300.0,
         10.0,
@@ -488,14 +441,14 @@ fn a_narrow_sorted_header_clips_its_title_before_the_indicator() -> TestResult {
         "table",
         Table::new(&state, ROW)?.on_sort(|_, _| Ok(())),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     for kind in [
         PointerKind::Press(PointerButton::Primary),
         PointerKind::Release(PointerButton::Primary),
     ] {
-        pointer(&mut ui, 20.0, 10.0, kind);
+        support::pointer(&mut ui, 20.0, 10.0, kind);
     }
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(state.sort().get()?.is_some());
 
     let theme = ui.theme();
@@ -535,24 +488,24 @@ fn dragging_a_column_edge_moves_the_cells_of_mounted_rows() -> TestResult {
     let mut f = fixture(50)?;
     let rows = f.ui.children(&body(&f))?;
     // The edge of the first column is at x = 100.
-    pointer(
+    support::pointer(
         &mut f.ui,
         100.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut f.ui, 160.0, 10.0, PointerKind::Move);
-    f.ui.flush(Duration::ZERO)?;
+    support::pointer(&mut f.ui, 160.0, 10.0, PointerKind::Move);
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f), [(0.0, 160.0), (160.0, 240.0)]);
     // Narrower than the minimum is held at the minimum.
-    pointer(&mut f.ui, 5.0, 10.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut f.ui, 5.0, 10.0, PointerKind::Move);
+    support::pointer(
         &mut f.ui,
         5.0,
         10.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let minimum = TableColumn::MIN_WIDTH;
     assert_eq!(cells(&f), [(0.0, minimum), (minimum, 400.0 - minimum)]);
     // Resizing rearranged the rows that were mounted; it did not rebuild them.
@@ -573,29 +526,29 @@ fn escape(ui: &mut Runtime) -> TestResult {
 fn escape_ends_a_column_resize_where_it_is() -> TestResult {
     let mut f = fixture(50)?;
     f.ui.focus(&body(&f))?;
-    pointer(
+    support::pointer(
         &mut f.ui,
         100.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut f.ui, 160.0, 10.0, PointerKind::Move);
-    f.ui.flush(Duration::ZERO)?;
+    support::pointer(&mut f.ui, 160.0, 10.0, PointerKind::Move);
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f), [(0.0, 160.0), (160.0, 240.0)]);
     escape(&mut f.ui)?;
     assert_eq!(f.ui.focused(), Some(body(&f)), "Escape kept the focus");
     // The pointer no longer resizes, and the release that follows neither
     // resizes nor sorts.
-    pointer(&mut f.ui, 60.0, 10.0, PointerKind::Move);
-    f.ui.flush(Duration::ZERO)?;
+    support::pointer(&mut f.ui, 60.0, 10.0, PointerKind::Move);
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f), [(0.0, 160.0), (160.0, 240.0)]);
-    pointer(
+    support::pointer(
         &mut f.ui,
         60.0,
         10.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f), [(0.0, 160.0), (160.0, 240.0)]);
     assert!(f.sorts.borrow().is_empty());
     assert_eq!(f.state.sort().get()?, None);
@@ -608,49 +561,49 @@ fn a_header_press_focuses_the_body_so_escape_reaches_it_without_prior_focus() ->
     assert_eq!(f.ui.focused(), None);
     // A column resize: the press moves the focus to the body at the next
     // flush, which a native host runs before it delivers a key.
-    pointer(
+    support::pointer(
         &mut f.ui,
         100.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut f.ui, 160.0, 10.0, PointerKind::Move);
-    f.ui.flush(Duration::ZERO)?;
+    support::pointer(&mut f.ui, 160.0, 10.0, PointerKind::Move);
+    f.ui.flush(f.ui.now())?;
     assert_eq!(f.ui.focused(), Some(body(&f)));
     assert_eq!(cells(&f), [(0.0, 160.0), (160.0, 240.0)], "still resizing");
     escape(&mut f.ui)?;
-    pointer(&mut f.ui, 60.0, 10.0, PointerKind::Move);
-    f.ui.flush(Duration::ZERO)?;
+    support::pointer(&mut f.ui, 60.0, 10.0, PointerKind::Move);
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f), [(0.0, 160.0), (160.0, 240.0)]);
-    pointer(
+    support::pointer(
         &mut f.ui,
         60.0,
         10.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(f.sorts.borrow().is_empty());
 
     // A title press, with the focus taken away again.
     f.ui.clear_focus();
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(f.ui.focused(), None);
-    pointer(
+    support::pointer(
         &mut f.ui,
         50.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(f.ui.focused(), Some(body(&f)));
     escape(&mut f.ui)?;
-    pointer(
+    support::pointer(
         &mut f.ui,
         50.0,
         10.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(
         f.sorts.borrow().is_empty(),
         "the cancelled press did not sort"
@@ -663,36 +616,25 @@ fn a_header_press_focuses_the_body_so_escape_reaches_it_without_prior_focus() ->
 fn escape_cancels_a_title_press_so_its_release_does_not_sort() -> TestResult {
     let mut f = fixture(50)?;
     f.ui.focus(&body(&f))?;
-    pointer(
+    support::pointer(
         &mut f.ui,
         50.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
     escape(&mut f.ui)?;
-    pointer(
+    support::pointer(
         &mut f.ui,
         50.0,
         10.0,
         PointerKind::Release(PointerButton::Primary),
     );
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(f.sorts.borrow().is_empty());
     assert_eq!(f.state.sort().get()?, None);
     // The next press and release sorts as usual.
-    pointer(
-        &mut f.ui,
-        50.0,
-        10.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(
-        &mut f.ui,
-        50.0,
-        10.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
-    f.ui.flush(Duration::ZERO)?;
+    support::click_at(&mut f.ui, Point::new(50.0, 10.0).unwrap());
+    f.ui.flush(f.ui.now())?;
     assert_eq!(f.sorts.borrow().len(), 1);
     Ok(())
 }
@@ -705,7 +647,7 @@ fn rows_use_the_shared_selection_and_the_table_describes_its_columns() -> TestRe
     for key in [KeyCode::ArrowDown, KeyCode::End] {
         f.ui.key_input(key, KeyAction::Press)?;
         f.ui.key_input(key, KeyAction::Release)?;
-        f.ui.flush(Duration::ZERO)?;
+        f.ui.flush(f.ui.now())?;
     }
     assert_eq!(selection.active().get()?.as_deref(), Some("n999"));
     assert!(row_keys(&f).contains(&"n999".to_owned()));
@@ -802,7 +744,7 @@ fn wide() -> Result<Wide, Box<dyn std::error::Error>> {
             Ok(())
         }),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok((ui, state, table, activated))
 }
 fn scroll_x(ui: &Runtime) -> f64 {
@@ -829,7 +771,7 @@ fn first_row_cells(ui: &Runtime, table: &WidgetId) -> Vec<f32> {
 fn tap(ui: &mut Runtime, key: KeyCode) {
     ui.key_input(key, KeyAction::Press).unwrap();
     ui.key_input(key, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 #[test]
@@ -842,22 +784,22 @@ fn a_wide_table_scrolls_header_and_rows_by_one_offset() -> TestResult {
     let rows = ui.children(&ui.children(&table)?[0])?;
 
     // A horizontal wheel moves every cell and clamps at the overflow.
-    pointer(
+    support::pointer(
         &mut ui,
         50.0,
         100.0,
         PointerKind::Scroll(Point::new(120.0, 0.0)?),
     );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(scroll_x(&ui), 120.0);
     assert_eq!(first_row_cells(&ui, &table)[0], -120.0);
-    pointer(
+    support::pointer(
         &mut ui,
         50.0,
         100.0,
         PointerKind::Scroll(Point::new(9_000.0, 0.0)?),
     );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(scroll_x(&ui), 350.0, "750 of columns in 400 of table");
     assert_eq!(
         first_row_cells(&ui, &table)[4],
@@ -869,20 +811,12 @@ fn a_wide_table_scrolls_header_and_rows_by_one_offset() -> TestResult {
     assert_eq!(ui.next_deadline(), None);
 
     // The header follows: a press where column E's edge now is resizes E.
-    pointer(
+    support::drag_between(
         &mut ui,
-        400.0 - 1.0,
-        10.0,
-        PointerKind::Press(PointerButton::Primary),
+        Point::new(400.0 - 1.0, 10.0).unwrap(),
+        Point::new(350.0, 10.0).unwrap(),
     );
-    pointer(&mut ui, 350.0, 10.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        350.0,
-        10.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let widths = match ui
         .inspect()
         .components
@@ -900,20 +834,12 @@ fn a_wide_table_scrolls_header_and_rows_by_one_offset() -> TestResult {
     );
 
     // Dragging the bar along the bottom edge to its start scrolls back.
-    pointer(
+    support::drag_between(
         &mut ui,
-        200.0,
-        197.0,
-        PointerKind::Press(PointerButton::Primary),
+        Point::new(200.0, 197.0).unwrap(),
+        Point::new(-500.0, 197.0).unwrap(),
     );
-    pointer(&mut ui, -500.0, 197.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        -500.0,
-        197.0,
-        PointerKind::Release(PointerButton::Primary),
-    );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(scroll_x(&ui), 0.0);
     Ok(())
 }
@@ -963,7 +889,7 @@ fn the_active_cell_moves_with_the_arrows_and_scrolls_its_column_into_view() -> T
     let theme = ui.theme();
     let primary = Color::from_srgb8(0, 255, 255, 255);
     theme.set_color(theme.mode()?, ColorRole::OnSelection, primary)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let outlined: Vec<Rect> = ui
         .paint()?
         .commands()
@@ -986,7 +912,7 @@ fn the_active_cell_moves_with_the_arrows_and_scrolls_its_column_into_view() -> T
     for role in [ColorRole::FocusRing, ColorRole::FocusRingContrast] {
         theme.set_color(theme.mode()?, role, ring)?;
     }
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(!support::uses(&ui.paint()?, ring));
     Ok(())
 }
@@ -996,19 +922,8 @@ fn a_press_names_the_cell_and_cells_are_described_by_their_column() -> TestResul
     let (mut ui, state, _table, _) = wide()?;
     let header = ThemeMetrics::default().metric(MetricRole::ControlHeight);
     // Row 3, column B (150..300).
-    pointer(
-        &mut ui,
-        200.0,
-        header + 3.5 * ROW,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(
-        &mut ui,
-        200.0,
-        header + 3.5 * ROW,
-        PointerKind::Release(PointerButton::Primary),
-    );
-    ui.flush(Duration::ZERO)?;
+    support::click_at(&mut ui, Point::new(200.0, header + 3.5 * ROW).unwrap());
+    ui.flush(ui.now())?;
     assert_eq!(state.selection().active().get()?.as_deref(), Some("r3"));
     assert_eq!(state.active_column().get()?.as_deref(), Some("b"));
 
@@ -1037,7 +952,7 @@ fn alt_tap(ui: &mut Runtime, key: KeyCode) {
     ui.key_input(key, KeyAction::Press).unwrap();
     ui.key_input(key, KeyAction::Release).unwrap();
     ui.key_input(KeyCode::AltLeft, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 #[test]
@@ -1052,7 +967,7 @@ fn alt_with_up_or_down_sorts_the_active_cells_column_from_the_keyboard() -> Test
 
     f.state.selection().set_active(Some("n0".into()))?;
     f.state.set_active_column(Some("number".into()))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     alt_tap(&mut f.ui, KeyCode::ArrowDown);
     let descending = TableSort {
         column: "number".into(),
@@ -1084,7 +999,7 @@ fn alt_with_up_or_down_sorts_the_active_cells_column_from_the_keyboard() -> Test
 
     // A column that is not sortable leaves the chord to command bindings.
     f.state.set_active_column(Some("square".into()))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     alt_tap(&mut f.ui, KeyCode::ArrowDown);
     assert_eq!(f.sorts.borrow().len(), 2);
     assert_eq!(
@@ -1102,7 +1017,7 @@ fn the_controller_fixes_a_column_width_like_a_drag_except_during_one() -> TestRe
     let (mut ui, state, table, _) = wide()?;
     assert_eq!(first_row_cells(&ui, &table)[1], 150.0);
     state.set_column_width("a", Length::new(100.0)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(state.columns()[0].fixed_width(), Some(100.0));
     assert_eq!(
         first_row_cells(&ui, &table)[1],
@@ -1139,20 +1054,20 @@ fn the_controller_fixes_a_column_width_like_a_drag_except_during_one() -> TestRe
     );
 
     // A held edge drag owns the widths until it ends.
-    ui.flush(Duration::ZERO)?;
-    pointer(
+    ui.flush(ui.now())?;
+    support::pointer(
         &mut ui,
         100.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 120.0, 10.0, PointerKind::Move);
+    support::pointer(&mut ui, 120.0, 10.0, PointerKind::Move);
     assert_eq!(
         state.set_column_width("c", Length::new(90.0)?),
         Err(RuntimeError::GestureInProgress)
     );
     assert_eq!(state.columns()[2].fixed_width(), Some(150.0));
-    pointer(
+    support::pointer(
         &mut ui,
         120.0,
         10.0,
@@ -1196,13 +1111,13 @@ fn a_saved_width_below_the_minimum_is_rejected_and_the_minimum_restores() -> Tes
             [RestoreRejection::OutOfRange("number".into())],
             "{below} is rejected, not raised to the minimum"
         );
-        f.ui.flush(Duration::ZERO)?;
+        f.ui.flush(f.ui.now())?;
         assert_eq!((cells(&f), f.ui.capture_workspace()?), before, "{below}");
     }
 
     let at = saved(f64::from(TableColumn::MIN_WIDTH))?;
     assert!(f.ui.restore_workspace(&at)?.is_complete());
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(cells(&f)[0].1, TableColumn::MIN_WIDTH);
     assert_eq!(
         captured_widths(&f.ui.capture_workspace()?),

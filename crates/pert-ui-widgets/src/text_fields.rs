@@ -3263,7 +3263,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             }
             let selection_rects = selection.rectangles(&layout)?;
             for r in &selection_rects {
-                p.fill_rect(offset(*r, origin)?, p.color(ColorRole::TextSelection));
+                p.fill_rect(
+                    r.offset(origin[0], origin[1])?,
+                    p.color(ColorRole::TextSelection),
+                );
             }
             layout.paint(
                 p,
@@ -3275,7 +3278,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                 }),
             )?;
             for r in selection_rects {
-                p.with_clip(offset(r, origin)?, |p| {
+                p.with_clip(r.offset(origin[0], origin[1])?, |p| {
                     layout.paint(
                         p,
                         crate::Point::new(origin[0], origin[1])?,
@@ -3302,7 +3305,10 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
                     .as_ref()
                     .is_none_or(|(t, _)| t.cursor_byte_range().is_some())
             {
-                p.fill_rect(offset(caret, origin)?, p.color(ColorRole::OnSurface));
+                p.fill_rect(
+                    caret.offset(origin[0], origin[1])?,
+                    p.color(ColorRole::OnSurface),
+                );
             }
             Ok(())
         })?;
@@ -3380,7 +3386,11 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
         // The current selection on the prepared layout, as before, pinned
         // like the painted caret.
         let caret = self.display_selection(&p.layout).caret(&p.layout).ok()?;
-        let [x, y, w, h] = offset(p.horizontal.caret(caret).ok()?, p.origin)
+        let [x, y, w, h] = p
+            .horizontal
+            .caret(caret)
+            .ok()?
+            .offset(p.origin[0], p.origin[1])
             .ok()?
             .values();
         let [ix, iy, iw, ih] = p.inner.values();
@@ -3916,7 +3926,7 @@ impl<M: Copy + Default + PartialEq> Editor<M> {
             .map_or([0.0; 2], |p| p.origin);
         // Local, then relative to the prepared text's own origin inside the field.
         let local = cx.to_local(e.position()).unwrap_or(e.position());
-        let point = Point::new(local.x() - origin[0], local.y() - origin[1])?;
+        let point = local.offset(-origin[0], -origin[1])?;
         if e.kind() == PointerKind::Press(PointerButton::Primary) {
             let consecutive =
                 self.click_series
@@ -4099,10 +4109,6 @@ fn check_text(text: &str, multi: bool) -> Result<(), TextEditError> {
         return Err(TextEditError::InvalidText);
     }
     Ok(())
-}
-fn offset(rect: Rect, origin: [f32; 2]) -> Result<Rect, crate::GeometryError> {
-    let [x, y, w, h] = rect.values();
-    Rect::new(x + origin[0], y + origin[1], w, h)
 }
 
 /// What an editor answers for a key its editing did not handle: a key that

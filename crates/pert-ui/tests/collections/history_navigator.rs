@@ -60,16 +60,8 @@ fn setup(
 impl Setup {
     fn click(&mut self, key: &str) {
         let id = widget(&self.ui, &self.root, key);
-        let [x, y, w, h] = self.ui.bounds(&id).unwrap().unwrap().values();
-        let center = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            self.ui
-                .pointer_input(PointerEvent::new(center, kind))
-                .unwrap();
-        }
+        let center = self.ui.bounds(&id).unwrap().unwrap().center();
+        support::click_at(&mut self.ui, center);
         settle(&mut self.ui);
     }
     fn current(&self) -> Option<&'static str> {
@@ -322,7 +314,7 @@ fn side_buttons_over_wrapped_content_go_back_and_forward() {
     let point = Point::new(10.0, 10.0).unwrap();
     let side = |ui: &mut Runtime, button| {
         for kind in [PointerKind::Press(button), PointerKind::Release(button)] {
-            ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+            support::pointer_at(ui, point, kind);
         }
         settle(ui);
     };
@@ -515,7 +507,7 @@ fn a_fixed_denial_is_never_undone_by_a_later_binding() {
         PointerKind::Press(PointerButton::Back),
         PointerKind::Release(PointerButton::Back),
     ] {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+        support::pointer_at(&mut ui, point, kind);
     }
     settle(&mut ui);
     assert!(restored.borrow().is_empty());

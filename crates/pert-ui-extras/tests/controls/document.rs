@@ -1,4 +1,5 @@
 //! Document contracts through the optional dependency and the public facade.
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use pert_ui_extras::document::*;
@@ -6,7 +7,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 fn frame(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
 }
 fn key(ui: &mut Runtime, k: KeyCode) {
@@ -553,11 +554,11 @@ fn switching_to_a_view_cancels_drag_autoscroll() -> Result {
     let id = ui.children(&root)?[0].clone();
     let [x, y, w, h] = ui.bounds(&id)?.unwrap().values();
     let outside = Point::new(x + w * 0.5, y + h + 24.)?;
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(x + w * 0.25, y + 24.)?,
         PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(outside, PointerKind::Move))?;
+    )?;
+    Driver::new(&mut ui).pointer(outside, PointerKind::Move)?;
     frame(&mut ui);
     assert!(ui.next_deadline().is_some());
     ui.reconcile_children(
@@ -567,7 +568,7 @@ fn switching_to_a_view_cancels_drag_autoscroll() -> Result {
     frame(&mut ui);
     let scroll = prop(&ui, "scroll");
     let selection = prop(&ui, "selection");
-    ui.pointer_input(PointerEvent::new(outside, PointerKind::Move))?;
+    Driver::new(&mut ui).pointer(outside, PointerKind::Move)?;
     ui.flush(Duration::from_millis(100))?;
     ui.paint()?;
     assert_eq!(prop(&ui, "scroll"), scroll);

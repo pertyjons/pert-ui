@@ -26,7 +26,7 @@ fn windows(ui: &mut Runtime) -> Result<Vec<(NativeWindowId, WidgetId)>, RuntimeE
             format!("view-{index}"),
             View::new(Element::new("body", Label::new("Editor"))),
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let window = if index == 0 {
             ui.primary_window()
         } else {
@@ -383,11 +383,11 @@ fn view_pointer_selects_target_without_focus_or_registered_view_bindings()
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let second = ui.children(&root)?[1].clone();
-    let [x, y, w, h] = ui.bounds(&second)?.unwrap().values();
+    let center = ui.bounds(&second)?.unwrap().center();
     ui.pointer_input(PointerEvent::new(
-        Point::new(x + w / 2.0, y + h / 2.0).unwrap(),
+        center,
         PointerKind::Press(PointerButton::Primary),
     ))?;
     assert_eq!(ui.command_context(CommandSource::Menu).target, Some(second));
@@ -406,7 +406,7 @@ fn queued_button_uses_same_disabled_and_modal_admission_path() -> Result<(), Run
         cx.invoke_command(&id, cx.command_context(CommandSource::Button))
     })??;
     assert_eq!(receipt.status_binding().get()?, CommandStatus::Pending);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         receipt.status(),
         CommandStatus::Finished(Ok(CommandOutcome::Disabled))
@@ -428,7 +428,7 @@ fn queued_commands_schedule_work_and_revalidate_modals_between_actions() -> Resu
             Element::new("dialog-content", Label::new("Modal")),
         ),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let opening = state.clone();
     let open = ui.register_command("Open", CommandScope::Application, vec![], move |_, _| {
         opening.open()
@@ -655,17 +655,17 @@ fn escape_through_the_native_path_ends_the_focused_components_context() -> Resul
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())?;
     let timed = ui.mount_tree(Element::new("timed", Timed))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&timed)?;
     key(&mut ui, KeyCode::KeyA, 'a', KeyAction::Press)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.next_deadline(), Some(Duration::from_secs(1)));
     ui.command_key_input(CommandKeyInput::new(
         KeyCode::Escape,
         KeyAction::Press,
         CommandKey::Named(KeyCode::Escape),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.next_deadline(), None, "as through `key_input`");
     Ok(())
 }
@@ -904,14 +904,14 @@ fn listing_shows_modal_blocked_commands_as_disabled() -> Result<(), RuntimeError
             Element::new("body", Label::new("Dialog")),
         ),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let blocked =
         ui.register_command("Blocked", CommandScope::Application, vec![], |_, _| Ok(()))?;
     let allowed =
         ui.register_command("Allowed", CommandScope::Application, vec![], |_, _| Ok(()))?;
     ui.command_in_modals(&allowed, true)?;
     state.open()?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let context = ui.command_context(CommandSource::Menu);
     assert_eq!(
         listed(&ui.commands_for(&context)?),
@@ -989,7 +989,7 @@ fn listing_rejects_a_stale_context_and_rows_invoke_with_revalidation() -> Result
         "view",
         View::new(Element::new("body", Label::new("Editor"))),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let body = ui.children(&root)?[0].clone();
     let count = ui.signal(0);
     let written = count.clone();

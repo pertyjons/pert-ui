@@ -337,13 +337,13 @@ impl Fx {
 
     fn center(&self, label: &str) -> Point {
         let b = self.bounds(&self.row(label));
-        Point::new(b.x() + b.width() / 2.0, b.y() + b.height() / 2.0).unwrap()
+        b.center()
     }
 
     /// A point inside the row, `dx` right of its center.
     fn beside(&self, label: &str, dx: f32) -> Point {
         let c = self.center(label);
-        Point::new(c.x() + dx, c.y()).unwrap()
+        c.offset(dx, 0.0).unwrap()
     }
 
     /// A point two pixels above the row's bottom edge, which any scroll down

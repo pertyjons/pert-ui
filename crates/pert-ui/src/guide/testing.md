@@ -188,8 +188,44 @@ assert_eq!(clicks.get()?, 2);
 ```
 
 A point that is not one component, such as a cell of a canvas the application
-draws, takes [`Runtime::pointer_input`] with [`PointerEvent`]s at that point;
-its documentation shows a click built by hand.
+draws, takes [`Driver::click_at`](crate::testing::Driver::click_at);
+[`Rect::center`] and [`Point::offset`] name places in a component's bounds.
+[`Driver::drag`](crate::testing::Driver::drag) drags from one point to another,
+and [`Driver::begin_drag`](crate::testing::Driver::begin_drag) returns a
+[`PointerDrag`](crate::testing::PointerDrag) for a test that looks at the
+application while the button is held, or cancels. A check that fails during the
+drag leaves no button held. [`Driver::pointer`](crate::testing::Driver::pointer)
+sends any other event, such as hover or the wheel, and settles.
+
+```rust
+use pert_ui::prelude::*;
+use pert_ui::testing::*;
+
+let mut ui = Runtime::new();
+ui.set_viewport(Viewport::new(240.0, 60.0, 1.0)?)?;
+let clicks = ui.signal(0_u32);
+let click = clicks.clone();
+let save = ui.mount_tree(Element::new("save", Button::new("Save", move |_| {
+    click.update(|count| *count += 1)
+})))?;
+let mut driver = Driver::new(&mut ui);
+driver.settle()?;
+let middle = driver.runtime().bounds(&save)?.ok_or("not laid out")?.center();
+
+// A press that leaves the button before the release does nothing.
+let mut press = driver.begin_drag(middle)?;
+press.move_to(middle.offset(0.0, 500.0)?)?;
+assert_eq!(clicks.get()?, 0);
+press.release()?;
+assert_eq!(clicks.get()?, 0);
+
+driver.click_at(middle)?;
+assert_eq!(clicks.get()?, 1);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`Runtime::pointer_input`] sends one [`PointerEvent`] without settling, for a
+test of what happens before the next flush.
 
 # What can be seen and what receives a press
 
@@ -209,8 +245,8 @@ effect does not name the component, [profile](Runtime::set_profiling) that one
 event: each component it was given to has [`ProfileOperation::PointerButton`]
 work, whose documentation says what is left out.
 [`Driver::click`](crate::testing::Driver::click)
-scrolls to its target first; to test the interface as it stands, send the press
-with [`Runtime::pointer_input`]:
+scrolls to its target first; to test the interface as it stands, click the point
+with [`Driver::click_at`](crate::testing::Driver::click_at):
 
 ```rust
 use pert_ui::prelude::*;
@@ -246,13 +282,8 @@ assert_eq!(shown.details.validation.clip, shown.details.box_model.border_box);
 // Pressing where each was laid out, without scrolling.
 for (button, expected) in [(hidden, None), (shown, Some("first"))] {
     let [x, y, width, height] = button.details.box_model.border_box.ok_or("not laid out")?;
-    let middle = Point::new(x + width / 2.0, y + height / 2.0)?;
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(middle, kind))?;
-    }
+    let middle = Rect::new(x, y, width, height)?.center();
+    Driver::new(ui).click_at(middle)?;
     assert_eq!(pressed.get()?, expected);
 }
 # Ok::<(), Box<dyn std::error::Error>>(())

@@ -1,7 +1,8 @@
 //! ToolWindows center focus must not cover retained floating panels.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 struct Body {
     name: &'static str,
     hits: Rc<RefCell<Vec<&'static str>>>,
@@ -61,15 +62,6 @@ fn body(name: &'static str, hits: &Rc<RefCell<Vec<&'static str>>>, color: Color)
         },
     )
 }
-fn click(ui: &mut Runtime, point: Point) {
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
-    }
-}
 #[test]
 fn center_focus_and_pointer_raise_leave_floating_content_above_it() {
     let mut ui = Runtime::new();
@@ -94,17 +86,13 @@ fn center_focus_and_pointer_raise_leave_floating_content_above_it() {
                 ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let main = ui.find_descendant(&root, "main").unwrap().unwrap();
     let floating = ui.find_descendant(&root, "floating-body").unwrap().unwrap();
     let area = ui.bounds(&floating).unwrap().unwrap();
-    let point = Point::new(
-        area.x() + area.width() / 2.0,
-        area.y() + area.height() / 2.0,
-    )
-    .unwrap();
+    let point = area.center();
     ui.focus(&main).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap();
     let order: Vec<_> = scene
         .commands()
@@ -123,25 +111,25 @@ fn center_focus_and_pointer_raise_leave_floating_content_above_it() {
         Some(&Color::from_srgb8(0, 0, 0, 255)),
         "floating body must draw above center"
     );
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(hits.borrow().last(), Some(&"floating-body"));
     assert_eq!(ui.focused(), Some(floating.clone()));
     // Pointer focus on the exposed center must respect the same tier.
-    click(&mut ui, Point::new(790.0, 590.0).unwrap());
+    support::click_at(&mut ui, Point::new(790.0, 590.0).unwrap());
     assert_eq!(ui.focused(), Some(main.clone()));
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(ui.focused(), Some(floating.clone()));
     ui.focus(&main).unwrap();
     for action in [KeyAction::Press, KeyAction::Release] {
         ui.key_input(KeyCode::Enter, action).unwrap();
     }
     assert_eq!(hits.borrow().last(), Some(&"main"));
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(hits.borrow().last(), Some(&"floating-body"));
     controller
         .set_mode("floating", ToolWindowMode::Docked)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.find_descendant(&root, "floating-body").unwrap(),
         Some(floating.clone())
@@ -149,13 +137,13 @@ fn center_focus_and_pointer_raise_leave_floating_content_above_it() {
     controller
         .set_mode("floating", ToolWindowMode::Floating)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.find_descendant(&root, "floating-body").unwrap(),
         Some(floating.clone())
     );
     ui.focus(&main).unwrap();
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(ui.focused(), Some(floating));
 }
 
@@ -241,13 +229,13 @@ fn custom_stacking_priorities_keep_recency_and_logical_identity_independent() {
             },
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let logical = ui.children(&root).unwrap();
     let front = logical[0].clone();
     let base = logical[1].clone();
     let point = Point::new(10.0, 10.0).unwrap();
     // Priority wins before either child has been raised, even in reverse order.
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(hits.borrow().last(), Some(&"front"));
     assert!(!write.get().unwrap());
     assert_eq!(*refused.borrow(), Some(RuntimeError::WriteDuringInspection));
@@ -255,7 +243,7 @@ fn custom_stacking_priorities_keep_recency_and_logical_identity_independent() {
     assert!(!base_hover.get());
     priority.set(-1);
     ui.invalidate(&root, Invalidation::Layout).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // No new pointer event: layout refreshes the stationary pointer.
     assert!(!front_hover.get());
     assert!(base_hover.get());
@@ -263,10 +251,10 @@ fn custom_stacking_priorities_keep_recency_and_logical_identity_independent() {
     priority.set(0);
     ui.invalidate(&root, Invalidation::Layout).unwrap();
     ui.focus(&base).unwrap();
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(hits.borrow().last(), Some(&"base"));
     ui.focus(&front).unwrap();
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(hits.borrow().last(), Some(&"front"));
     // Full signed priorities are order values, not array positions or sums.
     for (value, expected, focused) in [
@@ -277,13 +265,13 @@ fn custom_stacking_priorities_keep_recency_and_logical_identity_independent() {
         priority.set(value);
         ui.invalidate(&root, Invalidation::Layout).unwrap();
         ui.focus(focused).unwrap();
-        click(&mut ui, point);
+        support::click_at(&mut ui, point);
         assert_eq!(hits.borrow().last(), Some(&expected));
     }
     // A nonstacking parent uses logical order even if it provides priorities.
     stacking.set(false);
     ui.invalidate(&root, Invalidation::Layout).unwrap();
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(hits.borrow().last(), Some(&"base"));
     assert_eq!(ui.children(&root).unwrap(), logical);
     ui.focus_next(FocusDirection::Forward).unwrap();
@@ -314,29 +302,25 @@ fn floating_frames_raise_among_peers_after_center_focus_and_mode_changes() {
                 ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let main = ui.find_descendant(&root, "main").unwrap().unwrap();
     let a = ui.find_descendant(&root, "a-body").unwrap().unwrap();
     let b = ui.find_descendant(&root, "b-body").unwrap().unwrap();
     let rect = ui.bounds(&a).unwrap().unwrap();
-    let point = Point::new(
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    )
-    .unwrap();
+    let point = rect.center();
     for (peer, expected) in [(&a, "a-body"), (&b, "b-body"), (&a, "a-body")] {
         ui.focus(peer).unwrap();
         ui.focus(&main).unwrap();
-        click(&mut ui, point);
+        support::click_at(&mut ui, point);
         assert_eq!(hits.borrow().last(), Some(&expected));
     }
     controller.collapse("a").unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&main).unwrap();
-    click(&mut ui, point);
+    support::click_at(&mut ui, point);
     assert_eq!(hits.borrow().last(), Some(&"b-body"));
     controller.expand("a").unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.find_descendant(&root, "a-body").unwrap(), Some(a));
     assert_eq!(ui.find_descendant(&root, "b-body").unwrap(), Some(b));
 }

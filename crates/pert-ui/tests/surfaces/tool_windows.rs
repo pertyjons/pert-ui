@@ -1,6 +1,7 @@
 //! Tool window layouts: optional edges and stripes, expansion with retained
 //! state and size, focus, reveals (also nested), permissions from locked to
 //! open, change origins, keyed identity and workspace persistence.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -55,22 +56,8 @@ fn press(ui: &mut Runtime, code: KeyCode) {
     flush(ui);
 }
 
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    flush(ui);
-}
-
 fn click(ui: &mut Runtime, x: f32, y: f32) {
-    pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
-}
-
-fn center(rect: Rect) -> (f32, f32) {
-    (
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    )
+    support::click_at(ui, Point::new(x, y).unwrap());
 }
 
 fn window(key: &str, edge: ToolEdge) -> ToolWindow {
@@ -237,14 +224,11 @@ fn a_stripe_button_expands_and_collapses_keeping_state_and_size() -> TestResult 
     // Resize through the divider, then collapse and expand again.
     let divider = rect(&ui, &root, "divider-left");
     let before = rect(&ui, &root, "notes").width();
-    let (dx, dy) = center(divider);
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx + 40.0, dy, PointerKind::Move);
-    pointer(
+    let (dx, dy) = support::xy(divider.center());
+    support::drag_between(
         &mut ui,
-        dx + 40.0,
-        dy,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(dx, dy).unwrap(),
+        Point::new(dx + 40.0, dy).unwrap(),
     );
     let resized = rect(&ui, &root, "notes").width();
     assert_eq!(resized, before + 40.0);
@@ -455,14 +439,11 @@ fn locked_layouts_and_denied_permissions_restrict_only_the_user() -> TestResult 
         Some(&InspectValue::Bool(false))
     );
     let before = rect(&ui, &root, "files").width();
-    let (dx, dy) = center(ui.bounds(&divider)?.unwrap());
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx + 50.0, dy, PointerKind::Move);
-    pointer(
+    let (dx, dy) = support::xy(ui.bounds(&divider)?.unwrap().center());
+    support::drag_between(
         &mut ui,
-        dx + 50.0,
-        dy,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(dx, dy).unwrap(),
+        Point::new(dx + 50.0, dy).unwrap(),
     );
     assert_eq!(rect(&ui, &root, "files").width(), before);
 
@@ -506,15 +487,15 @@ fn a_revoked_resize_permission_cancels_a_held_drag() -> TestResult {
     let stripe = rect(&ui, &root, "stripe-left");
     click(&mut ui, stripe.x() + 10.0, stripe.y() + 10.0);
     let before = rect(&ui, &root, "files").width();
-    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx + 30.0, dy, PointerKind::Move);
+    let (dx, dy) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, dx + 30.0, dy, PointerKind::Move);
     assert_eq!(rect(&ui, &root, "files").width(), before + 30.0);
     resizable.set(false)?;
     flush(&mut ui);
     assert_eq!(rect(&ui, &root, "files").width(), before, "restored");
-    pointer(&mut ui, dx + 60.0, dy, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, dx + 60.0, dy, PointerKind::Move);
+    support::pointer(
         &mut ui,
         dx + 60.0,
         dy,
@@ -672,14 +653,11 @@ fn workspace_round_trips_and_rejects_invalid_documents() -> TestResult {
     flush(&mut ui);
     let stripe = rect(&ui, &root, "stripe-left");
     click(&mut ui, stripe.x() + 10.0, stripe.y() + 10.0);
-    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx + 20.5, dy, PointerKind::Move);
-    pointer(
+    let (dx, dy) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::drag_between(
         &mut ui,
-        dx + 20.5,
-        dy,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(dx, dy).unwrap(),
+        Point::new(dx + 20.5, dy).unwrap(),
     );
     let width = rect(&ui, &root, "files").width();
     let saved = ui.capture_workspace()?;
@@ -768,8 +746,8 @@ fn workspace_round_trips_and_rejects_invalid_documents() -> TestResult {
         [RestoreRejection::Value("expanded".into())]
     );
     // Busy while a divider is held.
-    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
+    let (dx, dy) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
     assert_eq!(
         restore(
             &mut ui,
@@ -777,7 +755,7 @@ fn workspace_round_trips_and_rejects_invalid_documents() -> TestResult {
         ),
         [RestoreRejection::Busy]
     );
-    pointer(
+    support::pointer(
         &mut ui,
         dx,
         dy,
@@ -1130,10 +1108,10 @@ fn cancelling_an_edge_resize_preserves_overlay_and_exact_restored_preferences() 
 fn cancelling_an_edge_resize_drag_with_escape_preserves_the_overlay() -> TestResult {
     // TW-11's original reproduction: a pointer drag, then Escape.
     let (mut ui, root, saved) = overlay_fixture()?;
-    let (x, y) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, x, y, PointerKind::Move);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 40.0, y, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 40.0, y, PointerKind::Move);
     assert!(
         rect(&ui, &root, "files").width() > 100.0,
         "the drag resizes"
@@ -1144,7 +1122,7 @@ fn cancelling_an_edge_resize_drag_with_escape_preserves_the_overlay() -> TestRes
         "an uncommitted drag does not leak into workspace capture"
     );
     press(&mut ui, KeyCode::Escape);
-    pointer(
+    support::pointer(
         &mut ui,
         x + 40.0,
         y,
@@ -1457,8 +1435,8 @@ fn an_icon_only_stripe_button_is_named_by_help_beside_it() -> TestResult {
 
     // Hover: the title shows beside the button under the pointer, not beside
     // the stripe as a whole. From the button's middle it goes north of it.
-    let (x, y) = center(second);
-    pointer(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(second.center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     wait_for_help(&mut ui);
     assert!(help_open(&ui, "stripe-left"));
     assert_eq!(
@@ -1469,8 +1447,8 @@ fn an_icon_only_stripe_button_is_named_by_help_beside_it() -> TestResult {
     let help = rect(&ui, &find(&ui, &root, "stripe-left"), "help");
     assert_eq!(help.y() + help.height(), second.y() - gap, "{help:?}");
     // From the button's right third it goes east, level with the button.
-    pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         second.x() + second.width() - 2.0,
         y,
@@ -1483,8 +1461,8 @@ fn an_icon_only_stripe_button_is_named_by_help_beside_it() -> TestResult {
 
     // Another button: the help restarts and names it.
     let first = items[0].bounds.map(item_rect).unwrap();
-    let (x, y) = center(first);
-    pointer(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(first.center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     assert!(!help_open(&ui, "stripe-left"));
     wait_for_help(&mut ui);
     assert_eq!(
@@ -1493,7 +1471,7 @@ fn an_icon_only_stripe_button_is_named_by_help_beside_it() -> TestResult {
     );
 
     // Leaving hides it; keyboard focus shows the current button's.
-    pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
+    support::pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
     assert!(!help_open(&ui, "stripe-left"));
     ui.focus(&find(&ui, &root, "stripe-left"))?;
     flush(&mut ui);
@@ -1534,13 +1512,13 @@ fn a_stripe_button_that_shows_its_whole_name_has_no_help() -> TestResult {
     ui.mount_tree(Element::new("frame", layout))?;
     flush(&mut ui);
     let items = stripe_items(&ui, "stripe-left");
-    let (x, y) = center(items[0].bounds.map(item_rect).unwrap());
-    pointer(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(items[0].bounds.map(item_rect).unwrap().center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     wait_for_help(&mut ui);
     assert!(!help_open(&ui, "stripe-left"), "Files names itself");
     // The cut name gets help with the whole title.
-    let (x, y) = center(items[1].bounds.map(item_rect).unwrap());
-    pointer(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(items[1].bounds.map(item_rect).unwrap().center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     wait_for_help(&mut ui);
     assert!(help_open(&ui, "stripe-left"));
     assert_eq!(
@@ -1549,8 +1527,8 @@ fn a_stripe_button_that_shows_its_whole_name_has_no_help() -> TestResult {
     );
     // A horizontal stripe shows whole names.
     let items = stripe_items(&ui, "stripe-bottom");
-    let (x, y) = center(items[0].bounds.map(item_rect).unwrap());
-    pointer(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(items[0].bounds.map(item_rect).unwrap().center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     wait_for_help(&mut ui);
     assert!(!help_open(&ui, "stripe-bottom"));
     Ok(())
@@ -1640,8 +1618,8 @@ fn the_hide_button_is_named_by_help() -> TestResult {
     let panel = find(&ui, &root, "files");
     let hide = rect(&ui, &panel, "hide-button");
     assert!(!shown(&ui, "popup"));
-    let (x, y) = center(hide);
-    pointer(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(hide.center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     wait_for_help(&mut ui);
     let popup = find(&ui, &find(&ui, &panel, "hide-help"), "popup");
     assert!(ui.bounds(&popup)?.is_some(), "the help is laid out");
@@ -1666,8 +1644,8 @@ fn a_click_on_a_stripe_button_does_not_bring_its_help_back() -> TestResult {
         .bounds
         .map(item_rect)
         .unwrap();
-    let (x, y) = center(first);
-    pointer(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(first.center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     wait_for_help(&mut ui);
     assert!(help_open(&ui, "stripe-left"));
     // Expanding by a click hides the help, and the still pointer does not
@@ -1681,10 +1659,10 @@ fn a_click_on_a_stripe_button_does_not_bring_its_help_back() -> TestResult {
     wait_for_help(&mut ui);
     assert!(!help_open(&ui, "stripe-left"), "after the collapsing click");
     // Leaving and coming back shows it again.
-    pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
+    support::pointer(&mut ui, 400.0, 300.0, PointerKind::Move);
     ui.focus(&find(&ui, &root, "main"))?;
     flush(&mut ui);
-    pointer(&mut ui, x, y, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     wait_for_help(&mut ui);
     assert!(help_open(&ui, "stripe-left"));
     // Escape hides it, and Space on the focused stripe keeps it away.
@@ -1897,7 +1875,7 @@ fn expanded_binding_checks_foreign_runtime_and_preserves_window_mode_and_late_bi
             .controller(&foreign_ctrl),
     ))?;
     assert_eq!(
-        ui.flush(Duration::ZERO).unwrap_err(),
+        ui.flush(ui.now()).unwrap_err(),
         RuntimeError::ForeignRuntime
     );
 
@@ -2095,7 +2073,7 @@ fn horizontal_stripe_content_places_between_groups_validates_and_isolates_worksp
     }
 
     // Clicking inside bottom stripe content genuinely invokes the child button.
-    let (bx, by) = center(rect(&ui, &root, "ping"));
+    let (bx, by) = support::xy(rect(&ui, &root, "ping").center());
     click(&mut ui, bx, by);
     assert!(
         clicked.get()?,
@@ -2124,12 +2102,12 @@ fn horizontal_stripe_content_places_between_groups_validates_and_isolates_worksp
     // Dragging a left stripe button and dropping it over the bottom stripe's
     // content gap moves the tool to the bottom stripe.
     let left_items = stripe_items(&ui, "stripe-left");
-    let (lx, ly) = center(item_rect(left_items[0].bounds.unwrap()));
-    let (drop_x, drop_y) = center(slot);
-    pointer(&mut ui, lx, ly, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, lx + 30.0, ly, PointerKind::Move);
-    pointer(&mut ui, drop_x, drop_y, PointerKind::Move);
-    pointer(
+    let (lx, ly) = support::xy(item_rect(left_items[0].bounds.unwrap()).center());
+    let (drop_x, drop_y) = support::xy(slot.center());
+    support::pointer(&mut ui, lx, ly, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, lx + 30.0, ly, PointerKind::Move);
+    support::pointer(&mut ui, drop_x, drop_y, PointerKind::Move);
+    support::pointer(
         &mut ui,
         drop_x,
         drop_y,

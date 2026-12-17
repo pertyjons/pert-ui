@@ -110,8 +110,7 @@ impl EventContext {
     ///             }
     ///             PointerKind::Move => {
     ///                 if let Some(start) = self.armed
-    ///                     && (event.position().x() - start.x())
-    ///                         .hypot(event.position().y() - start.y()) >= DRAG_THRESHOLD
+    ///                     && event.position().distance(start) >= DRAG_THRESHOLD
     ///                 {
     ///                     self.armed = None;
     ///                     cx.start_drag(

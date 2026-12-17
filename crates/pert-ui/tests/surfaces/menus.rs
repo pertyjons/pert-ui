@@ -3,7 +3,6 @@
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::time::Duration;
 use support::{find, press};
 
 fn ui() -> Runtime {
@@ -12,19 +11,9 @@ fn ui() -> Runtime {
         .unwrap();
     ui
 }
-fn point(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-}
 fn click(ui: &mut Runtime, x: f32, y: f32) {
-    point(ui, x, y, PointerKind::Move);
-    point(ui, x, y, PointerKind::Press(PointerButton::Primary));
-    point(ui, x, y, PointerKind::Release(PointerButton::Primary));
-}
-fn center(ui: &Runtime, id: &WidgetId) -> (f32, f32) {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    (x + w / 2.0, y + h / 2.0)
+    support::pointer(ui, x, y, PointerKind::Move);
+    support::click_at(ui, Point::new(x, y).unwrap());
 }
 /// The semantics of the visible component with `key`.
 fn semantics(ui: &Runtime, key: &str) -> Semantics {
@@ -62,7 +51,7 @@ fn open_menu(ui: &mut Runtime, menu: Menu) -> WidgetId {
             Column::new([Element::new("menu", menu)]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let trigger = find(ui, &root, "trigger").unwrap();
     ui.focus(&trigger).unwrap();
     press(ui, KeyCode::Enter);
@@ -114,7 +103,7 @@ fn a_menu_of_only_separators_has_a_disabled_trigger() {
         Column::new([Element::new("menu", menu)]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(semantics(&ui, "trigger").disabled);
 }
 
@@ -151,7 +140,7 @@ fn toggle_and_radio_rows_write_their_setting_and_follow_it() {
 
     // Writes from elsewhere are reflected in the retained rows.
     zoom.set(200).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::Enter); // the trigger has focus again
     assert_eq!(checked(&ui), [Some(true), Some(false), Some(true), None]);
 
@@ -203,7 +192,7 @@ fn selected_rows_follow_a_selection_the_menu_does_not_own() {
     // A change from elsewhere is followed without reopening.
     dark.set(true).unwrap();
     light.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(checked(&ui), [Some(true), Some(false)]);
     ui.paint().unwrap();
 }
@@ -250,7 +239,7 @@ fn shortcuts_are_presented_and_command_rows_follow_rebinding_and_enablement() {
     // Rebinding and enabling the command update the open menu.
     ui.rebind_command(&open, vec![ctrl('o').shifted()]).unwrap();
     allowed.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let items = semantics(&ui, "items");
     assert_eq!(items.items[1].shortcut.as_deref(), Some("Ctrl+Shift+O"));
     assert!(!items.items[1].disabled);
@@ -258,7 +247,7 @@ fn shortcuts_are_presented_and_command_rows_follow_rebinding_and_enablement() {
     // Choosing the row runs the command once and hands over its receipt.
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::Enter);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(opened.get().unwrap(), 1);
     let status = receipt.borrow().as_ref().unwrap().status();
     assert_eq!(status, CommandStatus::Finished(Ok(CommandOutcome::Invoked)));
@@ -344,10 +333,10 @@ fn bar(ui: &mut Runtime) -> Bar {
         Column::new([Element::new("control", Button::new("Control", |_| Ok(())))]),
     ));
     let root = ui.mount_tree(Element::new("bar", menus)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let control = find(ui, &root, "control").unwrap();
     ui.focus(&control).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     Bar {
         root,
         new,
@@ -382,8 +371,8 @@ fn pointing_opens_switches_and_closes_bar_menus() {
     let file = find(&ui, &bar.root, "title/file").unwrap();
     let edit = find(&ui, &bar.root, "title/edit").unwrap();
     let empty = find(&ui, &bar.root, "title/empty").unwrap();
-    let (fx, fy) = center(&ui, &file);
-    let (ex, ey) = center(&ui, &edit);
+    let (fx, fy) = support::xy(support::center(&ui, &file));
+    let (ex, ey) = support::xy(support::center(&ui, &edit));
 
     // Titles are not focusable at rest, so pressing one leaves focus in place
     // until the menu takes it.
@@ -392,30 +381,24 @@ fn pointing_opens_switches_and_closes_bar_menus() {
     assert_eq!(focused_key(&ui).as_deref(), Some("items"));
 
     // With a menu open, pointing at another title switches menus.
-    point(&mut ui, ex, ey, PointerKind::Move);
+    support::pointer(&mut ui, ex, ey, PointerKind::Move);
     assert_eq!(expanded(&ui, "file"), Some(false));
     assert_eq!(expanded(&ui, "edit"), Some(true));
 
     // A disabled title neither opens nor takes over.
-    let (dx, dy) = center(&ui, &empty);
-    point(&mut ui, dx, dy, PointerKind::Move);
+    let (dx, dy) = support::xy(support::center(&ui, &empty));
+    support::pointer(&mut ui, dx, dy, PointerKind::Move);
     assert_eq!(expanded(&ui, "edit"), Some(true));
 
     // Pressing the open menu's title closes it; focus returns to the document.
-    point(&mut ui, ex, ey, PointerKind::Move);
-    point(&mut ui, ex, ey, PointerKind::Press(PointerButton::Primary));
-    point(
-        &mut ui,
-        ex,
-        ey,
-        PointerKind::Release(PointerButton::Primary),
-    );
+    support::pointer(&mut ui, ex, ey, PointerKind::Move);
+    support::click_at(&mut ui, Point::new(ex, ey).unwrap());
     assert_eq!(expanded(&ui, "edit"), Some(false));
     assert_eq!(focused_key(&ui).as_deref(), Some("control"));
 
     // A title without a menu runs its action.
     let about = find(&ui, &bar.root, "title/about").unwrap();
-    let (ax, ay) = center(&ui, &about);
+    let (ax, ay) = support::xy(support::center(&ui, &about));
     click(&mut ui, ax, ay);
     assert_eq!(bar.about.get().unwrap(), 1);
     assert_eq!(focused_key(&ui).as_deref(), Some("control"));
@@ -474,7 +457,7 @@ fn tab_in_menu_mode_leaves_the_titles_and_ends_menu_mode() {
     assert_eq!(focused_key(&ui).as_deref(), Some("title/file"));
     // Tab does not walk the titles: it goes to the next tab stop after them.
     press(&mut ui, KeyCode::Tab);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(focused_key(&ui).as_deref(), Some("control"));
     // Menu mode ended, so the titles are not tab stops and F10 opens again.
     ui.focus_next(FocusDirection::Forward).unwrap();
@@ -490,7 +473,7 @@ fn window_focus_loss_ends_menu_mode() {
     press(&mut ui, KeyCode::F10);
     assert_eq!(focused_key(&ui).as_deref(), Some("title/file"));
     ui.clear_focus();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // Back in the window with nothing focused: the first F10 opens the bar
     // rather than leaving a stale menu mode.
     press(&mut ui, KeyCode::F10);
@@ -546,7 +529,7 @@ fn focus_moving_into_the_content_ends_keyboard_mode() {
     press(&mut ui, KeyCode::ArrowRight);
     assert_eq!(focused_key(&ui).as_deref(), Some("title/edit"));
     let control = find(&ui, &bar.root, "control").unwrap();
-    let (cx, cy) = center(&ui, &control);
+    let (cx, cy) = support::xy(support::center(&ui, &control));
     click(&mut ui, cx, cy);
     assert_eq!(focused_key(&ui).as_deref(), Some("control"));
     // The titles are no longer Tab stops.
@@ -561,11 +544,11 @@ fn a_bar_command_acts_on_the_focus_from_before_the_bar_was_used() {
 
     // Opened by pointer: the menu takes focus, the command still sees the control.
     let file = find(&ui, &bar.root, "title/file").unwrap();
-    let (fx, fy) = center(&ui, &file);
+    let (fx, fy) = support::xy(support::center(&ui, &file));
     click(&mut ui, fx, fy);
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::Enter);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bar.focus.get().unwrap(), Some(Some("control".to_owned())));
 
     // Opened with F10: the titles and the menu take focus in turn.
@@ -574,7 +557,7 @@ fn a_bar_command_acts_on_the_focus_from_before_the_bar_was_used() {
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::Enter);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bar.focus.get().unwrap(), Some(Some("control".to_owned())));
 }
 
@@ -624,7 +607,7 @@ fn a_bar_given_no_space_keeps_its_titles_measurable() {
     .unwrap()
     .content(Element::new("document", Label::new("Document")));
     ui.mount_tree(Element::new("bar", bar)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(
         ui.validation_report().issues.is_empty(),
         "{:?}",
@@ -656,7 +639,7 @@ fn f10_reaches_a_bar_while_nothing_is_focused() {
         Column::new([Element::new("bar", menus)]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.focused(), None);
 
     // Only components that opt in see unfocused keys: Enter does not reach the
@@ -700,7 +683,7 @@ fn scrolling_a_long_menu_moves_its_open_submenu_with_its_row() {
         .unwrap()
         .content(Element::new("control", Button::new("Control", |_| Ok(()))));
     ui.mount_tree(Element::new("bar", menus)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::F10);
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::ArrowDown);
@@ -716,7 +699,7 @@ fn scrolling_a_long_menu_moves_its_open_submenu_with_its_row() {
     let before = lists(&ui);
     assert_eq!(before.len(), 2, "the menu and its open submenu");
     let [x, y, w, h] = before[0];
-    point(
+    support::pointer(
         &mut ui,
         x + w / 2.0,
         y + h / 2.0,
@@ -756,7 +739,7 @@ fn a_reveal_requested_while_a_submenu_is_open_places_it_from_the_new_offset() {
         .unwrap()
         .content(Element::new("control", Button::new("Control", |_| Ok(()))));
     ui.mount_tree(Element::new("bar", menus)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::F10);
     press(&mut ui, KeyCode::ArrowDown);
     press(&mut ui, KeyCode::ArrowRight);
@@ -775,7 +758,7 @@ fn a_reveal_requested_while_a_submenu_is_open_places_it_from_the_new_offset() {
     // scrolls down to it in the same pass that places the submenu, whose row
     // moves up out of view.
     enabled.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let after = lists(&ui);
     assert_eq!(after.len(), 2, "the submenu stays open");
     assert!(
@@ -784,7 +767,7 @@ fn a_reveal_requested_while_a_submenu_is_open_places_it_from_the_new_offset() {
         before[1],
         after[1]
     );
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(lists(&ui), after, "and stable in the next pass");
 }
 
@@ -860,16 +843,16 @@ fn a_redescribed_menu_bar_takes_added_removed_and_reordered_menus() {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let redescribe = |ui: &mut Runtime, order: &[&str]| {
         let bar = described_bar(ui, order, &observe, &opened);
         ui.reconcile_children(&root, vec![Element::new("bar", bar)])
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     };
     let control = find(&ui, &root, "control").unwrap();
     ui.focus(&control).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 
     // With the File menu open from the keyboard, a "Recent" menu is added.
     press(&mut ui, KeyCode::F10);
@@ -893,7 +876,7 @@ fn a_redescribed_menu_bar_takes_added_removed_and_reordered_menus() {
     assert_eq!(expanded(&ui, "recent"), Some(true));
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::Enter);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(focus.get().unwrap(), Some(Some("control".to_owned())));
     assert_eq!(focused_key(&ui).as_deref(), Some("control"));
     press(&mut ui, KeyCode::F10);
@@ -917,7 +900,7 @@ fn a_redescribed_menu_bar_takes_added_removed_and_reordered_menus() {
     redescribe(&mut ui, &["file", "recent", "edit", "help"]);
     assert_eq!(expanded(&ui, "recent"), Some(false));
     let recent = find(&ui, &root, "title/recent").unwrap();
-    let (x, y) = center(&ui, &recent);
+    let (x, y) = support::xy(support::center(&ui, &recent));
     click(&mut ui, x, y);
     assert_eq!(expanded(&ui, "recent"), Some(true));
     press(&mut ui, KeyCode::Escape);
@@ -935,7 +918,7 @@ fn a_redescribed_menu_bar_takes_added_removed_and_reordered_menus() {
     assert!(left(&ui, "title/help") < left(&ui, "title/edit"));
     assert!(left(&ui, "title/edit") < left(&ui, "title/file"));
     ui.focus(&control).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::F10);
     assert_eq!(focused_key(&ui).as_deref(), Some("title/help"));
     press(&mut ui, KeyCode::ArrowRight);
@@ -952,7 +935,7 @@ fn a_redescribed_menu_bar_takes_added_removed_and_reordered_menus() {
     ui.unmount(&root).unwrap();
     ui.mount_tree(Element::new("other", Label::new("Other")))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(
         ui.validation_report().issues.is_empty(),
         "{:?}",
@@ -1014,7 +997,7 @@ fn a_redescribed_menu_takes_new_rows_and_keeps_its_open_state() {
         let next = menu(ui, keys);
         ui.reconcile_children(&root, vec![Element::new("menu", next)])
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     };
 
     // Rows added while the menu is open appear in it, and it stays open.
@@ -1051,7 +1034,7 @@ fn a_redescribed_submenu_takes_new_rows_and_closes_when_its_row_goes() {
         let next = menu(ui, keys);
         ui.reconcile_children(&root, vec![Element::new("menu", next)])
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     };
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::ArrowRight);
@@ -1103,17 +1086,17 @@ fn a_redescribed_context_menu_takes_new_rows() {
             Column::new([Element::new("context", context(&ui, &["a"]))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.reconcile_children(
         &root,
         vec![Element::new("context", context(&ui, &["a", "b"]))],
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let target = find(&ui, &root, "target").unwrap();
-    let (x, y) = center(&ui, &target);
-    point(&mut ui, x, y, PointerKind::Press(PointerButton::Secondary));
-    point(
+    let (x, y) = support::xy(support::center(&ui, &target));
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Secondary));
+    support::pointer(
         &mut ui,
         x,
         y,
@@ -1149,13 +1132,13 @@ fn a_redescribed_bar_menu_takes_new_rows() {
             Column::new([Element::new("bar", bar(&ui, &["a"]))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::F10);
     press(&mut ui, KeyCode::ArrowDown);
     assert_eq!(names(&semantics(&ui, "items")), ["A"]);
     ui.reconcile_children(&root, vec![Element::new("bar", bar(&ui, &["a", "b", "c"]))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(names(&semantics(&ui, "items")), ["A", "B", "C"]);
     press(&mut ui, KeyCode::End);
     press(&mut ui, KeyCode::Enter);
@@ -1201,7 +1184,7 @@ fn mount_slotted(ui: &mut Runtime, width: f32) -> WidgetId {
             Column::new([Element::new("bar", slotted_bar(ui, true))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     root
 }
 fn rect_of(ui: &Runtime, root: &WidgetId, key: &str) -> [f32; 4] {
@@ -1267,7 +1250,7 @@ fn slots_are_tab_stops_that_f10_and_the_title_keys_skip() {
     // Arrow keys on a slot do not move into the titles.
     let back = find(&ui, &root, "back").unwrap();
     ui.focus(&back).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::ArrowLeft);
     assert_eq!(focused_key(&ui).as_deref(), Some("back"));
     // F10 from a slot reaches the first title, never a slot, and leaving
@@ -1288,11 +1271,11 @@ fn a_redescribed_bar_keeps_its_slots_by_key_and_can_drop_one() {
     let root = mount_slotted(&mut ui, 600.0);
     let mark = find(&ui, &root, "mark").unwrap();
     ui.focus(&mark).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let bar = slotted_bar(&ui, false);
     ui.reconcile_children(&root, vec![Element::new("bar", bar)])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // The mark keeps its identity and focus; the trailing slot is gone.
     assert_eq!(find(&ui, &root, "mark"), Some(mark.clone()));
     assert_eq!(ui.focused(), Some(mark));
@@ -1301,7 +1284,7 @@ fn a_redescribed_bar_keeps_its_slots_by_key_and_can_drop_one() {
     let bar = slotted_bar(&ui, true);
     ui.reconcile_children(&root, vec![Element::new("bar", bar)])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let back = rect_of(&ui, &root, "back");
     let bar = rect_of(&ui, &root, "bar");
     assert!((back[0] + back[2] - (bar[0] + bar[2])).abs() < 0.01);
@@ -1397,7 +1380,7 @@ fn native_menu_key(ui: &mut Runtime, code: KeyCode) {
         })
         .unwrap();
     }
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 #[test]
@@ -1415,7 +1398,7 @@ fn hidden_menu_titles_compact_layout_and_native_navigation_without_retargeting_s
             let title = find(&ui, &bar.root, &format!("title/{key}")).unwrap();
             ui.set_visible(&title, false).unwrap();
         }
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.paint().unwrap();
         native_menu_key(&mut ui, KeyCode::F10);
         assert_eq!(focused_key(&ui).as_deref(), first.or(Some("control")));
@@ -1440,7 +1423,7 @@ fn hidden_menu_titles_compact_layout_and_native_navigation_without_retargeting_s
             let title = find(&ui, &bar.root, &format!("title/{key}")).unwrap();
             ui.set_visible(&title, true).unwrap();
         }
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         native_menu_key(&mut ui, KeyCode::F10);
         assert_eq!(focused_key(&ui).as_deref(), Some("title/file"));
     }
@@ -1452,7 +1435,7 @@ fn hidden_menu_titles_and_optional_slots_keep_visible_slot_geometry() {
     let root = mount_slotted(&mut ui, 600.0);
     let file = find(&ui, &root, "title/file").unwrap();
     ui.set_visible(&file, false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let mark = rect_of(&ui, &root, "mark");
     let edit = rect_of(&ui, &root, "title/edit");
     let back = rect_of(&ui, &root, "back");
@@ -1463,7 +1446,7 @@ fn hidden_menu_titles_and_optional_slots_keep_visible_slot_geometry() {
     for key in ["leading", "trailing", "content"] {
         let slot = find(&ui, &root, key).unwrap();
         ui.set_visible(&slot, false).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.paint().unwrap();
     }
     assert_eq!(rect_of(&ui, &root, "title/edit")[0], 0.0);
@@ -1479,16 +1462,16 @@ fn hiding_an_open_menu_title_cancels_its_menu_and_allows_f10_on_a_visible_title(
     native_menu_key(&mut ui, KeyCode::Enter);
     assert_eq!(expanded(&ui, "file"), Some(true));
     ui.set_visible(&file, false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&document).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     native_menu_key(&mut ui, KeyCode::F10);
     assert_eq!(focused_key(&ui).as_deref(), Some("title/edit"));
     native_menu_key(&mut ui, KeyCode::Enter);
     assert_eq!(expanded(&ui, "edit"), Some(true));
     native_menu_key(&mut ui, KeyCode::Escape);
     ui.set_visible(&file, true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(expanded(&ui, "file"), Some(false));
 }
 
@@ -1695,24 +1678,24 @@ fn a_redescribed_context_menu_follows_whether_any_row_can_run() {
             Column::new([Element::new("context", context(&ui, false))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let target = find(&ui, &root, "target").unwrap();
-    let (x, y) = center(&ui, &target);
+    let (x, y) = support::xy(support::center(&ui, &target));
     let secondary = |ui: &mut Runtime| {
-        point(ui, x, y, PointerKind::Press(PointerButton::Secondary));
-        point(ui, x, y, PointerKind::Release(PointerButton::Secondary));
+        support::pointer(ui, x, y, PointerKind::Press(PointerButton::Secondary));
+        support::pointer(ui, x, y, PointerKind::Release(PointerButton::Secondary));
     };
     secondary(&mut ui);
     assert!(!open(&ui), "an all-disabled menu does not open");
     ui.reconcile_children(&root, vec![Element::new("context", context(&ui, true))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     secondary(&mut ui);
     assert!(open(&ui), "the enabled description opens");
     press(&mut ui, KeyCode::Escape);
     ui.reconcile_children(&root, vec![Element::new("context", context(&ui, false))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     secondary(&mut ui);
     assert!(!open(&ui), "the disabled description no longer opens");
 }
@@ -1739,14 +1722,14 @@ fn a_revoked_menu_title_ends_its_open_menu_and_armed_press() {
     )
     .unwrap();
     let root = ui.mount_tree(Element::new("bar", bar)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let file = find(&ui, &root, "title/file").unwrap();
-    let (x, y) = center(&ui, &file);
+    let (x, y) = support::xy(support::center(&ui, &file));
     click(&mut ui, x, y);
     assert_eq!(expanded(&ui, "file"), Some(true));
     for enabled in [false, true] {
         file_on.set(enabled).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     }
     assert_eq!(
         expanded(&ui, "file"),
@@ -1754,14 +1737,14 @@ fn a_revoked_menu_title_ends_its_open_menu_and_armed_press() {
         "re-enabling does not reopen the revoked menu"
     );
     let title = find(&ui, &root, "title/about").unwrap();
-    let (x, y) = center(&ui, &title);
-    point(&mut ui, x, y, PointerKind::Move);
-    point(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    let (x, y) = support::xy(support::center(&ui, &title));
+    support::pointer(&mut ui, x, y, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
     for enabled in [false, true] {
         about_on.set(enabled).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     }
-    point(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
     assert_eq!(
         about.get().unwrap(),
         0,
@@ -1803,18 +1786,18 @@ fn an_open_menu_title_redescribed_as_an_action_is_no_longer_open() {
     let root = ui
         .mount_tree(Element::new("root", Column::new([describe(&ui, true)])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let file = find(&ui, &root, "title/file").unwrap();
-    let (x, y) = center(&ui, &file);
+    let (x, y) = support::xy(support::center(&ui, &file));
     click(&mut ui, x, y);
     assert_eq!(expanded(&ui, "file"), Some(true));
     ui.reconcile_children(&root, vec![describe(&ui, false)])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // No menu is open any more, so pointing at another title opens nothing.
     let edit = find(&ui, &root, "title/edit").unwrap();
-    let (x, y) = center(&ui, &edit);
-    point(&mut ui, x, y, PointerKind::Move);
+    let (x, y) = support::xy(support::center(&ui, &edit));
+    support::pointer(&mut ui, x, y, PointerKind::Move);
     assert_eq!(expanded(&ui, "edit"), Some(false));
 }
 
@@ -1839,7 +1822,7 @@ fn revoked_menu_row_does_not_retarget_an_armed_key_or_resume_a_pointer_press() {
         let list = support::key_path(&ui, &root, &["menu", "popup", "actions", "items"]).unwrap();
         let bounds = ui.bounds(&list).unwrap().unwrap();
         if mouse {
-            point(
+            support::pointer(
                 &mut ui,
                 bounds.x() + 10.0,
                 bounds.y() + 10.0,
@@ -1853,7 +1836,7 @@ fn revoked_menu_row_does_not_retarget_an_armed_key_or_resume_a_pointer_press() {
         if mouse {
             enabled.set(true).unwrap();
             ui.flush(ui.now()).unwrap();
-            point(
+            support::pointer(
                 &mut ui,
                 bounds.x() + 10.0,
                 bounds.y() + 10.0,
@@ -1954,13 +1937,13 @@ fn title_fixed_denial_then_reenable_before_flush_cancels_the_pointer_press() {
     let root = ui
         .mount_tree(Element::new("root", Column::new([initial])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let title = find(&ui, &root, "title/action").unwrap();
-    let (x, y) = center(&ui, &title);
-    point(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    let (x, y) = support::xy(support::center(&ui, &title));
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
     ui.reconcile_children(&root, vec![denied]).unwrap();
     ui.reconcile_children(&root, vec![allowed]).unwrap();
-    point(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
     assert_eq!(calls.get().unwrap(), 0);
     click(&mut ui, x, y);
     assert_eq!(calls.get().unwrap(), 1);
@@ -1983,14 +1966,14 @@ fn an_opener_opens_a_context_menu_from_application_code() {
             Column::new([Element::new("context", menu)]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let context = ui.command_context(CommandSource::Menu);
     assert!(
         opener
             .open(Some(Point::new(40.0, 12.0).unwrap()), &context)
             .unwrap()
     );
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(names(&semantics(&ui, "items")), ["A", "B"]);
     let popup = find(&ui, &root, "popup").unwrap();
     let [x, y, _, _] = ui.bounds(&popup).unwrap().unwrap().values();
@@ -2003,7 +1986,7 @@ fn an_opener_opens_a_context_menu_from_application_code() {
 
     // Opening again moves the open menu, and the rows still run.
     assert!(opener.open(None, &context).unwrap());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let [_, y, _, _] = ui.bounds(&popup).unwrap().unwrap().values();
     assert!(y > 12.0, "below the content now: {y}");
     press(&mut ui, KeyCode::End);
@@ -2027,9 +2010,9 @@ fn an_opener_opens_a_context_menu_from_application_code() {
     let later_opener = later.controller();
     ui.reconcile_children(&root, vec![Element::new("context", later)])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(later_opener.open(None, &context).unwrap());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(names(&semantics(&ui, "items")), ["C"]);
     press(&mut ui, KeyCode::Escape);
 
@@ -2042,10 +2025,10 @@ fn an_opener_opens_a_context_menu_from_application_code() {
     .unwrap();
     ui.reconcile_children(&root, vec![Element::new("context", disabled)])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!opener.open(None, &context).unwrap());
     assert!(!later_opener.open(None, &context).unwrap());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(
         ui.inspect()
             .components
@@ -2075,16 +2058,16 @@ fn an_opener_refuses_a_hidden_or_removed_owner() {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     visible.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let context = ui.command_context(CommandSource::Menu);
     assert!(
         !opener.open(None, &context).unwrap(),
         "a hidden owner cannot present its menu"
     );
     visible.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(
         ui.inspect()
             .components
@@ -2093,14 +2076,14 @@ fn an_opener_refuses_a_hidden_or_removed_owner() {
         "the refused request does not open the menu on reveal"
     );
     assert!(opener.open(None, &context).unwrap());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(names(&semantics(&ui, "items")), ["A"]);
     press(&mut ui, KeyCode::Escape);
 
     // A removed menu refuses as well, instead of writing state nothing reads.
     let view = find(&ui, &root, "view").unwrap();
     ui.reconcile_children(&view, Vec::new()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!opener.open(None, &context).unwrap());
 }
 
@@ -2128,20 +2111,20 @@ fn a_context_menu_with_dynamically_disabled_items_stays_open_across_pointer_moti
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let outside = find(&ui, &root, "outside").unwrap();
     ui.focus(&outside).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 
     let target = find(&ui, &root, "target").unwrap();
-    let (tx, ty) = center(&ui, &target);
-    point(
+    let (tx, ty) = support::xy(support::center(&ui, &target));
+    support::pointer(
         &mut ui,
         tx,
         ty,
         PointerKind::Press(PointerButton::Secondary),
     );
-    point(
+    support::pointer(
         &mut ui,
         tx,
         ty,
@@ -2162,8 +2145,8 @@ fn a_context_menu_with_dynamically_disabled_items_stays_open_across_pointer_moti
     // Moving the pointer and clicking the disabled row keeps the menu open.
     let [rx, ry, rw, rh] = listed.items[0].bounds.unwrap();
     let (mx, my) = (rx + rw / 2.0, ry + rh / 2.0);
-    point(&mut ui, mx, my, PointerKind::Move);
-    point(&mut ui, mx + 6.0, my + 2.0, PointerKind::Move);
+    support::pointer(&mut ui, mx, my, PointerKind::Move);
+    support::pointer(&mut ui, mx + 6.0, my + 2.0, PointerKind::Move);
     assert!(open(&ui), "pointer motion does not dismiss the menu");
     click(&mut ui, mx, my);
     assert!(open(&ui), "clicking a disabled row does not dismiss it");
@@ -2206,7 +2189,7 @@ fn unfocused_menu_respects_modals_and_capture_on_the_command_path()
             } else {
                 ui.mount_tree(bar)?;
             }
-            ui.flush(Duration::ZERO)?;
+            ui.flush(ui.now())?;
             if modal {
                 ui.clear_focus();
             }

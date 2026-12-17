@@ -18,8 +18,7 @@ fn ui() -> Runtime {
 #[track_caller]
 fn move_to(ui: &mut Runtime, at: (f32, f32)) {
     let at = Point::new(at.0, at.1).unwrap();
-    ui.pointer_input(PointerEvent::new(at, PointerKind::Move))
-        .unwrap();
+    support::pointer_at(ui, at, PointerKind::Move);
     settle(ui);
 }
 /// Lets `time` pass, which runs the timers that fall due.

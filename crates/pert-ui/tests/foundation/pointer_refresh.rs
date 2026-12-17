@@ -295,8 +295,8 @@ fn an_unrelated_loop_under_a_resting_pointer_keeps_the_generic_report() {
         .unwrap();
     ui.flush(Duration::ZERO).unwrap();
     let button = ui.find_descendant(&root, "button").unwrap().unwrap();
-    let [x, y, w, h] = ui.bounds(&button).unwrap().unwrap().values();
-    send(&mut ui, x + w / 2.0, y + h / 2.0, PointerKind::Move).unwrap();
+    let center = ui.bounds(&button).unwrap().unwrap().center();
+    send(&mut ui, center.x(), center.y(), PointerKind::Move).unwrap();
     restless.set(true).unwrap();
     assert_eq!(
         ui.flush(Duration::ZERO).unwrap_err(),

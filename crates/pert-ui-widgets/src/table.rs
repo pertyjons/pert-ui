@@ -2897,9 +2897,7 @@ impl Component for Table {
             PointerKind::Move
                 if !cx.drag_active()
                     && let Some(HeaderGesture::Title(key, origin)) = &self.gesture
-                    && (event.position().x() - origin.x())
-                        .hypot(event.position().y() - origin.y())
-                        >= DRAG_THRESHOLD
+                    && event.position().distance(*origin) >= DRAG_THRESHOLD
                     && let Some(column) = self.state.0.shared.column_index(key)
                     && self.reorder_allowed
                     && self.state.0.shared.movable_run(column).is_some() =>

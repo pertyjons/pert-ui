@@ -1,4 +1,5 @@
 //! Live restrictions preserve structural capabilities and cancel collection gestures.
+use crate::support;
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc};
 
@@ -43,11 +44,6 @@ fn runtime() -> Runtime {
     ui.set_viewport(Viewport::new(400.0, 240.0, 1.0).unwrap())
         .unwrap();
     ui
-}
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    ui.flush(ui.now()).unwrap();
 }
 fn property(ui: &Runtime, key: &str, property: &str) -> InspectValue {
     ui.inspect()
@@ -95,13 +91,13 @@ fn revoking_resize_restores_fixed_width_or_flex_weight_and_blocks_stale_release(
         let cell = ui.find_descendant(&row, "a").unwrap().unwrap();
         let cell_bounds = ui.bounds(&cell).unwrap().unwrap();
         let edge = if fixed { 100.0 } else { 300.0 };
-        pointer(
+        support::pointer(
             &mut ui,
             edge,
             10.0,
             PointerKind::Press(PointerButton::Primary),
         );
-        pointer(&mut ui, edge + 30.0, 10.0, PointerKind::Move);
+        support::pointer(&mut ui, edge + 30.0, 10.0, PointerKind::Move);
         assert!(state.columns()[0].fixed_width().is_some());
         assert_ne!(ui.bounds(&cell).unwrap().unwrap(), cell_bounds);
         permission.set(false).unwrap();
@@ -112,7 +108,7 @@ fn revoking_resize_restores_fixed_width_or_flex_weight_and_blocks_stale_release(
         let restored = &state.columns()[0];
         assert_eq!(restored.fixed_width(), fixed.then_some(100.0));
         assert_eq!(restored.flex_weight(), (!fixed).then_some(3.0));
-        pointer(
+        support::pointer(
             &mut ui,
             edge + 80.0,
             10.0,
@@ -128,32 +124,24 @@ fn revoking_resize_restores_fixed_width_or_flex_weight_and_blocks_stale_release(
             // A completed resize creates a user preference; revoking a later
             // resize must retain that membership as well as its exact width.
             permission.set(true).unwrap();
-            pointer(
+            support::drag_between(
                 &mut ui,
-                100.0,
-                10.0,
-                PointerKind::Press(PointerButton::Primary),
-            );
-            pointer(&mut ui, 120.0, 10.0, PointerKind::Move);
-            pointer(
-                &mut ui,
-                120.0,
-                10.0,
-                PointerKind::Release(PointerButton::Primary),
+                Point::new(100.0, 10.0).unwrap(),
+                Point::new(120.0, 10.0).unwrap(),
             );
             let preferred = ui.capture_workspace().unwrap();
-            pointer(
+            support::pointer(
                 &mut ui,
                 120.0,
                 10.0,
                 PointerKind::Press(PointerButton::Primary),
             );
-            pointer(&mut ui, 150.0, 10.0, PointerKind::Move);
+            support::pointer(&mut ui, 150.0, 10.0, PointerKind::Move);
             permission.set(false).unwrap();
             ui.flush(ui.now()).unwrap();
             assert_eq!(state.columns()[0].fixed_width(), Some(120.0));
             assert_eq!(ui.capture_workspace().unwrap(), preferred);
-            pointer(
+            support::pointer(
                 &mut ui,
                 150.0,
                 10.0,
@@ -185,18 +173,10 @@ fn fixed_resize_denial_cannot_be_reenabled_by_a_bound_permission() {
         };
         ui.mount_tree(Element::new("table", widget)).unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(
+        support::drag_between(
             &mut ui,
-            100.0,
-            10.0,
-            PointerKind::Press(PointerButton::Primary),
-        );
-        pointer(&mut ui, 150.0, 10.0, PointerKind::Move);
-        pointer(
-            &mut ui,
-            150.0,
-            10.0,
-            PointerKind::Release(PointerButton::Primary),
+            Point::new(100.0, 10.0).unwrap(),
+            Point::new(150.0, 10.0).unwrap(),
         );
         assert_eq!(state.columns()[0].fixed_width(), Some(100.0));
     }
@@ -219,19 +199,24 @@ fn revoking_table_reordering_cancels_the_active_drag_without_changing_order() {
     ))
     .unwrap();
     ui.flush(ui.now()).unwrap();
-    pointer(
+    support::pointer(
         &mut ui,
         30.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 160.0, 10.0, PointerKind::Move);
+    support::pointer(&mut ui, 160.0, 10.0, PointerKind::Move);
     assert!(ui.drag_active());
     allowed.set(false).unwrap();
-    // A move's own preflush must cancel ownership before release.
-    pointer(&mut ui, 350.0, 10.0, PointerKind::Move);
+    // A move's own preflush must cancel ownership before release, so nothing
+    // settles after it here.
+    ui.pointer_input(PointerEvent::new(
+        Point::new(350.0, 10.0).unwrap(),
+        PointerKind::Move,
+    ))
+    .unwrap();
     assert!(!ui.drag_active());
-    pointer(
+    support::pointer(
         &mut ui,
         350.0,
         10.0,
@@ -283,18 +268,18 @@ fn list_and_tree_reordering_revocation_cancels_owned_drag_and_can_be_reenabled()
         };
         ui.mount_tree(widget).unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             20.0,
             PointerKind::Press(PointerButton::Primary),
         );
-        pointer(&mut ui, 80.0, 70.0, PointerKind::Move);
+        support::pointer(&mut ui, 80.0, 70.0, PointerKind::Move);
         assert!(ui.drag_active());
         allowed.set(false).unwrap();
         ui.flush(ui.now()).unwrap();
         assert!(!ui.drag_active());
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             90.0,
@@ -303,15 +288,15 @@ fn list_and_tree_reordering_revocation_cancels_owned_drag_and_can_be_reenabled()
         assert_eq!(calls.get(), 0);
         allowed.set(true).unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             20.0,
             PointerKind::Press(PointerButton::Primary),
         );
-        pointer(&mut ui, 80.0, 90.0, PointerKind::Move);
+        support::pointer(&mut ui, 80.0, 90.0, PointerKind::Move);
         assert!(ui.drag_active());
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             90.0,
@@ -399,15 +384,15 @@ fn fixed_list_and_tree_denial_cannot_be_lifted_and_selection_still_works() {
         };
         ui.mount_tree(item).unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             20.0,
             PointerKind::Press(PointerButton::Primary),
         );
-        pointer(&mut ui, 80.0, 90.0, PointerKind::Move);
+        support::pointer(&mut ui, 80.0, 90.0, PointerKind::Move);
         assert!(!ui.drag_active());
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             90.0,
@@ -445,7 +430,7 @@ fn revoking_movement_preserves_armed_sorting_without_admitting_a_column_drag() {
         ))
         .unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(
+        support::pointer(
             &mut ui,
             30.0,
             10.0,
@@ -455,9 +440,9 @@ fn revoking_movement_preserves_armed_sorting_without_admitting_a_column_drag() {
         ui.flush(ui.now()).unwrap();
         // Passing the drag threshold cannot turn the preserved sorting press
         // into a move once permission is denied.
-        pointer(&mut ui, 180.0, 10.0, PointerKind::Move);
+        support::pointer(&mut ui, 180.0, 10.0, PointerKind::Move);
         assert!(!ui.drag_active());
-        pointer(
+        support::pointer(
             &mut ui,
             30.0,
             10.0,
@@ -488,18 +473,10 @@ fn allowing_permissions_does_not_create_missing_structural_capabilities() {
     ))
     .unwrap();
     ui.flush(ui.now()).unwrap();
-    pointer(
+    support::drag_between(
         &mut ui,
-        100.0,
-        10.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(&mut ui, 150.0, 10.0, PointerKind::Move);
-    pointer(
-        &mut ui,
-        150.0,
-        10.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(100.0, 10.0).unwrap(),
+        Point::new(150.0, 10.0).unwrap(),
     );
     assert_eq!(state.columns()[0].fixed_width(), Some(100.0));
     for tree in [false, true] {
@@ -523,15 +500,15 @@ fn allowing_permissions_does_not_create_missing_structural_capabilities() {
         };
         ui.mount_tree(element).unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             20.0,
             PointerKind::Press(PointerButton::Primary),
         );
-        pointer(&mut ui, 80.0, 90.0, PointerKind::Move);
+        support::pointer(&mut ui, 80.0, 90.0, PointerKind::Move);
         assert!(!ui.drag_active());
-        pointer(
+        support::pointer(
             &mut ui,
             80.0,
             90.0,
@@ -583,15 +560,15 @@ fn revoking_a_foreign_drop_target_preserves_the_sources_owned_drag() {
     let target = ui.find_descendant(&root, "target-list").unwrap().unwrap();
     let from = ui.bounds(&source).unwrap().unwrap();
     let to = ui.bounds(&target).unwrap().unwrap();
-    pointer(
+    support::pointer(
         &mut ui,
         from.x() + 40.0,
         from.y() + 20.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, from.x() + 40.0, from.y() + 70.0, PointerKind::Move);
+    support::pointer(&mut ui, from.x() + 40.0, from.y() + 70.0, PointerKind::Move);
     assert!(ui.drag_active());
-    pointer(&mut ui, to.x() + 40.0, to.y() + 70.0, PointerKind::Move);
+    support::pointer(&mut ui, to.x() + 40.0, to.y() + 70.0, PointerKind::Move);
     let has_indicator = |ui: &Runtime| {
         let snapshot = ui.inspect();
         let target = snapshot
@@ -610,7 +587,7 @@ fn revoking_a_foreign_drop_target_preserves_the_sources_owned_drag() {
         ui.drag_active(),
         "a target cannot revoke the source's ownership"
     );
-    pointer(
+    support::pointer(
         &mut ui,
         to.x() + 40.0,
         to.y() + 70.0,
@@ -664,16 +641,16 @@ fn revoking_reorder_permission_does_not_cancel_an_active_scrollbar_drag() {
         let x = thumb.x() + thumb.width() / 2.0;
         let y = thumb.y() + thumb.height() / 2.0;
         let before = property(&ui, "collection", "scroll_y");
-        pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+        support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
         allowed.set(false).unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(&mut ui, 410.0, 75.0, PointerKind::Move);
+        support::pointer(&mut ui, 410.0, 75.0, PointerKind::Move);
         assert_ne!(
             property(&ui, "collection", "scroll_y"),
             before,
             "capture must continue outside the collection"
         );
-        pointer(
+        support::pointer(
             &mut ui,
             410.0,
             75.0,
@@ -814,13 +791,13 @@ fn a_redescription_without_reordering_or_with_a_fixed_denial_cancels_the_active_
                 ))
                 .unwrap();
             ui.flush(ui.now()).unwrap();
-            pointer(
+            support::pointer(
                 &mut ui,
                 80.0,
                 20.0,
                 PointerKind::Press(PointerButton::Primary),
             );
-            pointer(&mut ui, 80.0, 70.0, PointerKind::Move);
+            support::pointer(&mut ui, 80.0, 70.0, PointerKind::Move);
             assert!(ui.drag_active());
             let next = if removed {
                 reorder_collection(tree, &rows, &selection, None, Permission::allowed())
@@ -836,7 +813,7 @@ fn a_redescription_without_reordering_or_with_a_fixed_denial_cancels_the_active_
             ui.reconcile_children(&root, vec![next]).unwrap();
             ui.flush(ui.now()).unwrap();
             assert!(!ui.drag_active(), "tree {is_tree}, removed {removed}");
-            pointer(
+            support::pointer(
                 &mut ui,
                 80.0,
                 90.0,
@@ -867,13 +844,13 @@ fn a_redescribed_fixed_resize_denial_restores_the_width_of_an_active_resize() {
         ))
         .unwrap();
     ui.flush(ui.now()).unwrap();
-    pointer(
+    support::pointer(
         &mut ui,
         100.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 140.0, 10.0, PointerKind::Move);
+    support::pointer(&mut ui, 140.0, 10.0, PointerKind::Move);
     assert_eq!(state.columns()[0].fixed_width(), Some(140.0));
     ui.reconcile_children(
         &root,
@@ -885,8 +862,8 @@ fn a_redescribed_fixed_resize_denial_restores_the_width_of_an_active_resize() {
     .unwrap();
     ui.flush(ui.now()).unwrap();
     assert_eq!(state.columns()[0].fixed_width(), Some(100.0));
-    pointer(&mut ui, 180.0, 10.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, 180.0, 10.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         180.0,
         10.0,
@@ -915,13 +892,13 @@ fn a_redescribed_fixed_reorder_denial_cancels_a_column_drag() {
         ))
         .unwrap();
     ui.flush(ui.now()).unwrap();
-    pointer(
+    support::pointer(
         &mut ui,
         30.0,
         10.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 160.0, 10.0, PointerKind::Move);
+    support::pointer(&mut ui, 160.0, 10.0, PointerKind::Move);
     assert!(ui.drag_active());
     ui.reconcile_children(
         &root,
@@ -933,7 +910,7 @@ fn a_redescribed_fixed_reorder_denial_cancels_a_column_drag() {
     .unwrap();
     ui.flush(ui.now()).unwrap();
     assert!(!ui.drag_active());
-    pointer(
+    support::pointer(
         &mut ui,
         350.0,
         10.0,
@@ -985,18 +962,7 @@ fn list_and_tree_keyboard_reordering_obeys_live_permission_in_native_key_routing
         };
         ui.mount_tree(element).unwrap();
         ui.flush(ui.now()).unwrap();
-        pointer(
-            &mut ui,
-            80.0,
-            20.0,
-            PointerKind::Press(PointerButton::Primary),
-        );
-        pointer(
-            &mut ui,
-            80.0,
-            20.0,
-            PointerKind::Release(PointerButton::Primary),
-        );
+        support::click_at(&mut ui, Point::new(80.0, 20.0).unwrap());
         for enabled in [false, true] {
             allowed.set(enabled).unwrap();
             for (key, action) in [

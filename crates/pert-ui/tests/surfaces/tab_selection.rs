@@ -1,8 +1,8 @@
 //! Which tab a strip selects when its selection is removed, and which tabs
 //! keyboard stepping reaches.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::time::Duration;
 
 fn tab(key: &str) -> Element {
     Tab::new(
@@ -19,7 +19,7 @@ fn strip(ui: &mut Runtime, keys: &[&str]) -> WidgetId {
     let tabs = ui
         .mount_tree(Element::new("tabs", Tabs::new([])).children(keys.iter().map(|key| tab(key))))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     tabs
 }
 
@@ -89,14 +89,7 @@ fn keyboard_stepping_passes_a_detached_tab() {
     ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), text("c"), "detaching the selection moves it");
     // A click on the first title selects and focuses the strip.
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(8.0, 18.0).unwrap(), kind))
-            .unwrap();
-    }
-    ui.flush(ui.now()).unwrap();
+    support::click_at(&mut ui, Point::new(8.0, 18.0).unwrap());
     assert_eq!(selected(&ui), text("a"));
 
     press(&mut ui, &[KeyCode::ArrowRight]);
@@ -151,7 +144,7 @@ fn selected_chooses_the_initial_tab_and_a_redescription_keeps_the_selection() {
     let root = ui
         .mount_tree(Element::new("root", Column::new([strip("b", log.clone())])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), text("b"));
     assert!(
         seen.borrow().is_empty(),
@@ -166,7 +159,7 @@ fn selected_chooses_the_initial_tab_and_a_redescription_keeps_the_selection() {
     );
     ui.reconcile_children(&root, vec![strip("c", log.clone())])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), text("b"));
     assert!(seen.borrow().is_empty());
     assert_eq!(ui.children(&tabs).unwrap().len(), 3);
@@ -204,6 +197,6 @@ fn an_unknown_initial_selection_is_rejected_or_falls_back_for_raw_children() {
         Element::new("tabs", Tabs::new([]).selected("missing")).children([tab("a"), tab("b")]),
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), text("a"));
 }

@@ -9,12 +9,6 @@ fn runtime() -> Runtime {
         .unwrap();
     ui
 }
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    ui.flush(ui.now()).unwrap();
-}
-
 #[test]
 fn a_new_zoom_controller_ends_a_pan_in_progress() {
     let mut ui = runtime();
@@ -33,15 +27,15 @@ fn a_new_zoom_controller_ends_a_pan_in_progress() {
             Column::new([Element::new("canvas", view(&first))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    pointer(&mut ui, 50.0, 50.0, PointerKind::Move);
-    pointer(
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 50.0, 50.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         50.0,
         50.0,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, 70.0, 60.0, PointerKind::Move);
+    support::pointer(&mut ui, 70.0, 60.0, PointerKind::Move);
     assert_ne!(
         first.view().get().unwrap(),
         ViewTransform::IDENTITY,
@@ -49,9 +43,9 @@ fn a_new_zoom_controller_ends_a_pan_in_progress() {
     );
     ui.reconcile_children(&root, vec![Element::new("canvas", view(&second))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    pointer(&mut ui, 150.0, 120.0, PointerKind::Move);
-    pointer(
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 150.0, 120.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         150.0,
         120.0,
@@ -94,16 +88,15 @@ fn a_menu_title_that_changes_kind_ends_its_armed_press() {
             Column::new([Element::new("bar", bar(&ui, false))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let title = ui.find_descendant(&root, "title/about").unwrap().unwrap();
-    let [x, y, w, h] = ui.bounds(&title).unwrap().unwrap().values();
-    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
-    pointer(&mut ui, cx, cy, PointerKind::Move);
-    pointer(&mut ui, cx, cy, PointerKind::Press(PointerButton::Primary));
+    let (cx, cy) = support::xy(ui.bounds(&title).unwrap().unwrap().center());
+    support::pointer(&mut ui, cx, cy, PointerKind::Move);
+    support::pointer(&mut ui, cx, cy, PointerKind::Press(PointerButton::Primary));
     ui.reconcile_children(&root, vec![Element::new("bar", bar(&ui, true))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    pointer(
+    ui.flush(ui.now()).unwrap();
+    support::pointer(
         &mut ui,
         cx,
         cy,
@@ -139,9 +132,9 @@ fn escape_dismisses_a_shown_tooltip_and_passes_when_none_is_shown() {
         )]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
-    ui.flush(Duration::from_millis(500)).unwrap();
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
+    ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert!(tooltip_open(&ui), "hover shows the help after the delay");
     let hits = std::rc::Rc::new(std::cell::Cell::new(0));
     let counted = hits.clone();
@@ -207,7 +200,7 @@ fn a_replaced_toast_queue_forgets_the_hovered_control() {
             Column::new([Element::new("host", host(&first))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let stack = ui.find_descendant(&root, "toasts").unwrap().unwrap();
     let [x, y, w, h] = ui.bounds(&stack).unwrap().unwrap().values();
     let base = role_count(&mut ui, ColorRole::ButtonHover);
@@ -216,7 +209,7 @@ fn a_replaced_toast_queue_forgets_the_hovered_control() {
     'scan: for row in 0..40 {
         for column in 0..80 {
             let point = (x + w * column as f32 / 80.0, y + h * row as f32 / 40.0);
-            pointer(&mut ui, point.0, point.1, PointerKind::Move);
+            support::pointer(&mut ui, point.0, point.1, PointerKind::Move);
             if role_count(&mut ui, ColorRole::ButtonHover) > base {
                 over = Some(point);
                 break 'scan;
@@ -236,7 +229,7 @@ fn a_replaced_toast_queue_forgets_the_hovered_control() {
         .unwrap();
     ui.flush(ui.now()).unwrap();
     let after = role_count(&mut ui, ColorRole::ButtonHover);
-    pointer(&mut ui, px, py, PointerKind::Move);
+    support::pointer(&mut ui, px, py, PointerKind::Move);
     let fresh = role_count(&mut ui, ColorRole::ButtonHover);
     assert_eq!(after, fresh, "hover is what the pointer is over now");
 }
@@ -291,9 +284,9 @@ fn a_modified_escape_leaves_shown_help_to_its_command() {
         )]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
-    ui.flush(Duration::from_millis(500)).unwrap();
+    ui.flush(ui.now()).unwrap();
+    support::pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
+    ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert!(tooltip_open(&ui));
     let hits = std::rc::Rc::new(std::cell::Cell::new(0));
     let counted = hits.clone();
@@ -341,9 +334,9 @@ fn a_narrow_tool_window_header_fits_its_title_beside_its_controls() {
                 Element::new("body", Label::new("Body")),
             ));
         ui.mount_tree(Element::new("tools", layout)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         controller.toggle("files").unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.inspect()
             .components
             .into_iter()

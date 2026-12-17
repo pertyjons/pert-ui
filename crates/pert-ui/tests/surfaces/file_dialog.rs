@@ -199,14 +199,7 @@ impl Stage {
     fn click_with(&mut self, id: &WidgetId, times: usize) {
         let point = self.point(id);
         for _ in 0..times {
-            for kind in [
-                PointerKind::Press(PointerButton::Primary),
-                PointerKind::Release(PointerButton::Primary),
-            ] {
-                self.ui
-                    .pointer_input(PointerEvent::new(point, kind))
-                    .unwrap();
-            }
+            support::click_at(&mut self.ui, point);
         }
         settle(&mut self.ui);
     }
@@ -2285,13 +2278,11 @@ fn a_reordered_place_is_not_opened_by_a_press_on_another() {
         one,
         "One keeps its key"
     );
-    stage
-        .ui
-        .pointer_input(PointerEvent::new(
-            point,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+    support::pointer_at(
+        &mut stage.ui,
+        point,
+        PointerKind::Release(PointerButton::Primary),
+    );
     settle(&mut stage.ui);
     assert_ne!(stage.current(), PathBuf::from("/r/two"));
     // A place given twice is one item.

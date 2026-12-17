@@ -3,6 +3,7 @@
 //! a pending gesture on the old one ends with a terminal outcome instead of
 //! retargeting, and labels and choice lists follow the description.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc};
 use support::{frame, key};
@@ -131,11 +132,8 @@ fn rebinding_a_slider_mid_drag_ends_the_old_gesture() -> TestResult {
     );
 
     // The rest of the old drag neither commits nor retargets.
-    ui.pointer_input(PointerEvent::new(at(0.2)?, PointerKind::Move))?;
-    ui.pointer_input(PointerEvent::new(
-        at(0.2)?,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).pointer(at(0.2)?, PointerKind::Move)?;
+    Driver::new(&mut ui).pointer(at(0.2)?, PointerKind::Release(PointerButton::Primary))?;
     frame(&mut ui);
     assert_eq!(p1.snapshot().get()?.base, 50.0);
     assert_eq!(p2.snapshot().get()?.base, 50.0);

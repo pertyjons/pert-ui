@@ -310,7 +310,7 @@ impl Stage {
         focus_key(&self.ui)
     }
     fn center(&self, key: &str) -> Point {
-        center(&self.ui, &self.id(key))
+        support::center(&self.ui, &self.id(key))
     }
     fn press(&mut self, at: Point) -> Result<InputOutcome, RuntimeError> {
         self.ui.pointer_input(PointerEvent::new(
@@ -335,11 +335,6 @@ impl Stage {
 
 fn focus_key(ui: &Runtime) -> Option<String> {
     ui.focused().map(|id| ui.key(&id).unwrap().to_owned())
-}
-
-fn center(ui: &Runtime, id: &WidgetId) -> Point {
-    let b = ui.bounds(id).unwrap().expect("laid out");
-    Point::new(b.x() + b.width() / 2.0, b.y() + b.height() / 2.0).unwrap()
 }
 
 const NONMODAL: [SurfaceKind; 3] = [
@@ -758,7 +753,7 @@ fn a_detached_window_keeps_focus_inside_its_surface() {
             p.open.set(true).unwrap();
             frame(&mut ui);
             assert_eq!(focus_key(&ui).as_deref(), Some("field"), "{kind:?}");
-            let row = center(&ui, &widget(&ui, &root, "row"));
+            let row = support::center(&ui, &widget(&ui, &root, "row"));
             p.log.borrow_mut().clear();
             let press = PointerKind::Press(PointerButton::Primary);
             let outcome = ui.pointer_input(PointerEvent::new(row, press));
@@ -954,7 +949,7 @@ fn a_short_multi_select_in_a_scrolling_page_keeps_its_row_click() {
         assert_eq!(c.value(), bound(commit, &["o01"]), "{commit:?}");
         // The pointer owns the highlight before the press, so a lost click
         // cannot come from a stale keyboard highlight.
-        let at = center(&c.ui, &c.row("O03"));
+        let at = support::center(&c.ui, &c.row("O03"));
         c.pointer(at, PointerKind::Move);
         assert_eq!(c.highlighted().as_deref(), Some("O03"), "{commit:?}");
         c.pointer(at, PointerKind::Press(PointerButton::Primary));

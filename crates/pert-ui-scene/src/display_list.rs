@@ -57,6 +57,30 @@ impl Rect {
     pub const fn from_origin_size(origin: crate::Point, size: crate::Size) -> Self {
         Self([origin.x(), origin.y(), size.width(), size.height()])
     }
+    /// The rectangle between two opposite corners, in any order.
+    ///
+    /// For a selection band or another rectangle dragged out from one point to
+    /// another. Points on one line give a rectangle of zero width or height.
+    ///
+    /// # Errors
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) when the
+    /// corners lie farther apart than `f32` can represent.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::{Point, Rect};
+    /// let (press, now) = (Point::new(50.0, 10.0)?, Point::new(20.0, 30.0)?);
+    /// assert_eq!(Rect::from_corners(press, now)?.values(), [20.0, 10.0, 30.0, 20.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn from_corners(a: crate::Point, b: crate::Point) -> Result<Self, crate::GeometryError> {
+        Self::new(
+            a.x().min(b.x()),
+            a.y().min(b.y()),
+            (a.x() - b.x()).abs(),
+            (a.y() - b.y()).abs(),
+        )
+    }
     /// Whether a point lies inside this rectangle.
     ///
     /// Containment is half-open on both axes: the left and top edges belong to the
@@ -105,6 +129,116 @@ impl Rect {
     pub const fn is_empty(self) -> bool {
         let [_, _, width, height] = self.0;
         width <= 0.0 || height <= 0.0
+    }
+    /// The point halfway along both axes.
+    ///
+    /// The middle of finite geometry is finite: one that would lie beyond the
+    /// range of `f32`, which needs both a position and an extent near
+    /// [`f32::MAX`], is held at that limit.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::{Point, Rect, Size};
+    /// let rect = Rect::new(10.0, -4.0, 80.0, 24.0)?;
+    /// assert_eq!(rect.center(), Point::new(50.0, 8.0)?);
+    /// assert_eq!(Rect::from_size(Size::new(80.0, 24.0)?).center(), Point::new(40.0, 12.0)?);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn center(self) -> crate::Point {
+        let [x, y, width, height] = self.0;
+        crate::Point::trusted(
+            (x + width / 2.0).min(f32::MAX),
+            (y + height / 2.0).min(f32::MAX),
+        )
+    }
+    /// This rectangle with every side moved `by` inwards, around the same
+    /// [center](Self::center).
+    ///
+    /// An axis shorter than twice `by` has no room left: it gets zero extent
+    /// at the center, so the result never reaches outside this rectangle and
+    /// [`Self::is_empty`] tells that nothing remains.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let rect = Rect::new(10.0, 10.0, 40.0, 6.0)?;
+    /// assert_eq!(rect.inset(2.into()).values(), [12.0, 12.0, 36.0, 2.0]);
+    /// assert_eq!(rect.inset(5.into()).values(), [15.0, 13.0, 30.0, 0.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn inset(self, by: crate::Length) -> Self {
+        let [x, y, width, height] = self.0;
+        let axis = |start: f32, extent: f32| {
+            let by = by.get();
+            if by >= extent - by {
+                ((start + extent / 2.0).min(f32::MAX), 0.0)
+            } else {
+                ((start + by).min(f32::MAX), extent - 2.0 * by)
+            }
+        };
+        let ((x, width), (y, height)) = (axis(x, width), axis(y, height));
+        Self([x, y, width, height])
+    }
+    /// This rectangle moved by `x` and `y` logical pixels, its size unchanged.
+    ///
+    /// # Errors
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) when a
+    /// distance or the resulting position is NaN or infinite.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let rect = Rect::new(10.0, 10.0, 40.0, 6.0)?;
+    /// assert_eq!(rect.offset(-12.0, 1.0)?.values(), [-2.0, 11.0, 40.0, 6.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn offset(self, x: f32, y: f32) -> Result<Self, crate::GeometryError> {
+        let [left, top, width, height] = self.0;
+        Self::new(left + x, top + y, width, height)
+    }
+    /// The smallest rectangle that holds both rectangles.
+    ///
+    /// A rectangle without area still counts, with its position and any extent
+    /// it has, so the union with one elsewhere reaches there. Start from the
+    /// first rectangle of a collection rather than from an empty one at the
+    /// origin.
+    ///
+    /// # Errors
+    /// [`GeometryError::NonFinite`](crate::GeometryError::NonFinite) when the
+    /// rectangles lie farther apart than `f32` can represent.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Rect;
+    /// let nodes = [
+    ///     Rect::new(10.0, 10.0, 20.0, 20.0)?,
+    ///     Rect::new(50.0, 0.0, 10.0, 10.0)?,
+    /// ];
+    /// assert_eq!(nodes[0].union(nodes[1])?.values(), [10.0, 0.0, 50.0, 30.0]);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn union(self, other: Self) -> Result<Self, crate::GeometryError> {
+        let [ax, ay, aw, ah] = self.0.map(f64::from);
+        let [bx, by, bw, bh] = other.0.map(f64::from);
+        let (x, y) = (ax.min(bx), ay.min(by));
+        // An extent `f32` cannot hold exactly rounds up, so that neither
+        // rectangle reaches outside the union.
+        let cover = |extent: f64| {
+            let rounded = extent as f32;
+            if f64::from(rounded) < extent {
+                rounded.next_up()
+            } else {
+                rounded
+            }
+        };
+        Self::new(
+            x as f32,
+            y as f32,
+            cover((ax + aw).max(bx + bw) - x),
+            cover((ay + ah).max(by + bh) - y),
+        )
     }
     /// Intersects two logical rectangles; disjoint rectangles return zero area.
     #[must_use]
@@ -1683,5 +1817,82 @@ mod serde_impls {
             }
             Ok(viewport.with_physical(repr.physical))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rect;
+    use crate::{GeometryError, Length, Point};
+
+    type TestResult = Result<(), GeometryError>;
+
+    #[test]
+    fn center_and_inset_stay_finite_and_inside_at_the_limits() -> TestResult {
+        let far = Rect::new(f32::MAX, -f32::MAX, f32::MAX, f32::MAX)?;
+        assert_eq!(far.center().x(), f32::MAX);
+        assert_eq!(far.center().y(), -f32::MAX / 2.0);
+        for by in [0.0, 1.0, 1e30, f32::MAX] {
+            let inner = far.inset(Length::new(by)?);
+            assert!(inner.values().iter().all(|value| value.is_finite()));
+            assert!(inner.width() >= 0.0 && inner.height() >= 0.0);
+        }
+        let rect = Rect::new(-10.0, 4.0, 30.0, 8.0)?;
+        assert_eq!(rect.inset(Length::new(0.0)?), rect);
+        let least = Rect::new(0.0, 0.0, f32::from_bits(1), 1.0)?;
+        assert_eq!(least.inset(Length::new(0.25)?).width(), 0.0);
+        let gone = rect.inset(Length::new(100.0)?);
+        assert_eq!(gone.values(), [5.0, 8.0, 0.0, 0.0]);
+        assert_eq!(gone.center(), rect.center());
+        Ok(())
+    }
+
+    #[test]
+    fn offsets_refuse_what_is_not_finite() -> TestResult {
+        let rect = Rect::new(1.0, 2.0, 3.0, 4.0)?;
+        let point = Point::new(1.0, 2.0)?;
+        for by in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(rect.offset(by, 0.0), Err(GeometryError::NonFinite));
+            assert_eq!(rect.offset(0.0, by), Err(GeometryError::NonFinite));
+            assert_eq!(point.offset(by, 0.0), Err(GeometryError::NonFinite));
+            assert_eq!(point.offset(0.0, by), Err(GeometryError::NonFinite));
+        }
+        let far = Point::new(f32::MAX, 0.0)?;
+        assert_eq!(far.offset(f32::MAX, 0.0), Err(GeometryError::NonFinite));
+        assert_eq!(far.distance(Point::new(-f32::MAX, 0.0)?), f32::MAX);
+        assert_eq!(point.distance(point), 0.0);
+        Ok(())
+    }
+
+    #[test]
+    fn corners_and_unions_cover_every_order_and_empty_rectangles() -> TestResult {
+        let expected = [-5.0, 2.0, 15.0, 6.0];
+        for (a, b) in [
+            ((-5.0, 2.0), (10.0, 8.0)),
+            ((10.0, 8.0), (-5.0, 2.0)),
+            ((-5.0, 8.0), (10.0, 2.0)),
+            ((10.0, 2.0), (-5.0, 8.0)),
+        ] {
+            let rect = Rect::from_corners(Point::new(a.0, a.1)?, Point::new(b.0, b.1)?)?;
+            assert_eq!(rect.values(), expected);
+        }
+        let rect = Rect::new(10.0, 10.0, 5.0, 5.0)?;
+        assert_eq!(rect.union(rect)?, rect);
+        let point = Rect::new(0.0, 20.0, 0.0, 0.0)?;
+        assert!(point.is_empty());
+        assert_eq!(rect.union(point)?.values(), [0.0, 10.0, 15.0, 10.0]);
+        assert_eq!(point.union(rect)?, rect.union(point)?);
+        let (low, high) = (Point::new(-f32::MAX, 0.0)?, Point::new(f32::MAX, 0.0)?);
+        assert_eq!(Rect::from_corners(low, high), Err(GeometryError::NonFinite));
+        let ends = (
+            Rect::from_corners(low, low)?,
+            Rect::from_corners(high, high)?,
+        );
+        assert_eq!(ends.0.union(ends.1), Err(GeometryError::NonFinite));
+        // The exact extent, 16777217, is no `f32`; the union still holds both.
+        let far = Rect::new(-16_777_216.0, 0.0, 1.0, 1.0)?;
+        let near = Rect::new(0.0, 0.0, 1.0, 1.0)?;
+        assert!(far.union(near)?.contains(Point::new(0.0, 0.0)?));
+        Ok(())
     }
 }

@@ -691,11 +691,10 @@ pub(crate) fn paint_dots(
     step: u32,
     still: bool,
 ) -> Result<(), DrawError> {
-    let [x, y, width, height] = area.values();
-    let extent = width.min(height);
+    let extent = area.width().min(area.height());
     let dot = extent / 5.0;
     let radius = (extent - dot) / 2.0;
-    let (cx, cy) = (x + width / 2.0, y + height / 2.0);
+    let center = area.center();
     let primary = painter.color(ColorRole::Primary);
     let shape = Shape::rounded(Length::new(dot / 2.0)?);
     for index in 0..DOTS {
@@ -710,8 +709,8 @@ pub(crate) fn paint_dots(
         };
         painter.fill_shape(
             Rect::new(
-                cx + radius * angle.sin() - dot / 2.0,
-                cy - radius * angle.cos() - dot / 2.0,
+                center.x() + radius * angle.sin() - dot / 2.0,
+                center.y() - radius * angle.cos() - dot / 2.0,
                 dot,
                 dot,
             )?,

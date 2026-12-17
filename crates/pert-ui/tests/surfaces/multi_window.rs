@@ -1,7 +1,8 @@
 //! Public facade contracts for retained multi-window presentation.
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 /// Test results carry whichever error actually occurred, not a stand-in variant.
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -30,7 +31,7 @@ fn tabs(ui: &mut Runtime, value: Signal<String>) -> TestResult<(WidgetId, Widget
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let view = ui.children(&root)?[0].clone();
     Ok((root, view))
 }
@@ -43,12 +44,12 @@ fn detach_retains_identity_bindings_and_independent_visibility() -> TestResult {
     let primary = ui.primary_window();
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
     let detached = ui.commit_detach(prepared)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     assert_eq!(ui.children(&view)?, children);
     assert_eq!(ui.window_of(&view)?, detached);
     ui.select_window(&primary)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let other = ui.children(&owner)?[1].clone();
     assert!(
         ui.inspect()
@@ -62,7 +63,7 @@ fn detach_retains_identity_bindings_and_independent_visibility() -> TestResult {
     ui.set_window_visible(false)?;
     text.set("Shared update".to_owned())?;
     ui.select_window(&detached)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         ui.inspect()
             .components
@@ -75,7 +76,7 @@ fn detach_retains_identity_bindings_and_independent_visibility() -> TestResult {
     ui.select_window(&primary)?;
     ui.set_window_visible(true)?;
     ui.redock(&detached)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(!ui.contains_window(&detached));
     assert_eq!(ui.window_of(&view)?, primary);
     assert_eq!(ui.children(&view)?, children);
@@ -132,13 +133,13 @@ fn removing_owner_retires_detached_descendants_and_bindings() -> TestResult {
     let (owner, view) = tabs(&mut ui, text.clone())?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
     let detached = ui.commit_detach(prepared)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.select_window(&ui.primary_window())?;
     ui.unmount(&owner)?;
     assert!(!ui.contains_window(&detached));
     assert!(ui.inspect().components.is_empty());
     text.set("After removal".to_owned())?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.next_deadline(), None);
     assert_eq!(ui.window_of(&view), Err(RuntimeError::Unmounted));
     Ok(())
@@ -150,7 +151,7 @@ fn event_tasks_run_in_their_widgets_window_and_restore_the_selection() -> TestRe
     let (_owner, view) = tabs(&mut ui, text)?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
     let detached = ui.commit_detach(prepared)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let primary = ui.primary_window();
     let seen = Rc::new(std::cell::RefCell::new(None));
     let window = seen.clone();
@@ -161,7 +162,7 @@ fn event_tasks_run_in_their_widgets_window_and_restore_the_selection() -> TestRe
         })
     })??;
     ui.select_window(&primary)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(task.status(), TaskStatus::Succeeded);
     assert_eq!(seen.borrow().as_ref(), Some(&detached));
     assert_eq!(ui.current_window(), primary);
@@ -172,10 +173,10 @@ fn window_deadlines_do_not_tick_other_roots() -> TestResult {
     let mut ui = Runtime::new();
     let count = Rc::new(Cell::new(0));
     let view = ui.mount_tree(Element::new("live", Counter(count.clone())))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Live")?)?;
     let detached = ui.commit_detach(prepared)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let before = count.get();
     let deadline = ui.next_deadline().unwrap();
     ui.select_window(&ui.primary_window())?;
@@ -211,7 +212,7 @@ fn target_identity_selects_correct_focus_and_inspection_window() -> TestResult {
     let (_, view) = tabs(&mut ui, text)?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
     let detached = ui.commit_detach(prepared)?;
-    ui.flush_windows(Duration::ZERO)?;
+    ui.flush_windows(ui.now())?;
     let viewport = ui.children(&view)?[0].clone();
     let field = ui.children(&viewport)?[0].clone();
     ui.select_window(&ui.primary_window())?;
@@ -260,7 +261,7 @@ fn tab_drag_release_requests_one_retained_view_and_escape_cancels() -> TestResul
         ])
         .detachable(true),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let view = ui.children(&tabs)?[0].clone();
     for cancelled in [true, false] {
         ui.pointer_input(PointerEvent::new(
@@ -288,7 +289,7 @@ fn tab_drag_release_requests_one_retained_view_and_escape_cancels() -> TestResul
                     options,
                 } => {
                     assert_eq!(requested, &view);
-                    ui.flush(Duration::ZERO)?;
+                    ui.flush(ui.now())?;
                     let prepared = ui.prepare_detach(requested, options.clone())?;
                     let detached = ui.commit_detach(prepared)?;
                     request.complete(PresentationStatus::Presented(detached.clone()))?;
@@ -298,7 +299,7 @@ fn tab_drag_release_requests_one_retained_view_and_escape_cancels() -> TestResul
                 _ => panic!("expected detach"),
             }
         }
-        ui.flush_windows(Duration::ZERO)?;
+        ui.flush_windows(ui.now())?;
     }
     assert_eq!(ui.window_of(&view)?, ui.primary_window());
     assert_eq!(ui.children(&tabs)?[0], view);
@@ -320,7 +321,7 @@ fn tab_drag_out_is_a_public_drag_session_the_strip_forbids_over_itself() -> Test
         Element::new("tabs", Tabs::new([]).detachable(true))
             .children([tab("first"), tab("second")]),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let first = ui.children(&tabs)?[0].clone();
     let press = |ui: &mut Runtime| {
         ui.pointer_input(PointerEvent::new(
@@ -333,11 +334,11 @@ fn tab_drag_out_is_a_public_drag_session_the_strip_forbids_over_itself() -> Test
             Point::new(x, y).unwrap(),
             PointerKind::Move,
         ))?;
-        ui.flush(Duration::ZERO)
+        ui.flush(ui.now())
     };
     let release = |ui: &mut Runtime, event: PointerEvent| {
         ui.pointer_input(event)?;
-        ui.flush(Duration::ZERO)
+        ui.flush(ui.now())
     };
 
     // Leaving the strip starts an ordinary session with the strip as its source.
@@ -396,7 +397,7 @@ fn tab_drag_out_is_a_public_drag_session_the_strip_forbids_over_itself() -> Test
     ));
     assert_eq!(detail(&ui, "detaching"), None);
     drop(requests);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
 
     // A tab removed and recreated under the same key during its session is a
     // different view, and is not detached afterwards.
@@ -412,10 +413,10 @@ fn tab_drag_out_is_a_public_drag_session_the_strip_forbids_over_itself() -> Test
         Some(InspectValue::Text("first".into()))
     );
     ui.reconcile_children(&tabs, vec![tab("second")])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(ui.drag_active(), "the strip, not the tab, is the source");
     ui.reconcile_children(&tabs, vec![tab("first"), tab("second")])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let recreated = ui.children(&tabs)?[0].clone();
     assert_ne!(recreated, first);
     release(
@@ -451,7 +452,7 @@ fn tab_drag_out_tolerance_and_titles_follow_what_the_strip_can_answer() -> TestR
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let tabs = ui.children(&root)?[1].clone();
     let strip = ui.bounds(&tabs)?.unwrap();
     let body = ui.bounds(&ui.children(&tabs)?[0])?.unwrap();
@@ -460,7 +461,7 @@ fn tab_drag_out_tolerance_and_titles_follow_what_the_strip_can_answer() -> TestR
     let at = |y: f32| Point::new(x, y).unwrap();
     let step = |ui: &mut Runtime, kind: PointerKind, y: f32| {
         ui.pointer_input(PointerEvent::new(at(y), kind))?;
-        ui.flush(Duration::ZERO)
+        ui.flush(ui.now())
     };
 
     // Just above the strip is not the strip's to answer, so the cursor, the
@@ -530,7 +531,7 @@ fn failed_close_redock_keeps_detached_window_and_remove_policy_cleans_owner() ->
     assert!(ui.contains_window(&detached));
     ui.set_visible(&owner, true)?;
     ui.redock(&detached)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let prepared = ui.prepare_detach(
         &view,
         NativeWindowOptions::new("Editor")?.close_policy(DetachedClosePolicy::RemoveView),
@@ -580,11 +581,11 @@ fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots(
     };
     // The reserved marker slot widens every title, so revealing it never reflows.
     let plain = ui.mount_tree(strip(false))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let narrow = strip_masks(&ui.paint().unwrap(), ColorRole::OnTab);
     ui.unmount(&plain)?;
     let tabs = ui.mount_tree(strip(true))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
 
     let resting = ui.paint().unwrap();
     let titles = strip_masks(&resting, ColorRole::OnTab);
@@ -598,8 +599,7 @@ fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots(
 
     // Hovering a docked title offers the drag affordance inside the reserved slot.
     let hover = Point::new(20.0, 15.0).unwrap();
-    ui.pointer_input(PointerEvent::new(hover, PointerKind::Move))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(hover, PointerKind::Move)?;
     assert_eq!(ui.cursor_icon(), CursorIcon::Move);
     let hovered = ui.paint().unwrap();
     assert_eq!(strip_masks(&hovered, ColorRole::OnTab), titles);
@@ -625,11 +625,7 @@ fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots(
         hover,
         PointerKind::Press(PointerButton::Primary),
     ))?;
-    ui.pointer_input(PointerEvent::new(
-        Point::new(40.0, 20.0).unwrap(),
-        PointerKind::Move,
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(Point::new(40.0, 20.0).unwrap(), PointerKind::Move)?;
     assert_eq!(detail(&ui, "detaching"), None);
     let inside = strip_masks(&ui.paint().unwrap(), ColorRole::Primary).len();
 
@@ -638,7 +634,7 @@ fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots(
         Point::new(60.0, 180.0).unwrap(),
         PointerKind::Move,
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         detail(&ui, "detaching"),
         Some(InspectValue::Text("first".into()))
@@ -655,11 +651,10 @@ fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots(
     // Escape restores the ordinary presentation without detaching anything.
     ui.key_input(KeyCode::Escape, KeyAction::Press)?;
     ui.key_input(KeyCode::Escape, KeyAction::Release)?;
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(60.0, 180.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     assert_eq!(detail(&ui, "detaching"), None);
     assert_eq!(
         detail(&ui, "detached_tabs"),
@@ -673,7 +668,7 @@ fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots(
     let window = ui.commit_detach(prepared)?;
     let primary = ui.primary_window();
     ui.select_window(&primary)?;
-    ui.flush_windows(Duration::ZERO)?;
+    ui.flush_windows(ui.now())?;
     let detached = ui.paint().unwrap();
     assert_eq!(strip_masks(&detached, ColorRole::OnTab).len(), 1);
     assert_eq!(strip_masks(&detached, ColorRole::Muted), vec![titles[0]]);
@@ -686,7 +681,7 @@ fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots(
     assert_eq!(ui.cursor_icon(), CursorIcon::Default);
 
     ui.redock(&window)?;
-    ui.flush_windows(Duration::ZERO)?;
+    ui.flush_windows(ui.now())?;
     assert_eq!(
         detail(&ui, "detached_tabs"),
         Some(InspectValue::Number(0.0))
@@ -717,7 +712,7 @@ fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> Test
     // An ordinary view can refuse its own window, whoever asks for it.
     let guarded =
         ui.mount_tree(Element::new("guarded", Label::new("Stays docked")).with_detachable(false))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         ui.prepare_detach(&guarded, NativeWindowOptions::new("Guarded")?)
             .err(),
@@ -746,7 +741,7 @@ fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> Test
             tab("fixed", false).into_element(),
         ]),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(detail(&ui, "movable_tabs"), Some(InspectValue::Number(1.0)));
     let titles = strip_masks(&ui.paint().unwrap(), ColorRole::OnTab);
     assert_eq!(titles.len(), 2);
@@ -756,8 +751,7 @@ fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> Test
         let [x, y, _, height] = rect.values();
         Point::new(x + 2.0, y + height / 2.0).unwrap()
     };
-    ui.pointer_input(PointerEvent::new(over(titles[1]), PointerKind::Move))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(over(titles[1]), PointerKind::Move)?;
     assert_eq!(ui.cursor_icon(), CursorIcon::Default);
     assert!(strip_masks(&ui.paint().unwrap(), ColorRole::Muted).is_empty());
 
@@ -766,11 +760,7 @@ fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> Test
         over(titles[1]),
         PointerKind::Press(PointerButton::Primary),
     ))?;
-    ui.pointer_input(PointerEvent::new(
-        Point::new(60.0, 180.0).unwrap(),
-        PointerKind::Move,
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(Point::new(60.0, 180.0).unwrap(), PointerKind::Move)?;
     assert_eq!(detail(&ui, "detaching"), None);
     ui.pointer_input(PointerEvent::new(
         Point::new(60.0, 180.0).unwrap(),
@@ -786,7 +776,7 @@ fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> Test
 
     // The permitted sibling still detaches through the same strip.
     ui.pointer_input(PointerEvent::new(over(titles[0]), PointerKind::Move))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.cursor_icon(), CursorIcon::Move);
 
     // Reconciliation flips the permission without remounting the retained view.
@@ -797,7 +787,7 @@ fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> Test
             tab("fixed", true).into_element(),
         ],
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.children(&tabs)?[1], fixed, "state is retained");
     assert_eq!(detail(&ui, "movable_tabs"), Some(InspectValue::Number(1.0)));
     assert_eq!(ui.cursor_icon(), CursorIcon::Default);
@@ -819,7 +809,7 @@ fn deferred_redock_during_flush_skips_the_retired_root() -> TestResult {
     let detached = ui.commit_detach(prepared)?;
     ui.select_window(&ui.primary_window())?;
     let receipt = ui.defer(move |ui| ui.redock(&detached))?;
-    ui.flush_windows(Duration::ZERO)?;
+    ui.flush_windows(ui.now())?;
     assert_eq!(receipt.status(), TaskStatus::Succeeded);
     assert_eq!(ui.window_of(&view)?, ui.primary_window());
     Ok(())
@@ -843,7 +833,7 @@ fn siblings(ui: &mut Runtime) -> TestResult<(WidgetId, WidgetId, WidgetId)> {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let children = ui.children(&root)?;
     let field = ui.children(&children[0])?[0].clone();
     Ok((children[0].clone(), children[1].clone(), field))
@@ -898,7 +888,7 @@ fn moving_a_view_leaves_input_owned_elsewhere_in_its_window_alone() -> TestResul
     // returns focus to the editor that had it.
     command_key(&mut ui, KeyAction::Press)?;
     ui.redock(&detached)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(cancellations.borrow().is_empty());
     assert!(ui.keyboard().is_pressed(KeyCode::KeyA));
     assert_eq!(ui.focused(), Some(field));
@@ -936,7 +926,7 @@ fn failed_movement_keeps_the_previously_selected_window() -> TestResult {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let [view, failing] = <[WidgetId; 2]>::try_from(ui.children(&owner)?)
         .map_err(|children| format!("expected two views, found {children:?}"))?;
     let primary = ui.primary_window();
@@ -1068,7 +1058,7 @@ fn detach_rejects_current_zoom_overflow_before_moving_the_view() -> TestResult {
     assert_eq!(ui.window_of(&view)?, primary);
     assert_eq!(ui.current_window(), primary);
     assert_eq!(ui.capture_workspace()?, before);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     let retry = ui.prepare_detach(&view, NativeWindowOptions::new("Valid")?)?;
     let detached = ui.commit_detach(retry)?;
@@ -1104,7 +1094,7 @@ fn detach_uses_the_zoom_after_focus_cleanup_callbacks() -> TestResult {
                 zoom: UiZoom::new(zoom)?,
             },
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.focus(&view)?;
         let primary = ui.primary_window();
         let prepared = ui.prepare_detach(
@@ -1133,17 +1123,17 @@ fn refused_focus_in_another_window_keeps_the_selected_window() -> TestResult {
     let primary = ui.primary_window();
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
     let detached = ui.commit_detach(prepared)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let field = ui
         .find_descendant(&view, "text")?
         .expect("the detached view holds the field");
     ui.set_visible(&field, false)?;
     ui.select_window(&primary)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(matches!(ui.focus(&field), Err(RuntimeError::Hidden)));
     assert_eq!(ui.current_window(), primary, "the refusal changes nothing");
     ui.set_visible(&field, true)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&field)?;
     assert_eq!(
         ui.current_window(),

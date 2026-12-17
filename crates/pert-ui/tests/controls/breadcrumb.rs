@@ -108,19 +108,13 @@ fn wide_breadcrumb_shows_every_segment_and_reports_activated_keys() {
     assert_eq!(*activated.borrow(), ["/home"]);
 
     // A pointer click on another segment reports that key.
-    let [x, y, w, h] = ui
+    let center = ui
         .bounds(&widget(&ui, &root, "/home/user"))
         .unwrap()
         .unwrap()
-        .values();
-    let center = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-    for kind in [
-        PointerKind::Move,
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(center, kind)).unwrap();
-    }
+        .center();
+    support::pointer_at(&mut ui, center, PointerKind::Move);
+    support::click_at(&mut ui, center);
     assert_eq!(*activated.borrow(), ["/home", "/home/user"]);
 }
 
@@ -156,14 +150,8 @@ fn the_current_segment_is_neither_a_tab_stop_nor_activatable() {
         .unwrap();
     assert_eq!(first.role, SemanticRole::Link);
     assert!(first.actions.contains(&SemanticAction::Activate));
-    let [x, y, w, h] = ui.bounds(&last).unwrap().unwrap().values();
-    let center = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(center, kind)).unwrap();
-    }
+    let center = ui.bounds(&last).unwrap().unwrap().center();
+    support::click_at(&mut ui, center);
     assert!(activated.borrow().is_empty());
 }
 

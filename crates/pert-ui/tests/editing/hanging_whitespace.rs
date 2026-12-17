@@ -78,8 +78,7 @@ impl Field {
         outcome
     }
     fn wheel_unpainted(&mut self, dx: f32) -> InputOutcome {
-        let [x, y, w, h] = self.ui.bounds(&self.id).unwrap().unwrap().values();
-        let center = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
+        let center = self.ui.bounds(&self.id).unwrap().unwrap().center();
         self.ui
             .pointer_input(PointerEvent::new(center, PointerKind::Move))
             .unwrap();
@@ -309,16 +308,11 @@ fn hanging_line_ends_draw_a_pinned_caret_inside_the_text_area() {
             // gives the offset the public layout gives at that point, which
             // is not the pinned hanging offset.
             let point = Point::new(caret[0] + 0.5, caret[1] + 10.0).unwrap();
-            for kind in [
-                PointerKind::Move,
-                PointerKind::Press(PointerButton::Primary),
-                PointerKind::Release(PointerButton::Primary),
-            ] {
-                f.ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-            }
+            support::pointer_at(&mut f.ui, point, PointerKind::Move);
+            support::click_at(&mut f.ui, point);
             frame(&mut f.ui);
             let layout = f.layout(text, TextStyle::Monospace);
-            let local = Point::new(point.x() - ix, point.y() - 6.0).unwrap();
+            let local = point.offset(-ix, -6.0).unwrap();
             let hit =
                 TextSelection::default().at_point(&layout, local, SelectionExtension::Collapse);
             assert_eq!(f.selection(), format!("{0}..{0}", hit.focus_byte()));

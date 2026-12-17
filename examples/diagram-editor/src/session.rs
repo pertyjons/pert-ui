@@ -76,11 +76,8 @@ impl Session {
                 .ui
                 .find_descendant(&self.app.canvas, &node.id.key())?
                 .ok_or("node view")?;
-            let [x, y, w, h] = self.ui.bounds(&view)?.ok_or("node bounds")?.values();
-            if runs.iter().any(|run| {
-                let (cx, cy) = (run.x() + run.width() / 2.0, run.y() + run.height() / 2.0);
-                (x..x + w).contains(&cx) && (y..y + h).contains(&cy)
-            }) {
+            let bounds = self.ui.bounds(&view)?.ok_or("node bounds")?;
+            if runs.iter().any(|run| bounds.contains(run.center())) {
                 labelled.insert(node.id);
             }
         }
@@ -102,27 +99,16 @@ impl Session {
         self.at(x, y)
     }
     fn pointer(&mut self, point: Point, kind: PointerKind) -> Outcome {
-        self.ui.pointer_input(PointerEvent::new(point, kind))?;
-        self.settle()?;
+        self.driver().pointer(point, kind)?;
         Ok(())
     }
     fn click(&mut self, point: Point) -> Outcome {
         self.pause()?;
-        self.pointer(point, PointerKind::Press(PointerButton::Primary))?;
-        self.pointer(point, PointerKind::Release(PointerButton::Primary))
+        Ok(self.driver().click_at(point)?)
     }
     fn drag(&mut self, from: Point, to: Point) -> Outcome {
         self.pause()?;
-        self.pointer(from, PointerKind::Press(PointerButton::Primary))?;
-        for step in 1..=4 {
-            let t = step as f32 / 4.0;
-            let point = Point::new(
-                from.x() + (to.x() - from.x()) * t,
-                from.y() + (to.y() - from.y()) * t,
-            )?;
-            self.pointer(point, PointerKind::Move)?;
-        }
-        self.pointer(to, PointerKind::Release(PointerButton::Primary))
+        Ok(self.driver().drag(from, to)?)
     }
     /// One key transition through the native path, which routes commands
     /// and held input, for a key held across other input.
@@ -184,16 +170,16 @@ pub fn run(dir: PathBuf) -> Outcome {
     // A drag moves it as one undoable step; Escape cancels another.
     let before = s.doc()?.node(start).cloned().ok_or("start")?;
     let from = s.node_point(start)?;
-    s.drag(from, Point::new(from.x() + 40.0, from.y() + 20.0)?)?;
+    s.drag(from, from.offset(40.0, 20.0)?)?;
     let moved = s.doc()?.node(start).cloned().ok_or("start")?;
     assert_eq!((moved.x - before.x, moved.y - before.y), (40.0, 20.0));
     s.pause()?;
     let from = s.node_point(start)?;
     s.pointer(from, PointerKind::Press(PointerButton::Primary))?;
-    s.pointer(Point::new(from.x() + 100.0, from.y())?, PointerKind::Move)?;
+    s.pointer(from.offset(100.0, 0.0)?, PointerKind::Move)?;
     s.driver().key(KeyCode::Escape)?;
     s.pointer(
-        Point::new(from.x() + 100.0, from.y())?,
+        from.offset(100.0, 0.0)?,
         PointerKind::Release(PointerButton::Primary),
     )?;
     assert_eq!(s.doc()?.node(start), Some(&moved));
@@ -441,7 +427,7 @@ pub fn run(dir: PathBuf) -> Outcome {
         CommandKey::Named(KeyCode::Space),
     )?;
     let from = s.at(500.0, 500.0)?;
-    s.drag(from, Point::new(from.x() + 30.0, from.y())?)?;
+    s.drag(from, from.offset(30.0, 0.0)?)?;
     s.send(
         KeyCode::Space,
         KeyAction::Release,
@@ -475,14 +461,14 @@ pub fn run(dir: PathBuf) -> Outcome {
     let from = s.at(500.0, 500.0)?;
     s.pause()?;
     s.pointer(from, PointerKind::Press(PointerButton::Middle))?;
-    s.pointer(Point::new(from.x() + 10.0, from.y())?, PointerKind::Move)?;
+    s.pointer(from.offset(10.0, 0.0)?, PointerKind::Move)?;
     s.pointer(
-        Point::new(from.x() + 10.0, from.y())?,
+        from.offset(10.0, 0.0)?,
         PointerKind::Release(PointerButton::Primary),
     )?;
-    s.pointer(Point::new(from.x() + 20.0, from.y())?, PointerKind::Move)?;
+    s.pointer(from.offset(20.0, 0.0)?, PointerKind::Move)?;
     s.pointer(
-        Point::new(from.x() + 20.0, from.y())?,
+        from.offset(20.0, 0.0)?,
         PointerKind::Release(PointerButton::Middle),
     )?;
     let moved = s.app.editor.view.get()?.offset().x() - panned.offset().x();

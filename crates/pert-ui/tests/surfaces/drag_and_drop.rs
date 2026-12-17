@@ -3,6 +3,7 @@
 //! These pin the rules in [drag and drop](../../../../docs/contracts.md): how a
 //! session starts, how its target is found while the source holds the capture,
 //! what each side is told and in which order, and every way a session ends.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{
@@ -105,8 +106,7 @@ impl Component for Source {
             }
             PointerKind::Move => {
                 if let Some(start) = self.armed
-                    && (event.position().x() - start.x()).hypot(event.position().y() - start.y())
-                        >= DRAG_THRESHOLD
+                    && event.position().distance(start) >= DRAG_THRESHOLD
                 {
                     self.armed = None;
                     let preview = if self.broken_preview {
@@ -351,7 +351,7 @@ impl Stage {
                 Row::new(children).gap(Length::new(0.0).unwrap()),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         journal.take();
         Self { ui, root, journal }
     }
@@ -748,7 +748,7 @@ fn a_payload_of_an_unknown_type_finds_no_target() {
         .gap(Length::new(0.0).unwrap()),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let mut send = |x: f32, kind| {
         ui.pointer_input(PointerEvent::new(point(x, 10.0), kind))
             .unwrap();
@@ -1109,7 +1109,7 @@ fn a_session_in_a_detached_window_ends_before_that_window_is_retired() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let view = ui.children(&owner).unwrap()[0].clone();
     let prepared = ui
         .prepare_detach(&view, NativeWindowOptions::new("Detached").unwrap())
@@ -1118,7 +1118,7 @@ fn a_session_in_a_detached_window_ends_before_that_window_is_retired() {
     ui.select_window(&detached).unwrap();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let source = ui
         .inspect()
         .components
@@ -1441,7 +1441,7 @@ fn two_views(ui: &mut Runtime, journal: &Rc<Journal>) -> (WidgetId, WidgetId, Di
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let view = ui.children(&root).unwrap()[0].clone();
     (root, view, dialog)
 }
@@ -1467,7 +1467,7 @@ fn a_modal_surface_in_another_window_does_not_cancel_the_session() {
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     dialog.open().unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // Back in the primary window, show the drag view and start a drag there.
     let primary = ui.primary_window();
     ui.select_window(&primary).unwrap();
@@ -1488,9 +1488,7 @@ fn a_modal_surface_in_another_window_does_not_cancel_the_session() {
         (sx + 16.0, sy + 10.0, PointerKind::Move),
         (tx + 20.0, ty + 10.0, PointerKind::Move),
     ] {
-        ui.pointer_input(PointerEvent::new(point(x, y), kind))
-            .unwrap();
-        ui.flush(ui.now()).unwrap();
+        support::pointer_at(&mut ui, point(x, y), kind);
     }
     assert!(ui.drag_active());
     // Flushing the other window reads that window's modal surfaces, which say
@@ -1778,7 +1776,7 @@ fn workspace_restore_is_refused_while_something_is_being_dragged() {
         ]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let mut saved = ui.capture_workspace().unwrap();
     let zoom = UiZoom::new(1.5).unwrap();
     saved
@@ -2110,7 +2108,7 @@ fn a_drag_with_a_preview_inside_a_dialog_keeps_modal_blocking_and_opener_focus()
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 
     let opener_id = crate::support::find(&ui, &root, "opener").unwrap();
     let outside_id = crate::support::find(&ui, &root, "outside").unwrap();
@@ -2155,16 +2153,13 @@ fn a_drag_with_a_preview_inside_a_dialog_keeps_modal_blocking_and_opener_focus()
     assert_eq!(ui.focus(&outside_id), Err(RuntimeError::ModalBlocked));
     let ox = outside_bounds.x() + outside_bounds.width() * 0.5;
     let oy = outside_bounds.y() + outside_bounds.height() * 0.5;
-    ui.pointer_input(PointerEvent::new(
-        point(ox, oy),
+    for kind in [
         PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.pointer_input(PointerEvent::new(
-        point(ox, oy),
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    ] {
+        ui.pointer_input(PointerEvent::new(point(ox, oy), kind))
+            .unwrap();
+    }
     assert_eq!(outside_clicks.get(), 0);
 
     // Even after a subsequent flush/layout, the dialog retains its original

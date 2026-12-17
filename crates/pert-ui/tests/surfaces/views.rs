@@ -27,21 +27,20 @@ fn scroll_focus_reveals_offscreen_button_and_wheel_reuses_identity() {
             )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let column = ui.children(&scroll).unwrap()[0].clone();
     let buttons = ui.children(&column).unwrap();
     assert!(bounds(&ui, &buttons[9])[1] > 80.0);
     ui.focus(&buttons[9]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let rect = bounds(&ui, &buttons[9]);
     assert!(rect[1] >= 0.0 && rect[1] + rect[3] <= 80.0);
     ui.paint().unwrap();
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(10.0, 10.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, -1000.0).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     assert_eq!(bounds(&ui, &buttons[0])[1], 0.0);
     assert_eq!(ui.children(&column).unwrap(), buttons);
     ui.focus(&buttons[0]).unwrap();
@@ -75,7 +74,7 @@ fn nested_region_layout_regions_fill_and_small_windows_keep_center_accessible() 
                 )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // The nested layout repeats the region keys, so the outer regions are
     // looked up by their path through the layout's splits.
     let region = |path: &[&str]| {
@@ -94,9 +93,9 @@ fn nested_region_layout_regions_fill_and_small_windows_keep_center_accessible() 
     let editor = find(&ui, &nested, "editor").unwrap();
     ui.set_viewport(Viewport::new(120.0, 90.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&editor).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let [x, y, _, _] = bounds(&ui, &editor);
     assert!((0.0..120.0).contains(&x));
     assert!((0.0..90.0).contains(&y));
@@ -122,10 +121,10 @@ fn bound_view_hides_work_and_retains_incarnation() {
                 .visible_signal(visible.read_only()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let live = ui.children(&view).unwrap()[0].clone();
     visible.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ticks.get(), 1);
     assert!(ui.next_deadline().is_none());
     ui.flush(Duration::from_secs(5)).unwrap();
@@ -156,17 +155,16 @@ fn scrolling_wrap_preserves_viewport_width_and_exposes_horizontal_overflow() {
             .axes(ScrollAxes::Both),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let wrap = ui.children(&scroll).unwrap()[0].clone();
     let items = ui.children(&wrap).unwrap();
     assert_eq!(bounds(&ui, &items[1])[1], 28.0);
     assert_eq!(bounds(&ui, &items[2])[1], 56.0);
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(10.0, 60.0).unwrap(),
         PointerKind::Scroll(Point::new(100.0, 0.0).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     assert_eq!(bounds(&ui, &items[2])[0], -13.0);
     // The oversized item deliberately overflows the viewport-wide wrap. Once
     // scrolled, its visible part leaves the wrap, and development validation
@@ -204,18 +202,17 @@ fn a_grid_of_fixed_columns_scrolls_inside_its_own_bounds() {
             .axes(ScrollAxes::Both),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let grid = ui.children(&scroll).unwrap()[0].clone();
     let cells = ui.children(&grid).unwrap();
     // Three 120-pixel columns and two 8-pixel gaps.
     assert_eq!(bounds(&ui, &grid)[2], 376.0);
     assert_eq!(bounds(&ui, &cells[5])[0] + bounds(&ui, &cells[5])[2], 376.0);
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(10.0, 10.0).unwrap(),
         PointerKind::Scroll(Point::new(1000.0, 1000.0).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     let [x, _, w, _] = bounds(&ui, &grid);
     assert_eq!(x + w, 300.0, "scrolled to the grid's right edge");
     assert!(ui.validation_report().issues.is_empty());
@@ -231,14 +228,14 @@ fn hidden_view_reconciliation_keeps_new_descendants_suspended() {
             View::new(button("old")).visible_signal(shown.read_only()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.reconcile_children(&view, vec![Element::new("new", Ticker(ticks.clone()))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ticks.get(), 0);
     assert!(ui.next_deadline().is_none());
     shown.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ticks.get(), 1);
 }
 #[test]
@@ -250,7 +247,7 @@ fn scroll_foreground_refreshes_after_content_growth() {
             ScrollArea::new(Element::new("column", Column::new([button("first")]))),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let resting = Palette::dark().color(ColorRole::ScrollbarThumb);
     let has_thumb = |scene: DisplayList| {
         scene.commands().iter().any(
@@ -264,11 +261,11 @@ fn scroll_foreground_refreshes_after_content_growth() {
         (0..10).map(|i| button(&format!("item-{i}"))).collect(),
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(has_thumb(ui.paint().unwrap()));
     ui.reconcile_children(&column, vec![button("item-0")])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!has_thumb(ui.paint().unwrap()));
 }
 #[test]
@@ -283,7 +280,7 @@ fn unbounded_top_only_region_layout_has_intrinsic_width_and_clipped_focus_is_ski
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let region_layout = ui.children(&row).unwrap()[0].clone();
     assert!(bounds(&ui, &region_layout)[2] >= 64.0);
     ui.unmount(&row).unwrap();
@@ -304,7 +301,7 @@ fn unbounded_top_only_region_layout_has_intrinsic_width_and_clipped_focus_is_ski
             )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let column = ui.children(&scroll).unwrap()[0].clone();
     let expected = ui.children(&column).unwrap()[1].clone();
     ui.focus_next(FocusDirection::Forward).unwrap();
@@ -356,7 +353,7 @@ fn fixed_grid_cells_clip_overflowing_descendants_and_hits() {
         .unwrap(),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(ui.paint().unwrap().commands().iter().any(|command| matches!(command, DrawCommand::FillRect { rect, color } if *color == Color::ACCENT && rect.values() == [0.0, 0.0, 80.0, 20.0])));
     ui.pointer_input(PointerEvent::new(
         Point::new(85.0, 10.0).unwrap(),
@@ -382,7 +379,7 @@ fn column_preserves_nested_wrap_width() {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let wrap = ui.children(&column).unwrap()[0].clone();
     let items = ui.children(&wrap).unwrap();
     assert_eq!(bounds(&ui, &items[1])[1], 28.0);
@@ -402,7 +399,7 @@ fn fixed_view_overflow_starts_at_zero_and_never_scrolls_or_reveals() {
             .fixed(),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let first = find(&ui, &fixed, "item-0").unwrap();
     let last = find(&ui, &fixed, "item-9").unwrap();
     assert_eq!(bounds(&ui, &first)[1], 0.0);
@@ -412,7 +409,7 @@ fn fixed_view_overflow_starts_at_zero_and_never_scrolls_or_reveals() {
     ))
     .unwrap();
     ui.focus(&last).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bounds(&ui, &first)[1], 0.0);
     assert!(bounds(&ui, &last)[1] >= 60.0);
     let scene = ui.paint().unwrap();
@@ -442,14 +439,14 @@ fn tiny_fixed_region_layout_keeps_origin_and_clips_below_minimum_sizes() {
                 )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let menu = find(&ui, &region_layout, "menu").unwrap();
     let inside = find(&ui, &region_layout, "inside").unwrap();
     let origin = bounds(&ui, &menu);
     assert_eq!(origin[0], 0.0);
     assert_eq!(origin[1], 0.0);
     ui.focus(&inside).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bounds(&ui, &menu), origin);
     // Fixed clipping intentionally cannot expose controls below the outer frame.
     assert!(bounds(&ui, &inside)[1] >= 20.0);
@@ -488,7 +485,7 @@ fn scrollbar_drags_capture_both_axes_above_interactive_nested_content() {
                 .axes(ScrollAxes::None),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let scroll = ui.children(&root).unwrap()[0].clone();
         let content = ui.children(&scroll).unwrap()[0].clone();
         let point = |along, across| {
@@ -499,8 +496,7 @@ fn scrollbar_drags_capture_both_axes_above_interactive_nested_content() {
             }
         };
         let send = |ui: &mut Runtime, position, kind| {
-            ui.pointer_input(PointerEvent::new(position, kind)).unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            support::pointer_at(ui, position, kind);
         };
         let axis = usize::from(!horizontal);
         send(
@@ -567,7 +563,7 @@ fn scrollbar_context_loss_and_content_shrink_end_effective_dragging() {
             )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let content = ui.children(&scroll).unwrap()[0].clone();
     ui.pointer_input(PointerEvent::new(
         Point::new(98.0, 5.0).unwrap(),
@@ -575,12 +571,7 @@ fn scrollbar_context_loss_and_content_shrink_end_effective_dragging() {
     ))
     .unwrap();
     ui.clear_focus();
-    ui.pointer_input(PointerEvent::new(
-        Point::new(98.0, 80.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, Point::new(98.0, 80.0).unwrap(), PointerKind::Move);
     assert_eq!(bounds(&ui, &content)[1], 0.0);
     ui.pointer_input(PointerEvent::new(
         Point::new(98.0, 80.0).unwrap(),
@@ -594,18 +585,17 @@ fn scrollbar_context_loss_and_content_shrink_end_effective_dragging() {
     .unwrap();
     ui.reconcile_children(&scroll, vec![Element::new("small", Label::new("Small"))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.pointer_input(PointerEvent::new(
         Point::new(98.0, 80.0).unwrap(),
         PointerKind::Move,
     ))
     .unwrap();
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(98.0, 80.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     assert_eq!(bounds(&ui, &ui.children(&scroll).unwrap()[0])[1], 0.0);
 }
 
@@ -628,22 +618,22 @@ fn redescribed_scroll_area_applies_axes_and_keeps_its_offset() {
             View::new(scroll(ScrollAxes::Vertical).remove(0)),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let area = find(&ui, &root, "scroll").unwrap();
     let column = find(&ui, &root, "column").unwrap();
     ui.focus(&area).unwrap();
     ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let offset = bounds(&ui, &column)[1];
     assert!(offset < 0.0);
     ui.reconcile_children(&root, scroll(ScrollAxes::Both))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bounds(&ui, &column)[1], offset);
     // A fixed viewport clamps the retained offset to the origin.
     ui.reconcile_children(&root, scroll(ScrollAxes::None))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bounds(&ui, &column)[1], 0.0);
     assert_eq!(find(&ui, &root, "scroll"), Some(area));
 }
@@ -675,14 +665,14 @@ fn redescribed_group_updates_accessible_name_padding_and_frame() {
             View::new(group("Mixer", None).remove(0)),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let id = find(&ui, &root, "group").unwrap();
     assert_eq!(name(&ui).as_deref(), Some("Mixer"));
     let heading = find(&ui, &root, "heading").unwrap();
     assert!(bounds(&ui, &heading)[0] > 4.0);
     ui.reconcile_children(&root, group("Master", Some(4)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(name(&ui).as_deref(), Some("Master"));
     assert_eq!(bounds(&ui, &heading)[0], 4.0);
     assert_eq!(find(&ui, &root, "group"), Some(id));
@@ -708,16 +698,16 @@ fn redescribed_divider_applies_orientation_and_spacing() {
     let root = ui
         .mount_tree(Element::new("root", Column::new(divider(false, None))))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let id = find(&ui, &root, "divider").unwrap();
     let [_, _, width, thickness] = bounds(&ui, &id);
     assert_eq!(width, 300.0);
     ui.reconcile_children(&root, divider(true, None)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(bounds(&ui, &id)[2], thickness);
     ui.reconcile_children(&root, divider(true, Some(0)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(bounds(&ui, &id)[2] < thickness);
     assert_eq!(find(&ui, &root, "divider"), Some(id));
 }
@@ -739,13 +729,13 @@ fn redescribed_grid_applies_tracks_and_gap() {
     let root = ui
         .mount_tree(Element::new("root", View::new(grid(1, 8).remove(0))))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let second = find(&ui, &root, "b").unwrap();
     let [x, y, ..] = bounds(&ui, &second);
     assert_eq!(x, 0.0);
     assert!(y > 0.0);
     ui.reconcile_children(&root, grid(2, 10)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let [x, y, ..] = bounds(&ui, &second);
     let first = bounds(&ui, &find(&ui, &root, "a").unwrap())[2];
     assert_eq!((x, y), (first + 10.0, 0.0));
@@ -761,7 +751,7 @@ fn calling_fixed_again_adds_no_second_viewport() {
             View::new(button("item")).fixed().fixed(),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let viewports = ui
         .inspect()
         .components
@@ -788,7 +778,7 @@ fn redescribed_group_rebinds_bound_title_accessible_name() {
             )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let group_name = |ui: &Runtime| {
         ui.inspect()
             .components
@@ -807,11 +797,11 @@ fn redescribed_group_rebinds_bound_title_accessible_name() {
         )],
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(group_name(&ui).as_deref(), Some("MIDI"));
     // Updates to the new binding reach the group's accessible name.
     title_b.set(String::from("Routing")).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(group_name(&ui).as_deref(), Some("Routing"));
 }
 
@@ -895,12 +885,11 @@ fn shared_scroll_positions_follow_either_area_and_clamp_only_locally() {
     let y = |ui: &Runtime, id: &WidgetId| -bounds(ui, &ui.children(id).unwrap()[0])[1];
     for (x, source, other, expected) in [(20., "left", "right", 30.), (260., "right", "left", 60.)]
     {
-        ui.pointer_input(PointerEvent::new(
+        support::pointer_at(
+            &mut ui,
             Point::new(x, 20.).unwrap(),
             PointerKind::Scroll(Point::new(0., 30.).unwrap()),
-        ))
-        .unwrap();
-        ui.flush(ui.now()).unwrap();
+        );
         assert_eq!((y(&ui, &left), y(&ui, &right)), (expected, expected));
         assert_eq!(position.get().unwrap().get(), expected);
         ui.flush(ui.now()).unwrap();
@@ -963,12 +952,7 @@ fn shared_scroll_position_survives_stationary_drag_and_rebinding() {
     .unwrap();
     a.set(Length::from(100)).unwrap();
     ui.flush(ui.now()).unwrap();
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.flush(ui.now()).unwrap();
+    support::pointer_at(&mut ui, at, PointerKind::Release(PointerButton::Primary));
     assert_eq!(bounds(&ui, &rows)[1], -100.);
     ui.reconcile_children(&root, vec![area(b)]).unwrap();
     ui.flush(ui.now()).unwrap();
@@ -1033,9 +1017,7 @@ fn hiding_overlay_bars_returns_the_strip_to_children_and_keeps_navigation() {
     ui.flush(ui.now()).unwrap();
     let scroll = find(&ui, &root, "area").unwrap();
     let send = |ui: &mut Runtime, y, kind| {
-        ui.pointer_input(PointerEvent::new(Point::new(118., y).unwrap(), kind))
-            .unwrap();
-        ui.flush(ui.now()).unwrap();
+        support::pointer_at(ui, Point::new(118., y).unwrap(), kind);
     };
     let press = PointerKind::Press(PointerButton::Primary);
     let release = PointerKind::Release(PointerButton::Primary);

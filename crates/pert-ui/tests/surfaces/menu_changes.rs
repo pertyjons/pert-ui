@@ -11,21 +11,11 @@ fn ui() -> Runtime {
         .unwrap();
     ui
 }
-fn point(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-}
 fn click(ui: &mut Runtime, x: f32, y: f32, button: PointerButton) {
-    point(ui, x, y, PointerKind::Move);
-    point(ui, x, y, PointerKind::Press(button));
-    point(ui, x, y, PointerKind::Release(button));
+    support::pointer(ui, x, y, PointerKind::Move);
+    support::pointer(ui, x, y, PointerKind::Press(button));
+    support::pointer(ui, x, y, PointerKind::Release(button));
 }
-fn center(ui: &Runtime, id: &WidgetId) -> (f32, f32) {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    (x + w / 2.0, y + h / 2.0)
-}
-
 type Log = Rc<RefCell<Vec<(&'static str, bool)>>>;
 
 /// Whether a menu list is shown.
@@ -54,7 +44,7 @@ fn mount_menu(ui: &mut Runtime, menu: Menu) -> WidgetId {
             Column::new([Element::new("menu", menu)]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     root
 }
 /// Opens the menu from its trigger and chooses the row `steps` below the first.
@@ -102,7 +92,7 @@ fn user_choices_report_the_new_checked_state_once() {
     // Application writes report nothing.
     grid.set(true).unwrap();
     zoom.set(100).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(log.borrow().len(), before);
 }
 
@@ -133,7 +123,7 @@ fn a_failing_handler_keeps_the_write_and_is_not_replayed() {
         .key_input(KeyCode::Enter, KeyAction::Release)
         .unwrap_err();
     assert_eq!(error.to_string(), "the setting could not be applied");
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // The closure requested before the handler ran stands.
     assert!(!list_open(&ui));
     assert!(grid.get().unwrap(), "the write stands");
@@ -160,14 +150,14 @@ fn a_redescription_replaces_and_removes_the_handler() {
             Column::new([menu(&ui, Some("first"))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.reconcile_children(&root, vec![menu(&ui, Some("second"))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     choose(&mut ui, &root, 0);
     assert_eq!(*log.borrow(), [("second", true)]);
     ui.reconcile_children(&root, vec![menu(&ui, None)]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     choose(&mut ui, &root, 0);
     assert!(!grid.get().unwrap());
     assert_eq!(log.borrow().len(), 1);
@@ -178,7 +168,7 @@ fn a_redescription_replaces_and_removes_the_handler() {
     assert!(list_open(&ui));
     ui.reconcile_children(&root, vec![menu(&ui, Some("third"))])
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     press(&mut ui, KeyCode::Enter);
     assert_eq!(log.borrow().last(), Some(&("third", true)));
 }
@@ -249,18 +239,18 @@ fn context_menus_and_menu_bar_titles_report_too_and_deferred_work_survives() {
     .unwrap()
     .content(Element::new("context", context));
     let root = ui.mount_tree(Element::new("bar", bar)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 
     // A direct title runs its row.
     let title = ui.find_descendant(&root, "title/ruler").unwrap().unwrap();
-    let (x, y) = center(&ui, &title);
+    let (x, y) = support::xy(support::center(&ui, &title));
     click(&mut ui, x, y, PointerButton::Primary);
     assert!(ruler.get().unwrap());
     assert_eq!(*log.borrow(), [("ruler", true)]);
 
     // A row of a title's menu, opened by pointer.
     let view = ui.find_descendant(&root, "title/view").unwrap().unwrap();
-    let (x, y) = center(&ui, &view);
+    let (x, y) = support::xy(support::center(&ui, &view));
     click(&mut ui, x, y, PointerButton::Primary);
     // The opened menu highlights its first row; Enter chooses it.
     press(&mut ui, KeyCode::Enter);
@@ -269,11 +259,11 @@ fn context_menus_and_menu_bar_titles_report_too_and_deferred_work_survives() {
 
     // A context menu row; work deferred from the handler outlives the list.
     let target = ui.find_descendant(&root, "target").unwrap().unwrap();
-    let (x, y) = center(&ui, &target);
+    let (x, y) = support::xy(support::center(&ui, &target));
     click(&mut ui, x, y, PointerButton::Secondary);
     press(&mut ui, KeyCode::Enter);
     assert!(wrap.get().unwrap());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(deferred.get().unwrap());
 }
 
@@ -298,7 +288,7 @@ fn click_key(ui: &mut Runtime, root: &WidgetId, key: &str, button: PointerButton
         .find_descendant(root, key)
         .unwrap()
         .unwrap_or_else(|| panic!("no {key}"));
-    let (x, y) = center(ui, &id);
+    let (x, y) = support::xy(support::center(ui, &id));
     click(ui, x, y, button);
 }
 
@@ -333,7 +323,7 @@ fn pointer_choices_in_nested_and_context_menus_report() {
             Column::new([Element::new("menu", menu), Element::new("context", context)]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     click_key(&mut ui, &root, "trigger", PointerButton::Primary);
     // The first click opens the submenu, the second chooses its row.
     click_open_row(&mut ui);
@@ -358,7 +348,7 @@ fn a_direct_menu_bar_title_reports_when_chosen_by_keyboard() {
     .unwrap()
     .content(Element::new("body", Label::new("Body")));
     let root = ui.mount_tree(Element::new("bar", bar)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let title = ui.find_descendant(&root, "title/ruler").unwrap().unwrap();
     ui.focus(&title).unwrap();
     press(&mut ui, KeyCode::Enter);

@@ -10513,15 +10513,19 @@ impl<'a> pert_ui_runtime::testing::Driver<'a>
 pub const pert_ui_runtime::testing::Driver<'a>::FRAME: core::time::Duration
 pub fn pert_ui_runtime::testing::Driver<'a>::address_children(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::testing::AddressChild>, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::advance(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::FlushReport, pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'a>::begin_drag(&mut self, pert_ui_scene::primitives::Point) -> core::result::Result<pert_ui_runtime::testing::PointerDrag<'_>, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::chord(&mut self, pert_ui_runtime::KeyChord, pert_ui_runtime::KeyCode) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::clear_focus(&mut self) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::click(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'a>::click_at(&mut self, pert_ui_scene::primitives::Point) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::click_item(&mut self, &pert_ui_runtime::WidgetId, usize) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::Driver<'a>::drag(&mut self, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Point) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::exposed_part(&self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::exposed_parts(&self, &pert_ui_runtime::WidgetId) -> core::result::Result<alloc::vec::Vec<pert_ui_runtime::testing::ExposedPart>, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::find(&self, &pert_ui_runtime::WidgetId, &[&str]) -> core::result::Result<pert_ui_runtime::WidgetId, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::key(&mut self, pert_ui_runtime::KeyCode) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::new(&'a mut pert_ui_runtime::Runtime) -> Self
+pub fn pert_ui_runtime::testing::Driver<'a>::pointer(&mut self, pert_ui_scene::primitives::Point, pert_ui_runtime::PointerKind) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::quiet_for(&mut self, core::time::Duration) -> core::result::Result<pert_ui_runtime::testing::QuietReport, pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::replace_text(&mut self, &pert_ui_runtime::WidgetId, &str) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
 pub fn pert_ui_runtime::testing::Driver<'a>::runtime(&self) -> &pert_ui_runtime::Runtime
@@ -10703,6 +10707,24 @@ impl<T> core::marker::Unpin for pert_ui_runtime::Pending<T>
 impl<T> core::marker::UnsafeUnpin for pert_ui_runtime::Pending<T>
 impl<T> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::Pending<T>
 impl<T> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::Pending<T>
+pub struct pert_ui_runtime::testing::PointerDrag<'a>
+impl pert_ui_runtime::testing::PointerDrag<'_>
+pub fn pert_ui_runtime::testing::PointerDrag<'_>::cancel(self) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::PointerDrag<'_>::move_to(&mut self, pert_ui_scene::primitives::Point) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::PointerDrag<'_>::release(self) -> core::result::Result<(), pert_ui_runtime::testing::TestError>
+pub fn pert_ui_runtime::testing::PointerDrag<'_>::runtime(&self) -> &pert_ui_runtime::Runtime
+pub fn pert_ui_runtime::testing::PointerDrag<'_>::runtime_mut(&mut self) -> &mut pert_ui_runtime::Runtime
+impl core::fmt::Debug for pert_ui_runtime::testing::PointerDrag<'_>
+pub fn pert_ui_runtime::testing::PointerDrag<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for pert_ui_runtime::testing::PointerDrag<'_>
+pub fn pert_ui_runtime::testing::PointerDrag<'_>::drop(&mut self)
+impl<'a> core::marker::Freeze for pert_ui_runtime::testing::PointerDrag<'a>
+impl<'a> !core::marker::Send for pert_ui_runtime::testing::PointerDrag<'a>
+impl<'a> !core::marker::Sync for pert_ui_runtime::testing::PointerDrag<'a>
+impl<'a> core::marker::Unpin for pert_ui_runtime::testing::PointerDrag<'a>
+impl<'a> core::marker::UnsafeUnpin for pert_ui_runtime::testing::PointerDrag<'a>
+impl<'a> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::testing::PointerDrag<'a>
+impl<'a> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::testing::PointerDrag<'a>
 pub struct pert_ui_runtime::testing::PointerEvent
 impl pert_ui_runtime::PointerEvent
 pub const fn pert_ui_runtime::PointerEvent::is_outside(self) -> bool

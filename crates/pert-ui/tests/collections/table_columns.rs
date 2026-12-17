@@ -5,9 +5,11 @@
 //! neighbours, that cells follow their column, that a move and a sort share a
 //! title without stealing each other's gesture, and that the order survives a
 //! workspace round trip.
+use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 const ROW: f32 = 24.0;
@@ -65,7 +67,7 @@ fn fixture(width: f32, extra: &[&str]) -> Result<Fixture, Box<dyn std::error::Er
             Ok(())
         }),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok(Fixture {
         ui,
         state,
@@ -76,10 +78,7 @@ fn fixture(width: f32, extra: &[&str]) -> Result<Fixture, Box<dyn std::error::Er
 
 impl Fixture {
     fn pointer(&mut self, x: f32, y: f32, kind: PointerKind) {
-        self.ui
-            .pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-        self.ui.flush(self.ui.now()).unwrap();
+        support::pointer_at(&mut self.ui, Point::new(x, y).unwrap(), kind);
     }
     /// Presses the title at `from` and moves the drag to `to` without releasing.
     fn hold(&mut self, from: f32, to: f32) {
@@ -243,11 +242,9 @@ fn a_release_outside_the_table_moves_nothing() -> TestResult {
         ])
         .gap(Length::new(0.0)?),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let at = |ui: &mut Runtime, x: f32, y: f32, kind| {
-        ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-        ui.flush(ui.now()).unwrap();
+        support::pointer_at(ui, Point::new(x, y).unwrap(), kind);
     };
     at(
         &mut ui,
@@ -321,11 +318,9 @@ fn columns_are_not_movable_unless_asked() -> TestResult {
         TableSource::new(Cells(4)),
     )?;
     let table = ui.mount_tree(Element::new("table", Table::new(&state, ROW)?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let at = |ui: &mut Runtime, x: f32, kind| {
-        ui.pointer_input(PointerEvent::new(Point::new(x, 10.0).unwrap(), kind))
-            .unwrap();
-        ui.flush(ui.now()).unwrap();
+        support::pointer_at(ui, Point::new(x, 10.0).unwrap(), kind);
     };
     at(&mut ui, 50.0, PointerKind::Press(PointerButton::Primary));
     at(&mut ui, 350.0, PointerKind::Move);
@@ -362,14 +357,14 @@ fn a_moved_order_round_trips_through_the_workspace() -> TestResult {
 
     let mut fresh = fixture(600.0, &[])?;
     assert!(fresh.ui.restore_workspace(&moved)?.is_complete());
-    fresh.ui.flush(Duration::ZERO)?;
+    fresh.ui.flush(fresh.ui.now())?;
     assert_eq!(fresh.order(), keys(&["name", "b", "c", "a", "d"]));
     assert_eq!(fresh.cells()[3], ("a".to_owned(), 300.0));
     assert_eq!(fresh.ui.capture_workspace()?, moved);
 
     // A document from before the move puts the described order back.
     assert!(fresh.ui.restore_workspace(&described)?.is_complete());
-    fresh.ui.flush(Duration::ZERO)?;
+    fresh.ui.flush(fresh.ui.now())?;
     assert_eq!(fresh.order(), keys(&["name", "a", "b", "c", "d"]));
     Ok(())
 }
@@ -461,7 +456,7 @@ fn a_refused_source_replacement_is_not_applied_by_a_later_move() -> TestResult {
         ])
         .gap(Length::new(0.0)?),
     ))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     f.table = f.ui.children(&column)?[0].clone();
     let issues = f.ui.validation_report().issues;
     assert!(issues.is_empty(), "{issues:?}");
@@ -522,7 +517,7 @@ fn a_malformed_saved_order_is_rejected_without_changing_anything() -> TestResult
             )),
             "{to} is rejected"
         );
-        fresh.ui.flush(Duration::ZERO)?;
+        fresh.ui.flush(fresh.ui.now())?;
         assert_eq!((fresh.order(), fresh.cells()), before);
     }
     Ok(())
@@ -551,7 +546,7 @@ fn finite_extreme_flex_weights_keep_layout_valid() -> TestResult {
             TableSource::new(Cells(1)),
         )?;
         ui.mount_tree(Element::new("table", Table::new(&controller, ROW)?))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.paint()?;
         if weights.windows(2).all(|pair| pair[0] == pair[1]) {
             let widths = ui
@@ -594,7 +589,7 @@ fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
             TableSource::new(Cells(1)),
         )?;
         ui.mount_tree(Element::new("table", Table::new(&controller, ROW)?))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.paint()?;
         // The first column ends at the largest finite position; every later
         // one starts there, and is the exception `TableColumn::MIN_WIDTH`
@@ -612,11 +607,10 @@ fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
         // finite, and a scroll moves it.
         let mut moved = false;
         for delta in [-1.0e30, 1.0e30] {
-            ui.pointer_input(PointerEvent::new(
+            Driver::new(&mut ui).pointer(
                 Point::new(150.0, 100.0)?,
                 PointerKind::Scroll(Point::new(delta, 0.0)?),
-            ))?;
-            ui.flush(Duration::ZERO)?;
+            )?;
             ui.paint()?;
             let scroll = ui
                 .inspect()
@@ -643,8 +637,7 @@ fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
                 (to, PointerKind::Move),
                 (to, PointerKind::Release(PointerButton::Primary)),
             ] {
-                ui.pointer_input(PointerEvent::new(Point::new(x, lane)?, kind))?;
-                ui.flush(Duration::ZERO)?;
+                Driver::new(&mut ui).pointer(Point::new(x, lane)?, kind)?;
                 ui.paint()?;
             }
             let scroll = ui
@@ -680,7 +673,7 @@ fn capability_fixture(columns: &[(&str, bool)]) -> Result<Fixture, Box<dyn std::
         TableSource::new(Cells(4)),
     )?;
     let table = ui.mount_tree(Element::new("table", Table::new(&state, ROW)?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok(Fixture {
         ui,
         state,
@@ -898,7 +891,7 @@ fn saved_positions_must_be_the_listed_columns_numbered_from_zero() -> TestResult
                 .any(|(_, reason)| matches!(reason, RestoreRejection::OutOfRange(_))),
             "{positions:?} is rejected"
         );
-        f.ui.flush(Duration::ZERO)?;
+        f.ui.flush(f.ui.now())?;
         assert_eq!(f.order(), before, "{positions:?} changes nothing");
     }
     Ok(())
@@ -976,7 +969,7 @@ fn direct_restore_during_update_preserves_columns_and_capture() -> TestResult {
                 checked: checked.clone(),
             },
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(*checked.borrow());
         assert_eq!(state.columns(), columns);
         assert_eq!(state.filter_counts().get()?, counts);

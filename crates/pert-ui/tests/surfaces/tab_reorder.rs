@@ -5,9 +5,10 @@
 //! the application, which owns the order; the insertion line; auto-scroll over
 //! the overflow arrows; the keyboard equivalent; and how reordering combines
 //! with detaching.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 /// The application's tab order and the edits it made, one per drop.
 #[derive(Default)]
@@ -71,16 +72,13 @@ fn stage(names: &[&str], width: f32, detachable: bool) -> Stage {
     let tabs = ui
         .mount_tree(Element::new("tabs", strip).children(names.iter().map(|name| tab(name))))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     Stage { ui, tabs, model }
 }
 
 impl Stage {
     fn pointer(&mut self, x: f32, y: f32, kind: PointerKind) {
-        self.ui
-            .pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-        self.ui.flush(self.ui.now()).unwrap();
+        support::pointer_at(&mut self.ui, Point::new(x, y).unwrap(), kind);
     }
     fn press(&mut self, x: f32, y: f32) {
         self.pointer(x, y, PointerKind::Press(PointerButton::Primary));
@@ -371,7 +369,7 @@ fn another_strips_tab_is_not_taken() {
         Column::new([strip("upper"), strip("lower")]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let lower = ui
         .inspect()
         .components
@@ -380,9 +378,7 @@ fn another_strips_tab_is_not_taken() {
         .unwrap()
         .id;
     let pointer = |ui: &mut Runtime, x: f32, y: f32, kind| {
-        ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-        ui.flush(ui.now()).unwrap();
+        support::pointer_at(ui, Point::new(x, y).unwrap(), kind);
     };
     pointer(
         &mut ui,

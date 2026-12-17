@@ -196,6 +196,37 @@ impl Point {
     pub const fn y(self) -> f32 {
         self.y
     }
+    /// This point moved by `x` and `y` logical pixels.
+    ///
+    /// # Errors
+    /// [`GeometryError::NonFinite`] when a distance or the resulting position
+    /// is NaN or infinite.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Point;
+    /// assert_eq!(Point::new(4.0, 8.0)?.offset(10.0, -8.0)?, Point::new(14.0, 0.0)?);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    pub fn offset(self, x: f32, y: f32) -> Result<Self, GeometryError> {
+        Self::new(self.x + x, self.y + y)
+    }
+    /// The straight-line distance to `other` in logical pixels, such as how
+    /// far a press has moved. Both points must be in the same space.
+    ///
+    /// The distance is finite: one beyond the range of `f32` is held at
+    /// [`f32::MAX`].
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// # use pert_ui::Point;
+    /// assert_eq!(Point::new(1.0, 1.0)?.distance(Point::new(4.0, 5.0)?), 5.0);
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn distance(self, other: Self) -> f32 {
+        (self.x - other.x).hypot(self.y - other.y).min(f32::MAX)
+    }
 }
 
 /// Validated application zoom factor in `0.75..=2.0` (75–200%).

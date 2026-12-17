@@ -24,8 +24,7 @@ fn ui() -> Runtime {
 /// layout and the runtime's refreshed move that follows it.
 #[track_caller]
 fn host(ui: &mut Runtime, at: (f32, f32), kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(at.0, at.1).unwrap(), kind))
-        .unwrap();
+    support::pointer_at(ui, Point::new(at.0, at.1).unwrap(), kind);
     settle(ui);
 }
 #[track_caller]
@@ -950,8 +949,7 @@ fn mount_bar(ui: &mut Runtime, log: &Log) -> BarFixture {
 }
 impl BarFixture {
     fn middle(&self, ui: &Runtime, title: &WidgetId) -> (f32, f32) {
-        let [x, y, w, h] = ui.bounds(title).unwrap().unwrap().values();
-        (x + w / 2.0, y + h / 2.0)
+        support::xy(ui.bounds(title).unwrap().unwrap().center())
     }
     /// Which titles show their menus: (File, View).
     fn open(&self, ui: &mut Runtime) -> (bool, bool) {

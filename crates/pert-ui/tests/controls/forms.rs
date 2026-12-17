@@ -162,11 +162,11 @@ fn small_viewports_scroll_and_density_zoom_recompute_columns() {
     );
     assert_eq!(ui.children(&form).unwrap(), fields);
     // Reveal the clipped right edge with horizontal scrolling, not just the row.
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(20.0, 20.0).unwrap(),
         PointerKind::Scroll(Point::new(1000.0, 0.0).unwrap()),
-    ))
-    .unwrap();
+    );
     frame(&mut ui);
     let rect = bounds(&ui, &last);
     assert!(rect.x() < 0.0, "horizontal overflow must be reachable");

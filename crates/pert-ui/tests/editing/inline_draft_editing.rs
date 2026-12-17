@@ -2,6 +2,7 @@
 //! presses on the row's chrome, the wheel during a composition, outcomes and
 //! re-description.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc};
@@ -129,14 +130,7 @@ fn a_press_on_a_typing_rows_caption_keeps_its_text_mode() -> TestResult {
     frame(&mut ui);
     let [x, y, _, h] = ui.bounds(&row)?.ok_or("unplaced")?.values();
     let caption = Point::new(x + 6.0, y + h / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        caption,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        caption,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).click_at(caption)?;
     frame(&mut ui);
     assert_eq!(property(&ui, "text_editing"), InspectValue::Bool(true));
     assert_eq!(value.get()?, 8, "nothing was saved");
@@ -167,12 +161,8 @@ fn the_wheel_does_not_step_through_a_composition() -> TestResult {
     frame(&mut ui);
     ui.text_preedit(&TextPreedit::new("5", None)?)?;
     let editor = find(&ui, &row, "editor").ok_or("no editor")?;
-    let [x, y, w, h] = ui.bounds(&editor)?.ok_or("unplaced")?.values();
-    let over = Point::new(x + w / 2.0, y + h / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        over,
-        PointerKind::Scroll(Point::new(0.0, -40.0)?),
-    ))?;
+    let over = ui.bounds(&editor)?.ok_or("unplaced")?.center();
+    Driver::new(&mut ui).pointer(over, PointerKind::Scroll(Point::new(0.0, -40.0)?))?;
     frame(&mut ui);
     let composing = ui
         .inspect()
@@ -287,16 +277,8 @@ fn a_press_on_other_content_still_moves_focus_as_before() -> TestResult {
     let label = find(&ui, &root, "label").ok_or("no label")?;
     ui.focus(&field)?;
     frame(&mut ui);
-    let [x, y, w, h] = ui.bounds(&label)?.ok_or("unplaced")?.values();
-    let point = Point::new(x + w / 2.0, y + h / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    let point = ui.bounds(&label)?.ok_or("unplaced")?.center();
+    Driver::new(&mut ui).click_at(point)?;
     frame(&mut ui);
     assert_eq!(
         ui.focused(),
@@ -320,12 +302,8 @@ fn a_typing_slider_answers_its_keys_and_ignores_the_wheel_while_composing() -> T
     native(&mut ui, KeyCode::F2)?;
     ui.text_preedit(&TextPreedit::new("5", None)?)?;
     let editor = find(&ui, &row, "editor").ok_or("no editor")?;
-    let [x, y, w, h] = ui.bounds(&editor)?.ok_or("unplaced")?.values();
-    let over = Point::new(x + w / 2.0, y + h / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        over,
-        PointerKind::Scroll(Point::new(0.0, -40.0)?),
-    ))?;
+    let over = ui.bounds(&editor)?.ok_or("unplaced")?.center();
+    Driver::new(&mut ui).pointer(over, PointerKind::Scroll(Point::new(0.0, -40.0)?))?;
     frame(&mut ui);
     let composing = ui
         .inspect()

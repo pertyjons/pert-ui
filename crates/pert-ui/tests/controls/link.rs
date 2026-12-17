@@ -45,16 +45,6 @@ fn semantics(ui: &Runtime, key: &str) -> Semantics {
         .unwrap_or_else(|| panic!("no semantics for {key}"))
 }
 
-fn center(ui: &Runtime, id: &WidgetId) -> Point {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    Point::new(x + w / 2.0, y + h / 2.0).unwrap()
-}
-
-fn pointer(ui: &mut Runtime, at: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(at, kind)).unwrap();
-    settle(ui);
-}
-
 /// Filled rectangles in `color`, which for a link's color are underlines.
 fn rects_in(ui: &mut Runtime, color: Color) -> usize {
     settle(ui);
@@ -102,20 +92,13 @@ fn pointer_activates_once_and_a_release_outside_cancels() {
     let mut ui = ui();
     let (root, count) = mount(&mut ui, |link| link);
     let link = widget(&ui, &root, "link");
-    let at = center(&ui, &link);
-    pointer(&mut ui, at, PointerKind::Move);
+    let at = support::center(&ui, &link);
+    support::pointer_at(&mut ui, at, PointerKind::Move);
     assert_eq!(ui.cursor_icon(), CursorIcon::Pointer);
-    pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary));
+    support::click_at(&mut ui, at);
     assert_eq!(count.get(), 1);
     let outside = Point::new(590.0, 290.0).unwrap();
-    pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, outside, PointerKind::Move);
-    pointer(
-        &mut ui,
-        outside,
-        PointerKind::Release(PointerButton::Primary),
-    );
+    support::drag_between(&mut ui, at, outside);
     assert_eq!(count.get(), 1);
 }
 
@@ -151,11 +134,10 @@ fn a_disabled_link_is_muted_inert_and_skipped_by_tab() {
     assert!(semantics.actions.is_empty());
     press(&mut ui, KeyCode::Tab);
     assert_eq!(ui.focused(), Some(widget(&ui, &root, "button")));
-    let at = center(&ui, &link);
-    pointer(&mut ui, at, PointerKind::Move);
+    let at = support::center(&ui, &link);
+    support::pointer_at(&mut ui, at, PointerKind::Move);
     assert_ne!(ui.cursor_icon(), CursorIcon::Pointer);
-    pointer(&mut ui, at, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, at, PointerKind::Release(PointerButton::Primary));
+    support::click_at(&mut ui, at);
     assert_eq!(count.get(), 0);
     let color = link_color(&ui);
     assert_eq!(rects_in(&mut ui, color), 0);
@@ -186,10 +168,10 @@ fn the_underline_follows_hover_or_is_always_drawn() {
     let (root, _) = mount(&mut ui, |link| link);
     let color = link_color(&ui);
     assert_eq!(rects_in(&mut ui, color), 0, "no underline at rest");
-    let at = center(&ui, &widget(&ui, &root, "link"));
-    pointer(&mut ui, at, PointerKind::Move);
+    let at = support::center(&ui, &widget(&ui, &root, "link"));
+    support::pointer_at(&mut ui, at, PointerKind::Move);
     assert_eq!(rects_in(&mut ui, color), 1, "underline while hovered");
-    pointer(&mut ui, at, PointerKind::Leave);
+    support::pointer_at(&mut ui, at, PointerKind::Leave);
     assert_eq!(rects_in(&mut ui, color), 0, "underline gone after leaving");
 
     let mut ui = self::ui();

@@ -1,6 +1,7 @@
 //! Collapsible sections and accordions: toggling, retained hidden state,
 //! focus on collapse, bound expansion, reveals, keyed identity and workspace
 //! persistence.
+use crate::support;
 use pert_ui::*;
 use std::time::Duration;
 
@@ -14,7 +15,7 @@ fn ui() -> Runtime {
 }
 
 fn flush(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 fn label(key: &str) -> Element {
@@ -53,15 +54,8 @@ fn press(ui: &mut Runtime, code: KeyCode) {
     flush(ui);
 }
 
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    flush(ui);
-}
-
 fn click(ui: &mut Runtime, x: f32, y: f32) {
-    pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::click_at(ui, Point::new(x, y).unwrap());
 }
 
 /// The top of a component in window coordinates.
@@ -117,18 +111,10 @@ fn the_header_toggles_with_keys_and_a_click_on_the_header_only() {
     click(&mut ui, 40.0, y);
     assert!(shown(&ui, "body"));
     // A press released away from the header does not toggle.
-    pointer(
+    support::drag_between(
         &mut ui,
-        40.0,
-        5.0,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(&mut ui, 40.0, y, PointerKind::Move);
-    pointer(
-        &mut ui,
-        40.0,
-        y,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(40.0, 5.0).unwrap(),
+        Point::new(40.0, y).unwrap(),
     );
     assert!(shown(&ui, "body"));
 }
@@ -297,7 +283,7 @@ fn hiding_and_focus_loss_cancel_an_armed_header() {
         .unwrap();
     flush(&mut ui);
     let section = find(&ui, &root, "section");
-    pointer(
+    support::pointer(
         &mut ui,
         40.0,
         5.0,
@@ -307,7 +293,7 @@ fn hiding_and_focus_loss_cancel_an_armed_header() {
     flush(&mut ui);
     ui.set_visible(&section, true).unwrap();
     flush(&mut ui);
-    pointer(
+    support::pointer(
         &mut ui,
         40.0,
         5.0,
@@ -425,7 +411,7 @@ fn an_armed_section_refuses_restore() -> TestResult {
     ))?;
     flush(&mut ui);
     let saved = ui.capture_workspace()?;
-    pointer(
+    support::pointer(
         &mut ui,
         40.0,
         5.0,
@@ -924,7 +910,7 @@ fn expansion_binding_handoff_cancels_keyboard_and_pointer_activation() {
         let section = find(&ui, &root, "section");
         ui.focus(&section).unwrap();
         if mouse {
-            pointer(
+            support::pointer(
                 &mut ui,
                 10.0,
                 10.0,
@@ -935,7 +921,7 @@ fn expansion_binding_handoff_cancels_keyboard_and_pointer_activation() {
         }
         ui.reconcile_children(&root, describe(new.clone())).unwrap();
         if mouse {
-            pointer(
+            support::pointer(
                 &mut ui,
                 10.0,
                 10.0,

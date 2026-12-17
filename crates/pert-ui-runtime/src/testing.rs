@@ -1,8 +1,9 @@
 //! Driving an application in a headless test, as a user would.
 //!
-//! [`Driver`] clicks a component or an item a component draws itself, such
-//! as a table's column title, replaces or types text, presses keys and
-//! chords, clears focus, settles the runtime after each step, checks that a
+//! [`Driver`] clicks a component, a point or an item a component draws itself,
+//! such as a table's column title, drags between points ([`PointerDrag`] for
+//! one a test holds), replaces or types text, presses keys and chords, clears
+//! focus, settles the runtime after each step, checks that a
 //! window stays quiet over an interval ([`QuietReport`]), finds a
 //! component's [`Semantics`] and lists the components one address segment
 //! below a parent in order ([`AddressChild`]); [`TestError`] names what a
@@ -305,9 +306,14 @@ pub use crate::{
 /// and [`Self::click_item`] require that no key is held and no modifier is reported
 /// ([`Runtime::keyboard`]), and report [`TestError::InputHeld`] otherwise, so
 /// a helper never releases a press the test made through the low-level
-/// methods. The runtime exposes no pointer-button state: a test that pressed a
-/// button through [`Runtime::pointer_input`] releases it before
-/// [`Self::click`] or [`Self::click_item`].
+/// methods. The actions at a window point, [`Self::pointer`],
+/// [`Self::click_at`], [`Self::drag`] and [`Self::begin_drag`], leave the
+/// keyboard alone and accept held keys and modifiers, which are part of many
+/// pointer gestures, such as a Shift-click; only an abandoned drag, as after
+/// a failed step, drops them. The runtime exposes no
+/// pointer-button state: a test that pressed a button through
+/// [`Self::pointer`] or [`Runtime::pointer_input`] releases it before an
+/// action that presses one.
 ///
 /// A compound action releases everything it pressed, even when a step fails:
 /// a key or button whose press returned an error is still released, because
@@ -377,7 +383,7 @@ struct Steps {
 }
 impl Steps {
     /// Records an action step's error; returns whether the step succeeded.
-    fn step<T>(&mut self, result: Result<T, RuntimeError>) -> bool {
+    fn step<T, E: Into<TestError>>(&mut self, result: Result<T, E>) -> bool {
         match result {
             Ok(_) => true,
             Err(error) => {
@@ -1007,18 +1013,135 @@ impl<'a> Driver<'a> {
             RevealOutcome::Unmounted => return Err(RuntimeError::Unmounted.into()),
             _ => {}
         }
-        let [x, y, width, height] = self
+        let bounds = self
             .runtime
             .bounds(id)?
-            .ok_or(TestError::NotLaidOut { key })?
-            .values();
-        let at = Point::new(x + width / 2.0, y + height / 2.0).map_err(RuntimeError::from)?;
+            .ok_or(TestError::NotLaidOut { key })?;
+        self.click_at(bounds.center())
+    }
+    /// Clicks the window point `at` with the primary button, then settles.
+    ///
+    /// For a place that is not a component's middle: a table cell, a point on
+    /// a custom canvas, or outside an open menu. Nothing is revealed and the
+    /// pointer is not moved there first; the press and release go through
+    /// [`Runtime::pointer_input`] in the selected window, without a flush
+    /// between them. Where [`Self::click`] clicks a component's middle,
+    /// [`Rect::offset`] and [`Point::offset`] name another place in its
+    /// [`Runtime::bounds`].
+    ///
+    /// Held keys and modifiers stay as they are, so a test of a Shift-click
+    /// reports Shift with [`Runtime::native_modifiers`] first. Two clicks at
+    /// one point are [`Self::FRAME`] apart and count as a double click, as for
+    /// [`Self::click`]. Requires no pointer button held; see
+    /// [neutral input](Self#neutral-input-and-cleanup).
+    ///
+    /// # Errors
+    /// The errors of [`Runtime::pointer_input`], with
+    /// [cleanup](Self#neutral-input-and-cleanup) as described, and of the
+    /// settle.
+    pub fn click_at(&mut self, at: Point) -> Result<(), TestError> {
         let mut steps = Steps::default();
-        steps.step(self.pointer(at, PointerKind::Press(PointerButton::Primary)));
-        steps.cleanup(self.pointer(at, PointerKind::Release(PointerButton::Primary)));
+        steps.step(self.send(at, PointerKind::Press(PointerButton::Primary)));
+        steps.cleanup(self.send(at, PointerKind::Release(PointerButton::Primary)));
         steps.finish()?;
         self.settle()?;
         Ok(())
+    }
+
+    /// Sends one pointer event at the window point `at`, then settles.
+    ///
+    /// For the events no other action sends: hovering with
+    /// [`PointerKind::Move`], the wheel with [`PointerKind::Scroll`], another
+    /// button, or a press a test checks before it releases it. Returns what
+    /// [`Runtime::pointer_input`] returned. Nothing is released for the test:
+    /// a press it sends stays held until it sends the release. A test that
+    /// needs several events before one flush, or an event outside the window,
+    /// calls [`Runtime::pointer_input`] itself.
+    ///
+    /// # Errors
+    /// The errors of [`Runtime::pointer_input`], after which nothing is
+    /// settled, and of the settle.
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::prelude::*;
+    /// use pert_ui::testing::*;
+    ///
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
+    /// let mut driver = Driver::new(&mut ui);
+    /// let outcome = driver.pointer(Point::new(5.0, 5.0)?, PointerKind::Move)?;
+    /// assert_eq!(outcome, InputOutcome::Ignored); // nothing is mounted there
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn pointer(&mut self, at: Point, kind: PointerKind) -> Result<InputOutcome, TestError> {
+        let outcome = self.send(at, kind)?;
+        self.settle()?;
+        Ok(outcome)
+    }
+
+    /// Drags with the primary button from one window point to another, then
+    /// settles.
+    ///
+    /// Presses at `from`, moves to `to` in four equal steps and releases
+    /// there, with a [`Self::settle`] after each event, so the component sees
+    /// movement and layout as during a real drag. The first step is a quarter
+    /// of the way: a component that waits for
+    /// [`DRAG_THRESHOLD`](crate::DRAG_THRESHOLD) may start its drag at a later
+    /// step, and a distance shorter than its threshold stays a click. A test
+    /// that checks something during the drag, cancels it or takes another path
+    /// uses [`Self::begin_drag`].
+    ///
+    /// Held keys and modifiers stay as they are unless the drag is abandoned.
+    /// A press soon after a click at
+    /// the same point continues its click series, as for [`Self::click`].
+    /// Requires no pointer button held; see
+    /// [neutral input](Self#neutral-input-and-cleanup).
+    ///
+    /// # Errors
+    /// The errors of [`Runtime::pointer_input`] and of the settles. A drag
+    /// whose press or movement failed is abandoned, as a dropped
+    /// [`PointerDrag`] is, rather than completed; when that fails too,
+    /// [`TestError::Cleanup`] carries both errors.
+    pub fn drag(&mut self, from: Point, to: Point) -> Result<(), TestError> {
+        let mut drag = self.begin_drag(from)?;
+        for step in 1..=DRAG_STEPS {
+            let moved = along(from, to, step as f32 / DRAG_STEPS as f32)
+                .map_err(TestError::from)
+                .and_then(|at| drag.move_to(at));
+            if let Err(error) = moved {
+                return Err(drag.abandon_after(error));
+            }
+        }
+        drag.release()
+    }
+
+    /// Presses the primary button at the window point `at`, settles, and
+    /// returns the drag to move, release or cancel.
+    ///
+    /// See [`PointerDrag`]. Held keys and modifiers stay as they are. Requires
+    /// no pointer button held; see
+    /// [neutral input](Self#neutral-input-and-cleanup).
+    ///
+    /// # Errors
+    /// The errors of [`Runtime::pointer_input`] and of the settle, after
+    /// abandoning the press; when that fails too, [`TestError::Cleanup`]
+    /// carries both errors.
+    pub fn begin_drag(&mut self, at: Point) -> Result<PointerDrag<'_>, TestError> {
+        // Held before the press: one that fails can still have been admitted.
+        let mut drag = PointerDrag {
+            window: self.runtime.current_window(),
+            driver: Driver::new(self.runtime),
+            at,
+            held: true,
+        };
+        match drag
+            .driver
+            .pointer(at, PointerKind::Press(PointerButton::Primary))
+        {
+            Ok(_) => Ok(drag),
+            Err(error) => Err(drag.abandon_after(error)),
+        }
     }
 
     /// Clicks the middle of the visible part of item `index` of `id`'s
@@ -1164,13 +1287,8 @@ impl<'a> Driver<'a> {
             .item(id, &key, index)?
             .bounds
             .ok_or(TestError::ItemWithoutBounds { key, index })?;
-        let at = Point::new(x + width / 2.0, y + height / 2.0).map_err(RuntimeError::from)?;
-        let mut steps = Steps::default();
-        steps.step(self.pointer(at, PointerKind::Press(PointerButton::Primary)));
-        steps.cleanup(self.pointer(at, PointerKind::Release(PointerButton::Primary)));
-        steps.finish()?;
-        self.settle()?;
-        Ok(())
+        let bounds = Rect::new(x, y, width, height).map_err(RuntimeError::from)?;
+        self.click_at(bounds.center())
     }
 
     /// Item `index` of `id`'s semantics, as an inspection reports it now.
@@ -1543,7 +1661,7 @@ impl<'a> Driver<'a> {
         steps.finish()
     }
 
-    fn pointer(&mut self, at: Point, kind: PointerKind) -> Result<InputOutcome, RuntimeError> {
+    fn send(&mut self, at: Point, kind: PointerKind) -> Result<InputOutcome, RuntimeError> {
         self.runtime.pointer_input(PointerEvent::new(at, kind))
     }
 
@@ -1569,6 +1687,246 @@ impl<'a> Driver<'a> {
             Ok(())
         } else {
             Err(TestError::InputHeld)
+        }
+    }
+}
+
+/// How many moves one [`Driver::drag`] makes.
+const DRAG_STEPS: u8 = 4;
+
+/// The point `fraction` of the way from one point to another, exactly `to` at
+/// one.
+fn along(from: Point, to: Point, fraction: f32) -> Result<Point, RuntimeError> {
+    if fraction >= 1.0 {
+        return Ok(to);
+    }
+    // In double precision, since the distance between two points can be
+    // beyond the range of `f32` when every point between them is not.
+    let between = |from: f32, to: f32| {
+        let (from, to) = (f64::from(from), f64::from(to));
+        (from + (to - from) * f64::from(fraction)) as f32
+    };
+    Ok(Point::new(
+        between(from.x(), to.x()),
+        between(from.y(), to.y()),
+    )?)
+}
+
+/// A drag with the primary button held, from [`Driver::begin_drag`].
+///
+/// The pointer's events go to the window that was selected when the drag
+/// began, each followed by a [`Driver::settle`] there. The drag borrows the
+/// runtime, which [`Self::runtime`] and [`Self::runtime_mut`] reach while the
+/// button is held; a window selected through them stays selected.
+///
+/// A drag ends with [`Self::release`] or [`Self::cancel`]. Dropping it before
+/// that, as an early return from a failed check does, abandons it so that the
+/// test leaves no button held: [`HostIntegration::cancel_input`] ends the gesture and
+/// drops held keys, and the button is released outside the window, where no
+/// control takes it for a click. Errors while dropping are ignored, and
+/// nothing is settled.
+///
+/// ```
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::component::*;
+/// use pert_ui::prelude::*;
+/// use pert_ui::testing::*;
+///
+/// /// Follows the pointer while the button is held; Escape restores it.
+/// struct Handle { at: Signal<f32>, start: Option<f32> }
+/// impl Component for Handle {
+///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
+///     fn focusable(&self) -> bool { true }
+///     fn cancel_input(&mut self, _: &mut EventContext) { self.start = None; }
+///     fn pointer_input(&mut self, cx: &mut EventContext, event: PointerEvent)
+///         -> Result<InputOutcome, RuntimeError> {
+///         match event.kind() {
+///             PointerKind::Press(PointerButton::Primary) => {
+///                 cx.request_focus();
+///                 cx.capture_pointer()?;
+///                 self.start = Some(self.at.get()?);
+///             }
+///             PointerKind::Move if self.start.is_some() => self.at.set(event.position().x())?,
+///             PointerKind::Release(PointerButton::Primary) => {
+///                 self.start = None;
+///                 cx.release_pointer();
+///             }
+///             _ => return Ok(InputOutcome::Ignored),
+///         }
+///         Ok(InputOutcome::Handled)
+///     }
+///     fn keyboard_event(&mut self, _: &mut EventContext, event: KeyEvent, _: &KeyboardState)
+///         -> Result<InputOutcome, RuntimeError> {
+///         match (event.code, self.start.take()) {
+///             (KeyCode::Escape, Some(start)) => {
+///                 self.at.set(start)?;
+///                 Ok(InputOutcome::Handled)
+///             }
+///             (_, start) => {
+///                 self.start = start;
+///                 Ok(InputOutcome::Ignored)
+///             }
+///         }
+///     }
+/// }
+///
+/// let mut ui = Runtime::new();
+/// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
+/// let at = ui.signal(10.0);
+/// ui.mount_tree(Element::new("handle", Handle { at: at.clone(), start: None }))?;
+/// let mut driver = Driver::new(&mut ui);
+/// driver.settle()?;
+///
+/// let start = Point::new(10.0, 10.0)?;
+/// let mut drag = driver.begin_drag(start)?;
+/// drag.move_to(start.offset(50.0, 0.0)?)?;
+/// assert_eq!(at.get()?, 60.0);
+/// drag.cancel()?;
+/// assert_eq!(at.get()?, 10.0);
+///
+/// driver.drag(start, start.offset(50.0, 0.0)?)?;
+/// assert_eq!(at.get()?, 60.0);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use = "a dropped drag is abandoned"]
+pub struct PointerDrag<'a> {
+    driver: Driver<'a>,
+    /// The window that holds the button.
+    window: NativeWindowId,
+    at: Point,
+    held: bool,
+}
+
+/// Shows where the pointer is and no runtime state.
+impl std::fmt::Debug for PointerDrag<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PointerDrag")
+            .field("at", &self.at)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PointerDrag<'_> {
+    /// The driven runtime, for reading what it shows during the drag.
+    pub fn runtime(&self) -> &Runtime {
+        self.driver.runtime()
+    }
+
+    /// The driven runtime, for input or changes made while the button is held.
+    pub fn runtime_mut(&mut self) -> &mut Runtime {
+        self.driver.runtime_mut()
+    }
+
+    /// Moves the pointer to the window point `at`, in one step, then settles.
+    ///
+    /// # Errors
+    /// The errors of [`Runtime::pointer_input`] and of the settle. The button
+    /// stays held.
+    pub fn move_to(&mut self, at: Point) -> Result<(), TestError> {
+        self.at = at;
+        self.in_window(|driver| driver.pointer(at, PointerKind::Move).map(drop))
+    }
+
+    /// Releases the button where the pointer is, then settles. The component
+    /// decides what that completes.
+    ///
+    /// # Errors
+    /// The errors of [`Runtime::pointer_input`] and of the settle. The button
+    /// counts as released either way.
+    pub fn release(mut self) -> Result<(), TestError> {
+        // The runtime forgets the button even when a callback fails, so the
+        // release is never sent twice.
+        self.held = false;
+        let at = self.at;
+        self.in_window(|driver| {
+            driver
+                .pointer(at, PointerKind::Release(PointerButton::Primary))
+                .map(drop)
+        })
+    }
+
+    /// Presses and releases Escape, then releases the button where the pointer
+    /// is and settles.
+    ///
+    /// This is how a user cancels a drag. Escape takes the
+    /// [native path](Driver#synthetic-keys), so a command or an open surface
+    /// may use it first, and it is the component that gives up its change. A
+    /// test of lost capture drops the drag instead.
+    ///
+    /// # Errors
+    /// [`TestError::InputHeld`] while Escape is already held, since another
+    /// press of it is a repeat, which cancels nothing; the drag is then
+    /// abandoned as when it is dropped. Otherwise the errors of
+    /// [`Runtime::command_key_input`], of [`Runtime::pointer_input`] and of the
+    /// settles. The button is released also when Escape failed, with
+    /// [cleanup](Driver#neutral-input-and-cleanup) as described.
+    pub fn cancel(mut self) -> Result<(), TestError> {
+        if self.runtime().keyboard().is_pressed(KeyCode::Escape) {
+            return Err(self.abandon_after(TestError::InputHeld));
+        }
+        self.held = false;
+        let at = self.at;
+        self.in_window(|driver| {
+            let mut steps = Steps::default();
+            steps.step(driver.tap(named(KeyCode::Escape, KeyAction::Press)));
+            steps.step(driver.settle());
+            steps.cleanup(driver.send(at, PointerKind::Release(PointerButton::Primary)));
+            steps.finish()?;
+            driver.settle()?;
+            Ok(())
+        })
+    }
+
+    /// Runs `action` with the drag's window selected, then selects the window
+    /// the test had.
+    fn in_window<E: From<RuntimeError>>(
+        &mut self,
+        action: impl FnOnce(&mut Driver<'_>) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let selected = self.driver.runtime.current_window();
+        if selected == self.window {
+            return action(&mut self.driver);
+        }
+        self.driver.runtime.select_window(&self.window)?;
+        let result = action(&mut self.driver);
+        let restored = self.driver.runtime.select_window(&selected);
+        result?;
+        Ok(restored?)
+    }
+
+    /// Ends the gesture without completing it. The release is outside the
+    /// window; it also ends a press that closed a menu, which the runtime
+    /// otherwise pairs with the next release.
+    fn abandon(&mut self) -> Result<(), RuntimeError> {
+        self.held = false;
+        let release = PointerKind::Release(PointerButton::Primary);
+        let release = PointerEvent::new(self.at, release).outside();
+        self.in_window(|driver| {
+            let cancelled = driver.runtime.cancel_input();
+            let released = driver.runtime.pointer_input(release);
+            cancelled?;
+            released?;
+            Ok(())
+        })
+    }
+
+    /// Abandons a drag that failed with `error`, and the error to report.
+    fn abandon_after(mut self, error: TestError) -> TestError {
+        match self.abandon() {
+            Ok(()) => error,
+            Err(cleanup) => TestError::Cleanup {
+                error: Box::new(error),
+                cleanup,
+            },
+        }
+    }
+}
+
+impl Drop for PointerDrag<'_> {
+    fn drop(&mut self) {
+        if self.held {
+            // A failed check dropped the drag; its error is the one to report.
+            let _ = self.abandon();
         }
     }
 }

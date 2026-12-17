@@ -4,8 +4,9 @@
 //! nothing, a fixed denial is never lifted by a binding, same-key
 //! redescription replaces the permission, and a foreign binding fails the
 //! update.
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -182,7 +183,7 @@ fn a_foreign_permission_fails_the_update() -> TestResult {
         let mut ui = runtime()?;
         let (parameter, _host) = gain(&mut ui)?;
         ui.mount_tree(build(parameter, foreign.read_only()))?;
-        assert_eq!(ui.flush(Duration::ZERO), Err(RuntimeError::ForeignRuntime));
+        assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
     }
     let mut ui = runtime()?;
     let color = ui.signal(Color::WHITE);
@@ -190,7 +191,7 @@ fn a_foreign_permission_fails_the_update() -> TestResult {
         "picker",
         ColorPicker::new(color).enabled(foreign.read_only()),
     ))?;
-    assert_eq!(ui.flush(Duration::ZERO), Err(RuntimeError::ForeignRuntime));
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
     Ok(())
 }
 
@@ -252,14 +253,11 @@ fn revoking_a_picker_mid_drag_writes_nothing_and_redescription_replaces_it() -> 
         PointerKind::Press(PointerButton::Primary),
     ))?;
     let moved = center(&ui, &area, 0.2, 0.8);
-    ui.pointer_input(PointerEvent::new(moved, PointerKind::Move))?;
+    Driver::new(&mut ui).pointer(moved, PointerKind::Move)?;
     settle(&mut ui);
     allowed.set(false)?;
     settle(&mut ui);
-    ui.pointer_input(PointerEvent::new(
-        moved,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).pointer(moved, PointerKind::Release(PointerButton::Primary))?;
     settle(&mut ui);
     assert_eq!(color.get()?.to_hex(), "#ff0000", "the drag wrote nothing");
     assert_ne!(ui.focused(), Some(area.clone()), "focus left the area");
@@ -325,12 +323,7 @@ fn revoking_a_header_cancels_its_armed_press_and_keeps_expansion() -> TestResult
         assert!(disabled(&ui, "control"), "{kind}");
         // A pointer press on the header is refused while denied.
         let header = center(&ui, &control, 0.5, 0.05);
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            ui.pointer_input(PointerEvent::new(header, kind))?;
-        }
+        Driver::new(&mut ui).click_at(header)?;
         settle(&mut ui);
         assert!(!visible(&ui), "{kind}: pointer refused");
 

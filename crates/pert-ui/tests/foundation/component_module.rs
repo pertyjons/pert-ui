@@ -7,8 +7,8 @@
 //! writes. `every_name` imports each promised name on its own, so a removed
 //! re-export fails even where the probe does not use it. The test driving it is ordinary application code and globs the
 //! prelude.
+use pert_ui::testing::Driver;
 use pert_ui::{ComponentInspection, OverlapPolicy, SemanticRole, prelude::*, testing::*};
-use std::time::Duration;
 
 mod widget {
     use pert_ui::component::*;
@@ -211,7 +211,7 @@ fn a_component_written_from_the_component_module_alone_runs_its_contracts()
             armed: None,
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
 
     // A kept task receipt reports the deferred work's success.
     let at = |x: f32| Point::new(x, 10.0);
@@ -219,11 +219,7 @@ fn a_component_written_from_the_component_module_alone_runs_its_contracts()
         at(10.0)?,
         PointerKind::Press(PointerButton::Secondary),
     ))?;
-    ui.pointer_input(PointerEvent::new(
-        at(10.0)?,
-        PointerKind::Release(PointerButton::Secondary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(at(10.0)?, PointerKind::Release(PointerButton::Secondary))?;
     assert!(record.borrow().task_succeeded());
 
     // A press and a move past the threshold start a drag; releasing over the
@@ -233,11 +229,7 @@ fn a_component_written_from_the_component_module_alone_runs_its_contracts()
         PointerKind::Press(PointerButton::Primary),
     ))?;
     ui.pointer_input(PointerEvent::new(at(40.0)?, PointerKind::Move))?;
-    ui.pointer_input(PointerEvent::new(
-        at(40.0)?,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(at(40.0)?, PointerKind::Release(PointerButton::Primary))?;
     assert_eq!(record.borrow().drags.len(), 1);
 
     // The focused component claims Tab.
@@ -278,7 +270,7 @@ fn a_component_can_return_its_own_error_with_only_the_component_glob() -> Result
     let mut ui = Runtime::new();
     ui.mount_tree(Element::new("refused", widget::Refused))?;
     let error = ui
-        .flush(Duration::ZERO)
+        .flush(ui.now())
         .expect_err("the component refuses its update");
     assert!(matches!(error, RuntimeError::Application(_)));
     assert_eq!(error.to_string(), "the application refused this update");

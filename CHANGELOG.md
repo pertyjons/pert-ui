@@ -7,6 +7,14 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Driver::pointer`, `click_at`, `drag` and `begin_drag` for pointer
+  input at window points in a headless test. `begin_drag` returns a
+  `testing::PointerDrag` with `move_to`, `release` and `cancel`; dropping it
+  leaves no button held. They replace pairs of `Runtime::pointer_input` and
+  `flush`, which remain for input that must not settle.
+- Added `Rect::center`, `inset`, `offset`, `from_corners` and `union`, and
+  `Point::offset` and `distance`.
+
 - The diagram editor, live mixer, log explorer and inventory examples moved
   from the `pert-ui` package to their own packages in `examples/`, beside the
   text and interval editors, and no longer ship with the library. They open

@@ -3,8 +3,8 @@
 //! `Spinner::new(record.running)`, and holds no signal per row. A
 //! republished source describes the mounted rows again, and a row mounted by
 //! a scroll is built from the current record.
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::time::Duration;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 const ROW: f32 = 32.0;
@@ -80,7 +80,7 @@ fn table_rows_describe_their_bars_and_spinners_from_the_records() -> TestResult 
         TableSource::new(Jobs(store.get()?)),
     )?;
     let root = ui.mount_tree(Table::new(&table, ROW)?.key("table"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let cell =
         |ui: &Runtime, row: &str, key: &str| -> Result<WidgetId, Box<dyn std::error::Error>> {
             let row = ui.find_descendant(&root, row)?.ok_or("a row")?;
@@ -100,7 +100,7 @@ fn table_rows_describe_their_bars_and_spinners_from_the_records() -> TestResult 
         jobs[0].running = false;
     })?;
     publish(&store, &table)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         cell(&ui, "a", "bar")?,
         a_bar,
@@ -152,23 +152,22 @@ fn a_list_row_mounted_by_a_scroll_shows_its_records_status() -> TestResult {
     );
     let source = records.map(|records| ListSource::new(Tasks(records.clone())))?;
     let root = ui.mount_tree(VirtualList::new(source, ROW)?.key("list"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let first = ui.find(&root, &["1", "progress"])?.ok_or("row 1's bar")?;
     assert_eq!(property(&ui, &first, "status")?, text("determinate"));
 
-    let wheel = |ui: &mut Runtime, dy: f32| -> Result<(), RuntimeError> {
-        ui.pointer_input(PointerEvent::new(
+    let wheel = |ui: &mut Runtime, dy: f32| -> Result<(), Box<dyn std::error::Error>> {
+        Driver::new(ui).pointer(
             Point::new(10.0, 10.0)?,
             PointerKind::Scroll(Point::new(0.0, dy)?),
-        ))?;
-        ui.flush(Duration::ZERO)?;
+        )?;
         Ok(())
     };
     wheel(&mut ui, 600.0)?;
     assert_eq!(ui.find(&root, &["1"])?, None, "scrolled out and unmounted");
     // The record changes while its row is not mounted.
     records.update(|records| records[0].1 = ProgressStatus::Succeeded)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     wheel(&mut ui, -600.0)?;
     let again = ui.find(&root, &["1", "progress"])?.ok_or("row 1's bar")?;
     assert_ne!(again, first, "a remounted row");

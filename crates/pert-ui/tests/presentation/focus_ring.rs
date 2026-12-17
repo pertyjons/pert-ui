@@ -3,8 +3,8 @@
 //! independence of the focus color from the `Primary` accent, and pressed
 //! colors that follow it by default.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::time::Duration;
 
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
@@ -19,20 +19,16 @@ fn pressed_focused_button(
     ui: &mut Runtime,
 ) -> std::result::Result<Rect, Box<dyn std::error::Error>> {
     let id = ui.mount_tree(Element::new("button", Button::new("Apply", |_| Ok(()))))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&id)?;
     let bounds = ui.bounds(&id)?.ok_or("button has no bounds")?;
-    let center = Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
+    let center = bounds.center();
     for kind in [
         PointerKind::Move,
         PointerKind::Press(PointerButton::Primary),
     ] {
-        ui.pointer_input(PointerEvent::new(center, kind))?;
+        Driver::new(ui).pointer(center, kind)?;
     }
-    ui.flush(Duration::ZERO)?;
     Ok(bounds)
 }
 
@@ -202,9 +198,9 @@ fn an_accent_matching_the_background_keeps_focus_visible() -> Result {
                 Element::new("end", Label::new("End")),
             ),
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.focus(&split)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(
             uses(&ui.paint()?, focus),
             "{mode:?} focused divider keeps FocusRing"
@@ -226,13 +222,13 @@ fn a_focused_divider_keeps_the_focus_color_while_dragged() -> Result {
             Element::new("end", Label::new("End")),
         ),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let start = ui
         .find_descendant(&split, "start")?
         .ok_or("no start pane")?;
     let before = ui.bounds(&start)?.ok_or("start has no bounds")?;
     ui.focus(&split)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let focus = Palette::dark().color(ColorRole::FocusRing);
     let scene = ui.paint()?;
     assert!(!uses(&scene, accent));
@@ -249,7 +245,7 @@ fn a_focused_divider_keeps_the_focus_color_while_dragged() -> Result {
     ] {
         ui.pointer_input(PointerEvent::new(point, kind))?;
     }
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let after = ui.bounds(&start)?.ok_or("start has no bounds")?;
     assert!(after.width() < before.width(), "the drag resized the panes");
     let scene = ui.paint()?;

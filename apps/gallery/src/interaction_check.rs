@@ -351,12 +351,8 @@ fn type_text(ui: &mut Runtime, text: &str) -> Outcome {
 
 /// The center of a presented component, in window-logical coordinates.
 fn center(ui: &Runtime, id: &WidgetId) -> Result<Point, String> {
-    let [x, y, width, height] = ui
-        .bounds(id)
-        .map_err(failed)?
-        .ok_or("the target is not presented")?
-        .values();
-    Point::new(x + width / 2.0, y + height / 2.0).map_err(failed)
+    let bounds = ui.bounds(id).map_err(failed)?;
+    Ok(bounds.ok_or("the target is not presented")?.center())
 }
 
 fn pointer(ui: &mut Runtime, at: Point, kind: PointerKind) -> Outcome {
@@ -385,7 +381,7 @@ fn revealed(ui: &mut Runtime, id: &WidgetId) -> Outcome {
 /// Presses and releases the primary button at `at`, then flushes at the
 /// runtime's current time.
 ///
-/// `Driver::click` and `Driver::click_item` are not used for this: each ends
+/// The driver's own actions are not used for this: each ends
 /// by advancing the runtime's clock one test frame, and in the native run the
 /// window loop owns the clock, so a later real-time flush would be refused as
 /// a reversed clock.
@@ -414,8 +410,8 @@ fn click_item(ui: &mut Runtime, id: &WidgetId, index: usize) -> Outcome {
         .ok_or_else(|| format!("the target has no item {index}"))?
         .bounds
         .ok_or_else(|| format!("item {index} has no bounds"))?;
-    let at = Point::new(x + width / 2.0, y + height / 2.0).map_err(failed)?;
-    press(ui, at)
+    let bounds = Rect::new(x, y, width, height).map_err(failed)?;
+    press(ui, bounds.center())
 }
 
 /// A part of the menu bar's history control.
@@ -832,10 +828,10 @@ pub(crate) fn steps() -> Vec<Step> {
                 pointer(ui, start, PointerKind::Move)?;
                 pointer(ui, start, PointerKind::Press(PointerButton::Primary))?;
                 for rise in [10.0, 25.0, 40.0] {
-                    let at = Point::new(start.x(), start.y() - rise).map_err(failed)?;
+                    let at = start.offset(0.0, -rise).map_err(failed)?;
                     pointer(ui, at, PointerKind::Move)?;
                 }
-                let end = Point::new(start.x(), start.y() - 40.0).map_err(failed)?;
+                let end = start.offset(0.0, -40.0).map_err(failed)?;
                 pointer(ui, end, PointerKind::Release(PointerButton::Primary))
             },
             check: |ui, scene| {
@@ -1206,8 +1202,8 @@ pub(crate) fn steps() -> Vec<Step> {
                         .get(1)
                         .and_then(|item| item.bounds)
                         .ok_or("the second menu row has no visible window bounds")?;
-                    let at = Point::new(x + width / 2.0, y + height / 2.0).map_err(failed)?;
-                    (items, at)
+                    let row = Rect::new(x, y, width, height).map_err(failed)?;
+                    (items, row.center())
                 };
                 key(ui, KeyCode::Escape)?;
                 ui.focus(&document).map_err(failed)?;

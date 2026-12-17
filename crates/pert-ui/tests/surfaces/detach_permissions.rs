@@ -3,6 +3,7 @@
 //! reads its current value when a detach is asked for, the strip's drag
 //! affordance follows a binding, revocation during a drag-out forbids the
 //! drop, and an already detached view keeps its window.
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::time::Duration;
@@ -63,11 +64,10 @@ fn drag_out(
         PointerKind::Move,
     ))?;
     between(ui)?;
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(ui).pointer(
         Point::new(40.0, 110.0)?,
         PointerKind::Release(PointerButton::Primary),
-    ))?;
-    flush(ui)?;
+    )?;
     let requests = ui.take_presentation_requests()?;
     Ok(requests
         .iter()

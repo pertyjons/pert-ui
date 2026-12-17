@@ -77,10 +77,7 @@ impl<T: Clone + Eq + 'static> Shared<T> {
 ///
 /// ```
 /// # use pert_ui_widgets as pert_ui;
-/// use pert_ui::{
-///     Element, HistoryNavigator, NavigationHistory, PointerButton, PointerEvent, PointerKind,
-///     Point, Runtime, Viewport,
-/// };
+/// use pert_ui::{Element, HistoryNavigator, NavigationHistory, Runtime, Viewport, testing::Driver};
 /// use std::{cell::RefCell, rc::Rc, time::Duration};
 /// let mut ui = Runtime::new();
 /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
@@ -99,11 +96,7 @@ impl<T: Clone + Eq + 'static> Shared<T> {
 /// ui.flush(Duration::ZERO)?;
 /// // Click Back: the history moves and the application shows the place.
 /// let back = ui.find_descendant(&root, "back")?.ok_or("no back button")?;
-/// let [x, y, w, h] = ui.bounds(&back)?.ok_or("not laid out")?.values();
-/// let center = Point::new(x + w / 2.0, y + h / 2.0)?;
-/// for kind in [PointerKind::Press(PointerButton::Primary), PointerKind::Release(PointerButton::Primary)] {
-///     ui.pointer_input(PointerEvent::new(center, kind))?;
-/// }
+/// Driver::new(&mut ui).click(&back)?;
 /// assert_eq!(*shown.borrow(), Some("colors"));
 /// assert_eq!(history.current().get()?.map(|e| *e.value()), Some("colors"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -460,8 +453,8 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{
-///     Element, HistoryButtons, Label, NavigationHistory, Point, PointerButton, PointerEvent,
-///     PointerKind, Runtime, Viewport,
+///     Element, HistoryButtons, Label, NavigationHistory, Point, PointerButton, PointerKind,
+///     Runtime, Viewport, testing::Driver,
 /// };
 /// use std::time::Duration;
 /// let mut ui = Runtime::new();
@@ -475,8 +468,9 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
 /// ))?;
 /// ui.flush(Duration::ZERO)?;
 /// let point = Point::new(10.0, 10.0)?;
-/// ui.pointer_input(PointerEvent::new(point, PointerKind::Press(PointerButton::Back)))?;
-/// ui.pointer_input(PointerEvent::new(point, PointerKind::Release(PointerButton::Back)))?;
+/// let mut driver = Driver::new(&mut ui);
+/// driver.pointer(point, PointerKind::Press(PointerButton::Back))?;
+/// driver.pointer(point, PointerKind::Release(PointerButton::Back))?;
 /// assert_eq!(history.current().get()?.map(|entry| *entry.value()), Some(1));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```

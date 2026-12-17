@@ -13,9 +13,59 @@
 pub mod font;
 
 use pert_ui::{
-    Color, DisplayList, DrawCommand, KeyAction, KeyCode, Paint, Rect, Runtime, Semantics,
-    ShapeGeometry, ShownTaskReceipt, TaskReceipt, TaskStatus, WidgetId,
+    Color, DisplayList, DrawCommand, InputOutcome, KeyAction, KeyCode, Paint, Point, PointerKind,
+    Rect, Runtime, Semantics, ShapeGeometry, ShownTaskReceipt, TaskReceipt, TaskStatus, WidgetId,
+    testing::Driver,
 };
+
+/// The middle of a laid-out component, in window coordinates.
+#[track_caller]
+pub fn center(ui: &Runtime, id: &WidgetId) -> Point {
+    match ui.bounds(id) {
+        Ok(Some(bounds)) => bounds.center(),
+        other => panic!("{id:?} has no bounds: {other:?}"),
+    }
+}
+
+/// The coordinates of a point, for a test that derives others from them.
+pub fn xy(at: Point) -> (f32, f32) {
+    (at.x(), at.y())
+}
+
+/// One pointer event at window coordinates, settled as [`Driver::pointer`]
+/// does. A test of input before a flush calls [`Runtime::pointer_input`].
+#[track_caller]
+pub fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) -> InputOutcome {
+    match Point::new(x, y) {
+        Ok(at) => pointer_at(ui, at, kind),
+        Err(error) => panic!("({x}, {y}): {error}"),
+    }
+}
+
+/// [`pointer`] at a point.
+#[track_caller]
+pub fn pointer_at(ui: &mut Runtime, at: Point, kind: PointerKind) -> InputOutcome {
+    match Driver::new(ui).pointer(at, kind) {
+        Ok(outcome) => outcome,
+        Err(error) => panic!("{kind:?} at {at:?}: {error}"),
+    }
+}
+
+/// A primary click at a window point, as [`Driver::click_at`] makes it.
+#[track_caller]
+pub fn click_at(ui: &mut Runtime, at: Point) {
+    if let Err(error) = Driver::new(ui).click_at(at) {
+        panic!("a click at {at:?}: {error}");
+    }
+}
+
+/// A primary drag between two window points, as [`Driver::drag`] makes it.
+#[track_caller]
+pub fn drag_between(ui: &mut Runtime, from: Point, to: Point) {
+    if let Err(error) = Driver::new(ui).drag(from, to) {
+        panic!("a drag from {from:?} to {to:?}: {error}");
+    }
+}
 
 /// The solid colors a rectangle, mask or shape command paints with: a
 /// shape's fill and then its border. Other commands give none.

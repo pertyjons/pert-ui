@@ -7,8 +7,9 @@
 //! collections' existing redescription and the settle loop, not a transition
 //! compared with the `new` behavior. Ending the draft on every description
 //! also fails the draft assertions here.
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log = Rc<RefCell<Vec<String>>>;
@@ -104,7 +105,7 @@ fn begin(ui: &mut Runtime, title: &WidgetId, typed: &str) -> TestResult {
         ui.text_command(title, TextCommand::BeginEdit)?,
         TextCommandOutcome::Handled
     );
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.text_input(typed)?;
     Ok(())
 }
@@ -124,13 +125,13 @@ fn a_list_row_keeps_its_draft_across_record_changes_and_scrolling() -> TestResul
         })
     })?;
     let list = ui.mount_tree(VirtualList::new(source, ROW)?.key("list"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let title = ui.find(&list, &["2", "title"])?.ok_or("a title")?;
     begin(&mut ui, &title, "Typed")?;
 
     // A change to another record describes every mounted row again.
     edit(&store, 1, |task| task.done = true)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         property(&ui, &title, "editing")?,
         Some(InspectValue::Bool(true))
@@ -144,11 +145,10 @@ fn a_list_row_keeps_its_draft_across_record_changes_and_scrolling() -> TestResul
 
     // So does a scroll that mounts another row.
     let before = mounted(&ui, &list)?;
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(10.0, 10.0)?,
         PointerKind::Scroll(Point::new(0.0, 2.0 * ROW)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     let after = mounted(&ui, &list)?;
     assert!(
         after.iter().any(|key| !before.contains(key)),
@@ -163,7 +163,7 @@ fn a_list_row_keeps_its_draft_across_record_changes_and_scrolling() -> TestResul
     ui.key_input(KeyCode::Enter, KeyAction::Press)?;
     assert_eq!(*log.borrow(), ["2 title Typed"]);
     assert_eq!(store.get()?[1].title, "Typed");
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(property(&ui, &title, "text")?, text("Typed"));
     assert_eq!(
         property(&ui, &title, "editing")?,
@@ -189,25 +189,25 @@ fn a_filter_keeps_the_draft_of_a_row_it_keeps_and_ends_one_it_removes() -> TestR
     })?;
     let filter = ListFilter::new(&ui, source)?;
     let list = ui.mount_tree(VirtualList::new(filter.items(), ROW)?.key("list"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let matcher = FilterMatcher::substring();
     let title = ui.find(&list, &["2", "title"])?.ok_or("a title")?;
     begin(&mut ui, &title, "Typed")?;
 
     // A query that keeps the edited row keeps its draft.
     filter.filter("Task", &matcher)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.find(&list, &["2", "title"])?, Some(title.clone()));
     assert_eq!(property(&ui, &title, "draft")?, text("Typed"));
 
     // One that removes the row ends the draft unsaved, with no callback.
     filter.filter("Task 3", &matcher)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.find(&list, &["2"])?, None);
     assert!(log.borrow().is_empty(), "{:?}", log.borrow());
     assert_eq!(store.get()?[1].title, "Task 2");
     filter.filter("", &matcher)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let title = ui.find(&list, &["2", "title"])?.ok_or("a title")?;
     assert_eq!(
         property(&ui, &title, "editing")?,
@@ -295,7 +295,7 @@ fn a_table_cell_checkbox_keeps_its_press_and_shows_the_applied_value() -> TestRe
     )?;
     *table.borrow_mut() = Some(controller.clone());
     let root = ui.mount_tree(Table::new(&controller, ROW)?.key("table"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let check = ui.find_descendant(&root, "2")?.ok_or("a row")?;
     let check = ui.find_descendant(&check, "check")?.ok_or("a checkbox")?;
     let [x, y, _, height] = ui.bounds(&check)?.ok_or("laid out")?.values();
@@ -308,7 +308,7 @@ fn a_table_cell_checkbox_keeps_its_press_and_shows_the_applied_value() -> TestRe
     ))?;
     edit(&store, 3, |task| task.done = true)?;
     publish(&store, &table, &log)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // The release proposes; it is the last input call before the one flush
     // that shows the applied value.
     ui.pointer_input(PointerEvent::new(
@@ -317,7 +317,7 @@ fn a_table_cell_checkbox_keeps_its_press_and_shows_the_applied_value() -> TestRe
     ))?;
     assert_eq!(*log.borrow(), ["2 done true"]);
     assert!(store.get()?[1].done);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         property(&ui, &check, "checked")?,
         Some(InspectValue::Bool(true))
@@ -325,18 +325,17 @@ fn a_table_cell_checkbox_keeps_its_press_and_shows_the_applied_value() -> TestRe
 
     // A keyboard press survives a scroll that mounts another row.
     ui.focus(&check)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.key_input(KeyCode::Space, KeyAction::Press)?;
     let unmounted = (1..=30)
         .map(|id: u64| id.to_string())
         .find(|key| matches!(ui.find_descendant(&root, key), Ok(None)))
         .ok_or("an unmounted row")?;
     let body = ui.bounds(&root)?.ok_or("laid out")?.values();
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(body[0] + 100.0, body[1] + 2.0 * ROW)?,
         PointerKind::Scroll(Point::new(0.0, ROW)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     assert!(
         ui.find_descendant(&root, &unmounted)?.is_some(),
         "row {unmounted} mounted"
@@ -344,7 +343,7 @@ fn a_table_cell_checkbox_keeps_its_press_and_shows_the_applied_value() -> TestRe
     assert_eq!(ui.focused(), Some(check.clone()));
     ui.key_input(KeyCode::Space, KeyAction::Release)?;
     assert_eq!(*log.borrow(), ["2 done true", "2 done false"]);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         property(&ui, &check, "checked")?,
         Some(InspectValue::Bool(false))

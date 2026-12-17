@@ -11,7 +11,6 @@ use pert_ui::testing::Driver;
 use pert_ui::*;
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::Duration;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log = Rc<RefCell<Vec<String>>>;
@@ -110,7 +109,7 @@ impl Fixture {
             ])
             .key("app"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let issues = ui.validation_report().issues;
         assert!(issues.is_empty(), "{issues:?}");
         Ok(Self {

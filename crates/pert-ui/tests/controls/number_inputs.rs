@@ -99,7 +99,7 @@ fn escape_hide_and_removal_discard_drafts_and_release_subscriptions() {
     ui.unmount(&field).unwrap();
     assert_eq!(value.get().unwrap(), 7);
     value.set(8).unwrap();
-    assert_eq!(ui.flush(Duration::ZERO).unwrap().components_updated, 0);
+    assert_eq!(ui.flush(ui.now()).unwrap().components_updated, 0);
 }
 
 #[test]
@@ -361,7 +361,7 @@ fn readonly_disabled_foreign_and_invalid_external_values() {
         IntegerInput::new(foreign.signal(0)),
     ))
     .unwrap();
-    assert_eq!(ui.flush(Duration::ZERO), Err(RuntimeError::ForeignRuntime));
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
     let mut ui = Runtime::new();
     let value = ui.signal(0.0);
     mount(&mut ui, DecimalInput::new(value.clone()));
@@ -447,7 +447,7 @@ fn a_refused_external_value_keeps_the_field_and_the_runtime_working() {
             .palette(theme.mode().unwrap())
             .unwrap()
             .color(ColorRole::Error);
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert!(
             ui.paint()
                 .unwrap()
@@ -561,7 +561,7 @@ fn public_focus_hook_errors_do_not_block_cleanup_and_window_errors_are_delivered
         .mount_tree(Element::new("second", Button::new("Other", |_| Ok(()))))
         .unwrap();
     ui.focus(&first).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(
         ui.inspect()
             .components
@@ -589,9 +589,9 @@ fn public_focus_hook_errors_do_not_block_cleanup_and_window_errors_are_delivered
     assert!(ui.focused().is_none());
     assert_eq!(calls.get(), 3);
     assert!(ui.needs_paint());
-    assert_eq!(ui.flush(Duration::ZERO), Err(RuntimeError::Exhausted));
-    assert_eq!(ui.flush(Duration::ZERO), Err(RuntimeError::Exhausted));
-    ui.flush(Duration::ZERO).unwrap();
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::Exhausted));
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::Exhausted));
+    ui.flush(ui.now()).unwrap();
     ui.focus(&first).unwrap();
     ui.set_visible(&first, false).unwrap();
     ui.unmount(&first).unwrap();
@@ -617,8 +617,7 @@ fn focus_error_still_delivers_the_click_and_preserves_new_capture() {
     let children = ui.children(&root).unwrap();
     ui.focus(&children[0]).unwrap();
     frame(&mut ui);
-    let [x, y, w, h] = ui.bounds(&children[1]).unwrap().unwrap().values();
-    let position = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
+    let position = ui.bounds(&children[1]).unwrap().unwrap().center();
     assert_eq!(
         ui.pointer_input(PointerEvent::new(
             position,
@@ -719,16 +718,7 @@ fn pointer_focus_save_refreshes_shared_fields_before_caret_placement() {
     replace(&mut ui, "99");
     let [x, y, w, h] = ui.bounds(&fields[1]).unwrap().unwrap().values();
     let point = Point::new(x + w - 5.0, y + h / 2.0).unwrap();
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    support::click_at(&mut ui, point);
     assert_eq!(value.get().unwrap(), 99);
     ui.text_input("1").unwrap();
     key(&mut ui, KeyCode::Enter);
@@ -914,7 +904,7 @@ fn a_decimal_input_edits_a_continuous_parameter_at_its_resolution() {
             DecimalInput::for_parameter(gain.clone()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let text = |ui: &Runtime| {
         ui.inspect()
             .components
@@ -934,7 +924,7 @@ fn a_decimal_input_edits_a_continuous_parameter_at_its_resolution() {
     tap(&mut ui, KeyCode::Backspace);
     ui.text_input("1.5").unwrap();
     tap(&mut ui, KeyCode::Enter);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         gain.snapshot().get().unwrap().base,
         0.1,
@@ -942,7 +932,7 @@ fn a_decimal_input_edits_a_continuous_parameter_at_its_resolution() {
     );
     tap(&mut ui, KeyCode::Escape);
     host.write_base(0.25).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(text(&ui), Some(InspectValue::Text("0.25".into())));
     tap(&mut ui, KeyCode::End);
     for _ in 0..4 {
@@ -950,7 +940,7 @@ fn a_decimal_input_edits_a_continuous_parameter_at_its_resolution() {
     }
     ui.text_input("0.75").unwrap();
     tap(&mut ui, KeyCode::Enter);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(gain.snapshot().get().unwrap().base, 0.75);
 }
 
@@ -1060,11 +1050,7 @@ fn escape_bubbles_from_a_clean_number_field_and_cancels_a_changed_draft() {
                 .unwrap();
             escape(&mut ui, native);
             assert_eq!(escapes.get(), 3, "{case}: during a drag");
-            ui.pointer_input(PointerEvent::new(
-                end,
-                PointerKind::Release(PointerButton::Primary),
-            ))
-            .unwrap();
+            support::pointer_at(&mut ui, end, PointerKind::Release(PointerButton::Primary));
             frame(&mut ui);
             escape(&mut ui, native);
             assert_eq!(escapes.get(), 4, "{case}: after the drag");

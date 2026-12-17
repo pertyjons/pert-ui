@@ -5,6 +5,7 @@
 //! transform a container gives its children. Like the coordinate contract they
 //! extend, they are written against observable `DisplayList` output and public
 //! queries rather than internal geometry.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
@@ -22,7 +23,7 @@ fn ui(width: f32, height: f32) -> Runtime {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui
 }
 
@@ -216,7 +217,7 @@ fn transforming_maps_the_outline_and_leaves_the_stroke_width_alone() {
     let mut ui = ui(200.0, 40.0);
     ui.mount_tree(Element::new("trace", Trace(stretched)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap().rasterized().unwrap();
     let DrawCommand::DrawMask { mask, .. } = scene.commands()[0] else {
         panic!("a stroke lowers to one mask");
@@ -257,7 +258,7 @@ fn a_quarter_turn_travels_with_the_command_and_shares_the_coverage() {
     }
     let mut ui = ui(100.0, 40.0);
     ui.mount_tree(Element::new("turned", Turned)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap();
     assert_eq!(scene.masks().len(), 1, "a turn samples the same coverage");
     let turns: Vec<_> = scene
@@ -355,7 +356,7 @@ fn children_are_shown_through_the_view_transform() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let block = ui.children(&root).unwrap()[0].clone();
     // offset + scale * (child_origin + p), with the child placed at the origin.
     assert_eq!(
@@ -393,7 +394,7 @@ fn view_transforms_nest_by_multiplication() {
             .content(Size::from([200, 200])),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let inner_id = ui.children(&root).unwrap()[0].clone();
     let block = ui.children(&inner_id).unwrap()[0].clone();
     // The inner offset is in the inner canvas's local pixels, which the outer
@@ -434,7 +435,7 @@ fn a_clip_is_mapped_with_the_content_it_clips() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap();
     let DrawCommand::DrawMask {
         rect: shown, clip, ..
@@ -460,7 +461,7 @@ fn content_outside_the_container_is_clipped_like_any_child() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(fills(&ui.paint().unwrap()), [[0.0, 0.0, 100.0, 100.0]]);
 }
 
@@ -485,7 +486,7 @@ fn vector_geometry_carries_its_scale_to_the_backend() {
         Canvas::new(transform.read_only(), vec![Element::new("disc", Disc)]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap();
     let DrawCommand::DrawVector { origin, scale, .. } = scene.commands()[0] else {
         panic!("one vector");
@@ -516,7 +517,7 @@ fn pointer_positions_and_scroll_distances_reach_local_space() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.pointer_input(PointerEvent::new(point(50.0, 30.0), PointerKind::Move))
         .unwrap();
     assert_eq!(log.local.get(), Some(point(10.0, 10.0)));
@@ -550,12 +551,12 @@ fn a_pan_moves_retained_drawing_and_a_zoom_prepares_the_subtree_again() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
     let (updates, paints) = (log.updates.get(), log.paints.get());
 
     transform.set(view(1.0, 25.0, 5.0)).unwrap();
-    let report = ui.flush(Duration::ZERO).unwrap();
+    let report = ui.flush(ui.now()).unwrap();
     assert_eq!(report.components_updated, 1, "only the container updates");
     assert_eq!(fills(&ui.paint().unwrap()), [[25.0, 5.0, 50.0, 40.0]]);
     assert_eq!(
@@ -565,7 +566,7 @@ fn a_pan_moves_retained_drawing_and_a_zoom_prepares_the_subtree_again() {
     );
 
     transform.set(view(2.0, 25.0, 5.0)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(fills(&ui.paint().unwrap()), [[25.0, 5.0, 100.0, 80.0]]);
     assert_eq!(log.updates.get(), updates + 1, "a zoom prepares it again");
     assert_eq!(log.paints.get(), paints + 1);
@@ -592,7 +593,7 @@ fn a_continuous_zoom_stretches_prepared_drawing_until_the_scale_rests() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let issues = ui.validation_report().issues;
     assert!(issues.is_empty(), "{issues:?}");
     let coverage = |scene: &DisplayList| {
@@ -663,7 +664,7 @@ fn a_component_removed_during_a_zoom_leaves_nothing_to_settle() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let frame = Duration::from_millis(16);
     transform.set(view(1.5, 0.0, 0.0)).unwrap();
     ui.flush(frame).unwrap();
@@ -694,7 +695,7 @@ fn shutdown_during_a_zoom_leaves_nothing_scheduled() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let frame = Duration::from_millis(16);
     transform.set(view(1.5, 0.0, 0.0)).unwrap();
     ui.flush(frame).unwrap();
@@ -717,12 +718,12 @@ fn text_inside_a_magnified_view_is_prepared_at_its_displayed_size() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap();
     let plain = scene.masks()[0].width();
 
     transform.set(view(2.0, 0.0, 0.0)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap();
     let DrawCommand::DrawMask {
         rect: shown, mask, ..
@@ -759,7 +760,7 @@ fn magnification_beyond_the_raster_ceiling_stretches_instead_of_failing() {
         ),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let issues = ui.validation_report().issues;
     assert!(issues.is_empty(), "{issues:?}");
     ui.paint().unwrap();
@@ -788,7 +789,7 @@ fn a_surface_opened_inside_a_view_is_not_scaled() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let popover = ui.children(&root).unwrap()[0].clone();
     let parts = ui.children(&popover).unwrap();
     let trigger = ui.bounds(&parts[0]).unwrap().unwrap();
@@ -829,7 +830,7 @@ fn a_floating_window_follows_the_pointer_inside_a_magnified_layer() {
             .content(Size::from([300, 200])),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let layer = ui.children(&root).unwrap()[0].clone();
     let frame = ui.children(&layer).unwrap()[0].clone();
     assert_eq!(
@@ -840,9 +841,7 @@ fn a_floating_window_follows_the_pointer_inside_a_magnified_layer() {
     // Press the title bar and drag forty window pixels right: twenty content
     // pixels, so the window is shown forty pixels further right.
     let mut pointer = |x: f32, kind: PointerKind| {
-        ui.pointer_input(PointerEvent::new(point(x, 36.0), kind))
-            .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        support::pointer_at(&mut ui, point(x, 36.0), kind);
     };
     pointer(60.0, PointerKind::Press(PointerButton::Primary));
     pointer(100.0, PointerKind::Move);
@@ -874,7 +873,7 @@ fn vector_coverage_honors_the_raster_ceiling_too() {
         Canvas::new(transform.read_only(), vec![Element::new("dot", Dot)]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let lowered = ui.paint().unwrap().rasterized().unwrap();
     let DrawCommand::DrawMask {
         rect: shown, mask, ..
@@ -930,7 +929,7 @@ fn the_public_mapping_agrees_with_placement_far_from_the_origin() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let block = ui.children(&root).unwrap()[0].clone();
     assert_eq!(ui.bounds(&block).unwrap().unwrap().x(), shown.x());
 }
@@ -980,19 +979,19 @@ fn a_child_promoted_to_a_surface_leaves_the_view_transform() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let promoter = ui.children(&root).unwrap()[0].clone();
     let block = ui.children(&promoter).unwrap()[0].clone();
     assert_eq!(ui.bounds(&block).unwrap().unwrap().width(), 100.0);
     promote.set(true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.bounds(&block).unwrap().unwrap().width(),
         50.0,
         "a surface is shown at the window's own scale"
     );
     promote.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.bounds(&block).unwrap().unwrap().width(), 100.0);
 }
 
@@ -1034,15 +1033,13 @@ fn a_tab_drag_out_under_a_reducing_view_waits_for_the_window_threshold() {
             .content(Size::new(800.0, 600.0).unwrap()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let tabs = ui.children(&root).unwrap()[0].clone();
     let body = ui.bounds(&ui.children(&tabs).unwrap()[0]).unwrap().unwrap();
     // The strip's bottom edge, in window pixels, a quarter of its local height.
     let bottom = body.y();
     let pointer = |ui: &mut Runtime, kind: PointerKind, y: f32| {
-        ui.pointer_input(PointerEvent::new(point(2.0, y), kind))
-            .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        support::pointer_at(ui, point(2.0, y), kind);
     };
     pointer(
         &mut ui,

@@ -422,7 +422,7 @@ impl InlineText {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
-    /// use pert_ui::{ListItems, ListSource, PointerButton, PointerEvent, PointerKind};
+    /// use pert_ui::{ListItems, ListSource};
     /// use std::time::Duration;
     ///
     /// struct Names(Signal<String>);
@@ -443,15 +443,10 @@ impl InlineText {
     ///     VirtualList::new(rows.read_only(), 32.0)?.selection(selection.clone())))?;
     /// ui.flush(Duration::ZERO)?;
     /// let at = Point::new(20.0, 16.0)?;
-    /// let click = |ui: &mut Runtime| -> Result<(), RuntimeError> {
-    ///     ui.pointer_input(PointerEvent::new(at, PointerKind::Press(PointerButton::Primary)))?;
-    ///     ui.pointer_input(PointerEvent::new(at, PointerKind::Release(PointerButton::Primary)))?;
-    ///     Ok(())
-    /// };
-    /// click(&mut ui)?; // a single press selects the row
+    /// Driver::new(&mut ui).click_at(at)?; // a single press selects the row
     /// assert_eq!(selection.active().get()?.as_deref(), Some("a"));
     /// assert_eq!(ui.focused(), Some(list.clone()));
-    /// click(&mut ui)?; // the second press of a double-click edits
+    /// Driver::new(&mut ui).click_at(at)?; // the second press of a double-click edits
     /// ui.text_input("Master")?;
     /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
     /// assert_eq!(name.get()?, "Master");

@@ -2,53 +2,8 @@
 use crate::{Checked, fixture::*, placement::*};
 use pert_ui::{CursorIcon, ProfileOperation, prelude::*, testing::*};
 
-/// A drag with the primary button. Dropping it before the button is released,
-/// as an early return from a failed check does, cancels the input.
-pub struct Drag<'a> {
-    ui: &'a mut Runtime,
-    at: Point,
-    held: bool,
-}
-impl<'a> Drag<'a> {
-    pub fn start(ui: &'a mut Runtime, at: Point) -> Checked<Self> {
-        // Held before the press: one that fails can still have been admitted.
-        let held = true;
-        let mut drag = Self { ui, at, held };
-        drag.send(PointerKind::Press(PointerButton::Primary))?;
-        Ok(drag)
-    }
-    fn send(&mut self, kind: PointerKind) -> Checked {
-        self.ui.pointer_input(PointerEvent::new(self.at, kind))?;
-        Ok(())
-    }
-    pub fn to(&mut self, at: Point) -> Checked {
-        self.at = at;
-        self.send(PointerKind::Move)
-    }
-    /// Releases the button where the pointer is, which ends the drag as the
-    /// control decides.
-    pub fn release(mut self) -> Checked {
-        // The runtime forgets the button even when a callback fails, so the
-        // release is never sent twice.
-        self.held = false;
-        self.send(PointerKind::Release(PointerButton::Primary))
-    }
-    /// Cancels with Escape, then releases the button.
-    pub fn cancel(self) -> Checked {
-        self.ui.key_input(KeyCode::Escape, KeyAction::Press)?;
-        self.ui.key_input(KeyCode::Escape, KeyAction::Release)?;
-        self.release()
-    }
-}
-impl Drop for Drag<'_> {
-    fn drop(&mut self) {
-        if self.held {
-            abandon(self.ui, self.at);
-        }
-    }
-}
-
-/// Ends a gesture in the selected window without completing it. The
+/// Ends a gesture in the selected window without completing it, as a dropped
+/// `PointerDrag` does, for a button held across steps of its own. The
 /// cancellation also drops held keys. The release that follows is outside the
 /// window, so no control takes it for a click; it ends the press that closed a
 /// menu, which the runtime otherwise pairs with the next release. It is for a
@@ -85,16 +40,18 @@ pub fn check() -> Checked {
     let outside = Point::new(600.0, 380.0)?;
 
     // Cancelled outside the control: nothing was committed.
-    let mut drag = Drag::start(&mut fixture.ui, across(&slider, 0.5)?)?;
-    drag.to(across(&slider, 0.9)?)?;
-    drag.to(outside)?;
+    let mut driver = Driver::new(&mut fixture.ui);
+    let mut drag = driver.begin_drag(across(&slider, 0.5)?)?;
+    drag.move_to(across(&slider, 0.9)?)?;
+    drag.move_to(outside)?;
     assert!(preview.get()?.preview.is_some_and(|value| value > start));
     drag.cancel()?;
     assert_eq!(fixture.level()?, (start, None));
 
     // Abandoned in the middle, as by a check that failed.
-    let mut drag = Drag::start(&mut fixture.ui, across(&slider, 0.5)?)?;
-    drag.to(across(&slider, 0.9)?)?;
+    let mut driver = Driver::new(&mut fixture.ui);
+    let mut drag = driver.begin_drag(across(&slider, 0.5)?)?;
+    drag.move_to(across(&slider, 0.9)?)?;
     assert!(preview.get()?.preview.is_some_and(|value| value > start));
     drop(drag);
     assert_eq!(fixture.level()?, (start, None));
@@ -102,15 +59,14 @@ pub fn check() -> Checked {
     // Later movement edits nothing, and a fresh drag works.
     for fraction in [0.1, 0.9] {
         let at = across(&slider, fraction)?;
-        fixture
-            .ui
-            .pointer_input(PointerEvent::new(at, PointerKind::Move))?;
+        Driver::new(&mut fixture.ui).pointer(at, PointerKind::Move)?;
         assert_eq!(fixture.level()?, (start, None));
     }
     let gain = component(&fixture.ui, GAIN)?;
     assert!(press_at(&mut fixture.ui, middle(&gain)?)?.reached(&gain));
-    let mut drag = Drag::start(&mut fixture.ui, across(&slider, 0.5)?)?;
-    drag.to(across(&slider, 0.8)?)?;
+    let mut driver = Driver::new(&mut fixture.ui);
+    let mut drag = driver.begin_drag(across(&slider, 0.5)?)?;
+    drag.move_to(across(&slider, 0.8)?)?;
     drag.release()?;
     let (moved, preview) = fixture.level()?;
     assert!(moved > start && preview.is_none());
@@ -130,7 +86,9 @@ pub fn check() -> Checked {
 
     // A finished drag leaves a key the caller holds alone.
     fixture.ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
-    Drag::start(&mut fixture.ui, middle(&gain)?)?.release()?;
+    Driver::new(&mut fixture.ui)
+        .begin_drag(middle(&gain)?)?
+        .release()?;
     assert_eq!(fixture.ui.keyboard().pressed().count(), 1);
     fixture
         .ui
@@ -139,7 +97,7 @@ pub fn check() -> Checked {
     // Hover follows the pointer and ends when it leaves the window.
     let ui = &mut fixture.ui;
     let at = middle(&gain)?;
-    ui.pointer_input(PointerEvent::new(at, PointerKind::Move))?;
+    Driver::new(ui).pointer(at, PointerKind::Move)?;
     assert_eq!(ui.cursor_icon(), CursorIcon::Text);
     ui.pointer_input(PointerEvent::new(at, PointerKind::Leave).outside())?;
     assert_eq!(ui.cursor_icon(), CursorIcon::Default);
@@ -147,11 +105,10 @@ pub fn check() -> Checked {
     // The wheel scrolls the form only while the pointer is over it.
     let rest = scrolled(ui)?;
     let wheel = PointerKind::Scroll(Point::new(0.0, 40.0)?);
-    ui.pointer_input(PointerEvent::new(outside, wheel))?;
-    Driver::new(ui).settle()?;
+    Driver::new(ui).pointer(outside, wheel)?;
     assert_eq!(scrolled(ui)?, rest);
-    ui.pointer_input(PointerEvent::new(middle(&component(ui, FORM)?)?, wheel))?;
-    Driver::new(ui).settle()?;
+    let form = middle(&component(ui, FORM)?)?;
+    Driver::new(ui).pointer(form, wheel)?;
     assert_ne!(scrolled(ui)?, rest);
     assert_eq!(fixture.level()?, (moved, None));
     Ok(())

@@ -1,6 +1,6 @@
 //! Overflowing tool stripes retain reachable, disjoint buttons.
+use crate::support;
 use pert_ui::*;
-use std::time::Duration;
 
 fn mount(
     edge: ToolEdge,
@@ -34,7 +34,7 @@ fn mount(
         );
     }
     let root = ui.mount_tree(Element::new("tools", layout)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     (ui, root, controller, allowed)
 }
 fn stripe(ui: &Runtime, root: &WidgetId, edge: ToolEdge) -> WidgetId {
@@ -52,16 +52,7 @@ fn stripe(ui: &Runtime, root: &WidgetId, edge: ToolEdge) -> WidgetId {
 fn key(ui: &mut Runtime, code: KeyCode) {
     ui.key_input(code, KeyAction::Press).unwrap();
     ui.key_input(code, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-}
-fn click(ui: &mut Runtime, point: Point) {
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
-    }
+    ui.flush(ui.now()).unwrap();
 }
 #[test]
 fn keyboard_end_reveals_end_group_for_pointer_activation() {
@@ -77,7 +68,7 @@ fn keyboard_end_reveals_end_group_for_pointer_activation() {
         } else {
             Point::new(rect.x() + 10.0, rect.y() + 10.0).unwrap()
         };
-        click(&mut ui, point);
+        support::click_at(&mut ui, point);
         assert!(
             controller.is_expanded("d").unwrap(),
             "end button must be reachable on {edge:?}"
@@ -87,12 +78,11 @@ fn keyboard_end_reveals_end_group_for_pointer_activation() {
 }
 
 fn wheel(ui: &mut Runtime, point: Point, amount: f32) {
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        ui,
         point,
         PointerKind::Scroll(Point::new(0.0, amount).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
 }
 #[test]
 fn wheel_reaches_both_groups_and_endpoints_reuse_layout() {
@@ -132,14 +122,14 @@ fn wheel_reaches_both_groups_and_endpoints_reuse_layout() {
             } else {
                 point
             };
-            click(&mut ui, target);
+            support::click_at(&mut ui, target);
             assert!(
                 controller.is_expanded(expected).unwrap(),
                 "edge {edge:?}, expected {expected}, flags {:?}",
                 ["a", "b", "c", "d"].map(|key| controller.is_expanded(key).unwrap())
             );
             controller.collapse(expected).unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
         }
     }
 }
@@ -151,9 +141,9 @@ fn resizing_a_focused_stripe_keeps_active_button_revealed() {
     key(&mut ui, KeyCode::End);
     ui.set_viewport(Viewport::new(400.0, 64.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let rect = ui.bounds(&id).unwrap().unwrap();
-    click(
+    support::click_at(
         &mut ui,
         Point::new(rect.x() + 10.0, rect.y() + rect.height() - 10.0).unwrap(),
     );
@@ -170,7 +160,7 @@ fn repeated_end_after_scrolling_reveals_unchanged_keyboard_selection() {
     key(&mut ui, KeyCode::End);
     wheel(&mut ui, point, -100_000.0);
     key(&mut ui, KeyCode::End);
-    click(
+    support::click_at(
         &mut ui,
         Point::new(point.x(), rect.y() + rect.height() - 10.0).unwrap(),
     );
@@ -188,12 +178,7 @@ fn scrolling_cancels_an_armed_pointer_activation() {
     ))
     .unwrap();
     wheel(&mut ui, point, 100_000.0);
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, point, PointerKind::Release(PointerButton::Primary));
     assert!(
         ["a", "b", "c", "d"]
             .iter()
@@ -215,12 +200,7 @@ fn overflow_drop_can_move_start_button_into_end_group() {
         (54.0, PointerKind::Move),
         (54.0, PointerKind::Release(PointerButton::Primary)),
     ] {
-        ui.pointer_input(PointerEvent::new(
-            Point::new(x, rect.y() + y).unwrap(),
-            kind,
-        ))
-        .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        support::pointer_at(&mut ui, Point::new(x, rect.y() + y).unwrap(), kind);
     }
     assert_eq!(controller.placement("b").unwrap().1, StripeGroup::End);
 }
@@ -230,12 +210,12 @@ fn controller_reorder_refreshes_reveal_without_remounting_panels() {
     let (mut ui, root, controller, _) = mount(ToolEdge::Left, 400.0, 64.0);
     let before = ui.find_descendant(&root, "body-c").unwrap().unwrap();
     controller.reorder("d", 0).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let id = stripe(&ui, &root, ToolEdge::Left);
     ui.focus(&id).unwrap();
     key(&mut ui, KeyCode::End);
     let rect = ui.bounds(&id).unwrap().unwrap();
-    click(
+    support::click_at(
         &mut ui,
         Point::new(rect.x() + 10.0, rect.y() + rect.height() - 10.0).unwrap(),
     );
@@ -261,7 +241,7 @@ fn capability_and_expansion_updates_reuse_stripe_geometry() {
                 controller.expand("d").unwrap();
             }
         }
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.paint().unwrap();
         assert!(
             ui.profile()
@@ -288,16 +268,13 @@ fn drag_wheel_reaches_an_initially_offscreen_group() {
         PointerKind::Press(PointerButton::Primary),
     ))
     .unwrap();
-    ui.pointer_input(PointerEvent::new(point(26.0), PointerKind::Move))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, point(26.0), PointerKind::Move);
     wheel(&mut ui, point(54.0), 100_000.0);
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         point(54.0),
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     assert_eq!(controller.placement("a").unwrap().1, StripeGroup::End);
     assert!(!controller.is_expanded("a").unwrap());
 }
@@ -328,15 +305,12 @@ fn a_drag_resting_near_an_edge_scrolls_the_stripe() {
         PointerKind::Press(PointerButton::Primary),
     ))
     .unwrap();
-    ui.pointer_input(PointerEvent::new(point(26.0), PointerKind::Move))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, point(26.0), PointerKind::Move);
     // Rest at the far edge; ticks scroll without further motion.
-    ui.pointer_input(PointerEvent::new(point(63.0), PointerKind::Move))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, point(63.0), PointerKind::Move);
+    ui.flush(ui.now()).unwrap();
     assert_eq!(offset(&ui), 0.0);
-    let mut now = Duration::ZERO;
+    let mut now = ui.now();
     for _ in 0..200 {
         let Some(deadline) = ui.next_deadline() else {
             break;
@@ -349,11 +323,11 @@ fn a_drag_resting_near_an_edge_scrolls_the_stripe() {
         "the stripe scrolled under the resting drag"
     );
     assert_eq!(ui.next_deadline(), None, "autoscroll stops at the end");
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         point(63.0),
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.flush(now).unwrap();
+    );
+    ui.flush(ui.now()).unwrap();
     assert_eq!(controller.placement("a").unwrap().1, StripeGroup::End);
 }

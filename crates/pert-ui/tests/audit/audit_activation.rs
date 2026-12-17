@@ -1,7 +1,7 @@
 //! Default activation admission and later command scopes through native routing.
 use crate::support;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 fn send(ui: &mut Runtime, code: KeyCode, action: KeyAction) {
     ui.command_key_input(CommandKeyInput::new(code, action, CommandKey::Named(code)))
@@ -99,7 +99,7 @@ fn modified_activation_yields_and_armed_release_survives_modifier_changes() {
                     ),
                 };
                 let root = ui.mount_tree(element).unwrap();
-                ui.flush(Duration::ZERO).unwrap();
+                ui.flush(ui.now()).unwrap();
                 let focus = match kind {
                     1 => support::find(&ui, &root, "a").unwrap(),
                     4 => support::find(&ui, &root, "toasts").unwrap(),
@@ -178,7 +178,7 @@ fn toast_modified_input_preserves_pointer_ownership_and_escape_cancels() {
                 ToastHost::new(queue, Element::new("body", Label::new("Body"))),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let stack = support::find(&ui, &root, "toasts").unwrap();
         ui.focus(&stack).unwrap();
         ui.flush(ui.now()).unwrap();
@@ -201,11 +201,7 @@ fn toast_modified_input_preserves_pointer_ownership_and_escape_cancels() {
             })
             .min_by(|a, b| a.y().total_cmp(&b.y()))
             .unwrap();
-        let point = Point::new(
-            clip.x() + clip.width() / 2.0,
-            clip.y() + clip.height() / 2.0,
-        )
-        .unwrap();
+        let point = clip.center();
         if pointer {
             ui.pointer_input(PointerEvent::new(
                 point,

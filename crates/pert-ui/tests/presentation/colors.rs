@@ -3,7 +3,7 @@
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 use support::{frame, press, settle, widget};
 
 // The IEC 61966-2-1 decoding written independently of the library, in f64.
@@ -262,7 +262,7 @@ fn swatch_ui(swatch: ColorSwatch) -> (Runtime, WidgetId) {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     (ui, root)
 }
 fn inspection(ui: &Runtime) -> ComponentInspection {
@@ -283,11 +283,6 @@ fn fills(ui: &mut Runtime) -> Vec<(Rect, Color)> {
         })
         .collect()
 }
-fn center(ui: &Runtime, id: &WidgetId) -> Point {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    Point::new(x + w / 2.0, y + h / 2.0).unwrap()
-}
-
 #[test]
 fn a_static_swatch_is_an_image_with_no_tab_stop() {
     let color = Color::from_hex("#2090a0").unwrap();
@@ -311,17 +306,8 @@ fn a_static_swatch_is_an_image_with_no_tab_stop() {
     // Tab skips it; a click does nothing and is not consumed as an action.
     press(&mut ui, KeyCode::Tab);
     assert_eq!(ui.focused(), Some(widget(&ui, &root, "other")));
-    let point = center(&ui, &swatch);
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    let point = support::center(&ui, &swatch);
+    support::click_at(&mut ui, point);
     settle(&mut ui);
     assert!(ui.next_deadline().is_none());
 }
@@ -402,21 +388,10 @@ fn an_activatable_swatch_is_a_button_that_activates_once_and_cancels() {
     assert_eq!(count.get(), 2);
 
     // A pointer press released outside cancels; inside activates.
-    let inside = center(&ui, &swatch);
+    let inside = support::center(&ui, &swatch);
     let outside = Point::new(290.0, 190.0).unwrap();
     for (release, expected) in [(outside, 2), (inside, 3)] {
-        ui.pointer_input(PointerEvent::new(
-            inside,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
-        ui.pointer_input(PointerEvent::new(release, PointerKind::Move))
-            .unwrap();
-        ui.pointer_input(PointerEvent::new(
-            release,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+        support::drag_between(&mut ui, inside, release);
         settle(&mut ui);
         assert_eq!(count.get(), expected);
     }
@@ -447,13 +422,8 @@ fn a_disabled_activatable_swatch_neither_focuses_nor_activates() {
     press(&mut ui, KeyCode::Tab);
     assert_eq!(ui.focused(), Some(widget(&ui, &root, "other")));
     let swatch = widget(&ui, &root, "swatch");
-    let point = center(&ui, &swatch);
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-    }
+    let point = support::center(&ui, &swatch);
+    support::click_at(&mut ui, point);
     settle(&mut ui);
     assert_eq!(count.get(), 0);
     let semantics = inspection(&ui).details.semantics.unwrap();
@@ -473,7 +443,7 @@ fn a_bound_swatch_repaints_with_its_binding() {
         ColorSwatch::bound(color.read_only()),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(fills(&mut ui).iter().any(|(_, c)| *c == first));
     color.set(second).unwrap();
     settle(&mut ui);
@@ -519,7 +489,7 @@ fn a_disabled_static_swatch_mutes_its_outline_like_a_disabled_action() {
         let (mut ui, _) = swatch_ui(swatch);
         let mode = ui.theme().mode().unwrap();
         ui.theme().set_color(mode, ColorRole::Muted, muted).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let scene = ui.paint().unwrap();
         scene
             .commands()
@@ -610,7 +580,7 @@ fn the_checkerboard_stays_bounded_for_any_valid_icon_size() {
             .with_metric(MetricRole::IconSize, Length::new(icon).unwrap())
             .unwrap();
         ui.theme().set_metrics(density, metrics).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let neutral = |c: &Color| c.red() == c.green() && c.green() == c.blue() && c.alpha() == 1.0;
         let cells = fills(&mut ui).iter().filter(|(_, c)| neutral(c)).count();
         assert!(cells > 2, "{icon}: the checkerboard is still drawn");

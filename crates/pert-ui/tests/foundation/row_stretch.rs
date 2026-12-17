@@ -1,5 +1,6 @@
 //! A row with `Align::Stretch` fills the height it is allocated, while its
 //! measured height, the default alignments and child limits stay as they were.
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use std::time::Duration;
 
@@ -32,7 +33,7 @@ fn mount(
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(width, height, 1.0)?)?;
     let id = ui.mount_tree(root)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok((ui, id))
 }
 
@@ -218,13 +219,13 @@ fn a_new_description_switches_between_centering_and_stretching() -> TestResult {
             .gap(no_gap()?)
             .key("column"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(bounds(&ui, &root, "short")?[3], 20.0);
     ui.reconcile_children(&root, describe(Align::Stretch)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(bounds(&ui, &root, "short")?[3], 300.0);
     ui.reconcile_children(&root, describe(Align::Center)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(bounds(&ui, &root, "short")?, [10.0, 115.0, 10.0, 20.0]);
     Ok(())
 }
@@ -252,7 +253,7 @@ fn a_stretched_vertical_slider_and_meter_use_the_whole_height() -> TestResult {
     let root = ui.mount_tree(grown(row)?)?;
     // The first update subscribes the meter; the runtime then activates the source.
     while ui.next_deadline() == Some(Duration::ZERO) {
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
     }
     assert_eq!(bounds(&ui, &root, "fader")?[3], 300.0);
     assert_eq!(bounds(&ui, &root, "meter")?[3], 300.0);
@@ -266,11 +267,11 @@ fn a_stretched_vertical_slider_and_meter_use_the_whole_height() -> TestResult {
     ))?;
     let preview = gain.snapshot().get()?.preview.ok_or("a gesture began")?;
     assert!(preview > 0.0 && preview < 0.3, "{preview}");
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(x, y)?,
         PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::from_millis(1))?;
+    )?;
+    ui.flush(ui.now() + Duration::from_millis(1))?;
     // The meter's track is drawn over the whole height.
     let meter = bounds(&ui, &root, "meter")?;
     let scene = ui.paint()?;
@@ -346,7 +347,7 @@ fn a_short_stretched_vertical_slider_clips_its_readout_inside_itself() -> TestRe
         )])
         .align(Align::Stretch);
         let root = ui.mount_tree(grown(row)?)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let [x, y, w, h] = bounds(&ui, &root, "fader")?;
         assert_eq!(h, height, "the fader fills the row");
         let scene = ui.paint()?;

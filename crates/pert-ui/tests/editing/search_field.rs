@@ -132,13 +132,7 @@ fn text(ui: &Runtime) -> String {
     }
 }
 fn click(ui: &mut Runtime, x: f32, y: f32) {
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-    }
+    support::click_at(ui, Point::new(x, y).unwrap());
     frame(ui);
 }
 
@@ -554,11 +548,7 @@ fn only_edits_restart_the_debounce_deadline() {
     // Caret movement and pointer motion over the field edit nothing.
     ui.flush(start + Duration::from_millis(100)).unwrap();
     press(&mut ui, KeyCode::ArrowLeft);
-    ui.pointer_input(PointerEvent::new(
-        Point::new(40.0, 16.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
+    support::pointer_at(&mut ui, Point::new(40.0, 16.0).unwrap(), PointerKind::Move);
     ui.flush(start + Duration::from_millis(150)).unwrap();
     press(&mut ui, KeyCode::ArrowRight);
     ui.flush(start + Duration::from_millis(250)).unwrap();

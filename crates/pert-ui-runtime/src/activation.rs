@@ -23,8 +23,8 @@ use crate::*;
 /// use pert_ui::{
 ///     ActivationState, Component, Constraints, ControlBox, ControlBoxKind, ControlState,
 ///     DrawError, Element, EventContext, InputOutcome, KeyEvent, KeyboardState,
-///     MeasureContext, Painter, Point, PointerButton, PointerEvent, PointerKind, Rect,
-///     Runtime, RuntimeError, Size, UpdateContext, Viewport,
+///     MeasureContext, Painter, Point, PointerEvent, Rect,
+///     Runtime, RuntimeError, Size, UpdateContext, Viewport, testing::Driver,
 /// };
 /// use std::cell::Cell;
 /// use std::rc::Rc;
@@ -83,10 +83,7 @@ use crate::*;
 /// ui.set_viewport(Viewport::new(160.0, 80.0, 1.0)?)?;
 /// ui.mount_tree(Element::new("btn", CustomButton { input: ActivationState::new(), clicks: clicks.clone() }))?;
 /// ui.flush(Duration::ZERO)?;
-/// let hit = Point::new(10.0, 10.0)?;
-/// ui.pointer_input(PointerEvent::new(hit, PointerKind::Press(PointerButton::Primary)))?;
-/// ui.pointer_input(PointerEvent::new(hit, PointerKind::Release(PointerButton::Primary)))?;
-/// ui.flush(Duration::ZERO)?;
+/// Driver::new(&mut ui).click_at(Point::new(10.0, 10.0)?)?;
 /// assert_eq!(clicks.get(), 1);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```

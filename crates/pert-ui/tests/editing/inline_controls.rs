@@ -5,9 +5,6 @@ use pert_ui::*;
 use std::time::Duration;
 use support::{find, frame, key};
 
-fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-}
 fn mount(ui: &mut Runtime, control: impl Component + 'static) -> WidgetId {
     ui.set_viewport(Viewport::new(600.0, 300.0, 1.0).unwrap())
         .unwrap();
@@ -23,13 +20,8 @@ fn mount(ui: &mut Runtime, control: impl Component + 'static) -> WidgetId {
     frame(ui);
     ui.children(&root).unwrap()[0].clone()
 }
-fn center(ui: &Runtime, id: &WidgetId) -> Point {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    Point::new(x + w / 2.0, y + h / 2.0).unwrap()
-}
 fn click(ui: &mut Runtime, point: Point) {
-    pointer(ui, point, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, point, PointerKind::Release(PointerButton::Primary));
+    support::click_at(ui, point);
     frame(ui);
 }
 fn property(ui: &Runtime, key: &str, name: &str) -> InspectValue {
@@ -70,7 +62,7 @@ fn inline_toggle_is_square_toggles_by_key_and_pointer_and_names_itself() {
     ui.focus(&id).unwrap();
     key(&mut ui, KeyCode::Space);
     assert!(muted.get().unwrap());
-    let point = center(&ui, &id);
+    let point = support::center(&ui, &id);
     click(&mut ui, point);
     assert!(!muted.get().unwrap());
     assert_eq!(
@@ -83,7 +75,7 @@ fn inline_toggle_is_square_toggles_by_key_and_pointer_and_names_itself() {
     assert_eq!(visible(&ui, "help"), vec![false]);
     // Keyboard focus, with the pointer elsewhere, presents the name after the
     // shared delay.
-    pointer(
+    support::pointer_at(
         &mut ui,
         Point::new(390.0, 290.0).unwrap(),
         PointerKind::Move,
@@ -122,7 +114,7 @@ fn disabled_inline_toggle_shows_state_without_input() {
             .glyph("R")
             .disabled(),
     );
-    let point = center(&ui, &id);
+    let point = support::center(&ui, &id);
     click(&mut ui, point);
     assert!(armed.get().unwrap());
     assert_eq!(property(&ui, "field", "checked"), InspectValue::Bool(true));
@@ -204,7 +196,7 @@ fn inline_choice_uses_square_icon_segments_keys_pointer_and_hover_help() {
     assert_eq!(tool.get().unwrap(), "select");
     // Hovering the second square names it after the shared delay.
     let second = Point::new(x + band(&ui) * 1.5, y + h / 2.0).unwrap();
-    pointer(&mut ui, second, PointerKind::Move);
+    support::pointer_at(&mut ui, second, PointerKind::Move);
     frame(&mut ui);
     ui.flush(ui.now() + Duration::from_millis(600)).unwrap();
     ui.paint().unwrap();
@@ -213,7 +205,7 @@ fn inline_choice_uses_square_icon_segments_keys_pointer_and_hover_help() {
         InspectValue::Text("Erase".into())
     );
     assert_eq!(visible(&ui, "help"), vec![true]);
-    pointer(&mut ui, Point::new(5.0, 290.0).unwrap(), PointerKind::Move);
+    support::pointer_at(&mut ui, Point::new(5.0, 290.0).unwrap(), PointerKind::Move);
     ui.clear_focus();
     frame(&mut ui);
     assert_eq!(visible(&ui, "help"), vec![false]);
@@ -326,7 +318,7 @@ fn inline_text_edits_as_a_draft_and_yields_to_external_writes() {
     assert_eq!(name.get().unwrap(), "External");
     // Double-click begins editing; a slow second click does not.
     ui.clear_focus();
-    let p = center(&ui, &id);
+    let p = support::center(&ui, &id);
     click(&mut ui, p);
     assert_eq!(property(&ui, "field", "editing"), InspectValue::Bool(false));
     click(&mut ui, p);
@@ -533,7 +525,7 @@ fn step_buttons_save_one_step_per_press_and_every_held_repeat() {
     click(&mut ui, minus);
     assert_eq!(count.get().unwrap(), 10);
     // Holding saves one further step per elapsed repeat, within bounds.
-    pointer(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
     assert_eq!(count.get().unwrap(), 11);
     frame(&mut ui);
     assert!(ui.next_deadline().is_some());
@@ -549,17 +541,17 @@ fn step_buttons_save_one_step_per_press_and_every_held_repeat() {
     );
     ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert_eq!(count.get().unwrap(), 12, "repeats never pass the bound");
-    pointer(&mut ui, plus, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, plus, PointerKind::Release(PointerButton::Primary));
     frame(&mut ui);
     assert_eq!(count.get().unwrap(), 12);
     assert!(ui.next_deadline().is_none(), "release ends the repeat");
     // Escape ends a hold and keeps the steps that were already saved.
-    pointer(&mut ui, minus, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, minus, PointerKind::Press(PointerButton::Primary));
     assert_eq!(count.get().unwrap(), 11);
     ui.flush(ui.now() + Duration::from_millis(600)).unwrap();
     assert_eq!(count.get().unwrap(), 10);
     key(&mut ui, KeyCode::Escape);
-    pointer(&mut ui, minus, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, minus, PointerKind::Release(PointerButton::Primary));
     frame(&mut ui);
     assert_eq!(count.get().unwrap(), 10);
     assert_eq!(
@@ -633,10 +625,10 @@ fn a_step_button_pressed_in_text_mode_saves_the_draft_and_steps_from_it() {
     key(&mut ui, KeyCode::Enter);
     ui.text_input("8").unwrap();
     frame(&mut ui);
-    pointer(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
     let held = voices.snapshot().get().unwrap();
     assert_eq!((held.base, held.preview), (4, Some(9)));
-    pointer(&mut ui, plus, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, plus, PointerKind::Release(PointerButton::Primary));
     frame(&mut ui);
     assert_eq!(voices.snapshot().get().unwrap().base, 9);
     assert_eq!(ui.focused(), Some(id.clone()));
@@ -752,7 +744,7 @@ fn a_failing_clipboard_leaves_an_inline_editors_secondary_press_alone() {
     ui.focus(&field).unwrap();
     key(&mut ui, KeyCode::Enter);
     frame(&mut ui);
-    let point = center(&ui, &field);
+    let point = support::center(&ui, &field);
     ui.pointer_input(PointerEvent::new(
         point,
         PointerKind::Press(PointerButton::Secondary),
@@ -791,13 +783,7 @@ fn inline_text_edits_on_a_double_click_near_the_first_press_only() {
     };
     let press = |ui: &mut Runtime, dx: f32| {
         let at = Point::new(bounds.x() + 20.0 + dx, bounds.y() + bounds.height() / 2.0).unwrap();
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            ui.pointer_input(PointerEvent::new(at, kind)).unwrap();
-        }
-        ui.flush(ui.now()).unwrap();
+        support::click_at(ui, at);
     };
     press(&mut ui, 0.0);
     press(&mut ui, 5.0);
@@ -827,14 +813,13 @@ fn inline_text_forgets_a_first_press_when_focus_leaves() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let field = find(&ui, &root, "field").unwrap();
     let other = find(&ui, &root, "other").unwrap();
     let bounds = ui.bounds(&field).unwrap().unwrap();
     let at = Point::new(bounds.x() + 20.0, bounds.y() + bounds.height() / 2.0).unwrap();
     let press = |ui: &mut Runtime| {
-        pointer(ui, at, PointerKind::Press(PointerButton::Primary));
-        pointer(ui, at, PointerKind::Release(PointerButton::Primary));
+        support::click_at(ui, at);
         ui.flush(ui.now()).unwrap();
     };
     press(&mut ui);
@@ -878,7 +863,7 @@ fn wait(ui: &mut Runtime, millis: u64) {
 fn a_press_straight_onto_another_segment_shows_no_help_afterwards() {
     let mut ui = Runtime::new();
     let (_, [first, second, _]) = segments(&mut ui);
-    pointer(&mut ui, first, PointerKind::Move);
+    support::pointer_at(&mut ui, first, PointerKind::Move);
     wait(&mut ui, 600);
     assert_eq!(visible(&ui, "help"), vec![true]);
     // Pressed on the second segment with no move over it first.
@@ -895,7 +880,7 @@ fn moving_between_segments_with_the_same_label_starts_help_again() {
     wait(&mut ui, 600);
     assert_eq!(visible(&ui, "help"), vec![false], "the click hid it");
     // The third segment has the same label but is another segment.
-    pointer(&mut ui, third, PointerKind::Move);
+    support::pointer_at(&mut ui, third, PointerKind::Move);
     wait(&mut ui, 0);
     assert_eq!(visible(&ui, "help"), vec![false], "after its own delay");
     wait(&mut ui, 600);
@@ -919,8 +904,8 @@ fn a_clicked_toggle_shows_help_again_after_focus_left_and_returned() {
         .unwrap();
     frame(&mut ui);
     let id = find(&ui, &root, "field").unwrap();
-    let point = center(&ui, &id);
-    pointer(&mut ui, point, PointerKind::Move);
+    let point = support::center(&ui, &id);
+    support::pointer_at(&mut ui, point, PointerKind::Move);
     click(&mut ui, point);
     wait(&mut ui, 600);
     assert_eq!(visible(&ui, "help"), vec![false]);

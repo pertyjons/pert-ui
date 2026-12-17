@@ -70,13 +70,7 @@ fn property(ui: &Runtime, key: &str) -> InspectValue {
 }
 fn click(ui: &mut Runtime, x: f32, y: f32, time: u64) {
     ui.flush(Duration::from_millis(time)).unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-    }
+    support::click_at(ui, Point::new(x, y).unwrap());
     frame(ui);
 }
 #[derive(Clone, Default)]
@@ -143,7 +137,7 @@ fn tall_single_line_field_centers_text_like_a_button() {
         ]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let theme = ui.theme();
     let palette = theme.palette(theme.mode().unwrap()).unwrap();
     let foreground = palette.color(ColorRole::OnSurface);
@@ -382,7 +376,7 @@ fn invalid_edits_and_preedit_ranges_do_not_corrupt_binding() {
         Err(RuntimeError::TextEdit(TextEditError::InvalidText))
     );
     value.set("bad\nexternal".into()).unwrap();
-    assert!(ui.flush(Duration::ZERO).is_ok());
+    assert!(ui.flush(ui.now()).is_ok());
     assert_eq!(value.get().unwrap(), "bad\nexternal");
 }
 #[test]
@@ -484,7 +478,7 @@ fn resize_before_paint_uses_current_wrapping_and_hit_geometry() {
             ui.set_viewport(Viewport::new(120.0, 160.0, 1.25).unwrap())
                 .unwrap();
             ui.theme().set_density(Density::Comfortable).unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
             if paint_first {
                 ui.paint().unwrap();
             }
@@ -557,11 +551,11 @@ fn caret_reveal_scrolls_long_multiline_text_and_wrapped_navigation_remains_valid
     key(&mut ui, KeyCode::Home);
     ui.text_input("X").unwrap();
     assert!(value.get().unwrap().ends_with("Xline with words\n"));
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(40.0, 40.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, -60.0).unwrap()),
-    ))
-    .unwrap();
+    );
     frame(&mut ui);
     click(&mut ui, 25.0, 40.0, 100);
     ui.text_input("Y").unwrap();
@@ -669,8 +663,7 @@ fn multiline_scrollbar_appears_on_overflow_and_drags_without_moving_the_caret() 
     let lane = width - metrics.metric(MetricRole::ControlPaddingX) - 2.0;
     let top = metrics.metric(MetricRole::ControlPaddingY);
     let send = |ui: &mut Runtime, y: f32, kind| {
-        ui.pointer_input(PointerEvent::new(Point::new(lane, y).unwrap(), kind))
-            .unwrap();
+        support::pointer_at(ui, Point::new(lane, y).unwrap(), kind);
         frame(ui);
     };
     assert_eq!(thumbs(&mut ui), 1, "overflowing text shows one thumb");
@@ -730,11 +723,7 @@ fn multiline_scrollbar_appears_on_overflow_and_drags_without_moving_the_caret() 
         PointerKind::Release(PointerButton::Primary),
     );
     // The I-beam returns over the text itself.
-    ui.pointer_input(PointerEvent::new(
-        Point::new(40.0, 40.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
+    support::pointer_at(&mut ui, Point::new(40.0, 40.0).unwrap(), PointerKind::Move);
     frame(&mut ui);
     assert_eq!(ui.cursor_icon(), CursorIcon::Text);
     // Text that fits again removes the thumb and the retained offset.
@@ -971,8 +960,7 @@ fn right_click(ui: &mut Runtime, x: f32, y: f32) {
         PointerKind::Press(PointerButton::Secondary),
         PointerKind::Release(PointerButton::Secondary),
     ] {
-        ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
+        support::pointer_at(ui, Point::new(x, y).unwrap(), kind);
     }
     frame(ui);
 }
@@ -1100,11 +1088,7 @@ fn the_menu_key_and_shift_f10_open_the_clipboard_menu_of_both_editors() {
 fn the_pointer_over_an_open_menu_is_not_the_editor_caret() {
     let (mut ui, _, _) = setup("det snabba räven", false);
     ui.set_clipboard(MemoryClipboard::default()).unwrap();
-    ui.pointer_input(PointerEvent::new(
-        Point::new(30.0, 12.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
+    support::pointer_at(&mut ui, Point::new(30.0, 12.0).unwrap(), PointerKind::Move);
     frame(&mut ui);
     assert_eq!(ui.cursor_icon(), CursorIcon::Text);
     right_click(&mut ui, 30.0, 12.0);
@@ -1120,7 +1104,7 @@ fn public_text_limit_counts_bytes_and_rejects_external_values_without_rewriting(
     assert!(oversized.chars().count() < TextEditError::MAX_TEXT_BYTES);
     assert_eq!(TextArea::check(&oversized), Err(TextEditError::TooLarge));
     value.set(oversized.clone()).unwrap();
-    assert!(ui.flush(Duration::ZERO).is_ok());
+    assert!(ui.flush(ui.now()).is_ok());
     assert_eq!(value.get().unwrap(), oversized);
 }
 
@@ -1153,7 +1137,7 @@ fn a_refused_binding_keeps_the_field_and_the_runtime_working() {
     assert_eq!(value.get().unwrap(), "from a file\r\n");
     // Paint shows the refusal with the error outline.
     let error = Palette::dark().color(ColorRole::Error);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(
         ui.paint()
             .unwrap()
@@ -1610,7 +1594,7 @@ fn rtl_word_delete_follows_logical_order() {
     let root = ui
         .mount_tree(Element::new("field", TextField::new(value.clone())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&root).unwrap();
 
     let word_mod = if cfg!(target_os = "macos") {

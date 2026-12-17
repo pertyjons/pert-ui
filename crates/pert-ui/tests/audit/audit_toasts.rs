@@ -1,4 +1,5 @@
 //! Toast identity, scheduling and transparent notification gaps through the facade.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
@@ -73,7 +74,7 @@ fn fixture(count: usize) -> Stage {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let stack = ui.find_descendant(&root, "toasts").unwrap().unwrap();
     Stage {
         ui,
@@ -101,12 +102,7 @@ fn dismiss(ui: &mut Runtime, stack: &WidgetId, count: usize, index: usize) {
             - metrics.metric(MetricRole::ControlHeight) / 2.0,
     )
     .unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-    }
+    support::click_at(ui, point);
 }
 #[test]
 fn earlier_pointer_dismissal_keeps_keyboard_selection_on_the_same_toast() {
@@ -164,9 +160,7 @@ fn unchanged_hover_and_fitting_wheel_leave_toast_layout_and_paint_cached() {
     let bounds = ui.bounds(&stack).unwrap().unwrap();
     let point = Point::new(bounds.x() + 5.0, bounds.y() + 5.0).unwrap();
     ui.set_profiling(true).unwrap();
-    ui.pointer_input(PointerEvent::new(point, PointerKind::Move))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, point, PointerKind::Move);
     ui.paint().unwrap();
     ui.clear_profile().unwrap();
     for _ in 0..3 {
@@ -180,7 +174,7 @@ fn unchanged_hover_and_fitting_wheel_leave_toast_layout_and_paint_cached() {
         ))
         .unwrap();
     }
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
     assert!(
         ui.profile()
@@ -212,11 +206,7 @@ fn transparent_toast_gap_delivers_press_and_wheel_to_the_backdrop() {
         .metrics(ui.theme().density().unwrap())
         .unwrap()
         .metric(MetricRole::GroupPadding);
-    let point = Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )
-    .unwrap();
+    let point = bounds.center();
     assert!(gap > 0.0);
     for kind in [
         PointerKind::Move,
@@ -313,7 +303,7 @@ fn overflowing_toasts_clamp_both_wheel_boundaries_without_repeating_work() {
     queue
         .push(Toast::new("Long feedback.\n".repeat(80)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let bounds = ui.bounds(&stack).unwrap().unwrap();
     let point = Point::new(bounds.x() + 5.0, bounds.y() + 5.0).unwrap();
     ui.set_profiling(true).unwrap();
@@ -324,7 +314,7 @@ fn overflowing_toasts_clamp_both_wheel_boundaries_without_repeating_work() {
         ))
         .unwrap();
         for _ in 0..3 {
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
         }
         if delta > 0.0 {
             assert!(scroll_offset(&ui) > 0.0);
@@ -335,12 +325,11 @@ fn overflowing_toasts_clamp_both_wheel_boundaries_without_repeating_work() {
         ui.paint().unwrap();
         ui.clear_profile().unwrap();
         for _ in 0..3 {
-            ui.pointer_input(PointerEvent::new(
+            support::pointer_at(
+                &mut ui,
                 point,
                 PointerKind::Scroll(Point::new(0.0, delta).unwrap()),
-            ))
-            .unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            );
         }
         assert_eq!(scroll_offset(&ui), offset);
         ui.paint().unwrap();
@@ -413,12 +402,11 @@ fn expanding_the_viewport_clamps_toast_scroll_and_restores_first_control_hits() 
         .unwrap();
     s.ui.flush(s.ui.now()).unwrap();
     let bounds = s.ui.bounds(&s.stack).unwrap().unwrap();
-    s.ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut s.ui,
         Point::new(bounds.x() + 3.0, bounds.y() + 3.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, 10000.0).unwrap()),
-    ))
-    .unwrap();
-    s.ui.flush(s.ui.now()).unwrap();
+    );
     assert!(scroll_offset(&s.ui) > 0.0);
     s.ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();

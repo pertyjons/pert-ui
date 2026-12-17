@@ -8,8 +8,6 @@ use crate::model::{Diagram, EdgeId, MAX_LABEL, Node, NodeId, NodeShape};
 use pert_ui::component::*;
 use std::{cell::Cell, collections::BTreeSet, rc::Rc};
 
-/// A press must move this far, in window pixels, before it drags.
-const SLOP: f32 = 4.0;
 /// The key of the rename editor among the canvas's children.
 const RENAME: &str = "rename";
 
@@ -195,7 +193,7 @@ impl Canvas {
                 cx.invalidate(Invalidation::Layout);
             }
             Gesture::Band { from, to, additive } => {
-                let band = band_rect(from, to)?;
+                let band = Rect::from_corners(from, to)?;
                 let mut nodes = if additive {
                     self.selected.clone()
                 } else {
@@ -357,7 +355,7 @@ impl Canvas {
                 node,
                 additive,
             } => {
-                if (local.x() - start.x()).hypot(local.y() - start.y()) < SLOP {
+                if local.distance(start) < DRAG_THRESHOLD {
                     return Ok(InputOutcome::Handled);
                 }
                 // A press that became a drag is not half a double click.
@@ -468,20 +466,11 @@ fn rename_element(rename: &DraftEditorController) -> Element {
     .with_label("Node name")
 }
 
-fn band_rect(a: Point, b: Point) -> Result<Rect, RuntimeError> {
-    Ok(Rect::new(
-        a.x().min(b.x()),
-        a.y().min(b.y()),
-        (a.x() - b.x()).abs(),
-        (a.y() - b.y()).abs(),
-    )?)
-}
-
 /// Where the segment from a node's center towards `toward` leaves it.
-fn boundary(node: &Node, rect: Rect, toward: (f32, f32)) -> (f32, f32) {
-    let [x, y, w, h] = rect.values();
-    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
-    let (dx, dy) = (toward.0 - cx, toward.1 - cy);
+fn boundary(node: &Node, rect: Rect, toward: Point) -> (f32, f32) {
+    let (w, h) = (rect.width(), rect.height());
+    let (cx, cy) = (rect.center().x(), rect.center().y());
+    let (dx, dy) = (toward.x() - cx, toward.y() - cy);
     if dx == 0.0 && dy == 0.0 {
         return (cx, cy);
     }
@@ -673,7 +662,7 @@ impl Component for Canvas {
                     self.editor.zoom_by(factor, local)?;
                 } else {
                     let offset = self.view.offset();
-                    let moved = Point::new(offset.x() - delta.x(), offset.y() - delta.y())?;
+                    let moved = offset.offset(-delta.x(), -delta.y())?;
                     self.editor
                         .view
                         .set(ViewTransform::new(self.view.scale(), moved))?;
@@ -822,9 +811,8 @@ impl Component for Canvas {
                 self.view_rect(self.shown_rect(a))?,
                 self.view_rect(self.shown_rect(b))?,
             );
-            let center = |r: Rect| (r.x() + r.width() / 2.0, r.y() + r.height() / 2.0);
-            let start = boundary(a, ra, center(rb));
-            let end = boundary(b, rb, center(ra));
+            let start = boundary(a, ra, rb.center());
+            let end = boundary(b, rb, ra.center());
             let chosen = self.edges.contains(&edge.id);
             let color = if chosen { selected } else { line };
             painter.stroke_polyline(
@@ -865,7 +853,7 @@ impl Component for Canvas {
         }
         match self.gesture {
             Gesture::Band { from, to, .. } => {
-                let band = self.view_rect(band_rect(from, to)?)?;
+                let band = self.view_rect(Rect::from_corners(from, to)?)?;
                 painter.fill_rect(band, primary.scale_alpha(0.15)?);
                 painter.stroke_shape(band, Shape::RECTANGLE, Length::new(1.0)?, primary)?;
             }

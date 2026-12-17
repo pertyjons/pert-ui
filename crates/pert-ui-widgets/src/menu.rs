@@ -1416,7 +1416,7 @@ impl Component for MenuBranch {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{
 ///     ContextMenu, Element, KeyAction, KeyCode, Label, MenuItem, Point, PointerButton,
-///     PointerEvent, PointerKind, Runtime, Viewport,
+///     PointerKind, Runtime, Viewport, testing::Driver,
 /// };
 /// use std::time::Duration;
 /// let mut ui = Runtime::new();
@@ -1435,7 +1435,7 @@ impl Component for MenuBranch {
 ///     PointerKind::Press(PointerButton::Secondary),
 ///     PointerKind::Release(PointerButton::Secondary),
 /// ] {
-///     ui.pointer_input(PointerEvent::new(at, kind))?;
+///     Driver::new(&mut ui).pointer(at, kind)?;
 /// }
 /// // The open menu takes focus; Enter runs the highlighted first row.
 /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;

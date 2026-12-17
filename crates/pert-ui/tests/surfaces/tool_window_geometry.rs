@@ -1,6 +1,7 @@
 //! The controller's geometry calls, extents, floating frames and the group
 //! split, and the edges a description makes available without declaring
 //! them.
+use crate::support;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc};
 
@@ -31,19 +32,6 @@ fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
 
 fn rect(ui: &Runtime, root: &WidgetId, key: &str) -> Rect {
     ui.bounds(&find(ui, root, key)).unwrap().unwrap()
-}
-
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    flush(ui);
-}
-
-fn center(rect: Rect) -> (f32, f32) {
-    (
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    )
 }
 
 fn window(key: &str, edge: ToolEdge) -> ToolWindow {
@@ -248,9 +236,9 @@ fn an_extent_call_ends_a_held_resize_and_wins() -> TestResult {
     flush(&mut ui);
     log.borrow_mut().clear();
     let before = rect(&ui, &root, "files").width();
-    let (x, y) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 40.0, y, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 40.0, y, PointerKind::Move);
     assert_eq!(rect(&ui, &root, "files").width(), before + 40.0);
     assert_eq!(
         controller.extent("files")?,
@@ -260,8 +248,8 @@ fn an_extent_call_ends_a_held_resize_and_wins() -> TestResult {
     flush(&mut ui);
     assert_eq!(rect(&ui, &root, "files").width(), 210.0);
     // The rest of the gesture moves nothing, and its end reports nothing.
-    pointer(&mut ui, x + 90.0, y, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x + 90.0, y, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x + 90.0,
         y,
@@ -272,28 +260,25 @@ fn an_extent_call_ends_a_held_resize_and_wins() -> TestResult {
     // The layout is no longer busy, and the divider takes a new drag.
     let saved = ui.capture_workspace()?;
     assert!(ui.restore_workspace(&saved)?.is_complete());
-    let (x, y) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 10.0, y, PointerKind::Move);
-    pointer(
+    let (x, y) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::drag_between(
         &mut ui,
-        x + 10.0,
-        y,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(x, y).unwrap(),
+        Point::new(x + 10.0, y).unwrap(),
     );
     assert_eq!(rect(&ui, &root, "files").width(), 220.0);
 
     // A call with the extent the gesture reached still ends and commits it.
     log.borrow_mut().clear();
-    let (x, y) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 30.0, y, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 30.0, y, PointerKind::Move);
     assert!(controller.set_extent("files", Length::new(250.0)?)?);
     flush(&mut ui);
-    pointer(&mut ui, x + 80.0, y, PointerKind::Move);
+    support::pointer(&mut ui, x + 80.0, y, PointerKind::Move);
     assert_eq!(rect(&ui, &root, "files").width(), 250.0);
     assert_eq!(geometry(&log), ["files"]);
-    pointer(
+    support::pointer(
         &mut ui,
         x + 80.0,
         y,
@@ -334,14 +319,14 @@ fn a_floating_frame_is_set_read_and_reset() -> TestResult {
     // A held move ends with the call, which wins.
     log.borrow_mut().clear();
     let (x, y) = (frame.x() + 60.0, frame.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 50.0, y + 50.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 50.0, y + 50.0, PointerKind::Move);
     assert_ne!(rect(&ui, &root, "files"), frame);
     let placed = Rect::new(200.0, 120.0, 320.0, 260.0)?;
     assert!(controller.set_floating_frame("files", placed)?);
     flush(&mut ui);
-    pointer(&mut ui, x + 90.0, y + 90.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x + 90.0, y + 90.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x + 90.0,
         y + 90.0,
@@ -394,14 +379,14 @@ fn the_group_split_is_set_read_and_reset() -> TestResult {
 
     // A held move of the divider ends with the call, which wins.
     log.borrow_mut().clear();
-    let (x, y) = center(rect(&ui, &root, "split-left"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x, y + 60.0, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "split-left").center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x, y + 60.0, PointerKind::Move);
     assert!(controller.set_group_split(ToolEdge::Left, third)?);
     flush(&mut ui);
     let set = rect(&ui, &root, "files");
-    pointer(&mut ui, x, y + 120.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x, y + 120.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x,
         y + 120.0,
@@ -445,14 +430,14 @@ fn a_call_s_value_stays_when_the_held_gesture_ends_another_way() -> TestResult {
     let (mut ui, root, controller, _) = mounted(layout());
     controller.expand("files")?;
     flush(&mut ui);
-    let (x, y) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 40.0, y, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 40.0, y, PointerKind::Move);
     controller.set_extent("files", Length::new(300.0)?)?;
     controller.collapse("files")?;
     flush(&mut ui);
     assert_eq!(controller.extent("files")?, Some(Length::new(300.0)?));
-    pointer(
+    support::pointer(
         &mut ui,
         x + 40.0,
         y,
@@ -479,13 +464,13 @@ fn a_call_s_value_stays_when_the_held_gesture_ends_another_way() -> TestResult {
     flush(&mut ui);
     let frame = rect(&ui, &root, "files");
     let (x, y) = (frame.x() + 60.0, frame.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 30.0, y + 30.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 30.0, y + 30.0, PointerKind::Move);
     let placed = Rect::new(50.0, 60.0, 300.0, 220.0)?;
     controller.set_floating_frame("files", placed)?;
     controller.collapse("files")?;
     flush(&mut ui);
-    pointer(
+    support::pointer(
         &mut ui,
         x + 30.0,
         y + 30.0,
@@ -552,14 +537,14 @@ fn an_extent_is_shared_within_a_layer_only() -> TestResult {
     // A docked panel beside an overlay: each keeps its own, and a held
     // resize of the docked one goes on.
     let before = rect(&ui, &root, "outline").width();
-    let (x, y) = center(rect(&ui, &root, "divider-right"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x - 20.0, y, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "divider-right").center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x - 20.0, y, PointerKind::Move);
     controller.set_extent("log", Length::new(300.0)?)?;
     flush(&mut ui);
     assert_eq!(geometry(&log), ["log"]);
-    pointer(&mut ui, x - 50.0, y, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x - 50.0, y, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x - 50.0,
         y,
@@ -609,13 +594,13 @@ fn a_split_reports_on_what_is_expanded_and_a_reset_ends_a_held_move() -> TestRes
     flush(&mut ui);
     assert_eq!(geometry(&log), ["files", "notes"]);
     log.borrow_mut().clear();
-    let (x, y) = center(rect(&ui, &root, "split-left"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x, y + 70.0, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "split-left").center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x, y + 70.0, PointerKind::Move);
     assert!(controller.reset_group_split(ToolEdge::Left)?);
     flush(&mut ui);
-    pointer(&mut ui, x, y + 140.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x, y + 140.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x,
         y + 140.0,
@@ -642,12 +627,12 @@ fn a_frame_call_ends_a_held_grip_resize() -> TestResult {
         frame.x() + frame.width() - 3.0,
         frame.y() + frame.height() - 3.0,
     );
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 40.0, y + 40.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 40.0, y + 40.0, PointerKind::Move);
     assert!(controller.reset_floating_frame("files")?);
     flush(&mut ui);
-    pointer(&mut ui, x + 80.0, y + 80.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x + 80.0, y + 80.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x + 80.0,
         y + 80.0,
@@ -817,9 +802,9 @@ fn opposing_edges_share_budget_without_starving_or_crushing_center() -> TestResu
 
     // Dragging the left divider inward tracks 1:1, settles without looping,
     // freezes the right panel while held, supports reversal and Escape cancel.
-    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx - 30.0, dy, PointerKind::Move);
+    let (dx, dy) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, dx - 30.0, dy, PointerKind::Move);
     assert!(
         (rect(&ui, &root, "left").width() - (left - 30.0)).abs() < 0.5,
         "inward drag must track 1:1: got {}, expected {}",
@@ -836,21 +821,21 @@ fn opposing_edges_share_budget_without_starving_or_crushing_center() -> TestResu
         "preview readback matches arranged extent"
     );
     // Reverse outward by 16 px while held.
-    pointer(&mut ui, dx - 14.0, dy, PointerKind::Move);
+    support::pointer(&mut ui, dx - 14.0, dy, PointerKind::Move);
     assert!(
         (rect(&ui, &root, "left").width() - (left - 14.0)).abs() < 0.5,
         "reversal tracks 1:1"
     );
     assert_eq!(rect(&ui, &root, "right").width(), right);
     // Outward past the maximum cannot crush center or move right.
-    pointer(&mut ui, dx + 200.0, dy, PointerKind::Move);
+    support::pointer(&mut ui, dx + 200.0, dy, PointerKind::Move);
     assert!(rect(&ui, &root, "main").width() >= 120.0);
     assert_eq!(rect(&ui, &root, "right").width(), right);
     // Escape cancels back to original arranged widths.
     ui.key_input(KeyCode::Escape, KeyAction::Press)?;
     ui.key_input(KeyCode::Escape, KeyAction::Release)?;
     flush(&mut ui);
-    pointer(
+    support::pointer(
         &mut ui,
         dx + 200.0,
         dy,
@@ -861,14 +846,11 @@ fn opposing_edges_share_budget_without_starving_or_crushing_center() -> TestResu
 
     // Committing an inward drag of 30 px keeps the dragged panel at the exact
     // committed extent on release (no proportional jump).
-    let (dx, dy) = center(rect(&ui, &root, "divider-left"));
-    pointer(&mut ui, dx, dy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, dx - 30.0, dy, PointerKind::Move);
-    pointer(
+    let (dx, dy) = support::xy(rect(&ui, &root, "divider-left").center());
+    support::drag_between(
         &mut ui,
-        dx - 30.0,
-        dy,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(dx, dy).unwrap(),
+        Point::new(dx - 30.0, dy).unwrap(),
     );
     let committed = controller.extent("left")?.unwrap().get();
     assert!((committed - (left - 30.0)).abs() < 0.5);

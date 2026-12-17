@@ -61,14 +61,7 @@ impl Session {
     /// Clicks a point, such as a table cell, which is not one component of
     /// its own, and settles.
     fn click(&mut self, at: Point) -> Result {
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            self.ui.pointer_input(PointerEvent::new(at, kind))?;
-        }
-        self.driver().settle()?;
-        Ok(())
+        Ok(self.driver().click_at(at)?)
     }
     /// The middle of a mounted cell.
     fn cell(&self, row: &str, column: &str) -> Result<Point> {
@@ -78,8 +71,7 @@ impl Session {
             .find_descendant(&body, row)?
             .ok_or("the row is not mounted")?;
         let cell = self.ui.find_descendant(&row, column)?.ok_or("no cell")?;
-        let [x, y, w, h] = self.ui.bounds(&cell)?.ok_or("not laid out")?.values();
-        Ok(Point::new(x + w / 2.0, y + h / 2.0)?)
+        Ok(self.ui.bounds(&cell)?.ok_or("not laid out")?.center())
     }
     /// The edited cell as `(row, column)`: where the table put its host.
     fn editing(&self) -> Result<Option<(String, String)>> {

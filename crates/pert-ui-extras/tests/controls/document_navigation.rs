@@ -1,14 +1,15 @@
 //! Application navigation, line numbers and the caret line in documents.
 use super::font;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use pert_ui_extras::document::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn frame(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
 }
 fn prop(ui: &Runtime, name: &str) -> InspectValue {
@@ -98,10 +99,10 @@ fn offscreen_range_is_revealed_without_focus_or_history() -> Result {
     // The same range scrolls back without a report, and leaves the next
     // movement to the user.
     let top = scroll(&ui);
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(50., 100.)?,
         PointerKind::Scroll(Point::new(0., -3000.)?),
-    ))?;
+    )?;
     frame(&mut ui);
     assert!(scroll(&ui) < top);
     assert!(controller.select(&doc.revision(), at, doc.len())?);
@@ -346,7 +347,7 @@ fn a_request_ends_composition_and_pointer_selection() -> Result {
     ))?;
     assert!(controller.select(&doc.revision(), 0, 4)?);
     frame(&mut ui);
-    ui.pointer_input(PointerEvent::new(Point::new(90., 90.)?, PointerKind::Move))?;
+    Driver::new(&mut ui).pointer(Point::new(90., 90.)?, PointerKind::Move)?;
     frame(&mut ui);
     assert_eq!(selected(&ui), "0..4");
     Ok(())
@@ -448,7 +449,7 @@ struct Shot {
 }
 impl Shot {
     fn new(ui: &mut Runtime) -> Result<Self> {
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let frame = pert_ui::cpu::CpuRenderer::new().render(&ui.paint()?)?;
         Ok(Self {
             pixels: frame.pixels().to_vec(),
@@ -555,7 +556,7 @@ fn font_pair(ui: &Runtime) -> Result<[FontId; 2]> {
 }
 fn wheel(ui: &mut Runtime, y: f32) -> Result {
     let kind = PointerKind::Scroll(Point::new(0., y)?);
-    ui.pointer_input(PointerEvent::new(Point::new(100., 70.)?, kind))?;
+    Driver::new(ui).pointer(Point::new(100., 70.)?, kind)?;
     frame(ui);
     Ok(())
 }
@@ -765,7 +766,7 @@ fn dragging_the_thumb_to_the_end_reaches_the_last_row() -> Result {
     frame(&mut ui);
     let bar = thumb(&mut ui)?;
     let pointer = |ui: &mut Runtime, y, kind| -> Result {
-        ui.pointer_input(PointerEvent::new(Point::new(bar.x() + 1., y)?, kind))?;
+        Driver::new(ui).pointer(Point::new(bar.x() + 1., y)?, kind)?;
         frame(ui);
         Ok(())
     };
@@ -884,7 +885,7 @@ fn a_short_track_still_maps_its_end_to_the_end() -> Result {
         (2.5, PointerKind::Move),
     ] {
         let point = Point::new(bar.x() + 1., y)?;
-        ui.pointer_input(PointerEvent::new(point, kind))?;
+        Driver::new(&mut ui).pointer(point, kind)?;
         frame(&mut ui);
     }
     assert_eq!(visible(&ui).end, 401);
@@ -897,12 +898,12 @@ fn a_short_track_still_maps_its_end_to_the_end() -> Result {
     frame(&mut ui);
     let at = Point::new(bar.x() + 1., 2.)?;
     let wheel = PointerKind::Scroll(Point::new(0., 600.)?);
-    ui.pointer_input(PointerEvent::new(at, wheel))?;
+    Driver::new(&mut ui).pointer(at, wheel)?;
     frame(&mut ui);
     let before = scroll(&ui);
     assert!(before > 0.);
     let press = PointerKind::Press(PointerButton::Primary);
-    ui.pointer_input(PointerEvent::new(at, press))?;
+    Driver::new(&mut ui).pointer(at, press)?;
     frame(&mut ui);
     assert_eq!(scroll(&ui), before);
     Ok(())
@@ -962,7 +963,7 @@ fn a_view_that_grows_shows_the_start_of_lines_that_fit() -> Result {
     ui.mount_tree(Element::new("editor", view))?;
     frame(&mut ui);
     let wheel = PointerKind::Scroll(Point::new(500., 0.)?);
-    ui.pointer_input(PointerEvent::new(Point::new(50., 10.)?, wheel))?;
+    Driver::new(&mut ui).pointer(Point::new(50., 10.)?, wheel)?;
     frame(&mut ui);
     let text_end = |ui: &mut Runtime| -> Result<f32> {
         let scene = ui.paint()?;

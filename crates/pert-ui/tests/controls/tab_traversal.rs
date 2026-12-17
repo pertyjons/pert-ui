@@ -458,7 +458,7 @@ fn an_error_from_the_offer_propagates_cleans_up_and_nothing_traverses() {
         assert!(resets.get() > before, "native {native}");
         assert_eq!(written.get().unwrap(), 1, "native {native}");
         ui.key_input(KeyCode::Tab, KeyAction::Release).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert_eq!(focused(&ui).as_deref(), Some("field"), "native {native}");
     }
 }
@@ -532,18 +532,8 @@ fn pointer_presses_and_restoration_are_unaffected_by_a_scope() {
     frame(&mut ui);
     // A press on scoped content focuses it.
     let b = ui.find_descendant(&root, "b").unwrap().unwrap();
-    let [x, y, w, h] = ui.bounds(&b).unwrap().unwrap().values();
-    let point = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    let point = ui.bounds(&b).unwrap().unwrap().center();
+    support::click_at(&mut ui, point);
     frame(&mut ui);
     assert_eq!(focused(&ui).as_deref(), Some("b"));
     // Removing it restores focus by the usual rule: the nearest focusable

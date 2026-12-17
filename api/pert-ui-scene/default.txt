@@ -1526,8 +1526,10 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PhysicalExtent
 pub struct pert_ui_scene::Point
 impl pert_ui_scene::Point
 pub const pert_ui_scene::Point::ZERO: Self
+pub fn pert_ui_scene::Point::distance(self, Self) -> f32
 pub const fn pert_ui_scene::Point::from_i16(i16, i16) -> Self
 pub fn pert_ui_scene::Point::new(f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Point::offset(self, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
 pub const fn pert_ui_scene::Point::x(self) -> f32
 pub const fn pert_ui_scene::Point::y(self) -> f32
 impl core::clone::Clone for pert_ui_scene::Point
@@ -1674,13 +1676,18 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::RasterImage
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::RasterImage
 pub struct pert_ui_scene::Rect(_)
 impl pert_ui_scene::Rect
+pub fn pert_ui_scene::Rect::center(self) -> pert_ui_scene::Point
 pub fn pert_ui_scene::Rect::contains(self, pert_ui_scene::Point) -> bool
+pub fn pert_ui_scene::Rect::from_corners(pert_ui_scene::Point, pert_ui_scene::Point) -> core::result::Result<Self, pert_ui_scene::GeometryError>
 pub const fn pert_ui_scene::Rect::from_origin_size(pert_ui_scene::Point, pert_ui_scene::Size) -> Self
 pub const fn pert_ui_scene::Rect::from_size(pert_ui_scene::Size) -> Self
 pub const fn pert_ui_scene::Rect::height(self) -> f32
+pub fn pert_ui_scene::Rect::inset(self, pert_ui_scene::Length) -> Self
 pub fn pert_ui_scene::Rect::intersection(self, Self) -> Self
 pub const fn pert_ui_scene::Rect::is_empty(self) -> bool
 pub fn pert_ui_scene::Rect::new(f32, f32, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Rect::offset(self, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
+pub fn pert_ui_scene::Rect::union(self, Self) -> core::result::Result<Self, pert_ui_scene::GeometryError>
 pub const fn pert_ui_scene::Rect::values(self) -> [f32; 4]
 pub const fn pert_ui_scene::Rect::width(self) -> f32
 pub const fn pert_ui_scene::Rect::x(self) -> f32

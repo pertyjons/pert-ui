@@ -3,6 +3,7 @@
 //! UTF-8), symbolic links, activation and navigation, and the optional
 //! `std::fs` helper.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use std::{
     cell::RefCell,
@@ -135,14 +136,7 @@ impl Stage {
     fn click(&mut self, id: &WidgetId) {
         let bounds = self.ui.bounds(id).unwrap().unwrap();
         let point = Point::new(bounds.x() + 40.0, bounds.y() + bounds.height() / 2.0).unwrap();
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            self.ui
-                .pointer_input(PointerEvent::new(point, kind))
-                .unwrap();
-        }
+        support::click_at(&mut self.ui, point);
         settle(&mut self.ui);
     }
     fn advance(&mut self, by: Duration) {
@@ -461,15 +455,7 @@ fn four_quick_presses_open_twice_and_a_distant_second_press_does_not() {
     let bounds = stage.ui.bounds(&song).unwrap().unwrap();
     for x in [40.0, 45.0] {
         let point = Point::new(bounds.x() + x, bounds.y() + bounds.height() / 2.0).unwrap();
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            stage
-                .ui
-                .pointer_input(PointerEvent::new(point, kind))
-                .unwrap();
-        }
+        support::click_at(&mut stage.ui, point);
     }
     assert_eq!(stage.opened.borrow().len(), 2);
 }
@@ -1163,17 +1149,7 @@ fn the_titles_sort_from_the_keyboard_and_on_release_over_the_pressed_title() -> 
     // A press that leaves its title before the release sorts nothing.
     let bounds = stage.ui.bounds(&columns)?.ok_or("laid out")?;
     let at = |x: f32| Point::new(bounds.x() + x, bounds.y() + bounds.height() / 2.0);
-    stage.ui.pointer_input(PointerEvent::new(
-        at(bounds.width() - 100.0)?,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    stage
-        .ui
-        .pointer_input(PointerEvent::new(at(10.0)?, PointerKind::Move))?;
-    stage.ui.pointer_input(PointerEvent::new(
-        at(10.0)?,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut stage.ui).drag(at(bounds.width() - 100.0)?, at(10.0)?)?;
     settle(&mut stage.ui);
     assert_eq!(stage.controller.sort().get()?, EntrySort::default());
     // From the keyboard, starting at the title last pressed (modified): the
@@ -1207,14 +1183,7 @@ fn the_titles_sort_from_the_keyboard_and_on_release_over_the_pressed_title() -> 
     // A held Enter keeps its title: neither the arrows nor a press move it.
     stage.ui.key_input(KeyCode::Enter, KeyAction::Press)?;
     press(&mut stage.ui, KeyCode::ArrowLeft);
-    stage.ui.pointer_input(PointerEvent::new(
-        at(10.0)?,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    stage.ui.pointer_input(PointerEvent::new(
-        at(10.0)?,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut stage.ui).click_at(at(10.0)?)?;
     stage.ui.key_input(KeyCode::Enter, KeyAction::Release)?;
     settle(&mut stage.ui);
     assert_eq!(
@@ -1792,7 +1761,7 @@ fn folder_filter_permissions_preserve_a_fixed_denial() -> Result<(), Box<dyn std
             .folder_filter(false)
             .folder_filter(allowed.read_only()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let snapshot = ui.inspect();
     let filter = snapshot
         .components

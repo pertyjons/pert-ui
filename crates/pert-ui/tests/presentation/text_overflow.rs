@@ -1,4 +1,5 @@
 //! Single-line truncation with an ellipsis, its help and highlighted ranges.
+use crate::support;
 use pert_ui::*;
 use std::time::Duration;
 
@@ -30,7 +31,7 @@ fn mount(ui: &mut Runtime, label: Label) -> WidgetId {
             Column::new([Element::new("label", label)]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     root
 }
 
@@ -142,13 +143,13 @@ fn truncation_follows_width_scale_zoom_and_text_but_not_the_theme() {
     // A wider window keeps more of the text.
     ui.set_viewport(Viewport::new(260.0, 80.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let wider = shown(&ui, "label").unwrap();
     assert!(wider.len() > at_one.len());
     // A physical scale keeps the logical fit.
     ui.set_viewport(Viewport::new(160.0, 80.0, 2.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(shown(&ui, "label").is_some());
     assert!(width(&ui, "label") <= 160.0);
     // UI zoom halves the logical window, so less text fits.
@@ -157,7 +158,7 @@ fn truncation_follows_width_scale_zoom_and_text_but_not_the_theme() {
     ui.ui_settings()
         .set_zoom(UiZoom::new(2.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let zoomed = shown(&ui, "label").unwrap();
     assert!(zoomed.len() <= at_one.len());
     ui.ui_settings()
@@ -165,15 +166,15 @@ fn truncation_follows_width_scale_zoom_and_text_but_not_the_theme() {
         .unwrap();
     ui.set_viewport(Viewport::new(160.0, 80.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(shown(&ui, "label").as_deref(), Some(at_one.as_str()));
     // A theme change repaints with the same cut.
     ui.theme().set_mode(ThemeMode::Light).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(shown(&ui, "label").as_deref(), Some(at_one.as_str()));
     // New text is cut again, and short text is no longer cut.
     text.set("Short".into()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(shown(&ui, "label"), None);
 }
 
@@ -198,14 +199,12 @@ fn help_shows_the_full_text_only_for_a_truncated_label() {
     ui.set_viewport(Viewport::new(140.0, 80.0, 1.0).unwrap())
         .unwrap();
     let root = mount(&mut ui, Label::new(PATH).overflow(TextOverflow::Ellipsis));
-    ui.pointer_input(PointerEvent::new(
-        Point::new(10.0, 8.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    assert_eq!(ui.next_deadline(), Some(Duration::from_millis(500)));
-    ui.flush(Duration::from_millis(500)).unwrap();
+    support::pointer_at(&mut ui, Point::new(10.0, 8.0).unwrap(), PointerKind::Move);
+    assert_eq!(
+        ui.next_deadline(),
+        Some(ui.now() + Duration::from_millis(500))
+    );
+    ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert_eq!(
         property(&ui, "label", "help_open"),
         Some(InspectValue::Bool(true))
@@ -222,12 +221,8 @@ fn help_shows_the_full_text_only_for_a_truncated_label() {
     assert!(texts.contains(&InspectValue::Text(PATH.into())));
     assert!(ui.focused().is_none());
     // Leaving closes it.
-    ui.pointer_input(PointerEvent::new(
-        Point::new(10.0, 70.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
-    ui.flush(Duration::from_millis(600)).unwrap();
+    support::pointer_at(&mut ui, Point::new(10.0, 70.0).unwrap(), PointerKind::Move);
+    ui.flush(ui.now() + Duration::from_millis(600)).unwrap();
     assert_eq!(
         property(&ui, "label", "help_open"),
         Some(InspectValue::Bool(false))
@@ -241,14 +236,9 @@ fn help_shows_the_full_text_only_for_a_truncated_label() {
         &mut ui,
         Label::new("Short").overflow(TextOverflow::Ellipsis),
     );
-    ui.pointer_input(PointerEvent::new(
-        Point::new(5.0, 8.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, Point::new(5.0, 8.0).unwrap(), PointerKind::Move);
     assert_eq!(ui.next_deadline(), None);
-    ui.flush(Duration::from_millis(600)).unwrap();
+    ui.flush(ui.now() + Duration::from_millis(600)).unwrap();
     assert_eq!(
         property(&ui, "label", "help_open"),
         Some(InspectValue::Bool(false))
@@ -265,20 +255,15 @@ fn help_follows_a_bound_label_starting_or_stopping_to_be_cut_while_hovered() {
         &mut ui,
         Label::new(text.read_only()).overflow(TextOverflow::Ellipsis),
     );
-    ui.pointer_input(PointerEvent::new(
-        Point::new(10.0, 8.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    ui.flush(Duration::from_millis(500)).unwrap();
+    support::pointer_at(&mut ui, Point::new(10.0, 8.0).unwrap(), PointerKind::Move);
+    ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert_eq!(
         property(&ui, "label", "help_open"),
         Some(InspectValue::Bool(true))
     );
     // Short text fits: the open help closes in the same flush.
     text.set("Short".to_owned()).unwrap();
-    ui.flush(Duration::from_millis(510)).unwrap();
+    ui.flush(ui.now() + Duration::from_millis(10)).unwrap();
     assert_eq!(
         property(&ui, "label", "help_open"),
         Some(InspectValue::Bool(false))
@@ -286,8 +271,11 @@ fn help_follows_a_bound_label_starting_or_stopping_to_be_cut_while_hovered() {
     assert_eq!(ui.next_deadline(), None);
     // Long text again: the delay starts at once, without another event.
     text.set(PATH.to_owned()).unwrap();
-    ui.flush(Duration::from_millis(520)).unwrap();
-    assert_eq!(ui.next_deadline(), Some(Duration::from_millis(1020)));
+    ui.flush(ui.now() + Duration::from_millis(10)).unwrap();
+    assert_eq!(
+        ui.next_deadline(),
+        Some(ui.now() + Duration::from_millis(500))
+    );
 }
 
 #[test]
@@ -339,7 +327,7 @@ fn a_property_grid_can_truncate_its_labels() {
         .label_overflow(TextOverflow::Ellipsis),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         property(&ui, "grid", "truncated_rows"),
         Some(InspectValue::List(vec![InspectValue::Text("long".into())]))

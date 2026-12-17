@@ -11,7 +11,6 @@ use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
     rc::Rc,
-    time::Duration,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -134,7 +133,7 @@ impl Fx {
             text: false,
         }));
         let list = ui.mount_tree(list(items.read_only())?.key("list"))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         Ok(Self {
             ui,
             items,
@@ -178,18 +177,14 @@ impl Fx {
     }
     /// Scrolls the list by `dy` logical pixels with the wheel, returning the
     /// flush's outcome.
-    fn wheel(&mut self, dy: f32) -> Result<(), RuntimeError> {
-        let [x, y, w, h] = self
+    fn wheel(&mut self, dy: f32) -> Result<(), Box<dyn std::error::Error>> {
+        let at = self
             .ui
             .bounds(&self.list)?
             .ok_or(RuntimeError::Hidden)?
-            .values();
-        let at = Point::new(x + w / 2.0, y + h / 2.0)?;
-        self.ui.pointer_input(PointerEvent::new(
-            at,
-            PointerKind::Scroll(Point::new(0.0, dy)?),
-        ))?;
-        self.ui.flush(self.ui.now()).map(|_| ())
+            .center();
+        Driver::new(&mut self.ui).pointer(at, PointerKind::Scroll(Point::new(0.0, dy)?))?;
+        Ok(())
     }
 }
 
@@ -272,7 +267,7 @@ fn each_description_sets_replaces_or_removes_the_opt_in() -> TestResult {
         Ok(vec![list.key("list")])
     };
     let root = ui.mount_tree(Column::new(describe(None)?).key("root"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let list = ui.find(&root, &["list"])?.ok_or("list")?;
     let semantics = |ui: &Runtime| support::semantics_of(ui, &list).expect("semantics");
     assert!(semantics(&ui).items.is_empty());
@@ -592,7 +587,7 @@ fn a_row_kept_mounted_out_of_view_has_no_rectangle() -> TestResult {
             .report_items(SemanticRole::ListBox)
             .key("list"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let mut fx = Fx {
         ui,
         items,
@@ -646,7 +641,7 @@ fn a_view_transform_scales_and_moves_the_items() -> TestResult {
         ))
         .key("frame"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let list = support::widget(&ui, &root, "list");
     let item = support::semantics_of(&ui, &list).ok_or("semantics")?.items[1]
         .bounds
@@ -769,7 +764,7 @@ fn an_unmounted_row_with_text_gives_an_item_hit_and_a_row_hit() -> TestResult {
         )
         .with_label("Records"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.find_descendant(&list, "r40")?, None, "not mounted");
     let mut search = ui.content_search(ContentQuery::new("r40")?);
     let mut hits = Vec::new();

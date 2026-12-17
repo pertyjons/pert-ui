@@ -1,6 +1,6 @@
 //! Input admission regressions from the post-repair review sweep.
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 fn runtime() -> Runtime {
     let ui = Runtime::new();
@@ -67,7 +67,7 @@ fn modified_choice_navigation_yields_to_application_commands() {
                     ),
                 };
                 let root = ui.mount_tree(element).unwrap();
-                ui.flush(Duration::ZERO).unwrap();
+                ui.flush(ui.now()).unwrap();
                 ui.focus(&root).unwrap();
                 let (hits, _command) = counting_command(&mut ui, code, modifiers);
                 ui.native_modifiers(modifiers).unwrap();
@@ -111,7 +111,7 @@ fn modified_numeric_steps_yield_to_application_commands() {
                 _ => Element::new("control", InlineInteger::new(number.clone())),
             };
             let root = ui.mount_tree(element).unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
             ui.focus(&root).unwrap();
             if kind == 1 || kind == 5 {
                 send(&mut ui, KeyCode::F2, KeyAction::Press);
@@ -145,7 +145,7 @@ fn shift_still_steps_numeric_controls_finely() {
     let root = ui
         .mount_tree(Element::new("control", Slider::new(parameter.clone())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&root).unwrap();
     ui.native_modifiers(Modifiers {
         shift: true,
@@ -196,7 +196,7 @@ fn tab_traversal_survives_a_reveal_that_removes_the_candidates() {
         },
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus_next(FocusDirection::Forward).unwrap();
     assert_eq!(count.get().unwrap(), 0, "the reveal removed every button");
     assert_eq!(ui.focused(), None);
@@ -207,7 +207,7 @@ fn a_command_that_shuts_down_keeps_its_own_error() {
     let mut ui = runtime();
     ui.mount_tree(Element::new("label", Label::new("Content")))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let command = ui
         .register_command("Quit", CommandScope::Application, vec![], |ui, _| {
             ui.shutdown();
@@ -227,7 +227,7 @@ fn a_key_command_that_shuts_down_keeps_its_own_error() {
     let mut ui = runtime();
     ui.mount_tree(Element::new("label", Label::new("Content")))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.register_command(
         "Quit",
         CommandScope::Application,
@@ -326,7 +326,7 @@ fn modified_resize_chords_yield_and_shift_still_resizes() {
             SplitPane::new(SplitAxis::LeftRight, leaf("first"), leaf("second")),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     for modifiers in [Modifiers::PRIMARY, alt()] {
         chord_yields(&mut ui, &split, KeyCode::ArrowRight, modifiers, "split");
     }
@@ -362,7 +362,7 @@ fn modified_resize_chords_yield_and_shift_still_resizes() {
             PropertyGrid::new(vec![Property::new("a", "Label a", leaf("a-editor"))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     for modifiers in [Modifiers::PRIMARY, alt()] {
         chord_yields(&mut ui, &grid, KeyCode::ArrowRight, modifiers, "grid");
     }
@@ -381,7 +381,7 @@ fn modified_resize_chords_yield_and_shift_still_resizes() {
                 ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let divider = ui.find_descendant(&tools, "divider-left").unwrap().unwrap();
     for modifiers in [Modifiers::PRIMARY, alt()] {
         chord_yields(
@@ -434,7 +434,7 @@ fn modified_scrolling_chords_yield_to_commands() {
             ScrollArea::new(Element::new("rows", Column::new(rows))),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     for (code, modifiers) in [
         (KeyCode::PageDown, alt()),
         (KeyCode::End, Modifiers::PRIMARY),
@@ -450,7 +450,7 @@ fn modified_scrolling_chords_yield_to_commands() {
             VirtualList::new(source.read_only(), 24.0).unwrap(),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     for (code, modifiers) in [
         (KeyCode::PageDown, alt()),
         (KeyCode::ArrowDown, Modifiers::PRIMARY),
@@ -472,7 +472,7 @@ fn modified_list_navigation_yields_and_documented_modifiers_remain() {
                 .selection(selection.clone()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     selection.set_active(Some("r0".to_owned())).unwrap();
     selection.select(["r0".to_owned()]).unwrap();
     for (code, modifiers) in [
@@ -529,7 +529,7 @@ fn modified_tree_and_table_cross_arrows_yield_to_commands() {
     let tree = ui
         .mount_tree(Element::new("tree", Tree::new(&state, 24.0).unwrap()))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     selection.set_active(Some("folder".to_owned())).unwrap();
     for modifiers in [Modifiers::PRIMARY, alt()] {
         chord_yields(&mut ui, &tree, KeyCode::ArrowRight, modifiers, "tree");
@@ -551,7 +551,7 @@ fn modified_tree_and_table_cross_arrows_yield_to_commands() {
             Table::new(&controller, 24.0).unwrap(),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     selection.set_active(Some("r0".to_owned())).unwrap();
     let body = ui.children(&table).unwrap()[0].clone();
     for modifiers in [Modifiers::PRIMARY, super_key()] {
@@ -581,7 +581,7 @@ fn modified_menu_and_dropdown_navigation_yields_to_commands() {
     .unwrap()
     .content(leaf("document"));
     let root = ui.mount_tree(Element::new("bar", bar)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let document = ui.find_descendant(&root, "document").unwrap().unwrap();
     ui.focus(&document).unwrap();
     send(&mut ui, KeyCode::F10, KeyAction::Press);
@@ -619,7 +619,7 @@ fn modified_menu_and_dropdown_navigation_yields_to_commands() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let anchor = ui.find_descendant(&root, "select").unwrap().unwrap();
     chord_yields(
         &mut ui,
@@ -661,7 +661,7 @@ fn modified_keys_in_readout_text_mode_yield_to_commands() {
             InlineReadout::new(position.read_only()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&readout).unwrap();
     send(&mut ui, KeyCode::F2, KeyAction::Press);
     send(&mut ui, KeyCode::F2, KeyAction::Release);
@@ -682,7 +682,7 @@ fn a_floating_frame_moves_only_on_alt_and_alt_shift_arrows() {
     let root = ui
         .mount_tree(Element::new("layer", WindowLayer::new([window])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let frame = ui.find_descendant(&root, "one").unwrap().unwrap();
     for extra in [Modifiers::PRIMARY, super_key()] {
         let chord = Modifiers { alt: true, ..extra };
@@ -717,13 +717,13 @@ fn a_wheel_step_at_an_endpoint_records_no_edit() {
     let root = ui
         .mount_tree(Element::new("control", Slider::new(parameter.clone())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&root).unwrap();
-    let [x, y, w, h] = ui.bounds(&root).unwrap().unwrap().values();
+    let center = ui.bounds(&root).unwrap().unwrap().center();
     let before = parameter.snapshot().get().unwrap().revision;
     let outcome = ui
         .pointer_input(PointerEvent::new(
-            Point::new(x + w / 2.0, y + h / 2.0).unwrap(),
+            center,
             PointerKind::Scroll(Point::new(0.0, -1.0).unwrap()),
         ))
         .unwrap();
@@ -766,9 +766,9 @@ fn alt_reordering_takes_alt_alone() {
                 Ok(true)
             });
         let root = ui.mount_tree(Element::new("list", list)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         selection.set_active(Some("r0".to_owned())).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         chord_yields(&mut ui, &root, KeyCode::ArrowDown, chord, "list reorder");
         assert_eq!(moved.get(), 0, "{chord:?}");
     }
@@ -788,7 +788,7 @@ fn alt_reordering_takes_alt_alone() {
                 }),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         selection.set_active(Some("leaf".to_owned())).unwrap();
         chord_yields(&mut ui, &tree, KeyCode::ArrowUp, chord, "tree reorder");
         assert_eq!(moved.get(), 0, "{chord:?}");
@@ -808,7 +808,7 @@ fn alt_reordering_takes_alt_alone() {
                 Table::new(&controller, 24.0).unwrap(),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         selection.set_active(Some("r0".to_owned())).unwrap();
         let body = ui.children(&table).unwrap()[0].clone();
         chord_yields(&mut ui, &body, KeyCode::ArrowRight, chord, "table reorder");

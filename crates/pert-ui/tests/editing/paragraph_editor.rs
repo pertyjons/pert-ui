@@ -1,7 +1,8 @@
 //! A string-backed consumer built entirely on the headless facade.
 //! This fixture accepts ASCII and LF and extends a selection to the right.
+use pert_ui::testing::Driver;
 use pert_ui::{testing::HostIntegration, *};
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 struct Line {
     start: usize,
@@ -116,7 +117,7 @@ impl Component for Editor {
                 else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let local = line.layout.at_point(Point::new(pt.x(), pt.y() - line.y)?);
+                let local = line.layout.at_point(pt.offset(0.0, -line.y)?);
                 self.affinity = local.affinity();
                 self.focus = line.start + local.focus_byte();
                 self.anchor = self.focus;
@@ -195,33 +196,25 @@ fn string_editor_selects_across_lf_and_scrolls_tiles() -> Result<(), Box<dyn std
             scroll: 0.,
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&id)?;
-    ui.pointer_input(PointerEvent::new(
-        Point::new(1., 2.)?,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        Point::new(1., 2.)?,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
+    Driver::new(&mut ui).click_at(Point::new(1., 2.)?)?;
     for _ in 0..3 {
         ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
         ui.key_input(KeyCode::ArrowRight, KeyAction::Release)?;
     }
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     let y = ui.text_input_state().unwrap().1.caret.y();
     assert!(y > 10.);
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(2., 2.)?,
         PointerKind::Scroll(Point::new(0., 10.)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     ui.paint()?;
     assert_eq!(ui.text_input_state().unwrap().1.caret.y(), y - 10.);
     ui.text_input("x")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     assert!(text.borrow().starts_with("x\nline "));
     Ok(())

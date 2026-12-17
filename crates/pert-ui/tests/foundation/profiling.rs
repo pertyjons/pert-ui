@@ -1,6 +1,6 @@
 //! Public elapsed-time profiling contracts, independent of desktop/GPU features.
+use crate::support;
 use pert_ui::*;
-use std::time::Duration;
 
 #[test]
 fn input_callbacks_layout_and_parameters_are_attributed_and_pause_is_idle() {
@@ -21,20 +21,13 @@ fn input_callbacks_layout_and_parameters_are_attributed_and_pause_is_idle() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
     assert!(ui.profile().stats.is_empty());
     ui.set_profiling(true).unwrap();
     let button = ui.children(&root).unwrap()[0].clone();
-    for kind in [
-        PointerKind::Move,
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(20.0, 15.0).unwrap(), kind))
-            .unwrap();
-    }
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, Point::new(20.0, 15.0).unwrap(), PointerKind::Move);
+    support::click_at(&mut ui, Point::new(20.0, 15.0).unwrap());
     ui.paint().unwrap();
     assert_eq!(value.get().unwrap(), "Changed");
     let (parameter, _host) = ui
@@ -50,7 +43,7 @@ fn input_callbacks_layout_and_parameters_are_attributed_and_pause_is_idle() {
     })
     .unwrap()
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let profile = ui.profile();
     for operation in [
         ProfileOperation::PointerMove,
@@ -89,7 +82,7 @@ fn input_callbacks_layout_and_parameters_are_attributed_and_pause_is_idle() {
     ui.focus(&button).unwrap();
     ui.key_input(KeyCode::Enter, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::Enter, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.profile(), paused);
     assert!(ui.next_deadline().is_none());
     fn owned<T: Send + Sync>(_: &T) {}
@@ -179,7 +172,7 @@ fn a_button_event_is_attributed_to_the_components_that_were_given_it() {
         let panes = vec![pane("hit", vec![]), pane("other", vec![])];
         let root = ui.mount_tree(pane("root", panes)).unwrap();
         let children = ui.children(&root).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.set_profiling(true).unwrap();
         for (x, kind, expected) in steps {
             ui.clear_profile().unwrap();

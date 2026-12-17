@@ -251,9 +251,8 @@ fn zoom_to_fit(editor: &Editor, shared: &Shared) -> Result<(), RuntimeError> {
         .set(ViewTransform::new(ViewScale::new(scale)?, offset))
 }
 
-fn center(shared: &Shared) -> Result<Point, RuntimeError> {
-    let size = shared.size.get().unwrap_or(Size::ZERO);
-    Ok(Point::new(size.width() / 2.0, size.height() / 2.0)?)
+fn center(shared: &Shared) -> Point {
+    Rect::from_size(shared.size.get().unwrap_or(Size::ZERO)).center()
 }
 
 fn register(
@@ -342,12 +341,12 @@ fn register(
     let (e, s) = (editor.clone(), shared.clone());
     let zoom_in =
         ui.register_command("Zoom in", app.clone(), vec![primary('=')], move |_, _| {
-            e.zoom_by(1.25, center(&s)?)
+            e.zoom_by(1.25, center(&s))
         })?;
     let (e, s) = (editor.clone(), shared.clone());
     let zoom_out =
         ui.register_command("Zoom out", app.clone(), vec![primary('-')], move |_, _| {
-            e.zoom_by(0.8, center(&s)?)
+            e.zoom_by(0.8, center(&s))
         })?;
     let (e, s) = (editor.clone(), shared.clone());
     let zoom_fit = ui.register_command(

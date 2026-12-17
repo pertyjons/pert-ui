@@ -1020,7 +1020,7 @@ impl Tree {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::prelude::*;
-    /// use pert_ui::{PointerButton, PointerEvent, PointerKind, Viewport};
+    /// use pert_ui::{Viewport, testing::Driver};
     /// use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
     /// // Children per parent; "" holds the top level.
     /// type Model = Rc<RefCell<BTreeMap<String, Vec<String>>>>;
@@ -1065,13 +1065,7 @@ impl Tree {
     /// ui.mount_tree(Element::new("files", tree))?;
     /// ui.flush(Duration::ZERO)?;
     /// // Drag "notes.txt" onto the middle of the "docs/" row.
-    /// let at = |y: f32, kind| PointerEvent::new(Point::new(60.0, y).unwrap(), kind);
-    /// ui.pointer_input(at(36.0, PointerKind::Press(PointerButton::Primary)))?;
-    /// ui.pointer_input(at(30.0, PointerKind::Move))?;
-    /// ui.pointer_input(at(12.0, PointerKind::Move))?;
-    /// ui.flush(ui.now())?;
-    /// ui.pointer_input(at(12.0, PointerKind::Release(PointerButton::Primary)))?;
-    /// ui.flush(ui.now())?;
+    /// Driver::new(&mut ui).drag(Point::new(60.0, 36.0)?, Point::new(60.0, 12.0)?)?;
     /// assert_eq!(model.borrow()["docs/"], ["notes.txt"]);
     /// assert_eq!(model.borrow()[""], ["docs/"]);
     /// # Ok::<(), Box<dyn std::error::Error>>(())

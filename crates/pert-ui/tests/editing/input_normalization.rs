@@ -562,12 +562,7 @@ fn a_refused_step_button_keeps_a_typed_draft_unsaved() {
     let pad = metrics.metric(MetricRole::ControlPaddingX);
     let side = metrics.metric(MetricRole::IconSize);
     let plus = Point::new(x + w - pad - side / 2.0, y + h / 2.0).unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(plus, kind)).unwrap();
-    }
+    support::click_at(&mut ui, plus);
     frame(&mut ui);
     assert_eq!(value.get().unwrap(), 1, "the refused step saved nothing");
     assert_eq!(property(&ui, "text"), Some(InspectValue::Text("2".into())));
@@ -898,12 +893,7 @@ fn a_refused_immediate_step_is_reported() {
         y + h / 2.0,
     )
     .unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(plus, kind)).unwrap();
-    }
+    support::click_at(&mut ui, plus);
     frame(&mut ui);
     assert_eq!(value.get().unwrap(), 2);
     assert_eq!(*reports.borrow(), [Some("Not three".into())]);
@@ -956,12 +946,7 @@ fn an_immediate_step_normalized_out_of_range_is_reported() {
         y + h / 2.0,
     )
     .unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(plus, kind)).unwrap();
-    }
+    support::click_at(&mut ui, plus);
     frame(&mut ui);
     assert_eq!(value.get().unwrap(), 2, "the step was not taken");
     assert_eq!(*reports.borrow(), expected(), "stepper press");

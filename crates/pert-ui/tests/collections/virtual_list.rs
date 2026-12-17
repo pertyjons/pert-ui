@@ -1,8 +1,8 @@
 //! Virtualized list contracts through the facade: bounded mounting, identity
 //! across scrolling, pinned focus and capture, reveal by focus and by key, and
 //! content changes.
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::time::Duration;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -56,7 +56,7 @@ fn fixture(count: usize, height: f32) -> Result<Fixture, Box<dyn std::error::Err
         "list",
         VirtualList::new(items.read_only(), ROW)?.controller(controller.clone()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok(Fixture {
         ui,
         items,
@@ -88,12 +88,11 @@ fn property(ui: &Runtime, key: &str, name: &str) -> f64 {
     }
 }
 
-fn wheel(ui: &mut Runtime, dy: f32) -> Result<(), RuntimeError> {
-    ui.pointer_input(PointerEvent::new(
+fn wheel(ui: &mut Runtime, dy: f32) -> Result<(), Box<dyn std::error::Error>> {
+    Driver::new(ui).pointer(
         Point::new(10.0, 10.0)?,
         PointerKind::Scroll(Point::new(0.0, dy)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
     Ok(())
 }
 
@@ -164,7 +163,7 @@ fn a_focused_row_stays_mounted_while_scrolled_away_and_traversal_reveals_the_nex
     let mut f = fixture(1_000, 200.0)?;
     let third = f.ui.children(&f.list)?[3].clone();
     f.ui.focus(&third)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     wheel(&mut f.ui, 400.0 * ROW)?;
     let mounted = keys(&f.ui, &f.list);
     assert_eq!(mounted[0], "row-3", "the focused row is pinned first");
@@ -180,7 +179,7 @@ fn a_focused_row_stays_mounted_while_scrolled_away_and_traversal_reveals_the_nex
     assert!(y >= 0.0 && y + h <= 200.0, "revealed: {y}");
     assert_ne!(focused, third);
     // The old row lost focus and is no longer pinned.
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(!keys(&f.ui, &f.list).contains(&"row-3".to_owned()));
     Ok(())
 }
@@ -192,7 +191,7 @@ fn explicit_focus_on_a_mounted_but_clipped_row_scrolls_it_into_view() -> TestRes
     let clipped = f.ui.children(&f.list)?[8].clone();
     assert!(f.ui.bounds(&clipped)?.unwrap().y() >= 200.0);
     f.ui.focus(&clipped)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let [_, y, _, h] = f.ui.bounds(&clipped)?.unwrap().values();
     assert!(y >= 0.0 && y + h <= 200.0);
     assert_eq!(property(&f.ui, "list", "scroll_y"), 160.0);
@@ -203,7 +202,7 @@ fn explicit_focus_on_a_mounted_but_clipped_row_scrolls_it_into_view() -> TestRes
 fn a_controller_reveals_an_unmounted_row_by_key() -> TestResult {
     let mut f = fixture(100_000, 200.0)?;
     let _ = f.controller.reveal("row-77777")?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let mounted = keys(&f.ui, &f.list);
     assert!(mounted.contains(&"row-77777".to_owned()));
     let row =
@@ -218,7 +217,7 @@ fn a_controller_reveals_an_unmounted_row_by_key() -> TestResult {
     assert_eq!(property(&f.ui, "list", "scroll_y"), expected);
     // An unknown key changes nothing.
     let _ = f.controller.reveal("row-nope")?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(property(&f.ui, "list", "scroll_y"), expected);
     Ok(())
 }
@@ -227,19 +226,19 @@ fn a_controller_reveals_an_unmounted_row_by_key() -> TestResult {
 fn a_list_mounted_later_does_not_replay_a_served_reveal() -> TestResult {
     let mut f = fixture(100_000, 200.0)?;
     let _ = f.controller.reveal("row-77777")?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     f.ui.unmount(&f.list)?;
     // A list rebuilt with the same long-lived controller opens at its start.
     let list = f.ui.mount_tree(Element::new(
         "again",
         VirtualList::new(f.items.read_only(), ROW)?.controller(f.controller.clone()),
     ))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(property(&f.ui, "again", "scroll_y"), 0.0);
     assert_eq!(keys(&f.ui, &list)[0], "row-0");
     // It serves the requests made after it was given the controller.
     let _ = f.controller.reveal("row-500")?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(keys(&f.ui, &list).contains(&"row-500".to_owned()));
     Ok(())
 }
@@ -257,9 +256,9 @@ fn rows_far_past_the_precision_of_f32_keep_distinct_slots() -> TestResult {
         "list",
         VirtualList::new(items.read_only(), 24.0)?.controller(controller.clone()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let _ = controller.reveal(format!("row-{}", COUNT - 1))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let top = |ui: &Runtime, index: usize| -> f32 {
         let row = ui
             .children(&list)
@@ -274,11 +273,11 @@ fn rows_far_past_the_precision_of_f32_keep_distinct_slots() -> TestResult {
         assert_eq!(top(&ui, COUNT - back), 240.0 - 24.0 * back as f32);
     }
     // A one-pixel scroll still moves them by one pixel.
-    ui.pointer_input(PointerEvent::new(
+    Driver::new(&mut ui).pointer(
         Point::new(10.0, 10.0)?,
         PointerKind::Scroll(Point::new(0.0, -1.0)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    )?;
+    ui.flush(ui.now())?;
     assert_eq!(top(&ui, COUNT - 1), 217.0);
     assert_eq!(
         property(&ui, "list", "scroll_y"),
@@ -296,7 +295,7 @@ fn replacing_the_items_rebuilds_rows_and_clamps_the_offset() -> TestResult {
         count: 50,
         generation: 1,
     }))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(property(&f.ui, "list", "rows"), 50.0);
     assert_eq!(
         property(&f.ui, "list", "scroll_y"),
@@ -305,7 +304,7 @@ fn replacing_the_items_rebuilds_rows_and_clamps_the_offset() -> TestResult {
     let mounted = keys(&f.ui, &f.list);
     assert_eq!(mounted.last().map(String::as_str), Some("row-49"));
     f.items.set(rows(0))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(f.ui.children(&f.list)?.is_empty());
     assert_eq!(property(&f.ui, "list", "scroll_y"), 0.0);
     Ok(())
@@ -317,11 +316,11 @@ fn keyboard_paging_scrolls_the_focused_list() -> TestResult {
     f.ui.focus(&f.list)?;
     f.ui.key_input(KeyCode::PageDown, KeyAction::Press)?;
     f.ui.key_input(KeyCode::PageDown, KeyAction::Release)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(property(&f.ui, "list", "scroll_y"), 180.0);
     f.ui.key_input(KeyCode::End, KeyAction::Press)?;
     f.ui.key_input(KeyCode::End, KeyAction::Release)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(
         property(&f.ui, "list", "scroll_y"),
         1_000.0 * f64::from(ROW) - 200.0
@@ -345,7 +344,7 @@ fn describing_the_list_again_keeps_its_mounted_rows_and_their_state() -> TestRes
         )])
     };
     let root = ui.mount_tree(Element::new("root", Column::new(describe(&items)?)))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let list = ui.children(&root)?[0].clone();
     let before = ui.children(&list)?;
     assert!(!before.is_empty());
@@ -353,7 +352,7 @@ fn describing_the_list_again_keeps_its_mounted_rows_and_their_state() -> TestRes
 
     // An ordinary declarative rebuild of the surrounding view.
     ui.reconcile_children(&root, describe(&items)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.children(&root)?[0], list);
     assert_eq!(
         ui.children(&list)?,
@@ -396,7 +395,7 @@ fn the_list_keys_each_built_row_with_its_key() -> TestResult {
     ui.set_viewport(Viewport::new(300.0, 3.0 * ROW, 1.0)?)?;
     let items = ui.signal(ListSource::new(SharedKeyRows(10)));
     let list = ui.mount_tree(VirtualList::new(&items, ROW)?.key("list"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let keys: Vec<String> = ui
         .children(&list)?
         .iter()
@@ -422,17 +421,17 @@ fn a_kept_item_stays_mounted_out_of_range_until_released() -> TestResult {
             .controller(controller.clone())
             .keep_mounted(kept.read_only()),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let _ = controller.reveal("row-99")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(ui.find_descendant(&list, "row-0")?.is_some(), "kept");
     assert!(ui.find_descendant(&list, "row-1")?.is_none(), "not kept");
     kept.set(None)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(ui.find_descendant(&list, "row-0")?.is_none(), "released");
     // A key the source does not hold keeps nothing.
     kept.set(Some("row-500".to_owned()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(ui.find_descendant(&list, "row-500")?.is_none());
     Ok(())
 }
@@ -453,7 +452,7 @@ fn typed_text_reaches_the_focused_list_but_not_from_its_items() -> TestResult {
                 Ok(())
             }),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&list)?;
     ui.text_input("ab")?;
     assert_eq!(*typed.borrow(), "ab");

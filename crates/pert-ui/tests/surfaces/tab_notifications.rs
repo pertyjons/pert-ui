@@ -1,8 +1,9 @@
 //! `Tabs::on_select`: every selection change is reported once, after it took
 //! effect, with its origin, in order, from an event phase of the flush.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 type Log = Rc<RefCell<Vec<(Option<String>, Option<String>, ChangeOrigin)>>>;
 
@@ -36,7 +37,7 @@ fn mount(ui: &mut Runtime, strip: Tabs) -> WidgetId {
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
         .unwrap();
     let tabs = ui.mount_tree(Element::new("tabs", strip)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     tabs
 }
 
@@ -53,13 +54,7 @@ fn restore(ui: &mut Runtime, path: &str, key: &str) {
 }
 
 fn click(ui: &mut Runtime, x: f32) {
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(x, 18.0).unwrap(), kind))
-            .unwrap();
-    }
+    support::click_at(ui, Point::new(x, 18.0).unwrap());
 }
 
 #[test]
@@ -218,7 +213,7 @@ fn a_callback_may_write_bindings_that_the_same_flush_settles() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let tabs = at(&ui, &root, &["tabs"]);
     ui.reveal_child(&tabs, "b").unwrap();
     ui.flush(ui.now()).unwrap();
@@ -279,7 +274,7 @@ fn a_callback_write_reaches_derived_bindings_in_the_same_flush() {
     ))
     .unwrap();
     // One flush delivers the notification and settles what its write changed.
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let text = ui
         .inspect()
         .components
@@ -384,7 +379,7 @@ fn a_hidden_strip_still_reports_and_restoring_before_the_first_update_does_not()
         ))
         .unwrap();
     restore(&mut ui, "tabs", "b");
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(log.borrow().is_empty());
 }
 
@@ -404,7 +399,7 @@ fn describing_again_replaces_the_callback_and_without_one_discards_pending_chang
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     restore(&mut ui, "root/tabs", "b");
     // Replaced before delivery: the pending change goes to the new callback.
     ui.reconcile_children(
@@ -456,7 +451,7 @@ fn changes_of_two_strips_arrive_in_the_order_they_happened() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // First restores, then second, then first changes again: three changes
     // before one flush delivers them.
     let document = concat!(

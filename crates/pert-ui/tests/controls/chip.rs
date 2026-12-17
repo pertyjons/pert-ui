@@ -2,7 +2,7 @@
 //! owner, identity by key and focus after the owner removes the focused chip.
 use crate::support;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 use support::{key, settle, widget};
 
 type Removed = Rc<RefCell<Vec<String>>>;
@@ -34,7 +34,7 @@ fn mount(ui: &mut Runtime, keys: &[&str], removed: &Removed) -> WidgetId {
     let root = ui
         .mount_tree(Element::new("tags", Wrap::new(chips(keys, removed))))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     root
 }
 
@@ -492,12 +492,7 @@ fn constrained_chips_bound_label_and_remove_ink_and_keep_complete_semantics() {
                 let point =
                     Point::new(bounds.x() + right - target / 2.0, bounds.y() + height / 2.0)
                         .unwrap();
-                for kind in [
-                    PointerKind::Press(PointerButton::Primary),
-                    PointerKind::Release(PointerButton::Primary),
-                ] {
-                    ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-                }
+                support::click_at(&mut ui, point);
                 assert_eq!(removed.borrow().len(), 1);
                 ui.focus(&id).unwrap();
                 for action in [KeyAction::Press, KeyAction::Release] {

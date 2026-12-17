@@ -5,6 +5,7 @@
 //! specification's name, and a table header follows a bound title while
 //! sorting keeps working.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc};
 use support::frame;
@@ -284,12 +285,7 @@ fn a_table_header_follows_a_bound_title_and_still_sorts() -> TestResult {
     frame(&mut ui);
 
     // A press on the retitled header still sorts by its key.
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(Point::new(40.0, 10.0)?, kind))?;
-    }
+    Driver::new(&mut ui).click_at(Point::new(40.0, 10.0)?)?;
     frame(&mut ui);
     assert_eq!(
         sorts.borrow().as_slice(),

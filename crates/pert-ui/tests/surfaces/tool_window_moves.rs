@@ -2,8 +2,9 @@
 //! groups through the panel's options menu and by dragging stripe buttons,
 //! reordering within a stripe, overlay mode, their permissions, change
 //! reports, re-description and workspace persistence.
+use crate::support;
 use pert_ui::*;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, rc::Rc};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
@@ -16,7 +17,7 @@ fn ui() -> Runtime {
 }
 
 fn flush(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 fn button(key: &str) -> Element {
@@ -58,34 +59,14 @@ fn press(ui: &mut Runtime, code: KeyCode) {
     flush(ui);
 }
 
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    flush(ui);
-}
-
 fn click(ui: &mut Runtime, x: f32, y: f32) {
-    pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::click_at(ui, Point::new(x, y).unwrap());
 }
 
 /// Drags from one point to another in steps, releasing at the end.
 fn drag(ui: &mut Runtime, from: (f32, f32), to: (f32, f32)) {
-    pointer(
-        ui,
-        from.0,
-        from.1,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(ui, from.0 + 6.0, from.1 + 6.0, PointerKind::Move);
-    pointer(
-        ui,
-        (from.0 + to.0) / 2.0,
-        (from.1 + to.1) / 2.0,
-        PointerKind::Move,
-    );
-    pointer(ui, to.0, to.1, PointerKind::Move);
-    pointer(ui, to.0, to.1, PointerKind::Release(PointerButton::Primary));
+    let point = |(x, y)| Point::new(x, y).unwrap();
+    support::drag_between(ui, point(from), point(to));
 }
 
 fn window(key: &str, edge: ToolEdge) -> ToolWindow {
@@ -474,17 +455,17 @@ fn escape_cancels_a_drag_and_another_layout_rejects_it() -> TestResult {
 
     let files = button_at(&ui, &root, "stripe-left", 0);
     let outline = button_at(&ui, &root, "stripe-right", 0);
-    pointer(
+    support::pointer(
         &mut ui,
         files.0,
         files.1,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, files.0 + 8.0, files.1 + 8.0, PointerKind::Move);
-    pointer(&mut ui, outline.0, outline.1, PointerKind::Move);
+    support::pointer(&mut ui, files.0 + 8.0, files.1 + 8.0, PointerKind::Move);
+    support::pointer(&mut ui, outline.0, outline.1, PointerKind::Move);
     assert!(ui.inspect().drag.is_some(), "a drag session is running");
     press(&mut ui, KeyCode::Escape);
-    pointer(
+    support::pointer(
         &mut ui,
         outline.0,
         outline.1,
@@ -1043,18 +1024,18 @@ fn revoking_the_drag_permission_during_a_drag_forbids_the_drop() -> TestResult {
     flush(&mut ui);
     let files = button_at(&ui, &root, "stripe-left", 0);
     let outline = button_at(&ui, &root, "stripe-right", 1);
-    pointer(
+    support::pointer(
         &mut ui,
         files.0,
         files.1,
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, files.0 + 6.0, files.1 + 6.0, PointerKind::Move);
-    pointer(&mut ui, files.0 + 30.0, files.1 + 30.0, PointerKind::Move);
+    support::pointer(&mut ui, files.0 + 6.0, files.1 + 6.0, PointerKind::Move);
+    support::pointer(&mut ui, files.0 + 30.0, files.1 + 30.0, PointerKind::Move);
     draggable.set(false)?;
     flush(&mut ui);
-    pointer(&mut ui, outline.0, outline.1, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, outline.0, outline.1, PointerKind::Move);
+    support::pointer(
         &mut ui,
         outline.0,
         outline.1,
@@ -1152,15 +1133,11 @@ fn every_top_level_options_row_is_reachable_by_pointer() -> TestResult {
     let options = find(&ui, &find(&ui, &root, "files"), "options");
     let trigger = ui.bounds(&find(&ui, &options, "button"))?.unwrap();
     let click = |ui: &mut Runtime, x: f32, y: f32| {
-        pointer(ui, x, y, PointerKind::Move);
-        pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
-        pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+        support::pointer(ui, x, y, PointerKind::Move);
+        support::click_at(ui, Point::new(x, y).unwrap());
     };
-    click(
-        &mut ui,
-        trigger.x() + trigger.width() / 2.0,
-        trigger.y() + trigger.height() / 2.0,
-    );
+    let (x, y) = support::xy(trigger.center());
+    click(&mut ui, x, y);
     let list = ui
         .inspect()
         .components
@@ -1309,13 +1286,13 @@ fn a_stripe_button_s_context_menu_has_the_options_of_its_tool_window() -> TestRe
     assert!(menu_lists(&ui).is_empty());
     // A secondary press on the button of a collapsed tool window.
     let search = button_at(&ui, &root, "stripe-left", 1);
-    pointer(
+    support::pointer(
         &mut ui,
         search.0,
         search.1,
         PointerKind::Press(PointerButton::Secondary),
     );
-    pointer(
+    support::pointer(
         &mut ui,
         search.0,
         search.1,
@@ -1341,7 +1318,7 @@ fn a_stripe_button_s_context_menu_has_the_options_of_its_tool_window() -> TestRe
 
     // The next opening is for the button it is opened on.
     let second = button_at(&ui, &root, "stripe-left", 1);
-    pointer(
+    support::pointer(
         &mut ui,
         second.0,
         second.1,
@@ -1353,7 +1330,7 @@ fn a_stripe_button_s_context_menu_has_the_options_of_its_tool_window() -> TestRe
 
     // Escape closes it without a change.
     let first = button_at(&ui, &root, "stripe-left", 0);
-    pointer(
+    support::pointer(
         &mut ui,
         first.0,
         first.1,
@@ -1385,18 +1362,15 @@ fn the_context_menu_key_opens_the_current_button_s_options() -> TestResult {
 #[test]
 fn no_context_menu_opens_on_empty_stripe_space_or_a_locked_tool_window() -> TestResult {
     let secondary = |ui: &mut Runtime, x: f32, y: f32| {
-        pointer(ui, x, y, PointerKind::Press(PointerButton::Secondary));
-        pointer(ui, x, y, PointerKind::Release(PointerButton::Secondary));
+        support::pointer(ui, x, y, PointerKind::Press(PointerButton::Secondary));
+        support::pointer(ui, x, y, PointerKind::Release(PointerButton::Secondary));
     };
     let mut ui = ui();
     let root = ui.mount_tree(Element::new("frame", layout()))?;
     flush(&mut ui);
     let stripe = rect(&ui, &root, "stripe-left");
-    secondary(
-        &mut ui,
-        stripe.x() + stripe.width() / 2.0,
-        stripe.y() + stripe.height() / 2.0,
-    );
+    let (x, y) = support::xy(stripe.center());
+    secondary(&mut ui, x, y);
     assert!(menu_lists(&ui).is_empty(), "empty stripe space");
 
     // Every capability fixed-denied.
@@ -1424,8 +1398,8 @@ fn row_center(ui: &Runtime, name: &str) -> (f32, f32) {
 }
 
 fn secondary(ui: &mut Runtime, at: (f32, f32)) {
-    pointer(ui, at.0, at.1, PointerKind::Press(PointerButton::Secondary));
-    pointer(
+    support::pointer(ui, at.0, at.1, PointerKind::Press(PointerButton::Secondary));
+    support::pointer(
         ui,
         at.0,
         at.1,
@@ -1451,11 +1425,11 @@ fn the_pointer_chooses_rows_of_a_stripe_button_s_context_menu() -> TestResult {
     let files = button_at(&ui, &root, "stripe-left", 0);
     secondary(&mut ui, files);
     let moves = row_center(&ui, "Move");
-    pointer(&mut ui, moves.0, moves.1, PointerKind::Move);
+    support::pointer(&mut ui, moves.0, moves.1, PointerKind::Move);
     click(&mut ui, moves.0, moves.1);
     assert_eq!(menu_lists(&ui).len(), 2, "the submenu opened");
     let right = row_center(&ui, "Right edge");
-    pointer(&mut ui, right.0, right.1, PointerKind::Move);
+    support::pointer(&mut ui, right.0, right.1, PointerKind::Move);
     click(&mut ui, right.0, right.1);
     assert!(menu_lists(&ui).is_empty());
     assert_eq!(controller.placement("files")?.0, ToolEdge::Right);
@@ -1465,11 +1439,8 @@ fn the_pointer_chooses_rows_of_a_stripe_button_s_context_menu() -> TestResult {
     secondary(&mut ui, outline);
     assert!(!menu_lists(&ui).is_empty());
     let main = rect(&ui, &root, "main");
-    click(
-        &mut ui,
-        main.x() + main.width() / 2.0,
-        main.y() + main.height() / 2.0,
-    );
+    let (x, y) = support::xy(main.center());
+    click(&mut ui, x, y);
     assert!(menu_lists(&ui).is_empty());
     assert_eq!(controller.placement("outline")?.0, ToolEdge::Right);
     Ok(())
@@ -1607,8 +1578,8 @@ fn a_bound_locked_stripe_context_menu_stays_open_across_pointer_motion() -> Test
     assert_eq!(menu_lists(&ui).len(), 1, "bound-locked menu opens");
     let float = row_center(&ui, "Float");
     // Moving the pointer over the menu and outside it must not dismiss it.
-    pointer(&mut ui, float.0, float.1, PointerKind::Move);
-    pointer(&mut ui, float.0 + 12.0, float.1 + 4.0, PointerKind::Move);
+    support::pointer(&mut ui, float.0, float.1, PointerKind::Move);
+    support::pointer(&mut ui, float.0 + 12.0, float.1 + 4.0, PointerKind::Move);
     assert_eq!(
         menu_lists(&ui).len(),
         1,

@@ -392,18 +392,10 @@ impl Fixture {
     fn cell_point(&self, row: &str, column: &str) -> Point {
         let row = self.ui.find_descendant(&self.body(), row).unwrap().unwrap();
         let cell = self.ui.find_descendant(&row, column).unwrap().unwrap();
-        let [x, y, w, h] = self.ui.bounds(&cell).unwrap().unwrap().values();
-        Point::new(x + w / 2.0, y + h / 2.0).unwrap()
+        self.ui.bounds(&cell).unwrap().unwrap().center()
     }
     fn click(&mut self, point: Point) {
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            self.ui
-                .pointer_input(PointerEvent::new(point, kind))
-                .unwrap();
-        }
+        support::click_at(&mut self.ui, point);
         self.settle();
     }
 }
@@ -1557,15 +1549,9 @@ fn replacement_is_reported_once_after_settling() {
         if double_click {
             let row = t.ui.find_descendant(&t.body(), "c").unwrap().unwrap();
             let cell = t.ui.find_descendant(&row, "name").unwrap().unwrap();
-            let [x, y, w, h] = t.ui.bounds(&cell).unwrap().unwrap().values();
-            let point = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
+            let point = t.ui.bounds(&cell).unwrap().unwrap().center();
             for _ in 0..2 {
-                for kind in [
-                    PointerKind::Press(PointerButton::Primary),
-                    PointerKind::Release(PointerButton::Primary),
-                ] {
-                    t.ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-                }
+                support::click_at(&mut t.ui, point);
             }
             t.settle();
         } else {

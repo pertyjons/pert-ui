@@ -1,4 +1,5 @@
 //! Keyed tab retention, metadata and overflow behavior.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
@@ -34,7 +35,7 @@ fn overflow_arrow_has_neutral_hover_background() {
         Tabs::new([tab("a"), tab("b"), tab("c")]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let color = ui
         .theme()
         .palette(ThemeMode::Dark)
@@ -49,12 +50,7 @@ fn overflow_arrow_has_neutral_hover_background() {
             .count()
     };
     let resting = count(&mut ui);
-    ui.pointer_input(PointerEvent::new(
-        Point::new(90.0, 12.0).unwrap(),
-        PointerKind::Move,
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(&mut ui, Point::new(90.0, 12.0).unwrap(), PointerKind::Move);
     assert!(count(&mut ui) > resting);
 }
 #[test]
@@ -82,7 +78,7 @@ fn fixed_tab_reveals_nested_scroll_content_without_moving_the_viewport() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let view = ui.children(&tabs).unwrap()[0].clone();
     let viewport = ui.children(&view).unwrap()[0].clone();
     let scroll = ui.children(&viewport).unwrap()[0].clone();
@@ -91,7 +87,7 @@ fn fixed_tab_reveals_nested_scroll_content_without_moving_the_viewport() {
     let scroll_bounds = ui.bounds(&scroll).unwrap();
     assert_eq!(scroll_bounds, ui.bounds(&viewport).unwrap());
     ui.focus(&last).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let last_bounds = ui.bounds(&last).unwrap().unwrap().values();
     assert!(last_bounds[1] >= 0.0 && last_bounds[1] + last_bounds[3] <= 120.0);
     assert_eq!(ui.bounds(&scroll).unwrap(), scroll_bounds);
@@ -99,7 +95,7 @@ fn fixed_tab_reveals_nested_scroll_content_without_moving_the_viewport() {
     for key in [KeyCode::End, KeyCode::Home] {
         ui.key_input(key, KeyAction::Press).unwrap();
         ui.key_input(key, KeyAction::Release).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     }
     assert_eq!(ui.bounds(&last).unwrap().unwrap().values(), last_bounds);
     let report = ui.inspect();
@@ -121,12 +117,12 @@ fn arrows_select_reorder_preserves_identity_and_removal_chooses_neighbor() {
             Tabs::new([tab("a"), tab("b"), tab("c")]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let original = ui.children(&tabs).unwrap();
     assert_eq!(selected(&ui), "a");
     ui.focus(&tabs).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "b");
     ui.reconcile_children(
         &tabs,
@@ -136,7 +132,7 @@ fn arrows_select_reorder_preserves_identity_and_removal_chooses_neighbor() {
             .collect(),
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "b");
     assert_eq!(ui.children(&tabs).unwrap()[1], original[1]);
     ui.reconcile_children(
@@ -147,7 +143,7 @@ fn arrows_select_reorder_preserves_identity_and_removal_chooses_neighbor() {
             .collect(),
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "a");
     ui.reconcile_children(
         &tabs,
@@ -161,7 +157,7 @@ fn arrows_select_reorder_preserves_identity_and_removal_chooses_neighbor() {
         ],
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.children(&tabs).unwrap()[0], original[0]);
     assert_eq!(selected(&ui), "a");
     ui.paint().unwrap();
@@ -186,16 +182,16 @@ fn inactive_views_suspend_deadlines_and_resume_same_state() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ticks.get(), 0);
     assert!(ui.next_deadline().is_none());
     ui.focus(&tabs).unwrap();
     ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ticks.get(), 1);
     assert!(ui.next_deadline().is_some());
     ui.key_input(KeyCode::Home, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(ui.next_deadline().is_none());
     ui.flush(Duration::from_secs(5)).unwrap();
     assert_eq!(ticks.get(), 1);
@@ -212,14 +208,14 @@ fn ctrl_tab_bubbles_from_content_and_narrow_strip_reveals_selection() {
             Tabs::new([tab("a"), tab("b"), tab("c")]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&tabs).unwrap();
     ui.focus_next(FocusDirection::Forward).unwrap();
     assert_ne!(ui.focused(), Some(tabs.clone()));
     ui.key_input(KeyCode::ControlLeft, KeyAction::Press)
         .unwrap();
     ui.key_input(KeyCode::Tab, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "b");
     assert_eq!(ui.focused(), Some(tabs.clone()));
     let scene = ui.paint().unwrap();
@@ -250,9 +246,7 @@ fn accents(scene: &DisplayList) -> Vec<Rect> {
     seen
 }
 fn pointer(ui: &mut Runtime, x: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, 18.0).unwrap(), kind))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(ui, Point::new(x, 18.0).unwrap(), kind);
 }
 fn compact_tab(key: &str) -> Tab {
     Tab::new(key, key, Element::new("content", Container::default()))
@@ -266,7 +260,7 @@ fn escape_cancels_title_and_overflow_arrow_presses() {
             Tabs::new([compact_tab("a"), compact_tab("b"), compact_tab("c")]),
         ))
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let before = ui.paint().unwrap();
         let x = if width == 300.0 { 90.0 } else { 86.0 };
         pointer(&mut ui, x, PointerKind::Press(PointerButton::Primary));
@@ -289,7 +283,7 @@ fn removed_and_recreated_tab_does_not_receive_old_release() {
             Tabs::new([compact_tab("a"), compact_tab("b")]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let original = ui.children(&tabs).unwrap()[1].clone();
     pointer(&mut ui, 90.0, PointerKind::Press(PointerButton::Primary));
     ui.reconcile_children(&tabs, vec![compact_tab("a").into_element()])
@@ -318,7 +312,7 @@ fn ctrl_tab_restores_local_focus_with_an_earlier_toolbar() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let tabs = ui.children(&root).unwrap()[1].clone();
     ui.focus(&tabs).unwrap();
     ui.focus_next(FocusDirection::Forward).unwrap();
@@ -326,12 +320,12 @@ fn ctrl_tab_restores_local_focus_with_an_earlier_toolbar() {
     ui.key_input(KeyCode::ControlLeft, KeyAction::Press)
         .unwrap();
     ui.key_input(KeyCode::Tab, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "b");
     assert_eq!(ui.focused(), Some(tabs.clone()));
     ui.key_input(KeyCode::Tab, KeyAction::Release).unwrap();
     ui.key_input(KeyCode::Tab, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "c");
 }
 struct PartialClip(Option<Element>);
@@ -361,7 +355,7 @@ fn captured_release_respects_ancestor_clip() {
         ))),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     pointer(&mut ui, 70.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 90.0, PointerKind::Release(PointerButton::Primary));
     assert_eq!(selected(&ui), "a");
@@ -392,14 +386,14 @@ fn newly_exposed_bound_content_is_updated_before_its_first_measurement() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     value
         .set("Fresh content changed while hidden".to_owned())
         .unwrap();
     ui.focus(&tabs).unwrap();
     ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::End, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let split = ui.children(&tabs).unwrap()[1].clone();
     let label = ui.children(&split).unwrap()[0].clone();
     let width = ui.bounds(&label).unwrap().unwrap().width();
@@ -421,11 +415,11 @@ fn horizontal_metric_edits_reveal_the_selected_header_without_changing_height() 
                 Tabs::new([tab("a"), tab("b"), tab("c")]),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.focus(&tabs).unwrap();
         ui.key_input(KeyCode::End, KeyAction::Press).unwrap();
         ui.key_input(KeyCode::End, KeyAction::Release).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let metrics = ui
             .theme()
             .metrics(Density::Standard)
@@ -433,7 +427,7 @@ fn horizontal_metric_edits_reveal_the_selected_header_without_changing_height() 
             .with_metric(role, value.into())
             .unwrap();
         ui.theme().set_metrics(Density::Standard, metrics).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let scene = ui.paint().unwrap();
         assert_eq!(selected(&ui), "c");
         assert!(
@@ -473,7 +467,7 @@ fn redescribed_strip_applies_detach_and_reorder_settings_and_keeps_selection() {
         ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
             .unwrap();
         ui.key_input(KeyCode::AltLeft, KeyAction::Release).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
     }
     let moves = Rc::new(Cell::new(0));
     let mut ui = ui(400.0);
@@ -483,19 +477,19 @@ fn redescribed_strip_applies_detach_and_reorder_settings_and_keeps_selection() {
             View::new(strip(false, &moves).remove(0)),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let tabs = ui.children(&root).unwrap()[0].clone();
     let views = ui.children(&tabs).unwrap();
     ui.focus(&tabs).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "b");
     assert!(!flag(&ui, "detachable") && !flag(&ui, "reorderable"));
 
     ui.reconcile_children(&root, strip(true, &moves)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(flag(&ui, "detachable") && flag(&ui, "reorderable"));
     assert_eq!(selected(&ui), "b");
     assert_eq!(ui.children(&tabs).unwrap(), views);
@@ -503,7 +497,7 @@ fn redescribed_strip_applies_detach_and_reorder_settings_and_keeps_selection() {
     assert_eq!(moves.get(), 1);
 
     ui.reconcile_children(&root, strip(false, &moves)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!flag(&ui, "detachable") && !flag(&ui, "reorderable"));
     assert_eq!(selected(&ui), "b");
     alt_right(&mut ui);
@@ -517,7 +511,7 @@ fn restore_uses_children_reconciled_before_the_next_update() {
     let tabs = ui
         .mount_tree(Element::new("tabs", Tabs::new([tab("a")])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let selected_b = Workspace::new(
         WorkspaceSettings::default(),
         [(
@@ -538,7 +532,7 @@ fn restore_uses_children_reconciled_before_the_next_update() {
     )
     .unwrap();
     assert!(ui.restore_workspace(&selected_b).unwrap().is_complete());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "b");
     ui.reconcile_children(&tabs, vec![tab("c").into_element()])
         .unwrap();
@@ -550,7 +544,7 @@ fn restore_uses_children_reconciled_before_the_next_update() {
             .any(|(_, rejection)| *rejection == RestoreRejection::Unresolved("selected".into()))
     );
     assert_eq!(ui.capture_workspace().unwrap(), before);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "c");
 }
 
@@ -563,7 +557,7 @@ fn restore_observes_detach_and_redock_before_parent_update() {
             Tabs::new([tab("a"), tab("b")]).detachable(true),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let saved = Workspace::new(
         WorkspaceSettings::default(),
         [(
@@ -583,7 +577,7 @@ fn restore_observes_detach_and_redock_before_parent_update() {
             .any(|component| component.key == "b" && !component.visible)
     );
     assert!(ui.restore_workspace(&saved).unwrap().is_complete());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let prepared = ui
         .prepare_detach(&b, NativeWindowOptions::new("B").unwrap())
         .unwrap();
@@ -610,7 +604,7 @@ fn restore_observes_detach_and_redock_before_parent_update() {
     assert_eq!(ui.capture_workspace().unwrap(), before);
     ui.redock(&window).unwrap();
     assert!(ui.restore_workspace(&saved).unwrap().is_complete());
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(selected(&ui), "b");
 }
 
@@ -620,7 +614,7 @@ fn armed_tab_rejects_restore_to_a_fresh_child() {
     let tabs = ui
         .mount_tree(Element::new("tabs", Tabs::new([tab("a")])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     pointer(&mut ui, 40.0, PointerKind::Press(PointerButton::Primary));
     ui.reconcile_children(
         &tabs,
@@ -675,7 +669,7 @@ fn invalid_tabs_are_rejected_before_anything_mounts_or_changes() {
             Column::new([Element::new("tabs", Tabs::new([tab("a"), tab("b")]))]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let tabs = ui.find_descendant(&root, "tabs").unwrap().unwrap();
     ui.reveal_child(&tabs, "b").unwrap();
     let children = ui.children(&tabs).unwrap();
@@ -688,7 +682,7 @@ fn invalid_tabs_are_rejected_before_anything_mounts_or_changes() {
         ui.reconcile_children(&root, vec![invalid]),
         Err(RuntimeError::Layout(LayoutError::BlankLabel))
     );
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.children(&tabs).unwrap(), children);
     assert_eq!(selected(&ui), "b");
     let visible = |key: &str| {

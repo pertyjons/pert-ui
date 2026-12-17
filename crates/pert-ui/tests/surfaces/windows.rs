@@ -21,16 +21,11 @@ fn window(ui: &Runtime, key: &str, x: f32, y: f32) -> FloatingWindow {
         .unwrap()
         .minimizable(true)
 }
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    settle(ui);
-}
 fn down(ui: &mut Runtime, x: f32, y: f32) {
-    pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
 }
 fn up(ui: &mut Runtime, x: f32, y: f32) {
-    pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
 }
 fn area(ui: &Runtime, id: &WidgetId) -> [f32; 4] {
     ui.bounds(id).unwrap().unwrap().values()
@@ -63,11 +58,11 @@ fn window_drag_and_resize_targets_show_their_respective_hover_roles() {
     let [x, y, w, h] = area(&ui, &window);
     let neutral = role_count(&mut ui, ColorRole::SurfaceHover);
     let resize = role_count(&mut ui, ColorRole::ResizeHandleHover);
-    pointer(&mut ui, x + 30.0, y + 15.0, PointerKind::Move);
+    support::pointer(&mut ui, x + 30.0, y + 15.0, PointerKind::Move);
     assert!(role_count(&mut ui, ColorRole::SurfaceHover) > neutral);
-    pointer(&mut ui, x + w - 6.0, y + h - 6.0, PointerKind::Move);
+    support::pointer(&mut ui, x + w - 6.0, y + h - 6.0, PointerKind::Move);
     assert!(role_count(&mut ui, ColorRole::ResizeHandleHover) > resize);
-    pointer(&mut ui, 700.0, 500.0, PointerKind::Move);
+    support::pointer(&mut ui, 700.0, 500.0, PointerKind::Move);
     assert_eq!(role_count(&mut ui, ColorRole::ResizeHandleHover), resize);
 }
 
@@ -82,7 +77,7 @@ fn workspace_restore_refuses_a_drag_and_restores_committed_geometry() {
     settle(&mut ui);
     let saved = ui.capture_workspace().unwrap();
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     assert_eq!(
         ui.capture_workspace().unwrap(),
         saved,
@@ -118,7 +113,7 @@ fn dragging_commit_escape_focus_loss_and_viewport_clamping_retain_identity() {
     let one = widget(&ui, &root, "one");
     let body = widget(&ui, &one, "body");
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     assert_eq!(&area(&ui, &one)[..2], &[80.0, 70.0]);
     ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
     settle(&mut ui);
@@ -126,7 +121,7 @@ fn dragging_commit_escape_focus_loss_and_viewport_clamping_retain_identity() {
     up(&mut ui, 100.0, 85.0);
     ui.key_input(KeyCode::Escape, KeyAction::Release).unwrap();
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     ui.clear_focus();
     settle(&mut ui);
     assert_eq!(&area(&ui, &one)[..2], &[20.0, 20.0]);
@@ -168,7 +163,7 @@ fn resizing_clamps_and_lock_mid_drag_cancels_without_replacing_content() {
     let one = widget(&ui, &root, "one");
     let body = widget(&ui, &one, "body");
     down(&mut ui, 314.0, 214.0);
-    pointer(&mut ui, 500.0, 400.0, PointerKind::Move);
+    support::pointer(&mut ui, 500.0, 400.0, PointerKind::Move);
     assert_eq!(&area(&ui, &one)[2..], &[360.0, 260.0]);
     assert_eq!(ui.cursor_icon(), CursorIcon::ResizeDiagonal);
     enabled.set(false).unwrap();
@@ -239,7 +234,7 @@ fn resize_release_rechecks_permission_before_an_explicit_flush() {
     settle(&mut ui);
     let before = ui.capture_workspace().unwrap();
     down(&mut ui, 314.0, 214.0);
-    pointer(&mut ui, 360.0, 260.0, PointerKind::Move);
+    support::pointer(&mut ui, 360.0, 260.0, PointerKind::Move);
     permission.set(false).unwrap();
     ui.pointer_input(PointerEvent::new(
         Point::new(400.0, 300.0).unwrap(),
@@ -269,7 +264,7 @@ fn redescription_revokes_an_active_move_and_restores_original_preferences() {
         settle(&mut ui);
         let before = ui.capture_workspace().unwrap();
         down(&mut ui, 40.0, 30.0);
-        pointer(&mut ui, 90.0, 80.0, PointerKind::Move);
+        support::pointer(&mut ui, 90.0, 80.0, PointerKind::Move);
         let next = if removes_bar {
             window(&ui, "one", 20.0, 20.0).decorated(false)
         } else {
@@ -336,7 +331,7 @@ fn zero_motion_title_and_grip_clicks_preserve_clamped_and_intrinsic_preferences(
             up(&mut ui, px, py);
             assert_eq!(ui.capture_workspace().unwrap(), before);
             down(&mut ui, px, py);
-            pointer(&mut ui, px + 10.0, py + 10.0, PointerKind::Move);
+            support::pointer(&mut ui, px + 10.0, py + 10.0, PointerKind::Move);
             up(&mut ui, px, py);
             assert_eq!(ui.capture_workspace().unwrap(), before);
         }
@@ -542,7 +537,7 @@ fn programmatic_placement_wins_during_drag_and_removal_cancels_capture() {
     settle(&mut ui);
     let one = widget(&ui, &root, "one");
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     state
         .set_position(Point::new(400.0, 300.0).unwrap())
         .unwrap();
@@ -599,7 +594,7 @@ fn pure_move_reuses_content_measurement_and_drawing() {
     ui.paint().unwrap();
     let before = (paints.get(), measures.get());
     down(&mut ui, 20.0, 15.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     ui.paint().unwrap();
     up(&mut ui, 100.0, 85.0);
     ui.paint().unwrap();
@@ -614,7 +609,7 @@ fn foreign_runtime_and_invalid_chrome_limits_fail_without_backend() {
     let w = window(&other, "foreign", 0.0, 0.0);
     ui.mount_tree(Element::new("layer", WindowLayer::new([w])))
         .unwrap();
-    assert_eq!(ui.flush(Duration::ZERO), Err(RuntimeError::ForeignRuntime));
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
     let mut ui = runtime();
     let w = window(&ui, "invalid", 0.0, 0.0).size_limits(
         SizeLimits::new(Size::ZERO, Constraints::bounded(Size::from([10, 10]))).unwrap(),
@@ -622,7 +617,7 @@ fn foreign_runtime_and_invalid_chrome_limits_fail_without_backend() {
     ui.mount_tree(Element::new("layer", WindowLayer::new([w])))
         .unwrap();
     assert_eq!(
-        ui.flush(Duration::ZERO),
+        ui.flush(ui.now()),
         Err(RuntimeError::Geometry(GeometryError::InvertedBounds))
     );
 }
@@ -717,7 +712,7 @@ fn hidden_parent_stops_work_and_retains_windows_until_reactivated() {
     settle(&mut ui);
     let one = widget(&ui, &root, "one");
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     shown.set(false).unwrap();
     settle(&mut ui);
     up(&mut ui, 100.0, 85.0);
@@ -772,7 +767,7 @@ fn focus_raising_refreshes_stationary_pointer_hover() {
         .mount_tree(Element::new("layer", WindowLayer::new([first, second])))
         .unwrap();
     settle(&mut ui);
-    pointer(&mut ui, 40.0, 80.0, PointerKind::Move);
+    support::pointer(&mut ui, 40.0, 80.0, PointerKind::Move);
     assert!(!a.get());
     assert!(b.get());
     ui.focus(&widget(&ui, &root, "probe-a")).unwrap();
@@ -932,7 +927,7 @@ fn custom_drag_bar_controls_consume_input_and_empty_bar_space_moves() {
         .unwrap();
     settle(&mut ui);
     let one = widget(&ui, &root, "one");
-    pointer(&mut ui, 40.0, 35.0, PointerKind::Move);
+    support::pointer(&mut ui, 40.0, 35.0, PointerKind::Move);
     assert_eq!(ui.cursor_icon(), CursorIcon::Default);
     down(&mut ui, 40.0, 35.0);
     up(&mut ui, 40.0, 35.0);
@@ -984,7 +979,7 @@ fn frameless_icon_has_no_resting_fill_and_keeps_activation_and_hover() {
         c,
         DrawCommand::FillRect { .. } | DrawCommand::DrawShape { .. }
     )));
-    pointer(&mut ui, 20.0, 20.0, PointerKind::Move);
+    support::pointer(&mut ui, 20.0, 20.0, PointerKind::Move);
     let hovered = ui.paint().unwrap();
     assert!(hovered.commands().iter().any(|c| matches!(
         c,
@@ -1061,7 +1056,7 @@ fn disabled_drag_bar_button_defers_cursor_and_drag_to_window() {
         .unwrap();
     settle(&mut ui);
     let one = widget(&ui, &root, "one");
-    pointer(&mut ui, 40.0, 35.0, PointerKind::Move);
+    support::pointer(&mut ui, 40.0, 35.0, PointerKind::Move);
     assert_eq!(ui.cursor_icon(), CursorIcon::Move);
     down(&mut ui, 40.0, 35.0);
     up(&mut ui, 80.0, 75.0);
@@ -1208,7 +1203,7 @@ fn title_hover_composites_over_the_header_and_local_override_suppresses_it()
     settle(&mut ui);
     let mut cpu = pert_ui::cpu::CpuRenderer::new();
     let initial = cpu.render(&ui.paint()?)?;
-    pointer(&mut ui, 50., 35., PointerKind::Move);
+    support::pointer(&mut ui, 50., 35., PointerKind::Move);
     let scene = ui.paint()?;
     assert_eq!(scene.gradients().len(), 2);
     assert_eq!(

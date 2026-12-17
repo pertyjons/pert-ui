@@ -1,8 +1,8 @@
 //! Public theme management, role dependencies and retained widget behavior.
 use crate::support;
-use pert_ui::testing::HostIntegration;
+use pert_ui::testing::{Driver, HostIntegration};
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
 struct Swatch {
@@ -71,7 +71,7 @@ fn overrides_survive_mode_switches_and_inactive_edits_do_no_work() -> Result {
     assert!(theme.set_color(ThemeMode::Light, ColorRole::Primary, custom)?);
     assert!(!ui.needs_paint());
     assert_eq!(ui.next_deadline(), None);
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 0);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 0);
     assert!(theme.set_mode(ThemeMode::Light)?);
     let light = draw(&mut ui);
     assert!(matches!(light.commands()[0], DrawCommand::FillRect { color, .. } if color == custom));
@@ -98,16 +98,16 @@ fn only_read_roles_invalidate_and_dependencies_are_recollected() -> Result {
     let (_, _, second, _) = mount(&mut ui, "second", ColorRole::Secondary, true);
     draw(&mut ui);
     theme.set_color(ThemeMode::Dark, ColorRole::Primary, Color::MUTED)?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 1);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 1);
     ui.paint()?;
     assert_eq!((first.get(), second.get()), (2, 1));
     role.set(ColorRole::Success)?;
     draw(&mut ui);
     theme.set_color(ThemeMode::Dark, ColorRole::Primary, Color::TEXT)?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 0);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 0);
     assert!(!ui.needs_paint());
     theme.set_color(ThemeMode::Dark, ColorRole::Secondary, Color::MUTED)?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 1);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 1);
     ui.paint()?;
     assert_eq!((first.get(), second.get()), (3, 2));
     Ok(())
@@ -124,7 +124,7 @@ fn hidden_and_removed_painters_do_not_schedule_theme_work() -> Result {
     draw(&mut ui);
     theme.set_color(ThemeMode::Dark, ColorRole::Primary, Color::MUTED)?;
     assert!(!ui.needs_paint());
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 0);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 0);
     assert_eq!(ui.next_deadline(), None);
     ui.set_visible(&id, true)?;
     let scene = draw(&mut ui);
@@ -157,7 +157,7 @@ fn failed_paint_keeps_damage_and_retries_with_the_latest_palette() -> Result {
     draw(&mut ui);
     role.set(ColorRole::Secondary)?;
     fail.set(true);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ui.paint(), Err(DrawError::Scene(SceneError::InvalidColor)));
     ui.theme()
         .set_color(ThemeMode::Dark, ColorRole::Secondary, Color::TEXT)?;
@@ -181,7 +181,7 @@ fn background_is_owned_scene_data_and_changes_without_components() -> Result {
     assert_eq!(old.background(), Color::BACKGROUND);
     ui.theme().set_mode(ThemeMode::Light)?;
     assert!(ui.needs_paint());
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 0);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 0);
     let light = ui.paint()?;
     assert_eq!(
         light.background(),
@@ -346,7 +346,7 @@ fn scrollbars_follow_role_overrides_without_remeasuring_content() -> Result {
     ui.clear_profile()?;
     ui.theme()
         .set_color(ThemeMode::Dark, ColorRole::ScrollbarThumb, Color::ACCENT)?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 1);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 1);
     let after = ui.paint()?;
     assert_eq!(
         after
@@ -570,7 +570,7 @@ fn components_paint_paired_readable_foregrounds_in_both_modes() -> Result {
             ])
             .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let scene = ui.paint()?;
 
         // MultiSelect placeholder contrast against its actually painted frame.
@@ -625,7 +625,7 @@ fn components_paint_paired_readable_foregrounds_in_both_modes() -> Result {
             .set_color(mode, ColorRole::OnButton, distinct_button_fg)?;
         ui.theme()
             .set_color(mode, ColorRole::OnSurfaceContainer, distinct_container_fg)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let scene = ui.paint()?;
         let has_color = |scene: &DisplayList, bounds: Rect, target: Color| {
             scene.commands().iter().any(|cmd| match cmd {
@@ -682,8 +682,7 @@ fn components_paint_paired_readable_foregrounds_in_both_modes() -> Result {
                 fb.x() + fb.width() - trailing_pad - icon / 2.0,
                 fb.y() + fb.height() / 2.0,
             )?;
-            ui.pointer_input(PointerEvent::new(button_center, PointerKind::Move))?;
-            ui.flush(Duration::ZERO)?;
+            Driver::new(&mut ui).pointer(button_center, PointerKind::Move)?;
             let hovered_scene = ui.paint()?;
             assert!(
                 has_color(&hovered_scene, fb, distinct_button_fg),
@@ -799,23 +798,23 @@ fn a_source_override_repaints_only_the_readers_of_changed_followers() -> Result 
     draw(&mut ui);
     let accent = Color::from_linear(0.5, 0.1, 0.4, 1.0)?;
     theme.set_color(ThemeMode::Dark, Primary, accent)?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 1);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 1);
     ui.paint()?;
     assert_eq!((pressed.get(), focus.get(), secondary.get()), (2, 1, 1));
     // An override equal to the resolved color changes stored state only.
     assert!(theme.set_color(ThemeMode::Dark, ButtonPressed, accent)?);
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 0);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 0);
     assert!(!ui.needs_paint());
     // The explicit follower no longer tracks Primary.
     theme.set_color(ThemeMode::Dark, Primary, Color::MUTED)?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 0);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 0);
     assert!(!ui.needs_paint());
     // Resuming following repaints its reader with the current source.
     let palette = theme
         .palette(ThemeMode::Dark)?
         .with_default_color(ButtonPressed);
     theme.set_palette(ThemeMode::Dark, palette)?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 1);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 1);
     let scene = ui.paint()?;
     assert!(
         matches!(scene.commands()[0], DrawCommand::FillRect { color, .. } if color == Color::MUTED)
@@ -1108,10 +1107,7 @@ fn one_control_recipe_and_one_flat_pressed_exception() -> Result {
         }
     }
     let bounds = ui.bounds(&button)?.unwrap();
-    let point = Point::new(
-        bounds.x() + bounds.width() / 2.,
-        bounds.y() + bounds.height() / 2.,
-    )?;
+    let point = bounds.center();
     ui.pointer_input(PointerEvent::new(point, PointerKind::Move))?;
     assert!(
         draw(&mut ui)
@@ -1140,7 +1136,7 @@ fn one_control_recipe_and_one_flat_pressed_exception() -> Result {
     }
     let updated = raised.with_extend(GradientExtend::Reflect);
     theme.set_group_paint(mode, PaintGroup::ControlSurface, updated.clone())?;
-    assert_eq!(ui.flush(Duration::ZERO)?.components_updated, 2);
+    assert_eq!(ui.flush(ui.now())?.components_updated, 2);
     ui.paint()?;
     assert!(backgrounds(&ui).contains(&Palette::dark().color(ColorRole::ButtonPressed).into()));
     theme.reset_paint(mode, role)?;
@@ -1451,7 +1447,7 @@ fn the_cpu_draws_an_out_of_range_theme_gradient_as_its_last_stop() -> Result {
         let mut cpu = pert_ui::cpu::CpuRenderer::new();
         let mut render =
             |ui: &mut Runtime| -> std::result::Result<Vec<u8>, Box<dyn std::error::Error>> {
-                ui.flush(Duration::ZERO)?;
+                ui.flush(ui.now())?;
                 Ok(cpu.render(&ui.paint()?)?.pixels().to_vec())
             };
         let fallback = render(&mut ui)?;

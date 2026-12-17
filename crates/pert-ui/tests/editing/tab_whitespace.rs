@@ -306,15 +306,13 @@ fn number(value: f64) -> InspectValue {
     InspectValue::Number(value)
 }
 fn scroll_sideways(ui: &mut Runtime, id: &WidgetId) {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    let center = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-    ui.pointer_input(PointerEvent::new(center, PointerKind::Move))
-        .unwrap();
-    ui.pointer_input(PointerEvent::new(
+    let center = ui.bounds(id).unwrap().unwrap().center();
+    support::pointer_at(ui, center, PointerKind::Move);
+    support::pointer_at(
+        ui,
         center,
         PointerKind::Scroll(Point::new(40.0, 0.0).unwrap()),
-    ))
-    .unwrap();
+    );
     frame(ui);
 }
 
@@ -599,12 +597,7 @@ fn right_to_left_selectable_text_selects_at_fixed_points_after_the_origin_moved(
             )),
             text(expected)
         );
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            ui.pointer_input(PointerEvent::new(start, kind)).unwrap();
-        }
+        support::click_at(&mut ui, start);
         ui.flush(ui.now() + std::time::Duration::from_secs(2))
             .unwrap();
     }

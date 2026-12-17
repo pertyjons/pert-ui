@@ -2,6 +2,7 @@
 //! higher-level errors, the address lookup, typed capture targets, command
 //! buttons and the named-key chord.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, error::Error, rc::Rc, time::Duration};
@@ -112,7 +113,7 @@ fn find_takes_the_path_inspection_reports() -> TestResult {
                 ]),
             )),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let path = ui
         .inspect()
         .components
@@ -192,7 +193,7 @@ fn a_named_chord_routes_like_its_long_form() -> TestResult {
         move |_, _| count.set(count.get()? + 1),
     )?;
     ui.mount_tree(Element::new("content", Label::new("Content")))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // Commands route keys that a host delivers with their layout identity.
     for action in [KeyAction::Press, KeyAction::Release] {
         ui.command_key_input(CommandKeyInput::new(
@@ -201,7 +202,7 @@ fn a_named_chord_routes_like_its_long_form() -> TestResult {
             CommandKey::Named(KeyCode::F5),
         ))?;
     }
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ran.get()?, 1);
     Ok(())
 }
@@ -238,7 +239,7 @@ fn a_command_button_invokes_its_command_by_pointer_and_keyboard() -> TestResult 
         "play",
         Button::command(&ui, &play, recording(&receipts))?,
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // The caption is the command's name.
     let name = ui.inspect().components[0]
         .details
@@ -250,23 +251,14 @@ fn a_command_button_invokes_its_command_by_pointer_and_keyboard() -> TestResult 
     press(&mut ui, KeyCode::Enter)?;
     assert_eq!(receipts.borrow().len(), 1);
     assert_eq!(receipts.borrow()[0].status(), CommandStatus::Pending);
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(ran.get()?, 1);
     assert_eq!(
         finished(&receipts.borrow()[0]),
         Some(Ok(CommandOutcome::Invoked))
     );
-    let [x, y, w, h] = ui.bounds(&button)?.ok_or("laid out")?.values();
-    let at = Point::new(x + w / 2.0, y + h / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    let at = ui.bounds(&button)?.ok_or("laid out")?.center();
+    Driver::new(&mut ui).click_at(at)?;
     assert_eq!(ran.get()?, 2);
     assert_eq!(receipts.borrow().len(), 2);
     Ok(())
@@ -282,7 +274,7 @@ fn a_command_button_follows_the_command_binding_and_its_own_restriction() -> Tes
     let receipts = Receipts::default();
     let button = Button::command(&ui, &play, recording(&receipts))?.enabled(allowed.clone());
     let id = ui.mount_tree(Element::new("play", button))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let disabled = |ui: &Runtime| {
         ui.inspect().components[0]
             .details
@@ -292,28 +284,23 @@ fn a_command_button_follows_the_command_binding_and_its_own_restriction() -> Tes
     };
     assert!(!disabled(&ui));
     available.set(false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(disabled(&ui));
     available.set(true)?;
     allowed.set(false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(disabled(&ui), "both restrictions apply");
     allowed.set(true)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // Revoking the binding while the button is armed cancels the activation.
-    let [x, y, w, h] = ui.bounds(&id)?.ok_or("laid out")?.values();
-    let at = Point::new(x + w / 2.0, y + h / 2.0)?;
+    let at = ui.bounds(&id)?.ok_or("laid out")?.center();
     ui.pointer_input(PointerEvent::new(
         at,
         PointerKind::Press(PointerButton::Primary),
     ))?;
     available.set(false)?;
-    ui.flush(Duration::ZERO)?;
-    ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
+    Driver::new(&mut ui).pointer(at, PointerKind::Release(PointerButton::Primary))?;
     assert!(receipts.borrow().is_empty());
     Ok(())
 }
@@ -346,11 +333,11 @@ fn refusals_and_failures_arrive_in_receipts_once() -> TestResult {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let fail = ui.find(&root, &["fail"])?.ok_or("mounted")?;
     ui.focus(&fail)?;
     press(&mut ui, KeyCode::Enter)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         finished(&receipts.borrow()[0])
             .ok_or("finished")?
@@ -405,7 +392,7 @@ fn a_failing_receipt_handler_is_reported_once_and_a_new_description_replaces_it(
         )])
     };
     let root = ui.mount_tree(Element::new("tools", Column::new(describe(&ui, true)?)))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let button = ui.find(&root, &["play"])?.ok_or("mounted")?;
     ui.focus(&button)?;
     ui.key_input(KeyCode::Enter, KeyAction::Press)?;
@@ -413,12 +400,12 @@ fn a_failing_receipt_handler_is_reported_once_and_a_new_description_replaces_it(
         .key_input(KeyCode::Enter, KeyAction::Release)
         .unwrap_err();
     assert_eq!(error.to_string(), "the readout is gone");
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.reconcile_children(&root, describe(&ui, false)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&button)?;
     press(&mut ui, KeyCode::Enter)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(receipts.borrow().len(), 1);
     Ok(())
 }
@@ -438,11 +425,11 @@ fn a_modal_dialog_refuses_a_command_through_the_receipt() -> TestResult {
         ),
     ))?;
     dialog.open()?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let button = ui.find_descendant(&root, "play")?.ok_or("mounted")?;
     ui.focus(&button)?;
     press(&mut ui, KeyCode::Enter)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         finished(&receipts.borrow()[0]),
         Some(Ok(CommandOutcome::Blocked))
@@ -481,13 +468,13 @@ fn a_command_button_captures_the_context_at_activation() -> TestResult {
             Element::new("play", Button::command(&ui, &play, |_, _| Ok(()))?),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let document = ui.find(&root, &["document"])?.ok_or("mounted")?;
     ui.set_command_target(Some(&document))?;
     let button = ui.find(&root, &["play"])?.ok_or("mounted")?;
     ui.focus(&button)?;
     press(&mut ui, KeyCode::Enter)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(
         seen.borrow().clone(),
         Some((
@@ -510,7 +497,7 @@ fn a_new_description_replaces_the_buttons_own_restriction() -> TestResult {
         )])
     };
     let root = ui.mount_tree(Element::new("tools", Column::new(describe(&ui, false)?)))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let disabled = |ui: &Runtime| {
         ui.inspect()
             .components
@@ -521,7 +508,7 @@ fn a_new_description_replaces_the_buttons_own_restriction() -> TestResult {
     };
     assert!(disabled(&ui));
     ui.reconcile_children(&root, describe(&ui, true)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         !disabled(&ui),
         "the denial was the description's own, and is replaced"
@@ -580,13 +567,13 @@ fn a_full_command_queue_is_the_command_buttons_error() -> TestResult {
             Button::command(&ui, &play, recording(&receipts))?,
         )]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let button = ui.find(&root, &["play"])?.ok_or("mounted")?;
     ui.focus(&button)?;
     // Arm the button, then fill the queue from an event on the same button,
     // which keeps its focus and so the press.
     ui.key_input(KeyCode::Enter, KeyAction::Press)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.try_event(&button, |cx| {
         for _ in 0..Runtime::MAX_QUEUED_COMMANDS {
             let _queued =

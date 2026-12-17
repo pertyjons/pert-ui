@@ -1,7 +1,7 @@
 //! The color picker edits HSV locally and writes the bound linear color only
 //! when an edit completes.
+use crate::support;
 use pert_ui::*;
-use std::time::Duration;
 
 struct Setup {
     ui: Runtime,
@@ -28,7 +28,7 @@ fn setup(start: &str, picker: impl FnOnce(Signal<Color>) -> ColorPicker) -> Setu
 }
 
 fn settle(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 fn find(ui: &Runtime, root: &WidgetId, key: &str) -> WidgetId {
@@ -47,12 +47,7 @@ fn at(ui: &Runtime, part: &WidgetId, x: f32, y: f32) -> Point {
 
 fn drag(ui: &mut Runtime, part: &WidgetId, x: f32, y: f32, kind: PointerKind) {
     let point = at(ui, part, x, y);
-    pointer(ui, point, kind);
-}
-
-fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-    settle(ui);
+    support::pointer_at(ui, point, kind);
 }
 
 fn key(ui: &mut Runtime, code: KeyCode) {
@@ -198,7 +193,7 @@ fn focus_loss_hiding_and_removal_cancel_without_writing() {
     let point = at(&ui, &area, 0.1, 0.9);
     ui.unmount(&picker).unwrap();
     settle(&mut ui);
-    pointer(&mut ui, point, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, point, PointerKind::Release(PointerButton::Primary));
     assert_eq!(hex(&color), "#2090a0");
 }
 
@@ -1026,16 +1021,7 @@ fn ordinary_popover_replaces_external_open_binding_and_child_content() {
     second.set(true).unwrap();
     settle(&mut ui);
     assert!(popover_open(&ui));
-    pointer(
-        &mut ui,
-        Point::new(480.0, 680.0).unwrap(),
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(
-        &mut ui,
-        Point::new(480.0, 680.0).unwrap(),
-        PointerKind::Release(PointerButton::Primary),
-    );
+    support::click_at(&mut ui, Point::new(480.0, 680.0).unwrap());
     assert!(!popover_open(&ui), "an outside press closes it");
     assert!(!second.get().unwrap());
     assert!(first.get().unwrap(), "the old binding is left alone");
@@ -2064,16 +2050,7 @@ fn alpha_strip_renders_as_linear_gradient_without_image_across_scales() {
         let click_x = bounds.x() + bounds.width() * 0.6;
         let click_y = bounds.y() + bounds.height() * 0.5;
         let click = Point::new(click_x, click_y).unwrap();
-        ui.pointer_input(PointerEvent::new(
-            click,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
-        ui.pointer_input(PointerEvent::new(
-            click,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+        support::click_at(&mut ui, click);
         settle(&mut ui);
         assert!(
             (color.get().unwrap().alpha() - 0.6).abs() < 0.01,

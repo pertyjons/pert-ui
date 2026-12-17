@@ -1,8 +1,9 @@
 //! Workspace persistence through the public facade: what a capture addresses,
 //! what a document rejects, and what a restore does with every entry.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc};
 
 #[test]
 fn ambiguous_addresses_reject_capture_and_restore_before_settings_change() {
@@ -239,7 +240,7 @@ fn failed_mount_and_reconcile_do_not_consume_pending_restore() {
 fn empty_tabs_restore_their_own_capture() {
     let mut ui = runtime();
     ui.mount_tree(Element::new("tabs", Tabs::new([]))).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let saved = ui.capture_workspace().unwrap();
     assert!(ui.restore_workspace(&saved).unwrap().is_complete());
 }
@@ -257,12 +258,10 @@ fn a_busy_split_captures_only_committed_preferences() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let original = ui.capture_workspace().unwrap();
     let pointer = |ui: &mut Runtime, x, kind| {
-        ui.pointer_input(PointerEvent::new(Point::new(x, 20.0).unwrap(), kind))
-            .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        support::pointer_at(ui, Point::new(x, 20.0).unwrap(), kind);
     };
     pointer(&mut ui, 200.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 250.0, PointerKind::Move);
@@ -306,7 +305,7 @@ fn floating_window_restore_observes_authoritative_status_before_flush() {
     let state = window.controller();
     ui.mount_tree(Element::new("layer", WindowLayer::new([window])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let saved = ui.capture_workspace().unwrap();
     state.minimize().unwrap();
     assert_ne!(
@@ -343,7 +342,7 @@ fn runtime() -> Runtime {
 fn tabs_and_scroll_refuse_restore_during_pointer_ownership() {
     let mut ui = runtime();
     ui.mount_tree(tabs()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let saved = ui.capture_workspace().unwrap();
     ui.pointer_input(PointerEvent::new(
         Point::new(20.0, 10.0).unwrap(),
@@ -366,7 +365,7 @@ fn tabs_and_scroll_refuse_restore_during_pointer_ownership() {
         )),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let saved = ui.capture_workspace().unwrap();
     ui.pointer_input(PointerEvent::new(
         Point::new(398.0, 5.0).unwrap(),
@@ -480,7 +479,7 @@ fn captures_only_addressable_participants_and_repeats_byte_for_byte() {
         ]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let workspace = ui.capture_workspace().unwrap();
     assert_eq!(
         paths(&workspace),
@@ -518,7 +517,7 @@ fn library_internal_structure_stays_out_of_addresses() {
     let capture = |top: bool| {
         let mut ui = runtime();
         ui.mount_tree(frame(top)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         paths(&ui.capture_workspace().unwrap())
     };
     let without_top = capture(false);
@@ -563,7 +562,7 @@ fn slots_keep_two_regions_from_colliding_on_one_child_key() {
             )),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let captured = paths(&ui.capture_workspace().unwrap());
     assert!(
         captured.contains(&"frame/left/panel".to_owned()),
@@ -593,7 +592,7 @@ fn restores_a_selection_a_proportion_and_an_offset() {
         ]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(visible(&ui, "a") && !visible(&ui, "b"));
     let document = concat!(
         "pert-ui-workspace 2\n",
@@ -605,7 +604,7 @@ fn restores_a_selection_a_proportion_and_an_offset() {
         .unwrap();
     assert!(report.is_complete(), "{report:?}");
     assert_eq!(report.applied().count(), 2);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(
         !visible(&ui, "a") && visible(&ui, "b"),
         "the saved tab is selected"
@@ -630,14 +629,14 @@ fn a_restored_split_extent_captures_back_exactly() {
             ),
         ))
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let document =
             format!("pert-ui-workspace 2\nentry \"main\" split extent={extent} rule=\"{rule}\"\n");
         let report = ui
             .restore_workspace(&Workspace::decode(&document).unwrap())
             .unwrap();
         assert!(report.is_complete(), "{report:?}");
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let captured = ui.capture_workspace().unwrap();
         assert_eq!(entry(&captured, "main").number("extent"), Ok(extent));
         assert_eq!(entry(&captured, "main").text("rule"), Ok(rule));
@@ -649,7 +648,7 @@ fn structure_drift_is_reported_per_entry_while_the_rest_applies() {
     let mut ui = runtime();
     ui.mount_tree(Element::new("main", Column::new([tabs()])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let document = concat!(
         "pert-ui-workspace 2\n",
         "entry \"main/tabs\" tabs selected=\"scope\"\n",
@@ -689,7 +688,7 @@ fn a_participant_rejects_what_it_cannot_resolve_without_changing_itself() {
     let mut ui = runtime();
     ui.mount_tree(Element::new("main", Column::new([tabs()])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     for (document, expected) in [
         (
             "entry \"main/tabs\" tabs selected=\"removed\"\n",
@@ -713,7 +712,7 @@ fn a_participant_rejects_what_it_cannot_resolve_without_changing_itself() {
             .map(|(path, reason)| (path.to_string(), reason.clone()))
             .collect();
         assert_eq!(rejected, [("main/tabs".to_owned(), expected)], "{text}");
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert!(visible(&ui, "a"), "a rejection leaves the component alone");
     }
 }
@@ -723,7 +722,7 @@ fn a_kind_that_no_longer_matches_is_ignored_rather_than_applied() {
     let mut ui = runtime();
     ui.mount_tree(Element::new("main", Column::new([tabs()])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let document = "pert-ui-workspace 2\nentry \"main/tabs\" split extent=0.25 rule=\"ratio\"\n";
     let report = ui
         .restore_workspace(&Workspace::decode(document).unwrap())
@@ -744,7 +743,7 @@ fn a_later_mount_takes_its_entry_once_and_only_once() {
     let root = ui
         .mount_tree(Element::new("main", Column::new([])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let document = "pert-ui-workspace 2\nentry \"main/late\" scroll x=0.0 y=40.0\n";
     let report = ui
         .restore_workspace(&Workspace::decode(document).unwrap())
@@ -757,7 +756,7 @@ fn a_later_mount_takes_its_entry_once_and_only_once() {
         )
     };
     ui.reconcile_children(&root, vec![late()]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.workspace_report()
             .applied()
@@ -770,7 +769,7 @@ fn a_later_mount_takes_its_entry_once_and_only_once() {
     // entry was spent, and live state is authoritative from then on.
     ui.reconcile_children(&root, Vec::new()).unwrap();
     ui.reconcile_children(&root, vec![late()]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.workspace_report().applied().count(), 1);
 }
 
@@ -790,7 +789,7 @@ fn a_view_that_mounts_during_a_drag_reports_its_entry_busy() {
     let root = ui
         .mount_tree(Element::new("main", Column::new([strip()])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let document = "pert-ui-workspace 2\nentry \"main/late\" scroll x=0.0 y=40.0\n";
     let report = ui
         .restore_workspace(&Workspace::decode(document).unwrap())
@@ -802,9 +801,7 @@ fn a_view_that_mounts_during_a_drag_reports_its_entry_busy() {
         PointerKind::Move,
     ] {
         let x = if kind == PointerKind::Move { 16.0 } else { 8.0 };
-        ui.pointer_input(PointerEvent::new(Point::new(x, 18.0).unwrap(), kind))
-            .unwrap();
-        ui.flush(ui.now()).unwrap();
+        support::pointer_at(&mut ui, Point::new(x, 18.0).unwrap(), kind);
     }
     assert!(ui.drag_active());
     let late = Element::new(
@@ -830,7 +827,7 @@ fn a_document_that_violates_the_schema_changes_nothing() {
     let mut ui = runtime();
     ui.mount_tree(Element::new("main", Column::new([tabs()])))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let before = ui.capture_workspace().unwrap();
     for (text, expected) in [
         (
@@ -851,7 +848,7 @@ fn a_document_that_violates_the_schema_changes_nothing() {
     ] {
         assert_eq!(Workspace::decode(text), Err(expected), "{text}");
     }
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.capture_workspace().unwrap(), before);
 }
 
@@ -867,13 +864,13 @@ fn saved_geometry_is_a_preference_that_layout_clamps() {
         .part("kept")]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let document = "pert-ui-workspace 2\nentry \"main/kept\" scroll x=0.0 y=100000.0\n";
     let report = ui
         .restore_workspace(&Workspace::decode(document).unwrap())
         .unwrap();
     assert!(report.is_complete(), "{report:?}");
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let captured = ui.capture_workspace().unwrap();
     let offset = entry(&captured, "main/kept").number("y").unwrap();
     assert!(
@@ -892,7 +889,7 @@ fn settings_travel_with_the_document() {
     ui.ui_settings()
         .set_zoom(UiZoom::new(1.25).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let workspace = ui.capture_workspace().unwrap();
 
     let mut other = runtime();
@@ -935,14 +932,14 @@ fn restoring_a_hidden_view_schedules_no_work_for_it() {
         ]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!visible(&ui, "hidden"));
     let document = "pert-ui-workspace 2\nentry \"main/second/hidden\" scroll x=0.0 y=8.0\n";
     let report = ui
         .restore_workspace(&Workspace::decode(document).unwrap())
         .unwrap();
     assert!(report.is_complete(), "{report:?}");
-    let flush = ui.flush(Duration::ZERO).unwrap();
+    let flush = ui.flush(ui.now()).unwrap();
     assert_eq!(
         flush.next_deadline, None,
         "no frame was requested for hidden content"
@@ -978,7 +975,7 @@ fn ordinary_keys_a_document_cannot_hold_do_not_break_capture_or_restore() {
         ]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let workspace = ui.capture_workspace().unwrap();
     assert_eq!(paths(&workspace), ["main/scroll"]);
     let report = ui.restore_workspace(&workspace).unwrap();
@@ -1054,7 +1051,7 @@ fn a_participant_failing_to_classify_fails_capture_and_restore_by_path() {
     let mut ui = runtime();
     let (element, _) = fragile(0);
     ui.mount_tree(element).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let expected = ("main/custom".to_owned(), WorkspaceError::TextTooLong);
     assert_eq!(participant(ui.capture_workspace()), expected);
     // Restore refuses before any setting changes.
@@ -1072,7 +1069,7 @@ fn capture_asks_each_participant_once_and_fails_on_that_answer() {
     let mut ui = runtime();
     let (element, calls) = fragile(1);
     ui.mount_tree(element).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // Classification and encoding are one answer: a second call that would
     // fail, or answer differently, is never made.
     assert_eq!(paths(&ui.capture_workspace().unwrap()), ["main/custom"]);
@@ -1080,7 +1077,7 @@ fn capture_asks_each_participant_once_and_fails_on_that_answer() {
     let mut ui = runtime();
     let (element, _) = fragile(0);
     ui.mount_tree(element).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         participant(ui.capture_workspace()),
         ("main/custom".to_owned(), WorkspaceError::TextTooLong)
@@ -1133,7 +1130,7 @@ fn a_participant_that_stops_participating_mid_capture_is_still_captured() {
     let (element, _) =
         scripted(|call| Ok((call == 0).then(|| ViewState::new("scripted").unwrap())));
     ui.mount_tree(element).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(paths(&ui.capture_workspace().unwrap()), ["main/custom"]);
 }
 
@@ -1144,7 +1141,7 @@ fn explicit_restore_applies_with_the_classified_state() {
     // have turned the entry into a rejection inside a successful report.
     let (element, calls) = fragile(1);
     ui.mount_tree(element).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let saved = Workspace::new(
         WorkspaceSettings::default(),
         [(
@@ -1170,7 +1167,7 @@ fn a_participant_cannot_write_while_restore_classifies_it() {
         Ok(Some(ViewState::new("scripted").unwrap()))
     });
     ui.mount_tree(element).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let saved = Workspace::new(WorkspaceSettings::default(), []).unwrap();
     assert!(ui.restore_workspace(&saved).unwrap().is_complete());
     assert!(refused.get(), "the write was not refused");
@@ -1193,7 +1190,7 @@ fn a_retained_entry_for_a_failing_participant_is_rejected_when_it_mounts() {
     assert_eq!(ui.restore_workspace(&saved).unwrap().pending().count(), 1);
     let (element, _) = fragile(0);
     ui.mount_tree(element).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let report = ui.workspace_report();
     assert_eq!(report.pending().count(), 0);
     let rejected: Vec<_> = report.rejected().collect();
@@ -1217,7 +1214,7 @@ fn tabs_whose_selected_key_cannot_be_stored_fail_capture_by_path() {
         )]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         participant(ui.capture_workspace()),
         ("main".to_owned(), WorkspaceError::TextTooLong)
@@ -1254,7 +1251,7 @@ fn a_preview_mount_cannot_consume_pending_state_for_a_real_view() {
     let source = ui
         .mount_tree(Element::new("source", WorkspacePreviewSource))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let state = ViewState::new("scroll")
         .unwrap()
         .with("x", WorkspaceValue::number(0.0).unwrap())
@@ -1267,12 +1264,11 @@ fn a_preview_mount_cannot_consume_pending_state_for_a_real_view() {
     )
     .unwrap();
     assert_eq!(ui.restore_workspace(&saved).unwrap().pending().count(), 1);
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(10.0, 10.0).unwrap(),
         PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     assert_eq!(ui.workspace_report().pending().count(), 1);
     assert!(
         !ui.inspect()
@@ -1289,7 +1285,7 @@ fn a_preview_mount_cannot_consume_pending_state_for_a_real_view() {
         ScrollArea::new(Element::new("body", TallRestoredContent)),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.workspace_report().pending().count(), 0);
     assert!(ui.workspace_report().is_complete());
     let captured = ui.capture_workspace().unwrap();
@@ -1370,7 +1366,7 @@ fn restoring_changed_geometry_settings_cancels_drag_but_noop_settings_do_not() {
             ObservedPreviewSource(outcome.clone()),
         ))
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         ui.pointer_input(PointerEvent::new(
             Point::new(10.0, 10.0).unwrap(),
             PointerKind::Press(PointerButton::Primary),
@@ -1381,7 +1377,7 @@ fn restoring_changed_geometry_settings_cancels_drag_but_noop_settings_do_not() {
             .restore_workspace(&Workspace::new(settings, []).unwrap())
             .unwrap();
         assert!(report.is_complete());
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert_eq!(ui.drag_active(), !cancels);
         assert_eq!(outcome.get(), cancels.then_some(DragOutcome::Cancelled));
     }
@@ -1412,7 +1408,7 @@ fn restoring_zoom_cancels_a_captured_gesture_without_a_drag_session() {
     let cancelled = Rc::new(Cell::new(0));
     ui.mount_tree(Element::new("captured", Captured(cancelled.clone())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.pointer_input(PointerEvent::new(
         Point::new(10.0, 10.0).unwrap(),
         PointerKind::Press(PointerButton::Primary),
@@ -1431,7 +1427,7 @@ fn restoring_zoom_cancels_a_captured_gesture_without_a_drag_session() {
         .unwrap()
         .is_complete()
     );
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(cancelled.get(), before + 1);
 }
 
@@ -1476,7 +1472,7 @@ fn a_participant_in_an_each_item_is_addressed_below_the_each() {
     let tasks = ui.signal(vec!["write".to_owned(), "ship".to_owned()]);
     ui.mount_tree(Each::new(&tasks, Clone::clone, |_, task| scrolling_item(task)).key("tasks"))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         paths(&ui.capture_workspace().unwrap()),
         ["tasks/ship/scroll", "tasks/write/scroll"]
@@ -1493,13 +1489,13 @@ fn a_participant_in_an_each_item_is_addressed_below_the_each() {
         ["tasks/ship/scroll"]
     );
     assert_eq!(report.pending().count(), 1);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let captured = ui.capture_workspace().unwrap();
     assert_eq!(entry(&captured, "tasks/ship/scroll").number("y"), Ok(30.0));
     assert_eq!(entry(&captured, "tasks/write/scroll").number("y"), Ok(0.0));
     // An item that mounts later takes its pending entry.
     tasks.update(|tasks| tasks.push("late".to_owned())).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.workspace_report().pending().count(), 0);
     let captured = ui.capture_workspace().unwrap();
     assert_eq!(entry(&captured, "tasks/late/scroll").number("y"), Ok(20.0));

@@ -149,13 +149,8 @@ pub(super) fn click_row(ui: &mut Runtime, root: &WidgetId, key: &str) {
     settle(ui);
 }
 pub(super) fn pointer_click(ui: &mut Runtime, point: Point) {
-    for kind in [
-        PointerKind::Move,
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-    }
+    Driver::new(ui).pointer(point, PointerKind::Move).unwrap();
+    Driver::new(ui).click_at(point).unwrap();
     settle(ui);
 }
 /// The first inspected parameter's state; the gallery's parameters are continuous.
@@ -181,23 +176,18 @@ pub(super) fn parameter_base(ui: &mut Runtime, key: &str) -> AnyValue {
 }
 
 pub(super) fn pointer_at(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
+    Driver::new(ui)
+        .pointer(Point::new(x, y).unwrap(), kind)
         .unwrap();
     settle(ui);
 }
 pub(super) fn center_of(ui: &Runtime, id: &WidgetId) -> (f32, f32) {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    (x + w / 2.0, y + h / 2.0)
+    let center = ui.bounds(id).unwrap().unwrap().center();
+    (center.x(), center.y())
 }
-/// Presses at one point, crosses the drag threshold and releases at another.
+/// Drags from one point to another in steps.
 pub(super) fn drag_between(ui: &mut Runtime, from: (f32, f32), to: (f32, f32)) {
-    pointer_at(
-        ui,
-        from.0,
-        from.1,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer_at(ui, from.0 + 6.0, from.1, PointerKind::Move);
-    pointer_at(ui, to.0, to.1, PointerKind::Move);
-    pointer_at(ui, to.0, to.1, PointerKind::Release(PointerButton::Primary));
+    let point = |(x, y)| Point::new(x, y).unwrap();
+    Driver::new(ui).drag(point(from), point(to)).unwrap();
+    settle(ui);
 }

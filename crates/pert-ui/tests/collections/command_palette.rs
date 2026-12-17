@@ -391,16 +391,7 @@ fn a_matching_row_press_and_release_invokes_it_and_the_backdrop_closes() {
     s.open();
     // Far below the panel, on the backdrop.
     let at = Point::new(400.0, 590.0).unwrap();
-    s.ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    s.ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    support::click_at(&mut s.ui, at);
     settle(&mut s.ui);
     assert_eq!(s.palette.status().unwrap(), CommandPaletteStatus::Closed);
     assert_eq!((alpha.get(), beta.get()), (0, 1));
@@ -430,11 +421,7 @@ fn a_nonmodal_palette_closes_on_an_outside_press_and_when_focus_leaves() {
     s.open();
     // Below the panel and outside every surface.
     let at = Point::new(400.0, 590.0).unwrap();
-    s.ui.pointer_input(PointerEvent::new(
-        at,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
+    support::pointer_at(&mut s.ui, at, PointerKind::Press(PointerButton::Primary));
     settle(&mut s.ui);
     assert_eq!(s.palette.status().unwrap(), CommandPaletteStatus::Closed);
 }

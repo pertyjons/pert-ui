@@ -4,9 +4,10 @@
 //! among siblings, dropping into a node that takes children, the level chosen
 //! by the pointer after a last child, the forbidden drop into a dragged node's
 //! own subtree, the insertion line's indent and the outline's keyboard moves.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc, time::Duration};
+use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 const ROW: f32 = 24.0;
 // The default IconSize, which is one level of indent.
@@ -125,7 +126,7 @@ fn stage(reorderable: bool) -> Stage {
         });
     }
     let tree = ui.mount_tree(Element::new("tree", tree)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     Stage {
         ui,
         tree,
@@ -137,10 +138,7 @@ fn stage(reorderable: bool) -> Stage {
 
 impl Stage {
     fn pointer(&mut self, x: f32, y: f32, kind: PointerKind) {
-        self.ui
-            .pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-            .unwrap();
-        self.ui.flush(self.ui.now()).unwrap();
+        support::pointer_at(&mut self.ui, Point::new(x, y).unwrap(), kind);
     }
     /// Presses the row at `from`, clear of its expander, and moves the drag to
     /// `to` without releasing.
@@ -442,7 +440,7 @@ fn a_hierarchy_published_before_the_drop_keeps_the_row_the_user_saw() {
             },
         ))
         .unwrap();
-    stage.ui.flush(Duration::ZERO).unwrap();
+    stage.ui.flush(stage.ui.now()).unwrap();
     stage.tree = stage.ui.children(&root).unwrap()[0].clone();
     let issues = stage.ui.validation_report().issues;
     assert!(issues.is_empty(), "{issues:?}");

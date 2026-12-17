@@ -87,12 +87,6 @@ fn press(ui: &mut Runtime, code: KeyCode) {
     settle(ui);
 }
 
-/// The middle of `id`, in window coordinates.
-fn center(ui: &Runtime, id: &WidgetId) -> Point {
-    let [x, y, w, h] = ui.bounds(id).unwrap().unwrap().values();
-    Point::new(x + w / 2.0, y + h / 2.0).unwrap()
-}
-
 #[derive(Clone, Default)]
 struct Memory(Rc<RefCell<String>>);
 impl Clipboard for Memory {
@@ -200,9 +194,8 @@ fn an_unfocused_kept_number_draft_survives_revocation_and_hiding_discards_it() {
     assert_eq!(text_of(&ui, &field, "text"), "4x");
     // A pointer move over the field clears its cancellation marker, so the
     // revocation reaches it as cancelled input.
-    let point = center(&ui, &field);
-    ui.pointer_input(PointerEvent::new(point, PointerKind::Move))
-        .unwrap();
+    let point = support::center(&ui, &field);
+    support::pointer_at(&mut ui, point, PointerKind::Move);
     settle(&mut ui);
     enabled.set(false).unwrap();
     settle(&mut ui);
@@ -771,7 +764,7 @@ fn on_modified_reports_the_added_types_drafts() {
     press(&mut ui, KeyCode::Escape);
     assert_eq!(*modified.borrow(), [true, false]);
     // A value drag at rest previews and saves on release: a gesture.
-    let start = center(&ui, &row);
+    let start = support::center(&ui, &row);
     let [x, _, w, _] = ui.bounds(&row).unwrap().unwrap().values();
     let start = Point::new(x + w - 12.0, start.y()).unwrap();
     ui.pointer_input(PointerEvent::new(
@@ -780,17 +773,12 @@ fn on_modified_reports_the_added_types_drafts() {
     ))
     .unwrap();
     for step in 1..=4 {
-        let point = Point::new(start.x() + 8.0 * step as f32, start.y()).unwrap();
-        ui.pointer_input(PointerEvent::new(point, PointerKind::Move))
-            .unwrap();
+        let point = start.offset(8.0 * step as f32, 0.0).unwrap();
+        support::pointer_at(&mut ui, point, PointerKind::Move);
         settle(&mut ui);
     }
-    let end = Point::new(start.x() + 32.0, start.y()).unwrap();
-    ui.pointer_input(PointerEvent::new(
-        end,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    let end = start.offset(32.0, 0.0).unwrap();
+    support::pointer_at(&mut ui, end, PointerKind::Release(PointerButton::Primary));
     settle(&mut ui);
     assert_ne!(seconds.get().unwrap(), 0.5, "the drag saved a value");
     assert_eq!(*modified.borrow(), [true, false], "a drag is not a draft");
@@ -821,7 +809,7 @@ fn on_modified_reports_the_added_types_drafts() {
         "the input call that delivered the failing report returns its error"
     );
     ui.key_input(KeyCode::Enter, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(value.get().unwrap(), 42);
     assert_eq!(*calls.borrow(), 2);
     settle(&mut ui);
@@ -1711,11 +1699,7 @@ fn parameter_number_fields_distinguish_their_save_outcomes() {
                 .unwrap();
         } else {
             let plus = plus_button(&c.ui, &c.field);
-            c.ui.pointer_input(PointerEvent::new(
-                plus,
-                PointerKind::Press(PointerButton::Primary),
-            ))
-            .unwrap();
+            support::pointer_at(&mut c.ui, plus, PointerKind::Press(PointerButton::Primary));
             settle(&mut c.ui);
             (c.write)();
             settle(&mut c.ui);
@@ -1996,14 +1980,14 @@ fn discard_draft_during_a_selection_drag_releases_the_capture() {
         } else {
             field.clone()
         };
-        let point = center(&ui, &target);
+        let point = support::center(&ui, &target);
         ui.pointer_input(PointerEvent::new(
             point,
             PointerKind::Press(PointerButton::Primary),
         ))
         .unwrap();
         ui.pointer_input(PointerEvent::new(
-            Point::new(point.x() - 10.0, point.y()).unwrap(),
+            point.offset(-10.0, 0.0).unwrap(),
             PointerKind::Move,
         ))
         .unwrap();
@@ -2013,7 +1997,7 @@ fn discard_draft_during_a_selection_drag_releases_the_capture() {
             "{kind:?}"
         );
         seen.borrow_mut().clear();
-        let over = center(&ui, &probe);
+        let over = support::center(&ui, &probe);
         ui.pointer_input(PointerEvent::new(over, PointerKind::Move))
             .unwrap();
         assert!(
@@ -2021,11 +2005,7 @@ fn discard_draft_during_a_selection_drag_releases_the_capture() {
             "{kind:?}: the probe receives the move while the button is held: {:?}",
             seen.borrow()
         );
-        ui.pointer_input(PointerEvent::new(
-            over,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
+        support::pointer_at(&mut ui, over, PointerKind::Release(PointerButton::Primary));
         settle(&mut ui);
         assert_eq!(number.get().unwrap(), 7, "{kind:?}");
         assert_eq!(query.get().unwrap(), "", "{kind:?}");

@@ -156,7 +156,7 @@ fn content_split_drag_then_pointer_switch_to_input_settles_and_preserves_state()
         click(&mut ui, &toggle);
         let split = find(&ui, &find(&ui, &root, key), "split");
         ui.focus(&split).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let children = ui.children(&split).unwrap();
         let [x, y, width, height] = ui.bounds(&children[0]).unwrap().unwrap().values();
         let whole = ui.bounds(&split).unwrap().unwrap().width();
@@ -171,7 +171,7 @@ fn content_split_drag_then_pointer_switch_to_input_settles_and_preserves_state()
         ] {
             ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
         }
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let dragged = ui.bounds(&children[0]).unwrap().unwrap().width();
         assert!(dragged < 10.0);
         click_row(&mut ui, &root, "keyboard");
@@ -215,7 +215,7 @@ fn split_drag_timings() {
             target
         };
         ui.focus(&split).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let first = ui.children(&split).unwrap()[0].clone();
         let [x, y, w, h] = ui.bounds(&first).unwrap().unwrap().values();
         let horizontal = key != "outer-split";
@@ -224,12 +224,9 @@ fn split_drag_timings() {
             if horizontal { y + 10.0 } else { y + h + 4.0 },
         )
         .unwrap();
-        ui.pointer_input(PointerEvent::new(
-            start,
-            PointerKind::Press(PointerButton::Primary),
-        ))
-        .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        Driver::new(&mut ui)
+            .pointer(start, PointerKind::Press(PointerButton::Primary))
+            .unwrap();
         ui.paint().unwrap();
         let mut input = Duration::ZERO;
         let mut layout = Duration::ZERO;
@@ -238,17 +235,18 @@ fn split_drag_timings() {
         for index in 0..120 {
             let offset =
                 ((index % 60) as f32 + 1.0) * if key == "content-second" { -1.0 } else { 1.0 };
-            let point = Point::new(
-                start.x() + if horizontal { offset } else { 0.0 },
-                start.y() + if horizontal { 0.0 } else { offset },
-            )
-            .unwrap();
+            let point = start
+                .offset(
+                    if horizontal { offset } else { 0.0 },
+                    if horizontal { 0.0 } else { offset },
+                )
+                .unwrap();
             let t = Instant::now();
             ui.pointer_input(PointerEvent::new(point, PointerKind::Move))
                 .unwrap();
             input += t.elapsed();
             let t = Instant::now();
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
             let elapsed = t.elapsed();
             layout += elapsed;
             worst = worst.max(elapsed);
@@ -261,12 +259,9 @@ fn split_drag_timings() {
             if horizontal { changed[2] } else { changed[3] },
             if horizontal { w } else { h }
         );
-        ui.pointer_input(PointerEvent::new(
-            start,
-            PointerKind::Release(PointerButton::Primary),
-        ))
-        .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        Driver::new(&mut ui)
+            .pointer(start, PointerKind::Release(PointerButton::Primary))
+            .unwrap();
         let row = list_row(&ui, &root, "keyboard").unwrap();
         let (x, y) = center_of(&ui, &row);
         let point = Point::new(x, y).unwrap();
@@ -451,6 +446,10 @@ fn the_transforms_page_zooms_pans_and_keeps_its_controls_working() {
     }
     let reset = find(&ui, &root, "canvas-reset");
     click(&mut ui, &reset);
+    // The cards are prepared for the new scale once it has rested.
+    Driver::new(&mut ui)
+        .advance(Duration::from_millis(150))
+        .unwrap();
     // Focusing the button may scroll the page, so compare within the canvas.
     let relative = |ui: &Runtime| {
         let [x, y, w, h] = ui.bounds(&button).unwrap().unwrap().values();
@@ -1040,13 +1039,13 @@ fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
         pending.extend(ui.children(&id).unwrap());
     };
     let at = ui.bounds(&row).unwrap().unwrap();
-    let at = Point::new(at.x() + at.width() / 2.0, at.y() + at.height() / 2.0).unwrap();
+    let at = at.center();
     for kind in [
         PointerKind::Move,
         PointerKind::Press(PointerButton::Primary),
         PointerKind::Release(PointerButton::Primary),
     ] {
-        ui.pointer_input(PointerEvent::new(at, kind)).unwrap();
+        Driver::new(&mut ui).pointer(at, kind).unwrap();
         settle(&mut ui);
     }
     assert_eq!(text(&ui, "editor-file"), ["src/main.rs".to_owned()]);

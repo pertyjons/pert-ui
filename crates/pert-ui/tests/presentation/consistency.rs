@@ -4,6 +4,7 @@
 //! recipe, and a field's smallest size does not depend on how long its text
 //! is.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::time::Duration;
@@ -46,7 +47,7 @@ fn an_empty_multi_select_insets_its_placeholder_like_a_select_caption() -> TestR
         ])
         .key("root"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let bounds = |key: &str| -> Result<Rect, Box<dyn std::error::Error>> {
         let control = ui.find(&root, &[key])?.ok_or("control")?;
@@ -80,9 +81,9 @@ fn an_alert_dialog_ends_its_buttons_at_the_trailing_edge() -> TestResult {
             "Delete",
         ),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     state.open()?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let confirmation = ui
         .find(&root, &["dialog", "confirmation"])?
         .ok_or("confirmation")?;
@@ -114,7 +115,7 @@ fn toast_buttons_follow_the_themed_control_surface() -> TestResult {
         ToastHost::new(queue.clone(), Element::new("body", Label::new("Content"))),
     ))?;
     queue.push(Toast::new("Upload failed").action("Retry", |_| Ok(())))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let button = role(&ui, ColorRole::Button)?;
     assert!(uses(&ui.paint()?, button), "the solid default");
     let theme = ui.theme();
@@ -124,7 +125,7 @@ fn toast_buttons_follow_the_themed_control_surface() -> TestResult {
         [(0., ThemeSource::BASE), (1., ThemeSource::base_tone(-0.1)?)],
     )?;
     theme.set_group_paint(theme.mode()?, PaintGroup::ControlSurface, raised)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(
         !uses(&ui.paint()?, button),
         "a toast button kept the solid Button color under a control recipe"
@@ -148,10 +149,10 @@ fn a_field_with_a_long_message_keeps_a_one_line_minimum() -> TestResult {
         )
     };
     let root = ui.mount_tree(Element::new("root", Column::new([field("Short".into())])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // Far wider than the text raster limit when shaped on one line; it wraps.
     ui.reconcile_children(&root, vec![field("a longer explanation ".repeat(400))])?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     Ok(())
 }
@@ -172,7 +173,7 @@ fn a_group_title_and_an_inline_placeholder_follow_their_bindings() -> TestResult
         )
         .key("group"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let group_name = |ui: &Runtime| support::semantics_of(ui, &root).and_then(|s| s.name);
     let placeholder = |ui: &Runtime| {
         ui.inspect()
@@ -191,7 +192,7 @@ fn a_group_title_and_an_inline_placeholder_follow_their_bindings() -> TestResult
         .ok_or("bounds")?;
     title.set("Utgång".to_owned())?;
     hint.set("A considerably longer placeholder".to_owned())?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(group_name(&ui).as_deref(), Some("Utgång"));
     assert_eq!(
         placeholder(&ui).as_deref(),
@@ -229,7 +230,7 @@ fn every_divider_is_drawn_at_fractional_scales() -> TestResult {
                 .gap(Length::new(1.0)?)
                 .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let frame = pert_ui::cpu::CpuRenderer::new().render_opaque(&ui.paint()?)?;
         let (width, height) = (frame.width() as usize, frame.height() as usize);
         let pixel = |x: usize, y: usize| -> [u8; 4] {
@@ -286,7 +287,7 @@ fn controls_in_a_row_share_one_height_at_every_scale() -> TestResult {
                     ])
                     .key("root"),
                 )?;
-                ui.flush(Duration::ZERO)?;
+                ui.flush(ui.now())?;
                 let control = ui
                     .theme()
                     .metrics(density)?
@@ -340,7 +341,7 @@ fn a_filled_line_covers_whole_pixels_at_any_position() -> TestResult {
         // a grown line's edge exactly on a pixel center.
         positions.extend((0..48).map(|step| 0.5 + step as f32 / 12.0));
         ui.mount_tree(Element::new("lines", Lines(positions.clone())))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let frame = pert_ui::cpu::CpuRenderer::new().render_opaque(&ui.paint()?)?;
         let width = frame.width() as usize;
         let pixel = |x: usize, y: usize| frame.pixels()[(y * width + x) * 4..][..4].to_vec();
@@ -387,7 +388,7 @@ fn a_tooltip_keeps_its_anchors_minimum_size() -> TestResult {
             .limits(Size::ZERO, Some(Size::from([130, 60])))?
             .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         Ok(ui
             .bounds(&support::widget(&ui, &root, "button"))?
             .ok_or("bounds")?
@@ -418,7 +419,7 @@ fn every_wrapper_keeps_its_anchors_minimum_size() -> TestResult {
             .limits(Size::ZERO, Some(Size::from([130, 60])))?
             .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.bounds(&support::widget(&ui, &root, "button"))?
             .ok_or("bounds")?
             .width()
@@ -491,7 +492,7 @@ fn every_wrapper_keeps_its_anchors_minimum_size() -> TestResult {
             .limits(Size::ZERO, Some(Size::from([130, 60])))?
             .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         if name == "banner" {
             let banner_w = ui
                 .bounds(&support::widget(&ui, &root, "wrap"))?
@@ -564,7 +565,7 @@ fn every_wrapper_keeps_its_anchors_minimum_size() -> TestResult {
             .limits(Size::ZERO, Some(Size::from([130, 60])))?
             .key("root"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let actual = ui
             .bounds(&ui.find(&root, &["row", "target"])?.ok_or(kind)?)?
             .ok_or("bounds")?
@@ -604,7 +605,7 @@ fn controls_share_one_row_height_across_densities_and_scales() -> TestResult {
                 ])
                 .key("row"),
             )?;
-            ui.flush(Duration::ZERO)?;
+            ui.flush(ui.now())?;
             let expected = metric(&ui, MetricRole::ControlHeight)?;
             for key in [
                 "button",
@@ -714,7 +715,7 @@ fn narrow_and_long_text_matrix_clips_every_control_within_its_bounds() -> TestRe
                 ])
                 .key("root"),
             )?;
-            ui.flush(Duration::ZERO)?;
+            ui.flush(ui.now())?;
             let scene = ui.paint()?;
             let pad_x = metric(&ui, MetricRole::ControlPaddingX)?;
 
@@ -810,7 +811,7 @@ fn narrow_and_long_text_matrix_clips_every_control_within_its_bounds() -> TestRe
             .limits(Size::ZERO, Some(Size::from([120, 24])))?
             .key("root"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let btn = ui
         .bounds(&support::widget(&ui, &root, "btn"))?
@@ -923,7 +924,7 @@ fn state_matrix_paints_cleanly_across_controls_modes_and_densities() -> TestResu
                 ])
                 .key("root"),
             )?;
-            ui.flush(Duration::ZERO)?;
+            ui.flush(ui.now())?;
             let report = ui.validation_report();
             assert!(
                 report.issues.is_empty(),
@@ -944,11 +945,11 @@ fn ime_composition_underline_stays_visible_at_fractional_scales() -> TestResult 
         let mut ui = Runtime::new();
         ui.set_viewport(Viewport::new(300.0, 100.0, scale)?)?;
         let root = ui.mount_tree(TextField::new(ui.signal(String::from("abc"))).key("field"))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.focus(&root)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.text_preedit(&TextPreedit::new("xy", Some(2..2))?)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let scene = ui.paint()?;
         let primary = role(&ui, ColorRole::Primary)?;
         let underline = scene
@@ -995,24 +996,13 @@ fn narrow_menu_clips_labels_before_shortcuts() -> TestResult {
         .key("menu")])
         .key("col"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let menu = ui.find(&root, &["menu"])?.ok_or("menu")?;
     let anchor = ui.find_exposed_part(&menu, "trigger")?.ok_or("trigger")?;
     let bounds = ui.bounds(&anchor)?.ok_or("anchor bounds")?;
-    let center = Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )?;
-    ui.pointer_input(PointerEvent::new(
-        center,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        center,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
-    ui.flush(Duration::ZERO)?;
+    let center = bounds.center();
+    Driver::new(&mut ui).click_at(center)?;
+    ui.flush(ui.now())?;
     let scene = ui.paint()?;
     let label_color = role(&ui, ColorRole::OnSurface)?;
     let shortcut_color = role(&ui, ColorRole::Muted)?;
@@ -1075,7 +1065,7 @@ fn narrow_inline_stepper_keeps_buttons_disjoint_and_inside_padding() -> TestResu
             .limits(Size::new(width, 0.0)?, Some(Size::new(width, 60.0)?))?
             .key("box"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let num = ui.find(&root, &["num"])?.ok_or("num")?;
         let bounds = ui.bounds(&num)?.ok_or("num bounds")?;
         let pad = (metric(&ui, MetricRole::ControlPaddingX)? * 0.5).min(bounds.width() * 0.5);
@@ -1150,7 +1140,7 @@ fn tool_window_divider_grip_aligns_symmetrically_across_scales() -> TestResult {
                     )
                     .key("layout"),
             )?;
-            ui.flush(Duration::ZERO)?;
+            ui.flush(ui.now())?;
             let scene = ui.paint()?;
             let color = role(&ui, ColorRole::ResizeHandle)?;
             let mut line: Option<Rect> = None;
@@ -1234,7 +1224,7 @@ fn nested_scroll_areas_pass_wheel_to_outer_at_limit() -> TestResult {
         )
         .key("outer"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let inner = ui
         .find(&root, &["outer-col", "inner-box", "inner"])?
         .ok_or("inner")?;
@@ -1254,11 +1244,8 @@ fn nested_scroll_areas_pass_wheel_to_outer_at_limit() -> TestResult {
             .unwrap_or(0.0)
     };
     // First wheel scrolls the inner scroller, leaving the outer at 0.
-    ui.pointer_input(PointerEvent::new(
-        inside,
-        PointerKind::Scroll(Point::new(0.0, 40.0)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(inside, PointerKind::Scroll(Point::new(0.0, 40.0)?))?;
+    ui.flush(ui.now())?;
     assert!(
         scroll_y(&ui, &inner) > 0.0,
         "inner scroll area did not scroll"
@@ -1271,16 +1258,9 @@ fn nested_scroll_areas_pass_wheel_to_outer_at_limit() -> TestResult {
 
     // Push inner all the way to its bottom limit, then send one more wheel event:
     // the outer scroll area must receive it.
-    ui.pointer_input(PointerEvent::new(
-        inside,
-        PointerKind::Scroll(Point::new(0.0, 200.0)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
-    ui.pointer_input(PointerEvent::new(
-        inside,
-        PointerKind::Scroll(Point::new(0.0, 40.0)?),
-    ))?;
-    ui.flush(Duration::ZERO)?;
+    Driver::new(&mut ui).pointer(inside, PointerKind::Scroll(Point::new(0.0, 200.0)?))?;
+    ui.flush(ui.now())?;
+    Driver::new(&mut ui).pointer(inside, PointerKind::Scroll(Point::new(0.0, 40.0)?))?;
     assert!(
         scroll_y(&ui, &root) > 0.0,
         "outer scroll area did not receive wheel after inner hit its limit"
@@ -1305,13 +1285,13 @@ fn progress_and_meter_separate_fill_from_outline_track() -> TestResult {
         .key("col"),
     )?;
     while ui.next_deadline() == Some(Duration::ZERO) {
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
     }
     let _ = endpoint.publish(0.5, Timestamp::new(1));
     if let Some(next) = ui.next_deadline() {
         ui.flush(next)?;
     } else {
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
     }
     let scene = ui.paint()?;
     let outline = role(&ui, ColorRole::Outline)?;
@@ -1368,21 +1348,13 @@ fn multi_select_and_quick_pick_popups_grow_for_taller_body_rows() -> TestResult 
         Column::new([MultiSelect::new(&ui, ui.signal(Vec::new()), choices)?.key("multi")])
             .key("col"),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let multi = ui.find(&root, &["multi"])?.ok_or("multi")?;
     let anchor = ui.find_exposed_part(&multi, "control")?.ok_or("anchor")?;
     let ab = ui.bounds(&anchor)?.ok_or("anchor bounds")?;
-    let center = Point::new(ab.x() + ab.width() / 2.0, ab.y() + ab.height() / 2.0)?;
-    ui.pointer_input(PointerEvent::new(
-        center,
-        PointerKind::Press(PointerButton::Primary),
-    ))?;
-    ui.pointer_input(PointerEvent::new(
-        center,
-        PointerKind::Release(PointerButton::Primary),
-    ))?;
-    ui.flush(Duration::ZERO)?;
-    ui.flush(Duration::ZERO)?;
+    let center = ab.center();
+    Driver::new(&mut ui).click_at(center)?;
+    ui.flush(ui.now())?;
     let list_id = ui
         .find_exposed_part(&multi, "options")?
         .ok_or("multi options")?;
@@ -1518,7 +1490,7 @@ fn control_state_mappings_and_mounted_advisory_validation() -> TestResult {
             ])
             .key("col"),
         )?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let report = ui.validation_report();
         assert!(
             !report.has_errors() && report.advisories().count() == 0,
@@ -1550,7 +1522,7 @@ fn control_state_mappings_and_mounted_advisory_validation() -> TestResult {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(120.0, 80.0, 1.0)?)?;
     ui.mount_tree(Column::new([Element::new("tiny", TinyUnnamed)]).key("col"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let report = ui.validation_report();
     if report.enabled {
         assert!(!report.has_errors());

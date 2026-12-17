@@ -1,8 +1,8 @@
 //! A knob over a stepped `Parameter<i64>`: whole steps, exact integers.
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use pert_ui_extras::*;
 use std::num::NonZeroU64;
-use std::time::Duration;
 
 struct Setup {
     ui: Runtime,
@@ -28,7 +28,7 @@ fn setup(spec: ParameterSpec<i64>) -> Setup {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let knob = ui.children(&root).unwrap()[0].clone();
     let bounds = ui.bounds(&knob).unwrap().unwrap();
     let center = Point::new(
@@ -46,7 +46,7 @@ fn setup(spec: ParameterSpec<i64>) -> Setup {
 }
 
 fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+    Driver::new(ui).pointer(point, kind).unwrap();
 }
 
 fn tap(ui: &mut Runtime, code: KeyCode) {
@@ -87,7 +87,7 @@ fn small_drag_movements_add_up_to_whole_steps() {
     let step = travel() / 6.0;
     let mut seen = Vec::new();
     for i in 1..=20 {
-        let at = Point::new(center.x(), center.y() - step * i as f32 / 10.0).unwrap();
+        let at = center.offset(0.0, -step * i as f32 / 10.0).unwrap();
         pointer(&mut ui, at, PointerKind::Move);
         let preview = parameter.snapshot().get().unwrap().preview.unwrap_or(1);
         if seen.last() != Some(&preview) {
@@ -95,7 +95,7 @@ fn small_drag_movements_add_up_to_whole_steps() {
         }
     }
     assert_eq!(seen, [1, 2, 3], "the dial visits each whole value in turn");
-    let end = Point::new(center.x(), center.y() - step * 2.0).unwrap();
+    let end = center.offset(0.0, -step * 2.0).unwrap();
     pointer(&mut ui, end, PointerKind::Release(PointerButton::Primary));
     assert_eq!(base(&parameter), 3);
     assert_eq!(
@@ -116,7 +116,7 @@ fn a_drag_within_one_step_records_no_edit() {
     } = setup(ParameterSpec::stepped("Voices", 1, 7, 4).unwrap());
     let revision = parameter.snapshot().get().unwrap().revision;
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    let nudge = Point::new(center.x(), center.y() - travel() / 60.0).unwrap();
+    let nudge = center.offset(0.0, -travel() / 60.0).unwrap();
     pointer(&mut ui, nudge, PointerKind::Move);
     pointer(&mut ui, nudge, PointerKind::Release(PointerButton::Primary));
     let snapshot = parameter.snapshot().get().unwrap();
@@ -200,7 +200,7 @@ fn a_large_integer_is_shown_kept_and_stepped_exactly() {
     ui.focus(&knob).unwrap();
     tap(&mut ui, KeyCode::ArrowDown);
     assert_eq!(base(&parameter), 4_294_967_294);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         property(&ui, "value"),
         InspectValue::Text("4294967294".into())
@@ -242,7 +242,7 @@ fn a_coarse_lattice_with_a_negative_minimum_stays_on_the_lattice() {
     assert_eq!(base(&parameter), -3);
     // A quarter of the travel is one of four steps.
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    let up = Point::new(center.x(), center.y() - travel() / 4.0).unwrap();
+    let up = center.offset(0.0, -travel() / 4.0).unwrap();
     pointer(&mut ui, up, PointerKind::Move);
     pointer(&mut ui, up, PointerKind::Release(PointerButton::Primary));
     assert_eq!(base(&parameter), -1);
@@ -262,7 +262,7 @@ fn a_single_value_domain_shows_and_keeps_its_value() {
     tap(&mut ui, KeyCode::ArrowUp);
     tap(&mut ui, KeyCode::End);
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
-    let up = Point::new(center.x(), center.y() - travel()).unwrap();
+    let up = center.offset(0.0, -travel()).unwrap();
     pointer(&mut ui, up, PointerKind::Move);
     pointer(&mut ui, up, PointerKind::Release(PointerButton::Primary));
     assert_eq!(base(&parameter), 5);
@@ -279,8 +279,8 @@ fn a_nudge_within_one_step_keeps_the_double_click() {
         ..
     } = setup(ParameterSpec::stepped("Voices", 1, 7, 4).unwrap());
     host.write_base(6).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
-    let nudge = Point::new(center.x(), center.y() - 1.0).unwrap();
+    ui.flush(ui.now()).unwrap();
+    let nudge = center.offset(0.0, -1.0).unwrap();
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, nudge, PointerKind::Move);
     pointer(&mut ui, nudge, PointerKind::Release(PointerButton::Primary));
@@ -305,7 +305,7 @@ fn a_drag_shows_the_step_it_reached_not_the_pointer() {
     } = setup(ParameterSpec::stepped("Voices", 1, 7, 1).unwrap());
     pointer(&mut ui, center, PointerKind::Press(PointerButton::Primary));
     // A step and a quarter up: the value rounds to 2 and the dial stays on it.
-    let at = Point::new(center.x(), center.y() - travel() / 6.0 * 1.25).unwrap();
+    let at = center.offset(0.0, -travel() / 6.0 * 1.25).unwrap();
     pointer(&mut ui, at, PointerKind::Move);
     assert_eq!(parameter.snapshot().get().unwrap().preview, Some(2));
     assert_eq!(
@@ -331,7 +331,7 @@ fn an_odd_integer_above_two_to_the_53_stays_exact() {
     assert_eq!(base(&parameter), odd + 1);
     tap(&mut ui, KeyCode::ArrowUp);
     assert_eq!(base(&parameter), odd + 2);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         property(&ui, "value"),
         InspectValue::Text((odd + 2).to_string())
@@ -373,7 +373,7 @@ fn a_double_click_at_the_default_still_previews_before_it_commits() {
             PointerKind::Release(PointerButton::Primary),
         );
     }
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(base(&parameter), 4);
     assert_eq!(previews.borrow().as_slice(), [4]);
     assert!(
@@ -415,7 +415,7 @@ fn shift_does_not_change_stepped_drag_travel() {
                 )
                 .unwrap();
             }
-            let at = Point::new(center.x(), center.y() - (i + 1) as f32 * 10.0).unwrap();
+            let at = center.offset(0.0, -((i + 1) as f32 * 10.0)).unwrap();
             pointer(&mut ui, at, PointerKind::Move);
             assert_eq!(
                 parameter.snapshot().get().unwrap().preview,

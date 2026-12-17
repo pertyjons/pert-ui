@@ -1,5 +1,6 @@
 //! The tree as a consumer of the virtualized list and the shared selection.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
 use std::{
     cell::RefCell,
@@ -62,7 +63,7 @@ fn fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
         }),
     )?;
     let tree = ui.mount_tree(Element::new("tree", Tree::new(&state, ROW)?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok(Fixture {
         ui,
         state,
@@ -86,17 +87,9 @@ fn expander_has_local_hover_feedback() -> TestResult {
             .any(|rect| rect.width() <= 24.0)
     };
     assert!(!has_small_hover(&mut f.ui));
-    f.ui.pointer_input(PointerEvent::new(
-        Point::new(10.0, 12.0)?,
-        PointerKind::Move,
-    ))?;
-    f.ui.flush(Duration::ZERO)?;
+    Driver::new(&mut f.ui).pointer(Point::new(10.0, 12.0)?, PointerKind::Move)?;
     assert!(has_small_hover(&mut f.ui));
-    f.ui.pointer_input(PointerEvent::new(
-        Point::new(290.0, 180.0)?,
-        PointerKind::Move,
-    ))?;
-    f.ui.flush(Duration::ZERO)?;
+    Driver::new(&mut f.ui).pointer(Point::new(290.0, 180.0)?, PointerKind::Move)?;
     assert!(!has_small_hover(&mut f.ui));
     Ok(())
 }
@@ -122,14 +115,14 @@ fn only_expanded_nodes_are_rows_and_only_they_are_asked_for_children() -> TestRe
 
     assert!(f.state.set_expanded("a", true)?);
     assert!(!f.state.set_expanded("a", true)?, "unchanged");
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(rows(&f), ["a", "a/0", "a/1", "a/2", "b"]);
     assert_eq!(*f.asked.borrow(), ["a"], "a/1 is still collapsed");
 
     // A row that keeps its key keeps its component across the change.
     let before = f.ui.children(&f.tree)?;
     f.state.set_expanded("a/1", true)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(rows(&f), ["a", "a/0", "a/1", "a/1/x", "a/2", "b"]);
     let after = f.ui.children(&f.tree)?;
     assert_eq!(before[0], after[0]);
@@ -204,10 +197,10 @@ fn collapsing_an_ancestor_moves_a_hidden_active_item_to_it() -> TestResult {
     f.state.set_expanded("a/1", true)?;
     f.selection.set_active(Some("a/1/x".into()))?;
     f.selection.select(["a/1/x".to_owned()])?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
 
     f.state.set_expanded("a", false)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(
         active(&f).as_deref(),
         Some("a"),
@@ -216,7 +209,7 @@ fn collapsing_an_ancestor_moves_a_hidden_active_item_to_it() -> TestResult {
     assert_eq!(*f.selection.selected().get()?, BTreeSet::from(["a".into()]));
     // Expansion is remembered by key, so reopening restores the inner level.
     f.state.set_expanded("a", true)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert_eq!(rows(&f), ["a", "a/0", "a/1", "a/1/x", "a/2", "b"]);
     Ok(())
 }
@@ -261,10 +254,10 @@ fn collapsing_keeps_a_multiple_selection_and_moves_only_the_active_item() -> Tes
     state.set_expanded("a/", true)?;
     selection.select(["x".to_owned(), "c".to_owned()])?;
     selection.set_active(Some("x".into()))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
 
     state.set_expanded("a/", false)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(selection.active().get()?.as_deref(), Some("a/"));
     assert_eq!(
         *selection.selected().get()?,
@@ -295,13 +288,13 @@ fn an_active_item_moved_into_a_collapsed_node_stays_active_and_selected() -> Tes
         state.set_expanded("a/", true)?;
         selection.set_active(Some("x".into()))?;
         selection.select(["x".to_owned()])?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
 
         // What `Tree::reorderable` asks the application to do for a drop into
         // the collapsed `b/`: publish the moved hierarchy.
         let after = folders(&[("", &["a/", "b/"]), ("a/", &["y"]), ("b/", &["x"])]);
         state.set_source(TreeSource::new(after))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert_eq!(selection.active().get()?.as_deref(), Some("x"), "{mode:?}");
         assert_eq!(
             *selection.selected().get()?,
@@ -312,10 +305,10 @@ fn an_active_item_moved_into_a_collapsed_node_stays_active_and_selected() -> Tes
         // parent as a leaf rather than as a collapsed node.
         let only = folders(&[("", &["a/", "b/"]), ("a/", &["x"]), ("b/", &[])]);
         state.set_source(TreeSource::new(only))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let emptied = folders(&[("", &["a/", "b/"]), ("a/", &[]), ("b/", &["x"])]);
         state.set_source(TreeSource::new(emptied))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert_eq!(selection.active().get()?.as_deref(), Some("x"), "{mode:?}");
     }
     Ok(())
@@ -325,14 +318,7 @@ fn an_active_item_moved_into_a_collapsed_node_stays_active_and_selected() -> Tes
 fn pressing_the_expander_toggles_and_pressing_the_row_selects() -> TestResult {
     let mut f = fixture()?;
     let click = |ui: &mut Runtime, x: f32, y: f32| {
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-                .unwrap();
-        }
-        ui.flush(Duration::ZERO).unwrap();
+        support::click_at(ui, Point::new(x, y).unwrap());
     };
     // The expander occupies the first IconSize of a root row.
     click(&mut f.ui, 5.0, ROW / 2.0);
@@ -361,13 +347,7 @@ fn a_double_click_on_an_expandable_row_toggles_it() -> TestResult {
     let ms = Duration::from_millis;
     // One click beside the expander, then `wait` passes.
     let click = |ui: &mut Runtime, y: f32, wait: Duration| {
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            ui.pointer_input(PointerEvent::new(Point::new(150.0, y).unwrap(), kind))
-                .unwrap();
-        }
+        support::click_at(ui, Point::new(150.0, y).unwrap());
         ui.flush(ui.now() + wait).unwrap();
     };
     let a = ROW / 2.0;
@@ -406,12 +386,9 @@ fn a_double_click_on_an_expandable_row_toggles_it() -> TestResult {
     click(&mut f.ui, a, ms(100));
     let at = |y: f32| Point::new(150.0, y).unwrap();
     let primary = PointerButton::Primary;
-    f.ui.pointer_input(PointerEvent::new(at(a), PointerKind::Press(primary)))?;
-    f.ui.pointer_input(PointerEvent::new(at(a + 30.0), PointerKind::Move))?;
-    f.ui.pointer_input(PointerEvent::new(
-        at(a + 30.0),
-        PointerKind::Release(primary),
-    ))?;
+    Driver::new(&mut f.ui).pointer(at(a), PointerKind::Press(primary))?;
+    Driver::new(&mut f.ui).pointer(at(a + 30.0), PointerKind::Move)?;
+    Driver::new(&mut f.ui).pointer(at(a + 30.0), PointerKind::Release(primary))?;
     f.ui.flush(f.ui.now() + ms(1000))?;
     assert!(!f.state.is_expanded("a")?);
     Ok(())
@@ -421,10 +398,10 @@ fn a_double_click_on_an_expandable_row_toggles_it() -> TestResult {
 fn dropping_the_state_and_the_tree_releases_the_source() -> TestResult {
     let mut f = fixture()?;
     f.state.set_expanded("a", true)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(f.alive.upgrade().is_some());
     f.ui.unmount(&f.tree)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let Fixture {
         ui, state, alive, ..
     } = f;
@@ -464,7 +441,7 @@ fn the_controller_reveals_a_node_by_key_once_its_ancestors_are_expanded() -> Tes
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let state = TreeController::new(&ui, selection.clone(), TreeSource::new(Big))?;
     let tree = ui.mount_tree(Element::new("tree", Tree::new(&state, ROW)?))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let keys = |ui: &Runtime| -> Vec<String> {
         ui.children(&tree)
             .unwrap()
@@ -475,13 +452,13 @@ fn the_controller_reveals_a_node_by_key_once_its_ancestors_are_expanded() -> Tes
 
     // A node inside a collapsed parent is not a row, so nothing happens.
     let _ = state.reveal("big/7777")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert_eq!(keys(&ui), ["big"]);
 
     // Expanding publishes the rows at once, so the next reveal finds the node.
     state.set_expanded("big", true)?;
     let _ = state.reveal("big/7777")?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let row = ui
         .children(&tree)?
         .into_iter()
@@ -529,7 +506,7 @@ fn a_tree_controller_can_be_created_while_describing_children() -> TestResult {
             constructed: constructed.clone(),
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     assert!(constructed.borrow().is_some());
     assert_eq!(ui.children(&root)?.len(), 1);
     assert!(
@@ -571,7 +548,7 @@ impl Component for RejectTreeMutation {
 fn refused_tree_mutations_preserve_the_visible_snapshot_and_navigation() -> TestResult {
     let mut f = fixture()?;
     f.state.set_expanded("a", true)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     let before = f.ui.inspect();
     let trigger = f.ui.signal(true);
     let other = f.ui.mount_tree(Element::new(
@@ -581,7 +558,7 @@ fn refused_tree_mutations_preserve_the_visible_snapshot_and_navigation() -> Test
             trigger,
         },
     ))?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(f.state.is_expanded("a")?);
     assert_eq!(f.state.filter_counts().get()?, FilterCounts::default());
     let after = f.ui.inspect();
@@ -605,7 +582,7 @@ fn refused_tree_mutations_preserve_the_visible_snapshot_and_navigation() -> Test
     press(&mut f.ui, KeyCode::ArrowDown);
     assert_eq!(f.selection.active().get()?.as_deref(), Some("a/0"));
     f.state.set_expanded("a", false)?;
-    f.ui.flush(Duration::ZERO)?;
+    f.ui.flush(f.ui.now())?;
     assert!(!f.state.is_expanded("a")?);
     Ok(())
 }
@@ -631,7 +608,7 @@ fn the_tree_keys_each_built_row_content_with_its_node() -> TestResult {
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let state = TreeController::new(&ui, selection, TreeSource::new(SharedKeyNodes))?;
     let tree = ui.mount_tree(Tree::new(&state, ROW)?.key("tree"))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     for node in ["a", "b"] {
         let row = support::key_path(&ui, &tree, &[node]).ok_or("the row is mounted")?;
         let content = ui.children(&row)?;

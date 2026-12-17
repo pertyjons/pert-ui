@@ -54,7 +54,7 @@ fn fixed_gallery_chrome_stays_put_while_split_content_scrolls() {
     let split = find(&ui, &find(&ui, &root, "content-first"), "split");
     let before = ui.bounds(&split).unwrap().unwrap().y();
     ui.focus(&split).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scrolled = ui.bounds(&split).unwrap().unwrap().y();
     assert!(scrolled < before);
     assert_eq!(ui.bounds(&heading).unwrap(), chrome);
@@ -528,25 +528,28 @@ fn the_brand_mark_leads_the_menu_bar_follows_the_theme_and_opens_about() {
     assert!(!dialog_shown(&ui, "about"));
     // Real pointer input: a press released outside the mark cancels, a press
     // released on it opens About.
-    let [x, y, w, h] = ui.bounds(&mark).unwrap().unwrap().values();
-    let at = |px: f32, py: f32| Point::new(px, py).unwrap();
+    let bounds = ui.bounds(&mark).unwrap().unwrap();
     let primary = PointerButton::Primary;
-    let center = at(x + w / 2.0, y + h / 2.0);
+    let center = bounds.center();
     ui.pointer_input(PointerEvent::new(center, PointerKind::Press(primary)))
         .unwrap();
-    let outside = at(x + w / 2.0, y + h * 4.0);
-    ui.pointer_input(PointerEvent::new(outside, PointerKind::Move))
+    let outside = center.offset(0.0, bounds.height() * 4.0).unwrap();
+    Driver::new(&mut ui)
+        .pointer(outside, PointerKind::Move)
         .unwrap();
-    ui.pointer_input(PointerEvent::new(outside, PointerKind::Release(primary)))
+    Driver::new(&mut ui)
+        .pointer(outside, PointerKind::Release(primary))
         .unwrap();
     settle(&mut ui);
     assert!(
         !dialog_shown(&ui, "about"),
         "a cancelled press opened About"
     );
-    ui.pointer_input(PointerEvent::new(center, PointerKind::Press(primary)))
+    Driver::new(&mut ui)
+        .pointer(center, PointerKind::Press(primary))
         .unwrap();
-    ui.pointer_input(PointerEvent::new(center, PointerKind::Release(primary)))
+    Driver::new(&mut ui)
+        .pointer(center, PointerKind::Release(primary))
         .unwrap();
     settle(&mut ui);
     assert!(dialog_shown(&ui, "about"));

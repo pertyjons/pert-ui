@@ -347,12 +347,12 @@ fn click_refuses_another_window_and_a_refused_reveal() -> TestResult {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
     let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
     let detached = ui.commit_detach(prepared)?;
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let primary = ui.primary_window();
     ui.select_window(&primary)?;
     let hidden = ui.find(&root, &["hidden"])?.ok_or("hidden")?;
@@ -428,7 +428,7 @@ fn replace_text_refuses_an_editor_in_another_window_before_focusing_it() -> Test
             View::new(Element::new("field", TextField::new(text.clone()))),
         )]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
     let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
     let _detached = ui.commit_detach(prepared)?;
@@ -567,7 +567,7 @@ fn the_driver_refuses_held_keys_and_reported_modifiers() -> TestResult {
             Element::new("button", Button::new("Add", action)),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let field = ui.find(&root, &["field"])?.ok_or("field")?;
     let button = ui.find(&root, &["button"])?.ok_or("button")?;
     ui.key_input(KeyCode::KeyA, KeyAction::Press)?;
@@ -630,7 +630,7 @@ fn failing_after(key: KeyCode) -> Result<(Runtime, KeyLog), Box<dyn std::error::
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let recorder = ui.find(&root, &["recorder"])?.ok_or("recorder")?;
     ui.focus(&recorder)?;
     Ok((ui, log))
@@ -738,7 +738,7 @@ fn a_click_whose_press_reports_an_error_is_still_released() -> TestResult {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let first = ui.find(&root, &["first"])?.ok_or("first")?;
     let target = ui.find(&root, &["target"])?.ok_or("target")?;
     ui.focus(&first)?;
@@ -768,7 +768,7 @@ fn a_failed_release_is_cleanup_beside_the_press_error_or_alone() -> TestResult {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let first = ui.find(&root, &["first"])?.ok_or("first")?;
     let target = ui.find(&root, &["target"])?.ok_or("target")?;
     ui.focus(&first)?;
@@ -809,7 +809,7 @@ fn cleanup_goes_on_after_a_failed_release_and_reports_the_first() -> TestResult 
             fail_releases: true,
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&recorder)?;
     let mut driver = Driver::new(&mut ui);
     let chord = KeyChord::new(
@@ -875,7 +875,7 @@ fn key_and_chord_settle_so_their_effect_is_shown() -> TestResult {
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let writer = ui.find(&root, &["writer"])?.ok_or("writer")?;
     let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
     ui.focus(&writer)?;
@@ -941,7 +941,7 @@ fn clear_focus_saves_a_focused_draft_and_leaves_nothing_focused() -> TestResult 
 fn clear_focus_returns_a_focus_loss_error() -> TestResult {
     let mut ui = runtime()?;
     let leaf = ui.mount_tree(Element::new("leaf", FailingFocusLoss))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.focus(&leaf)?;
     let mut driver = Driver::new(&mut ui);
     let result = driver.clear_focus();
@@ -1000,12 +1000,12 @@ fn held_in_a_detached_window() -> Setup<(Runtime, WidgetId, NativeWindowId, Canc
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
     let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
     let detached = ui.commit_detach(prepared)?;
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let field = ui.find(&root, &["panel", "field"])?.ok_or("field")?;
     let cancellations = Rc::new(RefCell::new(Vec::new()));
     let log = cancellations.clone();
@@ -1124,12 +1124,12 @@ fn another_windows_spinner_does_not_make_the_selected_window_busy() -> TestResul
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
     let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
     let detached = ui.commit_detach(prepared)?;
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let primary = ui.primary_window();
     ui.select_window(&primary)?;
     let mut driver = Driver::new(&mut ui);
@@ -1280,7 +1280,7 @@ fn queued_after_the_baseline_flush() -> Setup<(Runtime, Notifier, Count)> {
             command,
         },
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let notifier = notifier.borrow_mut().take().ok_or("the notifier")?;
     Ok((ui, notifier, runs))
 }
@@ -1458,7 +1458,7 @@ fn nested_flush_setup(ui: &mut Runtime, on_timer: OnTimer) -> Setup<(Count, Coun
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
     let ticker = ui.find(&root, &["panel", "ticker"])?.ok_or("ticker")?;
     let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
@@ -1466,11 +1466,11 @@ fn nested_flush_setup(ui: &mut Runtime, on_timer: OnTimer) -> Setup<(Count, Coun
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let primary = ui.primary_window();
     ui.select_window(&primary)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     // The delivery arms the timer, and settles presentation in every visible
     // window, so it runs before the measured interval.
     notifier.borrow().as_ref().ok_or("the notifier")?.request();
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     Ok((ticks, updates, ticker))
 }
 
@@ -2025,7 +2025,7 @@ mod address_children {
                 ),
             ]),
         ))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
         let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
         let _detached = ui.commit_detach(prepared)?;
@@ -2096,16 +2096,9 @@ mod address_children {
         let row = driver.find(&list, &["a"])?;
         let bounds = driver.runtime().bounds(&row)?.ok_or("laid out")?;
         let start = Point::new(bounds.x() + 10.0, bounds.y() + 10.0)?;
+        driver.pointer(start, PointerKind::Press(PointerButton::Primary))?;
+        driver.pointer(start.offset(40.0, 40.0)?, PointerKind::Move)?;
         let ui = driver.runtime_mut();
-        ui.pointer_input(PointerEvent::new(
-            start,
-            PointerKind::Press(PointerButton::Primary),
-        ))?;
-        ui.pointer_input(PointerEvent::new(
-            Point::new(start.x() + 40.0, start.y() + 40.0)?,
-            PointerKind::Move,
-        ))?;
-        ui.flush(ui.now())?;
         let preview = ui
             .inspect()
             .drag
@@ -2224,11 +2217,11 @@ fn click_item_refuses_before_any_input_and_names_what_it_cannot_click() -> TestR
             ),
         ]),
     ))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let panel = ui.find(&root, &["panel"])?.ok_or("panel")?;
     let prepared = ui.prepare_detach(&panel, NativeWindowOptions::new("Panel")?)?;
     let _detached = ui.commit_detach(prepared)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let primary = ui.primary_window();
     ui.select_window(&primary)?;
     let mut driver = Driver::new(&mut ui);
@@ -2294,4 +2287,303 @@ fn click_item_refuses_before_any_input_and_names_what_it_cannot_click() -> TestR
         .key_input(KeyCode::KeyA, KeyAction::Release)?;
     assert_eq!(clicks.get()?, 0);
     Ok(())
+}
+
+mod pointer_actions {
+    //! The driver's actions at window points and the drag it holds.
+    use super::*;
+
+    type Log = Rc<RefCell<Vec<(String, bool)>>>;
+
+    /// A pointer target as large as its window that records every event with
+    /// whether Shift was reported, and every cancelled gesture. It captures
+    /// the pointer, and can fail a kind of event.
+    struct Pad {
+        log: Log,
+        fail: Rc<Cell<Option<PointerKind>>>,
+    }
+    impl Component for Pad {
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+            Ok(Size::from([100, 50]))
+        }
+        fn focusable(&self) -> bool {
+            true
+        }
+        fn pointer_input(
+            &mut self,
+            cx: &mut EventContext,
+            event: PointerEvent,
+        ) -> Result<InputOutcome, RuntimeError> {
+            let at = event.position();
+            let name = match event.kind() {
+                PointerKind::Press(_) => "press",
+                PointerKind::Release(_) => "release",
+                PointerKind::Move => "move",
+                PointerKind::Leave => "leave",
+                _ => "other",
+            };
+            self.log.borrow_mut().push((
+                format!("{name} {} {}", at.x(), at.y()),
+                cx.modifiers().shift,
+            ));
+            if let PointerKind::Press(_) = event.kind() {
+                cx.request_focus();
+                cx.capture_pointer()?;
+            }
+            if self.fail.get() == Some(event.kind()) {
+                return Err(failure(name));
+            }
+            Ok(InputOutcome::Handled)
+        }
+        fn keyboard_event(
+            &mut self,
+            _: &mut EventContext,
+            event: KeyEvent,
+            _: &KeyboardState,
+        ) -> Result<InputOutcome, RuntimeError> {
+            if event.code == KeyCode::Escape && event.transition == KeyTransition::Pressed {
+                self.log.borrow_mut().push(("escape".into(), false));
+            }
+            Ok(InputOutcome::Handled)
+        }
+        fn cancel_input(&mut self, _: &mut EventContext) {
+            self.log.borrow_mut().push(("cancelled".into(), false));
+        }
+    }
+
+    struct Stage {
+        ui: Runtime,
+        log: Log,
+        fail: Rc<Cell<Option<PointerKind>>>,
+    }
+    impl Stage {
+        fn new() -> Result<Self, RuntimeError> {
+            let mut ui = runtime()?;
+            let (log, fail) = (Log::default(), Rc::new(Cell::new(None)));
+            let pad = Pad {
+                log: log.clone(),
+                fail: fail.clone(),
+            };
+            ui.mount_tree(Element::new("pad", pad))?;
+            ui.flush(ui.now())?;
+            Ok(Self { ui, log, fail })
+        }
+        fn taken(&self) -> Vec<String> {
+            let log = std::mem::take(&mut *self.log.borrow_mut());
+            log.into_iter().map(|(event, _)| event).collect()
+        }
+    }
+
+    const PRESS: PointerKind = PointerKind::Press(PointerButton::Primary);
+    const RELEASE: PointerKind = PointerKind::Release(PointerButton::Primary);
+
+    #[test]
+    fn pointer_sends_one_event_and_settles_once() -> TestResult {
+        let mut stage = Stage::new()?;
+        let start = stage.ui.now();
+        let at = Point::new(5.0, 6.0)?;
+        let outcome = Driver::new(&mut stage.ui).pointer(at, PointerKind::Move)?;
+        assert_eq!(outcome, InputOutcome::Handled);
+        assert_eq!(stage.ui.now(), start + Driver::FRAME);
+        assert_eq!(stage.taken(), ["move 5 6"]);
+        Ok(())
+    }
+
+    #[test]
+    fn click_at_settles_once_and_keeps_a_held_modifier() -> TestResult {
+        let mut stage = Stage::new()?;
+        stage.ui.native_modifiers(Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        })?;
+        let start = stage.ui.now();
+        Driver::new(&mut stage.ui).click_at(Point::new(5.0, 6.0)?)?;
+        assert_eq!(stage.ui.now(), start + Driver::FRAME);
+        assert!(stage.log.borrow().iter().all(|(_, shift)| *shift));
+        assert_eq!(stage.taken(), ["press 5 6", "release 5 6"]);
+        assert!(stage.ui.keyboard().modifiers().shift);
+        Ok(())
+    }
+
+    #[test]
+    fn click_at_releases_after_a_failed_press() -> TestResult {
+        let mut stage = Stage::new()?;
+        stage.fail.set(Some(PRESS));
+        let clicked = Driver::new(&mut stage.ui).click_at(Point::new(5.0, 6.0)?);
+        assert!(is_failure(&clicked.unwrap_err(), "press"));
+        assert_eq!(
+            stage
+                .taken()
+                .iter()
+                .filter(|event| **event == "release 5 6")
+                .count(),
+            1
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn drag_moves_in_steps_and_ends_exactly_at_its_target() -> TestResult {
+        let mut stage = Stage::new()?;
+        let start = stage.ui.now();
+        let (from, to) = (Point::new(10.0, 20.0)?, Point::new(50.0, 0.0)?);
+        Driver::new(&mut stage.ui).drag(from, to)?;
+        assert_eq!(
+            stage.taken(),
+            [
+                "press 10 20",
+                "move 20 15",
+                "move 30 10",
+                "move 40 5",
+                "move 50 0",
+                "release 50 0"
+            ]
+        );
+        assert_eq!(stage.ui.now(), start + 6 * Driver::FRAME);
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_step_abandons_the_drag_instead_of_completing_it() -> TestResult {
+        for kind in [PRESS, PointerKind::Move] {
+            let mut stage = Stage::new()?;
+            stage.fail.set(Some(kind));
+            let (from, to) = (Point::new(10.0, 20.0)?, Point::new(50.0, 0.0)?);
+            let error = Driver::new(&mut stage.ui).drag(from, to).unwrap_err();
+            assert!(matches!(error, TestError::Runtime(_)), "{error:?}");
+            let seen = stage.taken();
+            assert!(seen.contains(&"cancelled".to_owned()), "{seen:?}");
+            assert!(
+                !seen.iter().any(|event| event.starts_with("release")),
+                "{seen:?}"
+            );
+            // No button is left held: the next gesture is whole.
+            stage.fail.set(None);
+            Driver::new(&mut stage.ui).click_at(from)?;
+            assert_eq!(stage.taken(), ["press 10 20", "release 10 20"]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_held_drag_is_released_cancelled_or_abandoned() -> TestResult {
+        let mut stage = Stage::new()?;
+        let (from, to) = (Point::new(10.0, 20.0)?, Point::new(50.0, 0.0)?);
+        let mut driver = Driver::new(&mut stage.ui);
+        let mut drag = driver.begin_drag(from)?;
+        drag.move_to(to)?;
+        assert_eq!(drag.runtime().now(), 2 * Driver::FRAME);
+        drag.release()?;
+        assert_eq!(stage.taken(), ["press 10 20", "move 50 0", "release 50 0"]);
+
+        Driver::new(&mut stage.ui).begin_drag(from)?.cancel()?;
+        assert_eq!(stage.taken(), ["press 10 20", "escape", "release 10 20"]);
+        assert!(stage.ui.keyboard().pressed().next().is_none());
+
+        let mut driver = Driver::new(&mut stage.ui);
+        let mut drag = driver.begin_drag(from)?;
+        drag.move_to(to)?;
+        drop(drag);
+        // The release outside the window reaches the component only as the
+        // pointer leaving it.
+        assert_eq!(
+            stage.taken(),
+            ["press 10 20", "move 50 0", "cancelled", "leave 50 0"]
+        );
+        Driver::new(&mut stage.ui).click_at(from)?;
+        assert_eq!(stage.taken(), ["press 10 20", "release 10 20"]);
+        Ok(())
+    }
+
+    #[test]
+    fn cancel_refuses_a_held_escape_and_abandons_the_drag() -> TestResult {
+        let mut stage = Stage::new()?;
+        let from = Point::new(10.0, 20.0)?;
+        let mut driver = Driver::new(&mut stage.ui);
+        let mut drag = driver.begin_drag(from)?;
+        drag.runtime_mut()
+            .key_input(KeyCode::Escape, KeyAction::Press)?;
+        assert!(matches!(drag.cancel(), Err(TestError::InputHeld)));
+        let seen = stage.taken();
+        assert!(seen.contains(&"cancelled".to_owned()), "{seen:?}");
+        assert!(
+            !seen.iter().any(|event| event.starts_with("release")),
+            "{seen:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_drag_reaches_across_the_whole_range_of_points() -> TestResult {
+        let mut stage = Stage::new()?;
+        let (from, to) = (Point::new(-f32::MAX, 0.0)?, Point::new(f32::MAX, 0.0)?);
+        Driver::new(&mut stage.ui).drag(from, to)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_drag_stays_with_its_window_when_another_is_selected() -> TestResult {
+        let mut ui = runtime()?;
+        let log = Log::default();
+        let pad = Pad {
+            log: log.clone(),
+            fail: Rc::new(Cell::new(None)),
+        };
+        let root = ui.mount_tree(Element::new(
+            "root",
+            Column::new([
+                Element::new("pad", pad),
+                Element::new("other", Label::new("Other")),
+            ]),
+        ))?;
+        ui.flush(ui.now())?;
+        let primary = ui.current_window();
+        let other = ui.find_descendant(&root, "other")?.ok_or("other")?;
+        let prepared = ui.prepare_detach(&other, NativeWindowOptions::new("Other")?)?;
+        let detached = ui.commit_detach(prepared)?;
+        ui.select_window(&primary)?;
+        let from = Point::new(5.0, 5.0)?;
+        let count = |start: &str| {
+            let log = log.borrow();
+            log.iter()
+                .filter(|(event, _)| event.starts_with(start))
+                .count()
+        };
+        for dropped in [false, true] {
+            log.borrow_mut().clear();
+            let mut driver = Driver::new(&mut ui);
+            let mut drag = driver.begin_drag(from)?;
+            drag.runtime_mut().select_window(&detached)?;
+            drag.move_to(Point::new(9.0, 5.0)?)?;
+            assert_eq!(count("move 9 5"), 1);
+            assert_eq!(drag.runtime().current_window(), detached);
+            if dropped {
+                drop(drag);
+                assert_eq!(count("cancelled"), 1);
+            } else {
+                drag.release()?;
+                assert_eq!(count("release 9 5"), 1);
+            }
+            assert_eq!(ui.current_window(), detached);
+            ui.select_window(&primary)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_release_is_reported_and_not_sent_again() -> TestResult {
+        let mut stage = Stage::new()?;
+        let from = Point::new(10.0, 20.0)?;
+        let mut driver = Driver::new(&mut stage.ui);
+        let drag = driver.begin_drag(from)?;
+        stage.fail.set(Some(RELEASE));
+        assert!(is_failure(&drag.release().unwrap_err(), "release"));
+        let seen = stage.taken();
+        let releases = seen.iter().filter(|event| event.starts_with("release"));
+        assert_eq!(releases.count(), 1, "{seen:?}");
+        Ok(())
+    }
 }

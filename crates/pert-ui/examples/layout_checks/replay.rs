@@ -471,8 +471,8 @@ fn refusals() -> Checked {
         let stopped = refusal(replay(&mut fixture.ui, &trace))?;
         assert_eq!(stopped, expected);
         let slider = component(&fixture.ui, LEVEL)?;
-        let later = PointerEvent::new(across(&slider, 0.1)?, PointerKind::Move);
-        fixture.ui.pointer_input(later)?;
+        let later = across(&slider, 0.1)?;
+        Driver::new(&mut fixture.ui).pointer(later, PointerKind::Move)?;
         assert_eq!(
             fixture.level()?,
             start,

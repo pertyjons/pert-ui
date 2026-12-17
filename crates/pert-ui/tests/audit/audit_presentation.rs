@@ -24,8 +24,7 @@ fn number(ui: &Runtime, key: &str, name: &str) -> f64 {
     }
 }
 fn wheel(ui: &mut Runtime, point: Point, delta: Point) {
-    ui.pointer_input(PointerEvent::new(point, PointerKind::Scroll(delta)))
-        .unwrap();
+    support::pointer_at(ui, point, PointerKind::Scroll(delta));
     frame(ui);
 }
 

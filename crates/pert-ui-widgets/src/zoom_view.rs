@@ -413,14 +413,13 @@ impl ZoomView {
     }
     fn pan_by(&mut self, cx: &mut EventContext, dx: f32, dy: f32) -> Result<(), RuntimeError> {
         let offset = self.view.offset();
-        match Point::new(offset.x() + dx, offset.y() + dy) {
+        match offset.offset(dx, dy) {
             Ok(offset) => self.show(cx, ViewTransform::new(self.view.scale(), offset)),
             Err(_) => Ok(()),
         }
     }
     fn center(&self) -> Point {
-        let size = self.viewport.get();
-        Point::new(size.width() / 2.0, size.height() / 2.0).unwrap_or_default()
+        Rect::from_size(self.viewport.get()).center()
     }
     fn arranged(&self) -> Arranged {
         Arranged {

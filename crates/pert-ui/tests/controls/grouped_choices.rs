@@ -554,11 +554,7 @@ fn a_narrow_dropdown_with_a_wrapped_group_shows_one_chevron() -> TestResult {
                 rect, clip, paint, ..
             } => {
                 let visible = clip.map_or(*rect, |clip| rect.intersection(clip));
-                let centre = Point::new(
-                    visible.x() + visible.width() / 2.0,
-                    visible.y() + visible.height() / 2.0,
-                )
-                .ok()?;
+                let centre = visible.center();
                 (visible.width() > 0.0 && visible.height() > 0.0 && bounds.contains(centre))
                     .then_some((visible, *paint))
             }

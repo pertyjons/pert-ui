@@ -29,8 +29,7 @@ fn primary_key() -> KeyCode {
     KeyCode::primary()
 }
 fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(point(x, y), kind))
-        .unwrap();
+    support::pointer_at(ui, point(x, y), kind);
     settle(ui);
 }
 fn origin(ui: &Runtime, id: &WidgetId) -> [f32; 4] {

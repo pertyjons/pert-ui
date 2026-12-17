@@ -4,12 +4,8 @@ use pert_ui::*;
 use std::time::Duration;
 use support::{frame, key};
 
-fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-}
 fn click(ui: &mut Runtime, point: Point) {
-    pointer(ui, point, PointerKind::Press(PointerButton::Primary));
-    pointer(ui, point, PointerKind::Release(PointerButton::Primary));
+    support::click_at(ui, point);
     frame(ui);
 }
 fn property(ui: &Runtime, name: &str) -> InspectValue {
@@ -71,7 +67,12 @@ fn an_ordinary_field_steps_by_its_buttons_and_held_repeats() {
     assert_eq!(count.get().unwrap(), 11, "a press saves one step");
     click(&mut ui, minus);
     assert_eq!(count.get().unwrap(), 10);
-    pointer(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
+    // Unsettled, so the first flush after the press is the repeat's.
+    ui.pointer_input(PointerEvent::new(
+        plus,
+        PointerKind::Press(PointerButton::Primary),
+    ))
+    .unwrap();
     assert_eq!(count.get().unwrap(), 11);
     frame(&mut ui);
     assert!(ui.next_deadline().is_some());
@@ -79,22 +80,26 @@ fn an_ordinary_field_steps_by_its_buttons_and_held_repeats() {
     assert_eq!(count.get().unwrap(), 12, "a held repeat saves on time");
     ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert_eq!(count.get().unwrap(), 12, "repeats never pass the bound");
-    pointer(&mut ui, plus, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, plus, PointerKind::Release(PointerButton::Primary));
     frame(&mut ui);
     // Escape ends a hold and keeps the steps already saved.
-    pointer(&mut ui, minus, PointerKind::Press(PointerButton::Primary));
+    // Unsettled, so the first flush after the press is the repeat's.
+    ui.pointer_input(PointerEvent::new(
+        minus,
+        PointerKind::Press(PointerButton::Primary),
+    ))
+    .unwrap();
     ui.flush(ui.now() + Duration::from_millis(450)).unwrap();
     assert_eq!(count.get().unwrap(), 10);
     key(&mut ui, KeyCode::Escape);
     frame(&mut ui);
     ui.flush(ui.now() + Duration::from_millis(500)).unwrap();
     assert_eq!(count.get().unwrap(), 10, "Escape ends the repeat");
-    pointer(&mut ui, minus, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(&mut ui, minus, PointerKind::Release(PointerButton::Primary));
     frame(&mut ui);
     assert_eq!(count.get().unwrap(), 10);
     // Release ends the repeat too.
-    pointer(&mut ui, minus, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, minus, PointerKind::Release(PointerButton::Primary));
+    support::click_at(&mut ui, minus);
     ui.flush(ui.now() + Duration::from_millis(1000)).unwrap();
     assert_eq!(count.get().unwrap(), 9, "release ends the repeat");
     assert_eq!(property(&ui, "text"), InspectValue::Text("9".into()));
@@ -106,7 +111,12 @@ fn a_held_button_ends_on_focus_loss_and_keeps_its_steps() {
     let count = ui.signal(0_i64);
     let (id, other) = mount(&mut ui, IntegerInput::new(count.clone()).stepper(true));
     let (_, plus) = buttons(&ui, &id);
-    pointer(&mut ui, plus, PointerKind::Press(PointerButton::Primary));
+    // Unsettled, so the first flush after the press is the repeat's.
+    ui.pointer_input(PointerEvent::new(
+        plus,
+        PointerKind::Press(PointerButton::Primary),
+    ))
+    .unwrap();
     ui.flush(ui.now() + Duration::from_millis(450)).unwrap();
     assert_eq!(count.get().unwrap(), 2);
     ui.focus(&other).unwrap();

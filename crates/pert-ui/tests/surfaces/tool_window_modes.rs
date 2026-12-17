@@ -2,6 +2,7 @@
 //! own native windows, their permissions, change reports and workspace
 //! persistence. Native windows are driven headlessly: the test plays the
 //! host, taking the runtime's presentation requests and committing them.
+use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -17,7 +18,7 @@ fn ui() -> Runtime {
 }
 
 fn flush(ui: &mut Runtime) {
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
 }
 
 fn button(key: &str) -> Element {
@@ -59,12 +60,6 @@ fn text(ui: &Runtime, key: &str, name: &str) -> String {
 fn press(ui: &mut Runtime, code: KeyCode) {
     ui.key_input(code, KeyAction::Press).unwrap();
     ui.key_input(code, KeyAction::Release).unwrap();
-    flush(ui);
-}
-
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
     flush(ui);
 }
 
@@ -283,13 +278,10 @@ fn a_floating_frame_moves_and_resizes_and_escape_cancels() -> TestResult {
 
     // Drag the header: the frame follows, and stays on release.
     let (x, y) = (start.x() + 24.0, start.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 40.0, y + 30.0, PointerKind::Move);
-    pointer(
+    support::drag_between(
         &mut ui,
-        x + 40.0,
-        y + 30.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(x, y).unwrap(),
+        Point::new(x + 40.0, y + 30.0).unwrap(),
     );
     let moved = child_rect(&ui, &root, "files");
     assert_eq!(
@@ -307,13 +299,10 @@ fn a_floating_frame_moves_and_resizes_and_escape_cancels() -> TestResult {
         moved.x() + moved.width() - 2.0,
         moved.y() + moved.height() - 2.0,
     );
-    pointer(&mut ui, gx, gy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, gx + 20.0, gy + 10.0, PointerKind::Move);
-    pointer(
+    support::drag_between(
         &mut ui,
-        gx + 20.0,
-        gy + 10.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(gx, gy).unwrap(),
+        Point::new(gx + 20.0, gy + 10.0).unwrap(),
     );
     let resized = child_rect(&ui, &root, "files");
     assert_eq!(
@@ -323,11 +312,11 @@ fn a_floating_frame_moves_and_resizes_and_escape_cancels() -> TestResult {
 
     // Escape during a move returns the frame from before it.
     let (x, y) = (resized.x() + 24.0, resized.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 100.0, y + 50.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 100.0, y + 50.0, PointerKind::Move);
     assert_ne!(child_rect(&ui, &root, "files"), resized);
     press(&mut ui, KeyCode::Escape);
-    pointer(
+    support::pointer(
         &mut ui,
         x + 100.0,
         y + 50.0,
@@ -423,7 +412,7 @@ fn closing_a_detached_window_before_another_layout_pass_keeps_the_layout_consist
     ui.select_window(&primary)?;
     ui.set_viewport(Viewport::new(990.0, 560.0, 1.0)?)?;
     for pass in ["first", "second"] {
-        assert!(ui.flush(Duration::ZERO).is_ok(), "{pass} flush");
+        assert!(ui.flush(ui.now()).is_ok(), "{pass} flush");
     }
     assert!(!controller.is_expanded("files")?);
     assert!(!shown(&ui, "files-body"));
@@ -558,13 +547,10 @@ fn locked_permissions_deny_floating_and_detaching_but_not_the_application() -> T
     flush(&mut ui);
     let start = child_rect(&ui, &root, "notes");
     let (x, y) = (start.x() + 24.0, start.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 40.0, y + 30.0, PointerKind::Move);
-    pointer(
+    support::drag_between(
         &mut ui,
-        x + 40.0,
-        y + 30.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(x, y).unwrap(),
+        Point::new(x + 40.0, y + 30.0).unwrap(),
     );
     assert_eq!(child_rect(&ui, &root, "notes"), start);
 
@@ -617,13 +603,10 @@ fn workspace_round_trips_modes_and_floating_frames() -> TestResult {
     // Put a frame of its own on `files`.
     let start = child_rect(&ui, &root, "files");
     let (x, y) = (start.x() + 24.0, start.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x - 50.0, y - 40.0, PointerKind::Move);
-    pointer(
+    support::drag_between(
         &mut ui,
-        x - 50.0,
-        y - 40.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(x, y).unwrap(),
+        Point::new(x - 50.0, y - 40.0).unwrap(),
     );
     let framed = child_rect(&ui, &root, "files");
     let saved = ui.capture_workspace()?;
@@ -799,8 +782,8 @@ fn floating_gestures_block_restore_and_shrink_to_valid_preferences() -> TestResu
     let saved = ui.capture_workspace()?;
     let start = child_rect(&ui, &root, "files");
     let (x, y) = (start.x() + 24.0, start.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 10.0, y + 10.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 10.0, y + 10.0, PointerKind::Move);
     assert!(
         ui.restore_workspace(&saved)?
             .rejected()
@@ -812,14 +795,14 @@ fn floating_gestures_block_restore_and_shrink_to_valid_preferences() -> TestResu
         start.x() + start.width() - 2.0,
         start.y() + start.height() - 2.0,
     );
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
     assert!(
         ui.restore_workspace(&saved)?
             .rejected()
             .any(|(_, rejection)| *rejection == RestoreRejection::Busy)
     );
-    pointer(&mut ui, x - 1000.0, y - 1000.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, x - 1000.0, y - 1000.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         x - 1000.0,
         y - 1000.0,
@@ -875,13 +858,13 @@ fn revoking_float_permission_cancels_and_restores_an_active_move() -> TestResult
     let saved = ui.capture_workspace()?;
     let start = child_rect(&ui, &root, "files");
     let (x, y) = (start.x() + 24.0, start.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 30.0, y + 20.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 30.0, y + 20.0, PointerKind::Move);
     allowed.set(false)?;
     flush(&mut ui);
     assert_eq!(child_rect(&ui, &root, "files"), start);
     assert_eq!(ui.capture_workspace()?, saved);
-    pointer(&mut ui, x + 80.0, y + 70.0, PointerKind::Move);
+    support::pointer(&mut ui, x + 80.0, y + 70.0, PointerKind::Move);
     assert_eq!(child_rect(&ui, &root, "files"), start);
     assert!(ui.restore_workspace(&saved)?.is_complete());
     Ok(())
@@ -1006,10 +989,7 @@ fn an_invalid_detach_candidate_falls_back_and_does_not_skip_a_valid_one() -> Tes
         controller.set_mode(key, ToolWindowMode::Window)?;
         controller.expand(key)?;
     }
-    assert_eq!(
-        ui.flush(Duration::ZERO),
-        Err(RuntimeError::EmptyWindowTitle)
-    );
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::EmptyWindowTitle));
     assert_eq!(controller.mode("bad")?, ToolWindowMode::Docked);
     assert_eq!(controller.mode("good")?, ToolWindowMode::Window);
     let requests = ui.take_presentation_requests()?;
@@ -1119,7 +1099,7 @@ fn revoked_floating_permission_cancels_before_an_unsettled_pointer_release() -> 
         } else {
             (start.x() + 24.0, start.y() + 8.0)
         };
-        pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+        support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
         allowed.set(false)?;
         for kind in [
             PointerKind::Move,
@@ -1338,12 +1318,7 @@ fn a_collapsed_window_mode_tool_window_requests_its_window_when_expanded() {
         .and_then(|semantics| semantics.items.first().and_then(|item| item.bounds))
         .expect("the stripe button's rectangle");
     let center = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(center, kind)).unwrap();
-    }
+    support::click_at(&mut ui, center);
     flush(&mut ui);
     let panel = find(&ui, &root, "files");
     let window = host_detach(&mut ui, &panel);
@@ -1470,10 +1445,7 @@ fn a_mount_time_detach_refused_by_a_full_queue_docks_the_tool_window() {
     .unwrap();
     // The refusal is reported from the flush that delivered it, as for a
     // detach the controller asks for.
-    assert_eq!(
-        ui.flush(Duration::ZERO),
-        Err(RuntimeError::WindowRequestFull)
-    );
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::WindowRequestFull));
     ui.flush(ui.now()).unwrap();
     // The queued closes are all the host receives; no detach was queued.
     assert!(detach_requests(&ui).is_empty());
@@ -1548,24 +1520,21 @@ fn default_floating_frames_cascade_and_keep_their_place() -> TestResult {
     controller.collapse("files")?;
     flush(&mut ui);
     let (x, y) = (search.x() + 60.0, search.y() + 8.0);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 90.0, y + 40.0, PointerKind::Move);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + 90.0, y + 40.0, PointerKind::Move);
     assert_ne!(child_rect(&ui, &root, "search"), search);
     press(&mut ui, KeyCode::Escape);
-    pointer(
+    support::pointer(
         &mut ui,
         x + 90.0,
         y + 40.0,
         PointerKind::Release(PointerButton::Primary),
     );
     assert_eq!(child_rect(&ui, &root, "search"), search);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x + 90.0, y + 40.0, PointerKind::Move);
-    pointer(
+    support::drag_between(
         &mut ui,
-        x + 90.0,
-        y + 40.0,
-        PointerKind::Release(PointerButton::Primary),
+        Point::new(x, y).unwrap(),
+        Point::new(x + 90.0, y + 40.0).unwrap(),
     );
     let placed = child_rect(&ui, &root, "search");
     assert_eq!(placed.x(), search.x() + 90.0);
@@ -1652,7 +1621,7 @@ fn a_floating_frame_is_painted_as_a_floating_window() -> TestResult {
 
     // The header shows where a press moves the frame; the grip where one
     // resizes it.
-    pointer(
+    support::pointer(
         &mut ui,
         bar.x() + 60.0,
         bar.y() + bar.height() / 2.0,
@@ -1662,7 +1631,7 @@ fn a_floating_frame_is_painted_as_a_floating_window() -> TestResult {
     assert_eq!(within(&scene, hover), [bar]);
     let grip = palette.color(ColorRole::ResizeHandleHover);
     assert!(within(&scene, grip).is_empty());
-    pointer(
+    support::pointer(
         &mut ui,
         frame.x() + frame.width() - 4.0,
         frame.y() + frame.height() - 4.0,
@@ -1672,7 +1641,7 @@ fn a_floating_frame_is_painted_as_a_floating_window() -> TestResult {
     assert!(within(&scene, hover).is_empty());
     assert_eq!(within(&scene, grip).len(), 1);
     // Leaving the frame clears both.
-    pointer(&mut ui, 5.0, 590.0, PointerKind::Move);
+    support::pointer(&mut ui, 5.0, 590.0, PointerKind::Move);
     let scene = ui.paint()?;
     assert!(within(&scene, hover).is_empty() && within(&scene, grip).is_empty());
 
@@ -1682,10 +1651,10 @@ fn a_floating_frame_is_painted_as_a_floating_window() -> TestResult {
         frame.x() + frame.width() - 4.0,
         frame.y() + frame.height() - 4.0,
     );
-    pointer(&mut ui, gx, gy, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
-    pointer(&mut ui, 10.0, 11.0, PointerKind::Move);
-    pointer(
+    support::pointer(&mut ui, gx, gy, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, 10.0, 10.0, PointerKind::Move);
+    support::pointer(&mut ui, 10.0, 11.0, PointerKind::Move);
+    support::pointer(
         &mut ui,
         10.0,
         11.0,
@@ -1718,7 +1687,7 @@ fn a_frame_that_may_no_longer_float_shows_no_hover() -> TestResult {
     flush(&mut ui);
     let frame = child_rect(&ui, &root, "files");
     let grip = Palette::dark().color(ColorRole::ResizeHandleHover);
-    pointer(
+    support::pointer(
         &mut ui,
         frame.x() + frame.width() - 4.0,
         frame.y() + frame.height() - 4.0,
@@ -1802,13 +1771,9 @@ fn the_options_help_follows_its_button_when_the_tool_window_floats() -> TestResu
     };
     let options = find(&ui, &find(&ui, &root, "files"), "options");
     let rect = ui.bounds(&options)?.ok_or("no options button")?;
-    let (x, y) = (
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    );
-    pointer(&mut ui, x, y, PointerKind::Move);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    let (x, y) = support::xy(rect.center());
+    support::pointer(&mut ui, x, y, PointerKind::Move);
+    support::click_at(&mut ui, Point::new(x, y).unwrap());
     assert!(!menu_items(&ui).is_empty());
     // Escape returns focus to the options button, which shows its help as
     // any control focused from the keyboard does.
@@ -2049,10 +2014,7 @@ fn failed_or_queue_full_redock_reconciles_model_and_allows_retry_with_hidden_own
         .collect();
     controller.collapse("files")?;
     ui.select_window(&detached)?;
-    assert_eq!(
-        ui.flush(Duration::ZERO),
-        Err(RuntimeError::WindowRequestFull)
-    );
+    assert_eq!(ui.flush(ui.now()), Err(RuntimeError::WindowRequestFull));
     // Model reconciled back to reality: still expanded in Window mode, window open.
     assert!(controller.is_expanded("files")?);
     assert_eq!(controller.mode("files")?, ToolWindowMode::Window);

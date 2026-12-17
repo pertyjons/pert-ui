@@ -497,16 +497,7 @@ fn steps_edit_the_draft_while_a_session_is_open() {
         metrics.metric(MetricRole::IconSize),
     );
     let point = Point::new(x + w - pad - side / 2.0, y + h / 2.0).unwrap();
-    s.ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    s.ui.pointer_input(PointerEvent::new(
-        point,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    support::click_at(&mut s.ui, point);
     s.settle();
     // Two steps are in the draft, none in the binding.
     assert_eq!(s.text(), InspectValue::Text("29".into()));
@@ -677,24 +668,14 @@ fn begin_selection_drag(s: &mut Setup) {
     let [x, y, w, h] = s.ui.bounds(&editor).unwrap().unwrap().values();
     let from = Point::new(x + 12.0, y + h / 2.0).unwrap();
     let to = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-    s.ui.pointer_input(PointerEvent::new(
-        from,
-        PointerKind::Press(PointerButton::Primary),
-    ))
-    .unwrap();
-    s.ui.pointer_input(PointerEvent::new(to, PointerKind::Move))
-        .unwrap();
+    support::pointer_at(&mut s.ui, from, PointerKind::Press(PointerButton::Primary));
+    support::pointer_at(&mut s.ui, to, PointerKind::Move);
     s.settle();
 }
 fn end_selection_drag(s: &mut Setup) {
     let editor = s.ui.find_descendant(&s.root, "editor").unwrap().unwrap();
-    let [x, y, w, h] = s.ui.bounds(&editor).unwrap().unwrap().values();
-    let to = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-    s.ui.pointer_input(PointerEvent::new(
-        to,
-        PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    let to = s.ui.bounds(&editor).unwrap().unwrap().center();
+    support::pointer_at(&mut s.ui, to, PointerKind::Release(PointerButton::Primary));
     s.settle();
 }
 
@@ -734,8 +715,7 @@ fn assert_drag_active(s: &mut Setup, dragged: &InspectValue) {
     let [x, y, w, h] = s.ui.bounds(&editor).unwrap().unwrap().values();
     let _ = w;
     let back = Point::new(x + 12.0, y + h / 2.0).unwrap();
-    s.ui.pointer_input(PointerEvent::new(back, PointerKind::Move))
-        .unwrap();
+    support::pointer_at(&mut s.ui, back, PointerKind::Move);
     s.settle();
     assert_ne!(&drag_selection(s), dragged, "the drag still selects");
 }
@@ -1117,16 +1097,8 @@ impl ListSetup {
     /// Presses the resting button of `row` with the pointer.
     fn click_row(&mut self, row: usize) {
         let button = support::widget(&self.ui, &self.root, &format!("row-{row}"));
-        let [x, y, w, h] = self.ui.bounds(&button).unwrap().unwrap().values();
-        let point = Point::new(x + w / 2.0, y + h / 2.0).unwrap();
-        for kind in [
-            PointerKind::Press(PointerButton::Primary),
-            PointerKind::Release(PointerButton::Primary),
-        ] {
-            self.ui
-                .pointer_input(PointerEvent::new(point, kind))
-                .unwrap();
-        }
+        let point = self.ui.bounds(&button).unwrap().unwrap().center();
+        support::click_at(&mut self.ui, point);
         self.settle();
     }
 }
@@ -1540,12 +1512,7 @@ fn click_option(s: &mut Setup, row: usize) {
     let list = support::widget(&s.ui, &s.root, "options");
     let [x, y, w, h] = s.ui.bounds(&list).unwrap().unwrap().values();
     let point = Point::new(x + w / 2.0, y + h * (row as f32 * 2.0 + 1.0) / 4.0).unwrap();
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        s.ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-    }
+    support::click_at(&mut s.ui, point);
     s.settle();
 }
 
@@ -1939,6 +1906,7 @@ fn focus_loss_during_a_held_step_saves_a_session_fields_draft() {
         )
     });
     let plus = plus_point(&s);
+    // Unsettled, so the first flush after the press is the repeat's.
     s.ui.pointer_input(PointerEvent::new(
         plus,
         PointerKind::Press(PointerButton::Primary),
@@ -1956,11 +1924,11 @@ fn focus_loss_during_a_held_step_saves_a_session_fields_draft() {
     s.settle();
     assert_eq!(s.log(), [(EditorTrigger::FocusLeft, EditorOutcome::Saved)]);
     assert_eq!(value.get().unwrap(), 3.0);
-    s.ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut s.ui,
         plus,
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    );
     s.ui.flush(s.ui.now() + std::time::Duration::from_millis(500))
         .unwrap();
     assert_eq!(value.get().unwrap(), 3.0, "no step after the press ended");
@@ -1986,6 +1954,7 @@ fn revoked_editability_during_a_held_step_keeps_the_stepped_draft() {
         )
     });
     let plus = plus_point(&s);
+    // Unsettled, so the first flush after the press is the repeat's.
     s.ui.pointer_input(PointerEvent::new(
         plus,
         PointerKind::Press(PointerButton::Primary),
@@ -1997,11 +1966,11 @@ fn revoked_editability_during_a_held_step_keeps_the_stepped_draft() {
     editable.set(false).unwrap();
     s.settle();
     assert_eq!(s.text(), InspectValue::Text("29".into()));
-    s.ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut s.ui,
         plus,
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    );
     s.settle();
     s.key(KeyCode::Enter, false, false);
     assert_eq!(s.log(), [(EditorTrigger::Enter, EditorOutcome::Refused)]);

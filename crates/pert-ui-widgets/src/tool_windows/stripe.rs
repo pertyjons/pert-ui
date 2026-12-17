@@ -449,16 +449,10 @@ impl Stripe {
 
 /// `rect` drawn in by `by` on every side, or `rect` where it is too small.
 fn inset(rect: Rect, by: f32) -> Result<Rect, DrawError> {
-    let [x, y, width, height] = rect.values();
-    if width <= 2.0 * by || height <= 2.0 * by {
+    if rect.width() <= 2.0 * by || rect.height() <= 2.0 * by {
         return Ok(rect);
     }
-    Ok(Rect::new(
-        x + by,
-        y + by,
-        width - 2.0 * by,
-        height - 2.0 * by,
-    )?)
+    Ok(rect.inset(Length::new(by)?))
 }
 
 /// Theme measurements a button uses.
@@ -992,7 +986,7 @@ impl Component for Stripe {
                 name: laid
                     .name
                     .map(|(text, point)| -> Result<_, RuntimeError> {
-                        Ok((text, Point::new(point.x() + dx, point.y() + dy)?))
+                        Ok((text, point.offset(dx, dy)?))
                     })
                     .transpose()?,
                 named: laid.named,
@@ -1283,8 +1277,7 @@ impl Component for Stripe {
                 else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let (dx, dy) = (event.position().x() - at.x(), event.position().y() - at.y());
-                if self.may_drag(&key) && dx.hypot(dy) > DRAG_THRESHOLD {
+                if self.may_drag(&key) && event.position().distance(at) > DRAG_THRESHOLD {
                     let (layout, title) = {
                         let model = self.link.model();
                         let borrowed = model.borrow();
@@ -1448,12 +1441,7 @@ impl Component for Stripe {
             let target = self.active.clone().and_then(|key| {
                 let placed = self.placed.borrow();
                 let rect = placed.iter().find(|placed| placed.key == key)?.rect;
-                let at = Point::new(
-                    rect.x() + rect.width() / 2.0,
-                    rect.y() + rect.height() / 2.0,
-                )
-                .ok()?;
-                Some((key, at))
+                Some((key, rect.center()))
             });
             return match target {
                 Some((key, at)) => self.open_menu(cx, &key, at),

@@ -2,8 +2,8 @@
 //! made read-only by its own description, with the presentation and rules of
 //! a read-only parameter.
 use crate::support;
+use pert_ui::testing::Driver;
 use pert_ui::*;
-use std::time::Duration;
 use support::{find, press};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -136,7 +136,7 @@ fn mounted(
 ) -> Result<(WidgetId, WidgetId), Box<dyn std::error::Error>> {
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let root = ui.mount_tree(Element::new("root", Column::new([element])))?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let target = find(ui, &root, target_key(kind)).ok_or("no target")?;
     Ok((root, target))
 }
@@ -182,7 +182,7 @@ fn a_bound_editable_permission_is_followed_at_update() -> TestResult {
 
         values.reset()?;
         allowed.set(false)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert_eq!(
             ui.focused(),
             Some(target.clone()),
@@ -193,7 +193,7 @@ fn a_bound_editable_permission_is_followed_at_update() -> TestResult {
         assert!(semantics(&ui, kind).read_only, "kind {kind}");
 
         allowed.set(true)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         edit(&mut ui, kind);
         assert!(!values.untouched(kind)?, "kind {kind} edits again");
     }
@@ -214,7 +214,7 @@ fn redescription_replaces_the_editable_permission() -> TestResult {
         // A description without the restriction lifts it.
         let next = control(&ui, kind, &values, true.into(), true.into())?;
         ui.reconcile_children(&root, vec![next])?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert_eq!(find(&ui, &root, target_key(kind)), Some(target.clone()));
         assert!(!semantics(&ui, kind).read_only, "kind {kind}");
         ui.focus(&target)?;
@@ -225,7 +225,7 @@ fn redescription_replaces_the_editable_permission() -> TestResult {
         values.reset()?;
         let next = control(&ui, kind, &values, false.into(), true.into())?;
         ui.reconcile_children(&root, vec![next])?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(semantics(&ui, kind).read_only, "kind {kind}");
         edit(&mut ui, kind);
         assert!(values.untouched(kind)?, "kind {kind} refuses again");
@@ -267,17 +267,17 @@ fn revoking_editability_cancels_a_held_press_without_choosing() -> TestResult {
         ui.pointer_input(PointerEvent::new(point, PointerKind::Move))?;
         ui.pointer_input(down)?;
         allowed.set(false)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         ui.pointer_input(up)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(values.untouched(kind)?, "kind {kind}: the press is gone");
         // Allowing again does not replay it, and a fresh press works.
         allowed.set(true)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(values.untouched(kind)?, "kind {kind}: nothing is replayed");
         ui.pointer_input(down)?;
         ui.pointer_input(up)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(!values.untouched(kind)?, "kind {kind}: a fresh press edits");
     }
     Ok(())
@@ -301,7 +301,7 @@ fn an_open_dropdown_refuses_choices_while_editing_is_denied() -> TestResult {
         };
         assert!(shown(&ui).is_some(), "kind {kind}: the list opened");
         allowed.set(false)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let list = shown(&ui).ok_or("the list stays open")?;
         let listed = list.details.semantics.ok_or("the list has semantics")?;
         assert!(listed.read_only && !listed.disabled, "kind {kind}");
@@ -328,12 +328,12 @@ fn an_open_dropdown_refuses_choices_while_editing_is_denied() -> TestResult {
         );
         // A list that is still open when editing is allowed again chooses.
         allowed.set(true)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         press(&mut ui, KeyCode::ArrowDown);
         allowed.set(false)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         allowed.set(true)?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         press(&mut ui, KeyCode::ArrowDown);
         press(&mut ui, KeyCode::Enter);
         assert!(
@@ -375,7 +375,7 @@ fn an_open_dropdown_stays_open_when_its_parameter_becomes_read_only() -> TestRes
         ui.focus(&target)?;
         press(&mut ui, KeyCode::ArrowDown);
         host.replace_spec(spec()?.read_only())?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let shown = |ui: &Runtime| {
             ui.inspect()
                 .components
@@ -451,7 +451,7 @@ fn a_denial_under_a_held_press_releases_the_pointer() -> TestResult {
         };
         let element = control(&ui, kind, &values, editable(true), true.into())?;
         let root = ui.mount_tree(Element::new("root", Column::new([other(&clicks), element])))?;
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         let target = find(&ui, &root, target_key(kind)).ok_or("no target")?;
         let near_start =
             |ui: &Runtime, id: &WidgetId| -> Result<Point, Box<dyn std::error::Error>> {
@@ -471,21 +471,13 @@ fn a_denial_under_a_held_press_releases_the_pointer() -> TestResult {
         } else {
             allowed.set(false)?;
         }
-        ui.flush(Duration::ZERO)?;
+        ui.flush(ui.now())?;
         assert!(semantics(&ui, kind).read_only, "{case}");
         // The button is still held; the next press belongs to the button.
         let button = find(&ui, &root, "other").ok_or("no button")?;
         let there = near_start(&ui, &button)?;
         ui.pointer_input(PointerEvent::new(there, PointerKind::Move))?;
-        ui.pointer_input(PointerEvent::new(
-            there,
-            PointerKind::Press(PointerButton::Primary),
-        ))?;
-        ui.pointer_input(PointerEvent::new(
-            there,
-            PointerKind::Release(PointerButton::Primary),
-        ))?;
-        ui.flush(Duration::ZERO)?;
+        Driver::new(&mut ui).click_at(there)?;
         assert!(values.untouched(kind)?, "{case}: nothing was chosen");
         assert!(others.untouched(kind)?, "{case}: nothing was chosen");
         assert_eq!(clicks.get()?, 1, "{case}: the pointer was released");
@@ -525,7 +517,7 @@ fn a_disabled_read_only_control_reports_no_read_only_part() -> TestResult {
         ui.mount_tree(Element::new("root", Column::new([element])))?;
         for flushed in [false, true] {
             if flushed {
-                ui.flush(Duration::ZERO)?;
+                ui.flush(ui.now())?;
             }
             let target = semantics(&ui, kind);
             assert!(target.disabled, "kind {kind}, flushed {flushed}");

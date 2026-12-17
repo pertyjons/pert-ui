@@ -1,6 +1,7 @@
 //! Boundaries inside a tool window edge: the split between its two groups,
 //! an overlay's border and resize handle, how they stack, and the split's
 //! persistence and change reports.
+use crate::support;
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc};
 
@@ -61,33 +62,9 @@ fn press(ui: &mut Runtime, code: KeyCode) {
     flush(ui);
 }
 
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    flush(ui);
-}
-
-fn center(rect: Rect) -> (f32, f32) {
-    (
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    )
-}
-
 fn drag(ui: &mut Runtime, from: (f32, f32), by: (f32, f32)) {
-    pointer(
-        ui,
-        from.0,
-        from.1,
-        PointerKind::Press(PointerButton::Primary),
-    );
-    pointer(ui, from.0 + by.0, from.1 + by.1, PointerKind::Move);
-    pointer(
-        ui,
-        from.0 + by.0,
-        from.1 + by.1,
-        PointerKind::Release(PointerButton::Primary),
-    );
+    let from = Point::new(from.0, from.1).unwrap();
+    support::drag_between(ui, from, from.offset(by.0, by.1).unwrap());
 }
 
 fn window(key: &str, edge: ToolEdge) -> ToolWindow {
@@ -156,7 +133,7 @@ fn two_groups_on_an_edge_are_divided_and_the_divider_moves_their_split() -> Test
     assert_eq!(share(&ui), None, "the equal split is no chosen share");
 
     // Dragging it down grows the start group's panel by as much.
-    drag(&mut ui, center(split), (0.0, 50.0));
+    drag(&mut ui, support::xy(split.center()), (0.0, 50.0));
     let (after, below) = (rect(&ui, &root, "files"), rect(&ui, &root, "notes"));
     assert_eq!(after.height(), files.height() + 50.0);
     assert_eq!(below.height(), notes.height() - 50.0);
@@ -188,12 +165,12 @@ fn two_groups_on_an_edge_are_divided_and_the_divider_moves_their_split() -> Test
 
     // Escape during a drag returns to where it began and reports nothing.
     log.borrow_mut().clear();
-    let (x, y) = center(rect(&ui, &root, "split-left"));
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x, y - 120.0, PointerKind::Move);
+    let (x, y) = support::xy(rect(&ui, &root, "split-left").center());
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x, y - 120.0, PointerKind::Move);
     assert_eq!(rect(&ui, &root, "files").height(), after.height() - 120.0);
     press(&mut ui, KeyCode::Escape);
-    pointer(
+    support::pointer(
         &mut ui,
         x,
         y - 120.0,
@@ -205,7 +182,7 @@ fn two_groups_on_an_edge_are_divided_and_the_divider_moves_their_split() -> Test
     // Neither panel goes below the minimum.
     drag(&mut ui, (x, y), (0.0, 2000.0));
     assert_eq!(rect(&ui, &root, "notes").height(), PANEL_MINIMUM);
-    let (x, y) = center(rect(&ui, &root, "split-left"));
+    let (x, y) = support::xy(rect(&ui, &root, "split-left").center());
     drag(&mut ui, (x, y), (0.0, -2000.0));
     assert_eq!(rect(&ui, &root, "files").height(), PANEL_MINIMUM);
     Ok(())
@@ -261,7 +238,7 @@ fn a_denied_resize_permission_disables_the_split() -> TestResult {
         Some(InspectValue::Bool(false))
     );
     let before = rect(&ui, &root, "files");
-    let at = center(rect(&ui, &root, "split-left"));
+    let at = support::xy(rect(&ui, &root, "split-left").center());
     drag(&mut ui, at, (0.0, 50.0));
     assert_eq!(rect(&ui, &root, "files"), before);
     Ok(())
@@ -306,7 +283,7 @@ fn an_overlay_has_a_border_that_resizes_it_and_keeps_it_open() -> TestResult {
     // Dragging it resizes the overlay, which stays open though the press
     // took focus from its panel.
     log.borrow_mut().clear();
-    drag(&mut ui, center(handle), (60.0, 0.0));
+    drag(&mut ui, support::xy(handle.center()), (60.0, 0.0));
     assert!(shown(&ui, "files-body"));
     assert_eq!(rect(&ui, &root, "files").width(), files.width() + 60.0);
     assert_eq!(rect(&ui, &root, "main"), main);
@@ -362,12 +339,12 @@ fn two_overlays_on_an_edge_share_one_extent_and_a_split() -> TestResult {
     let split = rect(&ui, &root, "split-left");
     assert_eq!(files.y() + files.height(), split.y());
     // One handle resizes both.
-    let at = center(rect(&ui, &root, "overlay-divider-left"));
+    let at = support::xy(rect(&ui, &root, "overlay-divider-left").center());
     drag(&mut ui, at, (40.0, 0.0));
     assert_eq!(rect(&ui, &root, "files").width(), files.width() + 40.0);
     assert_eq!(rect(&ui, &root, "notes").width(), files.width() + 40.0);
     // The split between two overlays moves without hiding them.
-    drag(&mut ui, center(split), (0.0, 30.0));
+    drag(&mut ui, support::xy(split.center()), (0.0, 30.0));
     assert!(shown(&ui, "files-body") && shown(&ui, "notes-body"));
     assert_eq!(rect(&ui, &root, "files").height(), files.height() + 30.0);
     Ok(())
@@ -397,7 +374,7 @@ fn an_overlay_covering_the_center_can_still_be_resized() -> TestResult {
     // Its handle lies over its last pixels and takes the pointer there.
     let handle = rect(&ui, &root, "overlay-divider-left");
     assert_eq!(handle.x() + handle.width(), main.x() + main.width());
-    drag(&mut ui, center(handle), (-200.0, 0.0));
+    drag(&mut ui, support::xy(handle.center()), (-200.0, 0.0));
     assert_eq!(rect(&ui, &root, "files").width(), main.width() - 200.0);
 
     // With a floating frame open the order stays: the frame over the
@@ -409,9 +386,8 @@ fn an_overlay_covering_the_center_can_still_be_resized() -> TestResult {
     let overlay = rect(&ui, &root, "files");
     assert!(frame.x() < overlay.x() + overlay.width(), "they overlap");
     let body = rect(&ui, &root, "tools-body");
-    let (x, y) = center(body);
-    pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-    pointer(&mut ui, x, y, PointerKind::Release(PointerButton::Primary));
+    let (x, y) = support::xy(body.center());
+    support::click_at(&mut ui, Point::new(x, y).unwrap());
     assert_eq!(ui.focused(), Some(find(&ui, &root, "tools-body")));
     let handle = rect(&ui, &root, "overlay-divider-left");
     let grab = (handle.x() + handle.width() / 2.0, 590.0);
@@ -430,7 +406,7 @@ fn the_split_is_saved_and_restored_and_reported() -> TestResult {
     assert!(state.get("splits").is_none());
     let equal = rect(&ui, &root, "files").height();
 
-    let at = center(rect(&ui, &root, "split-left"));
+    let at = support::xy(rect(&ui, &root, "split-left").center());
     drag(&mut ui, at, (0.0, 80.0));
     let chosen = rect(&ui, &root, "files").height();
     let saved = ui.capture_workspace()?;
@@ -445,7 +421,7 @@ fn the_split_is_saved_and_restored_and_reported() -> TestResult {
 
     // Move it elsewhere, then restore: the saved share returns, reported on
     // both expanded tool windows as a restore, and captures the same again.
-    let at = center(rect(&ui, &root, "split-left"));
+    let at = support::xy(rect(&ui, &root, "split-left").center());
     drag(&mut ui, at, (0.0, -150.0));
     log.borrow_mut().clear();
     let decoded = Workspace::decode(&saved.encode())?;
@@ -532,7 +508,7 @@ fn the_split_is_saved_and_restored_and_reported() -> TestResult {
 #[test]
 fn a_restored_split_with_one_group_collapsed_is_reported_on_the_other() -> TestResult {
     let (mut ui, root, controller, log) = both_open(layout());
-    let at = center(rect(&ui, &root, "split-left"));
+    let at = support::xy(rect(&ui, &root, "split-left").center());
     drag(&mut ui, at, (0.0, 80.0));
     let saved = ui.capture_workspace()?;
     // A document that collapses one group and names no split.
@@ -624,7 +600,7 @@ fn the_right_and_bottom_edges_mirror_the_handles_and_turn_the_split() -> TestRes
     let outline = rect(&ui, &root, "outline");
     let handle = rect(&ui, &root, "overlay-divider-right");
     assert_eq!(handle.x() + handle.width(), outline.x());
-    let at = center(handle);
+    let at = support::xy(handle.center());
     drag(&mut ui, at, (-50.0, 0.0));
     assert_eq!(rect(&ui, &root, "outline").width(), outline.width() + 50.0);
     assert!(shown(&ui, "outline-body"));
@@ -640,7 +616,7 @@ fn the_right_and_bottom_edges_mirror_the_handles_and_turn_the_split() -> TestRes
     assert_eq!(log.x() + log.width(), split.x());
     assert_eq!(split.x() + split.width(), out.x());
     assert_eq!(split.height(), log.height());
-    drag(&mut ui, center(split), (70.0, 0.0));
+    drag(&mut ui, support::xy(split.center()), (70.0, 0.0));
     assert_eq!(rect(&ui, &root, "log").width(), log.width() + 70.0);
     ui.focus(&find(&ui, &root, "split-bottom"))?;
     flush(&mut ui);
@@ -688,7 +664,7 @@ fn an_edge_too_short_for_two_minimums_is_shared_equally() -> TestResult {
     let before = rect(&ui, &root, "files");
     assert_eq!(before.height(), rect(&ui, &root, "notes").height());
     assert!(before.height() < PANEL_MINIMUM);
-    let at = center(rect(&ui, &root, "split-left"));
+    let at = support::xy(rect(&ui, &root, "split-left").center());
     drag(&mut ui, at, (0.0, 20.0));
     assert_eq!(rect(&ui, &root, "files"), before, "nothing to move");
     Ok(())
@@ -708,16 +684,16 @@ fn a_restore_is_busy_while_a_split_or_an_overlay_is_resized() -> TestResult {
     );
     let saved = ui.capture_workspace()?;
     for divider in ["split-left", "overlay-divider-left"] {
-        let (x, y) = center(rect(&ui, &root, divider));
-        pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
-        pointer(&mut ui, x + 20.0, y + 20.0, PointerKind::Move);
+        let (x, y) = support::xy(rect(&ui, &root, divider).center());
+        support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+        support::pointer(&mut ui, x + 20.0, y + 20.0, PointerKind::Move);
         let report = ui.restore_workspace(&saved)?;
         assert_eq!(
             report.rejected().next().map(|(_, rejection)| rejection),
             Some(&RestoreRejection::Busy),
             "{divider}"
         );
-        pointer(
+        support::pointer(
             &mut ui,
             x + 20.0,
             y + 20.0,
@@ -775,7 +751,7 @@ fn a_split_restores_its_document_number_exactly_and_silently_when_none_is_expand
 #[test]
 fn a_restore_reports_each_change_with_the_split_it_leaves() -> TestResult {
     let (mut ui, root, _, log) = both_open(layout());
-    let at = center(rect(&ui, &root, "split-left"));
+    let at = support::xy(rect(&ui, &root, "split-left").center());
     drag(&mut ui, at, (0.0, 80.0));
     let saved = ui.capture_workspace()?;
     let (key, state) = saved.entries().next().unwrap();

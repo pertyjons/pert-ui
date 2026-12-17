@@ -15,16 +15,11 @@ fn runtime() -> Runtime {
         .unwrap();
     ui
 }
-fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, y).unwrap(), kind))
-        .unwrap();
-    settle(ui);
-}
 fn down(ui: &mut Runtime, x: f32, y: f32) {
-    pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(ui, x, y, PointerKind::Press(PointerButton::Primary));
 }
 fn up(ui: &mut Runtime, x: f32, y: f32) {
-    pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
+    support::pointer(ui, x, y, PointerKind::Release(PointerButton::Primary));
 }
 fn area(ui: &Runtime, id: &WidgetId) -> [f32; 4] {
     ui.bounds(id).unwrap().unwrap().values()
@@ -76,7 +71,7 @@ fn a_revoked_move_restores_the_position_and_reports_nothing() {
     settle(&mut ui);
     let one = widget(&ui, &root, "one");
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     assert_eq!(&area(&ui, &one)[..2], &[80.0, 70.0], "the preview moves");
     assert!(frames.borrow().is_empty(), "a preview is not reported");
     movable.set(false).unwrap();
@@ -90,7 +85,7 @@ fn a_revoked_move_restores_the_position_and_reports_nothing() {
     assert_eq!(&area(&ui, &one)[..2], &[20.0, 20.0]);
     // The title no longer starts a move while denied.
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     up(&mut ui, 100.0, 85.0);
     assert_eq!(&area(&ui, &one)[..2], &[20.0, 20.0]);
     assert!(frames.borrow().is_empty());
@@ -98,7 +93,7 @@ fn a_revoked_move_restores_the_position_and_reports_nothing() {
     movable.set(true).unwrap();
     settle(&mut ui);
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     up(&mut ui, 100.0, 85.0);
     assert_eq!(&area(&ui, &one)[..2], &[80.0, 70.0]);
     assert_eq!(frames.borrow().len(), 1);
@@ -117,7 +112,7 @@ fn a_fixed_denial_is_not_lifted_by_a_bound_permission() {
     settle(&mut ui);
     let one = widget(&ui, &root, "one");
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     up(&mut ui, 100.0, 85.0);
     assert_eq!(&area(&ui, &one)[..2], &[20.0, 20.0]);
 }
@@ -138,8 +133,8 @@ fn on_frame_reports_committed_moves_resizes_restores_and_controller_writes() {
 
     // A move reports once, at release.
     down(&mut ui, 40.0, 35.0);
-    pointer(&mut ui, 70.0, 55.0, PointerKind::Move);
-    pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
+    support::pointer(&mut ui, 70.0, 55.0, PointerKind::Move);
+    support::pointer(&mut ui, 100.0, 85.0, PointerKind::Move);
     assert!(frames.borrow().is_empty());
     up(&mut ui, 100.0, 85.0);
     {
@@ -152,7 +147,7 @@ fn on_frame_reports_committed_moves_resizes_restores_and_controller_writes() {
     // A resize at the corner grip reports the new size.
     let [x, y, w, h] = area(&ui, &one);
     down(&mut ui, x + w - 4.0, y + h - 4.0);
-    pointer(&mut ui, x + w + 36.0, y + h + 16.0, PointerKind::Move);
+    support::pointer(&mut ui, x + w + 36.0, y + h + 16.0, PointerKind::Move);
     up(&mut ui, x + w + 36.0, y + h + 16.0);
     {
         let frames = frames.borrow();
@@ -163,7 +158,7 @@ fn on_frame_reports_committed_moves_resizes_restores_and_controller_writes() {
 
     // Escape cancels a move without a report.
     down(&mut ui, 100.0, 85.0);
-    pointer(&mut ui, 200.0, 185.0, PointerKind::Move);
+    support::pointer(&mut ui, 200.0, 185.0, PointerKind::Move);
     press(&mut ui, KeyCode::Escape);
     up(&mut ui, 200.0, 185.0);
     assert_eq!(frames.borrow().len(), 2);
@@ -303,13 +298,10 @@ fn a_docked_panel_resize_reports_its_extent_once_it_ends() {
     settle(&mut ui);
     let before = rect(&ui, &root, "files").width();
     let divider = rect(&ui, &root, "divider-left");
-    let (dx, dy) = (
-        divider.x() + divider.width() / 2.0,
-        divider.y() + divider.height() / 2.0,
-    );
+    let (dx, dy) = support::xy(divider.center());
     down(&mut ui, dx, dy);
-    pointer(&mut ui, dx + 20.0, dy, PointerKind::Move);
-    pointer(&mut ui, dx + 40.0, dy, PointerKind::Move);
+    support::pointer(&mut ui, dx + 20.0, dy, PointerKind::Move);
+    support::pointer(&mut ui, dx + 40.0, dy, PointerKind::Move);
     assert!(
         geometry(&changes).is_empty(),
         "a resize in progress is not reported"
@@ -323,12 +315,9 @@ fn a_docked_panel_resize_reports_its_extent_once_it_ends() {
 
     // Escape cancels a resize without a report.
     let divider = rect(&ui, &root, "divider-left");
-    let (dx, dy) = (
-        divider.x() + divider.width() / 2.0,
-        divider.y() + divider.height() / 2.0,
-    );
+    let (dx, dy) = support::xy(divider.center());
     down(&mut ui, dx, dy);
-    pointer(&mut ui, dx + 30.0, dy, PointerKind::Move);
+    support::pointer(&mut ui, dx + 30.0, dy, PointerKind::Move);
     ui.focus(&widget(&ui, &root, "divider-left")).unwrap();
     press(&mut ui, KeyCode::Escape);
     up(&mut ui, dx + 30.0, dy);
@@ -356,7 +345,7 @@ fn a_floating_frame_reports_moves_and_a_restore() {
     let start = rect(&ui, &root, "files");
     let (x, y) = (start.x() + 24.0, start.y() + 8.0);
     down(&mut ui, x, y);
-    pointer(&mut ui, x + 40.0, y + 30.0, PointerKind::Move);
+    support::pointer(&mut ui, x + 40.0, y + 30.0, PointerKind::Move);
     assert!(geometry(&changes).is_empty());
     up(&mut ui, x + 40.0, y + 30.0);
     let reported = geometry(&changes);

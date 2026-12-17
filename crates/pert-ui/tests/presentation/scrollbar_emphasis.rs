@@ -1,8 +1,8 @@
 //! Scrollbar thumbs are translucent at rest and more opaque while the pointer
 //! is over their bar or dragging it, through the facade, for every component
 //! that draws the shared overlay scrollbar.
+use crate::support;
 use pert_ui::*;
-use std::time::Duration;
 
 /// Thumb rectangles in the current scene, as `(resting, emphasized)`.
 fn thumbs(ui: &mut Runtime) -> (Vec<Rect>, Vec<Rect>) {
@@ -26,28 +26,15 @@ fn thumbs(ui: &mut Runtime) -> (Vec<Rect>, Vec<Rect>) {
     (resting, emphasized)
 }
 
-fn centre(rect: Rect) -> Point {
-    Point::new(
-        rect.x() + rect.width() / 2.0,
-        rect.y() + rect.height() / 2.0,
-    )
-    .unwrap()
-}
-
-fn pointer(ui: &mut Runtime, at: Point, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(at, kind)).unwrap();
-    ui.flush(ui.now()).unwrap();
-}
-
 /// Hovering the one resting thumb emphasizes it, and moving away rests it.
 fn hover_emphasizes(ui: &mut Runtime, away: Point) {
     let (resting, emphasized) = thumbs(ui);
     assert_eq!(resting.len(), 1, "one resting thumb: {resting:?}");
     assert!(emphasized.is_empty());
     let thumb = resting[0];
-    pointer(ui, centre(thumb), PointerKind::Move);
+    support::pointer_at(ui, thumb.center(), PointerKind::Move);
     assert_eq!(thumbs(ui), (vec![], vec![thumb]), "hovered");
-    pointer(ui, away, PointerKind::Move);
+    support::pointer_at(ui, away, PointerKind::Move);
     assert_eq!(thumbs(ui), (vec![thumb], vec![]), "rested again");
 }
 
@@ -74,32 +61,32 @@ fn a_scroll_area_thumb_is_emphasized_over_its_bar_and_while_dragged() {
         )),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // The button sits at the top left, and takes the pointer itself.
     let button = Point::new(20.0, 15.0).unwrap();
     hover_emphasizes(&mut ui, button);
 
     let (resting, _) = thumbs(&mut ui);
     let thumb = resting[0];
-    pointer(&mut ui, centre(thumb), PointerKind::Move);
+    support::pointer_at(&mut ui, thumb.center(), PointerKind::Move);
     // The wheel scrolls, and the pointer is still over the bar.
-    pointer(
+    support::pointer_at(
         &mut ui,
-        centre(thumb),
+        thumb.center(),
         PointerKind::Scroll(Point::new(0.0, 20.0).unwrap()),
     );
     assert_eq!(thumbs(&mut ui).1.len(), 1, "the wheel keeps the emphasis");
 
     // Dragging keeps it wherever the pointer goes, until the release.
     let (_, emphasized) = thumbs(&mut ui);
-    pointer(
+    support::pointer_at(
         &mut ui,
-        centre(emphasized[0]),
+        emphasized[0].center(),
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(&mut ui, Point::new(20.0, 60.0).unwrap(), PointerKind::Move);
+    support::pointer_at(&mut ui, Point::new(20.0, 60.0).unwrap(), PointerKind::Move);
     assert_eq!(thumbs(&mut ui).1.len(), 1, "a drag keeps the emphasis");
-    pointer(
+    support::pointer_at(
         &mut ui,
         Point::new(20.0, 60.0).unwrap(),
         PointerKind::Release(PointerButton::Primary),
@@ -108,7 +95,7 @@ fn a_scroll_area_thumb_is_emphasized_over_its_bar_and_while_dragged() {
 
     // Leaving the window rests it too.
     let (resting, _) = thumbs(&mut ui);
-    pointer(&mut ui, centre(resting[0]), PointerKind::Move);
+    support::pointer_at(&mut ui, resting[0].center(), PointerKind::Move);
     assert_eq!(thumbs(&mut ui).1.len(), 1);
     ui.pointer_input(
         PointerEvent::new(Point::new(250.0, 50.0).unwrap(), PointerKind::Move).outside(),
@@ -135,19 +122,19 @@ fn a_tables_vertical_thumb_stops_short_of_the_corner_its_bars_share() {
     .unwrap();
     ui.mount_tree(Element::new("table", Table::new(&state, 24.0).unwrap()))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // Scroll both ways to the end, where each thumb reaches its track's end.
-    pointer(
+    support::pointer_at(
         &mut ui,
         Point::new(50.0, 100.0).unwrap(),
         PointerKind::Scroll(Point::new(9_000.0, 9_000.0).unwrap()),
     );
-    pointer(
+    support::pointer_at(
         &mut ui,
         Point::new(50.0, 100.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, 9_000.0).unwrap()),
     );
-    pointer(&mut ui, Point::new(20.0, 60.0).unwrap(), PointerKind::Move);
+    support::pointer_at(&mut ui, Point::new(20.0, 60.0).unwrap(), PointerKind::Move);
     let lane = {
         let theme = ui.theme();
         theme
@@ -196,7 +183,7 @@ fn a_list_thumb_is_emphasized_over_its_bar() {
         VirtualList::new(rows.read_only(), 24.0).unwrap(),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     hover_emphasizes(&mut ui, Point::new(20.0, 10.0).unwrap());
 }
 
@@ -232,16 +219,16 @@ fn a_table_thumb_is_emphasized_over_its_bar() {
     .unwrap();
     ui.mount_tree(Element::new("table", Table::new(&state, 24.0).unwrap()))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let (resting, emphasized) = thumbs(&mut ui);
     assert_eq!(resting.len(), 2, "both bars rest: {resting:?}");
     assert!(emphasized.is_empty());
     // Each bar is emphasized alone while the pointer is over it.
     for thumb in resting.clone() {
-        pointer(&mut ui, centre(thumb), PointerKind::Move);
+        support::pointer_at(&mut ui, thumb.center(), PointerKind::Move);
         assert_eq!(thumbs(&mut ui).1, vec![thumb]);
     }
-    pointer(&mut ui, Point::new(20.0, 60.0).unwrap(), PointerKind::Move);
+    support::pointer_at(&mut ui, Point::new(20.0, 60.0).unwrap(), PointerKind::Move);
     assert_eq!(thumbs(&mut ui).1, vec![]);
 }
 
@@ -257,7 +244,7 @@ fn a_text_area_thumb_is_emphasized_over_its_bar() {
     );
     ui.mount_tree(Element::new("field", TextArea::new(text)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     hover_emphasizes(&mut ui, Point::new(20.0, 50.0).unwrap());
 }
 
@@ -275,34 +262,34 @@ fn escape_rechecks_the_hover(ui: &mut Runtime, away: Point) {
     assert_eq!(resting.len(), 1, "one resting thumb: {resting:?}");
     assert!(emphasized.is_empty());
     let thumb = resting[0];
-    pointer(ui, centre(thumb), PointerKind::Move);
-    pointer(
+    support::pointer_at(ui, thumb.center(), PointerKind::Move);
+    support::pointer_at(
         ui,
-        centre(thumb),
+        thumb.center(),
         PointerKind::Press(PointerButton::Primary),
     );
     escape(ui);
     assert_eq!(thumbs(ui).1.len(), 1, "cancelled over the bar");
-    pointer(
+    support::pointer_at(
         ui,
-        centre(thumb),
+        thumb.center(),
         PointerKind::Release(PointerButton::Primary),
     );
 
     let (_, emphasized) = thumbs(ui);
     let thumb = emphasized[0];
-    pointer(
+    support::pointer_at(
         ui,
-        centre(thumb),
+        thumb.center(),
         PointerKind::Press(PointerButton::Primary),
     );
-    pointer(ui, away, PointerKind::Move);
+    support::pointer_at(ui, away, PointerKind::Move);
     assert_eq!(thumbs(ui).1.len(), 1, "a drag keeps the emphasis");
     escape(ui);
     let (resting, emphasized) = thumbs(ui);
     assert_eq!((resting.len(), emphasized), (1, vec![]), "cancelled away");
     // The release that follows neither drags nor emphasizes.
-    pointer(ui, away, PointerKind::Release(PointerButton::Primary));
+    support::pointer_at(ui, away, PointerKind::Release(PointerButton::Primary));
     assert_eq!(thumbs(ui).1, vec![]);
 }
 
@@ -320,7 +307,7 @@ fn escape_rechecks_a_scroll_area_thumb_hover() {
         )),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     escape_rechecks_the_hover(&mut ui, Point::new(20.0, 60.0).unwrap());
 }
 
@@ -335,7 +322,7 @@ fn escape_rechecks_a_list_thumb_hover() {
         VirtualList::new(rows.read_only(), 24.0).unwrap(),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     escape_rechecks_the_hover(&mut ui, Point::new(20.0, 60.0).unwrap());
 }
 
@@ -359,12 +346,12 @@ fn escape_rechecks_a_table_thumb_hover() {
     let table = ui
         .mount_tree(Element::new("table", Table::new(&state, 24.0).unwrap()))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // A header press moves the focus to the body at the next flush; this
     // helper sends Escape without one, so the body is focused beforehand.
     let body = ui.children(&table).unwrap()[0].clone();
     ui.focus(&body).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     escape_rechecks_the_hover(&mut ui, Point::new(20.0, 60.0).unwrap());
     assert_eq!(ui.focused(), Some(body));
 }
@@ -395,6 +382,6 @@ fn escape_rechecks_a_text_area_thumb_hover() {
     );
     ui.mount_tree(Element::new("field", TextArea::new(text)))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     escape_rechecks_the_hover(&mut ui, Point::new(20.0, 60.0).unwrap());
 }

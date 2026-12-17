@@ -453,7 +453,7 @@ fn drag(ui: &mut Runtime, id: &WidgetId, path: &[[f32; 2]]) {
     let origin = ui.bounds(id).unwrap().unwrap();
     let mut send = |at: [f32; 2], kind| {
         let point = Point::new(origin.x() + at[0], origin.y() + at[1]).unwrap();
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+        Driver::new(ui).pointer(point, kind).unwrap();
         settle(ui);
     };
     send(path[0], PointerKind::Move);
@@ -664,7 +664,7 @@ fn dragging_handles_changes_the_fill_as_one_undo_step() {
     let kept = family();
     let at = |x: f32, y: f32| Point::new(size.x() + x, size.y() + y).unwrap();
     let send = |ui: &mut Runtime, point, kind| {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+        Driver::new(ui).pointer(point, kind).unwrap();
         settle(ui);
     };
     send(&mut ui, at(14., 14.), PointerKind::Move);
@@ -939,7 +939,7 @@ fn a_drag_taken_back_or_returned_to_its_start_leaves_no_trace() {
     // Past a neighbor and taken back: the same color is still chosen.
     let send = |ui: &mut Runtime, at: f32, kind| {
         let point = Point::new(bounds.x() + x(at), bounds.y() + 40.).unwrap();
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+        Driver::new(ui).pointer(point, kind).unwrap();
         settle(ui);
     };
     send(&mut ui, 0., PointerKind::Press(PointerButton::Primary));
@@ -1463,7 +1463,7 @@ fn a_drag_ends_where_the_pointer_was_released() {
             (at[2], PointerKind::Release(PointerButton::Primary)),
         ] {
             let point = Point::new(origin.x() + at[0], origin.y() + at[1]).unwrap();
-            ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+            Driver::new(ui).pointer(point, kind).unwrap();
             settle(ui);
         }
         let fill = family_fill(ui);

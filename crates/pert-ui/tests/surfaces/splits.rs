@@ -2,7 +2,6 @@
 use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
-use std::time::Duration;
 use support::find;
 fn ui(width: f32) -> Runtime {
     let ui = Runtime::new();
@@ -23,9 +22,7 @@ fn first(ui: &Runtime, root: &WidgetId) -> f32 {
         .width()
 }
 fn pointer(ui: &mut Runtime, x: f32, kind: PointerKind) {
-    ui.pointer_input(PointerEvent::new(Point::new(x, 20.0).unwrap(), kind))
-        .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    support::pointer_at(ui, Point::new(x, 20.0).unwrap(), kind);
 }
 #[test]
 fn default_drag_escape_context_loss_and_commit() {
@@ -36,21 +33,21 @@ fn default_drag_escape_context_loss_and_commit() {
             SplitPane::new(SplitAxis::LeftRight, leaf("first"), leaf("second")),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let children = ui.children(&split).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 144.0, PointerKind::Move);
     assert_eq!(first(&ui, &split), 140.0);
     ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 144.0, PointerKind::Release(PointerButton::Primary));
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 144.0, PointerKind::Move);
     ui.clear_focus();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 144.0, PointerKind::Move);
@@ -70,23 +67,23 @@ fn lock_mid_drag_restores_preference_and_resize_preserves_fixed_side() {
                 .resizable(enabled.read_only()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 120.0);
     pointer(&mut ui, 124.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 154.0, PointerKind::Move);
     assert_eq!(first(&ui, &split), 150.0);
     enabled.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 120.0);
     assert_eq!(ui.focused(), None);
     pointer(&mut ui, 154.0, PointerKind::Release(PointerButton::Primary));
     ui.set_viewport(Viewport::new(308.0, 80.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 220.0);
     ui.focus(&split).unwrap();
     ui.key_input(KeyCode::ArrowLeft, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 220.0);
 }
 #[test]
@@ -98,32 +95,32 @@ fn keyboard_repeat_multiple_keys_cancel_and_release_commit() {
             SplitPane::new(SplitAxis::LeftRight, leaf("first"), leaf("second")),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.focus(&split).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Repeat)
         .unwrap();
     ui.key_input(KeyCode::ArrowLeft, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!((first(&ui, &split) - 108.0).abs() < 0.001);
     ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     ui.clear_focus();
     ui.focus(&split).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Repeat)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
         .unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!((first(&ui, &split) - 108.0).abs() < 0.001);
     ui.clear_focus();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!((first(&ui, &split) - 108.0).abs() < 0.001);
 }
 #[test]
@@ -151,15 +148,15 @@ fn hard_limits_leave_trailing_space_and_preferences_restore_after_clamping() {
             .locked(),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 90.0); // both maxima leave 230px trailing
     ui.set_viewport(Viewport::new(78.0, 80.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 30.0);
     ui.set_viewport(Viewport::new(158.0, 80.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 70.0);
     assert!(SplitSizing::ratio(f32::NAN).is_err());
     assert!(SplitSizing::ratio(1.01).is_err());
@@ -187,19 +184,19 @@ fn child_removal_and_hiding_cancel_pending_resize() {
             SplitPane::new(SplitAxis::LeftRight, leaf("first"), leaf("second")),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let second = ui.children(&split).unwrap()[1].clone();
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 144.0, PointerKind::Move);
     ui.set_visible(&second, false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.set_visible(&second, true).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 144.0, PointerKind::Move);
     ui.unmount(&second).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 208.0);
     pointer(&mut ui, 144.0, PointerKind::Release(PointerButton::Primary));
 }
@@ -217,29 +214,29 @@ fn mixed_input_has_one_origin_and_child_arrows_do_not_resize_parent() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let button = ui.children(&split).unwrap()[0].clone();
     ui.focus(&button).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Release)
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 144.0, PointerKind::Move);
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     ui.clear_focus();
     ui.focus(&split).unwrap();
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     pointer(&mut ui, 112.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 150.0, PointerKind::Move);
     assert!((first(&ui, &split) - 108.0).abs() < 0.001);
     ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
 }
 #[test]
@@ -275,17 +272,16 @@ fn nested_split_minimums_reach_scroll_viewport() {
             .axes(ScrollAxes::Both),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let outer = ui.children(&scroll).unwrap()[0].clone();
     let inner = ui.children(&outer).unwrap()[0].clone();
     assert_eq!(first(&ui, &outer), 208.0);
     assert_eq!(first(&ui, &inner), 100.0);
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(20.0, 10.0).unwrap(),
         PointerKind::Scroll(Point::new(1000.0, 0.0).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     let b = ui.children(&inner).unwrap()[1].clone();
     let [x, _, width, _] = ui.bounds(&b).unwrap().unwrap().values();
     assert!(x < 120.0 && x + width > 0.0);
@@ -311,7 +307,7 @@ fn finite_large_upper_bounds_do_not_reject_small_allocations() {
             ),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
 }
 
@@ -330,10 +326,10 @@ fn content_edge_becomes_fixed_only_after_committed_resize() {
             .sizing(SplitSizing::CONTENT_FIRST),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let initial = first(&ui, &split);
     text.set("Longer content preference".to_owned()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let natural = first(&ui, &split);
     assert!(natural > initial);
     pointer(
@@ -343,10 +339,10 @@ fn content_edge_becomes_fixed_only_after_committed_resize() {
     );
     pointer(&mut ui, natural + 24.0, PointerKind::Move);
     ui.key_input(KeyCode::Escape, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), natural);
     text.set("Short".to_owned()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), initial);
     pointer(
         &mut ui,
@@ -362,7 +358,7 @@ fn content_edge_becomes_fixed_only_after_committed_resize() {
     let committed = first(&ui, &split);
     text.set("Longer content preference again".to_owned())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), committed);
 }
 #[test]
@@ -379,14 +375,14 @@ fn region_layout_edge_reuses_split_lock_and_cancellation() {
                 .center(leaf("editor")),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let split = find(&ui, &region_layout, "split-left").unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 144.0, PointerKind::Move);
     assert_eq!(first(&ui, &split), 140.0);
     enabled.set(false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     pointer(&mut ui, 144.0, PointerKind::Release(PointerButton::Primary));
     assert_eq!(first(&ui, &split), 100.0);
@@ -424,7 +420,7 @@ fn absent_region_layout_regions_never_create_resize_handles() {
                 .right_resizable(enabled.read_only()),
         };
         let root = ui.mount_tree(Element::new("shell", region_layout)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert_eq!(count_splits(&ui, &root), 0);
         ui.focus_next(FocusDirection::Forward).unwrap();
         assert!(ui.focused().is_none());
@@ -438,7 +434,7 @@ fn absent_region_layout_regions_never_create_resize_handles() {
                 .bottom(leaf("bottom-content")),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(count_splits(&ui, &root), 1);
 }
 
@@ -463,7 +459,7 @@ fn opposing_region_layout_edges_share_permission_and_fixed_preference() {
                 .right_resizable(enabled.read_only())
         };
         let root = ui.mount_tree(Element::new("shell", region_layout)).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let viewport = ui.children(&root).unwrap()[0].clone();
         let regions = ui.children(&viewport).unwrap()[0].clone();
         let split = ui.children(&regions).unwrap()[0].clone();
@@ -482,10 +478,10 @@ fn opposing_region_layout_edges_share_permission_and_fixed_preference() {
             KeyAction::Press,
         )
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert_eq!(extent(&ui), 108.0);
         enabled.set(false).unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         assert_eq!(extent(&ui), 100.0);
         assert_ne!(ui.focused(), Some(split));
     }
@@ -511,7 +507,7 @@ fn perpendicular_region_layout_edges_preserve_lone_side_extent_and_alignment() {
                 region_layout.top(leaf("bar"))
             };
             let root = ui.mount_tree(Element::new("shell", region_layout)).unwrap();
-            ui.flush(Duration::ZERO).unwrap();
+            ui.flush(ui.now()).unwrap();
             let side = find(&ui, &root, "side").unwrap();
             let [x, _, width, _] = ui.bounds(&side).unwrap().unwrap().values();
             assert_eq!(width, 100.0);
@@ -537,7 +533,7 @@ fn redescribed_split_applies_properties_and_keeps_user_position_until_its_rule_c
             View::new(split(SplitAxis::LeftRight, equal, false).remove(0)),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let split_id = ui.children(&root).unwrap()[0].clone();
     let children = ui.children(&split_id).unwrap();
     pointer(&mut ui, 104.0, PointerKind::Press(PointerButton::Primary));
@@ -548,14 +544,14 @@ fn redescribed_split_applies_properties_and_keeps_user_position_until_its_rule_c
     // The same rule keeps the user's committed position.
     ui.reconcile_children(&root, split(SplitAxis::LeftRight, equal, false))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split_id), 140.0);
 
     // A different rule replaces it.
     let sixty = SplitSizing::first(Length::from(60));
     ui.reconcile_children(&root, split(SplitAxis::LeftRight, sixty, false))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split_id), 60.0);
 
     // A new rule mid-drag cancels the drag; the rest of the press is ignored.
@@ -565,7 +561,7 @@ fn redescribed_split_applies_properties_and_keeps_user_position_until_its_rule_c
     let quarter = SplitSizing::ratio(0.25).unwrap();
     ui.reconcile_children(&root, split(SplitAxis::LeftRight, quarter, false))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split_id), 50.0);
     pointer(&mut ui, 120.0, PointerKind::Move);
     pointer(&mut ui, 120.0, PointerKind::Release(PointerButton::Primary));
@@ -577,7 +573,7 @@ fn redescribed_split_applies_properties_and_keeps_user_position_until_its_rule_c
     assert_eq!(first(&ui, &split_id), 90.0);
     ui.reconcile_children(&root, split(SplitAxis::LeftRight, quarter, true))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split_id), 50.0);
     pointer(&mut ui, 94.0, PointerKind::Release(PointerButton::Primary));
     pointer(&mut ui, 54.0, PointerKind::Press(PointerButton::Primary));
@@ -588,14 +584,14 @@ fn redescribed_split_applies_properties_and_keeps_user_position_until_its_rule_c
     // A new axis rearranges the same children.
     ui.reconcile_children(&root, split(SplitAxis::TopBottom, quarter, true))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split_id), 208.0);
     assert_eq!(ui.children(&split_id).unwrap(), children);
 
     // Unlocking again permits resizing.
     ui.reconcile_children(&root, split(SplitAxis::LeftRight, quarter, false))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split_id), 50.0);
     pointer(&mut ui, 54.0, PointerKind::Press(PointerButton::Primary));
     pointer(&mut ui, 74.0, PointerKind::Move);
@@ -624,7 +620,7 @@ fn redescribed_region_layout_applies_extents_and_permissions() {
     let root = ui
         .mount_tree(Element::new("root", View::new(shell(100, None).remove(0))))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let split = find(&ui, &root, "split-left").unwrap();
     assert_eq!(first(&ui, &split), 100.0);
     // Locked: a drag does nothing.
@@ -636,7 +632,7 @@ fn redescribed_region_layout_applies_extents_and_permissions() {
     // A new extent and a bound permission apply to the retained divider.
     ui.reconcile_children(&root, shell(120, Some(enabled.read_only())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(find(&ui, &root, "split-left"), Some(split.clone()));
     assert_eq!(first(&ui, &split), 120.0);
     pointer(&mut ui, 124.0, PointerKind::Press(PointerButton::Primary));
@@ -647,11 +643,11 @@ fn redescribed_region_layout_applies_extents_and_permissions() {
     // The same extent keeps the user's position; a new one replaces it.
     ui.reconcile_children(&root, shell(120, Some(enabled.read_only())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 160.0);
     ui.reconcile_children(&root, shell(90, Some(enabled.read_only())))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(first(&ui, &split), 90.0);
 }
 
@@ -693,7 +689,7 @@ fn escape_reaches_window_commands_through_idle_splits_and_region_layouts() {
             CommandKey::Named(KeyCode::Escape),
         ))
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         press.handled
     }
     let mut ui = ui(408.0);
@@ -730,7 +726,7 @@ fn escape_reaches_window_commands_through_idle_splits_and_region_layouts() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let split = find(&ui, &root, "split").unwrap();
     for target in [
         split.clone(),
@@ -748,7 +744,7 @@ fn escape_reaches_window_commands_through_idle_splits_and_region_layouts() {
     ui.focus(&split).unwrap();
     let before = first(&ui, &split);
     ui.key_input(KeyCode::ArrowRight, KeyAction::Press).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_ne!(first(&ui, &split), before);
     let count = escapes.get().unwrap();
     assert!(escape(&mut ui));
@@ -765,7 +761,7 @@ fn inspection_reports_the_committed_rule_and_extent() {
             SplitPane::new(SplitAxis::LeftRight, leaf("a"), leaf("b")).sizing(sizing),
         ))
         .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let details = ui
             .inspect()
             .components

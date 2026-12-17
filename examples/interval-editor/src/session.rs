@@ -73,8 +73,7 @@ impl Session<'_> {
         self.at(View::Lanes, tick, 44.0 * f32::from(lane) + 22.0)
     }
     fn pointer(&mut self, at: Point, kind: PointerKind) -> Outcome {
-        self.ui.pointer_input(PointerEvent::new(at, kind))?;
-        self.driver().settle()?;
+        self.driver().pointer(at, kind)?;
         Ok(())
     }
     /// Presses and moves in steps, without releasing.
@@ -89,12 +88,10 @@ impl Session<'_> {
         Ok(())
     }
     fn drag(&mut self, from: Point, to: Point) -> Outcome {
-        self.pull(from, to)?;
-        self.pointer(to, RELEASE)
+        Ok(self.driver().drag(from, to)?)
     }
     fn click(&mut self, at: Point) -> Outcome {
-        self.pointer(at, PRESS)?;
-        self.pointer(at, RELEASE)
+        Ok(self.driver().click_at(at)?)
     }
     fn shortcut(&mut self, chord: KeyChord, code: KeyCode) -> Outcome {
         Ok(self.driver().chord(chord, code)?)
@@ -346,7 +343,7 @@ fn sixteen_columns(s: &mut Session<'_>) -> Outcome {
     s.show(AxisMapping::new(BAR as f64, scale)?)?;
     s.driver().settle()?;
     let edge = s.lane(2, 2 * BAR)?;
-    let grab = Point::new(edge.x() - 2.0, edge.y())?;
+    let grab = edge.offset(-2.0, 0.0)?;
     s.drag(grab, Point::new(s.lane(2, BAR)?.x() - 2.0, edge.y())?)?;
     assert_eq!(s.place(6)?, columns(0, 16));
     s.show(AxisMapping::new(0.0, scale)?)?;
@@ -382,18 +379,18 @@ fn sixteen_columns(s: &mut Session<'_>) -> Outcome {
 
     // An edge cannot pass the other one.
     let (from, to) = (s.lane(2, 0)?, s.lane(2, 15 * SIXTEENTH)?);
-    s.drag(Point::new(from.x() + 2.0, from.y())?, to)?;
+    s.drag(from.offset(2.0, 0.0)?, to)?;
     assert_eq!(s.place(6)?, (2, 2 * BEAT - SIXTEENTH / 2, 2 * BEAT));
     s.undo()?;
     // Without snapping a position is the pointer's; a vertical drag then
     // keeps it.
     s.app.snap.set(Snap::Off)?;
     let from = s.lane(2, BEAT)?;
-    s.drag(from, Point::new(from.x() + 10.0, from.y())?)?;
+    s.drag(from, from.offset(10.0, 0.0)?)?;
     assert_eq!(s.place(6)?, (2, 60, 2 * BEAT + 60));
     s.app.snap.set(Snap::Sixteenth)?;
     let from = s.lane(2, BEAT)?;
-    s.drag(from, Point::new(from.x() + 2.0, from.y() + 44.0)?)?;
+    s.drag(from, from.offset(2.0, 44.0)?)?;
     assert_eq!(s.place(6)?, (3, 60, 2 * BEAT + 60));
     s.undo()?;
     s.undo()?;
@@ -535,7 +532,7 @@ fn groups(s: &mut Session<'_>) -> Outcome {
 
     // Up and left as far as it goes: one lane, and one bar.
     let from = s.lane(1, 3 * BAR)?;
-    let to = Point::new(from.x() - 400.0, from.y() - 200.0)?;
+    let to = from.offset(-400.0, -200.0)?;
     s.pull(from, to)?;
     s.pointer(Point::new(to.x(), -f32::MAX)?, PointerKind::Move)?;
     s.pointer(to, RELEASE)?;
@@ -1036,7 +1033,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     for _ in 0..10 {
         s.frame()?;
     }
-    s.pointer(Point::new(from.x() + 5.0, from.y())?, PointerKind::Move)?;
+    s.pointer(from.offset(5.0, 0.0)?, PointerKind::Move)?;
     let axis = s.axis()?;
     let position = s.position()?;
     for _ in 0..10 {
@@ -1047,7 +1044,7 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     // Moved on while the playhead passes, by two bars exactly.
     let id = pressed.id.0;
     let (row, start, end) = s.place(id)?;
-    let to = Point::new(from.x() + 200.0, from.y())?;
+    let to = from.offset(200.0, 0.0)?;
     for x in [0.5, 1.0] {
         let x = from.x() + (to.x() - from.x()) * x;
         s.pointer(Point::new(x, from.y())?, PointerKind::Move)?;
@@ -1290,8 +1287,8 @@ fn patterns(s: &mut Session<'_>) -> Outcome {
     // Two beside each other are on two intervals: "Beat" and "Beat B".
     s.driver().advance(Duration::from_secs(2))?;
     let edge = s.lane(0, 4 * BAR)?;
-    s.click(Point::new(edge.x() - 1.0, edge.y())?)?;
-    s.click(Point::new(edge.x() + 1.0, edge.y())?)?;
+    s.click(edge.offset(-1.0, 0.0)?)?;
+    s.click(edge.offset(1.0, 0.0)?)?;
     assert_eq!(s.app.open.get()?, IntervalId(9));
     // Enter does too.
     s.click(s.lane(1, 7 * BAR)?)?;
@@ -1306,7 +1303,7 @@ fn patterns(s: &mut Session<'_>) -> Outcome {
     let boxed = s.note_box(&note)?;
     let grab = Point::new(boxed.x() + 30.0, boxed.y() + 7.0)?;
     let step = (axis.pixels_per_unit() * SIXTEENTH as f64) as f32;
-    s.drag(grab, Point::new(grab.x() + 2.0 * step, grab.y() - 16.0)?)?;
+    s.drag(grab, grab.offset(2.0 * step, -16.0)?)?;
     let fill = s.interval(5)?;
     let inner = fill.inner.ok_or("notes")?;
     let moved = inner.interval(note.id).ok_or("the note")?;
@@ -1327,8 +1324,8 @@ fn patterns(s: &mut Session<'_>) -> Outcome {
     s.undo()?;
     // Made shorter, it keeps the notes that are not played any more.
     let end = s.lane(1, 8 * BAR)?;
-    let edge = Point::new(end.x() - 2.0, end.y())?;
-    s.drag(edge, Point::new(edge.x() - 60.0, edge.y())?)?;
+    let edge = end.offset(-2.0, 0.0)?;
+    s.drag(edge, edge.offset(-60.0, 0.0)?)?;
     assert_eq!(s.app.opened.get()?.detail, "Bass · bar 7 · 5 notes");
     assert_eq!(s.app.pitches.get()?.sheet.intervals.len(), 10);
     s.undo()?;
@@ -1395,12 +1392,12 @@ fn notes_at_hand(s: &mut Session<'_>) -> Outcome {
     assert!(rim(s)?, "selection emphasizes the note");
     s.driver().advance(Duration::from_secs(1))?;
     assert_eq!(help(s), None);
-    s.pointer(Point::new(on.x(), on.y() + 30.0)?, PointerKind::Move)?;
+    s.pointer(on.offset(0.0, 30.0)?, PointerKind::Move)?;
     s.pointer(on, PointerKind::Move)?;
     s.driver().advance(Duration::from_secs(1))?;
     assert_eq!(help(s).as_deref(), Some(text));
     // A press before it shows keeps it away as well.
-    s.pointer(Point::new(on.x(), on.y() + 30.0)?, PointerKind::Move)?;
+    s.pointer(on.offset(0.0, 30.0)?, PointerKind::Move)?;
     s.pointer(on, PointerKind::Move)?;
     s.driver().advance(Duration::from_millis(400))?;
     s.click(on)?;
@@ -1433,7 +1430,7 @@ fn notes_at_hand(s: &mut Session<'_>) -> Outcome {
     let [x, y, _, h] = s.ui.bounds(&s.find("levels")?)?.ok_or("levels")?.values();
     let tall = h - 14.0;
     let head = Point::new(x + GUTTER + 2.0, y + 7.0 + tall * (1.0 - 112.0 / 127.0))?;
-    let up = |by: f32| Point::new(head.x(), head.y() - tall * by);
+    let up = |by: f32| head.offset(0.0, -tall * by);
     s.app.selected_pitches.set(BTreeSet::new())?;
     s.pull(head, up(-0.5)?)?;
     assert_eq!(level(s, 0)?, 112, "nothing is decided yet");
@@ -1676,7 +1673,7 @@ fn following(s: &mut Session<'_>) -> Outcome {
     let note = s.app.pitches.get()?.sheet.intervals[0].clone();
     let boxed = s.note_box(&note)?;
     let on = Point::new(boxed.x() + 10.0, boxed.y() + 7.0)?;
-    s.pull(on, Point::new(on.x() + 40.0, on.y())?)?;
+    s.pull(on, on.offset(40.0, 0.0)?)?;
     run_to(s, 6 * BAR + 100)?;
     assert_eq!(s.app.open.get()?, bass_line, "held");
     s.driver().key(KeyCode::Escape)?;

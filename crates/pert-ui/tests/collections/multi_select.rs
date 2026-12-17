@@ -81,22 +81,8 @@ fn native(ui: &mut Runtime, code: KeyCode) {
 }
 
 fn click(ui: &mut Runtime, point: Point) {
-    for kind in [
-        PointerKind::Press(PointerButton::Primary),
-        PointerKind::Release(PointerButton::Primary),
-    ] {
-        ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
-    }
+    support::click_at(ui, point);
     frame(ui);
-}
-
-fn center(ui: &Runtime, id: &WidgetId) -> Point {
-    let bounds = ui.bounds(id).unwrap().unwrap();
-    Point::new(
-        bounds.x() + bounds.width() / 2.0,
-        bounds.y() + bounds.height() / 2.0,
-    )
-    .unwrap()
 }
 
 fn is_open(ui: &Runtime) -> bool {
@@ -329,7 +315,7 @@ fn a_completed_click_on_a_short_list_keeps_search_focus() {
     let mut s = plain(&["fig"]);
     open_from_trigger(&mut s);
     let date = row(&s.ui, &s.root, "Date");
-    let point = center(&s.ui, &date);
+    let point = support::center(&s.ui, &date);
     click(&mut s.ui, point);
     assert_eq!(s.value.get().unwrap(), ["fig", "date"]);
     assert_eq!(focused_key(&s.ui).as_deref(), Some("search"));
@@ -625,7 +611,7 @@ fn disabled_options_and_a_disabled_chooser_refuse_input() {
     press(&mut s.ui, KeyCode::ArrowDown);
     assert_eq!(highlighted(&s.ui).as_deref(), Some("Cherry"));
     let apricot = row(&s.ui, &s.root, "Apricot");
-    let point = center(&s.ui, &apricot);
+    let point = support::center(&s.ui, &apricot);
     click(&mut s.ui, point);
     assert_eq!(s.value.get().unwrap(), ["banana"]);
 
@@ -696,7 +682,7 @@ fn pressing_the_trigger_while_open_closes_without_reopening() {
     open_from_trigger(&mut s);
     press(&mut s.ui, KeyCode::Enter); // Apple into the draft
     let trigger = control(&s.ui, &s.root);
-    let point = center(&s.ui, &trigger);
+    let point = support::center(&s.ui, &trigger);
     click(&mut s.ui, point);
     assert!(!is_open(&s.ui), "the outside press closes and is consumed");
     assert_eq!(s.value.get().unwrap(), ["apple"]);
@@ -723,7 +709,7 @@ fn an_open_popup_refuses_toggles_after_the_dropdown_is_disabled() {
         open_from_trigger(&mut s);
         // An OnClose draft holds a toggle made before disabling.
         let banana = row(&s.ui, &s.root, "Banana");
-        let at = center(&s.ui, &banana);
+        let at = support::center(&s.ui, &banana);
         click(&mut s.ui, at);
         let value = s.value.clone();
         let disabled = MultiSelect::new(&s.ui, value, options())
@@ -749,7 +735,7 @@ fn an_open_popup_refuses_toggles_after_the_dropdown_is_disabled() {
                 .all(|c| c.details.semantics.as_ref().is_some_and(|s| s.disabled));
         assert!(disabled_rows, "{commit:?}: open rows show as disabled");
         let cherry = row(&s.ui, &s.root, "Cherry");
-        let at = center(&s.ui, &cherry);
+        let at = support::center(&s.ui, &cherry);
         click(&mut s.ui, at);
         assert_eq!(s.value.get().unwrap(), before, "{commit:?}: no toggle");
         native(&mut s.ui, KeyCode::Escape);
@@ -778,7 +764,7 @@ fn reactive_permission_cancels_row_capture_and_checks_drafts_at_close() {
         let allowed = permission.unwrap();
         open_from_trigger(&mut s);
         let banana = row(&s.ui, &s.root, "Banana");
-        let at = center(&s.ui, &banana);
+        let at = support::center(&s.ui, &banana);
         let down = PointerEvent::new(at, PointerKind::Press(PointerButton::Primary));
         let up = PointerEvent::new(at, PointerKind::Release(PointerButton::Primary));
         s.ui.pointer_input(down).unwrap();
@@ -857,7 +843,7 @@ fn replaced_multi_select_permission_refreshes_retained_rows_and_unsubscribes() {
     let (old, next) = permissions.unwrap();
     open_from_trigger(&mut s);
     let banana = row(&s.ui, &s.root, "Banana");
-    let held_at = center(&s.ui, &banana);
+    let held_at = support::center(&s.ui, &banana);
     s.ui.pointer_input(PointerEvent::new(
         held_at,
         PointerKind::Press(PointerButton::Primary),
@@ -877,27 +863,26 @@ fn replaced_multi_select_permission_refreshes_retained_rows_and_unsubscribes() {
     frame(&mut s.ui);
     assert_eq!(row(&s.ui, &s.root, "Banana"), banana);
     let cherry = row(&s.ui, &s.root, "Cherry");
-    let moved_at = center(&s.ui, &cherry);
-    s.ui.pointer_input(PointerEvent::new(moved_at, PointerKind::Move))
-        .unwrap();
+    let moved_at = support::center(&s.ui, &cherry);
+    support::pointer_at(&mut s.ui, moved_at, PointerKind::Move);
     frame(&mut s.ui);
     assert_eq!(
         highlighted(&s.ui).as_deref(),
         Some("Cherry"),
         "capture must be released before physical release"
     );
-    s.ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut s.ui,
         held_at,
         PointerKind::Release(PointerButton::Primary),
-    ))
-    .unwrap();
+    );
     frame(&mut s.ui);
     assert_eq!(s.value.get().unwrap(), ["apple"]);
     old.set(false).unwrap();
     assert_eq!(s.ui.flush(s.ui.now()).unwrap().components_updated, 0);
     next.set(false).unwrap();
     frame(&mut s.ui);
-    let at = center(&s.ui, &banana);
+    let at = support::center(&s.ui, &banana);
     click(&mut s.ui, at);
     assert_eq!(s.value.get().unwrap(), ["apple"]);
     next.set(true).unwrap();
@@ -979,7 +964,7 @@ fn replacing_sources_keeps_draft_row_identity_and_updates_highlight_subscription
     let (old, replacement) = sources.unwrap();
     open_from_trigger(&mut s);
     let banana = row(&s.ui, &s.root, "Banana");
-    let at = center(&s.ui, &banana);
+    let at = support::center(&s.ui, &banana);
     click(&mut s.ui, at);
     assert_eq!(s.value.get().unwrap(), ["apple"]);
     let next = MultiSelect::bound(&s.ui, s.value.clone(), replacement.read_only())
@@ -1150,7 +1135,7 @@ fn each_toggle_reports_user_toggles_and_chip_removals_but_not_application_writes
     press(&mut s.ui, KeyCode::ArrowDown);
     press(&mut s.ui, KeyCode::Enter); // Apricot on, from the search field
     let banana = row(&s.ui, &s.root, "Banana");
-    let at = center(&s.ui, &banana);
+    let at = support::center(&s.ui, &banana);
     click(&mut s.ui, at); // Banana on, from a row
     assert_eq!(
         *reports.borrow(),
@@ -1269,7 +1254,7 @@ fn a_disabled_chooser_reports_no_refused_removal() {
             .on_change(handler)
     });
     let apple = chip(&s.ui, &s.root, "Apple");
-    let at = center(&s.ui, &apple);
+    let at = support::center(&s.ui, &apple);
     click(&mut s.ui, at);
     let _ = s.ui.focus(&apple);
     press(&mut s.ui, KeyCode::Delete);

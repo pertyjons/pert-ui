@@ -75,7 +75,7 @@ fn public_custom_container_places_and_clips_without_backend_imports() {
     let root = ui
         .mount_tree(Element::new("root", CustomRow).children([leaf("a"), leaf("b")]))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let children = ui.children(&root).unwrap();
     assert_eq!(
         ui.bounds(&children[1]).unwrap().unwrap().values(),
@@ -144,7 +144,7 @@ fn a_fully_clipped_component_composes_nothing_and_still_settles() {
             )),
         )
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let children = ui.children(&root).unwrap();
     assert_eq!(
         ui.bounds(&children[2]).unwrap().unwrap().values(),
@@ -169,7 +169,7 @@ fn a_fully_clipped_component_composes_nothing_and_still_settles() {
 
     // Clipped drawing stays dirty without keeping presentation alive.
     ui.invalidate(&children[2], Invalidation::Paint).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(!ui.needs_paint());
     assert_eq!(ui.paint().unwrap().len(), 2);
     assert_eq!(paints[2].get(), 0);
@@ -180,7 +180,7 @@ fn a_fully_clipped_component_composes_nothing_and_still_settles() {
     // removal: a viewport wide enough to expose it composes it again.
     ui.set_viewport(Viewport::new(200.0, 30.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.paint().unwrap().len(), 3);
 }
 
@@ -209,7 +209,7 @@ fn size_limits_constrain_is_the_clamp_a_container_applies_to_its_preference() {
                 .preferred_size(Size::new(1000.0, 1000.0).unwrap()),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let [_, _, width, height] = ui.bounds(&root).unwrap().unwrap().values();
     assert_eq!((width, height), (capped.width(), capped.height()));
 }
@@ -264,7 +264,7 @@ fn hidden_ancestors_suspend_deadlines_and_preserve_local_visibility() {
         .unwrap();
     let children = ui.children(&root).unwrap();
     ui.set_visible(&children[1], false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(ui.next_deadline().is_some());
     ui.set_visible(&root, false).unwrap();
     assert!(ui.next_deadline().is_none());
@@ -295,11 +295,11 @@ fn paint_changes_reuse_measurement_and_static_siblings() {
             leaf("b"),
         ]))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let before = measurements.get();
     ui.invalidate(&ui.children(&root).unwrap()[0], Invalidation::Paint)
         .unwrap();
-    assert_eq!(ui.flush(Duration::ZERO).unwrap().components_updated, 1);
+    assert_eq!(ui.flush(ui.now()).unwrap().components_updated, 1);
     assert_eq!(measurements.get(), before);
     ui.paint().unwrap();
     assert!(ui.next_deadline().is_none());
@@ -328,7 +328,7 @@ fn mount_panic_rolls_back_new_subtree_and_reconciliation() {
     let root = ui
         .mount_tree(Element::new("root", CustomRow).children([leaf("kept")]))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let kept = ui.children(&root).unwrap();
     let log = Rc::new(RefCell::new(Vec::new()));
     let make = |name, panic_mount| {
@@ -462,7 +462,7 @@ fn layout_failure_keeps_previous_geometry_and_phase_is_restored() {
             ),
         ]))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let children = ui.children(&root).unwrap();
     let before = ui.bounds(&children[0]).unwrap();
     let observed = ui.inspect();
@@ -475,7 +475,7 @@ fn layout_failure_keeps_previous_geometry_and_phase_is_restored() {
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0).unwrap())
         .unwrap();
     assert_eq!(
-        ui.flush(Duration::ZERO),
+        ui.flush(ui.now()),
         Err(RuntimeError::Layout(LayoutError::InvalidChild))
     );
     assert_eq!(ui.bounds(&children[0]).unwrap(), before);
@@ -483,7 +483,7 @@ fn layout_failure_keeps_previous_geometry_and_phase_is_restored() {
     assert!(ui.validation_report().pending || !cfg!(debug_assertions));
     signal.set(true).unwrap();
     fail.set(false);
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_ne!(ui.bounds(&children[0]).unwrap(), before);
     ui.paint().unwrap();
 }
@@ -512,7 +512,7 @@ fn wrap_exact_fit_oversize_and_resize_preserve_identity() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let ids = ui.children(&root).unwrap();
     let boxes: Vec<_> = ids
         .iter()
@@ -529,14 +529,14 @@ fn wrap_exact_fit_oversize_and_resize_preserve_identity() {
     );
     ui.set_viewport(Viewport::new(87.0, 200.0, 1.25).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.children(&root).unwrap(), ids);
     assert_eq!(
         ui.bounds(&ids[1]).unwrap().unwrap().values(),
         [0.0, 28.0, 40.0, 30.0]
     );
     ui.set_visible(&ids[0], false).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.bounds(&ids[1]).unwrap().unwrap().values(),
         [0.0, 0.0, 40.0, 30.0]
@@ -558,7 +558,7 @@ fn grid_tracks_share_columns_and_weighted_spare_space() {
     )
     .unwrap();
     let root = ui.mount_tree(Element::new("grid", grid)).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let ids = ui.children(&root).unwrap();
     assert_eq!(
         ui.bounds(&ids[0]).unwrap().unwrap().values(),
@@ -597,7 +597,7 @@ fn a_content_column_counts_toward_the_grid_minimum() {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let grid = ui.children(&root).unwrap()[0].clone();
     let wide = ui.children(&grid).unwrap()[0].clone();
     // The grid keeps the content column and the gap instead of letting the
@@ -634,7 +634,7 @@ fn composed_wrapping_uses_viewport_not_unbounded_preference() {
                 .unwrap(),
             ))
             .unwrap();
-        ui.flush(Duration::ZERO).unwrap();
+        ui.flush(ui.now()).unwrap();
         let flow = ui.children(&root).unwrap()[0].clone();
         let children = ui.children(&flow).unwrap();
         assert_eq!(
@@ -658,7 +658,7 @@ fn composed_wrapping_uses_viewport_not_unbounded_preference() {
             )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let flow = ui.children(&root).unwrap()[0].clone();
     let second = ui.children(&flow).unwrap()[1].clone();
     assert_eq!(
@@ -675,7 +675,7 @@ fn hard_limits_constrain_root_and_grid_allocations() {
     };
     let mut ui = runtime();
     let root = ui.mount_tree(Element::new("root", bounded())).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.bounds(&root).unwrap().unwrap().values(),
         [0.0, 0.0, 40.0, 20.0]
@@ -696,7 +696,7 @@ fn hard_limits_constrain_root_and_grid_allocations() {
             .unwrap(),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let child = ui.children(&root).unwrap()[0].clone();
     assert_eq!(
         ui.bounds(&child).unwrap().unwrap().values(),
@@ -727,7 +727,7 @@ fn hard_width_limit_constrains_measurement_before_wrapped_height() {
             )]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let limited = ui.children(&root).unwrap()[0].clone();
     assert_eq!(
         ui.bounds(&limited).unwrap().unwrap().values(),
@@ -805,19 +805,19 @@ fn translated_leaf_keeps_arrangement_and_font_metric_dependencies() {
             )]),
         )
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     ui.paint().unwrap();
     assert_eq!(arrangements.get(), 1);
     let leaf = ui.children(&root).unwrap()[0].clone();
     geometry.set([40.0, 100.0, 200.0]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 1);
     assert_eq!(
         ui.bounds(&leaf).unwrap().unwrap().values(),
         [40.0, 0.0, 100.0, 24.0]
     );
     geometry.set([40.0, 100.0, 80.0]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 1);
     assert_eq!(
         ui.paint().unwrap().commands(),
@@ -833,24 +833,24 @@ fn translated_leaf_keeps_arrangement_and_font_metric_dependencies() {
             fonts.default_font(FontRole::Monospace).unwrap(),
         )
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 2);
     // Skip once more, then change a metric read only during arrangement.
     geometry.set([30.0, 100.0, 80.0]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 2);
     ui.theme().set_density(Density::Comfortable).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 3);
     geometry.set([30.0, 120.0, 80.0]).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 4);
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.25).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 5);
     ui.invalidate(&leaf, Invalidation::Layout).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(arrangements.get(), 6);
 }
 
@@ -864,7 +864,7 @@ fn bordered_container_paints_a_rounded_panel_above_its_child() {
             .border_role(ColorRole::PanelBorder),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let scene = ui.paint().unwrap();
     let commands = scene.commands();
     let rounded = |command: &DrawCommand| {
@@ -914,7 +914,7 @@ fn inspection_reports_the_painted_border_stroke_and_omits_an_unpainted_one() {
         ]),
     ))
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let unpainted = ui.inspect();
     assert_eq!(
         unpainted.components[1].details.box_model.border, None,
@@ -1031,19 +1031,19 @@ fn reparenting_moves_retained_state_focus_and_navigation_order() {
             ]),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let [left, right] = <[WidgetId; 2]>::try_from(ui.children(&root).unwrap()).unwrap();
     let item = ui.children(&left).unwrap()[0].clone();
     ui.focus(&item).unwrap();
     ui.key_input(KeyCode::KeyA, KeyAction::Press).unwrap();
     ui.key_input(KeyCode::KeyA, KeyAction::Release).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(presses(&ui, "item"), InspectValue::Number(1.0));
     let before = updates.get();
     let original = incarnation(&ui, "item");
 
     ui.reparent(&item, &right, 0).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.children(&right).unwrap(),
         [item.clone(), ui.children(&right).unwrap()[1].clone()],
@@ -1087,7 +1087,7 @@ fn reparenting_moves_retained_state_focus_and_navigation_order() {
         ],
     )
     .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(
         ui.reparent(&item, &left, 0),
         Err(RuntimeError::DuplicateKey("item".into())),
@@ -1109,7 +1109,7 @@ fn a_promoted_surface_root_cannot_move_to_another_owner() {
             Element::new("other", Column::new([])),
         ]))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let [host, other] = <[WidgetId; 2]>::try_from(ui.children(&root).unwrap()).unwrap();
     let popover = ui.children(&host).unwrap()[0].clone();
     assert_eq!(
@@ -1131,7 +1131,7 @@ fn a_child_moved_inside_its_describing_parent_stays_described_by_it() {
             Element::new("away", Column::new([])),
         ]))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let home = support::key_path(&ui, &root, &["home"]).unwrap();
     let inner = support::key_path(&ui, &home, &["inner"]).unwrap();
     let away = support::key_path(&ui, &root, &["away"]).unwrap();
@@ -1146,7 +1146,7 @@ fn a_child_moved_inside_its_describing_parent_stays_described_by_it() {
     // Moved deeper into `home`, the item is still described by `home`.
     ui.reparent(&item, &inner, usize::MAX).unwrap();
     ui.reconcile_children(&home, described()).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.children(&home).unwrap(), std::slice::from_ref(&inner));
     let held = ui.children(&inner).unwrap();
     assert_eq!(held.len(), 2);
@@ -1233,12 +1233,12 @@ fn fully_clipped_animation_pauses_and_revealing_restarts_without_remount()
             },
         )]),
     )?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let child = ui.children(&root)?[0].clone();
     ui.paint()?;
     assert_eq!(ui.next_deadline(), Some(Duration::from_nanos(8_333_333)));
     width.set(0.0)?;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     ui.paint()?;
     assert_eq!(ui.next_deadline(), None);
     assert!(!ui.needs_paint());
@@ -1303,19 +1303,18 @@ fn scrolling_moves_a_composite_component_without_arranging_it_again() {
             ScrollArea::new(Element::new("rows", Column::new(rows))),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let column = ui.children(&scroll).unwrap()[0].clone();
     let row = ui.children(&column).unwrap()[3].clone();
     let label = ui.children(&row).unwrap()[0].clone();
     let before = ui.bounds(&label).unwrap().unwrap();
     let arranged = arranges.get();
 
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(50.0, 50.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, 30.0).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
     let after = ui.bounds(&label).unwrap().unwrap();
     assert_eq!(
         arranges.get(),
@@ -1335,7 +1334,7 @@ fn scrolling_moves_a_composite_component_without_arranging_it_again() {
     // A new size still arranges them.
     ui.set_viewport(Viewport::new(280.0, 150.0, 1.0).unwrap())
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     assert!(arranges.get() > arranged);
     assert_eq!(
         ui.bounds(&label).unwrap().unwrap().width(),
@@ -1424,7 +1423,7 @@ fn a_failed_layout_pass_leaves_no_placement_to_reuse() {
             )),
         ))
         .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     let sized = ui.children(&scroll).unwrap()[0].clone();
     let counted = ui.children(&sized).unwrap()[0].clone();
     let label = ui.children(&counted).unwrap()[0].clone();
@@ -1433,18 +1432,18 @@ fn a_failed_layout_pass_leaves_no_placement_to_reuse() {
     // A wider allocation fails after the first child was arranged for it.
     fail.set(true);
     width.set(300.0).unwrap();
-    assert!(ui.flush(Duration::ZERO).is_err());
+    assert!(ui.flush(ui.now()).is_err());
     fail.set(false);
     width.set(200.0).unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    ui.flush(ui.now()).unwrap();
     // Scrolling moves the child at its committed size: its placements must be
     // the committed ones, not the failed pass's.
-    ui.pointer_input(PointerEvent::new(
+    support::pointer_at(
+        &mut ui,
         Point::new(50.0, 50.0).unwrap(),
         PointerKind::Scroll(Point::new(0.0, 20.0).unwrap()),
-    ))
-    .unwrap();
-    ui.flush(Duration::ZERO).unwrap();
+    );
+    ui.flush(ui.now()).unwrap();
     assert_eq!(ui.bounds(&label).unwrap().unwrap().width(), 180.0);
 }
 
@@ -1467,7 +1466,7 @@ fn replace_root_commits_one_fresh_session_only_after_admission() -> Result<(), R
     };
     let old = ui.mount_tree(document("doc"))?;
     let mut endpoint = old.clone();
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let edit = ui.children(&old)?[0].clone();
     ui.focus(&edit)?;
     let invalid = Element::new("doc", Column::new([leaf("x"), leaf("x")]));
@@ -1488,7 +1487,7 @@ fn replace_root_commits_one_fresh_session_only_after_admission() -> Result<(), R
     assert_eq!(ui.key(&edit), Err(RuntimeError::Unmounted));
     assert_eq!(ui.focused(), None);
     endpoint = next;
-    ui.flush(Duration::ZERO)?;
+    ui.flush(ui.now())?;
     let current = ui.children(&endpoint)?[0].clone();
     ui.focus(&current)?;
     assert_eq!(

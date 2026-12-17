@@ -2590,9 +2590,7 @@ impl Component for VirtualList {
             }
             PointerKind::Move if self.armed.is_some() => {
                 if let Some(armed) = &self.armed
-                    && (event.position().x() - armed.origin.x())
-                        .hypot(event.position().y() - armed.origin.y())
-                        >= crate::DRAG_THRESHOLD
+                    && event.position().distance(armed.origin) >= crate::DRAG_THRESHOLD
                 {
                     // The pressed item by key; it may have moved or gone.
                     let index = self
