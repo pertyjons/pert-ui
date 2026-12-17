@@ -111,10 +111,12 @@ Extract only the parts both consumers actually duplicate without domain policy.
   ([activation.rs](../crates/pert-ui-runtime/src/activation.rs)), `ClickCounter`,
   `DRAG_THRESHOLD`, public `ScrollbarGeometry`/`ScrollbarGrab`
   ([scrollbar.rs](../crates/pert-ui-widgets/src/scrollbar.rs)), and internal drags in
-  `SplitPane`, `Table` dividers and `ColorPicker`. Neither `diagram-editor` nor
-  `interval-editor` currently wires `Permission` into its canvas (the interval editor
-  checks a local `locked` flag). Since 0.3.183 both use `DRAG_THRESHOLD` instead of
-  their own constants.
+  `SplitPane`, `Table` dividers and `ColorPicker`. Both editors use `DRAG_THRESHOLD`.
+  The diagram canvas does not use `Permission`. The
+  [interval editor](../examples/interval-editor/src/main.rs)
+  maps its lock to a `Permission` through `IntervalGrid::editable`. The
+  [grid](../examples/interval-editor/src/grid.rs) cancels an active edit when
+  that permission is revoked. Use this case to test cancellation.
 - **Required invariants if extracted:**
   - **Coordinate spaces:** Measure the movement threshold (`DRAG_THRESHOLD`) in
     *window pixels*, but keep the grab anchor/offset in *content space* so zoom and
