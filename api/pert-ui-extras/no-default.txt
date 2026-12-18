@@ -105,6 +105,30 @@ impl<T> core::marker::Unpin for pert_ui_extras::Fader<T> where T: core::marker::
 impl<T> core::marker::UnsafeUnpin for pert_ui_extras::Fader<T> where T: core::marker::UnsafeUnpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::UnsafeUnpin
 impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::Fader<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::Fader<T>
+pub struct pert_ui_extras::Gauge
+impl pert_ui_extras::Gauge
+pub fn pert_ui_extras::Gauge::bands(self, impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::runtime::theme::ColorRole)>) -> Self
+pub fn pert_ui_extras::Gauge::markers(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_core::normalized::NormalizedValue>) -> Self
+pub fn pert_ui_extras::Gauge::new(pert_ui_runtime::live_source::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
+pub fn pert_ui_extras::Gauge::quiet_after(self, core::time::Duration) -> Self
+pub fn pert_ui_extras::Gauge::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
+pub fn pert_ui_extras::Gauge::secondary(self, pert_ui_runtime::live_source::SeriesSource<f32>) -> Self
+impl core::fmt::Debug for pert_ui_extras::Gauge
+pub fn pert_ui_extras::Gauge::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::runtime::Component for pert_ui_extras::Gauge
+pub fn pert_ui_extras::Gauge::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Gauge::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
+pub fn pert_ui_extras::Gauge::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Gauge::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
+pub fn pert_ui_extras::Gauge::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::Gauge::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl core::marker::Freeze for pert_ui_extras::Gauge
+impl !core::marker::Send for pert_ui_extras::Gauge
+impl !core::marker::Sync for pert_ui_extras::Gauge
+impl core::marker::Unpin for pert_ui_extras::Gauge
+impl core::marker::UnsafeUnpin for pert_ui_extras::Gauge
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::Gauge
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::Gauge
 pub struct pert_ui_extras::Knob<T: pert_ui_widgets::numeric_controls::DragValue>(_)
 impl pert_ui_extras::Knob<f32>
 pub fn pert_ui_extras::Knob<f32>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>

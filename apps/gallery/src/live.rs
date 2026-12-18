@@ -364,7 +364,7 @@ impl Workload {
             "live-widgets-page",
             ScrollArea::new(Container::new(Element::new(
                 "live-widgets",
-                Column::new([frame("widgets-example", "A trace and two meters", [Element::new(
+                Column::new([frame("widgets-example", "Latest readings and peaks", [Element::new(
                         "widgets-help",
                         Label::new(
                             "A producer thread writes a waveform and its level. The library's Trace draws the recent waveform and both LevelMeters the level, each scaled by a ParameterSpec, so no unit is assumed. Stopped, nothing is read: the plots are empty before the first run and keep their last reading after one.",
@@ -373,7 +373,7 @@ impl Workload {
                         "widgets-state",
                         Label::new(running.map(|&running| {
                             if running {
-                                "Running: the trace reads the waveform and both meters read the level."
+                                "Running: compare the latest sample with the peak of each batch."
                             } else {
                                 "Stopped: the producer waits and the plots hold still. Turn on Run to read."
                             }
@@ -395,7 +395,7 @@ impl Workload {
                         Row::new([
                             Element::new("widgets-scope", PlotBackground).children([Element::new(
                                 "widgets-trace",
-                                Trace::new(self.trace.clone(), signal)
+                                Trace::new(self.trace.clone(), signal.clone())
                                     .running_signal(running.clone()),
                             )]),
                             Element::new(
@@ -415,7 +415,14 @@ impl Workload {
                         "widgets-meter",
                         LevelMeter::new(self.level.clone(), level)
                             .peak_hold(Duration::from_secs(1))
-                            .running_signal(running),
+                            .running_signal(running.clone()),
+                    ), Element::new("widgets-gauge-title",
+                        Label::new("Latest waveform sample above, level below. The center tick marks zero.").style(TextStyle::Caption),
+                    ), Element::new("widgets-gauge",
+                        pert_ui_extras::Gauge::new(self.trace.clone(), signal.clone())
+                            .bands([(signal.normalize(&-1.)?,ColorRole::Error),(signal.normalize(&-0.8)?,ColorRole::Outline),(signal.normalize(&0.8)?,ColorRole::Error)])
+                            .markers([signal.normalize(&0.)?]).secondary(self.level.clone())
+                            .quiet_after(Duration::from_secs(1)).running_signal(running),
                     )])]),
             )).padding(MetricRole::ContentMargin).key("widgets-margin").structural()),
         ))

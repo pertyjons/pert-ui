@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Gauge` in extras for latest samples, colored bands, reference marks,
+  a second series and optional quiet deadlines.
+
 - Added `RangeSlider` and `SliderRange` in extras for two handles and
   whole-interval dragging on continuous and stepped scales.
 

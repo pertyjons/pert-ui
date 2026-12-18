@@ -130,6 +130,8 @@ macro_rules! drag_widget {
 }
 
 mod fader;
+mod gauge;
+pub use gauge::Gauge;
 mod knob;
 mod range_slider;
 pub use fader::{Fader, FaderOrigin};

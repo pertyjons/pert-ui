@@ -25,6 +25,10 @@ beyond the inner arc. A value of 121 is outside the parameter.
 Try **Price interval** on **Knobs & sliders**. Move the selection to
 the right edge to change 20–60 to 60–100. Escape rolls back the preview.
 
+Start **Level & trace**. The gauge shows the latest waveform sample
+above the track and the level below, with colored bands near both ends.
+Compare them with the peak meter above it.
+
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and
@@ -113,7 +117,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins, caps and shadows, then zoom to inspect their edges. |
 | Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
 | Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare linear, radial and sweep gradients below it. |
-| Text, graphics & appearance › Level & trace | `meters` | Start the producer. Both meters read the same signal and the trace shows the recent samples. |
+| Text, graphics & appearance › Level & trace | `meters` | Start the producer. Compare the latest samples on the gauge with the held peak on the meter. |
 | Animation › Pixel effects | `pixels` | Click the plasma and press Space to cycle palettes, then press 2 to fly through the tunnel. |
 | Animation › Vector graphics | `vectors` | Drag to rotate, then press 2 to twist the mesh into rubber. |
 | Animation › Scrollers | `scrollers` | Edit the greeting, then click the preview and hold Up to deepen the wave. |

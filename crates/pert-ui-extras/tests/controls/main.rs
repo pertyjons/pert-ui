@@ -6,6 +6,7 @@ mod document_navigation;
 mod fader;
 #[cfg(feature = "document")]
 mod font;
+mod gauge;
 mod knob;
 mod range_slider;
 mod stepped_knob;

@@ -56,6 +56,10 @@ The **Price interval** example on **Knobs & sliders** binds one
 `Signal<SliderRange>` to `pert_ui_extras::RangeSlider`. The floating value
 previews a drag. The label changes only on release. Use Space to switch ends.
 
+Compare **Level & trace** in the gallery. `pert_ui_extras::Gauge` reads
+the latest sample in a drain. `LevelMeter` retains the peak. Set
+`quiet_after` on a gauge to mute a pointer after an interval without samples.
+
 ## Guide chapters
 
 The chapter sources are in [`crates/pert-ui/src/guide/`](../crates/pert-ui/src/guide/);

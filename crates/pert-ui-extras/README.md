@@ -20,6 +20,12 @@ Use `show_effective(true)` to add a secondary dot on a dial or a side
 mark beside a fader when there is room beyond its handle. Only distinct
 readings on the editable scale appear. The readout keeps the edited value.
 
+## Latest readings
+
+`Gauge` shows the latest delivered sample above a scale and can show a
+second series below. Add normalized threshold bands and reference ticks
+with `bands` and `markers`. Use the facade's `LevelMeter` to hold peaks.
+
 ## Interval selection
 
 `RangeSlider` edits a single `Signal<SliderRange>` with a continuous or
