@@ -11,6 +11,7 @@ pub(crate) enum Page {
     Scroll,
     Sections,
     Transforms,
+    Manipulation,
     State,
     Navigation,
     Breadcrumbs,
@@ -173,6 +174,14 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 purpose: "Zoom, pan and turn content that stays interactive.",
                 components: "ZoomView AxisMapping",
                 help: "Zoom the canvas at the pointer. The controls on the cards remain interactive.",
+            },
+            Entry {
+                page: Page::Manipulation,
+                key: "manipulation",
+                title: "Direct manipulation",
+                purpose: "Move and resize a card, test a path, arrange tiles and navigate a zoomed sheet.",
+                components: "DragTracker DragStep ResizeHandle SnapGuides EdgeScroll Point Rect Projection ViewTransform ViewScale AxisMapping",
+                help: "Drag the card, then scroll down to select and align tiles. Zoom in to pan with the overview.",
             },
             Entry {
                 page: Page::State,

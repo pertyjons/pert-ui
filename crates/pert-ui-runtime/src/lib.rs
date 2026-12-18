@@ -47,11 +47,11 @@ pub use pert_ui_scene::{
     ImageSampling, Inner, LayerClip, Length, LimitError, LineCap, LineJoin, MaskBlend, MaskId,
     MaskImage, Opacity, OpacityError, OpaqueColor, Paint, Path, PathBuilder, PathElement,
     PathError, PhysicalExtent, Point, PreparedCorner, PreparedPaint, PreparedShadow, PreparedShape,
-    PreparedStroke, QuarterTurn, RasterImage, RecordedPaint, Rect, ResourceKind, SceneError,
-    Shadow, ShadowCaster, ShadowParameters, Shape, ShapeCoverage, ShapeGeometry, ShapeParameters,
-    ShapePrepareError, ShapeStyle, Size, StrokeCoverage, StrokePrepareError, StrokeSegment,
-    StrokeStyle, Transform2D, TranslucentColorError, TriangleGeometry, UiZoom, VectorGeometry,
-    VectorId, VectorRasterizer, VectorStyle, ViewScale, ViewTransform, Viewport,
+    PreparedStroke, Projection, QuarterTurn, RasterImage, RecordedPaint, Rect, ResourceKind,
+    SceneError, Shadow, ShadowCaster, ShadowParameters, Shape, ShapeCoverage, ShapeGeometry,
+    ShapeParameters, ShapePrepareError, ShapeStyle, Size, StrokeCoverage, StrokePrepareError,
+    StrokeSegment, StrokeStyle, Transform2D, TranslucentColorError, TriangleGeometry, UiZoom,
+    VectorGeometry, VectorId, VectorRasterizer, VectorStyle, ViewScale, ViewTransform, Viewport,
 };
 pub use workspace::{
     IgnoredEntry, RestoreRejection, ViewState, Workspace, WorkspaceError, WorkspacePath,
@@ -125,6 +125,8 @@ pub use drag::{
     DRAG_THRESHOLD, DragEvent, DragInspection, DragOutcome, DragPayload, DragPhase, DragPreview,
     DragRole, DropOperation, DropOperations, DropResponse,
 };
+mod pointer_gesture;
+pub use pointer_gesture::{DragStep, DragTracker};
 mod click;
 pub use click::ClickCounter;
 mod pointer;
@@ -336,7 +338,7 @@ pub mod component {
         SemanticRole, SemanticValue, Semantics, ShortcutBinding, ShortcutScope, ValidationHints,
     };
     #[doc(no_inline)]
-    pub use crate::{ClickCounter, Easing, Transition};
+    pub use crate::{ClickCounter, DragStep, DragTracker, Easing, Transition};
     #[doc(no_inline)]
     pub use crate::{
         Color, ColorRole, Corner, CornerKind, CornerPosition, DisplayList, DrawCommand, FillRule,

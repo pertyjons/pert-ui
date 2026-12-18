@@ -241,6 +241,8 @@ pub enum CursorIcon {
     ResizeVertical,
     /// Northwest/southeast resizing, such as a bottom-right size grip.
     ResizeDiagonal,
+    /// Northeast/southwest resizing, such as a top-right or bottom-left size grip.
+    ResizeAntiDiagonal,
     /// Moving a freely positioned component.
     Move,
     /// Holding something that is being dragged, with no different outcome to show.

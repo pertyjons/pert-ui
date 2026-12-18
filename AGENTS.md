@@ -251,6 +251,7 @@ cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example layout_ch
 cargo run --locked -p pert-ui-example-text-editor -- --headless
 cargo run --locked -p pert-ui-example-interval-editor -- --headless
 cargo run --locked -p pert-ui-example-diagram-editor -- --headless
+cargo run --locked -p pert-ui-example-tone-curve -- --headless
 cargo run --locked -p pert-ui-example-live-mixer -- --headless
 cargo run --locked -p pert-ui-example-log-explorer -- --headless --lines 10000
 cargo run --locked -p pert-ui-example-inventory -- --headless --items 2000

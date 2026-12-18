@@ -11,8 +11,8 @@ use crate::pages::{
     },
     data::{collections, drag_and_drop, file_browser, images, vector_shapes, virtual_list},
     layout::{
-        NavigationTargets, layout, navigation, region_layouts, scrolling, sections, splits, state,
-        tool_windows, transforms,
+        NavigationTargets, layout, manipulation, navigation, region_layouts, scrolling, sections,
+        splits, state, tool_windows, transforms,
     },
     properties::property_grid,
     surfaces::{floating_windows, menu_bar, transient_surfaces},
@@ -271,6 +271,7 @@ impl Gallery {
                     Page::Scroll => scrolling(&status)?,
                     Page::Sections => sections(ui)?,
                     Page::Transforms => transforms(ui)?,
+                    Page::Manipulation => manipulation(ui)?,
                     Page::State => state(
                         ui,
                         [&detach_command, &guarded_command],

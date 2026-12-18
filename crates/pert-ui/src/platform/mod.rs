@@ -949,6 +949,7 @@ fn is_key_release(event: &WindowEvent) -> bool {
 fn native_cursor(icon: crate::CursorIcon) -> winit::window::CursorIcon {
     match icon {
         crate::CursorIcon::ResizeDiagonal => winit::window::CursorIcon::NwseResize,
+        crate::CursorIcon::ResizeAntiDiagonal => winit::window::CursorIcon::NeswResize,
         crate::CursorIcon::Move => winit::window::CursorIcon::Move,
         crate::CursorIcon::Grabbing => winit::window::CursorIcon::Grabbing,
         crate::CursorIcon::Copy => winit::window::CursorIcon::Copy,
@@ -1203,6 +1204,19 @@ fn flushes_motion_first(event: &WindowEvent) -> bool {
 mod tests {
     use super::*;
     use crate::platform::presenter::RenderError;
+
+    #[test]
+    fn diagonal_cursors_preserve_the_resize_axis() {
+        use winit::window::CursorIcon as Native;
+        assert_eq!(
+            native_cursor(crate::CursorIcon::ResizeDiagonal),
+            Native::NwseResize
+        );
+        assert_eq!(
+            native_cursor(crate::CursorIcon::ResizeAntiDiagonal),
+            Native::NeswResize
+        );
+    }
 
     #[test]
     fn motion_is_delivered_before_a_modifier_change() {

@@ -1,6 +1,6 @@
 # Handover: Studio editor proposals
 
-2026-12-18 · Covers steps 0–2 through `df71cd6`.
+2026-12-18 · Covers steps 0–4.
 
 Read [the evaluation and plan](studio-editor-evaluation.md) first; it has the priorities,
 invariants and stop conditions. [studio-editor-gaps.md](studio-editor-gaps.md) is the
@@ -19,6 +19,10 @@ consumer's original proposal.
 - Step 2 added `InlineToggle::controlled(checked: bool, name, on_change)`.
   Use `Dynamic` over `ToolWindowController::expanded_binding` to follow the
   restored layout without a second writable signal.
+
+- Steps 3 and 4 explored direct manipulation in the editors and the gallery.
+  See [the results](editor-primitives.md#results-on-2026-12-18) for what is
+  shared and what stays with each application.
 
 ## Evidence for step 1
 
@@ -52,15 +56,8 @@ cancellation. Native checks and verification in Studio remain open.
 
 ## Next
 
-1. Start step 3 by comparing the diagram and interval editors. Inventory
-   gesture handling, selection, snapping, resize handles and viewport code.
-   Consider a tone curve editor as another example.
-2. Probe #1, #2, the rest of #3, #4 and captured #11 through the public
-   facade. Use `PointerDrag` for headless checks.
-3. In step 4, extract reusable behavior. Revisit the two-consumer
-   rule for small related geometry helpers before choosing the API. Keep model edits and
-   undo history in the application.
-4. Try H3 and H4 in the existing examples in step 5.
+Step 5 is a separate evaluation of H3 (list rows from ordinary data) and
+H4 (ordering rows by a table sort) in existing examples.
 
 The displayed working range (#7c) and badge clipping (#12) need maintainer
 decisions when work reaches those proposals.

@@ -119,7 +119,7 @@ struct Gesture {
     row: i64,
     /// What moves, as it was at the press; the pressed interval is first.
     members: Vec<Interval>,
-    dragging: bool,
+    tracker: DragTracker,
     /// Pressed while editing was not permitted: nothing moves, but releasing
     /// still decides the selection.
     locked: bool,
@@ -141,6 +141,19 @@ enum Scroll {
     },
 }
 
+/// Only a preview until primary release. Empty cells also allow selection
+/// when document editing is locked.
+struct Band {
+    size: Size,
+    offset: f64,
+    axis: pert_ui::AxisMapping,
+    tracker: DragTracker,
+    from: Point,
+    rect: Option<Rect>,
+    add: bool,
+    before: Selection,
+}
+
 pub struct IntervalGrid {
     name: &'static str,
     source: ReadSignal<Snapshot>,
@@ -160,6 +173,7 @@ pub struct IntervalGrid {
     shared_rows: Option<Signal<Length>>,
     extents: Cell<ScrollbarMetrics>,
     gesture: Option<Gesture>,
+    band: Option<Band>,
     scroll: Option<Scroll>,
     /// The bar under the pointer.
     hovered: Option<Orientation>,
@@ -209,6 +223,7 @@ impl IntervalGrid {
             shared_rows: None,
             extents: Cell::new(ScrollbarMetrics::STANDARD),
             gesture: None,
+            band: None,
             scroll: None,
             hovered: None,
             marked: None,
@@ -258,13 +273,21 @@ impl IntervalGrid {
         match event.kind() {
             // A drag owns the pointer: other buttons and the wheel wait.
             PointerKind::Press(_) | PointerKind::Scroll(_) | PointerKind::Pinch(_)
-                if self.gesture.is_some() || self.scroll.is_some() => {}
-            PointerKind::Press(PointerButton::Primary) => self.press(cx, at)?,
+                if self.busy() => {}
+            PointerKind::Press(PointerButton::Primary) => self.press(cx, event.position(), at)?,
             PointerKind::Press(PointerButton::Middle) => {
                 cx.capture_pointer()?;
                 self.scroll = Some(Scroll::Pan { last: at });
             }
-            PointerKind::Move if self.gesture.is_some() => self.drag(cx, at)?,
+            PointerKind::Move if self.band.is_some() => {
+                self.extend_band(cx, event.position(), at)?
+            }
+            PointerKind::Release(button) if self.band.is_some() => {
+                if button == PointerButton::Primary {
+                    self.finish_band(cx)?;
+                }
+            }
+            PointerKind::Move if self.gesture.is_some() => self.drag(cx, event.position(), at)?,
             PointerKind::Move if self.scroll.is_some() => self.scroll(cx, at)?,
             PointerKind::Move => {
                 let hovered = self.bar_at(at)?.map(|(along, _)| along);
@@ -302,9 +325,90 @@ impl IntervalGrid {
         Ok(InputOutcome::Handled)
     }
 
+    fn busy(&self) -> bool {
+        self.gesture.is_some() || self.band.is_some() || self.scroll.is_some()
+    }
+
+    fn extend_band(
+        &mut self,
+        cx: &EventContext,
+        window: Point,
+        at: Point,
+    ) -> Result<(), RuntimeError> {
+        let geometry = self.geometry()?;
+        let Some(band) = &mut self.band else {
+            return Ok(());
+        };
+        let mut tracker = band.tracker;
+        match tracker.advance(window) {
+            DragStep::Pending => return Ok(()),
+            DragStep::Started => {
+                self.timeline.hold(cx.now(), self.view.axis)?;
+                band.axis = self.view.axis;
+                band.tracker = tracker;
+                self.clicks.reset();
+            }
+            DragStep::Dragging => {}
+        }
+        let area = geometry.content()?;
+        let end = Point::new(
+            at.x().clamp(area.x(), area.x() + area.width()),
+            at.y().clamp(0., area.height()),
+        )?;
+        let r = Rect::from_corners(band.from, end)?;
+        // A straight horizontal or vertical sweep still has a hit area.
+        let rect = Rect::new(
+            r.x().min(area.x() + area.width() - 1.),
+            r.y().min(area.height() - 1.),
+            r.width().max(1.),
+            r.height().max(1.),
+        )?
+        .intersection(area);
+        if band.rect != Some(rect) {
+            band.rect = Some(rect);
+            cx.invalidate(Invalidation::Paint);
+        }
+        Ok(())
+    }
+
+    fn finish_band(&mut self, cx: &EventContext) -> Result<(), RuntimeError> {
+        let Some(band) = self.band.take() else {
+            return Ok(());
+        };
+        cx.release_pointer();
+        self.keep_hold();
+        cx.invalidate(Invalidation::Paint);
+        let source = self.source.get()?;
+        if source.target != self.shown.target
+            || source.revision != self.shown.revision
+            || self.selection.get()? != band.before
+        {
+            return Ok(());
+        }
+        let mut selected = if band.add {
+            band.before
+        } else {
+            Selection::new()
+        };
+        if let Some(rect) = band.rect {
+            let geometry = self.geometry()?;
+            for interval in &self.sheet().intervals {
+                if let Some(row) = self.sheet().row_index(interval.row)
+                    && let Some(bounds) =
+                        geometry.interval_rect(row, interval.start, interval.end)?
+                    && rect.intersects(bounds)
+                {
+                    selected.insert(interval.id);
+                }
+            }
+        }
+        self.selection.set(selected)?;
+        Ok(())
+    }
+
     /// Says whether something is being dragged here.
     fn keep_hold(&mut self) {
-        if self.gesture.is_none() && self.scroll.is_none() {
+        if !self.busy() {
             self.hold = None;
         } else if self.hold.is_none() {
             self.hold = Some(self.timeline.held.hold());
@@ -344,7 +448,7 @@ impl IntervalGrid {
             Some(id) => self.help_anchor(id)?.map(|rect| (id, rect)),
             None => None,
         };
-        let busy = self.gesture.is_some() || self.scroll.is_some();
+        let busy = self.busy();
         if self.help.update(cx, part, busy, |id| {
             self.shown
                 .sheet
@@ -471,7 +575,12 @@ impl IntervalGrid {
         }
     }
 
-    fn press(&mut self, cx: &mut EventContext, at: Point) -> Result<(), RuntimeError> {
+    fn press(
+        &mut self,
+        cx: &mut EventContext,
+        window: Point,
+        at: Point,
+    ) -> Result<(), RuntimeError> {
         cx.request_focus();
         if let Some((along, bar)) = self.bar_at(at)? {
             cx.capture_pointer()?;
@@ -502,6 +611,21 @@ impl IntervalGrid {
         };
         // Opening a pattern above may have changed the selection.
         let mut selection = self.selection.get()?;
+        if matches!(hit, Hit::Cell { .. }) {
+            (self.host.pressed)(hit)?;
+            cx.capture_pointer()?;
+            self.band = Some(Band {
+                size: self.size.get(),
+                offset: self.offset.get(),
+                axis: self.view.axis,
+                tracker: DragTracker::new(window),
+                from: at,
+                rect: None,
+                add: cx.modifiers().shift,
+                before: selection,
+            });
+            return Ok(());
+        }
         if let Hit::Interval { id, zone } = hit {
             let additive = cx.modifiers().shift;
             let was_selected = selection.contains(&id);
@@ -533,7 +657,7 @@ impl IntervalGrid {
                     row: geometry.row_at(at.y()),
                     members: [pressed].into_iter().chain(others).cloned().collect(),
                     locked,
-                    dragging: false,
+                    tracker: DragTracker::new(window),
                     collapse,
                     changes: Vec::new(),
                 };
@@ -550,31 +674,34 @@ impl IntervalGrid {
     /// Follows a move. The runtime repeats the last one after a layout
     /// (`PointerEvent::is_refresh`), so this invalidates only when the
     /// proposal changed; otherwise the flush would never settle.
-    fn drag(&mut self, cx: &mut EventContext, at: Point) -> Result<(), RuntimeError> {
+    fn drag(
+        &mut self,
+        cx: &mut EventContext,
+        window: Point,
+        at: Point,
+    ) -> Result<(), RuntimeError> {
         let geometry = self.geometry()?;
-        let Some(gesture) = &self.gesture else {
+        let Some(gesture) = &mut self.gesture else {
             return Ok(());
         };
-        if !gesture.dragging && at.distance(gesture.from) < DRAG_THRESHOLD {
-            return Ok(());
-        }
-        if !gesture.dragging {
-            // Playback goes on, but from here the content rests under the
-            // drag. A mere click leaves it moving, so count from where it is.
-            self.timeline.hold(cx.now(), self.view.axis)?;
-            if let Some(gesture) = &mut self.gesture {
-                gesture.dragging = true;
+        // A failed hold must leave the click armed. Advance a copy until it succeeds.
+        let mut tracker = gesture.tracker;
+        match tracker.advance(window) {
+            DragStep::Pending => return Ok(()),
+            DragStep::Started => {
+                self.timeline.hold(cx.now(), self.view.axis)?;
+                gesture.tracker = tracker;
                 gesture.tick = geometry.tick(gesture.from.x());
+                self.clicks.reset();
             }
-            // A press after a drag is a first one again.
-            self.clicks.reset();
+            DragStep::Dragging => {}
         }
         let Some(gesture) = &self.gesture else {
             return Ok(());
         };
         // A drag across the rows leaves the time alone, even of an interval
         // that is not on a snapping position.
-        let ticks = if (at.x() - gesture.from.x()).abs() < DRAG_THRESHOLD {
+        let ticks = if (window.x() - gesture.tracker.origin().x()).abs() < DRAG_THRESHOLD {
             None
         } else {
             Some(geometry.tick(at.x()) - gesture.tick)
@@ -695,7 +822,7 @@ impl IntervalGrid {
             });
         }
         if gesture.collapse
-            && !gesture.dragging
+            && !gesture.tracker.is_dragging()
             && let Some(pressed) = gesture.members.first()
         {
             self.selection.set(Selection::from([pressed.id]))?;
@@ -729,7 +856,10 @@ impl IntervalGrid {
         let Some(rect) = geometry.interval_rect(index, start, end)? else {
             return Ok(None);
         };
-        let dragged = self.gesture.iter().filter(|gesture| gesture.dragging);
+        let dragged = self
+            .gesture
+            .iter()
+            .filter(|gesture| gesture.tracker.is_dragging());
         Ok(Some(Content {
             interval,
             row,
@@ -739,7 +869,14 @@ impl IntervalGrid {
             visible: rect.intersection(geometry.content()?),
             origin: geometry.x(start),
             scale: self.view.axis.pixels_per_unit(),
-            selected: self.selected.contains(&interval.id),
+            selected: match &self.band {
+                Some(Band {
+                    rect: Some(band),
+                    add,
+                    ..
+                }) => band.intersects(rect) || (*add && self.selected.contains(&interval.id)),
+                _ => self.selected.contains(&interval.id),
+            },
             lifted: dragged
                 .filter(|gesture| !gesture.locked)
                 .flat_map(|gesture| &gesture.members)
@@ -1048,6 +1185,17 @@ impl Component for IntervalGrid {
         }
         self.shown = shown;
         self.editable = editable;
+        if self.band.as_ref().is_some_and(|b| {
+            revised
+                || self.selected != b.before
+                || self.size.get() != b.size
+                || self.offset.get() != b.offset
+                || self.view.axis.pixels_per_unit() != b.axis.pixels_per_unit()
+                || (b.tracker.is_dragging() && b.axis != self.view.axis)
+        }) {
+            self.band = None;
+            cx.cancel_input();
+        }
         let ends = |gesture: &Gesture| revised || (!editable && !gesture.locked);
         if self.gesture.take_if(|gesture| ends(gesture)).is_some() {
             // The gesture's rows and intervals may be gone, so it ends here.
@@ -1098,7 +1246,9 @@ impl Component for IntervalGrid {
         if self.shared_rows.is_none() {
             self.offset.set(self.geometry()?.offset());
         }
-        if self.pointer_at.is_some() && before != (self.extents.get(), size, self.offset.get()) {
+        if (self.pointer_at.is_some() || self.band.is_some())
+            && before != (self.extents.get(), size, self.offset.get())
+        {
             // The final allocation may change both the hit and its clipped rectangle.
             cx.request_update();
         }
@@ -1106,6 +1256,9 @@ impl Component for IntervalGrid {
     }
 
     fn cursor(&self, at: Point) -> Option<CursorIcon> {
+        if self.band.is_some() {
+            return Some(CursorIcon::Default);
+        }
         match self.scroll {
             Some(Scroll::Pan { .. }) => return Some(CursorIcon::Grabbing),
             Some(Scroll::Bar { .. }) => return None,
@@ -1114,7 +1267,7 @@ impl Component for IntervalGrid {
         }
         let zone = match &self.gesture {
             _ if !self.editable => return None,
-            Some(gesture) if gesture.dragging => gesture.zone,
+            Some(gesture) if gesture.tracker.is_dragging() => gesture.zone,
             _ => match self.geometry().ok()?.hit(self.sheet(), at).ok()? {
                 Hit::Interval { zone, .. } => zone,
                 _ => return None,
@@ -1163,7 +1316,7 @@ impl Component for IntervalGrid {
     ) -> Result<InputOutcome, RuntimeError> {
         if event.code == KeyCode::Enter
             && event.transition == KeyTransition::Pressed
-            && self.gesture.is_none()
+            && !self.busy()
             && let (Some(open), Some(id)) = (&self.host.open, self.selected.first())
         {
             open(*id)?;
@@ -1174,7 +1327,7 @@ impl Component for IntervalGrid {
         }
         // Escape arrives as an ordinary key: the runtime has released the
         // pointer, but does not call `cancel_input`.
-        if self.gesture.is_some() || self.scroll.is_some() {
+        if self.busy() {
             self.cancel_input(cx);
         } else if self.selection.get()?.is_empty() {
             return Ok(InputOutcome::Ignored);
@@ -1188,6 +1341,7 @@ impl Component for IntervalGrid {
     /// is. The defaults of `cancel_input` and `focus_lost` come here, which
     /// covers losing focus or the pointer, hiding and removal.
     fn input_reset(&mut self) {
+        self.band = None;
         (self.gesture, self.scroll) = (None, None);
         self.keep_hold();
     }
@@ -1208,6 +1362,15 @@ impl Component for IntervalGrid {
                 // light of their own.
                 self.paint_trail(painter, &geometry)?;
                 self.paint_intervals(painter, &geometry)?;
+                if let Some(rect) = self.band.as_ref().and_then(|b| b.rect) {
+                    let color = painter.color(ColorRole::Primary);
+                    painter.draw_shape(
+                        rect,
+                        Shape::RECTANGLE,
+                        ShapeStyle::fill(color.scale_alpha(0.13)?)
+                            .with_border(Length::from(1), color),
+                    )?;
+                }
                 self.paint_edges(painter, &geometry)?;
                 self.paint_playhead(painter, &geometry)
             })?;

@@ -639,37 +639,191 @@ impl Timeline {
     }
 }
 
+/// Rows and positions are projected from the same snapshot as the grid.
+/// Recompute on snapshot or selection changes, never per playback frame.
+#[derive(PartialEq)]
+struct Summary {
+    target: crate::model::Target,
+    revision: u64,
+    rows: usize,
+    spans: Vec<(usize, i64, i64, bool)>,
+}
+
+const MAP_HEIGHT: f32 = 26.;
+
+#[derive(Clone, Copy)]
+struct Overview {
+    axis: AxisMapping,
+    start: f64,
+    span: f64,
+}
+
+impl Overview {
+    fn new(view: View, width: f64) -> Result<Option<Self>, GeometryError> {
+        if width <= 0. || view.extent <= 0. {
+            return Ok(None);
+        }
+        let axis = AxisMapping::new(0., width / view.extent)?;
+        let span = (width / view.axis.pixels_per_unit()).min(view.extent);
+        Ok(Some(Self {
+            axis,
+            start: view.axis.start(),
+            span,
+        }))
+    }
+    fn paint(
+        self,
+        p: &mut Painter,
+        area: Rect,
+        summary: &Summary,
+        view: View,
+    ) -> Result<(), DrawError> {
+        let background = p.color(ColorRole::SurfaceContainer);
+        let ink = p.color(ColorRole::Muted);
+        let accent = p.color(ColorRole::Primary);
+        let map = Rect::new(GUTTER, 0., area.width(), MAP_HEIGHT)?;
+        p.fill_rect(map, background);
+        let x = |t: f64| GUTTER + self.axis.pixel(t) as f32;
+        let h = (MAP_HEIGHT - 6.) / summary.rows.max(1) as f32;
+        p.with_clip(map, |p| {
+            for &(row, start, end, selected) in &summary.spans {
+                let left = x(start as f64);
+                p.fill_rect(
+                    Rect::new(
+                        left,
+                        3. + row as f32 * h,
+                        (x(end as f64) - left).max(1.),
+                        (h - 0.5).max(1.),
+                    )?,
+                    if selected { accent } else { ink },
+                );
+            }
+            let window = Rect::new(
+                x(self.start),
+                0.,
+                (self.axis.pixel(self.span) as f32).max(1.),
+                MAP_HEIGHT,
+            )?;
+            p.draw_shape(
+                window,
+                Shape::RECTANGLE,
+                ShapeStyle::fill(accent.scale_alpha(0.14)?).with_border(Length::from(1), accent),
+            )?;
+            if view.within() {
+                p.fill_rect(
+                    Rect::new(x(view.position), 0., 1., MAP_HEIGHT)?,
+                    p.color(ColorRole::Error),
+                );
+            }
+            Ok::<(), DrawError>(())
+        })?;
+        let title = p.text("Overview", None, TextStyle::Micro)?;
+        title.paint(
+            p,
+            Point::new(5., (MAP_HEIGHT - title.size().height()) / 2.)?,
+            ink,
+        )?;
+        Ok(())
+    }
+}
+
 /// What a press on the ruler does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Drag {
     Locate,
-    Pan { last: f32 },
+    Overview {
+        grab: f64,
+        before: AxisMapping,
+        fitted: bool,
+        follow: Option<bool>,
+        seek: u64,
+    },
+    Pan {
+        last: f32,
+    },
 }
 
-/// Labelled marks above the views, with their gutter left empty. Pressing it
-/// moves the playhead. It also tells the timeline how wide the views are.
+/// The overview pans, the labelled scale seeks, and layout reports the
+/// shared width of the timeline views.
 pub struct Ruler {
+    summary: ReadSignal<Rc<Summary>>,
+    shown: Option<Rc<Summary>>,
     timeline: Timeline,
     view: Option<View>,
     drag: Option<Drag>,
     hold: Option<Hold>,
     notifier: Option<Notifier>,
+    restore_error: Option<RuntimeError>,
     /// The width of the last layout, for the next notification.
     width: Cell<f64>,
 }
 
 impl Ruler {
-    const HEIGHT: f32 = 24.0;
+    const HEIGHT: f32 = 24.0 + MAP_HEIGHT;
 
-    pub fn new(timeline: Timeline) -> Self {
-        Self {
+    pub fn new(
+        timeline: Timeline,
+        source: &Signal<crate::model::Snapshot>,
+        selected: &Signal<std::collections::BTreeSet<crate::model::IntervalId>>,
+    ) -> Result<Self, RuntimeError> {
+        let summary = ReadSignal::combine((source, selected), |(doc, selection)| {
+            let sheet = &doc.sheet;
+            let spans = sheet
+                .intervals
+                .iter()
+                .filter_map(|i| {
+                    Some((
+                        sheet.row_index(i.row)?,
+                        i.start,
+                        i.end,
+                        selection.contains(&i.id),
+                    ))
+                })
+                .collect();
+            Rc::new(Summary {
+                target: doc.target,
+                revision: doc.revision,
+                rows: sheet.rows.len(),
+                spans,
+            })
+        })?;
+        Ok(Self {
+            summary,
+            shown: None,
             timeline,
             view: None,
             drag: None,
             hold: None,
             notifier: None,
+            restore_error: None,
             width: Cell::new(0.0),
+        })
+    }
+    fn restore_navigation(&mut self, cx: &EventContext) -> Result<(), RuntimeError> {
+        let prior = self.drag;
+        self.input_reset();
+        cx.invalidate(Invalidation::Paint);
+        if let Some(Drag::Overview {
+            before,
+            fitted,
+            follow,
+            seek,
+            ..
+        }) = prior
+        {
+            // Restore navigation, never rewind the clock or restart playback.
+            self.timeline.change(cx.now(), |state| {
+                state.axis = before;
+                state.fitted = fitted;
+                if state.seek == seek
+                    && let (Some(run), Some(follow)) = (&mut state.run, follow)
+                {
+                    run.follow = follow;
+                }
+                Ok(())
+            })?;
         }
+        Ok(())
     }
     fn locate(&self, cx: &EventContext, x: f32) -> Result<(), RuntimeError> {
         // Against the marks that are shown.
@@ -683,11 +837,25 @@ impl Ruler {
 
 impl Component for Ruler {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let next = cx.read_paint(&self.summary)?;
+        if matches!(self.drag, Some(Drag::Overview { .. }))
+            && self
+                .shown
+                .as_ref()
+                .is_some_and(|s| s.target != next.target || s.revision != next.revision)
+        {
+            self.input_reset();
+            cx.cancel_input();
+        }
+        self.shown = Some(next);
         self.notifier.get_or_insert_with(|| cx.notifier());
         self.view = Some(self.timeline.read(cx, Shows::Position)?);
         Ok(())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(error) = self.restore_error.take() {
+            return Err(error);
+        }
         if self.width.get() != self.timeline.width.get()? {
             self.timeline.set_width(cx.now(), self.width.get())?;
         }
@@ -712,7 +880,8 @@ impl Component for Ruler {
         Ok(())
     }
     fn cursor(&self, _: Point) -> Option<CursorIcon> {
-        matches!(self.drag, Some(Drag::Pan { .. })).then_some(CursorIcon::Grabbing)
+        matches!(self.drag, Some(Drag::Pan { .. } | Drag::Overview { .. }))
+            .then_some(CursorIcon::Grabbing)
     }
     fn pointer_input(
         &mut self,
@@ -723,6 +892,59 @@ impl Component for Ruler {
             return Ok(InputOutcome::Ignored);
         };
         match (event.kind(), self.drag) {
+            (PointerKind::Press(PointerButton::Primary), None)
+                if at.x() >= GUTTER && at.y() < MAP_HEIGHT =>
+            {
+                let Some(view) = self.view else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                let Some(map) = Overview::new(view, self.width.get())? else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                if map.span >= view.extent {
+                    return Ok(InputOutcome::Handled);
+                }
+                let tick = map.axis.value(f64::from(at.x() - GUTTER));
+                let inside = (map.start..=map.start + map.span).contains(&tick);
+                let grab = if inside {
+                    tick - map.start
+                } else {
+                    map.span / 2.
+                };
+                let state = self.timeline.state.get()?;
+                let anchor = view.anchor.unwrap_or(Anchor {
+                    run: state.run,
+                    seek: state.seek,
+                });
+                cx.request_focus();
+                cx.capture_pointer()?;
+                let hold = self.timeline.held.hold();
+                let result = if inside {
+                    self.timeline.hold(cx.now(), view.axis)
+                } else {
+                    self.timeline.scroll_to(cx.now(), tick - grab)
+                };
+                if let Err(error) = result {
+                    cx.release_pointer();
+                    return Err(error);
+                }
+                self.drag = Some(Drag::Overview {
+                    grab,
+                    before: view.axis,
+                    fitted: state.fitted,
+                    follow: anchor.run.map(|run| run.follow),
+                    seek: anchor.seek,
+                });
+                self.hold = Some(hold);
+            }
+            (PointerKind::Move, Some(Drag::Overview { grab, .. })) if !event.is_refresh() => {
+                if let Some(view) = self.view
+                    && let Some(map) = Overview::new(view, self.width.get())?
+                {
+                    let tick = map.axis.value(f64::from(at.x() - GUTTER));
+                    self.timeline.scroll_to(cx.now(), tick - grab)?;
+                }
+            }
             (PointerKind::Press(PointerButton::Primary), None) if at.x() >= GUTTER => {
                 cx.request_focus();
                 cx.capture_pointer()?;
@@ -744,7 +966,10 @@ impl Component for Ruler {
                 self.drag = Some(Drag::Pan { last: at.x() });
                 self.timeline.pan(cx.now(), f64::from(last - at.x()))?;
             }
-            (PointerKind::Release(PointerButton::Primary), Some(Drag::Locate))
+            (
+                PointerKind::Release(PointerButton::Primary),
+                Some(Drag::Locate | Drag::Overview { .. }),
+            )
             | (PointerKind::Release(PointerButton::Middle), Some(Drag::Pan { .. })) => {
                 self.input_reset();
                 cx.release_pointer();
@@ -770,8 +995,16 @@ impl Component for Ruler {
         {
             return Ok(InputOutcome::Ignored);
         }
-        self.cancel_input(cx);
+        self.restore_navigation(cx)?;
         Ok(InputOutcome::Handled)
+    }
+    fn cancel_input(&mut self, cx: &mut EventContext) {
+        if let Err(error) = self.restore_navigation(cx) {
+            self.restore_error.get_or_insert(error);
+            if let Some(notifier) = &self.notifier {
+                notifier.request();
+            }
+        }
     }
     fn input_reset(&mut self) {
         (self.drag, self.hold) = (None, None);
@@ -784,13 +1017,42 @@ impl Component for Ruler {
         let (width, height) = (painter.size().width(), painter.size().height());
         let area = Rect::new(GUTTER, 0.0, (width - GUTTER).max(0.0), height)?;
         let ink = painter.color(ColorRole::Muted);
+        if let Some(summary) = &self.shown
+            && let Some(map) = Overview::new(view, f64::from(area.width()))?
+        {
+            map.paint(painter, area, summary, view)?;
+        }
         painter.with_clip(area, |painter| {
+            if let Some(summary) = &self.shown {
+                for &(_, start, end, selected) in &summary.spans {
+                    if !selected {
+                        continue;
+                    }
+                    let left = axis.pixel(start as f64).max(0.);
+                    let right = axis.pixel(end as f64).min(f64::from(area.width()));
+                    if right > left {
+                        painter.fill_rect(
+                            Rect::new(
+                                GUTTER + left as f32,
+                                height - 3.,
+                                (right - left) as f32,
+                                3.,
+                            )?,
+                            painter.color(ColorRole::Primary),
+                        );
+                    }
+                }
+            }
             for mark in (self.timeline.marks)(axis, f64::from(area.width())) {
-                let Some(label) = &mark.label else { continue };
                 let x = GUTTER + axis.pixel(mark.tick as f64) as f32;
+                let Some(label) = &mark.label else {
+                    let h = if mark.strong { 6. } else { 3. };
+                    painter.fill_rect(Rect::new(x, height - h, 1., h)?, ink);
+                    continue;
+                };
                 painter.fill_rect(Rect::new(x, height - 8.0, 1.0, 8.0)?, ink);
                 let text = painter.text(label, None, TextStyle::Caption)?;
-                text.paint(painter, Point::new(x + 4.0, 3.0)?, ink)?;
+                text.paint(painter, Point::new(x + 4.0, MAP_HEIGHT + 3.0)?, ink)?;
             }
             Ok::<(), DrawError>(())
         })?;
@@ -815,7 +1077,11 @@ impl Component for Ruler {
     }
     fn inspect(&self) -> ComponentDetails {
         ComponentDetails {
-            semantics: Some(Semantics::new(SemanticRole::Group).name("Ruler")),
+            semantics: Some(
+                Semantics::new(SemanticRole::Group)
+                    .name("Ruler")
+                    .description("Pan in the overview above the scale. Drag on the scale to seek."),
+            ),
             ..ComponentDetails::default()
         }
     }

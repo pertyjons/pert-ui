@@ -1,6 +1,9 @@
 //! The Layout category: containers, splits, regions, scrolling, view
 //! transforms and retained state.
+mod composition;
+mod manipulation;
 mod navigation;
+pub(crate) use manipulation::manipulation;
 mod sections;
 mod tool_windows;
 mod transforms;

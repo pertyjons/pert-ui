@@ -1700,18 +1700,7 @@ impl VirtualList {
         }
         let (along, _) = self.along(point);
         let main = self.main();
-        let zone = AUTOSCROLL_ZONE.min(main / 3.0);
-        if zone <= 0.0 {
-            return 0.0;
-        }
-        let depth = if along < zone {
-            -(zone - along.max(0.0)) / zone
-        } else if along > main - zone {
-            (along.min(main) - (main - zone)) / zone
-        } else {
-            0.0
-        };
-        depth * AUTOSCROLL_STEP
+        crate::manipulation::edge_step(along, main)
     }
 
     fn set_bar_hover(&mut self, cx: &mut EventContext, hover: bool) {

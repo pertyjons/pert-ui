@@ -4,7 +4,9 @@
 //! edges below its children and the selection and gesture feedback above
 //! them, and owns a retained `DraftEditor` for renaming a node in place.
 use crate::editor::{Editor, Tool};
-use crate::model::{Diagram, EdgeId, MAX_LABEL, Node, NodeId, NodeShape};
+use crate::model::{
+    Diagram, EdgeId, MAX_COORD, MAX_LABEL, MAX_SIDE, MIN_SIDE, Node, NodeId, NodeShape,
+};
 use pert_ui::component::*;
 use std::{cell::Cell, collections::BTreeSet, rc::Rc};
 
@@ -14,10 +16,9 @@ const RENAME: &str = "rename";
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Gesture {
     Idle,
-    /// A primary press, not yet a drag. `local` is canvas-local, `at` in
-    /// diagram coordinates.
+    /// A primary press with a window threshold and a diagram anchor.
     Pressed {
-        local: Point,
+        tracker: DragTracker,
         at: Point,
         node: Option<NodeId>,
         additive: bool,
@@ -26,6 +27,13 @@ enum Gesture {
     Moving {
         from: Point,
         delta: (f32, f32),
+    },
+    Resize {
+        id: NodeId,
+        handle: ResizeHandle,
+        from: Point,
+        original: Rect,
+        preview: Rect,
     },
     /// A rubber band between two diagram points.
     Band {
@@ -67,6 +75,8 @@ pub struct Canvas {
     tool: Tool,
     view: ViewTransform,
     gesture: Gesture,
+    scroll: Option<Point>,
+    guides: SnapGuides,
     clicks: ClickCounter,
     rename: DraftEditorController,
     /// The node being renamed, in the document incarnation it belongs to.
@@ -93,6 +103,8 @@ impl Canvas {
             tool: Tool::Select,
             view: ViewTransform::IDENTITY,
             gesture: Gesture::Idle,
+            scroll: None,
+            guides: SnapGuides::default(),
             clicks: ClickCounter::new(),
             rename,
             renaming: None,
@@ -108,6 +120,11 @@ impl Canvas {
 
     /// The node rectangle as presented, with a drag in progress.
     fn shown_rect(&self, node: &Node) -> Rect {
+        if let Gesture::Resize { id, preview, .. } = self.gesture
+            && node.id == id
+        {
+            return preview;
+        }
         let (dx, dy) = match self.gesture {
             Gesture::Moving { delta, .. } if self.selected.contains(&node.id) => delta,
             _ => (0.0, 0.0),
@@ -180,10 +197,96 @@ impl Canvas {
         Ok(true)
     }
 
+    fn single_node(&self) -> Option<&Node> {
+        if self.tool != Tool::Select || self.selected.len() != 1 || self.renaming.is_some() {
+            return None;
+        }
+        self.doc.node(*self.selected.first()?)
+    }
+
+    fn handle_rect(&self, node: &Node) -> Result<Option<Rect>, RuntimeError> {
+        let rect = self.view_rect(self.shown_rect(node))?;
+        // Reserve a body hit even when zoomed out.
+        Ok((rect.width() >= 24. && rect.height() >= 24.).then_some(rect))
+    }
+
+    fn stop_feedback(&mut self, cx: &EventContext) {
+        self.guides = SnapGuides::default();
+        self.scroll = None;
+        cx.cancel_timer();
+    }
+
+    // Clamp a single displacement for the whole group to preserve spacing.
+    fn bounded_move(&self, mut delta: (f32, f32)) -> (f32, f32) {
+        for node in self
+            .doc
+            .nodes
+            .iter()
+            .filter(|n| self.selected.contains(&n.id))
+        {
+            delta.0 = delta.0.clamp(-MAX_COORD - node.x, MAX_COORD - node.x);
+            delta.1 = delta.1.clamp(-MAX_COORD - node.y, MAX_COORD - node.y);
+        }
+        delta
+    }
+
+    fn track_edge(&mut self, cx: &EventContext, local: Point) -> Result<(), RuntimeError> {
+        let mut step = self
+            .keys
+            .size
+            .get()
+            .and_then(|size| EdgeScroll::at(local, size))
+            .map(EdgeScroll::delta);
+        if let Some(d) = step {
+            let at = self.to_diagram(local)?;
+            let k = self.view.scale().get();
+            let delta = match self.gesture {
+                Gesture::Moving { from, .. } => {
+                    let x = at.x() - from.x();
+                    let y = at.y() - from.y();
+                    let now = self.bounded_move((x, y));
+                    let next = self.bounded_move((x + d.x() / k, y + d.y() / k));
+                    Point::new(
+                        if now.0 == next.0 { 0. } else { d.x() },
+                        if now.1 == next.1 { 0. } else { d.y() },
+                    )?
+                }
+                Gesture::Band { .. } | Gesture::Connecting { .. } => {
+                    let allowed = |v: f32, step: f32| {
+                        if v * step.signum() >= MAX_COORD + MAX_SIDE {
+                            0.
+                        } else {
+                            step
+                        }
+                    };
+                    Point::new(allowed(at.x(), d.x()), allowed(at.y(), d.y()))?
+                }
+                _ => d,
+            };
+            step = (delta != Point::ZERO).then_some(delta);
+        }
+        if step.is_some() && self.scroll.is_none() {
+            cx.set_timer(EdgeScroll::INTERVAL)?;
+        } else if step.is_none() {
+            cx.cancel_timer();
+        }
+        self.scroll = step;
+        Ok(())
+    }
+
     fn finish(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         let gesture = std::mem::replace(&mut self.gesture, Gesture::Idle);
         cx.release_pointer();
+        self.stop_feedback(cx);
         match gesture {
+            Gesture::Resize { id, preview, .. } => {
+                self.editor.commit("Resize", |doc| {
+                    if let Some(node) = doc.node_mut(id) {
+                        [node.x, node.y, node.width, node.height] = preview.values();
+                    }
+                })?;
+                cx.invalidate(Invalidation::Layout);
+            }
             Gesture::Moving {
                 delta: (dx, dy), ..
             } if dx != 0.0 || dy != 0.0 => {
@@ -200,7 +303,7 @@ impl Canvas {
                     BTreeSet::new()
                 };
                 for node in &self.doc.nodes {
-                    if band.intersection(node.rect()) == node.rect() {
+                    if band.contains_rect(node.rect()) {
                         nodes.insert(node.id);
                     }
                 }
@@ -256,6 +359,9 @@ impl Canvas {
         // A press outside the rename editor commits it; presses on the
         // editor reach the editor first and do not bubble here.
         self.end_rename(cx, true, false)?;
+        // A rename committed by this press predates the new gesture. Keep
+        // the described children separate so update still replaces the label.
+        self.doc = self.editor.doc.get()?;
         cx.request_focus();
         let at = self.to_diagram(local)?;
         let additive = cx.modifiers().shift;
@@ -267,6 +373,22 @@ impl Canvas {
                 button: PointerButton::Primary,
             };
             cx.capture_pointer()?;
+            return Ok(InputOutcome::Handled);
+        }
+        if let Some(node) = self.single_node()
+            && let Some(rect) = self.handle_rect(node)?
+            && let Some(handle) = ResizeHandle::pick(rect, local, Length::from(6))?
+        {
+            let original = node.rect();
+            cx.capture_pointer()?;
+            self.gesture = Gesture::Resize {
+                id: node.id,
+                handle,
+                from: at,
+                original,
+                preview: original,
+            };
+            self.clicks.reset();
             return Ok(InputOutcome::Handled);
         }
         if let (Tool::Connect, Some(from)) = (self.tool, node) {
@@ -301,7 +423,7 @@ impl Canvas {
                 nodes.remove(&id);
                 self.select(nodes, self.edges.clone())?;
             }
-        } else if let Some(edge) = self.edge_at(at) {
+        } else if let Some(edge) = self.doc.edge_at(at, 5.0 / self.view.scale().get()) {
             let mut edges = if additive {
                 self.edges.clone()
             } else {
@@ -317,7 +439,7 @@ impl Canvas {
             return Ok(InputOutcome::Handled);
         }
         self.gesture = Gesture::Pressed {
-            local,
+            tracker: DragTracker::new(event.position()),
             at,
             node,
             additive,
@@ -326,36 +448,25 @@ impl Canvas {
         Ok(InputOutcome::Handled)
     }
 
-    fn edge_at(&self, at: Point) -> Option<EdgeId> {
-        let tolerance = 5.0 / self.view.scale().get();
-        self.doc.edges.iter().rev().find_map(|edge| {
-            let (a, b) = (self.doc.node(edge.from)?, self.doc.node(edge.to)?);
-            let ((ax, ay), (bx, by)) = (a.center(), b.center());
-            let (dx, dy) = (bx - ax, by - ay);
-            let length = dx * dx + dy * dy;
-            if length == 0.0 {
-                return None;
-            }
-            let t = (((at.x() - ax) * dx + (at.y() - ay) * dy) / length).clamp(0.0, 1.0);
-            let (px, py) = (ax + t * dx - at.x(), ay + t * dy - at.y());
-            (px * px + py * py <= tolerance * tolerance).then_some(edge.id)
-        })
-    }
-
     /// Follows a move. The runtime repeats the last position after each
     /// layout (`PointerEvent::is_refresh`), so this invalidates only when
     /// the state the position produces changed; otherwise every layout would
     /// bring the next move and the flush would never settle.
-    fn drag(&mut self, cx: &mut EventContext, local: Point) -> Result<InputOutcome, RuntimeError> {
+    fn drag(
+        &mut self,
+        cx: &mut EventContext,
+        window: Point,
+        local: Point,
+    ) -> Result<InputOutcome, RuntimeError> {
         let at = self.to_diagram(local)?;
         match self.gesture {
             Gesture::Pressed {
-                local: start,
+                mut tracker,
                 at: from,
                 node,
                 additive,
             } => {
-                if local.distance(start) < DRAG_THRESHOLD {
+                if tracker.advance(window) == DragStep::Pending {
                     return Ok(InputOutcome::Handled);
                 }
                 // A press that became a drag is not half a double click.
@@ -371,18 +482,86 @@ impl Canvas {
                         additive,
                     },
                 };
-                self.drag(cx, local)
+                self.drag(cx, window, local)
             }
             Gesture::Moving { from, delta } => {
-                let next = (at.x() - from.x(), at.y() - from.y());
-                if next != delta {
+                self.track_edge(cx, local)?;
+                let mut next = (at.x() - from.x(), at.y() - from.y());
+                let mut guides = SnapGuides::default();
+                if cx.modifiers().alt
+                    && let Some(node) = self.single_node()
+                {
+                    let center = node.rect().center().offset(next.0, next.1)?;
+                    let tolerance = Length::new(5.0 / self.view.scale().get())?;
+                    guides = SnapGuides::nearest(
+                        center,
+                        self.doc
+                            .nodes
+                            .iter()
+                            .filter(|n| n.id != node.id)
+                            .map(|n| n.rect().center()),
+                        tolerance,
+                    );
+                    let snapped = guides.apply(center);
+                    next.0 += snapped.x() - center.x();
+                    next.1 += snapped.y() - center.y();
+                }
+                let bounded = self.bounded_move(next);
+                if bounded != next {
+                    guides = SnapGuides::default();
+                    next = bounded;
+                }
+                if next != delta || guides != self.guides {
+                    self.guides = guides;
                     self.gesture = Gesture::Moving { from, delta: next };
                     // The children move: arrangement only.
                     cx.invalidate(Invalidation::Layout);
                 }
                 Ok(InputOutcome::Handled)
             }
+            Gesture::Resize {
+                id,
+                handle,
+                from,
+                original,
+                preview,
+            } => {
+                let limits = SizeLimits::new(
+                    Size::new(MIN_SIDE, MIN_SIDE)?,
+                    Constraints::bounded(Size::new(MAX_SIDE, MAX_SIDE)?),
+                )?;
+                let delta = Point::new(at.x() - from.x(), at.y() - from.y())?;
+                let next = handle.resize(original, delta, limits)?;
+                let valid = |r: Rect| r.x().abs() <= MAX_COORD && r.y().abs() <= MAX_COORD;
+                if !valid(next) {
+                    self.stop_feedback(cx);
+                    return Ok(InputOutcome::Handled);
+                }
+                // Do not run a timer if a further step would leave a
+                // constrained handle still or push it outside the document.
+                self.track_edge(cx, local)?;
+                if let Some(d) = self.scroll {
+                    let k = self.view.scale().get();
+                    let future =
+                        handle.resize(original, delta.offset(d.x() / k, d.y() / k)?, limits)?;
+                    if future == next || !valid(future) {
+                        self.stop_feedback(cx);
+                    }
+                }
+                if next != preview {
+                    self.gesture = Gesture::Resize {
+                        id,
+                        handle,
+                        from,
+                        original,
+                        preview: next,
+                    };
+                    cx.invalidate(Invalidation::Layout);
+                }
+                Ok(InputOutcome::Handled)
+            }
             Gesture::Band { from, to, additive } => {
+                self.track_edge(cx, local)?;
                 if to != at {
                     self.gesture = Gesture::Band {
                         from,
@@ -394,6 +573,7 @@ impl Canvas {
                 Ok(InputOutcome::Handled)
             }
             Gesture::Connecting { from, to } => {
+                self.track_edge(cx, local)?;
                 if to != at {
                     self.gesture = Gesture::Connecting { from, to: at };
                     cx.invalidate(Invalidation::Paint);
@@ -426,6 +606,7 @@ impl Canvas {
             return false;
         }
         self.gesture = Gesture::Idle;
+        self.stop_feedback(cx);
         cx.release_pointer();
         cx.invalidate(Invalidation::Layout);
         true
@@ -501,13 +682,28 @@ impl Component for Canvas {
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let doc = cx.read(&self.editor.doc.read_only())?;
         let incarnation = cx.read(&self.editor.incarnation.read_only())?;
-        self.selected = cx
+        let selected = cx
             .read_paint(&self.editor.nodes.selected())?
             .iter()
             .filter_map(|key| NodeId::from_key(key))
             .collect();
-        self.edges = cx.read_paint(&self.editor.edges.read_only())?;
-        self.tool = cx.read_paint(&self.editor.tool.read_only())?;
+        let edges = cx.read_paint(&self.editor.edges.read_only())?;
+        let tool = cx.read_paint(&self.editor.tool.read_only())?;
+        let retargeted = matches!(
+            self.gesture,
+            Gesture::Moving { .. } | Gesture::Resize { .. }
+        ) && (selected != self.selected || edges != self.edges);
+        if self.gesture != Gesture::Idle
+            && (retargeted || tool != self.tool || !Rc::ptr_eq(&self.doc, &doc))
+        {
+            self.input_reset();
+            cx.cancel_input();
+            cx.request_layout();
+        }
+        self.selected = selected;
+        self.edges = edges;
+        self.tool = tool;
+        self.doc = doc.clone();
         let view = cx.read(&self.editor.view.read_only())?;
         if view != self.view {
             self.view = view;
@@ -524,7 +720,6 @@ impl Component for Canvas {
             .as_ref()
             .is_none_or(|old| !Rc::ptr_eq(old, &doc))
         {
-            self.doc = doc.clone();
             self.described = Some(doc);
             describe = true;
         }
@@ -614,7 +809,18 @@ impl Component for Canvas {
         Ok(())
     }
 
-    fn cursor(&self, _: Point) -> Option<CursorIcon> {
+    fn cursor(&self, at: Point) -> Option<CursorIcon> {
+        let handle = match self.gesture {
+            Gesture::Resize { handle, .. } => Some(handle),
+            Gesture::Idle if !self.keys.space.get() => self
+                .single_node()
+                .and_then(|node| self.handle_rect(node).ok().flatten())
+                .and_then(|r| ResizeHandle::pick(r, at, Length::from(6)).ok().flatten()),
+            _ => None,
+        };
+        if let Some(h) = handle {
+            return Some(h.cursor_icon());
+        }
         match self.gesture {
             Gesture::Panning { .. } => Some(CursorIcon::Grabbing),
             Gesture::Moving { .. } => Some(CursorIcon::Move),
@@ -643,7 +849,7 @@ impl Component for Canvas {
                 cx.capture_pointer()?;
                 Ok(InputOutcome::Handled)
             }
-            PointerKind::Move => self.drag(cx, local),
+            PointerKind::Move => self.drag(cx, event.position(), local),
             PointerKind::Release(button) => {
                 let owner = match self.gesture {
                     Gesture::Idle => return Ok(InputOutcome::Ignored),
@@ -675,6 +881,22 @@ impl Component for Canvas {
             }
             _ => Ok(InputOutcome::Ignored),
         }
+    }
+
+    fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(d) = self.scroll {
+            let offset = self.view.offset().offset(-d.x(), -d.y())?;
+            if self
+                .editor
+                .view
+                .set_changed(ViewTransform::new(self.view.scale(), offset))?
+            {
+                cx.set_timer(EdgeScroll::INTERVAL)?;
+            } else {
+                self.scroll = None;
+            }
+        }
+        Ok(())
     }
 
     fn keyboard_event(
@@ -768,6 +990,8 @@ impl Component for Canvas {
     }
 
     fn input_reset(&mut self) {
+        self.scroll = None;
+        self.guides = SnapGuides::default();
         self.clicks.reset();
         self.gesture = Gesture::Idle;
     }
@@ -850,6 +1074,51 @@ impl Component for Canvas {
                     primary,
                 )?;
             }
+        }
+        if let Some(node) = self.single_node()
+            && let Some(rect) = self.handle_rect(node)?
+        {
+            for handle in ResizeHandle::ALL {
+                let p = handle.position(rect)?;
+                painter.fill_rect(Rect::new(p.x() - 3., p.y() - 3., 6., 6.)?, primary);
+            }
+        }
+        let size = painter.size();
+        if let Some(x) = self.guides.x() {
+            let x = self.view.apply(Point::new(x, 0.)?)?.x();
+            painter.fill_rect(Rect::new(x, 0., 1., size.height())?, primary);
+        }
+        if let Some(y) = self.guides.y() {
+            let y = self.view.apply(Point::new(0., y)?)?.y();
+            painter.fill_rect(Rect::new(0., y, size.width(), 1.)?, primary);
+        }
+        if matches!(
+            self.gesture,
+            Gesture::Moving { .. } | Gesture::Resize { .. }
+        ) && let Some(node) = self.single_node()
+        {
+            let r = self.shown_rect(node);
+            let label = format!(
+                "X {:.0}   Y {:.0}    {:.0} × {:.0}",
+                r.x(),
+                r.y(),
+                r.width(),
+                r.height()
+            );
+            let text = painter.text(&label, None, TextStyle::Body)?;
+            let w = text.size().width() + 16.;
+            let h = text.size().height() + 8.;
+            let at = self.view_rect(r)?;
+            let x = at.x().clamp(0., (size.width() - w).max(0.));
+            let y = if at.y() >= h + 10. {
+                at.y() - h - 10.
+            } else {
+                at.y() + at.height() + 10.
+            };
+            let y = y.clamp(0., (size.height() - h).max(0.));
+            painter.fill_rect(Rect::new(x, y, w, h)?, primary);
+            let ink = painter.color(ColorRole::OnPrimary);
+            text.paint(painter, Point::new(x + 8., y + 4.)?, ink)?;
         }
         match self.gesture {
             Gesture::Band { from, to, .. } => {

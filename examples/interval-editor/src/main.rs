@@ -404,7 +404,10 @@ impl Editor {
     fn pattern_view(self: &Rc<Self>, ui: &Runtime) -> Result<Column> {
         Ok(Column::new([
             Element::new("pattern-bar", self.pattern_bar(ui)?),
-            Element::new("pattern-ruler", Ruler::new(self.pattern.clone())),
+            Element::new(
+                "pattern-ruler",
+                Ruler::new(self.pattern.clone(), &self.pitches, &self.selected_pitches)?,
+            ),
             Element::new("pitches", self.grid(View::Pitches)?).with_grow(1),
             Element::new(
                 "levels-view",
@@ -553,7 +556,10 @@ impl Editor {
         )
         .sizing(SplitSizing::ratio(0.4)?);
         let workspace = Column::new([
-            Element::new("ruler", Ruler::new((*self.timeline).clone())),
+            Element::new(
+                "ruler",
+                Ruler::new((*self.timeline).clone(), &self.lanes, &self.selected_lanes)?,
+            ),
             Element::new("views", views).with_grow(1),
             Element::new("divider", Divider::new().spacing(0)),
             Element::new("status", self.status_line()?),

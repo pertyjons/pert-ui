@@ -375,6 +375,39 @@ impl Editor {
         self.select(created, [])
     }
 
+    /// Align to a leading edge already occupied by a selected node. The
+    /// entire group is one document edit, independent of paint order.
+    pub fn align(&self, edge: LeadingEdge) -> Result<(), RuntimeError> {
+        let ids: BTreeSet<_> = self.selected_nodes()?.into_iter().collect();
+        if ids.len() < 2 {
+            return Ok(());
+        }
+        self.commit(edge.label(), |doc| {
+            let selected: Vec<_> = doc
+                .nodes
+                .iter_mut()
+                .filter(|n| ids.contains(&n.id))
+                .collect();
+            let Some(anchor) = selected
+                .iter()
+                .map(|n| match edge {
+                    LeadingEdge::Left => n.x,
+                    LeadingEdge::Top => n.y,
+                })
+                .reduce(f32::min)
+            else {
+                return;
+            };
+            for node in selected {
+                match edge {
+                    LeadingEdge::Left => node.x = anchor,
+                    LeadingEdge::Top => node.y = anchor,
+                }
+            }
+        })?;
+        Ok(())
+    }
+
     pub fn bring_to_front(&self) -> Result<(), RuntimeError> {
         let selected = self.selected_nodes()?;
         self.commit("Bring to front", |doc| doc.bring_to_front(&selected))?;
@@ -387,5 +420,21 @@ impl Editor {
         let scale = (view.scale().get() * factor).clamp(ViewScale::MIN.get(), ViewScale::MAX.get());
         self.view
             .set(view.zoomed_at(ViewScale::new(scale)?, anchor)?)
+    }
+}
+
+/// A group alignment command in the Edit menu.
+#[derive(Clone, Copy, Debug)]
+pub enum LeadingEdge {
+    Left,
+    Top,
+}
+
+impl LeadingEdge {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Left => "Align left",
+            Self::Top => "Align top",
+        }
     }
 }

@@ -21,7 +21,7 @@ pub use display_list::{
 pub use error::{CaptureHost, CaptureRenderError, SceneError};
 pub use frame::{FrameError, FrameImage};
 pub use geometry::{
-    FillRule, LineCap, LineJoin, Path, PathBuilder, PathElement, PathError, StrokeStyle,
+    FillRule, LineCap, LineJoin, Path, PathBuilder, PathElement, PathError, Projection, StrokeStyle,
 };
 pub use gradient::{
     Gradient, GradientError, GradientExtend, GradientGeometry, GradientId, GradientMapping,

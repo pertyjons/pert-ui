@@ -167,6 +167,111 @@ pub fn run(dir: PathBuf) -> Outcome {
     assert_eq!(s.selected()?, BTreeSet::from([start]));
     assert!(s.app.editor.nodes.is_selected(&start.key())?);
 
+    // Grabbing slightly inside a handle retains that offset. A resize is
+    // one edit. Escape during edge scrolling stops the timer and the edit.
+    let original = s.doc()?;
+    let node = original.node(start).ok_or("start")?;
+    for (x, y) in [
+        (node.x + node.width, node.y),
+        (node.x, node.y + node.height),
+    ] {
+        s.pointer(s.at(x, y)?, PointerKind::Move)?;
+        assert_eq!(s.ui.cursor_icon(), CursorIcon::ResizeAntiDiagonal);
+    }
+    let corner = s
+        .at(node.x + node.width, node.y + node.height)?
+        .offset(-2., -2.)?;
+    s.drag(corner, corner.offset(14., 8.)?)?;
+    assert_eq!(
+        s.doc()?.node(start).map(|n| (n.width, n.height)),
+        Some((node.width + 14., node.height + 8.))
+    );
+    s.shortcut('z', KeyCode::KeyZ, false)?;
+    assert_eq!(s.doc()?, original);
+    s.pause()?;
+    let view = s.app.editor.view.get()?;
+    let edge = Point::new(s.origin.0 + 2., s.origin.1 + 100.)?;
+    s.pointer(
+        s.node_point(start)?,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    s.pointer(edge, PointerKind::Move)?;
+    s.driver().advance(Duration::from_millis(100))?;
+    let scrolled = s.app.editor.view.get()?;
+    assert!(scrolled.offset().x() > view.offset().x());
+    s.driver().key(KeyCode::Escape)?;
+    s.pointer(edge, PointerKind::Release(PointerButton::Primary))?;
+    s.driver().advance(Duration::from_millis(100))?;
+    assert_eq!(s.app.editor.view.get()?, scrolled);
+    assert_eq!(s.doc()?, original);
+    s.app.editor.view.set(view)?;
+    s.settle()?;
+
+    // A captured pointer beyond the document cannot keep panning the view.
+    s.pause()?;
+    let beyond = Point::new(-2. * crate::model::MAX_COORD, edge.y())?;
+    s.pointer(
+        s.node_point(start)?,
+        PointerKind::Press(PointerButton::Primary),
+    )?;
+    s.pointer(beyond, PointerKind::Move)?;
+    s.driver().advance(Duration::from_millis(100))?;
+    assert_eq!(s.app.editor.view.get()?, view);
+    s.pointer(beyond, PointerKind::Release(PointerButton::Primary))?;
+    assert_eq!(
+        s.doc()?.node(start).ok_or("start")?.x,
+        -crate::model::MAX_COORD
+    );
+    s.shortcut('z', KeyCode::KeyZ, false)?;
+    assert_eq!(s.doc()?, original);
+
+    // A selection or tool change cannot retarget an active gesture.
+    for resize in [false, true] {
+        s.pause()?;
+        let from = if resize { corner } else { s.node_point(start)? };
+        let to = from.offset(24., 14.)?;
+        s.pointer(from, PointerKind::Press(PointerButton::Primary))?;
+        s.pointer(to, PointerKind::Move)?;
+        if resize {
+            s.app.editor.tool.set(Tool::Connect)?;
+        } else {
+            s.app.editor.select([start, finish], [])?;
+        }
+        s.settle()?;
+        s.pointer(to, PointerKind::Release(PointerButton::Primary))?;
+        assert_eq!(s.doc()?, original);
+        s.app.editor.tool.set(Tool::Select)?;
+        s.app.editor.select([start], [])?;
+        s.settle()?;
+    }
+
+    // A press that saves a label can immediately start another gesture.
+    s.ui.focus(&s.app.canvas)?;
+    s.driver().key(KeyCode::F2)?;
+    s.driver().type_text("Rename before drag")?;
+    let other = s.node_point(decide)?;
+    s.drag(other, other.offset(10., 0.)?)?;
+    assert_eq!(s.label(start)?, "Rename before drag");
+    assert_eq!(s.node_point(decide)?, other.offset(10., 0.)?);
+    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.shortcut('z', KeyCode::KeyZ, false)?;
+    s.click(s.node_point(start)?)?;
+
+    // Alignment changes only the near axis.
+    let from = s.node_point(start)?;
+    let target = s.node_point(decide)?;
+    s.ui.native_modifiers(Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    })?;
+    s.drag(from, Point::new(target.x() - 3., from.y() + 50.)?)?;
+    s.ui.native_modifiers(Modifiers::default())?;
+    assert_eq!(
+        s.node_point(start)?,
+        Point::new(target.x(), from.y() + 50.)?
+    );
+    s.shortcut('z', KeyCode::KeyZ, false)?;
+
     // A drag moves it as one undoable step; Escape cancels another.
     let before = s.doc()?.node(start).cloned().ok_or("start")?;
     let from = s.node_point(start)?;
@@ -206,6 +311,46 @@ pub fn run(dir: PathBuf) -> Outcome {
     )?;
     s.drag(a, b)?;
     assert_eq!(s.selected()?, BTreeSet::from([start, decide, finish]));
+
+    s.app.editor.select([start], [])?;
+    s.settle()?;
+    let context = s.ui.command_context(CommandSource::Programmatic);
+    assert_eq!(
+        s.ui.invoke_command(&s.app.commands.align_left, context)?,
+        pert_ui::CommandOutcome::Disabled
+    );
+    s.app.editor.select([start, finish], [])?;
+    s.settle()?;
+    // Alignment is one undoable command. Repeating it adds no undo step.
+    let before = s.doc()?;
+    for (command, left) in [
+        (s.app.commands.align_left.clone(), true),
+        (s.app.commands.align_top.clone(), false),
+    ] {
+        for _ in 0..2 {
+            let context = s.ui.command_context(CommandSource::Programmatic);
+            assert_eq!(
+                s.ui.invoke_command(&command, context)?,
+                pert_ui::CommandOutcome::Invoked
+            );
+            s.settle()?;
+        }
+        let doc = s.doc()?;
+        assert_ne!(before, doc);
+        for node in &doc.nodes {
+            let old = before.node(node.id).ok_or("selection")?;
+            if node.id == decide {
+                assert_eq!(node, old);
+            } else if left {
+                assert_eq!((node.x, node.y), (bounds.x(), old.y));
+            } else {
+                assert_eq!((node.x, node.y), (old.x, bounds.y()));
+            }
+        }
+        assert_eq!(doc.edges, before.edges);
+        s.shortcut('z', KeyCode::KeyZ, false)?;
+        assert_eq!(s.doc()?, before);
+    }
 
     // Connecting adds an edge once; a box is added where clicked.
     s.app.editor.tool.set(Tool::Connect)?;

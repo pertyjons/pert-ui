@@ -1857,6 +1857,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-example-tone-curve"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+]
+
+[[package]]
 name = "pert-ui-extras"
 version = "0.3.183"
 dependencies = [

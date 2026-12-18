@@ -103,6 +103,8 @@ package in `examples/`. Run one from the checkout to open its window, or add
   `AxisMapping`s: `cargo run -p pert-ui-example-interval-editor`.
 - [Diagram editor](../examples/diagram-editor/README.md), a canvas widget with
   an application around it: `cargo run -p pert-ui-example-diagram-editor`.
+- [Tone curve](../examples/tone-curve/README.md) shows draggable points,
+  snapping and preview cancellation. Run `cargo run -p pert-ui-example-tone-curve`.
 - [Live mixer](../examples/live-mixer/README.md) connects a producer thread to
   meters and parameters, with undo, retry of undelivered edits and a saved
   layout: `cargo run -p pert-ui-example-live-mixer`.
@@ -129,6 +131,36 @@ without a window:
 The [gallery guide](../apps/gallery/README.md) shows every component on live
 pages, and [verification](verification.md) records execution evidence and
 the native-platform gaps.
+
+### Direct manipulation
+
+Open **Layout & navigation › Direct manipulation** with
+`cargo run --locked -p pert-ui-gallery -- --page manipulation`. The two
+cards show how a view can own a temporary preview and let the application
+keep the document, selection and undo history.
+
+| Task | Public API and example |
+|---|---|
+| Distinguish a press from a drag | Feed window positions to `DragTracker`. Keep the document anchor separate so zooming or scrolling preserves the grab point. The [tone curve](../examples/tone-curve/src/main.rs) keeps the control points ordered. |
+| Resize a selection | Pick a `ResizeHandle` in view coordinates. Use its `cursor_icon()` throughout capture. Apply the document displacement to the original bounds with `SizeLimits`. |
+| Align or snap | Pass candidate positions and a view-space tolerance to `SnapGuides::nearest`. The [diagram canvas](../examples/diagram-editor/src/canvas.rs) draws the guides. Use **Edit → Align left** or **Align top** to align several nodes in one undo step. |
+| Test a path | `Point::project_onto_polyline` returns the nearest point, segment, distance and distance along the path. Compare the distance with the hover tolerance. The diagram tests individual links with `Point::project_onto_segment`. |
+| Select across rows | Start with `Rect::from_corners`. The [interval grid](../examples/interval-editor/src/grid.rs) uses `intersects` for overlap. The diagram uses `contains_rect` for enclosure. Shift extends a band. Escape discards its preview. |
+| Scroll near an edge | `EdgeScroll::at` gives the step. The owner schedules a timer while a captured pointer can scroll, then stops at a limit, on release or on cancellation. |
+
+For values that must extend past the canvas, see the [gallery's floating
+readout](../apps/gallery/src/pages/layout/manipulation.rs). It uses a
+`SurfaceKind::Tooltip` child with a pointer anchor and no hover delay.
+The owner handles unmodified Escape in `dismiss_surface` so one keypress
+cancels the drag. A right-click hides the readout for that gesture.
+
+The [tile example](../apps/gallery/src/pages/layout/composition.rs) uses
+`ViewTransform` for the sheet and the miniature. At **2×** or **4×**, drag
+the outlined region to pan. Clear **Overlay map** to reach tiles underneath.
+The [interval editor](../examples/interval-editor/src/timeline.rs) maps time
+with `AxisMapping` instead. Its overview pans along one axis and the ruler
+below seeks. Selected intervals appear on both. These examples implement
+their own drawing and navigation policies through the public facade.
 
 ### A fixed-width gradient in a floating title
 

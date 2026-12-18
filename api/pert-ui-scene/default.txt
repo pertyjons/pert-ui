@@ -1532,6 +1532,9 @@ pub fn pert_ui_scene::Point::new(f32, f32) -> core::result::Result<Self, pert_ui
 pub fn pert_ui_scene::Point::offset(self, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
 pub const fn pert_ui_scene::Point::x(self) -> f32
 pub const fn pert_ui_scene::Point::y(self) -> f32
+impl pert_ui_scene::Point
+pub fn pert_ui_scene::Point::project_onto_polyline(self, &[Self]) -> core::option::Option<pert_ui_scene::Projection>
+pub fn pert_ui_scene::Point::project_onto_segment(self, Self, Self) -> pert_ui_scene::Projection
 impl core::clone::Clone for pert_ui_scene::Point
 pub fn pert_ui_scene::Point::clone(&self) -> Self
 impl core::cmp::PartialEq for pert_ui_scene::Point
@@ -1649,6 +1652,27 @@ impl core::marker::Unpin for pert_ui_scene::PreparedStroke
 impl core::marker::UnsafeUnpin for pert_ui_scene::PreparedStroke
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::PreparedStroke
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::PreparedStroke
+pub struct pert_ui_scene::Projection
+pub pert_ui_scene::Projection::along: f64
+pub pert_ui_scene::Projection::distance: f64
+pub pert_ui_scene::Projection::fraction: f64
+pub pert_ui_scene::Projection::point: pert_ui_scene::Point
+pub pert_ui_scene::Projection::segment: usize
+impl core::clone::Clone for pert_ui_scene::Projection
+pub fn pert_ui_scene::Projection::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_scene::Projection
+pub fn pert_ui_scene::Projection::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_scene::Projection
+pub fn pert_ui_scene::Projection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_scene::Projection
+impl core::marker::StructuralPartialEq for pert_ui_scene::Projection
+impl core::marker::Freeze for pert_ui_scene::Projection
+impl core::marker::Send for pert_ui_scene::Projection
+impl core::marker::Sync for pert_ui_scene::Projection
+impl core::marker::Unpin for pert_ui_scene::Projection
+impl core::marker::UnsafeUnpin for pert_ui_scene::Projection
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_scene::Projection
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_scene::Projection
 pub struct pert_ui_scene::RasterImage
 impl pert_ui_scene::RasterImage
 pub const pert_ui_scene::RasterImage::MAX_BYTES: usize
@@ -1678,12 +1702,14 @@ pub struct pert_ui_scene::Rect(_)
 impl pert_ui_scene::Rect
 pub fn pert_ui_scene::Rect::center(self) -> pert_ui_scene::Point
 pub fn pert_ui_scene::Rect::contains(self, pert_ui_scene::Point) -> bool
+pub fn pert_ui_scene::Rect::contains_rect(self, Self) -> bool
 pub fn pert_ui_scene::Rect::from_corners(pert_ui_scene::Point, pert_ui_scene::Point) -> core::result::Result<Self, pert_ui_scene::GeometryError>
 pub const fn pert_ui_scene::Rect::from_origin_size(pert_ui_scene::Point, pert_ui_scene::Size) -> Self
 pub const fn pert_ui_scene::Rect::from_size(pert_ui_scene::Size) -> Self
 pub const fn pert_ui_scene::Rect::height(self) -> f32
 pub fn pert_ui_scene::Rect::inset(self, pert_ui_scene::Length) -> Self
 pub fn pert_ui_scene::Rect::intersection(self, Self) -> Self
+pub fn pert_ui_scene::Rect::intersects(self, Self) -> bool
 pub const fn pert_ui_scene::Rect::is_empty(self) -> bool
 pub fn pert_ui_scene::Rect::new(f32, f32, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>
 pub fn pert_ui_scene::Rect::offset(self, f32, f32) -> core::result::Result<Self, pert_ui_scene::GeometryError>

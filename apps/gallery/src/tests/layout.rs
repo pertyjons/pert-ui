@@ -1331,3 +1331,307 @@ fn equal_column_grids_share_their_column_lines() {
         x(&ui, "cell-decay") + width(&ui, "cell-decay")
     );
 }
+
+#[test]
+fn manipulation_previews_resizes_snaps_scrolls_and_resets() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "manipulation");
+    let board = find(&ui, &root, "manipulation-board");
+    assert!(ui.reveal(&board).unwrap().is_revealed());
+    settle(&mut ui);
+    let bounds = ui.bounds(&board).unwrap().unwrap();
+    let at = |x, y| Point::new(bounds.x() + x, bounds.y() + y).unwrap();
+    let value = |ui: &Runtime, name: &str| {
+        let details = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "manipulation-board")
+            .unwrap()
+            .details;
+        let InspectValue::Number(v) = details.properties[name] else {
+            panic!("expected a number")
+        };
+        v as f32
+    };
+    let tip = find(&ui, &board, "drag-tip");
+    let shown = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .any(|c| c.key == "drag-tip" && c.visible)
+    };
+    let center = at(110., 86.);
+    let mut driver = Driver::new(&mut ui);
+    for (point, icon) in [
+        (at(44., 48.), CursorIcon::ResizeDiagonal),
+        (at(176., 48.), CursorIcon::ResizeAntiDiagonal),
+        (at(176., 124.), CursorIcon::ResizeDiagonal),
+        (at(44., 124.), CursorIcon::ResizeAntiDiagonal),
+        (at(110., 48.), CursorIcon::ResizeVertical),
+        (at(176., 86.), CursorIcon::ResizeHorizontal),
+    ] {
+        driver.pointer(point, PointerKind::Move).unwrap();
+        assert_eq!(driver.runtime().cursor_icon(), icon);
+        let mut drag = driver.begin_drag(point).unwrap();
+        drag.move_to(center).unwrap();
+        assert_eq!(drag.runtime().cursor_icon(), icon);
+        drag.cancel().unwrap();
+    }
+    let mut drag = driver.begin_drag(center).unwrap();
+    assert!(!shown(drag.runtime()));
+    drag.move_to(at(220., 120.)).unwrap();
+    assert!(shown(drag.runtime()));
+    assert_eq!(value(drag.runtime(), "x"), 154.);
+    drag.cancel().unwrap();
+    assert_eq!(value(driver.runtime(), "x"), 44.);
+    assert!(!shown(driver.runtime()));
+    let mut drag = driver.begin_drag(center).unwrap();
+    let near_edge = at(bounds.width() - 3., 90.);
+    drag.move_to(near_edge).unwrap();
+    assert!(shown(drag.runtime()));
+    let popup = drag.runtime().bounds(&tip).unwrap().unwrap();
+    let viewport = drag.runtime().viewport();
+    assert!(popup.x() >= 0. && popup.x() + popup.width() <= viewport.width());
+    assert!(popup.y() >= 0. && popup.y() + popup.height() <= viewport.height());
+    for kind in [
+        PointerKind::Press(PointerButton::Secondary),
+        PointerKind::Release(PointerButton::Secondary),
+    ] {
+        Driver::new(drag.runtime_mut())
+            .pointer(near_edge, kind)
+            .unwrap();
+    }
+    drag.move_to(at(230., 100.)).unwrap();
+    assert!(!shown(drag.runtime()));
+    assert!(value(drag.runtime(), "x") > 100.);
+    drag.cancel().unwrap();
+    assert_eq!(value(driver.runtime(), "x"), 44.);
+    let mut resize = driver.begin_drag(at(176., 86.)).unwrap();
+    resize.move_to(at(340., 86.)).unwrap();
+    assert!(shown(resize.runtime()));
+    resize.release().unwrap();
+    assert!(!shown(driver.runtime()));
+    assert_eq!(value(driver.runtime(), "width"), 220.);
+    let target = bounds.width() * 0.72;
+    driver.drag(at(154., 86.), at(target - 4., 150.)).unwrap();
+    assert!((value(driver.runtime(), "x") - (target - 110.)).abs() < 0.01);
+    let mut drag = driver.begin_drag(at(target, 148.)).unwrap();
+    drag.move_to(at(bounds.width() - 2., 148.)).unwrap();
+    let ui = drag.runtime_mut();
+    ui.flush(ui.now() + Duration::from_millis(50)).unwrap();
+    assert!(value(ui, "pan") > 0.);
+    drag.cancel().unwrap();
+    assert_eq!(value(driver.runtime(), "pan"), 0.);
+    let reset = find(driver.runtime(), &root, "reset-board");
+    driver.click(&reset).unwrap();
+    assert_eq!(value(driver.runtime(), "x"), 44.);
+    assert_eq!(value(driver.runtime(), "width"), 132.);
+
+    let page = page(driver.runtime(), &root, "manipulation");
+    let snap = find(driver.runtime(), &page, "snap");
+    driver.click(&snap).unwrap();
+    driver.drag(center, at(target - 4., 148.)).unwrap();
+    assert!((value(driver.runtime(), "x") - (target - 4. - 66.)).abs() < 0.01);
+}
+
+#[test]
+fn composition_selects_by_overlap_or_enclosure_and_moves_a_group() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "manipulation");
+    let canvas = find(&ui, &root, "tile-canvas");
+    assert!(ui.reveal(&canvas).unwrap().is_revealed());
+    settle(&mut ui);
+    let r = ui.bounds(&canvas).unwrap().unwrap();
+    let k = ((r.width() - 40.) / 600.).min((r.height() - 28.) / 240.);
+    let at = |x: f32, y: f32| {
+        r.center()
+            .offset(20. + (x - 300.) * k, 14. + (y - 120.) * k)
+            .unwrap()
+    };
+    let value = |ui: &Runtime, prop: &str| {
+        let c = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "tile-canvas")
+            .unwrap();
+        let InspectValue::Number(v) = c.details.properties[prop] else {
+            panic!("missing tile value")
+        };
+        v
+    };
+    let enclosed = find(&ui, &root, "enclosed");
+    let mut driver = Driver::new(&mut ui);
+    driver.drag(at(10., 10.), at(200., 155.)).unwrap();
+    assert_eq!(value(driver.runtime(), "selected"), 2.);
+    driver
+        .click_at(Point::new(r.center().x(), r.y() + 12.).unwrap())
+        .unwrap();
+    assert_eq!(value(driver.runtime(), "selected"), 2.);
+    let mut drag = driver.begin_drag(at(70., 80.)).unwrap();
+    assert_eq!(value(drag.runtime(), "selected"), 2.);
+    drag.move_to(at(110., 110.)).unwrap();
+    assert!((value(drag.runtime(), "B-x") - 205.).abs() < 0.01);
+    drag.cancel().unwrap();
+    assert_eq!(value(driver.runtime(), "B-x"), 165.);
+    driver.drag(at(70., 80.), at(10., 80.)).unwrap();
+    assert_eq!(value(driver.runtime(), "A-x"), 0.);
+    assert_eq!(value(driver.runtime(), "B-x"), 129.);
+    driver.click(&enclosed).unwrap();
+    driver.drag(at(110., 15.), at(210., 210.)).unwrap();
+    assert_eq!(value(driver.runtime(), "selected"), 1.);
+    driver.drag(at(110., 15.), at(180., 155.)).unwrap();
+    assert_eq!(value(driver.runtime(), "selected"), 0.);
+
+    driver.click_at(at(30., 80.)).unwrap();
+    driver
+        .runtime_mut()
+        .key_input(pert_ui::KeyCode::ShiftLeft, pert_ui::KeyAction::Press)
+        .unwrap();
+    driver.click_at(at(155., 120.)).unwrap();
+    assert_eq!(value(driver.runtime(), "selected"), 2.);
+    driver.click_at(at(155., 120.)).unwrap();
+    assert_eq!(value(driver.runtime(), "selected"), 1.);
+    driver.click_at(at(155., 120.)).unwrap();
+    driver
+        .runtime_mut()
+        .key_input(pert_ui::KeyCode::ShiftLeft, pert_ui::KeyAction::Release)
+        .unwrap();
+    let left = find(driver.runtime(), &root, "align-left");
+    driver.click(&left).unwrap();
+    assert_eq!(value(driver.runtime(), "B-x"), 0.);
+    assert_eq!(value(driver.runtime(), "C-x"), 278.);
+    let top = find(driver.runtime(), &root, "align-top");
+    driver.click(&top).unwrap();
+    assert_eq!(value(driver.runtime(), "B-y"), 45.);
+    assert_eq!(value(driver.runtime(), "D-y"), 133.);
+}
+
+#[test]
+fn composition_aligns_by_bounds_and_distributes_with_margins() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "manipulation");
+    let page = page(&ui, &root, "manipulation");
+    let run = |ui: &mut Runtime, key| {
+        let control = find(ui, &page, key);
+        Driver::new(ui).click(&control).unwrap();
+    };
+    let position = |ui: &Runtime, name: &str| {
+        let c = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "tile-canvas")
+            .unwrap();
+        let InspectValue::Number(v) = c.details.properties[name] else {
+            panic!("missing coordinate")
+        };
+        v
+    };
+    let disabled = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "align-left")
+            .unwrap()
+            .details
+            .semantics
+            .unwrap()
+            .disabled
+    };
+    assert!(disabled(&ui));
+    run(&mut ui, "select-tiles");
+    assert!(!disabled(&ui));
+    run(&mut ui, "align-center-x");
+    assert_eq!(position(&ui, "B-x") + 35., (36. + 557.) / 2.);
+    run(&mut ui, "align-bottom");
+    assert_eq!(position(&ui, "A-y") + 62., 187.);
+    run(&mut ui, "reset-tiles");
+    run(&mut ui, "select-tiles");
+    run(&mut ui, "align-right");
+    assert_eq!(position(&ui, "A-x") + 94., 557.);
+    run(&mut ui, "align-center-y");
+    assert_eq!(position(&ui, "C-y") + 26., (32. + 187.) / 2.);
+    run(&mut ui, "reset-tiles");
+    run(&mut ui, "select-tiles");
+    run(&mut ui, "align-across");
+    let margin = (600. - 94. - 70. - 120. - 92.) / 5.;
+    assert!((position(&ui, "A-x") - margin).abs() < 0.001);
+    assert!((position(&ui, "D-x") + 92. + margin - 600.).abs() < 0.001);
+    run(&mut ui, "align-down");
+    assert_eq!(position(&ui, "C-y"), 2.);
+    assert_eq!(position(&ui, "D-y") + 54., 238.);
+}
+
+#[test]
+fn composition_overview_pans_without_writing_tile_positions() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "manipulation");
+    let canvas = find(&ui, &root, "tile-canvas");
+    let zoom = find(&ui, &root, "sheet-zoom");
+    let state = |ui: &Runtime, key: &str| {
+        let c = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "tile-canvas")
+            .unwrap();
+        let InspectValue::Number(n) = c.details.properties[key] else {
+            panic!("missing coordinate")
+        };
+        n
+    };
+    ui.reveal(&zoom).unwrap();
+    settle(&mut ui);
+    ui.focus(&zoom).unwrap();
+    Driver::new(&mut ui)
+        .key(pert_ui::KeyCode::ArrowRight)
+        .unwrap();
+    assert_eq!(state(&ui, "zoom"), 2.);
+    ui.reveal(&canvas).unwrap();
+    settle(&mut ui);
+    let r = ui.bounds(&canvas).unwrap().unwrap();
+    let center = Point::new(r.x() + r.width() - 101., r.y() + r.height() - 50.).unwrap();
+    let right = center.offset(70., 0.).unwrap();
+    let mut driver = Driver::new(&mut ui);
+    let tile = r
+        .center()
+        .offset(
+            20. - 100. * (r.height() - 28.) / 120.,
+            14. + 16. * (r.height() - 28.) / 120.,
+        )
+        .unwrap();
+    let mut crossing = driver.begin_drag(tile).unwrap();
+    crossing.move_to(center).unwrap();
+    assert!(state(crossing.runtime(), "B-x") > 165.);
+    assert_eq!(state(crossing.runtime(), "center-x"), 300.);
+    crossing.cancel().unwrap();
+    assert_eq!(state(driver.runtime(), "B-x"), 165.);
+    let mut pan = driver.begin_drag(center).unwrap();
+    pan.move_to(right).unwrap();
+    assert!(state(pan.runtime(), "center-x") > 300.);
+    pan.cancel().unwrap();
+    assert_eq!(state(driver.runtime(), "center-x"), 300.);
+    driver
+        .drag(center, center.offset(0., 90.).unwrap())
+        .unwrap();
+    let y = state(driver.runtime(), "center-y");
+    assert!(y > 120. && y < 240.);
+    driver.click_at(right).unwrap();
+    let x = state(driver.runtime(), "center-x");
+    assert!(x > 300. && x < 540.);
+    assert_eq!(state(driver.runtime(), "A-x"), 36.);
+    assert_eq!(state(driver.runtime(), "selected"), 0.);
+
+    let mode = find(driver.runtime(), &root, "overlay-overview");
+    driver.click(&mode).unwrap();
+    let ui = driver.runtime_mut();
+    ui.reveal(&canvas).unwrap();
+    settle(ui);
+    let r = ui.bounds(&canvas).unwrap().unwrap();
+    let left = Point::new(r.center().x() - 70., r.y() + r.height() - 42.).unwrap();
+    Driver::new(ui).click_at(left).unwrap();
+    assert!(state(ui, "center-x") < 300.);
+    assert_eq!(state(ui, "selected"), 0.);
+}

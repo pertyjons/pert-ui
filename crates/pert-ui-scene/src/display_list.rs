@@ -2,6 +2,20 @@
 
 use crate::SceneError;
 
+// TwoSum represents an edge as its rounded value and signed residual.
+// Even f64 can lose a small width at a large f32 origin. Both parts
+// are finite and compare lexicographically for finite f32 inputs.
+fn edge(origin: f64, extent: f64) -> (f64, f64) {
+    let sum = origin + extent;
+    let added = sum - origin;
+    (sum, (origin - (sum - added)) + (extent - added))
+}
+
+fn remaining(origin: f64, extent: f64, start: f64) -> f64 {
+    let (end, residual) = edge(origin, extent);
+    (end - start) + residual
+}
+
 /// Finite rectangle in logical pixels, with nonnegative width and height.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect([f32; 4]);
@@ -240,6 +254,35 @@ impl Rect {
             cover((ay + ah).max(by + bh) - y),
         )
     }
+    /// Whether the rectangles overlap with positive area in logical pixels.
+    /// Empty rectangles and rectangles touching only at an edge or corner
+    /// never intersect. Use [`Self::intersection`] to obtain the overlap.
+    #[must_use]
+    pub fn intersects(self, other: Self) -> bool {
+        !self.intersection(other).is_empty()
+    }
+
+    /// Whether all edges of `other` lie within or on this rectangle.
+    /// Empty rectangles are tested at their actual position, so a zero-size
+    /// rectangle at the bottom right is included even though [`Self::contains`]
+    /// excludes a pointer on that boundary.
+    ///
+    /// ```
+    /// # use pert_ui_scene as pert_ui;
+    /// use pert_ui::Rect;
+    /// let band = Rect::new(0.0, 0.0, 20.0, 20.0)?;
+    /// let item = Rect::new(10.0, 5.0, 12.0, 8.0)?;
+    /// assert!(band.intersects(item));
+    /// assert!(!band.contains_rect(item));
+    /// # Ok::<(), pert_ui::GeometryError>(())
+    /// ```
+    #[must_use]
+    pub fn contains_rect(self, other: Self) -> bool {
+        let [x, y, w, h] = self.0.map(f64::from);
+        let [a, b, u, v] = other.0.map(f64::from);
+        x <= a && y <= b && edge(a, u) <= edge(x, w) && edge(b, v) <= edge(y, h)
+    }
+
     /// Intersects two logical rectangles; disjoint rectangles return zero area.
     #[must_use]
     pub fn intersection(self, other: Self) -> Self {
@@ -250,8 +293,8 @@ impl Rect {
         Self([
             x as f32,
             y as f32,
-            ((ax + aw).min(bx + bw) - x).max(0.0) as f32,
-            ((ay + ah).min(by + bh) - y).max(0.0) as f32,
+            remaining(ax, aw, x).min(remaining(bx, bw, x)).max(0.0) as f32,
+            remaining(ay, ah, y).min(remaining(by, bh, y)).max(0.0) as f32,
         ])
     }
     /// Horizontal position of the left edge in logical pixels; may be negative.

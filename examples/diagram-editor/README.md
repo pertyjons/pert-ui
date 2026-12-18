@@ -20,6 +20,18 @@ system's temporary folder. Closing with unsaved changes asks first.
 | Zoom in, Zoom out, Zoom to fit | Ctrl+=, Ctrl+-, Ctrl+0 |
 | Command palette | Ctrl+Shift+P |
 
+In Select mode drag a single selected node's handles to resize it. Hold
+Alt (Option on macOS) while moving one node to align its centre with another
+node. Snapping samples Alt on each move. Handles hide below 24 pixels on
+either axis so the body remains draggable. Guides show which axes snapped. During a move or resize the canvas
+shows the position and size. Drag near an edge to scroll. Escape discards
+the preview and stops scrolling.
+
+Drag from empty space to enclose a group of nodes, or Shift-click to
+extend the selection. **Edit → Align left** and **Edit → Align top** align
+the group to its leftmost or topmost edge. Undo restores every position in
+one step. Aligning nodes can make them overlap.
+
 On macOS use Command in place of Ctrl.
 
 ## How it works

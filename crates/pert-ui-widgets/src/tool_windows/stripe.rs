@@ -262,19 +262,7 @@ impl Stripe {
         if self.extent.get() <= main {
             return 0.0;
         }
-        let zone = crate::virtual_list::AUTOSCROLL_ZONE.min(main / 3.0);
-        if zone <= 0.0 {
-            return 0.0;
-        }
-        let along = self.along(point);
-        let depth = if along < zone {
-            -(zone - along.max(0.0)) / zone
-        } else if along > main - zone {
-            (along.min(main) - (main - zone)) / zone
-        } else {
-            0.0
-        };
-        depth * crate::virtual_list::AUTOSCROLL_STEP
+        crate::manipulation::edge_step(self.along(point), main)
     }
     /// Starts, retargets or stops the autoscroll for a drag at `speed`.
     fn set_autoscroll(&mut self, cx: &mut EventContext, speed: f32) -> Result<(), RuntimeError> {

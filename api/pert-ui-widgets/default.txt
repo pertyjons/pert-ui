@@ -142,6 +142,37 @@ impl core::marker::Unpin for pert_ui_widgets::DraftSelection
 impl core::marker::UnsafeUnpin for pert_ui_widgets::DraftSelection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DraftSelection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DraftSelection
+pub enum pert_ui_widgets::component::ResizeHandle
+pub pert_ui_widgets::component::ResizeHandle::Bottom
+pub pert_ui_widgets::component::ResizeHandle::BottomLeft
+pub pert_ui_widgets::component::ResizeHandle::BottomRight
+pub pert_ui_widgets::component::ResizeHandle::Left
+pub pert_ui_widgets::component::ResizeHandle::Right
+pub pert_ui_widgets::component::ResizeHandle::Top
+pub pert_ui_widgets::component::ResizeHandle::TopLeft
+pub pert_ui_widgets::component::ResizeHandle::TopRight
+impl pert_ui_widgets::ResizeHandle
+pub const pert_ui_widgets::ResizeHandle::ALL: [Self; 8]
+pub const fn pert_ui_widgets::ResizeHandle::cursor_icon(self) -> pert_ui_runtime::pointer::CursorIcon
+pub fn pert_ui_widgets::ResizeHandle::pick(pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::position(self, pert_ui_scene::display_list::Rect) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::resize(self, pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_runtime::layout::SizeLimits) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+impl core::clone::Clone for pert_ui_widgets::ResizeHandle
+pub fn pert_ui_widgets::ResizeHandle::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ResizeHandle
+impl core::cmp::PartialEq for pert_ui_widgets::ResizeHandle
+pub fn pert_ui_widgets::ResizeHandle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ResizeHandle
+pub fn pert_ui_widgets::ResizeHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ResizeHandle
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ResizeHandle
+impl core::marker::Freeze for pert_ui_widgets::ResizeHandle
+impl core::marker::Send for pert_ui_widgets::ResizeHandle
+impl core::marker::Sync for pert_ui_widgets::ResizeHandle
+impl core::marker::Unpin for pert_ui_widgets::ResizeHandle
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ResizeHandle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ResizeHandle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ResizeHandle
 pub struct pert_ui_widgets::component::DraftEditor<P>
 impl<P: core::marker::Copy + core::cmp::PartialEq + 'static> pert_ui_widgets::DraftEditor<P>
 pub fn pert_ui_widgets::DraftEditor<P>::align(self, pert_ui_widgets::DraftAlign) -> Self
@@ -202,6 +233,26 @@ impl<P> core::marker::Unpin for pert_ui_widgets::DraftEditorController<P>
 impl<P> core::marker::UnsafeUnpin for pert_ui_widgets::DraftEditorController<P>
 impl<P> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DraftEditorController<P>
 impl<P> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DraftEditorController<P>
+pub struct pert_ui_widgets::component::EdgeScroll(_)
+impl pert_ui_widgets::EdgeScroll
+pub const pert_ui_widgets::EdgeScroll::INTERVAL: core::time::Duration
+pub fn pert_ui_widgets::EdgeScroll::at(pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Size) -> core::option::Option<Self>
+pub const fn pert_ui_widgets::EdgeScroll::delta(self) -> pert_ui_scene::primitives::Point
+impl core::clone::Clone for pert_ui_widgets::EdgeScroll
+pub fn pert_ui_widgets::EdgeScroll::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::EdgeScroll
+pub fn pert_ui_widgets::EdgeScroll::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::EdgeScroll
+pub fn pert_ui_widgets::EdgeScroll::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::EdgeScroll
+impl core::marker::StructuralPartialEq for pert_ui_widgets::EdgeScroll
+impl core::marker::Freeze for pert_ui_widgets::EdgeScroll
+impl core::marker::Send for pert_ui_widgets::EdgeScroll
+impl core::marker::Sync for pert_ui_widgets::EdgeScroll
+impl core::marker::Unpin for pert_ui_widgets::EdgeScroll
+impl core::marker::UnsafeUnpin for pert_ui_widgets::EdgeScroll
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::EdgeScroll
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::EdgeScroll
 pub struct pert_ui_widgets::component::PartTooltip<K>
 impl<K: core::cmp::Eq> pert_ui_widgets::PartTooltip<K>
 pub fn pert_ui_widgets::PartTooltip<K>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, usize) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -283,6 +334,29 @@ impl core::marker::Unpin for pert_ui_widgets::ScrollbarMetrics
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ScrollbarMetrics
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ScrollbarMetrics
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ScrollbarMetrics
+pub struct pert_ui_widgets::component::SnapGuides
+impl pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::apply(self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
+pub fn pert_ui_widgets::SnapGuides::nearest(pert_ui_scene::primitives::Point, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_scene::primitives::Point>, pert_ui_scene::primitives::Length) -> Self
+pub const fn pert_ui_widgets::SnapGuides::x(self) -> core::option::Option<f32>
+pub const fn pert_ui_widgets::SnapGuides::y(self) -> core::option::Option<f32>
+impl core::clone::Clone for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::SnapGuides
+impl core::marker::StructuralPartialEq for pert_ui_widgets::SnapGuides
+impl core::marker::Freeze for pert_ui_widgets::SnapGuides
+impl core::marker::Send for pert_ui_widgets::SnapGuides
+impl core::marker::Sync for pert_ui_widgets::SnapGuides
+impl core::marker::Unpin for pert_ui_widgets::SnapGuides
+impl core::marker::UnsafeUnpin for pert_ui_widgets::SnapGuides
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::SnapGuides
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::SnapGuides
 pub mod pert_ui_widgets::live
 pub use pert_ui_widgets::live::<<pert_ui_runtime::live::*>>
 pub struct pert_ui_widgets::live::LevelMeter
@@ -6473,6 +6547,37 @@ impl core::marker::Unpin for pert_ui_widgets::RegionEdge
 impl core::marker::UnsafeUnpin for pert_ui_widgets::RegionEdge
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::RegionEdge
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::RegionEdge
+pub enum pert_ui_widgets::ResizeHandle
+pub pert_ui_widgets::ResizeHandle::Bottom
+pub pert_ui_widgets::ResizeHandle::BottomLeft
+pub pert_ui_widgets::ResizeHandle::BottomRight
+pub pert_ui_widgets::ResizeHandle::Left
+pub pert_ui_widgets::ResizeHandle::Right
+pub pert_ui_widgets::ResizeHandle::Top
+pub pert_ui_widgets::ResizeHandle::TopLeft
+pub pert_ui_widgets::ResizeHandle::TopRight
+impl pert_ui_widgets::ResizeHandle
+pub const pert_ui_widgets::ResizeHandle::ALL: [Self; 8]
+pub const fn pert_ui_widgets::ResizeHandle::cursor_icon(self) -> pert_ui_runtime::pointer::CursorIcon
+pub fn pert_ui_widgets::ResizeHandle::pick(pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Length) -> core::result::Result<core::option::Option<Self>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::position(self, pert_ui_scene::display_list::Rect) -> core::result::Result<pert_ui_scene::primitives::Point, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::ResizeHandle::resize(self, pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::Point, pert_ui_runtime::layout::SizeLimits) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+impl core::clone::Clone for pert_ui_widgets::ResizeHandle
+pub fn pert_ui_widgets::ResizeHandle::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ResizeHandle
+impl core::cmp::PartialEq for pert_ui_widgets::ResizeHandle
+pub fn pert_ui_widgets::ResizeHandle::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ResizeHandle
+pub fn pert_ui_widgets::ResizeHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ResizeHandle
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ResizeHandle
+impl core::marker::Freeze for pert_ui_widgets::ResizeHandle
+impl core::marker::Send for pert_ui_widgets::ResizeHandle
+impl core::marker::Sync for pert_ui_widgets::ResizeHandle
+impl core::marker::Unpin for pert_ui_widgets::ResizeHandle
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ResizeHandle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ResizeHandle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ResizeHandle
 pub enum pert_ui_widgets::RowHeight
 pub pert_ui_widgets::RowHeight::Fixed(f32)
 pub pert_ui_widgets::RowHeight::Metric(pert_ui_runtime::runtime::theme::MetricRole)
@@ -7902,6 +8007,26 @@ impl<T> core::marker::Unpin for pert_ui_widgets::Each<T>
 impl<T> core::marker::UnsafeUnpin for pert_ui_widgets::Each<T>
 impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Each<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Each<T>
+pub struct pert_ui_widgets::EdgeScroll(_)
+impl pert_ui_widgets::EdgeScroll
+pub const pert_ui_widgets::EdgeScroll::INTERVAL: core::time::Duration
+pub fn pert_ui_widgets::EdgeScroll::at(pert_ui_scene::primitives::Point, pert_ui_scene::primitives::Size) -> core::option::Option<Self>
+pub const fn pert_ui_widgets::EdgeScroll::delta(self) -> pert_ui_scene::primitives::Point
+impl core::clone::Clone for pert_ui_widgets::EdgeScroll
+pub fn pert_ui_widgets::EdgeScroll::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::EdgeScroll
+pub fn pert_ui_widgets::EdgeScroll::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::EdgeScroll
+pub fn pert_ui_widgets::EdgeScroll::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::EdgeScroll
+impl core::marker::StructuralPartialEq for pert_ui_widgets::EdgeScroll
+impl core::marker::Freeze for pert_ui_widgets::EdgeScroll
+impl core::marker::Send for pert_ui_widgets::EdgeScroll
+impl core::marker::Sync for pert_ui_widgets::EdgeScroll
+impl core::marker::Unpin for pert_ui_widgets::EdgeScroll
+impl core::marker::UnsafeUnpin for pert_ui_widgets::EdgeScroll
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::EdgeScroll
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::EdgeScroll
 pub struct pert_ui_widgets::EntryList(_)
 impl core::clone::Clone for pert_ui_widgets::EntryList
 pub fn pert_ui_widgets::EntryList::clone(&self) -> Self
@@ -10254,6 +10379,29 @@ impl core::marker::Unpin for pert_ui_widgets::Slider
 impl core::marker::UnsafeUnpin for pert_ui_widgets::Slider
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Slider
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Slider
+pub struct pert_ui_widgets::SnapGuides
+impl pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::apply(self, pert_ui_scene::primitives::Point) -> pert_ui_scene::primitives::Point
+pub fn pert_ui_widgets::SnapGuides::nearest(pert_ui_scene::primitives::Point, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_scene::primitives::Point>, pert_ui_scene::primitives::Length) -> Self
+pub const fn pert_ui_widgets::SnapGuides::x(self) -> core::option::Option<f32>
+pub const fn pert_ui_widgets::SnapGuides::y(self) -> core::option::Option<f32>
+impl core::clone::Clone for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::SnapGuides
+pub fn pert_ui_widgets::SnapGuides::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::SnapGuides
+impl core::marker::StructuralPartialEq for pert_ui_widgets::SnapGuides
+impl core::marker::Freeze for pert_ui_widgets::SnapGuides
+impl core::marker::Send for pert_ui_widgets::SnapGuides
+impl core::marker::Sync for pert_ui_widgets::SnapGuides
+impl core::marker::Unpin for pert_ui_widgets::SnapGuides
+impl core::marker::UnsafeUnpin for pert_ui_widgets::SnapGuides
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::SnapGuides
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::SnapGuides
 pub struct pert_ui_widgets::Spinner
 impl pert_ui_widgets::Spinner
 pub fn pert_ui_widgets::Spinner::bound(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self

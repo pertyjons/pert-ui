@@ -123,14 +123,14 @@ impl Session<'_> {
     /// Whether the ruler has a labelled mark at this window position.
     fn ruled(&mut self, x: f32) -> Outcome<bool> {
         self.driver().settle()?;
-        let [_, top, ..] = self
+        let [_, top, _, height] = self
             .ui
             .bounds(&self.find("ruler")?)?
             .ok_or("ruler")?
             .values();
         Ok(self.ui.paint()?.commands().iter().any(|command| {
             matches!(command, DrawCommand::FillRect { rect, .. }
-                if rect.y() == top + 16.0
+                if rect.y() == top + height - 8.0
                     && (rect.width(), rect.height()) == (1.0, 8.0)
                     && (rect.x() - x).abs() < 0.6)
         }))
@@ -498,6 +498,50 @@ fn groups(s: &mut Session<'_>) -> Outcome {
         s.ui.native_modifiers(Modifiers::default())?;
         Ok::<_, Box<dyn std::error::Error>>(())
     };
+    // A band starting between intervals selects across rows without editing.
+    let from = s.lane(1, BAR)?;
+    let to = s.lane(0, 3 * BAR)?;
+    let previous = s.app.selected_lanes.get()?;
+    let revision = s.app.lanes.get()?.revision;
+    s.pull(from, to)?;
+    assert_eq!(s.app.selected_lanes.get()?, previous);
+    s.driver().key(KeyCode::Escape)?;
+    s.pointer(to, RELEASE)?;
+    assert_eq!(s.app.selected_lanes.get()?, previous);
+    s.drag(from, to)?;
+    assert_eq!(
+        s.app.selected_lanes.get()?,
+        BTreeSet::from([IntervalId(1), IntervalId(4)])
+    );
+    s.ui.native_modifiers(shift)?;
+    s.drag(s.lane(2, 3 * BAR)?, s.lane(2, BAR)?)?;
+    s.ui.native_modifiers(Modifiers::default())?;
+    assert_eq!(
+        s.app.selected_lanes.get()?,
+        BTreeSet::from([IntervalId(1), IntervalId(4), IntervalId(6)])
+    );
+    let extended = s.app.selected_lanes.get()?;
+    shift_click(s, from)?;
+    assert_eq!(s.app.selected_lanes.get()?, extended);
+    s.pointer(from, PRESS)?;
+    assert_eq!(s.app.selected_lanes.get()?, extended);
+    s.pointer(from, RELEASE)?;
+    assert!(s.app.selected_lanes.get()?.is_empty());
+    s.app.locked.set(true)?;
+    s.driver().settle()?;
+    s.drag(from, to)?;
+    assert_eq!(
+        s.app.selected_lanes.get()?,
+        BTreeSet::from([IntervalId(1), IntervalId(4)])
+    );
+    s.app.locked.set(false)?;
+    s.pull(from, to)?;
+    s.app.selected_lanes.set(previous.clone())?;
+    s.driver().settle()?;
+    s.pointer(to, RELEASE)?;
+    assert_eq!(s.app.selected_lanes.get()?, previous);
+    assert_eq!(s.app.lanes.get()?.revision, revision);
+    s.click(s.lane(1, 3 * BAR)?)?;
     let hook = s.lane(3, 2 * BAR)?;
     shift_click(s, hook)?;
     let both = BTreeSet::from([IntervalId(4), IntervalId(8)]);
@@ -732,6 +776,35 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
         s.driver().settle()?;
         let [x, y, w, h] = s.ui.bounds(&s.grid(view)?)?.ok_or("bounds")?.values();
         let (left, right) = (x + GUTTER, x + w);
+        // Both overview strips pan without seeking, and preserve the grab
+        // offset inside the viewport. The time scale below still seeks.
+        let key = if view == View::Lanes {
+            "ruler"
+        } else {
+            "pattern-ruler"
+        };
+        let ruler = s.ui.bounds(&s.find(key)?)?.ok_or("ruler")?;
+        let map = |x| Point::new(x, ruler.y() + 10.);
+        let position = s.position()?;
+        s.pointer(map(left + 15.)?, PRESS)?;
+        assert_eq!(s.axis_of(view)?.start(), 0.);
+        s.pointer(map(right)?, PointerKind::Move)?;
+        assert!((s.axis_of(view)?.start() - last).abs() < 1.);
+        s.ui.key_input(KeyCode::Escape, KeyAction::Press)?;
+        s.ui.key_input(KeyCode::Escape, KeyAction::Release)?;
+        s.pointer(map(right)?, RELEASE)?;
+        assert_eq!(s.axis_of(view)?.start(), 0.);
+        s.pull(map(left + 15.)?, map(right)?)?;
+        assert!((s.axis_of(view)?.start() - last).abs() < 1.);
+        s.ui.focus(&s.grid(view)?)?;
+        s.pointer(map(right)?, RELEASE)?;
+        assert_eq!(s.axis_of(view)?.start(), 0.);
+        s.click(map(right - 1.)?)?;
+        assert!((s.axis_of(view)?.start() - last).abs() < 1.);
+        s.drag(map(right - 15.)?, map(left)?)?;
+        assert_eq!(s.axis_of(view)?.start(), 0.);
+        assert_eq!(position, s.position()?);
+        assert!(!s.app.timeline.held.any() && !s.app.pattern.held.any());
         let bar = y + h - 3.0;
         s.drag(Point::new(left + 20.0, bar)?, Point::new(right, bar)?)?;
         assert!(
@@ -833,9 +906,21 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
     s.ui.set_viewport(Viewport::new(1000.0, 720.0, 1.0)?)?;
     s.press_button("first")?;
 
+    // A cancelled overview pan preserves automatic fitting.
+    let pattern =
+        s.ui.bounds(&s.find("pattern-ruler")?)?
+            .ok_or("pattern ruler")?;
+    let map = Point::new(pattern.x() + GUTTER + 12., pattern.y() + 10.)?;
+    assert!(s.app.pattern.state.get()?.fitted);
+    s.pull(map, map.offset(100., 0.)?)?;
+    assert!(!s.app.pattern.state.get()?.fitted);
+    s.driver().key(KeyCode::Escape)?;
+    s.pointer(map, RELEASE)?;
+    assert!(s.app.pattern.state.get()?.fitted);
+
     // Escape ends a drag on the ruler, and only that.
-    let [x, y, ..] = s.ui.bounds(&s.find("ruler")?)?.ok_or("ruler")?.values();
-    let at = |pixels: f32| Point::new(x + GUTTER + pixels, y + 8.0);
+    let [x, y, _, h] = s.ui.bounds(&s.find("ruler")?)?.ok_or("ruler")?.values();
+    let at = |pixels: f32| Point::new(x + GUTTER + pixels, y + h - 16.0);
     s.app.selected_lanes.set(BTreeSet::from([IntervalId(1)]))?;
     s.pointer(at(300.0)?, PRESS)?;
     s.pointer(at(200.0)?, PointerKind::Move)?;
@@ -847,6 +932,23 @@ fn scrolling(s: &mut Session<'_>) -> Outcome {
     s.pointer(at(400.0)?, RELEASE)?;
     assert_eq!(s.app.selected_lanes.get()?, BTreeSet::from([IntervalId(1)]));
     s.press_button("first")?;
+    // Grabbing the viewport stops following, but playback advances.
+    s.app.timeline.play(s.ui.now(), (4 * BAR) as f64)?;
+    s.driver().settle()?;
+    let map = Point::new(x + GUTTER + 12., y + 10.)?;
+    s.pointer(map, PRESS)?;
+    let frozen = s.axis()?;
+    let position = s.position()?;
+    s.driver().advance(Duration::from_secs(2))?;
+    assert!(s.position()? > position);
+    assert_eq!(s.axis()?, frozen);
+    s.driver().key(KeyCode::Escape)?;
+    s.pointer(map, RELEASE)?;
+    s.driver().advance(Duration::from_millis(300))?;
+    assert!(s.axis()?.start() > frozen.start());
+    s.app.timeline.pause(s.ui.now())?;
+    s.press_button("first")?;
+    s.driver().advance(Duration::from_secs(1))?;
     s.check_valid("after scrolling")
 }
 
@@ -857,7 +959,8 @@ fn playback(s: &mut Session<'_>) -> Outcome {
     s.app.open(IntervalId(10))?;
     s.app.snap.set(Snap::Beat)?;
     let up = PointerKind::Scroll(Point::new(0.0, -1000.0)?);
-    s.pointer(Point::new(600.0, 100.0)?, up)?;
+    let lanes = s.ui.bounds(&s.grid(View::Lanes)?)?.ok_or("lanes")?;
+    s.pointer(Point::new(lanes.x() + GUTTER * 0.5, lanes.y() + 12.)?, up)?;
     s.driver().settle()?;
     assert!(s.driver().quiet_for(Duration::from_secs(1))?.is_idle());
 
@@ -1116,8 +1219,8 @@ fn playback(s: &mut Session<'_>) -> Outcome {
 
     // The ruler moves the head to the pointer.
     s.press_button("first")?;
-    let [x, y, ..] = s.ui.bounds(&s.find("ruler")?)?.ok_or("ruler")?.values();
-    s.click(Point::new(x + GUTTER + 250.0, y + 8.0)?)?;
+    let [x, y, _, h] = s.ui.bounds(&s.find("ruler")?)?.ok_or("ruler")?.values();
+    s.click(Point::new(x + GUTTER + 250.0, y + h - 16.0)?)?;
     assert_eq!(s.position()?, 2.5 * BAR as f64);
     s.check_valid("after playback")
 }
@@ -1641,11 +1744,14 @@ fn following(s: &mut Session<'_>) -> Outcome {
     // Its ruler moves the playhead of both.
     s.press_button("pause")?;
     let ruler = s.find("pattern-ruler")?;
-    let [_, y, ..] = s.ui.bounds(&ruler)?.ok_or("ruler")?.values();
+    let [_, y, _, h] = s.ui.bounds(&ruler)?.ok_or("ruler")?.values();
     let at = s.at(View::Pitches, BAR, 0.0)?;
-    s.click(Point::new(at.x(), y + 8.0)?)?;
+    s.click(Point::new(at.x(), y + h - 16.0)?)?;
     assert!((s.position()? - (7 * BAR) as f64).abs() < 1.0);
-    s.drag(Point::new(at.x(), y + 8.0)?, Point::new(2000.0, y + 8.0)?)?;
+    s.drag(
+        Point::new(at.x(), y + h - 16.0)?,
+        Point::new(2000.0, y + h - 16.0)?,
+    )?;
     assert_eq!(s.position()?, (8 * BAR - 1) as f64, "held inside it");
 
     // Following opens what the lane plays next, and not before.

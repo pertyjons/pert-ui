@@ -61,6 +61,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Layout & navigation › Scrolling | `scroll` | Tab to a control below the viewport and watch the scroll area reveal it. |
 | Layout & navigation › Sections | `sections` | Type a note and collapse its section. Expand it again to find the same draft. |
 | Layout & navigation › Transforms | `transforms` | Zoom the canvas at the pointer. The controls on the cards remain interactive. |
+| Layout & navigation › Direct manipulation | `manipulation` | Drag the card, then scroll down to select and align tiles. Zoom in to pan with the overview. |
 | Layout & navigation › State & tabs | `state` | Increment a counter, switch tabs and return. The view remembers its value. |
 | Layout & navigation › Navigation | `navigation` | Follow a link to a hidden control, then use the history arrows to revisit a page. |
 | Layout & navigation › Breadcrumbs | `breadcrumbs` | Open a parent folder in either breadcrumb. Both paths follow the same location. |
@@ -115,7 +116,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Theme editor › Typeface & glyphs | `theme-type` | Assign a typeface or change the glyph for an icon role. |
 
 For a custom in-place editor, see the public
-[DraftEditor example](../../crates/pert-ui-runtime/src/text_fields/draft.rs).
+[DraftEditor example](../../crates/pert-ui-widgets/src/text_fields/draft.rs).
 The Text input and Sign-in form pages demonstrate the ready-made editors.
 
 For alignment checks, narrow **Sample** after sorting it on **Lists, tables & files ›
@@ -503,3 +504,19 @@ The material samples use reflected stops for brushed silver and repeating
 hard stops for a two-ink print. The swatches after Horizon show a linear gradient with its stops marked, a
 flattened radial gradient, a sweep and a 40-logical-pixel linear ramp. Under **Menus, windows & feedback → Floating windows**, the
 Out-1 title gradient ends at the center of its Information icon as the window resizes.
+
+## Direct manipulation
+
+Run `cargo run --locked -p pert-ui-gallery -- --page manipulation`.
+
+- In **Move, resize and align**, drag the card near the target or over the
+  edge. Try the handles and the tolerance buttons. Right-click during a drag
+  to hide its floating readout. Escape still cancels the gesture.
+- In **Select and arrange**, drag a rectangle from empty space. Try **Fully
+  enclosed** and Shift. Drag a selected tile to move the group. Select at
+  least two tiles to enable alignment and spacing. The rulers show the
+  selected bounds. **Reset tiles** restores the original arrangement.
+- Choose **2×** or **4×** to see a miniature of the sheet. Drag the viewport
+  rectangle, click outside it to recenter, or press Escape during a pan to
+  restore the view. Clear **Overlay map** to dock it below the sheet and
+  reach tiles behind it.

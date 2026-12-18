@@ -508,6 +508,36 @@ series (word, then all text) keeps the series instead. Time is the runtime's:
 a headless test advances it by flushing with a later time
 ([`EventContext::now`]).
 
+For a captured drag within a component, arm a [`DragTracker`] at the press
+with [`PointerEvent::position`]. Pass each move in the same window space to
+[`DragTracker::advance`]. On [`DragStep::Started`], reset the click counter
+and start a preview. Keep the document anchor separately. On later moves,
+including a layout refresh, map the current position through the current
+view and invalidate only when the preview changes. Release capture on the
+matching release or cancellation and discard the tracker on input reset.
+
+The diagram editor picks [`ResizeHandle`]s in view coordinates so their
+hit radius stays fixed at any zoom. It resizes the original bounds by the
+total displacement in document coordinates. [`SnapGuides`] chooses nearby
+coordinates independently. The application supplies the candidates and
+draws the selected guides. [`EdgeScroll`] shares the collection scroll ramp.
+Keep one timer while a captured pointer stays near an edge, update the view
+on each tick and let the layout refresh recompute the preview. Stop the
+timer at a scroll limit, on release or on cancellation.
+
+Use [`ResizeHandle::cursor_icon`] on hover and retain the picked handle
+during capture. For selection, build a band with [`Rect::from_corners`].
+Choose [`Rect::intersects`] to include partial overlaps or
+[`Rect::contains_rect`] to require enclosure. Derive the preview from the
+original selection on every move so a shrinking band removes earlier hits.
+On release, verify that the document and selection still match the press.
+
+An overview can draw the same document at a second scale. Map a press back
+through [`ViewTransform::invert`] or [`AxisMapping::value`]. If it falls
+inside the viewport rectangle, keep its offset from the rectangle's origin
+throughout the drag. The interval editor pans its timeline this way.
+The scale below the overview has a different action, seeking the playhead.
+
 # Keys held during a pointer gesture
 
 A pointer handler sees the modifiers ([`EventContext::modifiers`]); other keys

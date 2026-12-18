@@ -107,6 +107,8 @@ mod list_selection;
 pub use list_selection::{ListSelection, ListSelectionChange, SelectionMode};
 mod live_widgets;
 pub use live_widgets::{LevelMeter, Trace};
+mod manipulation;
+pub use manipulation::{EdgeScroll, ResizeHandle, SnapGuides};
 mod menu;
 pub use menu::{ContextMenu, ContextMenuController, Menu, MenuItem, SubmenuOpening};
 mod menu_bar;
@@ -262,13 +264,13 @@ pub mod prelude {
 /// The names implementing [`Component`] writes, for
 /// `use pert_ui_widgets::component::*`.
 ///
-/// Combines [`pert_ui_runtime::component`] with the built-in embeddable draft
+/// Combines [`pert_ui_runtime::component`] with direct manipulation helpers and the embeddable draft
 /// editor (`DraftEditor` and its controller, alignment and selection).
 pub mod component {
     #[doc(no_inline)]
     pub use crate::{
-        DraftAlign, DraftEditor, DraftEditorController, DraftSelection, PartTooltip,
-        ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics,
+        DraftAlign, DraftEditor, DraftEditorController, DraftSelection, EdgeScroll, PartTooltip,
+        ResizeHandle, ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics, SnapGuides,
     };
     #[doc(no_inline)]
     pub use pert_ui_runtime::component::*;

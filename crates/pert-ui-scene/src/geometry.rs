@@ -1,6 +1,8 @@
 //! Vector paths and strokes preserved in renderer-independent display lists.
 //! The explicit coverage fallback lives behind `VectorRasterizer`, in the private
 //! `raster` module.
+mod projection;
+pub use projection::Projection;
 mod raster;
 use crate::{Length, Point, Rect};
 pub(crate) use raster::{

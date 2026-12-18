@@ -25,6 +25,14 @@ const FILES: &[(&str, &str)] = &[
     ("pages/layout.rs", include_str!("pages/layout.rs")),
     ("pages/matrix.rs", include_str!("pages/matrix.rs")),
     (
+        "layout/composition.rs",
+        include_str!("pages/layout/composition.rs"),
+    ),
+    (
+        "layout/manipulation.rs",
+        include_str!("pages/layout/manipulation.rs"),
+    ),
+    (
         "layout/navigation.rs",
         include_str!("pages/layout/navigation.rs"),
     ),

@@ -6,7 +6,7 @@
 //! command ids live apart from the state, so nothing waits for a value that
 //! is created later.
 use crate::canvas::{Canvas, Shared};
-use crate::editor::{Editor, Shown, Tool};
+use crate::editor::{Editor, LeadingEdge, Shown, Tool};
 use crate::model::{Diagram, MAX_LABEL, MAX_SIDE, MIN_SIDE, NodeId, NodeShape};
 use pert_ui::{
     Capacity, CommandId, CommandReceipt, CommandScope, CommandStatus, DirectoryEntry,
@@ -181,6 +181,8 @@ pub struct Commands {
     pub select_all: CommandId,
     pub duplicate: CommandId,
     pub front: CommandId,
+    pub align_left: CommandId,
+    pub align_top: CommandId,
     pub zoom_in: CommandId,
     pub zoom_out: CommandId,
     pub zoom_fit: CommandId,
@@ -338,6 +340,16 @@ fn register(
     let front = ui.register_command("Bring to front", app.clone(), vec![], move |_, _| {
         e.bring_to_front()
     })?;
+    let multiple = editor.nodes.selected().map(|keys| keys.len() >= 2)?;
+    let mut align = |edge: LeadingEdge| {
+        let e = editor.clone();
+        let id =
+            ui.register_command(edge.label(), app.clone(), vec![], move |_, _| e.align(edge))?;
+        ui.command_enabled_signal(&id, multiple.clone())?;
+        Ok::<_, RuntimeError>(id)
+    };
+    let align_left = align(LeadingEdge::Left)?;
+    let align_top = align(LeadingEdge::Top)?;
     let (e, s) = (editor.clone(), shared.clone());
     let zoom_in =
         ui.register_command("Zoom in", app.clone(), vec![primary('=')], move |_, _| {
@@ -382,6 +394,8 @@ fn register(
         select_all,
         duplicate,
         front,
+        align_left,
+        align_top,
         zoom_in,
         zoom_out,
         zoom_fit,
@@ -801,6 +815,9 @@ fn mount(
                 item("duplicate", &c.duplicate)?,
                 item("delete", &c.delete)?,
                 item("select-all", &c.select_all)?,
+                MenuItem::separator(),
+                item("align-left", &c.align_left)?,
+                item("align-top", &c.align_top)?,
             ],
         ),
         MenuItem::submenu(

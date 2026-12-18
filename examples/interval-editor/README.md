@@ -15,6 +15,7 @@ open them below, where time counts from the start of the pattern.
 |---|---|
 | Open a pattern | Double-click it, or Enter for the selected one |
 | Select, add to or remove from the selection | Click, Shift-click |
+| Select across rows, also when locked | Drag from an empty cell. Shift-drag adds overlaps. Escape cancels. |
 | Select all patterns on a lane | Click its name, or focus the button and press Enter |
 | Scroll the lanes together | Wheel over the names or the grid, or drag the right thumb |
 | Move the selection, also across rows | Drag an interval |
@@ -37,6 +38,18 @@ On macOS use Command in place of Ctrl. The **Edit** menu chooses where
 positions snap, locks editing and moves the selected interval's lane down. A
 step follows that choice. The tempo field on the menu bar takes 20 to 300 beats
 per minute: click it to type, drag it sideways, or use the arrow keys.
+
+An empty-cell click clears the selection on release. Shift-clicking empty
+space keeps it. Changing the sheet, selection or grid geometry during a
+selection drag cancels its preview.
+
+Each **Overview** strip shows its intervals, playhead and visible time
+range. Zoom in, then drag the outlined range or click outside it to pan
+without seeking. Escape during a drag restores the previous horizontal
+position and fitting or playback following. A document change ends a pan
+at its current position. The scale below shows subdivisions and highlights selected
+intervals. Drag on that scale to move the playhead. The lanes and the open
+pattern have independent zoom and scroll positions.
 
 The bar above the notes says which pattern is open and when it is played. Its
 buttons let the view follow playback on that lane, show the notes other

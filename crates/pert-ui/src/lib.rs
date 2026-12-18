@@ -163,7 +163,8 @@ pub mod prelude {
 /// that re-export one item do not conflict, so the names both hold, such as
 /// [`Component`] and [`Painter`], can be imported through either.
 ///
-/// It holds [`Component`], its contexts, the built-in editor a component
+/// It holds [`Component`], its contexts, [`ResizeHandle`], [`SnapGuides`],
+/// [`EdgeScroll`], [`DragTracker`], [`DragStep`], the built-in editor a component
 /// embeds ([`DraftEditor`] with its controller, alignment and selection) and
 /// every name an implementation has to write: an argument the component
 /// constructs, such as a [`DragPreview`];

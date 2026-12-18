@@ -10,9 +10,10 @@ against the current codebase, [architecture](../docs/architecture.md),
 No API, dependency or schedule is approved by this evaluation; it records priorities,
 domain boundaries, contract tensions and a probe-first order of work.
 
-**Status 2026-12-17:** the example-package move (step 0, `50d36f5`) and the general
+**Status 2026-12-18:** the example-package move (step 0, `50d36f5`) and the general
 helpers H1 and H2 (step 1, 0.3.183) are done. Step 2 added the controlled
-`InlineToggle` (#8). Next is the direct-manipulation probe in step 3.
+`InlineToggle` (#8). See the [inventory and results](editor-primitives.md#results-on-2026-12-18)
+for steps 3 and 4. The proposal assessments below describe the earlier baseline.
 
 **Guiding rules:**
 
@@ -20,9 +21,11 @@ helpers H1 and H2 (step 1, 0.3.183) are done. Step 2 added the controlled
    desktop applications (image/vector editors, CAD, spreadsheets, telemetry/monitoring
    tools, code/config editors) without encoding musical rules, units, document
    transactions, graph validity or application-owned latches.
-2. **Probe first, extract only proven shared code.** Most candidates in
-   [studio-editor-gaps.md](studio-editor-gaps.md) are proposed experiments. Each
-   library addition needs two independent consumers, a record of the smallest
+2. **Probe first for complex behavior.** Most candidates in
+   [studio-editor-gaps.md](studio-editor-gaps.md) are proposed experiments. Use two
+   independent consumers for new controllers and shared interaction policy.
+   Small geometry and interaction helpers may also cover adjacent cases with
+   a clear contract. Record the smallest
    composition tried with current public APIs, what existing code or pattern it
    retires (per [AGENTS.md](../AGENTS.md)) and a clear stop condition.
 3. **Realistic scope estimates.** Estimates in the table separate **implementation
@@ -101,9 +104,10 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
 #### #1, #2, #3 (scoped), #4 and #11 — probe together before extracting APIs
 
 Probe these together in **two independent consumers**:
-[examples/diagram-editor](../examples/diagram-editor/) and an unrelated second view
-(such as a crop handle or an image tone curve), using today's public facade first.
-Extract only the parts both consumers actually duplicate without domain policy.
+[examples/diagram-editor](../examples/diagram-editor/) and the [interval grid](../examples/interval-editor/),
+using today's public facade first. A tone curve is a later independent check.
+Extract shared behavior without domain policy. Follow the [inventory](editor-primitives.md)
+for small complementary operations and the order of the probes.
 
 ##### #1. Drag handles (pointer-drag helper)
 
@@ -158,7 +162,7 @@ Extract only the parts both consumers actually duplicate without domain policy.
   `distance`. Curve flattening in
   [geometry/raster.rs](../crates/pert-ui-scene/src/geometry/raster.rs) is private,
   fallible and parameterized by physical-pixel tolerance.
-- **Scoped action:** Start with what two consumers concretely need in logical
+- **Scoped action:** Start with picking and selection queries in logical
   coordinates:
   - `Rect::intersects` / `Rect::contains_rect`
   - Point-to-segment projection and distance (handling zero-length segments and ties)
@@ -392,10 +396,10 @@ of #3 (`Rect::intersects` and `contains_rect`, segments and polylines) are still
 2. Done: **#8** (`InlineToggle::controlled(bool, ...)`) with workspace restoration
    through `Dynamic` over `ToolWindowController::expanded_binding`.
 3. Probe **#1, #2, segment/polyline #3, #4 and captured #11** together in
-   `examples/diagram-editor` plus an unrelated second view (crop handle or image tone
-   curve) using today's public APIs.
-4. Extract only what both consumers share, naming what each addition retires. Keep
-   marquee (#4) as example code if its shared core stays tiny.
+   `examples/diagram-editor` and the interval editor using today's public APIs.
+   Check the resulting helpers in a tone curve view.
+4. Extract shared behavior and small complementary operations. Name what each
+   replaces. Keep marquee (#4) as example code if its shared core stays tiny.
 5. Try **H3** and **H4** in the existing examples as a separate step, and add them only if
    the examples get simpler.
 6. Take up **#7a, #7b, #12, #13 and #14** when a settings-panel probe motivates them;

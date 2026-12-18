@@ -9,7 +9,7 @@ use crate::{
     RichText, RuntimeError, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
     Signal, Size, TextLayout, TextSource, TextStyle, UpdateContext, VirtualList, WidgetId,
     scrollbar,
-    virtual_list::{AUTOSCROLL_INTERVAL, AUTOSCROLL_STEP, AUTOSCROLL_ZONE, ListController},
+    virtual_list::{AUTOSCROLL_INTERVAL, ListController},
 };
 use std::{
     cell::{Cell, RefCell},
@@ -2174,18 +2174,10 @@ impl Table {
     // How fast a column drag at local `x` scrolls: negative towards the start.
     fn autoscroll_at(&self, x: f32) -> f32 {
         let width = self.size.get().width();
-        let zone = AUTOSCROLL_ZONE.min(width / 3.0);
-        if !self.overflows() || zone <= 0.0 {
+        if !self.overflows() {
             return 0.0;
         }
-        let depth = if x < zone {
-            -(zone - x.max(0.0)) / zone
-        } else if x > width - zone {
-            (x.min(width) - (width - zone)) / zone
-        } else {
-            0.0
-        };
-        depth * AUTOSCROLL_STEP
+        crate::manipulation::edge_step(x, width)
     }
     fn end_drop_indication(&mut self, cx: &mut EventContext) {
         if self.drop_x.take().is_some() {

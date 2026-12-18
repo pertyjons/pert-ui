@@ -81,6 +81,7 @@ pub use pert_ui_runtime::PreparedShadow
 pub use pert_ui_runtime::PreparedShape
 pub use pert_ui_runtime::PreparedStroke
 pub use pert_ui_runtime::PreviewOutcome
+pub use pert_ui_runtime::Projection
 pub use pert_ui_runtime::PublishOutcome
 pub use pert_ui_runtime::QuarterTurn
 pub use pert_ui_runtime::RasterImage
@@ -816,6 +817,7 @@ pub pert_ui_runtime::component::CursorIcon::Grabbing
 pub pert_ui_runtime::component::CursorIcon::Move
 pub pert_ui_runtime::component::CursorIcon::NoDrop
 pub pert_ui_runtime::component::CursorIcon::Pointer
+pub pert_ui_runtime::component::CursorIcon::ResizeAntiDiagonal
 pub pert_ui_runtime::component::CursorIcon::ResizeDiagonal
 pub pert_ui_runtime::component::CursorIcon::ResizeHorizontal
 pub pert_ui_runtime::component::CursorIcon::ResizeVertical
@@ -927,6 +929,26 @@ impl core::marker::Unpin for pert_ui_runtime::DragRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DragRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragRole
+pub enum pert_ui_runtime::component::DragStep
+pub pert_ui_runtime::component::DragStep::Dragging
+pub pert_ui_runtime::component::DragStep::Pending
+pub pert_ui_runtime::component::DragStep::Started
+impl core::clone::Clone for pert_ui_runtime::DragStep
+pub fn pert_ui_runtime::DragStep::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::DragStep
+impl core::cmp::PartialEq for pert_ui_runtime::DragStep
+pub fn pert_ui_runtime::DragStep::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::DragStep
+pub fn pert_ui_runtime::DragStep::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::DragStep
+impl core::marker::StructuralPartialEq for pert_ui_runtime::DragStep
+impl core::marker::Freeze for pert_ui_runtime::DragStep
+impl core::marker::Send for pert_ui_runtime::DragStep
+impl core::marker::Sync for pert_ui_runtime::DragStep
+impl core::marker::Unpin for pert_ui_runtime::DragStep
+impl core::marker::UnsafeUnpin for pert_ui_runtime::DragStep
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragStep
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragStep
 #[non_exhaustive] pub enum pert_ui_runtime::component::DrawError
 pub pert_ui_runtime::component::DrawError::PendingUpdates
 pub pert_ui_runtime::component::DrawError::Runtime(pert_ui_runtime::RuntimeError)
@@ -2862,6 +2884,27 @@ impl core::marker::Unpin for pert_ui_runtime::DragPreview
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DragPreview
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragPreview
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragPreview
+pub struct pert_ui_runtime::component::DragTracker
+impl pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::advance(&mut self, pert_ui_scene::primitives::Point) -> pert_ui_runtime::DragStep
+pub const fn pert_ui_runtime::DragTracker::is_dragging(self) -> bool
+pub const fn pert_ui_runtime::DragTracker::new(pert_ui_scene::primitives::Point) -> Self
+pub const fn pert_ui_runtime::DragTracker::origin(self) -> pert_ui_scene::primitives::Point
+impl core::clone::Clone for pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::DragTracker
+impl core::marker::StructuralPartialEq for pert_ui_runtime::DragTracker
+impl core::marker::Freeze for pert_ui_runtime::DragTracker
+impl core::marker::Send for pert_ui_runtime::DragTracker
+impl core::marker::Sync for pert_ui_runtime::DragTracker
+impl core::marker::Unpin for pert_ui_runtime::DragTracker
+impl core::marker::UnsafeUnpin for pert_ui_runtime::DragTracker
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragTracker
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragTracker
 pub struct pert_ui_runtime::component::DropOperations(_)
 impl pert_ui_runtime::DropOperations
 pub const pert_ui_runtime::DropOperations::ALL: Self
@@ -4175,6 +4218,7 @@ pub pert_ui_runtime::host::CursorIcon::Grabbing
 pub pert_ui_runtime::host::CursorIcon::Move
 pub pert_ui_runtime::host::CursorIcon::NoDrop
 pub pert_ui_runtime::host::CursorIcon::Pointer
+pub pert_ui_runtime::host::CursorIcon::ResizeAntiDiagonal
 pub pert_ui_runtime::host::CursorIcon::ResizeDiagonal
 pub pert_ui_runtime::host::CursorIcon::ResizeHorizontal
 pub pert_ui_runtime::host::CursorIcon::ResizeVertical
@@ -8038,6 +8082,7 @@ pub pert_ui_runtime::prelude::CursorIcon::Grabbing
 pub pert_ui_runtime::prelude::CursorIcon::Move
 pub pert_ui_runtime::prelude::CursorIcon::NoDrop
 pub pert_ui_runtime::prelude::CursorIcon::Pointer
+pub pert_ui_runtime::prelude::CursorIcon::ResizeAntiDiagonal
 pub pert_ui_runtime::prelude::CursorIcon::ResizeDiagonal
 pub pert_ui_runtime::prelude::CursorIcon::ResizeHorizontal
 pub pert_ui_runtime::prelude::CursorIcon::ResizeVertical
@@ -11910,6 +11955,7 @@ pub pert_ui_runtime::CursorIcon::Grabbing
 pub pert_ui_runtime::CursorIcon::Move
 pub pert_ui_runtime::CursorIcon::NoDrop
 pub pert_ui_runtime::CursorIcon::Pointer
+pub pert_ui_runtime::CursorIcon::ResizeAntiDiagonal
 pub pert_ui_runtime::CursorIcon::ResizeDiagonal
 pub pert_ui_runtime::CursorIcon::ResizeHorizontal
 pub pert_ui_runtime::CursorIcon::ResizeVertical
@@ -12299,6 +12345,26 @@ impl core::marker::Unpin for pert_ui_runtime::DragRole
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DragRole
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragRole
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragRole
+pub enum pert_ui_runtime::DragStep
+pub pert_ui_runtime::DragStep::Dragging
+pub pert_ui_runtime::DragStep::Pending
+pub pert_ui_runtime::DragStep::Started
+impl core::clone::Clone for pert_ui_runtime::DragStep
+pub fn pert_ui_runtime::DragStep::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::DragStep
+impl core::cmp::PartialEq for pert_ui_runtime::DragStep
+pub fn pert_ui_runtime::DragStep::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::DragStep
+pub fn pert_ui_runtime::DragStep::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::DragStep
+impl core::marker::StructuralPartialEq for pert_ui_runtime::DragStep
+impl core::marker::Freeze for pert_ui_runtime::DragStep
+impl core::marker::Send for pert_ui_runtime::DragStep
+impl core::marker::Sync for pert_ui_runtime::DragStep
+impl core::marker::Unpin for pert_ui_runtime::DragStep
+impl core::marker::UnsafeUnpin for pert_ui_runtime::DragStep
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragStep
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragStep
 #[non_exhaustive] pub enum pert_ui_runtime::DrawError
 pub pert_ui_runtime::DrawError::PendingUpdates
 pub pert_ui_runtime::DrawError::Runtime(pert_ui_runtime::RuntimeError)
@@ -16001,6 +16067,27 @@ impl core::marker::Unpin for pert_ui_runtime::DragPreview
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DragPreview
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragPreview
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragPreview
+pub struct pert_ui_runtime::DragTracker
+impl pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::advance(&mut self, pert_ui_scene::primitives::Point) -> pert_ui_runtime::DragStep
+pub const fn pert_ui_runtime::DragTracker::is_dragging(self) -> bool
+pub const fn pert_ui_runtime::DragTracker::new(pert_ui_scene::primitives::Point) -> Self
+pub const fn pert_ui_runtime::DragTracker::origin(self) -> pert_ui_scene::primitives::Point
+impl core::clone::Clone for pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::DragTracker
+pub fn pert_ui_runtime::DragTracker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_runtime::DragTracker
+impl core::marker::StructuralPartialEq for pert_ui_runtime::DragTracker
+impl core::marker::Freeze for pert_ui_runtime::DragTracker
+impl core::marker::Send for pert_ui_runtime::DragTracker
+impl core::marker::Sync for pert_ui_runtime::DragTracker
+impl core::marker::Unpin for pert_ui_runtime::DragTracker
+impl core::marker::UnsafeUnpin for pert_ui_runtime::DragTracker
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DragTracker
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DragTracker
 pub struct pert_ui_runtime::DropOperations(_)
 impl pert_ui_runtime::DropOperations
 pub const pert_ui_runtime::DropOperations::ALL: Self

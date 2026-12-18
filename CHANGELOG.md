@@ -7,6 +7,27 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `CursorIcon::ResizeAntiDiagonal` and `ResizeHandle::cursor_icon`.
+  The gallery and diagram editor now show the matching resize cursor at
+  every corner and edge.
+
+- The new tone curve example shows draggable control points, snapping
+  and a live readout. The diagram editor now supports resizing, centre
+  alignment with Alt, group alignment and scrolling at the canvas edges.
+  The interval editor adds selection across rows, rulers with selection
+  marks and draggable time overviews. Try the gallery’s Direct manipulation
+  page for floating drag values, alignment, spacing and overview navigation.
+
+- Added `ResizeHandle` for picking and resizing rectangles, `SnapGuides`
+  for aligning points and `EdgeScroll` for scrolling during captured drags.
+
+- Added `DragTracker` and `DragStep` to distinguish a click from a captured
+  drag using the window-space threshold even inside a zoomed component.
+
+- Added `Rect::intersects` and `contains_rect` for selection, and
+  `Point::project_onto_segment` and `project_onto_polyline` returning a
+  `Projection` for picking links and measuring distance along a line.
+
 - Added `InlineToggle::controlled` for toolbar toggles whose value the
   application owns. Each activation proposes a change. Only a new description
   changes the displayed value.
