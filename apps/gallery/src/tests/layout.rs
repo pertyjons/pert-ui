@@ -1383,9 +1383,19 @@ fn manipulation_previews_resizes_snaps_scrolls_and_resets() {
     drag.move_to(at(220., 120.)).unwrap();
     assert!(shown(drag.runtime()));
     assert_eq!(value(drag.runtime(), "x"), 154.);
+    let first = drag.runtime().bounds(&tip).unwrap();
+    drag.move_to(at(270., 120.)).unwrap();
+    assert_ne!(first, drag.runtime().bounds(&tip).unwrap());
     drag.cancel().unwrap();
     assert_eq!(value(driver.runtime(), "x"), 44.);
     assert!(!shown(driver.runtime()));
+    let mut drag = driver.begin_drag(center).unwrap();
+    drag.move_to(at(220., 120.)).unwrap();
+    assert!(shown(drag.runtime()));
+    drop(drag);
+    driver.settle().unwrap();
+    assert!(!shown(driver.runtime()));
+    assert_eq!(value(driver.runtime(), "x"), 44.);
     let mut drag = driver.begin_drag(center).unwrap();
     let near_edge = at(bounds.width() - 3., 90.);
     drag.move_to(near_edge).unwrap();
@@ -1429,6 +1439,38 @@ fn manipulation_previews_resizes_snaps_scrolls_and_resets() {
     assert_eq!(value(driver.runtime(), "width"), 132.);
 
     let page = page(driver.runtime(), &root, "manipulation");
+    let fixed = find(driver.runtime(), &page, "fixed-tip");
+    driver.click(&fixed).unwrap();
+    let mut drag = driver.begin_drag(center).unwrap();
+    drag.move_to(at(220., 120.)).unwrap();
+    let label = find(drag.runtime(), &tip, "text");
+    let label = drag.runtime().inspection_id(&label).unwrap();
+    let caption = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.id == label)
+            .unwrap()
+            .details
+            .properties["text"]
+            .clone()
+    };
+    let before = drag.runtime().bounds(&tip).unwrap().unwrap();
+    assert_eq!(
+        caption(drag.runtime()),
+        InspectValue::Text("X 154   Y 82".into())
+    );
+    drag.move_to(at(240., 120.)).unwrap();
+    assert_eq!(
+        caption(drag.runtime()),
+        InspectValue::Text("X 174   Y 82".into())
+    );
+    assert_eq!(
+        before.center(),
+        drag.runtime().bounds(&tip).unwrap().unwrap().center()
+    );
+    drag.cancel().unwrap();
+    assert!(!shown(driver.runtime()));
     let snap = find(driver.runtime(), &page, "snap");
     driver.click(&snap).unwrap();
     driver.drag(center, at(target - 4., 148.)).unwrap();

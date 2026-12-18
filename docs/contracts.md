@@ -1317,7 +1317,19 @@ current key until the hit changes. The helper is pointer-only. Built-in
 keyboard controls retain their own focus rules and delay on retargeting.
 Custom timing and content remain possible through the surface contract.
 
-`Tooltip` and `PartTooltip` have no shadow by default. The last `shadow`
+`DragTooltip` uses the same surface for immediate feedback during a gesture.
+The owner mounts a retained panel, starts showing it after its own drag
+threshold, and supplies text and an owner-local point during events. Reuse
+the point for a fixed anchor. The center stays within the owner even during
+capture outside its bounds. A 10 × 10 logical pixel rectangle around that
+center reserves space before the usual gap. Only the anchor is fixed.
+Text width and available space can change the panel's position. No hover
+timer or focus trigger applies. A forwarded dismissal suppresses further
+updates until the gesture ends. The owner ends the gesture on release or
+cancellation, handles Escape in `dismiss_surface` while visible, and clears
+the helper during input reset. The helper owns no capture or model edits.
+
+`Tooltip`, `PartTooltip` and `DragTooltip` have no shadow by default. The last `shadow`
 or `shadow_role` sets the outer shadow. It does not change hit testing,
 the panel size or placement. The window clips the shadow to the side
 facing away from the anchor, above or below for diagonal placement.

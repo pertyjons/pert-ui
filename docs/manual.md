@@ -51,7 +51,7 @@ their item links resolve only in the generated documentation.
 | Getting started | A first window, composition and keys, the data contracts, a saved workspace and a custom widget. |
 | State | Choosing between signals, parameters and live data; signals and controls; worker results, application state and intervals; a settings form; bounded updates, failures and shutdown. |
 | Authoritative values | Parameters, local edit gestures, host notifications, effective overlays and external authority. |
-| Layout and views | Rows, columns, grids, regions, splits, tabs, floating and native windows, workspaces, children from values, large collections, table cell editing, folder browsing, revealing, content search and navigation history, zoomable content and drag and drop. |
+| Layout and views | Rows, columns, grids, regions, splits, tabs, floating and native windows, workspaces, children from values, shared `DataSource` views, sorting, filtering, grouping, lists, trees, tables, large collections, table cell editing, folder browsing, revealing, content search and navigation history, zoomable content and drag and drop. |
 | Controls | Text and actions, boolean and choice controls, sliders, text and numeric editors, selectable text, progress, colors, inline controls and toolbars. |
 | Surfaces | Selects, popovers, tooltips, menus and commands, dialogs and notifications. |
 | Appearance | Themes and color roles, density, zoom, shapes, library strings and number formats, fonts, icons, images and SVG. |
@@ -149,8 +149,9 @@ keep the document, selection and undo history.
 | Scroll near an edge | `EdgeScroll::at` gives the step. The owner schedules a timer while a captured pointer can scroll, then stops at a limit, on release or on cancellation. |
 
 For values that must extend past the canvas, see the [gallery's floating
-readout](../apps/gallery/src/pages/layout/manipulation.rs). It uses a
-`SurfaceKind::Tooltip` child with a pointer anchor and no hover delay.
+readout](../apps/gallery/src/pages/layout/manipulation.rs). Its `DragTooltip`
+shows values without a hover delay. Select **Fixed tip** to keep the anchor
+near the upper left as the coordinates change. Clear it to follow the pointer.
 The owner handles unmodified Escape in `dismiss_surface` so one keypress
 cancels the drag. A right-click hides the readout for that gesture.
 

@@ -1232,3 +1232,120 @@ fn part_help_tracks_a_moving_hit_and_coexists_with_another_child() {
     assert_eq!(find(&ui, &root, "other-label"), Some(sibling));
     assert!(ui.next_deadline().is_none());
 }
+
+#[test]
+fn drag_help_remeasures_at_a_fixed_anchor_and_clamps_during_capture() {
+    use std::{cell::Cell, rc::Rc};
+    struct Pad {
+        tip: DragTooltip,
+        held: bool,
+        layouts: Rc<Cell<usize>>,
+    }
+    impl Component for Pad {
+        fn take_children(&mut self) -> Vec<Element> {
+            vec![self.tip.panel()]
+        }
+        fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+            (key == "drag-tip").then_some(SurfaceKind::Tooltip)
+        }
+        fn child_visible(&self, _: &str) -> bool {
+            self.tip.is_visible()
+        }
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(&self, _: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
+            Ok(Size::from([120, 30]))
+        }
+        fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+            self.layouts.set(self.layouts.get() + 1);
+            if self.tip.is_visible() {
+                assert!(matches!(
+                    self.tip.arrange(cx, 1, size),
+                    Err(RuntimeError::Layout(_))
+                ));
+            }
+            self.tip.arrange(cx, 0, size)
+        }
+        fn dismiss_surface(
+            &mut self,
+            cx: &mut EventContext,
+            _: SurfaceDismissal,
+        ) -> Result<(), RuntimeError> {
+            self.tip.dismiss(cx);
+            Ok(())
+        }
+        fn input_reset(&mut self) {
+            self.held = false;
+            self.tip.reset();
+        }
+        fn pointer_input(
+            &mut self,
+            cx: &mut EventContext,
+            e: PointerEvent,
+        ) -> Result<InputOutcome, RuntimeError> {
+            match e.kind() {
+                PointerKind::Press(PointerButton::Primary) => {
+                    cx.capture_pointer()?;
+                    self.held = true;
+                }
+                PointerKind::Move if self.held => {}
+                PointerKind::Release(PointerButton::Primary) => {
+                    self.held = false;
+                    self.tip.finish(cx);
+                    cx.release_pointer();
+                    return Ok(InputOutcome::Handled);
+                }
+                _ => return Ok(InputOutcome::Ignored),
+            }
+            let p = cx.to_local(e.position()).unwrap();
+            let at = if p.x() < 120. {
+                Point::new(60., 15.)?
+            } else {
+                p
+            };
+            self.tip
+                .show(cx, at, if p.x() <= 60. { "1" } else { "123456789" })?;
+            Ok(InputOutcome::Handled)
+        }
+    }
+    let ui = ui();
+    let layouts = Rc::new(Cell::new(0));
+    let pad = Pad {
+        tip: DragTooltip::new(&ui)
+            .shadow_role(Shadow::POPUP, ColorRole::Shadow)
+            .shadow(Shadow::POPUP, Color::SURFACE),
+        held: false,
+        layouts: layouts.clone(),
+    };
+    let (mut ui, root) = placed_element(ui, [100., 120., 120., 30.], Element::new("pad", pad));
+    let send = |ui: &mut Runtime, x, kind| {
+        point(ui, x, 135., kind);
+        later(ui, 0);
+        bounds(ui, &root, "drag-tip")
+    };
+    let short = send(&mut ui, 160., PointerKind::Press(PointerButton::Primary));
+    assert!(
+        ui.paint()
+            .unwrap()
+            .commands()
+            .iter()
+            .any(|c| matches!(c, DrawCommand::DrawShadow{color,..} if *color == Color::SURFACE))
+    );
+    let wide = send(&mut ui, 170., PointerKind::Move);
+    assert!(wide[2] > short[2]);
+    assert_eq!(wide[0] + wide[2] / 2., short[0] + short[2] / 2.);
+    let count = layouts.get();
+    assert_eq!(send(&mut ui, 175., PointerKind::Move), wide);
+    assert_eq!(layouts.get(), count);
+    let edge = send(&mut ui, 220., PointerKind::Move);
+    assert_eq!(send(&mut ui, 350., PointerKind::Move), edge);
+    point(
+        &mut ui,
+        350.,
+        135.,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    later(&mut ui, 0);
+    assert!(!shown(&ui, &root, "drag-tip"));
+}

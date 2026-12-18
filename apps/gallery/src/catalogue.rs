@@ -180,7 +180,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 key: "manipulation",
                 title: "Direct manipulation",
                 purpose: "Move and resize a card, test a path, arrange tiles and navigate a zoomed sheet.",
-                components: "DragTracker DragStep ResizeHandle SnapGuides EdgeScroll Point Rect Projection ViewTransform ViewScale AxisMapping",
+                components: "DragTooltip DragTracker DragStep ResizeHandle SnapGuides EdgeScroll Point Rect Projection ViewTransform ViewScale AxisMapping",
                 help: "Drag the card, then scroll down to select and align tiles. Zoom in to pan with the overview.",
             },
             Entry {
@@ -234,8 +234,8 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 key: "controls",
                 title: "Choices & toggles",
                 purpose: "Turn something on or off, or choose one of a few options.",
-                components: "Checkbox Toggle RadioGroup Select",
-                help: "Choose another control for the same value. The value stays, and the code shows what changed.",
+                components: "Checkbox Toggle RadioGroup Select SortDirection",
+                help: "Switch controls for the same value. In A changing option list, toggle Sort sources Z to A and reopen the dropdown. The saved source stays selected.",
             },
             Entry {
                 page: Page::Chips,
@@ -406,8 +406,8 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 key: "collections",
                 title: "Collections",
                 purpose: "Show many items as a list, grid, tree or table.",
-                components: "Table Tree CollectionFilter",
-                help: "Choose a row, then filter the data. Compare selection in a grid, a tree and an editable table.",
+                components: "Table Tree CollectionFilter DataSource TableSort",
+                help: "Select a tree and click the Tree header. The table changes order and the list keeps the same selection. Try filtering the grid below.",
             },
             Entry {
                 page: Page::Files,

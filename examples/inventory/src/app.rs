@@ -4,8 +4,7 @@ use crate::model::{self, Category, EditError, Field, Item, ItemId, Op, Store, Va
 use pert_ui::{
     ApplicationError, CellEdit, CollectionFilter, CommandId, CommandScope, FilterMatcher, Icon,
     InlineInteger, InlineReadout, InlineSelect, InlineText, InlineToggle, InputRejection, KeyChord,
-    SortDirection, TableColumn, TableController, TableItems, TableSort, TableSource, ToolGroup,
-    Toolbar, Tooltip,
+    TableColumn, TableController, TableItems, TableSort, TableSource, ToolGroup, Toolbar, Tooltip,
 };
 use pert_ui::{prelude::*, windowing::*};
 use std::{
@@ -312,11 +311,7 @@ impl Inventory {
                     "total" => a.total_cents().cmp(&b.total_cents()),
                     _ => std::cmp::Ordering::Equal,
                 };
-                if sort.direction == SortDirection::Descending {
-                    ordering.reverse()
-                } else {
-                    ordering
-                }
+                sort.apply(ordering)
             });
         }
         let net: i128 = items.iter().map(|item| item.total_cents()).sum();
@@ -728,4 +723,28 @@ pub fn build(ui: &mut Runtime, items: usize) -> Result<(Rc<Inventory>, Commands,
     ui.find_descendant(&root, "table")?
         .ok_or(Error::Missing("the table"))?;
     Ok((inventory, commands, root))
+}
+
+#[test]
+fn sorting_equal_quantities_keeps_store_order_in_both_directions() {
+    let ui = Runtime::new();
+    let mut store = Store::generated(3);
+    store.items.reverse();
+    for (item, quantity) in store.items.iter_mut().zip([2, 1, 2]) {
+        item.quantity = quantity;
+    }
+    let ids = store.items.iter().map(|item| item.id).collect::<Vec<_>>();
+    let inventory = Inventory::new(&ui, store).unwrap();
+    for (direction, expected) in [
+        (SortDirection::Ascending, [ids[1], ids[0], ids[2]]),
+        (SortDirection::Descending, [ids[0], ids[2], ids[1]]),
+    ] {
+        inventory
+            .sort(Some(TableSort {
+                column: "quantity".into(),
+                direction,
+            }))
+            .unwrap();
+        assert_eq!(inventory.order.borrow().as_ref(), expected);
+    }
 }

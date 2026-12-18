@@ -760,11 +760,22 @@ controller fixes widths from code as a drag does. [`Tree`] shows a
 share [`ListSelection`] for single or multiple selection, and lists and trees can
 be made reorderable by dragging.
 
-A list takes a binding of a [`ListSource`], not the [`ListItems`] value itself:
-wrap the rows with [`ListSource::new`] and hold the result in a signal,
-`ui.signal(ListSource::new(rows))`, then pass that signal to
-[`VirtualList::new`], or pass a derived binding such as [`ListFilter::items`].
-Writing a new `ListSource` to the signal is how the content changes.
+For a vector, array or shared slice, [`DataSource::new`] creates a
+snapshot on the UI thread. [`DataSource::from_owner`] takes a function
+that borrows a slice from a larger document, so sharing an `Rc` keeps the
+records in one place. A clone shares the view. Publish a new snapshot when
+records change. The view and its callbacks must stay consistent until the
+last source using it is dropped.
+
+[`DataSource::list_rows`] and [`DataSource::table_rows`] return a
+[`ListSource`] and a [`TableSource`] directly. Supply stable unique keys and
+a row or cell builder. [`DataSource::search_text`] provides search text for
+lists, grids and trees. Tables use [`DataSource::cell_text`] to join the
+searchable cells in column order. Both providers are optional. Key lookup
+scans the view. For indexed or generated rows, implement [`ListItems`] or
+[`TableItems`] and wrap the result with [`ListSource::new`] or
+[`TableSource::new`]. A list observes a binding of its source, such as a
+signal or [`ListFilter::items`].
 
 A collection mounts the rows inside the height it is allocated, so it needs a
 bounded one. A window or detached view, a [`SplitPane`] pane, a [`Container`] or
@@ -779,6 +790,78 @@ content; in debug builds validation reports such a collection as
 to every child, so it bounds a vertical collection beside other children, and
 a grown horizontal collection gives up the width its siblings need, so a
 bounded row bounds a grown horizontal one too.
+
+## Sharing an order across views
+
+[`DataSource::sorted_by`] reorders positions and shares the records.
+For an owned vector use [`SortDirection::sorted_by`] to collect sorted
+values, or `rows.sort_by(|a, b| direction.apply(a.cmp(b)))` to sort in place.
+A list and a grid both follow their source order. The grid sets
+[`VirtualList::lanes`]. Choice controls follow the order of the supplied
+choices. Keep the keys and values stable as the order changes.
+
+```rust
+use pert_ui::prelude::*;
+let ui = Runtime::new();
+let data = ui.signal(DataSource::new([(7, "Oak"), (2, "Ash"), (9, "Elm")]));
+let direction = ui.signal(SortDirection::Ascending);
+let ordered = ReadSignal::combine((&data, &direction), |(rows, direction)| {
+    rows.sorted_by(*direction, |a, b| a.1.cmp(b.1))
+})?;
+let choices = ordered.map(|rows| rows.choices(|row| row.0, |row| row.1))?;
+let selected = ui.signal(7);
+let dropdown = Select::bound(&ui, selected.clone(), choices.clone());
+let multiple = MultiSelect::bound(&ui, ui.signal(vec![2]), choices);
+let source = ordered.map(|rows| {
+    rows.list_rows(|row| row.0.to_string(), |row| Label::new(row.1))
+})?;
+let list = VirtualList::new(source.clone(), 28.)?;
+let grid = VirtualList::new(source.clone(), 28.)?.lanes(2)?;
+assert_eq!(source.get()?.key(0).as_deref(), Some("2"));
+direction.set(SortDirection::Descending)?;
+assert_eq!(source.get()?.key(0).as_deref(), Some("7"));
+assert_eq!(selected.get()?, 7);
+# let _ = (dropdown, multiple, list, grid);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+For grouped choices, sort within each group before flattening it. For
+a tree, sort siblings under each parent. Parameter-backed choices keep
+the order in the parameter specification. Large data sets can use
+[`SortDirection::apply`] on an index without collecting all records.
+A table's [`TableSort::apply`] delegates to that same comparison.
+
+## Filtering, grouping and lookup
+
+Start each query from the original snapshot. [`DataSource::filtered`] takes
+a predicate, and [`DataSource::matching`] searches the configured text
+with a [`FilterMatcher`]. [`DataSource::grouped_by`] preserves the order
+in which groups first occur. Build a fresh [`DataSource::index_by`] for
+repeated key lookups in a particular view. Positions belong to that view.
+
+```rust
+use pert_ui::prelude::*;
+let rows = DataSource::new([(7, "Oak", "North"), (2, "Ash", "West"), (9, "Elm", "North")])
+    .search_text(|row| row.1.to_owned());
+let found = rows.matching("A", &FilterMatcher::substring());
+let index = found.index_by(|row| row.0.to_string())?;
+let ash = index.get("2").and_then(|&position| found.get(position));
+assert_eq!(ash.map(|row| row.1), Some("Ash"));
+let groups = rows.grouped_by(|row| row.2);
+assert_eq!(groups[0].1.len(), 2);
+let picks = found.pick_items(|row| row.0.to_string(), |row| row.1);
+assert_eq!(picks[0].key, "7");
+let fields = found.properties(
+    |row| row.0.to_string(), |row| row.1, |row| Label::new(row.2).key("region"),
+);
+let grid = PropertyGrid::new(fields);
+# let _ = grid;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`DataSource::tree_rows`] indexes a complete hierarchy and rejects missing
+parents and cycles. Use [`TreeController::filter`] to retain ancestors of
+matching nodes. Keep [`TreeItems`] for trees that load children on demand.
 
 # Large data
 
@@ -815,8 +898,8 @@ stay bounded: `cargo run -p pert-ui-example-log-explorer -- --headless`. Leave
 # An editable list of records
 
 The application keeps its records in its own value, here a
-`Signal<Vec<Task>>`, and the list shows them through a [`ListItems`]
-implementation over a copy of that value. Each piece then has one job:
+`Signal<Vec<Task>>`, and the list shows them through [`DataSource`]
+over a copy of that value. Each piece then has one job:
 
 - **Source.** [`ReadSignal::map`] wraps the records in a new [`ListSource`]
   whenever they change, keyed by each record's identity, never its position,
@@ -872,37 +955,29 @@ use std::mem;
 struct Task { id: u64, title: String, done: bool, progress: ProgressStatus }
 
 /// The records as rows: a copy for reading, and the signal to write back to.
-struct Rows { tasks: Vec<Task>, store: Signal<Vec<Task>> }
-impl ListItems for Rows {
-    fn len(&self) -> usize { self.tasks.len() }
-    fn key(&self, index: usize) -> Option<String> {
-        Some(self.tasks.get(index)?.id.to_string())
-    }
-    fn build(&self, index: usize) -> Option<RowItem> {
-        let task = self.tasks.get(index)?;
-        // Controlled: the row's description carries the record's values.
-        let (store, id) = (self.store.clone(), task.id);
-        let check = Checkbox::controlled(task.done, "Done", move |_, done| {
-            edit(&store, id, |task| task.done = done)
-        });
-        let store = self.store.clone();
-        // In row mode a single press reaches the row and selects it.
-        let title = InlineText::controlled(task.title.clone(), move |_, title| {
-            edit(&store, id, |task| task.title = title.to_owned())
+fn task_rows(tasks: Vec<Task>, updates: Signal<Vec<Task>>) -> ListSource {
+    DataSource::new(tasks).search_text(|task| task.title.clone())
+        .list_rows(|task| task.id.to_string(), move |task| {
+            // Controlled: the row's description carries the record's values.
+            let (store, id) = (updates.clone(), task.id);
+            let check = Checkbox::controlled(task.done, "Done", move |_, done| {
+                edit(&store, id, |task| task.done = done)
+            });
+            let store = updates.clone();
+            // In row mode a single press reaches the row and selects it.
+            let title = InlineText::controlled(task.title.clone(), move |_, title| {
+                edit(&store, id, |task| task.title = title.to_owned())
+            })
+            .in_row(true);
+            // A display control takes the record's value itself.
+            let progress = ProgressBar::new(task.progress);
+            // The list keys the row with the task's key.
+            Row::new([
+                check.key("done"),
+                title.key("title").with_grow(1),
+                progress.key("progress"),
+            ])
         })
-        .in_row(true);
-        // A display control takes the record's value itself.
-        let progress = ProgressBar::new(task.progress);
-        // The list keys the row with the task's key.
-        Some(Row::new([
-            check.key("done"),
-            title.key("title").with_grow(1),
-            progress.key("progress"),
-        ]).into())
-    }
-    fn text(&self, index: usize) -> Option<String> {
-        Some(self.tasks.get(index)?.title.clone())
-    }
 }
 
 fn edit(store: &Signal<Vec<Task>>, id: u64, change: impl FnOnce(&mut Task)) -> Result<(), RuntimeError> {
@@ -957,7 +1032,7 @@ fn build(ui: &mut Runtime) -> Result<TaskList, RuntimeError> {
     ]);
     let store = tasks.clone();
     let source = tasks.map(move |all| {
-        ListSource::new(Rows { tasks: all.clone(), store: store.clone() })
+        task_rows(all.clone(), store.clone())
     })?;
     let selection = ListSelection::new(ui, SelectionMode::Single);
     let filter = ListFilter::new(ui, source)?.selection(selection.clone());
@@ -1202,6 +1277,13 @@ In debug builds validation reports content taller than its row as
 `<table>/<row key>/<column key>/<content key>`, and a test clicks a column
 title with [`Driver::click_item`](crate::testing::Driver::click_item).
 
+A sortable header passes a [`TableSort`] to the application. Compare the
+chosen field, then use [`TableSort::apply`] to apply the direction. With a
+stable sort, equal records keep their previous order. For an explicit ID
+tie-break, use `sort.apply(field_order.then(id_order))` to reverse both or
+`sort.apply(field_order).then(id_order)` to keep IDs ascending. Publish the
+ordered records through [`TableController::set_source`].
+
 # A progress column
 
 A [`ProgressBar`] prefers three themed control widths, 192 logical pixels at
@@ -1217,14 +1299,9 @@ use pert_ui::prelude::*;
 use pert_ui::Viewport;
 use std::time::Duration;
 
-struct Jobs(Vec<(&'static str, u64)>);
-impl TableItems for Jobs {
-    fn len(&self) -> usize { self.0.len() }
-    fn key(&self, index: usize) -> Option<String> {
-        self.0.get(index).map(|(name, _)| (*name).to_owned())
-    }
-    fn cell(&self, index: usize, column: &str) -> Option<Element> {
-        let (name, done) = *self.0.get(index)?;
+let rows = DataSource::new([("render", 42_u64), ("upload", 100)]).table_rows(
+    |job| job.0.to_owned(),
+    |&(name, done), column| {
         Some(match column {
             "name" => Label::new(name).key("title"),
             "progress" => Row::new([
@@ -1234,8 +1311,8 @@ impl TableItems for Jobs {
             .key("cell"),
             _ => return None,
         })
-    }
-}
+    },
+);
 let mut ui = Runtime::new();
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let jobs = TableController::new(
@@ -1245,7 +1322,7 @@ let jobs = TableController::new(
         TableColumn::new("name", "Job").width(Length::from(120)),
         TableColumn::new("progress", "Progress").width(Length::from(160)),
     ],
-    TableSource::new(Jobs(vec![("render", 42), ("upload", 100)])),
+    rows,
 )?;
 let table = ui.mount_tree(Element::new("jobs", Table::new(&jobs, 28.0)?))?;
 ui.flush(Duration::ZERO)?;

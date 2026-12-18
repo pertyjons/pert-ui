@@ -265,6 +265,16 @@ mod collections {
     use pert_ui::prelude::*;
     use std::time::Duration;
 
+    #[test]
+    fn records_use_only_the_prelude() {
+        let data = DataSource::new([1u32]);
+        let list = data.list_rows(u32::to_string, |id| Label::new(id.to_string()));
+        let _table = data.table_rows(u32::to_string, |id, _| {
+            Some(Label::new(id.to_string()).key("text"))
+        });
+        assert_eq!(list.key(0).as_deref(), Some("1"));
+    }
+
     struct Rows;
     impl ListItems for Rows {
         fn len(&self) -> usize {

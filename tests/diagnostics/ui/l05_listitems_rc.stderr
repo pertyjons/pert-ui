@@ -7,7 +7,7 @@ error[E0277]: `Rc<Rows>` cannot be used as list rows
    |                                                         required by a bound introduced by this call
    |
    = help: the trait `ListItems` is not implemented for `Rc<Rows>`
-   = note: implement `ListItems` (`len`, `key`, `build`) on a type that owns or shares the rows, such as a struct holding an `Rc<Vec<_>>`
+   = note: replace `ListSource::new(...)` with `DataSource::new(items).list_rows(key, build)` for a small collection or implement `ListItems` (`len`, `key`, `build`) for a custom source
    = note: `ListSource::new` takes the implementation itself, not an `Rc` of it
 help: the trait `ListItems` is implemented for `Rows`
   --> ui/l05_listitems_rc.rs:5:1

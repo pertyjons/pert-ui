@@ -142,6 +142,37 @@ fn virtual_list_tab_mounts_a_bounded_slice_and_reveals_by_key() {
 }
 
 #[test]
+fn small_collection_views_share_identity_across_sorting() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(960., 1200., 1.).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "collections");
+    let list = find(&ui, &root, "short-list");
+    let table = find(&ui, &root, "short-table");
+    let keys = |ui: &mut Runtime, view: &WidgetId| {
+        Driver::new(ui)
+            .address_children(view)
+            .unwrap()
+            .into_iter()
+            .map(|row| row.segment)
+            .collect::<Vec<_>>()
+    };
+    ui.focus(&list).unwrap();
+    Driver::new(&mut ui).key(KeyCode::ArrowDown).unwrap();
+    assert!(text(&ui, "simple-choice").contains(&"Active item: oak".into()));
+    Driver::new(&mut ui).click_item(&table, 0).unwrap();
+    assert_eq!(keys(&mut ui, &table), ["ash", "elm", "oak"]);
+    assert_eq!(keys(&mut ui, &list), ["oak", "ash", "elm"]);
+    assert!(text(&ui, "simple-choice").contains(&"Active item: oak".into()));
+    Driver::new(&mut ui).click_item(&table, 0).unwrap();
+    assert_eq!(keys(&mut ui, &table), ["oak", "elm", "ash"]);
+    let body = ui.children(&table).unwrap()[0].clone();
+    ui.focus(&body).unwrap();
+    Driver::new(&mut ui).key(KeyCode::ArrowDown).unwrap();
+    assert!(text(&ui, "simple-choice").contains(&"Active item: elm".into()));
+}
+
+#[test]
 fn the_collections_page_navigates_a_grid_a_lazy_tree_and_a_sorted_table() {
     let (mut ui, root) = mounted();
     // Tall enough to show all three collections; one below the fold is clipped

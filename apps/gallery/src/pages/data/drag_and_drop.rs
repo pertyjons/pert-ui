@@ -8,25 +8,10 @@ use pert_ui::prelude::*;
 use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 
 /// An application's ordered track names, shown as padded rows.
-struct Tracks(Vec<String>);
-impl ListItems for Tracks {
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-    fn key(&self, index: usize) -> Option<String> {
-        self.0.get(index).cloned()
-    }
-    fn build(&self, index: usize) -> Option<RowItem> {
-        let key = self.key(index)?;
-        Some(
-            Container::new(Element::new("name", Label::new(key)))
-                .padding(Length::from(8))
-                .into(),
-        )
-    }
-    fn index_of(&self, key: &str) -> Option<usize> {
-        self.0.iter().position(|candidate| candidate == key)
-    }
+fn tracks(names: Vec<String>) -> ListSource {
+    DataSource::new(names).list_rows(String::clone, |name| {
+        Container::new(Element::new("name", Label::new(name.clone()))).padding(Length::from(8))
+    })
 }
 
 /// Removes the dropped keys wherever they are and inserts them at the position:
@@ -73,7 +58,7 @@ fn track_lists(ui: &Runtime, status: &Signal<String>) -> Result<Element, Runtime
     let sources: Vec<_> = model
         .borrow()
         .iter()
-        .map(|list| ui.signal(ListSource::new(Tracks(list.clone()))))
+        .map(|list| ui.signal(tracks(list.clone())))
         .collect();
     let mut columns = Vec::new();
     for (index, (key, title)) in [("list-a", "Bus A"), ("list-b", "Bus B")]
@@ -100,7 +85,7 @@ fn track_lists(ui: &Runtime, status: &Signal<String>) -> Result<Element, Runtime
                 }
                 apply_drop(&mut model.borrow_mut(), index, drop);
                 for (list, source) in model.borrow().iter().zip(&sources) {
-                    source.set(ListSource::new(Tracks(list.clone())))?;
+                    source.set(tracks(list.clone()))?;
                 }
                 status.set(format!(
                     "{:?} of {} to {title}, {:?}",

@@ -593,18 +593,10 @@ order, with the same retention as a list's:
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-struct Items(Vec<&'static str>);
-impl TableItems for Items {
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-    fn key(&self, index: usize) -> Option<String> {
-        self.0.get(index).map(|name| name.to_lowercase())
-    }
-    fn cell(&self, index: usize, _column: &str) -> Option<Element> {
-        self.0.get(index).map(|name| Element::new("name", Label::new(*name)))
-    }
-}
+let items = DataSource::new(["Cable", "Mouse", "Laptop"]).table_rows(
+    |name| name.to_lowercase(),
+    |name, _| Some(Element::new("name", Label::new(*name))),
+);
 
 let mut ui = Runtime::new();
 ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
@@ -612,7 +604,7 @@ let state = TableController::new(
     &ui,
     ListSelection::new(&ui, SelectionMode::Single),
     [TableColumn::new("name", "Name")],
-    TableSource::new(Items(vec!["Cable", "Mouse", "Laptop"])),
+    items,
 )?;
 let table = ui.mount_tree(Element::new("parts", Table::new(&state, 24.0)?))?;
 let mut driver = Driver::new(&mut ui);
@@ -658,31 +650,24 @@ struct Job {
     name: &'static str,
     status: ProgressStatus,
 }
-struct Jobs(Rc<Vec<Job>>);
-impl TableItems for Jobs {
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-    fn key(&self, index: usize) -> Option<String> {
-        self.0.get(index).map(|job| job.name.to_owned())
-    }
-    fn cell(&self, index: usize, column: &str) -> Option<Element> {
-        let job = self.0.get(index)?;
-        Some(match column {
-            // Keyed like its column, which the full address tells apart.
-            "name" => Label::new(job.name).key("name"),
-            "progress" => Row::new([
-                ProgressBar::new(job.status).key("bar").with_grow(1),
-                Label::new(match job.status.fraction() {
-                    Some(done) => format!("{:.0}%", done.get() * 100.0),
-                    None => String::new(),
-                })
-                .key("percent"),
-            ])
-            .key("cell"),
-            _ => return None,
+fn source(jobs: Rc<Vec<Job>>) -> TableSource {
+    DataSource::from_owner(jobs, |jobs| jobs.as_slice())
+        .table_rows(|job| job.name.to_owned(), |job, column| {
+            Some(match column {
+                // Keyed like its column, which the full address tells apart.
+                "name" => Label::new(job.name).key("name"),
+                "progress" => Row::new([
+                    ProgressBar::new(job.status).key("bar").with_grow(1),
+                    Label::new(match job.status.fraction() {
+                        Some(done) => format!("{:.0}%", done.get() * 100.0),
+                        None => String::new(),
+                    })
+                    .key("percent"),
+                ])
+                .key("cell"),
+                _ => return None,
+            })
         })
-    }
 }
 
 let mut ui = Runtime::new();
@@ -698,18 +683,15 @@ let controller = TableController::new(
         TableColumn::new("name", "Job").width(Length::from(120)).sortable(true),
         TableColumn::new("progress", "Progress").width(Length::from(160)),
     ],
-    TableSource::new(Jobs(jobs.clone())),
+    source(jobs.clone()),
 )?;
 let theme = ui.theme();
 let row_height = theme.metrics(theme.density()?)?.metric(MetricRole::ControlHeight);
 let republish = controller.clone();
 let table = Table::new(&controller, row_height)?.on_sort(move |_, sort| {
     let mut sorted = (*jobs).clone();
-    sorted.sort_by_key(|job| job.name);
-    if sort.direction == SortDirection::Descending {
-        sorted.reverse();
-    }
-    republish.set_source(TableSource::new(Jobs(Rc::new(sorted))))
+    sorted.sort_by(|a, b| sort.apply(a.name.cmp(b.name)));
+    republish.set_source(source(Rc::new(sorted)))
 });
 let table = ui.mount_tree(Element::new("jobs", table))?;
 let mut driver = Driver::new(&mut ui);

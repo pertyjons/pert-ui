@@ -653,6 +653,29 @@ fn a_controlled_checkbox_waits_for_its_proposal_to_be_accepted() {
 }
 
 #[test]
+fn sorting_the_dropdown_changes_navigation_and_keeps_the_saved_value() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "controls");
+    let sort = find(&ui, &root, "sort-sources");
+    ui.focus(&sort).unwrap();
+    press(&mut ui, KeyCode::Space);
+    assert_eq!(text(&ui, "saved-source"), ["Saved source: local"]);
+    let chooser = find(&ui, &root, "source-choice");
+    let anchor = find(&ui, &chooser, "select");
+    click(&mut ui, &anchor);
+    press(&mut ui, KeyCode::Home);
+    press(&mut ui, KeyCode::Enter);
+    assert_eq!(text(&ui, "saved-source"), ["Saved source: studio"]);
+    ui.focus(&sort).unwrap();
+    press(&mut ui, KeyCode::Space);
+    assert_eq!(text(&ui, "saved-source"), ["Saved source: studio"]);
+    click(&mut ui, &anchor);
+    press(&mut ui, KeyCode::Home);
+    press(&mut ui, KeyCode::Enter);
+    assert_eq!(text(&ui, "saved-source"), ["Saved source: local"]);
+}
+
+#[test]
 fn the_open_source_list_accepts_a_newly_delivered_option() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "controls");

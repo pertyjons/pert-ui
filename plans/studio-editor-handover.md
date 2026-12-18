@@ -1,6 +1,6 @@
 # Handover: Studio editor proposals
 
-2026-12-18 · Covers steps 0–4.
+2026-12-18 · Covers steps 0–5.
 
 Read [the evaluation and plan](studio-editor-evaluation.md) first; it has the priorities,
 invariants and stop conditions. [studio-editor-gaps.md](studio-editor-gaps.md) is the
@@ -23,6 +23,13 @@ consumer's original proposal.
 - Steps 3 and 4 explored direct manipulation in the editors and the gallery.
   See [the results](editor-primitives.md#results-on-2026-12-18) for what is
   shared and what stays with each application.
+- Step 5 added `DataSource` and `TableSort::apply` in
+  `pert-ui-widgets`. The gallery shows shared selection across two orders.
+  The diagram outline shares its document. Inventory and Log Explorer keep
+  indexed sources and choose different tie policies. `SortDirection` also
+  orders ordinary records and choice lists independently of a table.
+- The follow-up to #2 added `DragTooltip` for immediate values during
+  capture. Compare both anchors in **Direct manipulation** with **Fixed tip**.
 
 ## Evidence for step 1
 
@@ -56,8 +63,7 @@ cancellation. Native checks and verification in Studio remain open.
 
 ## Next
 
-Step 5 is a separate evaluation of H3 (list rows from ordinary data) and
-H4 (ordering rows by a table sort) in existing examples.
+Step 6 evaluates #7a, #7b, #12, #13 and #14 in a settings panel.
 
 The displayed working range (#7c) and badge clipping (#12) need maintainer
 decisions when work reaches those proposals.

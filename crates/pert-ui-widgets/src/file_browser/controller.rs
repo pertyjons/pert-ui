@@ -307,8 +307,7 @@ fn sort_entries(entries: &mut [DirectoryEntry], sort: EntrySort) {
     // A known value before an unknown one, whichever the direction.
     fn known<T: Ord>(a: Option<T>, b: Option<T>, direction: crate::SortDirection) -> Ordering {
         match (a, b) {
-            (Some(a), Some(b)) if direction == Ascending => a.cmp(&b),
-            (Some(a), Some(b)) => b.cmp(&a),
+            (Some(a), Some(b)) => direction.apply(a.cmp(&b)),
             (Some(_), None) => Ordering::Less,
             (None, Some(_)) => Ordering::Greater,
             (None, None) => Ordering::Equal,

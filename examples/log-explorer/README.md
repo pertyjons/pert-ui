@@ -19,6 +19,8 @@ Errors view into its own window and copy the selected lines with Ctrl+C
   generator.
 - [app.rs](src/app.rs) builds two bounded tables and a tree over one
   application-owned store, loads batches on a worker and runs the live tail.
+  `TableSort::apply` reverses both the column comparison and its line ID
+  tie-break when sorting in descending order.
 - [session.rs](src/session.rs) drives the application without a window and
   checks that the mounted counts stay bounded. Run
   `cargo run --locked -p pert-ui-example-log-explorer -- --headless`.

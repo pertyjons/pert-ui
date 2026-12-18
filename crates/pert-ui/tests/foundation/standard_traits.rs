@@ -204,6 +204,7 @@ fn state_owners_handles_contexts_and_backends_implement_debug() {
     debug::<ListController>();
     debug::<ListFilter>();
     debug::<TableController>();
+    debug::<DataSource<Unformattable>>();
     debug::<TreeController>();
     debug::<FieldHandle>();
     debug::<FormFields>();

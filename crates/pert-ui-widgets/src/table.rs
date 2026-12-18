@@ -7,8 +7,8 @@ use crate::{
     Label, LayoutError, Length, ListItems, ListSelection, ListSource, MeasureContext, MetricRole,
     Painter, Permission, Point, PointerButton, PointerEvent, PointerKind, ReadSignal, Rect,
     RichText, RuntimeError, SemanticAction, SemanticItem, SemanticRole, SemanticValue, Semantics,
-    Signal, Size, TextLayout, TextSource, TextStyle, UpdateContext, VirtualList, WidgetId,
-    scrollbar,
+    Signal, Size, SortDirection, TextLayout, TextSource, TextStyle, UpdateContext, VirtualList,
+    WidgetId, scrollbar,
     virtual_list::{AUTOSCROLL_INTERVAL, ListController},
 };
 use std::{
@@ -213,15 +213,6 @@ impl TableColumn {
     }
 }
 
-/// Which way a column is sorted.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SortDirection {
-    /// Smallest first; shown as an upward arrow.
-    Ascending,
-    /// Largest first; shown as a downward arrow.
-    Descending,
-}
-
 /// The column a table is sorted by, as the header shows it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TableSort {
@@ -231,9 +222,34 @@ pub struct TableSort {
     pub direction: SortDirection,
 }
 
+impl TableSort {
+    /// Applies this direction to an ascending comparison for [`Self::column`].
+    ///
+    /// Equal records stay equal. A stable sort preserves their input order
+    /// in both directions. Put an identity comparison inside `apply` to
+    /// reverse it too, or chain it afterwards to keep it ascending.
+    /// The application chooses the column comparison and publishes the rows.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{SortDirection, TableSort};
+    /// let sort = TableSort { column: "price".into(), direction: SortDirection::Descending };
+    /// let mut rows = [(2, 1), (5, 3), (2, 4)];
+    /// rows.sort_by(|a, b| sort.apply(a.0.cmp(&b.0)));
+    /// assert_eq!(rows, [(5, 3), (2, 1), (2, 4)]);
+    /// rows.sort_by(|a, b| sort.apply(a.0.cmp(&b.0).then(a.1.cmp(&b.1))));
+    /// assert_eq!(rows, [(5, 3), (2, 4), (2, 1)]);
+    /// ```
+    #[must_use]
+    pub const fn apply(&self, ascending: std::cmp::Ordering) -> std::cmp::Ordering {
+        self.direction.apply(ascending)
+    }
+}
+
 /// The rows of a [`Table`], addressed by position and stable key, with one cell
 /// per row and column.
 ///
+/// For a small collection, [`DataSource::table_rows`](crate::DataSource::table_rows) builds a source directly.
 /// The rules of [`ListItems`] apply: keys are row identity, no two rows share one,
 /// and the table never iterates every row. `cell` returns the content for one row
 /// and column under a key of the application's choosing: the table wraps it in
@@ -250,7 +266,7 @@ pub struct TableSort {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be used as table rows",
     label = "`{Self}` does not implement `TableItems`",
-    note = "implement `TableItems` (`len`, `key`, `cell`) on a type that owns or shares the rows"
+    note = "replace `TableSource::new(...)` with `DataSource::new(items).table_rows(key, cell)` for a small collection or implement `TableItems` (`len`, `key`, `cell`) for a custom source"
 )]
 pub trait TableItems {
     /// Number of rows.
@@ -307,6 +323,7 @@ pub trait TableItems {
 }
 
 /// A shared, replaceable set of table rows, equal only to itself.
+/// Use [`DataSource::table_rows`](crate::DataSource::table_rows) for records held in memory.
 #[derive(Clone)]
 pub struct TableSource(Rc<dyn TableItems>);
 impl TableSource {
@@ -1795,8 +1812,9 @@ impl Table {
             autoscroll: 0.0,
         })
     }
-    /// Runs after a sortable header set the sort indication. Sort the data and
-    /// publish it with [`TableController::set_source`]; failures propagate through
+    /// Runs after a sortable header set the sort indication.
+    /// Use [`TableSort::apply`] to apply the direction to comparisons and
+    /// publish the sorted rows with [`TableController::set_source`]. Failures propagate through
     /// input routing.
     ///
     /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
@@ -2956,12 +2974,7 @@ impl Component for Table {
                         {
                             let key = self.state.0.shared.columns.borrow()[column].key.clone();
                             let direction = match &self.sort {
-                                Some(sort)
-                                    if sort.column == key
-                                        && sort.direction == SortDirection::Ascending =>
-                                {
-                                    SortDirection::Descending
-                                }
+                                Some(sort) if sort.column == key => sort.direction.reversed(),
                                 _ => SortDirection::Ascending,
                             };
                             self.request_sort(cx, key, direction)?;
@@ -3302,6 +3315,80 @@ mod tests {
         Detail, InspectValue, InspectionQuery, Length, ListSelection, RestoreRejection, Runtime,
         SelectionMode, Selector, Viewport, WidgetId,
     };
+
+    #[test]
+    fn table_queries_borrow_once_per_lookup_and_leave_cells_unbuilt() {
+        struct Data {
+            items: Vec<u32>,
+            reads: Cell<usize>,
+        }
+        let owner = Rc::new(Data {
+            items: vec![7, 9],
+            reads: Cell::new(0),
+        });
+        let source = crate::DataSource::from_owner(owner.clone(), |data| {
+            data.reads.set(data.reads.get() + 1);
+            &data.items
+        })
+        .cell_text(|id, _| Some(id.to_string()))
+        .table_rows(u32::to_string, |_, _| panic!("metadata built a cell"));
+        let rows = source.0;
+        assert_eq!(rows.index_of("9"), Some(1));
+        assert_eq!(owner.reads.get(), 1);
+        assert_eq!(rows.key(0).as_deref(), Some("7"));
+        assert_eq!(owner.reads.get(), 2);
+        assert_eq!(rows.text(1, "id").as_deref(), Some("9"));
+        assert_eq!(owner.reads.get(), 3);
+        drop(rows);
+        assert_eq!(Rc::strong_count(&owner), 1);
+    }
+
+    #[test]
+    fn tables_keep_identity_across_reorders_and_skip_missing_cells() {
+        let source = |data: crate::DataSource<u32>| {
+            data.table_rows(u32::to_string, |id, column| {
+                (column == "value").then(|| Element::new("text", Label::new(id.to_string())))
+            })
+            .0
+        };
+        let data = crate::DataSource::new(Rc::<[u32]>::from([5, 2]));
+        let rows = source(data.clone());
+        assert_eq!(rows.index_of("2"), Some(1));
+        assert_eq!(rows.text(0, "value"), None);
+        let rows = source(
+            data.sorted_by(SortDirection::Ascending, u32::cmp)
+                .cell_text(|_, _| Some("stale".into()))
+                .cell_text(|id, column| (column == "value").then(|| id.to_string())),
+        );
+        assert_eq!(rows.index_of("2"), Some(0));
+        assert_eq!(rows.text(0, "value").as_deref(), Some("2"));
+        assert!(rows.cell(0, "value").is_some());
+        assert!(rows.cell(0, "unknown").is_none());
+        assert_eq!(rows.text(0, "unknown"), None);
+        assert!(rows.cell(2, "value").is_none());
+        assert_eq!(rows.text(2, "value"), None);
+        assert_eq!(rows.key(2), None);
+    }
+
+    #[test]
+    fn direction_only_reverses_comparisons_inside_apply() {
+        use std::cmp::Ordering;
+        for (direction, expected) in [
+            (SortDirection::Ascending, Ordering::Less),
+            (SortDirection::Descending, Ordering::Greater),
+        ] {
+            let sort = TableSort {
+                column: "group".into(),
+                direction,
+            };
+            assert_eq!(sort.apply(Ordering::Equal), Ordering::Equal);
+            assert_eq!(sort.apply(Ordering::Equal.then(Ordering::Less)), expected);
+            assert_eq!(
+                sort.apply(Ordering::Equal).then(Ordering::Less),
+                Ordering::Less
+            );
+        }
+    }
 
     thread_local! {
         /// Makes the next republication fail, as a rejected signal write

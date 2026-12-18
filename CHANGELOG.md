@@ -7,6 +7,21 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `DragTooltip` for immediate values at a fixed point or beside a
+  captured pointer. Try **Fixed tip** in the gallery's Direct manipulation page.
+
+- Added `DataSource` for sharing records across lists, grids, tables, trees,
+  choices, quick picks and properties. Views support sorting, filtering,
+  text search, grouping and key lookup. `DataTreeError` reports invalid trees.
+  **Breaking** for users of the earlier adapters. Replace `ListRows::new`
+  and `TableRows::new` with `DataSource::new(items).list_rows(key, build)`
+  and `.table_rows(key, build)`. These return the source directly.
+  Use `DataSource::from_owner` for shared documents and configure
+  `search_text` for lists and trees or `cell_text` for tables before projection.
+- Added `SortDirection::sorted_by`, `SortDirection::apply` and
+  `SortDirection::reversed` for ordering data across views. `TableSort::apply`
+  applies the column direction to a comparison.
+
 - Added `CursorIcon::ResizeAntiDiagonal` and `ResizeHandle::cursor_icon`.
   The gallery and diagram editor now show the matching resize cursor at
   every corner and edge.

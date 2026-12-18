@@ -95,6 +95,17 @@ let _parts = PartTooltip::<u64>::new()
 let _wrapped = Element::new("save-tip", tip);
 ```
 
+For immediate feedback during a drag, use [`DragTooltip`] from
+`pert_ui::component`. Its example shows a complete owner. Mount its panel
+once, use `show` in pointer or timer events, and call `finish` on release
+or cancellation. Pass the pointer in local logical pixels for a moving
+anchor or repeat the same point for a fixed anchor. The window can move
+the panel to fit the text. A press can dismiss the panel for the rest
+of the drag. Handle Escape in the owner's `dismiss_surface` while the panel
+is visible, because the surface receives it before the focused component.
+Before the panel appears or after dismissal, the focused owner handles
+Escape in `keyboard_event`.
+
 For custom timing or content, the lower-level surface API remains available.
 A custom help owner marks its help child as a `SurfaceKind::Tooltip` surface
 and gives it only a size: the runtime moves it to its compass side, keeps it

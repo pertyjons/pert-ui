@@ -163,6 +163,11 @@ validates during update, and `for_parameter` uses the parameter specification.
 MultiSelect provides fixed and bound list constructors. For dropdowns and
 MultiSelect, keep the existing `StateOwner` argument before the value and list.
 
+For a custom display order, use [`SortDirection::sorted_by`] on the
+options before passing them to `new` or in the binding for `bound`.
+See [sharing an order across views](crate::guide::layout#sharing-an-order-across-views).
+A parameter supplies its own option order.
+
 MultiSelect keeps keyboard/search highlighting under a stationary pointer.
 Actual row motion or an admitted pointer interaction takes ownership; wheel
 and list-focused scroll keys do not take it from search navigation. Query

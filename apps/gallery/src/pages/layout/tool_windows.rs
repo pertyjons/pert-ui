@@ -53,33 +53,6 @@ fn problems(path: &str) -> Vec<&'static str> {
     }
 }
 
-struct Files;
-impl TreeItems for Files {
-    fn roots(&self) -> Vec<String> {
-        vec!["src".into(), "docs".into(), "README.md".into()]
-    }
-    fn children(&self, key: &str) -> Vec<String> {
-        FILES
-            .iter()
-            .filter(|file| {
-                file.0
-                    .strip_prefix(key)
-                    .is_some_and(|rest| rest.starts_with('/'))
-            })
-            .map(|file| file.0.to_owned())
-            .collect()
-    }
-    fn can_expand(&self, key: &str) -> bool {
-        !key.contains('.')
-    }
-    fn build(&self, key: &str) -> Option<RowItem> {
-        Some(Label::new(name(key)).into())
-    }
-    fn text(&self, key: &str) -> Option<String> {
-        Some(name(key).to_owned())
-    }
-}
-
 /// Tool content is edge to edge in its panel, so the page pads its own.
 fn padded(key: &str, content: impl IntoIterator<Item = Element>) -> Element {
     Container::new(Column::new(content).key("content"))
@@ -181,7 +154,19 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
 
     // Files: a tree whose selected file the editor and the other tools follow.
     let selection = ListSelection::new(ui, SelectionMode::Single);
-    let tree = TreeController::new(ui, selection.clone(), TreeSource::new(Files))?;
+    let paths = ["src", "docs"]
+        .into_iter()
+        .chain(FILES.iter().map(|file| file.0))
+        .collect::<Vec<_>>();
+    let hierarchy = DataSource::new(paths)
+        .search_text(|path| name(path).to_owned())
+        .tree_rows(
+            |path| (*path).to_owned(),
+            |path| path.rsplit_once('/').map(|(folder, _)| folder.to_owned()),
+            |path| Label::new(name(path)),
+        )
+        .map_err(pert_ui::ApplicationError::new)?;
+    let tree = TreeController::new(ui, selection.clone(), hierarchy)?;
     tree.set_expanded("src", true)?;
     selection.select(["README.md".to_owned()])?;
     let (chosen, opened) = (selected.clone(), log.clone());

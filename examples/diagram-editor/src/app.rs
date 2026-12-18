@@ -9,9 +9,9 @@ use crate::canvas::{Canvas, Shared};
 use crate::editor::{Editor, LeadingEdge, Shown, Tool};
 use crate::model::{Diagram, MAX_LABEL, MAX_SIDE, MIN_SIDE, NodeId, NodeShape};
 use pert_ui::{
-    Capacity, CommandId, CommandReceipt, CommandScope, CommandStatus, DirectoryEntry,
-    DirectoryResponse, HeldInputId, KeyChord, KeyCode, KeyTransition, ListItems, ListSource,
-    Mailbox, MetricRole, Modifiers, ViewScale, ViewTransform, Workspace,
+    Capacity, CommandId, CommandReceipt, CommandScope, CommandStatus, DataSource, DirectoryEntry,
+    DirectoryResponse, HeldInputId, KeyChord, KeyCode, KeyTransition, Mailbox, MetricRole,
+    Modifiers, ViewScale, ViewTransform, Workspace,
 };
 use pert_ui::{commands::*, component::*, prelude::*, windowing::*};
 use std::{path::PathBuf, rc::Rc};
@@ -497,29 +497,6 @@ fn queued_failure_reaches_the_status_line() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
-/// The outline's rows: one per node, keyed like the canvas's children, so
-/// it can share the editor's node selection.
-struct Outline(Rc<Diagram>);
-impl ListItems for Outline {
-    fn len(&self) -> usize {
-        self.0.nodes.len()
-    }
-    fn key(&self, index: usize) -> Option<String> {
-        self.0.nodes.get(index).map(|node| node.id.key())
-    }
-    fn build(&self, index: usize) -> Option<RowItem> {
-        let node = self.0.nodes.get(index)?;
-        Some(
-            Label::new(node.label.as_str())
-                .overflow(TextOverflow::Ellipsis)
-                .into(),
-        )
-    }
-    fn text(&self, index: usize) -> Option<String> {
-        self.0.nodes.get(index).map(|node| node.label.clone())
-    }
-}
-
 /// The inspector: its structure follows what is selected, its fields stay
 /// bound to the editor's view model, and each save is one undoable step.
 fn inspector(editor: &Rc<Editor>) -> Element {
@@ -864,9 +841,15 @@ fn mount(
         ],
     )?;
 
-    let rows = editor
-        .doc
-        .map(|doc| ListSource::new(Outline(doc.clone())))?;
+    let rows = editor.doc.map(|doc| {
+        // Share both the document and the canvas's node identities.
+        DataSource::from_owner(doc.clone(), |doc| &doc.nodes)
+            .search_text(|node| node.label.clone())
+            .list_rows(
+                |node| node.id.key(),
+                |node| Label::new(node.label.as_str()).overflow(TextOverflow::Ellipsis),
+            )
+    })?;
     let syncing = editor.clone();
     let outline = VirtualList::new(&rows, 24.0)?
         .selection(editor.nodes.clone())

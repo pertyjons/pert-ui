@@ -80,6 +80,7 @@ selection, scheduling or edits needs evidence across independent views.
   the pointer. Unmodified Escape reaches the surface first, so dismissal cancels the
   edit. A second button suppresses the panel until the next drag. Use this
   when unclipped text matters more than the extra layout for each move.
+  The gallery now uses `DragTooltip` for both moving and fixed anchors.
   Keep the editors' cheaper painted and fixed readouts.
 - The [tone curve](../examples/tone-curve/README.md) uses the same tracker
   and guide search with independent midpoint snapping. Its readout has a

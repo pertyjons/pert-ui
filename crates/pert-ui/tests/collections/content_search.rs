@@ -1902,3 +1902,61 @@ fn an_unselected_grouped_choice_is_found_by_its_group() {
         "the other group's equal label does not match: {hits:?}"
     );
 }
+
+#[test]
+fn record_adapters_search_unmounted_rows_without_building_them() {
+    use std::{cell::Cell, rc::Rc};
+
+    for as_table in [false, true] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(320., 120., 1.).unwrap())
+            .unwrap();
+        let built = Rc::new(Cell::new(false));
+        let flag = built.clone();
+        let records = DataSource::new((0u32..100).collect::<Vec<_>>())
+            .search_text(|id| format!("record {id}"))
+            .cell_text(|id, _| Some(format!("record {id}")));
+        let mut controller = None;
+        let view = if as_table {
+            let rows = records.table_rows(u32::to_string, move |id, _| {
+                if *id == 99 {
+                    flag.set(true);
+                }
+                Some(Label::new(id.to_string()).key("value"))
+            });
+            let state = TableController::new(
+                &ui,
+                ListSelection::new(&ui, SelectionMode::Single),
+                [TableColumn::new("id", "ID")],
+                rows,
+            )
+            .unwrap();
+            let table = Table::new(&state, 24.).unwrap();
+            controller = Some(state);
+            table.key("table")
+        } else {
+            let rows = records.list_rows(u32::to_string, move |id| {
+                if *id == 99 {
+                    flag.set(true);
+                }
+                Label::new(id.to_string())
+            });
+            VirtualList::new(ui.signal(rows), 24.).unwrap().key("list")
+        };
+        ui.mount_tree(view).unwrap();
+        settle(&mut ui);
+        let hits = search(&ui, "record 99");
+        assert_eq!(hits.len(), 1);
+        assert!(matches!(&hits[0].target, ContentTarget::Row { key, .. } if key == "99"));
+        assert!(!built.get());
+        if let Some(state) = controller {
+            let outcome = state
+                .filter("record 99", &FilterMatcher::substring())
+                .unwrap();
+            assert_eq!(outcome.counts.shown, 1);
+            assert!(!built.get());
+            settle(&mut ui);
+            assert!(built.get());
+        }
+    }
+}

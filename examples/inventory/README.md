@@ -25,6 +25,7 @@ On macOS use Command in place of Ctrl.
 - [model.rs](src/model.rs) is the application-owned store, which checks a
   group of edits before any of it applies, with undo and redo.
 - [app.rs](src/app.rs) builds the table with one editor per column, the
-  filters and the shared commands.
+  filters and the shared commands. Its stable sort uses `TableSort::apply`
+  on the column comparison so ties retain store order in either direction.
 - [session.rs](src/session.rs) drives the application without a window. Run
   `cargo run --locked -p pert-ui-example-inventory -- --headless`.

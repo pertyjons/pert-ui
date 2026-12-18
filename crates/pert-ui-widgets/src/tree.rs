@@ -28,7 +28,7 @@ use std::{
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be used as a tree hierarchy",
     label = "`{Self}` does not implement `TreeItems`",
-    note = "implement `TreeItems` (`roots`, `children`, `build`) on a type that owns or shares the hierarchy"
+    note = "for flat records replace `TreeSource::new(...)` with `DataSource::new(items).tree_rows(key, parent, build)?` or implement `TreeItems` (`roots`, `children`, `build`) on a type that owns or shares the hierarchy"
 )]
 pub trait TreeItems {
     /// The top-level nodes, in order.
@@ -90,7 +90,8 @@ pub trait TreeItems {
 #[derive(Clone)]
 pub struct TreeSource(Rc<dyn TreeItems>);
 impl TreeSource {
-    /// Wraps a hierarchy.
+    /// Wraps a hierarchy. For flat records with parent keys, use
+    /// [`DataSource::tree_rows`](crate::DataSource::tree_rows) directly.
     pub fn new(items: impl TreeItems + 'static) -> Self {
         Self(Rc::new(items))
     }
@@ -1618,4 +1619,33 @@ mod forwarding {
             "`Tree` does not forward these `VirtualList` overrides: {missing:?}"
         );
     }
+}
+
+#[test]
+fn tree_rows_resolve_sorted_keys_in_the_filtered_view() {
+    let records = crate::DataSource::new([
+        ("a", Some("p")),
+        ("x", None),
+        ("p", None),
+        ("b", Some("p")),
+        ("q", None),
+    ])
+    .search_text(|row| format!("node {}", row.0));
+    let tree = |view: crate::DataSource<(&'static str, Option<&'static str>)>| {
+        view.tree_rows(
+            |row| row.0.to_owned(),
+            |row| row.1.map(str::to_owned),
+            |_| -> crate::Label { panic!("built a node") },
+        )
+    };
+    let sorted = records
+        .filtered(|row| row.0 != "x")
+        .sorted_by(crate::SortDirection::Descending, |a, b| a.0.cmp(b.0));
+    let source = tree(sorted.clone()).unwrap();
+    assert_eq!(source.0.roots(), ["q", "p"]);
+    assert_eq!(source.0.children("p"), ["b", "a"]);
+    assert_eq!(source.0.text("b").as_deref(), Some("node b"));
+    assert!(
+        matches!(tree(sorted.filtered(|row| row.0 != "p")), Err(crate::DataTreeError::Key(crate::LayoutError::UnknownKey(k))) if k == "p")
+    );
 }

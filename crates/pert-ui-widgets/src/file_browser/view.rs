@@ -637,13 +637,7 @@ impl EntryColumns {
         let sort = self.controller.sort();
         let current = sort.get()?;
         sort.set(if current.column == column {
-            EntrySort::new(
-                column,
-                match current.direction {
-                    crate::SortDirection::Ascending => crate::SortDirection::Descending,
-                    crate::SortDirection::Descending => crate::SortDirection::Ascending,
-                },
-            )
+            EntrySort::new(column, current.direction.reversed())
         } else {
             EntrySort::new(column, crate::SortDirection::Ascending)
         })

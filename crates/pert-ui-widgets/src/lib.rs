@@ -124,7 +124,7 @@ pub use number_format::{NumberFormat, NumberLocale, NumberLocaleError};
 mod numeric_controls;
 pub use numeric_controls::{DragControl, DragFace, DragFaceState, DragValue, InlineSlider, Slider};
 mod popover;
-pub use popover::{PartTooltip, Popover, Tooltip};
+pub use popover::{DragTooltip, PartTooltip, Popover, Tooltip};
 mod progress;
 pub use progress::{ProgressBar, ProgressStatus, Spinner};
 mod property_grid;
@@ -136,18 +136,22 @@ pub use quick_pick::{
 mod region_layout;
 pub use region_layout::{RegionEdge, RegionLayout};
 mod resize_grip;
+mod rows;
+pub use rows::{DataSource, DataTreeError};
 mod scrollbar;
 pub use scrollbar::{ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics};
 mod select;
 pub use select::{InlineSelect, Select};
 mod selectable_text;
 pub use selectable_text::SelectableText;
+mod sort;
+pub use sort::SortDirection;
 mod split;
 pub use split::{SplitAxis, SplitPane, SplitRule, SplitSizing};
 mod table;
 pub use table::{
-    CellEdit, CellEditEnd, CellEditEndReason, SortDirection, Table, TableColumn, TableController,
-    TableItems, TableSort, TableSource,
+    CellEdit, CellEditEnd, CellEditEndReason, Table, TableColumn, TableController, TableItems,
+    TableSort, TableSource,
 };
 mod tabs;
 pub use tabs::{Tab, Tabs};
@@ -231,11 +235,12 @@ pub mod prelude {
     // Vocabulary: collections.
     #[doc(no_inline)]
     pub use crate::{
-        CellEdit, CellEditEnd, CellEditEndReason, FilterCounts, FilterMatcher, FilterOutcome,
-        FilterTarget, HiddenActive, ListController, ListDrop, ListDropMark, ListDropPlacement,
-        ListDropPoint, ListDropPosition, ListFilter, ListItems, ListSelection, ListSelectionChange,
-        ListSource, RowHeight, SelectionMode, SortDirection, TableColumn, TableController,
-        TableItems, TableSort, TableSource, TreeController, TreeItems, TreeSource,
+        CellEdit, CellEditEnd, CellEditEndReason, DataSource, DataTreeError, FilterCounts,
+        FilterMatcher, FilterOutcome, FilterTarget, HiddenActive, ListController, ListDrop,
+        ListDropMark, ListDropPlacement, ListDropPoint, ListDropPosition, ListFilter, ListItems,
+        ListSelection, ListSelectionChange, ListSource, RowHeight, SelectionMode, SortDirection,
+        TableColumn, TableController, TableItems, TableSort, TableSource, TreeController,
+        TreeItems, TreeSource,
     };
     // Vocabulary: files.
     #[doc(no_inline)]
@@ -269,8 +274,8 @@ pub mod prelude {
 pub mod component {
     #[doc(no_inline)]
     pub use crate::{
-        DraftAlign, DraftEditor, DraftEditorController, DraftSelection, EdgeScroll, PartTooltip,
-        ResizeHandle, ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics, SnapGuides,
+        DraftAlign, DraftEditor, DraftEditorController, DraftSelection, DragTooltip, EdgeScroll,
+        PartTooltip, ResizeHandle, ScrollbarGeometry, ScrollbarGrab, ScrollbarMetrics, SnapGuides,
     };
     #[doc(no_inline)]
     pub use pert_ui_runtime::component::*;

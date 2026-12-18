@@ -4,8 +4,8 @@ use crate::model::{self, Entry, Level, LineId, Parsed, Store};
 use pert_ui::{
     Capacity, CollectionFilter, CommandId, CommandScope, FilterMatcher, KeyChord,
     ListRevealReceipt, ListRevealStatus, Mailbox, NormalizedValue, ProgressBar, ProgressStatus,
-    SendError, SortDirection, TableColumn, TableController, TableItems, TableSort, TableSource,
-    TreeController, TreeItems, TreeSource, UiSender,
+    SendError, TableColumn, TableController, TableItems, TableSort, TableSource, TreeController,
+    TreeItems, TreeSource, UiSender,
 };
 use pert_ui::{prelude::*, windowing::*};
 use std::{
@@ -207,8 +207,8 @@ fn columns() -> Result<Vec<TableColumn>, Error> {
     ])
 }
 
-/// Orders two lines by a table's sort, then by identity, so equal keys keep a
-/// stable order.
+/// Orders two lines by a table's sort, then by identity in the same
+/// direction so ties are deterministic across batches.
 fn compare(sort: Option<&TableSort>, a: &Entry, b: &Entry) -> Ordering {
     let Some(sort) = sort else {
         return a.id.cmp(&b.id);
@@ -221,11 +221,7 @@ fn compare(sort: Option<&TableSort>, a: &Entry, b: &Entry) -> Ordering {
         _ => a.id.cmp(&b.id),
     }
     .then(a.id.cmp(&b.id));
-    if sort.direction == SortDirection::Descending {
-        ordering.reverse()
-    } else {
-        ordering
-    }
+    sort.apply(ordering)
 }
 
 /// Why a file could not be loaded.
@@ -951,4 +947,26 @@ pub fn build(ui: &mut Runtime, path: PathBuf) -> Result<(Rc<Explorer>, WidgetId)
     explorer.publish()?;
     explorer.load(path)?;
     Ok((explorer, root))
+}
+
+#[test]
+fn equal_fields_use_line_identity_in_the_requested_direction() {
+    let line = |id| Entry {
+        id: LineId(id),
+        time: String::new(),
+        level: Level::Info,
+        source: "app".into(),
+        message: "same".into(),
+    };
+    let (a, b) = (line(1), line(2));
+    for (direction, expected) in [
+        (SortDirection::Ascending, Ordering::Less),
+        (SortDirection::Descending, Ordering::Greater),
+    ] {
+        let sort = TableSort {
+            column: "message".into(),
+            direction,
+        };
+        assert_eq!(compare(Some(&sort), &a, &b), expected);
+    }
 }

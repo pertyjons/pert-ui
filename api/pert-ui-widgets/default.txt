@@ -233,6 +233,27 @@ impl<P> core::marker::Unpin for pert_ui_widgets::DraftEditorController<P>
 impl<P> core::marker::UnsafeUnpin for pert_ui_widgets::DraftEditorController<P>
 impl<P> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DraftEditorController<P>
 impl<P> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DraftEditorController<P>
+pub struct pert_ui_widgets::component::DragTooltip
+impl pert_ui_widgets::DragTooltip
+pub fn pert_ui_widgets::DragTooltip::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, usize, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::DragTooltip::dismiss(&mut self, &pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_widgets::DragTooltip::finish(&mut self, &pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_widgets::DragTooltip::is_visible(&self) -> bool
+pub fn pert_ui_widgets::DragTooltip::new(&pert_ui_runtime::runtime::Runtime) -> Self
+pub fn pert_ui_widgets::DragTooltip::panel(&self) -> pert_ui_runtime::layout::Element
+pub fn pert_ui_widgets::DragTooltip::reset(&mut self)
+pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::DragTooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
+pub fn pert_ui_widgets::DragTooltip::show(&mut self, &pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Point, impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl core::fmt::Debug for pert_ui_widgets::DragTooltip
+pub fn pert_ui_widgets::DragTooltip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_widgets::DragTooltip
+impl !core::marker::Send for pert_ui_widgets::DragTooltip
+impl !core::marker::Sync for pert_ui_widgets::DragTooltip
+impl core::marker::Unpin for pert_ui_widgets::DragTooltip
+impl core::marker::UnsafeUnpin for pert_ui_widgets::DragTooltip
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DragTooltip
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DragTooltip
 pub struct pert_ui_widgets::component::EdgeScroll(_)
 impl pert_ui_widgets::EdgeScroll
 pub const pert_ui_widgets::EdgeScroll::INTERVAL: core::time::Duration
@@ -632,6 +653,30 @@ impl core::marker::Unpin for pert_ui_widgets::CurrentListing
 impl core::marker::UnsafeUnpin for pert_ui_widgets::CurrentListing
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::CurrentListing
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::CurrentListing
+#[non_exhaustive] pub enum pert_ui_widgets::prelude::DataTreeError
+pub pert_ui_widgets::prelude::DataTreeError::Cycle(alloc::string::String)
+pub pert_ui_widgets::prelude::DataTreeError::Key(pert_ui_runtime::layout::LayoutError)
+impl core::clone::Clone for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::DataTreeError
+impl core::cmp::PartialEq for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::layout::LayoutError> for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::from(pert_ui_runtime::layout::LayoutError) -> Self
+impl core::error::Error for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::DataTreeError
+impl core::marker::Freeze for pert_ui_widgets::DataTreeError
+impl core::marker::Send for pert_ui_widgets::DataTreeError
+impl core::marker::Sync for pert_ui_widgets::DataTreeError
+impl core::marker::Unpin for pert_ui_widgets::DataTreeError
+impl core::marker::UnsafeUnpin for pert_ui_widgets::DataTreeError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DataTreeError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DataTreeError
 pub enum pert_ui_widgets::prelude::DialogOutcome
 pub pert_ui_widgets::prelude::DialogOutcome::Accepted
 pub pert_ui_widgets::prelude::DialogOutcome::Cancelled
@@ -1338,6 +1383,10 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::SelectionMode
 pub enum pert_ui_widgets::prelude::SortDirection
 pub pert_ui_widgets::prelude::SortDirection::Ascending
 pub pert_ui_widgets::prelude::SortDirection::Descending
+impl pert_ui_widgets::SortDirection
+pub const fn pert_ui_widgets::SortDirection::apply(self, core::cmp::Ordering) -> core::cmp::Ordering
+pub const fn pert_ui_widgets::SortDirection::reversed(self) -> Self
+pub fn pert_ui_widgets::SortDirection::sorted_by<T>(self, impl core::iter::traits::collect::IntoIterator<Item = T>, impl core::ops::function::FnMut(&T, &T) -> core::cmp::Ordering) -> alloc::vec::Vec<T>
 impl core::clone::Clone for pert_ui_widgets::SortDirection
 pub fn pert_ui_widgets::SortDirection::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_widgets::SortDirection
@@ -2006,6 +2055,43 @@ impl core::marker::Unpin for pert_ui_widgets::ContextMenuController
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ContextMenuController
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ContextMenuController
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ContextMenuController
+pub struct pert_ui_widgets::prelude::DataSource<T>(_)
+impl<T: 'static> pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::cell_text(self, impl core::ops::function::Fn(&T, &str) -> core::option::Option<alloc::string::String> + 'static) -> Self
+pub fn pert_ui_widgets::DataSource<T>::from_owner<D: 'static>(D, fn(&D) -> &[T]) -> Self
+pub fn pert_ui_widgets::DataSource<T>::list_rows<R: core::convert::Into<pert_ui_runtime::layout::RowItem>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String + 'static, impl core::ops::function::Fn(&T) -> R + 'static) -> pert_ui_widgets::ListSource
+pub fn pert_ui_widgets::DataSource<T>::new(impl core::convert::AsRef<[T]> + 'static) -> Self
+pub fn pert_ui_widgets::DataSource<T>::search_text(self, impl core::ops::function::Fn(&T) -> alloc::string::String + 'static) -> Self
+pub fn pert_ui_widgets::DataSource<T>::table_rows(&self, impl core::ops::function::Fn(&T) -> alloc::string::String + 'static, impl core::ops::function::Fn(&T, &str) -> core::option::Option<pert_ui_runtime::layout::Element> + 'static) -> pert_ui_widgets::TableSource
+impl<T: 'static> pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::tree_rows<R: core::convert::Into<pert_ui_runtime::layout::RowItem>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String, impl core::ops::function::Fn(&T) -> core::option::Option<alloc::string::String>, impl core::ops::function::Fn(&T) -> R + 'static) -> core::result::Result<pert_ui_widgets::TreeSource, pert_ui_widgets::DataTreeError>
+impl<T> pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::choices<V, S: core::convert::Into<alloc::string::String>>(&self, impl core::ops::function::Fn(&T) -> V, impl core::ops::function::Fn(&T) -> S) -> alloc::vec::Vec<pert_ui_widgets::Choice<V>>
+pub fn pert_ui_widgets::DataSource<T>::filtered(&self, impl core::ops::function::FnMut(&T) -> bool) -> Self
+pub fn pert_ui_widgets::DataSource<T>::get(&self, usize) -> core::option::Option<&T>
+pub fn pert_ui_widgets::DataSource<T>::grouped_by<K: core::cmp::Eq + core::hash::Hash>(&self, impl core::ops::function::FnMut(&T) -> K) -> alloc::vec::Vec<(K, Self)>
+pub fn pert_ui_widgets::DataSource<T>::index_by(&self, impl core::ops::function::Fn(&T) -> alloc::string::String) -> core::result::Result<std::collections::hash::map::HashMap<alloc::string::String, usize>, pert_ui_runtime::layout::LayoutError>
+pub fn pert_ui_widgets::DataSource<T>::is_empty(&self) -> bool
+pub fn pert_ui_widgets::DataSource<T>::iter(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = &T>
+pub fn pert_ui_widgets::DataSource<T>::len(&self) -> usize
+pub fn pert_ui_widgets::DataSource<T>::matching(&self, &str, &pert_ui_widgets::FilterMatcher) -> Self
+pub fn pert_ui_widgets::DataSource<T>::pick_items<S: core::convert::Into<alloc::string::String>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String, impl core::ops::function::Fn(&T) -> S) -> alloc::vec::Vec<pert_ui_widgets::PickItem>
+pub fn pert_ui_widgets::DataSource<T>::properties<S: core::convert::Into<pert_ui_runtime::text_source::TextSource>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String, impl core::ops::function::Fn(&T) -> S, impl core::ops::function::Fn(&T) -> pert_ui_runtime::layout::Element) -> alloc::vec::Vec<pert_ui_widgets::Property>
+pub fn pert_ui_widgets::DataSource<T>::sorted_by(&self, pert_ui_widgets::SortDirection, impl core::ops::function::FnMut(&T, &T) -> core::cmp::Ordering) -> Self
+impl<T> core::clone::Clone for pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::clone(&self) -> Self
+impl<T> core::cmp::Eq for pert_ui_widgets::DataSource<T>
+impl<T> core::cmp::PartialEq for pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::eq(&self, &Self) -> bool
+impl<T> core::fmt::Debug for pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::marker::Freeze for pert_ui_widgets::DataSource<T>
+impl<T> !core::marker::Send for pert_ui_widgets::DataSource<T>
+impl<T> !core::marker::Sync for pert_ui_widgets::DataSource<T>
+impl<T> core::marker::Unpin for pert_ui_widgets::DataSource<T>
+impl<T> core::marker::UnsafeUnpin for pert_ui_widgets::DataSource<T>
+impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DataSource<T>
+impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DataSource<T>
 pub struct pert_ui_widgets::prelude::DecimalInput(_)
 impl pert_ui_widgets::DecimalInput
 pub fn pert_ui_widgets::DecimalInput::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -4394,6 +4480,8 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TableController
 pub struct pert_ui_widgets::prelude::TableSort
 pub pert_ui_widgets::prelude::TableSort::column: alloc::string::String
 pub pert_ui_widgets::prelude::TableSort::direction: pert_ui_widgets::SortDirection
+impl pert_ui_widgets::TableSort
+pub const fn pert_ui_widgets::TableSort::apply(&self, core::cmp::Ordering) -> core::cmp::Ordering
 impl core::clone::Clone for pert_ui_widgets::TableSort
 pub fn pert_ui_widgets::TableSort::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_widgets::TableSort
@@ -5724,6 +5812,30 @@ impl core::marker::Unpin for pert_ui_widgets::CurrentListing
 impl core::marker::UnsafeUnpin for pert_ui_widgets::CurrentListing
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::CurrentListing
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::CurrentListing
+#[non_exhaustive] pub enum pert_ui_widgets::DataTreeError
+pub pert_ui_widgets::DataTreeError::Cycle(alloc::string::String)
+pub pert_ui_widgets::DataTreeError::Key(pert_ui_runtime::layout::LayoutError)
+impl core::clone::Clone for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::DataTreeError
+impl core::cmp::PartialEq for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::layout::LayoutError> for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::from(pert_ui_runtime::layout::LayoutError) -> Self
+impl core::error::Error for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_widgets::DataTreeError
+pub fn pert_ui_widgets::DataTreeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::DataTreeError
+impl core::marker::Freeze for pert_ui_widgets::DataTreeError
+impl core::marker::Send for pert_ui_widgets::DataTreeError
+impl core::marker::Sync for pert_ui_widgets::DataTreeError
+impl core::marker::Unpin for pert_ui_widgets::DataTreeError
+impl core::marker::UnsafeUnpin for pert_ui_widgets::DataTreeError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DataTreeError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DataTreeError
 pub enum pert_ui_widgets::DialogOutcome
 pub pert_ui_widgets::DialogOutcome::Accepted
 pub pert_ui_widgets::DialogOutcome::Cancelled
@@ -6671,6 +6783,10 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::SelectionMode
 pub enum pert_ui_widgets::SortDirection
 pub pert_ui_widgets::SortDirection::Ascending
 pub pert_ui_widgets::SortDirection::Descending
+impl pert_ui_widgets::SortDirection
+pub const fn pert_ui_widgets::SortDirection::apply(self, core::cmp::Ordering) -> core::cmp::Ordering
+pub const fn pert_ui_widgets::SortDirection::reversed(self) -> Self
+pub fn pert_ui_widgets::SortDirection::sorted_by<T>(self, impl core::iter::traits::collect::IntoIterator<Item = T>, impl core::ops::function::FnMut(&T, &T) -> core::cmp::Ordering) -> alloc::vec::Vec<T>
 impl core::clone::Clone for pert_ui_widgets::SortDirection
 pub fn pert_ui_widgets::SortDirection::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_widgets::SortDirection
@@ -7648,6 +7764,43 @@ impl core::marker::Unpin for pert_ui_widgets::ContextMenuController
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ContextMenuController
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ContextMenuController
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ContextMenuController
+pub struct pert_ui_widgets::DataSource<T>(_)
+impl<T: 'static> pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::cell_text(self, impl core::ops::function::Fn(&T, &str) -> core::option::Option<alloc::string::String> + 'static) -> Self
+pub fn pert_ui_widgets::DataSource<T>::from_owner<D: 'static>(D, fn(&D) -> &[T]) -> Self
+pub fn pert_ui_widgets::DataSource<T>::list_rows<R: core::convert::Into<pert_ui_runtime::layout::RowItem>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String + 'static, impl core::ops::function::Fn(&T) -> R + 'static) -> pert_ui_widgets::ListSource
+pub fn pert_ui_widgets::DataSource<T>::new(impl core::convert::AsRef<[T]> + 'static) -> Self
+pub fn pert_ui_widgets::DataSource<T>::search_text(self, impl core::ops::function::Fn(&T) -> alloc::string::String + 'static) -> Self
+pub fn pert_ui_widgets::DataSource<T>::table_rows(&self, impl core::ops::function::Fn(&T) -> alloc::string::String + 'static, impl core::ops::function::Fn(&T, &str) -> core::option::Option<pert_ui_runtime::layout::Element> + 'static) -> pert_ui_widgets::TableSource
+impl<T: 'static> pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::tree_rows<R: core::convert::Into<pert_ui_runtime::layout::RowItem>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String, impl core::ops::function::Fn(&T) -> core::option::Option<alloc::string::String>, impl core::ops::function::Fn(&T) -> R + 'static) -> core::result::Result<pert_ui_widgets::TreeSource, pert_ui_widgets::DataTreeError>
+impl<T> pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::choices<V, S: core::convert::Into<alloc::string::String>>(&self, impl core::ops::function::Fn(&T) -> V, impl core::ops::function::Fn(&T) -> S) -> alloc::vec::Vec<pert_ui_widgets::Choice<V>>
+pub fn pert_ui_widgets::DataSource<T>::filtered(&self, impl core::ops::function::FnMut(&T) -> bool) -> Self
+pub fn pert_ui_widgets::DataSource<T>::get(&self, usize) -> core::option::Option<&T>
+pub fn pert_ui_widgets::DataSource<T>::grouped_by<K: core::cmp::Eq + core::hash::Hash>(&self, impl core::ops::function::FnMut(&T) -> K) -> alloc::vec::Vec<(K, Self)>
+pub fn pert_ui_widgets::DataSource<T>::index_by(&self, impl core::ops::function::Fn(&T) -> alloc::string::String) -> core::result::Result<std::collections::hash::map::HashMap<alloc::string::String, usize>, pert_ui_runtime::layout::LayoutError>
+pub fn pert_ui_widgets::DataSource<T>::is_empty(&self) -> bool
+pub fn pert_ui_widgets::DataSource<T>::iter(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = &T>
+pub fn pert_ui_widgets::DataSource<T>::len(&self) -> usize
+pub fn pert_ui_widgets::DataSource<T>::matching(&self, &str, &pert_ui_widgets::FilterMatcher) -> Self
+pub fn pert_ui_widgets::DataSource<T>::pick_items<S: core::convert::Into<alloc::string::String>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String, impl core::ops::function::Fn(&T) -> S) -> alloc::vec::Vec<pert_ui_widgets::PickItem>
+pub fn pert_ui_widgets::DataSource<T>::properties<S: core::convert::Into<pert_ui_runtime::text_source::TextSource>>(&self, impl core::ops::function::Fn(&T) -> alloc::string::String, impl core::ops::function::Fn(&T) -> S, impl core::ops::function::Fn(&T) -> pert_ui_runtime::layout::Element) -> alloc::vec::Vec<pert_ui_widgets::Property>
+pub fn pert_ui_widgets::DataSource<T>::sorted_by(&self, pert_ui_widgets::SortDirection, impl core::ops::function::FnMut(&T, &T) -> core::cmp::Ordering) -> Self
+impl<T> core::clone::Clone for pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::clone(&self) -> Self
+impl<T> core::cmp::Eq for pert_ui_widgets::DataSource<T>
+impl<T> core::cmp::PartialEq for pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::eq(&self, &Self) -> bool
+impl<T> core::fmt::Debug for pert_ui_widgets::DataSource<T>
+pub fn pert_ui_widgets::DataSource<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T> core::marker::Freeze for pert_ui_widgets::DataSource<T>
+impl<T> !core::marker::Send for pert_ui_widgets::DataSource<T>
+impl<T> !core::marker::Sync for pert_ui_widgets::DataSource<T>
+impl<T> core::marker::Unpin for pert_ui_widgets::DataSource<T>
+impl<T> core::marker::UnsafeUnpin for pert_ui_widgets::DataSource<T>
+impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DataSource<T>
+impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DataSource<T>
 pub struct pert_ui_widgets::DecimalInput(_)
 impl pert_ui_widgets::DecimalInput
 pub fn pert_ui_widgets::DecimalInput::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -7972,6 +8125,27 @@ impl core::marker::Unpin for pert_ui_widgets::DragFaceState
 impl core::marker::UnsafeUnpin for pert_ui_widgets::DragFaceState
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DragFaceState
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DragFaceState
+pub struct pert_ui_widgets::DragTooltip
+impl pert_ui_widgets::DragTooltip
+pub fn pert_ui_widgets::DragTooltip::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, usize, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::DragTooltip::dismiss(&mut self, &pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_widgets::DragTooltip::finish(&mut self, &pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_widgets::DragTooltip::is_visible(&self) -> bool
+pub fn pert_ui_widgets::DragTooltip::new(&pert_ui_runtime::runtime::Runtime) -> Self
+pub fn pert_ui_widgets::DragTooltip::panel(&self) -> pert_ui_runtime::layout::Element
+pub fn pert_ui_widgets::DragTooltip::reset(&mut self)
+pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_widgets::DragTooltip::shadow_role(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_runtime::runtime::theme::ColorRole) -> Self
+pub fn pert_ui_widgets::DragTooltip::show(&mut self, &pert_ui_runtime::runtime::EventContext, pert_ui_scene::primitives::Point, impl core::convert::Into<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl core::fmt::Debug for pert_ui_widgets::DragTooltip
+pub fn pert_ui_widgets::DragTooltip::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_widgets::DragTooltip
+impl !core::marker::Send for pert_ui_widgets::DragTooltip
+impl !core::marker::Sync for pert_ui_widgets::DragTooltip
+impl core::marker::Unpin for pert_ui_widgets::DragTooltip
+impl core::marker::UnsafeUnpin for pert_ui_widgets::DragTooltip
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DragTooltip
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DragTooltip
 pub struct pert_ui_widgets::Dynamic<T>(_)
 impl<T: core::clone::Clone + 'static> pert_ui_widgets::Dynamic<T>
 pub fn pert_ui_widgets::Dynamic<T>::new(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<T>>, impl core::ops::function::Fn(&pert_ui_runtime::signal::DescribeContext<'_>, &T) -> pert_ui_runtime::layout::Element + 'static) -> Self
@@ -10609,6 +10783,8 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TableController
 pub struct pert_ui_widgets::TableSort
 pub pert_ui_widgets::TableSort::column: alloc::string::String
 pub pert_ui_widgets::TableSort::direction: pert_ui_widgets::SortDirection
+impl pert_ui_widgets::TableSort
+pub const fn pert_ui_widgets::TableSort::apply(&self, core::cmp::Ordering) -> core::cmp::Ordering
 impl core::clone::Clone for pert_ui_widgets::TableSort
 pub fn pert_ui_widgets::TableSort::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_widgets::TableSort

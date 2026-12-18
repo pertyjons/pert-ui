@@ -1212,12 +1212,22 @@ fn proposal_example(ui: &Runtime) -> Result<Element, RuntimeError> {
 fn changing_choices(ui: &Runtime) -> Result<Element, RuntimeError> {
     let value = ui.signal("local");
     let remote = ui.signal(false);
-    let options = remote.map(|available| {
-        let mut sources = vec![Choice::new("local", "Local")];
-        if *available {
-            sources.push(Choice::new("remote", "Remote"));
-        }
+    let descending = ui.signal(false);
+    let options = ReadSignal::combine((&remote, &descending), |(available, descending)| {
+        let sources = DataSource::new([
+            ("local", "Local"),
+            ("studio", "Studio"),
+            ("remote", "Remote"),
+        ])
+        .filtered(|row| *available || row.0 != "remote");
+        let direction = if *descending {
+            SortDirection::Descending
+        } else {
+            SortDirection::Ascending
+        };
         sources
+            .sorted_by(direction, |a, b| a.1.cmp(b.1))
+            .choices(|row| row.0, |row| row.1)
     })?;
     Ok(section(
         "changing-choices",
@@ -1238,6 +1248,7 @@ fn changing_choices(ui: &Runtime) -> Result<Element, RuntimeError> {
                     .map(|_| ())
                 }),
             ),
+            Checkbox::new(descending, "Sort sources Z to A").key("sort-sources"),
             Element::new("source-choice", Select::bound(ui, value.clone(), options))
                 .with_label("Source"),
             label(

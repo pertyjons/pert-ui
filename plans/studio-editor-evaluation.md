@@ -13,7 +13,8 @@ domain boundaries, contract tensions and a probe-first order of work.
 **Status 2026-12-18:** the example-package move (step 0, `50d36f5`) and the general
 helpers H1 and H2 (step 1, 0.3.183) are done. Step 2 added the controlled
 `InlineToggle` (#8). See the [inventory and results](editor-primitives.md#results-on-2026-12-18)
-for steps 3 and 4. The proposal assessments below describe the earlier baseline.
+for steps 3 and 4. Step 5 added H3 and H4. The proposal assessments below
+describe the earlier baseline.
 
 **Guiding rules:**
 
@@ -134,6 +135,11 @@ for small complementary operations and the order of the probes.
   as [examples/diagram-editor/src/canvas.rs](../examples/diagram-editor/src/canvas.rs).
 
 ##### #2. Live value feedback during drags
+
+**Result.** [`DragTooltip`](../crates/pert-ui-widgets/src/popover/drag.rs)
+shares the existing tooltip surface, panel and placement. The gallery
+replaces its manual panel with this helper. It exercises both a fixed
+point and a moving pointer. The owner still handles Escape and capture.
 
 - **Current code:** `help_press` in
   [pointer.rs](../crates/pert-ui-runtime/src/runtime/pointer.rs) dismisses help only
@@ -332,8 +338,8 @@ sketches, not available APIs.
 |---:|---|---|---|---|
 | H1 | Pointer and drag input in the test `Driver` | `pert-ui-runtime` (`testing`) | Done in 0.3.183 | Local `pointer`, `click` and `drag` helpers in tests and example sessions |
 | H2 | Everyday `Rect` and `Point` operations | `pert-ui-scene` | Done in 0.3.183 | Private `inset` copies and hand-written center and distance arithmetic |
-| H3 | List rows from ordinary data | `pert-ui-widgets` | **P2 (try in examples first)** | Small `ListItems` implementations over a vector |
-| H4 | Ordering rows by a `TableSort` | `pert-ui-widgets` (`Table`) | **P2 (with H3)** | Direction (and tie-break) code in each sorted table |
+| H3 | List rows from ordinary data | `pert-ui-widgets` | Done in step 5 | Small `ListItems` implementations over a vector |
+| H4 | Ordering rows by a `TableSort` | `pert-ui-widgets` (`Table`) | Done in step 5 | Direction branching in each sorted table |
 
 ### H1. Pointer and drag input in the test driver
 
@@ -358,6 +364,14 @@ of #3 (`Rect::intersects` and `contains_rect`, segments and polylines) are still
 
 ### H3. List rows from ordinary data
 
+**Result.** `DataSource::list_rows` replaces the diagram outline and gallery
+track source implementations. `from_owner` borrows the nodes from a shared
+diagram. The layout and testing guides use `table_rows`. The gallery shows
+shared selection across a list and a table, sorted choices and a tree from
+flat records. Filtering, grouping and sorting share the underlying records.
+Keep the traits for indexed or generated collections, where a
+linear reverse lookup would lose the benefit of the application's index.
+
 - **Current code:** Every small list implements `ListItems`
   ([virtual_list.rs](../crates/pert-ui-widgets/src/virtual_list.rs)) with the same
   `len`, `key`, `build` and `text` over a vector, as the diagram editor's `Outline` and
@@ -373,6 +387,19 @@ of #3 (`Rect::intersects` and `contains_rect`, segments and polylines) are still
   to read.
 
 ### H4. Ordering rows by a `TableSort`
+
+**Result.** `TableSort::apply` replaces direction branching in Inventory
+and Log Explorer. Rust's `Ordering::then` already expresses tie priority.
+Log Explorer includes the ID comparison inside `apply`. Inventory uses
+a stable sort and compares only the field.
+
+`SortDirection::apply` shares direction handling with file metadata and
+`TableSort`. `reversed` turns a header's current direction. `sorted_by`
+collects small inputs for a choice binding or a collection, replacing a
+manual collect and stable sort. The data owner chooses when to reorder,
+how to compare values and whether to sort within groups. The gallery
+shows a dynamic dropdown and the layout guide shares an order across
+a list, a grid and choice controls.
 
 - **Current code:** [log-explorer](../examples/log-explorer/src/app.rs) and
   [inventory](../examples/inventory/src/app.rs) each write the column match and the
@@ -400,8 +427,7 @@ of #3 (`Rect::intersects` and `contains_rect`, segments and polylines) are still
    Check the resulting helpers in a tone curve view.
 4. Extract shared behavior and small complementary operations. Name what each
    replaces. Keep marquee (#4) as example code if its shared core stays tiny.
-5. Try **H3** and **H4** in the existing examples as a separate step, and add them only if
-   the examples get simpler.
+5. Done. **H3** and **H4** simplify the examples and the guide.
 6. Take up **#7a, #7b, #12, #13 and #14** when a settings-panel probe motivates them;
    get an explicit maintainer decision on **#7c** and on **#12**'s clipping rule.
 7. Open separate consumer-backed designs for **#9a–c** (`Table`), **#15a**

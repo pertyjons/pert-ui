@@ -1,6 +1,8 @@
 //! Owned anchored surfaces built on the public component contract.
+mod drag;
 use crate::support::rect;
 use crate::*;
+pub use drag::DragTooltip;
 use std::time::Duration;
 
 fn children(anchor: Element, content: Element) -> Vec<Element> {
@@ -847,12 +849,11 @@ impl<K: Eq> PartTooltip<K> {
     /// Declare its surface as [`SurfaceKind::Tooltip`] in the owner.
     #[must_use]
     pub fn panel(&self) -> Option<Element> {
-        let label = Label::new(self.text.as_ref()?.clone())
-            .clearing_refused()
-            .style(HELP_TEXT)
-            .color_role(ColorRole::OnTooltip);
-        let panel = decorated_help(Element::new("text", label), self.shadow);
-        Some(Element::new("help", panel))
+        Some(help_child(
+            "help",
+            self.text.as_ref()?.clone().into(),
+            self.shadow,
+        ))
     }
     /// Measures and places the panel at its visible child index using the
     /// theme width and window limits. Does nothing while hidden. After a
@@ -869,15 +870,37 @@ impl<K: Eq> PartTooltip<K> {
             self.adopted_anchor
         };
         if let Some(anchor) = anchor {
-            if cx.measurement().key(index)? != "help" {
-                return Err(LayoutError::InvalidChild.into());
-            }
-            let size = measure_help(cx, index)?;
-            cx.place(index, Rect::from_size(size))?;
-            cx.set_help_anchor(anchor);
+            arrange_anchored_help(cx, index, "help", anchor)?;
         }
         Ok(())
     }
+}
+
+fn help_child(
+    key: &str,
+    text: TextSource,
+    shadow: Option<(Shadow, crate::containers::ShadowColor)>,
+) -> Element {
+    let label = Label::new(text)
+        .clearing_refused()
+        .style(HELP_TEXT)
+        .color_role(ColorRole::OnTooltip);
+    Element::new(key, decorated_help(Element::new("text", label), shadow))
+}
+
+fn arrange_anchored_help(
+    cx: &mut ArrangeContext<'_>,
+    index: usize,
+    key: &str,
+    anchor: Rect,
+) -> Result<(), RuntimeError> {
+    if cx.measurement().key(index)? != key {
+        return Err(LayoutError::InvalidChild.into());
+    }
+    let size = measure_help(cx, index)?;
+    cx.place(index, Rect::from_size(size))?;
+    cx.set_help_anchor(anchor);
+    Ok(())
 }
 
 fn decorated_help(

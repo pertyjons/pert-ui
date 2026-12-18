@@ -11,6 +11,11 @@ when asked. Each page retains its own scroll position. Fixed views intentionally
 clip content below hard size minima; they do not move the frame to reveal controls
 outside it.
 
+For examples of `DataSource`, compare [Collections](src/pages/data.rs)
+(shared selection across a list and a sortable table), [Choices & toggles](src/pages/controls.rs)
+(filtered and sorted options) and [Tool windows](src/pages/layout/tool_windows.rs)
+(a tree built from parent keys).
+
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and
@@ -67,7 +72,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Layout & navigation › Breadcrumbs | `breadcrumbs` | Open a parent folder in either breadcrumb. Both paths follow the same location. |
 | Layout & navigation › Physical keys | `keyboard` | Focus the key area and hold two keys together. Moving focus away clears the held keys. |
 | Controls & forms › Buttons | `buttons` | Change the text and the icon and watch the code follow. Then press the button. |
-| Controls & forms › Choices & toggles | `controls` | Choose another control for the same value. The value stays, and the code shows what changed. |
+| Controls & forms › Choices & toggles | `controls` | Switch controls for the same value. In A changing option list, toggle Sort sources Z to A and reopen the dropdown. The saved source stays selected. |
 | Controls & forms › Chips & multiple choice | `chips` | Remove a tag or compare when the two instrument choosers commit their selections. |
 | Controls & forms › Text input | `editing` | Choose Password, write something and show it. Then limit the length and write past the limit. |
 | Controls & forms › Large documents | `documents` | Type in the editor and watch the preview. Select across paragraphs, copy and undo. |
@@ -87,7 +92,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Menus, windows & feedback › Floating windows | `windows` | Drag the Out-1 title and resize its frame. Its controls keep their values. |
 | Menus, windows & feedback › Tool windows | `tool-windows` | Open Search from the left stripe and pick a result. Then untick Toggle and try the stripe again. |
 | Menus, windows & feedback › Progress | `progress` | Choose a status and change the steps done. Then start the task below and cancel it halfway. |
-| Lists, tables & files › Collections | `collections` | Choose a row, then filter the data. Compare selection in a grid, a tree and an editable table. |
+| Lists, tables & files › Collections | `collections` | Select a tree and click the Tree header. The table changes order and the list keeps the same selection. Try filtering the grid below. |
 | Lists, tables & files › File browser | `files` | Open a folder in the sample library. Slow listing lets you see late results being discarded. |
 | Lists, tables & files › File dialog | `file-dialog` | Choose a file and reopen the same request. It remembers the last accepted folder. |
 | Lists, tables & files › Drag & drop | `dragdrop` | Drag a track from one list to the other. Use the copy modifier to keep the original. |
@@ -510,7 +515,9 @@ Out-1 title gradient ends at the center of its Information icon as the window re
 Run `cargo run --locked -p pert-ui-gallery -- --page manipulation`.
 
 - In **Move, resize and align**, drag the card near the target or over the
-  edge. Try the handles and the tolerance buttons. Right-click during a drag
+  edge. Watch the coordinates follow the pointer. Select **Fixed tip** to
+  keep the anchor near the upper left while the values change. Resize with
+  a handle to see width and height in the same `DragTooltip`. Right-click during a drag
   to hide its floating readout. Escape still cancels the gesture.
 - In **Select and arrange**, drag a rectangle from empty space. Try **Fully
   enclosed** and Shift. Drag a selected tile to move the group. Select at

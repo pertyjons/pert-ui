@@ -9,12 +9,14 @@ pub(crate) fn manipulation(ui: &Runtime) -> Result<Element, RuntimeError> {
     let resize = ui.signal(true);
     let scroll = ui.signal(true);
     let limits = ui.signal(true);
+    let fixed = ui.signal(false);
     let feedback = ui.signal(true);
     let tolerance = ui.signal(8u16);
     let reset = ui.signal(false);
     let initial = Rect::new(44., 48., 132., 76.)?;
     let board = Board {
-        tip: ui.signal(String::new()),
+        tip: DragTooltip::new(ui),
+        fixed: fixed.read_only(),
         snap: snap.read_only(),
         resize: resize.read_only(),
         scroll: scroll.read_only(),
@@ -43,6 +45,7 @@ pub(crate) fn manipulation(ui: &Runtime) -> Result<Element, RuntimeError> {
                 Checkbox::new(&limits, "Limit size").key("limits"),
                 Checkbox::new(&scroll, "Edge scroll").key("scroll"),
                 Checkbox::new(&feedback, "Readout").key("feedback"),
+                Checkbox::new(&fixed, "Fixed tip").key("fixed-tip"),
             ])
             .key("options"),
             Wrap::new([
@@ -63,7 +66,7 @@ pub(crate) fn manipulation(ui: &Runtime) -> Result<Element, RuntimeError> {
             stage("board-stage", 320, board.key("manipulation-board")),
             intro(
                 "help",
-                "Drag to see position or size. Right-click during a drag to hide the floating value. Hold the card near an edge to scroll. Escape cancels. Move over the line to see the nearest point and distance along the path. Limit size caps resizes at 220 × 128 px. If resizing the window hides the card, use Reset canvas.",
+                "Drag to see position or size. Choose Fixed tip to keep the value near the upper left. Right-click during a drag to hide the floating value. Hold the card near an edge to scroll. Escape cancels. Move over the line to see the nearest point and distance along the path. Limit size caps resizes at 220 × 128 px. If resizing the window hides the card, use Reset canvas.",
             ),
         ],
     );
@@ -73,7 +76,6 @@ pub(crate) fn manipulation(ui: &Runtime) -> Result<Element, RuntimeError> {
 #[derive(Clone, Copy, PartialEq)]
 struct Drag {
     tracker: DragTracker,
-    dismissed: bool,
     handle: Option<ResizeHandle>,
     original_pan: Point,
     anchor: Point,
@@ -83,7 +85,8 @@ struct Drag {
 }
 
 struct Board {
-    tip: Signal<String>,
+    tip: DragTooltip,
+    fixed: ReadSignal<bool>,
     snap: ReadSignal<bool>,
     resize: ReadSignal<bool>,
     scroll: ReadSignal<bool>,
@@ -104,11 +107,6 @@ struct Board {
 }
 
 impl Board {
-    fn tip_anchor(&self) -> Option<Point> {
-        self.drag
-            .filter(|d| d.tracker.is_dragging() && !d.dismissed && self.show_values)
-            .map(|d| d.pointer)
-    }
     fn canvas_height(&self, size: Size) -> f32 {
         let strip = if !self.show_values {
             0.
@@ -141,6 +139,7 @@ impl Board {
     }
     fn cancel(&mut self, cx: &EventContext) {
         if let Some(drag) = self.drag.take() {
+            self.tip.finish(cx);
             self.pan = drag.original_pan;
             self.tick = None;
             cx.cancel_timer();
@@ -190,20 +189,21 @@ impl Board {
         };
         drag.preview = next;
         if self.drag != Some(drag) {
-            if !drag.dismissed && self.show_values {
+            if self.show_values {
                 let value = if drag.handle.is_some() {
                     format!("{:.0} × {:.0} px", next.width(), next.height())
                 } else {
                     format!("X {:.0}   Y {:.0}", next.x(), next.y())
                 };
-                self.tip.set_changed(value)?;
+                let anchor = if self.fixed.get()? {
+                    Point::new(84., 20.)?
+                } else {
+                    drag.pointer
+                };
+                self.tip.show(cx, anchor, value)?;
             }
             self.drag = Some(drag);
-            cx.invalidate(if self.tip_anchor().is_some() {
-                Invalidation::Layout
-            } else {
-                Invalidation::Paint
-            });
+            cx.invalidate(Invalidation::Paint);
         }
         let step = if drag.handle.is_none() && self.scroll.get()? {
             EdgeScroll::at(drag.pointer, area)
@@ -235,31 +235,17 @@ impl Board {
 
 impl Component for Board {
     fn take_children(&mut self) -> Vec<Element> {
-        let value = Label::new(self.tip.read_only())
-            .style(TextStyle::Micro)
-            .color_role(ColorRole::OnTooltip);
-        vec![Container::help_panel(value.key("value")).key("drag-tip")]
+        vec![self.tip.panel()]
     }
     fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
         (key == "drag-tip").then_some(SurfaceKind::Tooltip)
     }
     fn child_visible(&self, _: &str) -> bool {
-        self.tip_anchor().is_some()
+        self.show_values && self.tip.is_visible()
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        if let Some(at) = self.tip_anchor()
-            && !cx.is_empty()
-        {
-            let viewport = cx.measurement().viewport();
-            let width = cx
-                .measurement()
-                .metric(MetricRole::TooltipMaxWidth)
-                .min(viewport.width());
-            let tip = cx.measure(0, Constraints::new(Some(width), Some(viewport.height()))?)?;
-            let x = at.x().clamp(0., size.width());
-            let y = at.y().clamp(0., size.height());
-            cx.set_help_anchor(Rect::new(x - 5., y - 5., 10., 10.)?);
-            cx.place(0, Rect::from_size(tip))?;
+        if self.show_values {
+            self.tip.arrange(cx, 0, size)?;
         }
         Ok(())
     }
@@ -272,8 +258,8 @@ impl Component for Board {
         // dismisses only the readout for the rest of this gesture.
         if why == SurfaceDismissal::Escape {
             self.cancel(cx);
-        } else if let Some(drag) = &mut self.drag {
-            drag.dismissed = true;
+        } else {
+            self.tip.dismiss(cx);
         }
         Ok(())
     }
@@ -332,7 +318,6 @@ impl Component for Board {
                 cx.capture_pointer()?;
                 self.hover = None;
                 self.drag = Some(Drag {
-                    dismissed: false,
                     tracker: DragTracker::new(event.position()),
                     handle,
                     original_pan: self.pan,
@@ -360,6 +345,7 @@ impl Component for Board {
             }
             PointerKind::Release(PointerButton::Primary) if self.drag.is_some() => {
                 self.card = self.shown();
+                self.tip.finish(cx);
                 self.drag = None;
                 self.tick = None;
                 cx.cancel_timer();
@@ -407,6 +393,7 @@ impl Component for Board {
         self.cancel(cx);
     }
     fn input_reset(&mut self) {
+        self.tip.reset();
         if let Some(drag) = self.drag.take() {
             self.pan = drag.original_pan;
         }

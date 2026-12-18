@@ -19,6 +19,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The rows a [`VirtualList`] can show, addressed by position and by stable key.
 ///
+/// For a small collection, [`DataSource::list_rows`](crate::DataSource::list_rows) builds a source directly.
 /// The list reads a [`ListSource`] from a binding and asks it for the
 /// count, the key at a position and the row at a position; it never iterates
 /// every row, except to inspect a list that
@@ -44,7 +45,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be used as list rows",
     label = "`{Self}` does not implement `ListItems`",
-    note = "implement `ListItems` (`len`, `key`, `build`) on a type that owns or shares the rows, such as a struct holding an `Rc<Vec<_>>`",
+    note = "replace `ListSource::new(...)` with `DataSource::new(items).list_rows(key, build)` for a small collection or implement `ListItems` (`len`, `key`, `build`) for a custom source",
     note = "`ListSource::new` takes the implementation itself, not an `Rc` of it"
 )]
 pub trait ListItems {
@@ -201,7 +202,7 @@ pub trait ListItems {
 /// same source back to a signal changes nothing, and wrapping a new
 /// implementation is what tells the list its content changed. The source is
 /// UI-local and shared by reference; a host keeps its own data model and
-/// implements [`ListItems`] over it.
+/// uses [`DataSource::list_rows`](crate::DataSource::list_rows) or implements [`ListItems`] over it.
 #[derive(Clone)]
 pub struct ListSource(Rc<dyn ListItems>);
 

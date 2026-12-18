@@ -43,6 +43,7 @@ On macOS use Command in place of Ctrl.
   and the inspector's view model.
 - [model.rs](src/model.rs) is the application's document and its text format.
 - [app.rs](src/app.rs) builds the commands, menus, tool windows, files,
-  export and close admission around the canvas.
+  export and close admission around the canvas. Its outline uses
+  `DataSource::from_owner` to share the document and key each row by node ID.
 - [session.rs](src/session.rs) drives the application without a window. Run
   `cargo run --locked -p pert-ui-example-diagram-editor -- --headless`.

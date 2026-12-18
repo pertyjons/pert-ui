@@ -429,24 +429,52 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     let cell = ui.signal("Press Enter on a cell.".to_owned());
     let opened = cell.clone();
     let notes = VirtualList::estimated(ui.signal(ListSource::new(Notes(5_000))).read_only(), 40.0)?;
+    // Two views of the same records share keys, even when their orders differ.
+    let trees = DataSource::new([("oak", "Oak"), ("ash", "Ash"), ("elm", "Elm")])
+        .search_text(|tree| tree.1.to_owned())
+        .cell_text(|tree, _| Some(tree.1.to_owned()));
+    let key = |tree: &(&str, &str)| tree.0.to_owned();
+    let choices = trees.list_rows(key, |tree| {
+        Label::new(tree.1).overflow(TextOverflow::Ellipsis)
+    });
     let simple = ListSelection::new(ui, SelectionMode::Single);
+    let list = VirtualList::new(ui.signal(choices), 36.)?.selection(simple.clone());
+    let tree_cell = |tree: &(&'static str, &'static str), _: &str| {
+        Some(
+            Label::new(tree.1)
+                .overflow(TextOverflow::Ellipsis)
+                .key("text"),
+        )
+    };
+    let shared = TableController::new(
+        ui,
+        simple.clone(),
+        [TableColumn::new("tree", "Tree").sortable(true)],
+        trees.table_rows(key, tree_cell),
+    )?;
+    let table = Table::new(&shared, 28.)?.on_sort(move |_, sort| {
+        let ordered = trees.sorted_by(sort.direction, |a, b| a.1.cmp(b.1));
+        shared.set_source(ordered.table_rows(key, tree_cell))
+    });
     Ok(page([
         section(
             "simple-list",
-            "Choose a row",
+            "Select a tree, then click Tree to sort",
             [
                 stage(
                     "simple-stage",
                     144,
-                    Element::new(
-                        "short-list",
-                        VirtualList::new(
-                            ui.signal(ListSource::new(Swatches(3))).read_only(),
-                            48.0,
-                        )?
-                        .selection(simple.clone()),
-                    )
-                    .with_label("Example items"),
+                    Row::new([
+                        list.key("short-list")
+                            .with_label("Trees in original order")
+                            .with_grow(1),
+                        table
+                            .key("short-table")
+                            .with_label("Trees in sorted order")
+                            .with_grow(1),
+                    ])
+                    .gap(MetricRole::ItemGap)
+                    .key("shared-selection"),
                 ),
                 picked("simple-choice", &simple)?,
             ],
