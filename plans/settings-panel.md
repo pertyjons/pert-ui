@@ -113,8 +113,7 @@ ring, value text, clipping, pointer capture and unchanged tab order.
 Use an adjacent accessible control for an action. A hoverable badge needs
 its own hit area and help policy.
 
-**Decision needed for placement.** Prefer reserving space if an indicator
-would cover important content. Drawing outside the allocation conflicts
+**Decision.** Reserve a stable margin around the child for status dots. Drawing outside the allocation conflicts
 with ancestor clipping. Avoid changing clipping globally for this case.
 
 ### 13 — A pair is one edit

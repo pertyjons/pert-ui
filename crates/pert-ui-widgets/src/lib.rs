@@ -37,6 +37,8 @@ macro_rules! description_debug {
 #[doc(no_inline)]
 pub use pert_ui_runtime::*;
 
+mod badged;
+pub use badged::Badged;
 mod support;
 pub(crate) use support::Caption;
 
@@ -200,7 +202,7 @@ pub mod prelude {
     // Built-in components outside the thematic modules.
     #[doc(no_inline)]
     pub use crate::{
-        Accordion, AlertDialog, Banner, Breadcrumb, Button, Checkbox, Chip, Collapsible,
+        Accordion, AlertDialog, Badged, Banner, Breadcrumb, Button, Checkbox, Chip, Collapsible,
         CollectionFilter, ColorPicker, ColorSwatch, Column, Container, ContextMenu, DecimalInput,
         Dialog, Divider, Dynamic, Each, Field, FileBrowser, FileDialog, Form, Grid, Group,
         HistoryButtons, HistoryNavigator, Image, InlineChoice, InlineDecimal, InlineInteger,

@@ -29,13 +29,15 @@ pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Elem
     ui.keep_alive(host);
     let outcome = ui.signal("Press Check to apply the gallery's rule for the name.".to_owned());
 
+    let missing = name.map(|value| value.trim().is_empty())?;
+    let changed = name.map(|value| value != "Channel 1")?;
     let general = PropertyGrid::new([
         Property::new(
             "name",
             "Name",
             Element::new("name-input", TextField::new(name.clone())),
         )
-        .help("Required. Clear it and press Check.")
+        .help("Required. Check shows a left dot for a changed name and a right dot for an empty name.")
         .form(&name_status),
         Property::new(
             "enabled",
@@ -131,7 +133,7 @@ pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Elem
             Element::new(
                 "property-actions",
                 Wrap::new([
-                    Element::new(
+                    Badged::new(Element::new(
                         "property-check",
                         Button::new("Check", move |cx| {
                             check_status.set(if check_name.get()?.trim().is_empty() {
@@ -143,7 +145,10 @@ pub(crate) fn property_grid(ui: &mut Runtime, level: ParameterId) -> Result<Elem
                             check_outcome.set(format!("{} error(s)", summary.errors()))?;
                             check_form.focus_first_error(cx).map(|_| ())
                         }),
-                    ),
+                    ))
+                    .indicator(CornerPosition::TopLeft, ColorRole::Primary, changed)
+                    .indicator(CornerPosition::TopRight, ColorRole::Error, missing)
+                    .key("name-status"),
                     Element::new(
                         "property-reset-width",
                         Button::new("Reset label width", move |_| {

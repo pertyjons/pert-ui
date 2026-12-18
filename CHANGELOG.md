@@ -7,6 +7,8 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Badged` for bound status dots in a reserved margin around a control.
+
 - Added `DragFaceState::effective_position`, `Knob::show_effective` and
   `Fader::show_effective` for optional read-only indicators.
 

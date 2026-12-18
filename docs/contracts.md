@@ -1028,6 +1028,11 @@ an open draft ends unsaved. The callback follows each
 description, including the constructor's, and a later `on_change` or
 `on_save` builder replaces it.
 
+A `Badged` wrapper reserves the theme item gap around its child. Each
+corner has one replaceable indicator. Visibility and role changes affect
+paint only. The margin stays inside the allocation. A dot has no input,
+tooltip or focus behavior. Provide the meaning in nearby text.
+
 ### Parameters and gestures
 
 Parameter identities are independent of labels, order and numeric value.

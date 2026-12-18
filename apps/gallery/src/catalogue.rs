@@ -314,7 +314,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 key: "properties",
                 title: "Property grid",
                 purpose: "Edit the properties of something in aligned rows.",
-                components: "PropertyGrid",
+                components: "PropertyGrid Badged",
                 help: "Resize the label column in either section. Both grids stay aligned.",
             },
             Entry {

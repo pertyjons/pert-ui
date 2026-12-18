@@ -46,6 +46,9 @@ In **Knobs & sliders**, Orbit and fader A mark zero and 50% with
 Toggle the effective overlay below the faders. With `show_effective(true)`,
 Orbit and fader A also show a separate reading while the edited value differs.
 
+On **Property grid**, edit or clear the name. `Badged` shows independent
+corner dots beside Check while preserving the button and focus ring.
+
 ## Guide chapters
 
 The chapter sources are in [`crates/pert-ui/src/guide/`](../crates/pert-ui/src/guide/);

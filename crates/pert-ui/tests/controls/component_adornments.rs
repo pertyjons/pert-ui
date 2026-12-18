@@ -326,3 +326,70 @@ fn icon_buttons_adopt_slots_independently_of_icon_and_bound_name() -> TestResult
     assert_ne!(before, ui.paint()?, "the new icon mapping must be drawn");
     Ok(())
 }
+
+#[test]
+fn corner_indicators_replace_per_corner_and_keep_focus_and_geometry() -> TestResult {
+    for density in [Density::Compact, Density::Standard, Density::Comfortable] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(220., 120., 1.)?)?;
+        ui.theme().set_density(density)?;
+        let first = ui.signal(true);
+        let second = ui.signal(false);
+        let root = ui.mount_tree(
+            Badged::new(Button::new("Save", |_| Ok(())).key("save"))
+                .indicator(
+                    CornerPosition::TopRight,
+                    ColorRole::Primary,
+                    first.read_only(),
+                )
+                .indicator(
+                    CornerPosition::TopRight,
+                    ColorRole::Error,
+                    second.read_only(),
+                )
+                .indicator(
+                    CornerPosition::TopLeft,
+                    ColorRole::Primary,
+                    first.read_only(),
+                )
+                .key("badges"),
+        )?;
+        ui.flush(Duration::ZERO)?;
+        let child = ui.children(&root)?[0].clone();
+        ui.focus(&child)?;
+        ui.flush(Duration::ZERO)?;
+        let bounds = ui.bounds(&child)?.unwrap();
+        let count = ui.paint()?.commands().len();
+        second.set(true)?;
+        ui.flush(Duration::ZERO)?;
+        assert_eq!(ui.paint()?.commands().len(), count + 1);
+        assert_eq!(ui.bounds(&child)?, Some(bounds));
+        assert_eq!(ui.focused(), Some(child));
+        first.set(false)?;
+        ui.flush(Duration::ZERO)?;
+        assert_eq!(ui.paint()?.commands().len(), count);
+    }
+    Ok(())
+}
+
+#[test]
+fn replacing_corner_bindings_only_invalidates_paint() {
+    let ui = Runtime::new();
+    let a = ui.signal(true);
+    let b = ui.signal(false);
+    let empty = || Badged::new(Label::new("Status").key("label"));
+    let make = |color, source| empty().indicator(CornerPosition::TopLeft, color, source);
+    let mut dots = make(ColorRole::Primary, a.read_only());
+    let paint = Some(Invalidation::Paint);
+    assert_eq!(
+        dots.reconcile(make(ColorRole::Primary, a.read_only())),
+        None
+    );
+    assert_eq!(dots.reconcile(make(ColorRole::Error, a.read_only())), paint);
+    assert_eq!(dots.reconcile(make(ColorRole::Error, b.read_only())), paint);
+    assert_eq!(dots.reconcile(empty()), paint);
+    assert_eq!(
+        dots.reconcile(make(ColorRole::Primary, a.read_only())),
+        paint
+    );
+}

@@ -16,6 +16,9 @@ For examples of `DataSource`, compare [Collections](src/pages/data.rs)
 (filtered and sorted options) and [Tool windows](src/pages/layout/tool_windows.rs)
 (a tree built from parent keys).
 
+In **Property grid**, change the name to light the left corner dot by Check.
+Clear the field to light the right one too. The button stays in place.
+
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and
