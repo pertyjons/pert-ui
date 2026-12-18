@@ -35,6 +35,12 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
   stopping the check before later cursor assertions. Set
   `.opacity(Opacity::OPAQUE)` on this placement fixture and rerun the native
   drag check.
+- [ ] 2026-12-18 `api/generate.sh` — The API listing gate removes all
+  selected snapshots before rebuilding them. Running the workspace tests
+  concurrently in one checkout failed in `testing_closure.rs` while
+  `api/pert-ui/default.txt` was missing. Document serial execution in
+  the verification guide or generate in a staging directory and replace
+  completed files before removing obsolete listings.
 
 ## Needs another platform
 

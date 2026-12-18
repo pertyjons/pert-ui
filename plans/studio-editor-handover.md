@@ -1,6 +1,6 @@
 # Handover: Studio editor proposals
 
-2026-12-18 · Covers steps 0–5.
+2026-12-18 · Covers steps 0–6.
 
 Read [the evaluation and plan](studio-editor-evaluation.md) first; it has the priorities,
 invariants and stop conditions. [studio-editor-gaps.md](studio-editor-gaps.md) is the
@@ -63,8 +63,10 @@ cancellation. Native checks and verification in Studio remain open.
 
 ## Next
 
-The [step 6 inventory](settings-panel.md) covers #7a–d, #12, #13 and #14.
-Start with the proposed gallery comparison. The wheel trial needs native evidence.
+The [step 6 gallery probes](settings-panel.md) cover #7a–d, #12, #13 and #14.
+Compare the wheel trial with a physical wheel and precision touchpad before
+changing defaults. [Step 7](studio-editor-evaluation.md#recommended-execution-order)
+starts separate designs for consumer needs in tables, documents, lists and plots.
 
 The working range (#7c) is a visual guide on the full editable scale. Corner indicators (#12)
 reserve space inside the wrapper around the control.

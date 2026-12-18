@@ -15,6 +15,7 @@ const FILES: &[(&str, &str)] = &[
     ("pages/animation.rs", include_str!("pages/animation.rs")),
     ("pages/chips.rs", include_str!("pages/chips.rs")),
     ("pages/controls.rs", include_str!("pages/controls.rs")),
+    ("controls/wheel.rs", include_str!("pages/controls/wheel.rs")),
     ("pages/data.rs", include_str!("pages/data.rs")),
     (
         "data/drag_and_drop.rs",

@@ -1,8 +1,24 @@
 # Step 6 — Settings panel inventory
 
 2026-12-18 · Source review at `bddd4b9c`. This expands [step 6](studio-editor-evaluation.md#recommended-execution-order)
-with 7c and 7d. Names below are proposals. No new controls or device tests
-are implied by this inventory.
+with 7c and 7d. The original proposals follow the implementation summary.
+
+## Implemented in the gallery
+
+- **Knobs & sliders** demonstrates dial marks (#7a), optional effective
+  readings on knobs and faders (#7b), and a working arc from 0 to 100
+  on the full editable 0–120 dial (#7c). No new mapping is needed.
+- **Property grid** uses `Badged` (#12) to reserve a stable margin around
+  the control, even when both indicators are off.
+- **Price interval** uses a separate `RangeSlider` (#13) with one local
+  value for the whole interval. **Level & trace** compares the latest
+  reading from `Gauge` (#14) with the peak from `LevelMeter`.
+- **Wheel and touchpad experiment** (#7d) compares both policies on a
+  focused pair of bars. It consumes small vertical events while focused.
+  Native trials remain open before changing any production control.
+
+See the [gallery guide](../apps/gallery/README.md) for the interactions.
+The remaining sections describe the initial inventory and alternatives.
 
 ## What should share an implementation?
 

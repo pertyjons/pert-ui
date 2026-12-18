@@ -7,6 +7,8 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added a gallery comparison of wheel steps per event and per 40 logical pixels.
+
 - Added `Gauge` in extras for latest samples, colored bands, reference marks,
   a second series and optional quiet deadlines.
 

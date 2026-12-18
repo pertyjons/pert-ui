@@ -428,8 +428,8 @@ a list, a grid and choice controls.
 4. Extract shared behavior and small complementary operations. Name what each
    replaces. Keep marquee (#4) as example code if its shared core stays tiny.
 5. Done. **H3** and **H4** simplify the examples and the guide.
-6. Take up **#7a, #7b, #12, #13 and #14** when a settings-panel probe motivates them;
-   get an explicit maintainer decision on **#7c** and on **#12**'s clipping rule.
+6. [Settings probes](settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
+   **#7d** remains a gallery experiment pending native device trials.
 7. Open separate consumer-backed designs for **#9a–c** (`Table`), **#15a**
    (paint-only `Document` decorations), **#16** (`VirtualList` scroll observation +
    follow) and **#6** (`Plot`), and later probes for **#15b**, **#19** and **#20**.

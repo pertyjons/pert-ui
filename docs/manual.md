@@ -52,6 +52,13 @@ corner dots beside Check while preserving the button and focus ring.
 In **Working range**, `Knob::working_range` marks 0–100 on a 0–120 scale.
 Enter 110 in the adjacent editor. The full scale remains editable.
 
+Focused numeric controls normally take one step per eligible vertical
+scroll event. The gallery's **Wheel and touchpad experiment** compares
+that policy with accumulating 40 logical pixels per step. Both bars use
+the same input. The focused experiment consumes even small vertical deltas
+and drops partial steps on focus loss or a change of precision. The trial
+is local to the gallery.
+
 The **Price interval** example on **Knobs & sliders** binds one
 `Signal<SliderRange>` to `pert_ui_extras::RangeSlider`. The floating value
 previews a drag. The label changes only on release. Use Space to switch ends.

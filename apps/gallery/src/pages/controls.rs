@@ -1,4 +1,5 @@
 //! Controls, parameter bindings, toolbar and form examples.
+mod wheel;
 use crate::gallery::{counter, frame, intro, label, page, section, stage};
 use crate::samples::{Canvas, KeyPad};
 use pert_ui::parameter::*;
@@ -966,6 +967,7 @@ pub(crate) fn input(
         ]),
         working_range(ui)?,
         price_filter(ui)?,
+        wheel::trial(ui)?,
         stepped,
         section(
             "parameters",

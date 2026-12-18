@@ -937,3 +937,47 @@ fn price_filter_edits_one_interval_with_two_keyboard_handles() {
     press(&mut ui, KeyCode::ArrowLeft);
     assert_eq!(text(&ui, "price-status"), ["Price 21 – 59"]);
 }
+
+#[test]
+fn wheel_trial_accumulates_only_while_focused() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let pad = find(&ui, &root, "wheel-trial");
+    ui.reveal(&pad).unwrap();
+    settle(&mut ui);
+    let center = ui.bounds(&pad).unwrap().unwrap().center();
+    ui.focus(&pad).unwrap();
+    settle(&mut ui);
+    let scroll = PointerKind::Scroll(pert_ui::Point::new(0., -5.).unwrap());
+    let send = |ui: &mut Runtime| {
+        ui.pointer_input(pert_ui::PointerEvent::new(center, scroll))
+            .unwrap();
+        settle(ui);
+    };
+    for _ in 0..8 {
+        send(&mut ui);
+    }
+    assert_eq!(
+        text(&ui, "wheel-result"),
+        ["Per event 58.0% · Per 40 px 51.0%"]
+    );
+    press(&mut ui, KeyCode::Home);
+    send(&mut ui);
+    ui.clear_focus();
+    settle(&mut ui);
+    ui.focus(&pad).unwrap();
+    settle(&mut ui);
+    for _ in 0..7 {
+        send(&mut ui);
+    }
+    assert_eq!(
+        text(&ui, "wheel-result"),
+        ["Per event 58.0% · Per 40 px 50.0%"]
+    );
+    ui.clear_focus();
+    send(&mut ui);
+    assert_eq!(
+        text(&ui, "wheel-result"),
+        ["Per event 58.0% · Per 40 px 50.0%"]
+    );
+}

@@ -1,7 +1,7 @@
 # Component gallery
 
-Run `cargo run -p pert-ui-gallery` from the repository root. The app depends only
-on the public `pert-ui` facade and supplies content, actions and bindings. Visual
+Run `cargo run -p pert-ui-gallery` from the repository root. The app uses the public
+`pert-ui` facade and `pert-ui-extras` and supplies content, actions and bindings. Visual
 spacing, fonts, focus navigation, scrolling and scheduling use library defaults.
 Example stages have explicit sizes so several independent layouts can share a page.
 The page list at the left holds every page by category; the status bar stays below
@@ -24,6 +24,11 @@ beyond the inner arc. A value of 121 is outside the parameter.
 
 Try **Price interval** on **Knobs & sliders**. Move the selection to
 the right edge to change 20–60 to 60–100. Escape rolls back the preview.
+
+In **Knobs & sliders**, click the bars in **Wheel and touchpad experiment**.
+Try a wheel click and a slow touchpad swipe. Compare the upper bar (one step
+per vertical event) with the lower bar (one per 40 logical pixels). Shift
+uses tenths. Home resets both. Tab away to let the page scroll again.
 
 Start **Level & trace**. The gauge shows the latest waveform sample
 above the track and the level below, with colored bands near both ends.
