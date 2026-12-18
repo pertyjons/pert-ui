@@ -66,5 +66,5 @@ cancellation. Native checks and verification in Studio remain open.
 The [step 6 inventory](settings-panel.md) covers #7a–d, #12, #13 and #14.
 Start with the proposed gallery comparison. The wheel trial needs native evidence.
 
-The displayed working range (#7c) is the next decision. Corner indicators (#12)
+The working range (#7c) is a visual guide on the full editable scale. Corner indicators (#12)
 reserve space inside the wrapper around the control.

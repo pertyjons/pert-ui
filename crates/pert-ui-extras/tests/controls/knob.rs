@@ -1058,3 +1058,47 @@ fn reference_marks_replace_without_layout_and_paint_once_per_position() {
         assert_eq!(count(vec![hi, lo, hi]), count(vec![]) + 2);
     }
 }
+
+#[test]
+fn working_range_is_paint_only_and_keeps_the_full_domain() {
+    use pert_ui::parameter::NormalizedValue;
+    let lo = NormalizedValue::MIN;
+    let hi = NormalizedValue::MAX;
+    let spec = ParameterSpec::new("Speed", 0., 120., 110.).unwrap();
+    let end = spec.normalize(&100.).unwrap();
+    let mut plain = setup_spec(spec.clone(), Knob::new);
+    let mut s = setup_spec(spec, |p| Knob::new(p).working_range(lo, end).unwrap());
+    assert_eq!(
+        s.ui.paint().unwrap().commands().len(),
+        plain.ui.paint().unwrap().commands().len() + 1
+    );
+    let dial = || Knob::new(s.parameter.clone());
+    assert!(matches!(
+        dial().working_range(hi, lo),
+        Err(ParameterError::InvalidRange)
+    ));
+    assert!(dial().working_range(lo, lo).is_err());
+    let mut current = dial();
+    assert_eq!(
+        current.reconcile(dial().working_range(lo, end).unwrap()),
+        Some(Invalidation::Paint)
+    );
+    assert_eq!(
+        current.reconcile(
+            dial()
+                .working_range(lo, hi)
+                .unwrap()
+                .working_range(lo, end)
+                .unwrap()
+        ),
+        None
+    );
+    let mut driver = Driver::new(&mut s.ui);
+    let mut drag = driver.begin_drag(s.center).unwrap();
+    drag.move_to(s.center.offset(0., -5.).unwrap()).unwrap();
+    assert!(s.parameter.snapshot().get().unwrap().preview.unwrap() > 110.);
+    drag.cancel().unwrap();
+    assert_eq!(s.parameter.snapshot().get().unwrap().base, 110.);
+    driver.key(KeyCode::End).unwrap();
+    assert_eq!(s.parameter.snapshot().get().unwrap().base, 120.);
+}

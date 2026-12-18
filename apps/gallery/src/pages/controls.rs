@@ -964,6 +964,7 @@ pub(crate) fn input(
             label("try-faders", "Drag A to move the knobs above. The other faders are independent. Double-click to reset each to its own default. The marks indicate zero and 50%."),
             faders,
         ]),
+        working_range(ui)?,
         stepped,
         section(
             "parameters",
@@ -971,6 +972,43 @@ pub(crate) fn input(
             std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay. Orbit shows a dot and fader A shows a side mark at 25 while you edit a different value.")).chain(editors),
         ),
     ]))
+}
+
+fn working_range(ui: &mut Runtime) -> Result<Element, AppError> {
+    let spec = ParameterSpec::new("Speed", 0., 120., 60.)?;
+    let (speed, host) = ui.parameter(ParameterId::new(2, 106, "working-speed")?, spec.clone())?;
+    ui.keep_alive(host);
+    let status = speed.snapshot().map(|s| {
+        let v = s.preview.unwrap_or(s.base);
+        let state = if v > 100. {
+            "Above working range"
+        } else {
+            "Within working range"
+        };
+        format!("{state} · {v:.2}")
+    })?;
+    Ok(section(
+        "working-range",
+        "Working range",
+        [
+            label(
+                "working-help",
+                "The inner arc marks 0–100 on a 0–120 scale. Enter 110 and press Enter, then drag the dial. Try 121 to see validation.",
+            ),
+            Wrap::new([
+                Knob::new(speed.clone())
+                    .diameter(64.into())
+                    .variant(KnobVariant::Orbit)
+                    .working_range(spec.normalize(&0.)?, spec.normalize(&100.)?)?
+                    .key("working-knob"),
+                InlineDecimal::for_parameter(speed)
+                    .label("Speed")
+                    .key("working-field"),
+                Label::new(status).key("working-status"),
+            ])
+            .key("working-row"),
+        ],
+    ))
 }
 
 fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, AppError> {

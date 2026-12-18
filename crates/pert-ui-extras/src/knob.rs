@@ -41,6 +41,7 @@ pub enum ArcOrigin {
 #[derive(Debug, Default, PartialEq)]
 struct Dial {
     markers: Vec<NormalizedValue>,
+    working_range: Option<(NormalizedValue, NormalizedValue)>,
     show_effective: bool,
     variant: KnobVariant,
     arc_origin: ArcOrigin,
@@ -163,6 +164,16 @@ impl DragFace for Dial {
                     )?;
                 }
             }
+            if let Some((lo, hi)) = self.working_range {
+                p.stroke_arc(
+                    center,
+                    Length::new(radius * 0.62)?,
+                    KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * lo.get(),
+                    KNOB_SWEEP_DEGREES * (hi.get() - lo.get()),
+                    Length::new(stroke * 0.55)?,
+                    p.color(ColorRole::Secondary),
+                )?;
+            }
             if self.show_effective
                 && let Some(n) = state.effective_position
             {
@@ -268,6 +279,38 @@ impl<T: DragValue> Knob<T> {
     /// preserves the dial geometry and any active parameter gesture.
     pub fn variant(self, variant: KnobVariant) -> Self {
         Self(self.0.map_face(|f| f.variant = variant))
+    }
+
+    /// Draws an inner arc for the preferred interval, absent by default.
+    /// Replaces an earlier interval. Normalized positions stay fixed when the
+    /// mapping changes. The full scale remains available to every input method.
+    ///
+    /// # Errors
+    /// Returns [`ParameterError::InvalidRange`] unless `start < end`.
+    ///
+    /// ```
+    /// use pert_ui::{ParameterId, ParameterSpec, Runtime};
+    /// use pert_ui_extras::Knob;
+    /// let mut ui = Runtime::new();
+    /// let spec = ParameterSpec::new("Speed", 0., 120., 60.)?;
+    /// let (speed, host) = ui.parameter(ParameterId::new(1,1,"speed")?, spec.clone())?;
+    /// let _knob = Knob::new(speed.clone())
+    ///     .working_range(spec.normalize(&0.)?, spec.normalize(&100.)?)?;
+    /// host.write_base(110.)?;
+    /// assert_eq!(speed.snapshot().get()?.base, 110.);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn working_range(
+        self,
+        start: NormalizedValue,
+        end: NormalizedValue,
+    ) -> Result<Self, ParameterError> {
+        if start >= end {
+            return Err(ParameterError::InvalidRange);
+        }
+        Ok(Self(
+            self.0.map_face(|f| f.working_range = Some((start, end))),
+        ))
     }
 
     /// Replaces all reference ticks on the dial, initially empty. Like

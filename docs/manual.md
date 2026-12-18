@@ -49,6 +49,9 @@ Orbit and fader A also show a separate reading while the edited value differs.
 On **Property grid**, edit or clear the name. `Badged` shows independent
 corner dots beside Check while preserving the button and focus ring.
 
+In **Working range**, `Knob::working_range` marks 0–100 on a 0–120 scale.
+Enter 110 in the adjacent editor. The full scale remains editable.
+
 ## Guide chapters
 
 The chapter sources are in [`crates/pert-ui/src/guide/`](../crates/pert-ui/src/guide/);

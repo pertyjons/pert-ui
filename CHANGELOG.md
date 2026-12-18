@@ -7,6 +7,8 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Knob::working_range` to highlight a preferred interval on the full dial.
+
 - Added `Badged` for bound status dots in a reserved margin around a control.
 
 - Added `DragFaceState::effective_position`, `Knob::show_effective` and

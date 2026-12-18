@@ -516,7 +516,9 @@ Changing the fill origin or normalized reference marks requests only paint.
 Marks never change the mapping, snap the value or intercept input. Use a
 vertical Slider for an absolute press and a custom DragFace for other drawings.
 
-On a retained Knob, the dial variant and normalized reference marks change
+The optional working range on Knob is a normalized, strictly increasing
+interval drawn inside the full dial. It never limits or rescales input.
+On a retained Knob, the dial variant, working range and normalized reference marks change
 only paint. Marks follow the same replacement and input rules as Fader. A visible Knob, Fader or
 Slider readout remeasures when its style changes. An InlineSlider passes its
 value style to the mounted draft editor during the next update. Presentation

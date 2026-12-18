@@ -76,8 +76,8 @@ range that fills the entire dial also changes how motion maps to values.
    Decide when it contracts before promoting it. A custom face alone cannot
    change the input mapping.
 
-**Decision needed before changing editing rules.** Should the preferred
-interval be guidance or constrain ordinary travel? Recommend guidance first.
+**Decision.** Show the preferred interval on the full editable scale.
+Keep ordinary travel unchanged and skip the alternative in step 3.
 If the host declares a hard maximum of 100, accepting 110 requires a separate
 host decision about changing the specification. Parameter-bound number
 editors reject a second `range`. Keep that validation and edit protocol intact.

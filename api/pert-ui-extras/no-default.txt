@@ -116,6 +116,7 @@ pub fn pert_ui_extras::Knob<T>::new(pert_ui_runtime::parameter_binding::Paramete
 pub fn pert_ui_extras::Knob<T>::stroke(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_extras::Knob<T>::travel(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_extras::Knob<T>::variant(self, pert_ui_extras::KnobVariant) -> Self
+pub fn pert_ui_extras::Knob<T>::working_range(self, pert_ui_core::normalized::NormalizedValue, pert_ui_core::normalized::NormalizedValue) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
 impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Knob<T>
 pub fn pert_ui_extras::Knob<T>::disabled(self) -> Self
 pub fn pert_ui_extras::Knob<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self

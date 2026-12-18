@@ -11,7 +11,7 @@ Enable the numeric readout with `show_value(true)`.
 
 - `Knob` draws a dial above the readout. Choose a `KnobVariant` and an
   `ArcOrigin`. Add normalized reference ticks with `markers`. Override the preferred diameter or stroke with `diameter`
-  and `stroke`.
+  and `stroke`. Use `working_range` for a preferred interval on the full dial.
 - `Fader` draws a vertical track below the readout. Choose a `FaderOrigin`,
   add normalized reference positions with `markers` and override the preferred
   `width` and `height`. Compose a bank with a row of keyed faders and labels.

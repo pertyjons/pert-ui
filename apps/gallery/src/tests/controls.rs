@@ -901,3 +901,27 @@ fn control_matrix_page_switches_density_and_mode_and_aligns_one_row() {
     assert!(ui.validation_report().issues.is_empty());
     let _ = ui.paint().unwrap();
 }
+
+#[test]
+fn working_range_keeps_valid_typed_values_beyond_the_arc() {
+    use pert_ui::testing::Driver;
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let field = find(&ui, &root, "working-field");
+    let mut driver = Driver::new(&mut ui);
+    for value in ["110", "121"] {
+        driver.runtime_mut().focus(&field).unwrap();
+        driver.key(KeyCode::F2).unwrap();
+        driver.type_text(value).unwrap();
+        driver.key(KeyCode::Enter).unwrap();
+        assert_eq!(
+            text(driver.runtime(), "working-status"),
+            ["Above working range · 110.00"]
+        );
+    }
+    driver.key(KeyCode::Escape).unwrap();
+    assert_eq!(
+        text(driver.runtime(), "working-status"),
+        ["Above working range · 110.00"]
+    );
+}
