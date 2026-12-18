@@ -502,7 +502,9 @@ follows same-key redescription although its binding and options stay retained.
 The optional `pert-ui-extras` package implements Knob and Fader through the same
 public DragControl and DragFace contracts as a custom control. The face
 draws the snapped position and chooses its size, travel and double-click
-policy. The shared control owns vertical relative dragging, focus, editing,
+policy. The optional effective position excludes unavailable, coincident,
+out-of-domain and off-step readings. It never feeds an edit. Knob and Fader
+hide it by default. The shared control owns vertical relative dragging, focus, editing,
 inspection and the readout. A face change preserves the edit and requests
 layout if the preferred size, fit, readout placement or travel changes. MeasureContext::density
 tracks the active preset even if all its built-in metrics are unchanged.

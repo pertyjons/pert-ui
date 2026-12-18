@@ -194,7 +194,10 @@ own value types without narrowing them.
 
 # Effective overlays and remote outcomes
 
-Built-in parameter controls present editable preview/base. The read-only effective
+Parameter controls edit preview/base. A custom face receives
+[`DragFaceState::effective_position`] for a distinct reading on the editable
+scale. Enable `show_effective(true)` on a knob or fader from `pert-ui-extras`
+to see this mark. The read-only effective
 overlay has its own validation and can lie outside a numeric editable domain; a
 custom display uses [`ParameterSnapshot::effective`] and indicates clipping without
 normalization or writeback. [`ParameterHost::set_effective`] includes a complete

@@ -479,6 +479,7 @@ pub pert_ui_widgets::parameter::DragFaceState::default_position: f32
 pub pert_ui_widgets::parameter::DragFaceState::density: pert_ui_runtime::runtime::theme::Density
 pub pert_ui_widgets::parameter::DragFaceState::dragging: bool
 pub pert_ui_widgets::parameter::DragFaceState::editable: bool
+pub pert_ui_widgets::parameter::DragFaceState::effective_position: core::option::Option<pert_ui_core::normalized::NormalizedValue>
 pub pert_ui_widgets::parameter::DragFaceState::hovered: bool
 pub pert_ui_widgets::parameter::DragFaceState::position: f32
 impl core::clone::Clone for pert_ui_widgets::DragFaceState
@@ -8111,6 +8112,7 @@ pub pert_ui_widgets::DragFaceState::default_position: f32
 pub pert_ui_widgets::DragFaceState::density: pert_ui_runtime::runtime::theme::Density
 pub pert_ui_widgets::DragFaceState::dragging: bool
 pub pert_ui_widgets::DragFaceState::editable: bool
+pub pert_ui_widgets::DragFaceState::effective_position: core::option::Option<pert_ui_core::normalized::NormalizedValue>
 pub pert_ui_widgets::DragFaceState::hovered: bool
 pub pert_ui_widgets::DragFaceState::position: f32
 impl core::clone::Clone for pert_ui_widgets::DragFaceState

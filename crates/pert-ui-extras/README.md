@@ -16,6 +16,10 @@ Enable the numeric readout with `show_value(true)`.
   add normalized reference positions with `markers` and override the preferred
   `width` and `height`. Compose a bank with a row of keyed faders and labels.
 
+Use `show_effective(true)` to add a secondary dot on a dial or a side
+mark beside a fader when there is room beyond its handle. Only distinct
+readings on the editable scale appear. The readout keeps the edited value.
+
 ## Large documents
 
 Enable `document` on this package. The application owns the text and file

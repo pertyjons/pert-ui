@@ -41,6 +41,7 @@ pub enum ArcOrigin {
 #[derive(Debug, Default, PartialEq)]
 struct Dial {
     markers: Vec<NormalizedValue>,
+    show_effective: bool,
     variant: KnobVariant,
     arc_origin: ArcOrigin,
     diameter: Option<Length>,
@@ -162,6 +163,16 @@ impl DragFace for Dial {
                     )?;
                 }
             }
+            if self.show_effective
+                && let Some(n) = state.effective_position
+            {
+                disc(
+                    p,
+                    at(n.get(), 0.47)?,
+                    stroke.min(radius * 0.12),
+                    p.color(ColorRole::Secondary),
+                )?;
+            }
             for mark in &self.markers {
                 p.stroke_polyline(
                     &[at(mark.get(), 0.62)?, at(mark.get(), 0.98)?],
@@ -191,7 +202,8 @@ impl DragFace for Dial {
 /// )?;
 /// let zero = balance.spec()?.normalize(&0.0)?;
 /// let dial = Knob::new(balance.clone()).arc_origin(ArcOrigin::Default)
-///     .markers([zero]).show_value(true);
+///     .markers([zero]).show_effective(true).show_value(true);
+/// _host.set_effective(Some(0.5))?;
 /// let knob = ui.mount_tree(Element::new("balance", dial))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// assert!(ui.bounds(&knob)?.is_some_and(|dial| dial.width() > 0.0));

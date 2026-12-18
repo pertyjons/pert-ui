@@ -24,6 +24,7 @@ struct TrackFace {
     travel: Option<Length>,
     origin: FaderOrigin,
     markers: Vec<NormalizedValue>,
+    show_effective: bool,
 }
 
 impl TrackFace {
@@ -122,6 +123,18 @@ impl DragFace for TrackFace {
             }
         }
         let handle_w = width.min(22.0);
+        if self.show_effective
+            && let Some(n) = state.effective_position
+            && width > handle_w
+            && span > 0.0
+        {
+            let mark = (width - handle_w) * 0.5;
+            let h = handle_h.min(3.);
+            p.fill_rect(
+                Rect::new(center + handle_w * 0.5, at(n.get()) - h * 0.5, mark, h)?,
+                p.color(ColorRole::Secondary),
+            );
+        }
         let handle = if state.editable && !state.hovered && !state.dragging {
             ColorRole::OnSurface
         } else {

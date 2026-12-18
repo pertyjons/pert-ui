@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `DragFaceState::effective_position`, `Knob::show_effective` and
+  `Fader::show_effective` for optional read-only indicators.
+
 - Added `Knob::markers` for fixed reference ticks on each dial variant.
 
 - Added `DragTooltip` for immediate values at a fixed point or beside a

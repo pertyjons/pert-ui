@@ -607,10 +607,10 @@ impl<T: ParameterValue> ParameterHost<T> {
     ///
     /// `None` restores local preview/base following. This is a synchronous testing/
     /// host seam, not sequenced telemetry or a callback-safe sender. Validation
-    /// follows [`ParameterSpec::validate_effective`]. Built-in parameter controls
-    /// present editable preview/base, not this read-only overlay. Use a custom
-    /// display subscribing to [`Parameter::snapshot`] to show effective values;
-    /// validate against the editable spec to indicate clipping without normalizing
+    /// follows [`ParameterSpec::validate_effective`]. The editable position follows
+    /// preview/base. A drag face can show a separate read-only mark for an
+    /// effective reading. For exact values, subscribe to [`Parameter::snapshot`].
+    /// Validate against the editable spec to indicate clipping without normalizing
     /// or writing the overlay back.
     ///
     /// ```

@@ -53,6 +53,11 @@ pub struct DragFaceState {
     pub density: Density,
     /// Current position in 0..=1, snapped for stepped parameters.
     pub position: f32,
+    /// Read-only position of a distinct effective reading. Absent when
+    /// unavailable, coincident with the editable position, outside the
+    /// domain or between integer steps. Use [`Parameter::snapshot`] for
+    /// the original value. Never use this position as an edit target.
+    pub effective_position: Option<NormalizedValue>,
     /// Normalized default position, or zero before a specification is available.
     pub default_position: f32,
     /// Theme role for the current edit and availability state.
@@ -231,6 +236,7 @@ struct NumericControl<T: DragValue = f32, F: DragFace = Linear> {
     parameter: Parameter<T>,
     spec: Option<ParameterSpec<T>>,
     value: T,
+    effective_position: Option<NormalizedValue>,
     /// The value's position in normalized travel; during a drag the pointer's
     /// unsnapped position, which a stepped value paints rounded.
     normalized: f32,
@@ -274,6 +280,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             spec: None,
             // The parameter's value replaces this in the first update.
             value: T::default(),
+            effective_position: None,
             normalized: 0.0,
             available: false,
             faulted: false,
@@ -735,6 +742,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
                     bounds: control,
                     density: self.density.get(),
                     position: self.position(),
+                    effective_position: self.effective_position,
                     default_position: self
                         .spec
                         .as_ref()
@@ -832,6 +840,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             spec: _,
             value: _,
             normalized: _,
+            effective_position: _,
             available: _,
             faulted: _,
             authority_blocked: _,
@@ -968,6 +977,14 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         self.value = snapshot.preview.unwrap_or(snapshot.base);
         if let Some(spec) = &self.spec {
             self.normalized = spec.normalize(&self.value)?.get();
+            self.effective_position =
+                if self.face.is_some() && self.available && snapshot.effective != self.value {
+                    spec.normalize(&snapshot.effective)
+                        .ok()
+                        .filter(|n| n.get() != self.normalized)
+                } else {
+                    None
+                };
         }
         if let Some(edit) = &self.edit
             && let Some(outcome) = edit.outcome()?

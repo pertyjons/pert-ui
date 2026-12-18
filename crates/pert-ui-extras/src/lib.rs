@@ -28,6 +28,12 @@ fn reference_marks(
 macro_rules! drag_widget {
     ($name:ident, $readout:literal) => {
         impl<T: DragValue> $name<T> {
+            /// Shows a separate read-only indicator for a distinct, representable
+            /// [`DragFaceState::effective_position`]. Hidden by default.
+            /// Changing visibility repaints without changing gesture ownership.
+            pub fn show_effective(self, visible: bool) -> Self {
+                Self(self.0.map_face(|f| f.show_effective = visible))
+            }
             /// Appends a literal unit to the visible readout. Empty by default.
             pub fn unit(self, unit: impl Into<String>) -> Self {
                 Self(self.0.unit(unit))

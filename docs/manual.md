@@ -43,6 +43,8 @@ and workspace documents. The crate's front page lists every feature.
 
 In **Knobs & sliders**, Orbit and fader A mark zero and 50% with
 `Knob::markers` and `Fader::markers`. The marks stay fixed during editing.
+Toggle the effective overlay below the faders. With `show_effective(true)`,
+Orbit and fader A also show a separate reading while the edited value differs.
 
 ## Guide chapters
 

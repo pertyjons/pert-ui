@@ -328,6 +328,7 @@ impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Fader<T>
 pub fn pert_ui_extras::Fader<T>::disabled(self) -> Self
 pub fn pert_ui_extras::Fader<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::Fader<T>::format(self, pert_ui_widgets::number_format::NumberFormat<T>) -> Self
+pub fn pert_ui_extras::Fader<T>::show_effective(self, bool) -> Self
 pub fn pert_ui_extras::Fader<T>::show_value(self, bool) -> Self
 pub fn pert_ui_extras::Fader<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_extras::Fader<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -376,6 +377,7 @@ impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Knob<T>
 pub fn pert_ui_extras::Knob<T>::disabled(self) -> Self
 pub fn pert_ui_extras::Knob<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::Knob<T>::format(self, pert_ui_widgets::number_format::NumberFormat<T>) -> Self
+pub fn pert_ui_extras::Knob<T>::show_effective(self, bool) -> Self
 pub fn pert_ui_extras::Knob<T>::show_value(self, bool) -> Self
 pub fn pert_ui_extras::Knob<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_extras::Knob<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self

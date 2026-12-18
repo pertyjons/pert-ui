@@ -4,6 +4,37 @@ use pert_ui::*;
 use pert_ui_extras::*;
 use std::time::Duration;
 
+#[test]
+fn effective_indicator_accepts_only_distinct_positions_and_preserves_base() {
+    use std::num::NonZeroU64;
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(100., 100., 1.).unwrap())
+        .unwrap();
+    let spec = ParameterSpec::stepped("Value", 0, 10, 2)
+        .unwrap()
+        .with_step(NonZeroU64::new(2).unwrap())
+        .unwrap();
+    let (param, host) = ui
+        .parameter(ParameterId::new(1, 1, "p").unwrap(), spec)
+        .unwrap();
+    ui.mount_tree(Element::new(
+        "dial",
+        Knob::new(param.clone()).show_effective(true),
+    ))
+    .unwrap();
+    let mut paint = |value| {
+        host.set_effective(value).unwrap();
+        ui.flush(ui.now()).unwrap();
+        ui.paint().unwrap().commands().len()
+    };
+    let idle = paint(None);
+    assert_eq!(paint(Some(4)), idle + 1);
+    for value in [2, 3, -2, 12] {
+        assert_eq!(paint(Some(value)), idle);
+    }
+    assert_eq!(param.snapshot().get().unwrap().base, 2);
+}
+
 struct Setup {
     ui: Runtime,
     parameter: Parameter<f32>,

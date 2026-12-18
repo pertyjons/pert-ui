@@ -900,6 +900,7 @@ pub(crate) fn input(
                 "knob-centered",
                 Knob::new(parameter.clone())
                     .variant(KnobVariant::Orbit)
+                    .show_effective(true)
                     .markers([
                         parameter.spec()?.normalize(&0.0)?,
                         parameter.spec()?.normalize(&50.0)?,
@@ -967,7 +968,7 @@ pub(crate) fn input(
         section(
             "parameters",
             "One parameter, multiple editing views",
-            std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay to compare what the host reports with the value you edit.")).chain(editors),
+            std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay. Orbit shows a dot and fader A shows a side mark at 25 while you edit a different value.")).chain(editors),
         ),
     ]))
 }
@@ -989,6 +990,7 @@ fn fader_row(ui: &mut Runtime, shared: Parameter<f32>) -> Result<Element, AppErr
         let zero = spec.normalize(&0.0)?;
         let fader = Fader::new(parameter)
             .fill_origin(FaderOrigin::Position(zero))
+            .show_effective(true)
             .markers([zero, spec.normalize(&50.0)?])
             .show_value(true)
             .format(format.clone());

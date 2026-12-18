@@ -15,6 +15,26 @@ fn pointer(ui: &mut Runtime, x: f32, y: f32, kind: PointerKind) {
 fn settle(ui: &mut Runtime) {
     ui.flush(ui.now()).unwrap();
 }
+#[test]
+fn effective_mark_is_optional_and_clears_with_the_overlay() {
+    for visible in [true, false] {
+        let (mut ui, param, host) = setup();
+        ui.mount_tree(Element::new("f", Fader::new(param).show_effective(visible)))
+            .unwrap();
+        settle(&mut ui);
+        let count = ui.paint().unwrap().commands().len();
+        host.set_effective(Some(0.75)).unwrap();
+        settle(&mut ui);
+        assert_eq!(
+            ui.paint().unwrap().commands().len(),
+            count + usize::from(visible)
+        );
+        host.set_effective(None).unwrap();
+        settle(&mut ui);
+        assert_eq!(ui.paint().unwrap().commands().len(), count);
+    }
+}
+
 fn setup() -> (Runtime, Parameter<f32>, ParameterHost<f32>) {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(240., 200., 1.).unwrap())
