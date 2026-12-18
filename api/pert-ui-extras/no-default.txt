@@ -148,3 +148,57 @@ impl<T> core::marker::Unpin for pert_ui_extras::Knob<T> where T: core::marker::U
 impl<T> core::marker::UnsafeUnpin for pert_ui_extras::Knob<T> where T: core::marker::UnsafeUnpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::UnsafeUnpin
 impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::Knob<T>
 impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::Knob<T>
+pub struct pert_ui_extras::RangeSlider
+impl pert_ui_extras::RangeSlider
+pub fn pert_ui_extras::RangeSlider::disabled(self) -> Self
+pub fn pert_ui_extras::RangeSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_extras::RangeSlider::new(&pert_ui_runtime::runtime::Runtime, pert_ui_runtime::signal::Signal<pert_ui_extras::SliderRange>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
+impl core::fmt::Debug for pert_ui_extras::RangeSlider
+pub fn pert_ui_extras::RangeSlider::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::runtime::Component for pert_ui_extras::RangeSlider
+pub fn pert_ui_extras::RangeSlider::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::cancel_input(&mut self, &mut pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_extras::RangeSlider::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::runtime::surfaces::SurfaceKind>
+pub fn pert_ui_extras::RangeSlider::child_visible(&self, &str) -> bool
+pub fn pert_ui_extras::RangeSlider::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::runtime::surfaces::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::focusable(&self) -> bool
+pub fn pert_ui_extras::RangeSlider::input_reset(&mut self)
+pub fn pert_ui_extras::RangeSlider::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
+pub fn pert_ui_extras::RangeSlider::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
+pub fn pert_ui_extras::RangeSlider::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::RangeSlider::retain_initial_children(&self) -> bool
+pub fn pert_ui_extras::RangeSlider::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
+pub fn pert_ui_extras::RangeSlider::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl core::marker::Freeze for pert_ui_extras::RangeSlider
+impl !core::marker::Send for pert_ui_extras::RangeSlider
+impl !core::marker::Sync for pert_ui_extras::RangeSlider
+impl core::marker::Unpin for pert_ui_extras::RangeSlider
+impl core::marker::UnsafeUnpin for pert_ui_extras::RangeSlider
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::RangeSlider
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::RangeSlider
+pub struct pert_ui_extras::SliderRange
+impl pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::continuous(f64, f64, f64, f64) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+pub fn pert_ui_extras::SliderRange::end(self) -> f64
+pub fn pert_ui_extras::SliderRange::start(self) -> f64
+pub fn pert_ui_extras::SliderRange::stepped(i32, i32, i32, i32, core::num::nonzero::NonZeroU32) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+pub fn pert_ui_extras::SliderRange::with_minimum_gap(self, f64) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+impl core::clone::Clone for pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::SliderRange
+impl core::marker::StructuralPartialEq for pert_ui_extras::SliderRange
+impl core::marker::Freeze for pert_ui_extras::SliderRange
+impl core::marker::Send for pert_ui_extras::SliderRange
+impl core::marker::Sync for pert_ui_extras::SliderRange
+impl core::marker::Unpin for pert_ui_extras::SliderRange
+impl core::marker::UnsafeUnpin for pert_ui_extras::SliderRange
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::SliderRange
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::SliderRange

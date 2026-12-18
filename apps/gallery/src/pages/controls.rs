@@ -965,6 +965,7 @@ pub(crate) fn input(
             faders,
         ]),
         working_range(ui)?,
+        price_filter(ui)?,
         stepped,
         section(
             "parameters",
@@ -972,6 +973,26 @@ pub(crate) fn input(
             std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay. Orbit shows a dot and fader A shows a side mark at 25 while you edit a different value.")).chain(editors),
         ),
     ]))
+}
+
+fn price_filter(ui: &Runtime) -> Result<Element, AppError> {
+    use pert_ui_extras::{RangeSlider, SliderRange};
+    use std::num::NonZeroU32;
+    let price =
+        ui.signal(SliderRange::stepped(0, 100, 20, 60, NonZeroU32::MIN)?.with_minimum_gap(5.)?);
+    let status = price.map(|r| format!("Price {} – {}", r.start(), r.end()))?;
+    Ok(section(
+        "price-filter",
+        "Price interval",
+        [
+            label(
+                "price-help",
+                "Drag either handle or the selection. Space switches ends. Use arrows to step or Shift to move both. Escape cancels. The minimum gap is 5.",
+            ),
+            RangeSlider::new(ui, price, "Price")?.key("price-range"),
+            Label::new(status).key("price-status"),
+        ],
+    ))
 }
 
 fn working_range(ui: &mut Runtime) -> Result<Element, AppError> {

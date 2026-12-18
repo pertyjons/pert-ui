@@ -20,6 +20,13 @@ Use `show_effective(true)` to add a secondary dot on a dial or a side
 mark beside a fader when there is room beyond its handle. Only distinct
 readings on the editable scale appear. The readout keeps the edited value.
 
+## Interval selection
+
+`RangeSlider` edits a single `Signal<SliderRange>` with a continuous or
+integer scale. Drag the selection to translate it. Press Space to switch
+handles. Hold Shift to move both. The local signal changes on release or
+a keyboard step. See the runnable example on `RangeSlider`.
+
 ## Large documents
 
 Enable `document` on this package. The application owns the text and file

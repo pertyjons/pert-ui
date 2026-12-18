@@ -22,6 +22,9 @@ Clear the field to light the right one too. The button stays in place.
 In **Knobs & sliders**, type 110 in **Working range**. The dial moves
 beyond the inner arc. A value of 121 is outside the parameter.
 
+Try **Price interval** on **Knobs & sliders**. Move the selection to
+the right edge to change 20–60 to 60–100. Escape rolls back the preview.
+
 ## Finding your way
 
 **Start here** is for a first visit. *Welcome* asks what you want to build and

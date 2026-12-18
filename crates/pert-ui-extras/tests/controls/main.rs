@@ -7,4 +7,5 @@ mod fader;
 #[cfg(feature = "document")]
 mod font;
 mod knob;
+mod range_slider;
 mod stepped_knob;

@@ -925,3 +925,15 @@ fn working_range_keeps_valid_typed_values_beyond_the_arc() {
         ["Above working range · 110.00"]
     );
 }
+
+#[test]
+fn price_filter_edits_one_interval_with_two_keyboard_handles() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let filter = find(&ui, &root, "price-range");
+    ui.focus(&filter).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    press(&mut ui, KeyCode::Space);
+    press(&mut ui, KeyCode::ArrowLeft);
+    assert_eq!(text(&ui, "price-status"), ["Price 21 – 59"]);
+}

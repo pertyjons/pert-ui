@@ -1,0 +1,588 @@
+//! A local interval edited as one value.
+use pert_ui::*;
+use std::num::NonZeroU32;
+
+/// A validated interval and its linear scale for [`RangeSlider`].
+/// Both endpoints live in one UI signal so a write cannot expose half an edit.
+/// Values are in application units. Continuous calculations use `f64` after
+/// construction. Integer inputs and steps remain exact.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderRange {
+    min: f64,
+    max: f64,
+    start: f64,
+    end: f64,
+    step: Option<NonZeroU32>,
+    gap: f64,
+}
+impl SliderRange {
+    /// A continuous scale with zero minimum separation.
+    ///
+    /// # Errors
+    /// Returns [`ParameterError::NonFinite`] for nonfinite input or span,
+    /// [`ParameterError::InvalidRange`] for an empty or reversed scale
+    /// or reversed selection, and [`ParameterError::OutOfRange`] outside the scale.
+    pub fn continuous(min: f64, max: f64, start: f64, end: f64) -> Result<Self, ParameterError> {
+        if ![min, max, start, end].into_iter().all(f64::is_finite) {
+            return Err(ParameterError::NonFinite);
+        }
+        Self::checked(min, max, start, end, None)
+    }
+
+    /// An integer scale anchored at `min`, with zero minimum separation.
+    ///
+    /// # Errors
+    /// Range errors as in [`Self::continuous`], [`ParameterError::InvalidStep`]
+    /// if the step does not divide the span, or [`ParameterError::OffLattice`]
+    /// for an endpoint between steps.
+    pub fn stepped(
+        min: i32,
+        max: i32,
+        start: i32,
+        end: i32,
+        step: NonZeroU32,
+    ) -> Result<Self, ParameterError> {
+        Self::checked(min.into(), max.into(), start.into(), end.into(), Some(step))
+    }
+    fn checked(
+        min: f64,
+        max: f64,
+        start: f64,
+        end: f64,
+        step: Option<NonZeroU32>,
+    ) -> Result<Self, ParameterError> {
+        if !(max - min).is_finite() {
+            return Err(ParameterError::NonFinite);
+        }
+        if max <= min || start > end {
+            return Err(ParameterError::InvalidRange);
+        }
+        if start < min || end > max {
+            return Err(ParameterError::OutOfRange);
+        }
+        if let Some(step) = step {
+            let unit = f64::from(step.get());
+            if (max - min) % unit != 0. {
+                return Err(ParameterError::InvalidStep);
+            }
+            if (start - min) % unit != 0. || (end - min) % unit != 0. {
+                return Err(ParameterError::OffLattice);
+            }
+        }
+        Ok(Self {
+            min,
+            max,
+            start,
+            end,
+            step,
+            gap: 0.,
+        })
+    }
+    /// Replaces the minimum separation in scale units.
+    ///
+    /// # Errors
+    /// Returns [`ParameterError::NonFinite`] for nonfinite input,
+    /// [`ParameterError::OutOfRange`] for a negative gap or one wider than
+    /// the selection, or [`ParameterError::OffLattice`] between steps.
+    pub fn with_minimum_gap(mut self, gap: f64) -> Result<Self, ParameterError> {
+        if !gap.is_finite() {
+            return Err(ParameterError::NonFinite);
+        }
+        if gap < 0. || gap > self.end - self.start {
+            return Err(ParameterError::OutOfRange);
+        }
+        if self.step.is_some_and(|s| gap % f64::from(s.get()) != 0.) {
+            return Err(ParameterError::OffLattice);
+        }
+        self.gap = gap;
+        Ok(self)
+    }
+    /// Lower selected value in scale units.
+    #[must_use]
+    pub fn start(self) -> f64 {
+        self.start
+    }
+    /// Upper selected value in scale units.
+    #[must_use]
+    pub fn end(self) -> f64 {
+        self.end
+    }
+    fn span(self) -> f64 {
+        self.max - self.min
+    }
+    fn shifted(self, part: Part, delta: f64) -> Self {
+        let delta = if let Some(step) = self.step {
+            let unit = f64::from(step.get());
+            (delta / unit).round() * unit
+        } else {
+            delta
+        };
+        let mut next = self;
+        match part {
+            Part::Start => next.start = (self.start + delta).max(self.min).min(self.end - self.gap),
+            Part::End => next.end = (self.end + delta).min(self.max).max(self.start + self.gap),
+            Part::Band => {
+                let d = delta.clamp(self.min - self.start, self.max - self.end);
+                next.start = (self.start + d).max(self.min);
+                next.end = (self.end + d).min(self.max);
+            }
+        }
+        // Subtracting a decimal gap can land a single representable
+        // value inside the forbidden interval (e.g. 1.0 - 0.1).
+        if next.end - next.start < self.gap {
+            if part != Part::End && next.start > self.min {
+                next.start = next.start.next_down();
+            } else if part != Part::Start && next.end < self.max {
+                next.end = next.end.next_up();
+            }
+        }
+        if next.start < self.min || next.end > self.max || next.end - next.start < self.gap {
+            self
+        } else {
+            next
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Part {
+    Start,
+    End,
+    Band,
+}
+impl Part {
+    fn other(self) -> Self {
+        if self == Self::Start {
+            Self::End
+        } else {
+            Self::Start
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::End => "end",
+            Self::Band => "range",
+        }
+    }
+}
+#[derive(Clone, Copy)]
+struct Drag {
+    part: Part,
+    x: f32,
+    span: f32,
+    preview: SliderRange,
+}
+
+struct Track {
+    left: f32,
+    span: f32,
+    diameter: f32,
+}
+impl Track {
+    fn new(size: Size) -> Self {
+        let diameter = 16_f32.min(size.height()).min(size.width() * 0.5);
+        Self {
+            left: diameter * 0.5,
+            span: size.width() - diameter,
+            diameter,
+        }
+    }
+    fn positions(&self, r: SliderRange) -> [f32; 2] {
+        [r.start, r.end].map(|v| self.left + self.span * ((v - r.min) / r.span()) as f32)
+    }
+    fn pick(&self, r: SliderRange, x: f32) -> Part {
+        let [a, b] = self.positions(r);
+        let radius = self.diameter * 0.5;
+        let mid = (a + b) * 0.5;
+        if x > a + radius && x < b - radius {
+            Part::Band
+        } else if x < mid {
+            Part::Start
+        } else {
+            Part::End
+        }
+    }
+}
+
+/// A horizontal two-handle slider for one local [`SliderRange`] signal.
+///
+/// Drag a handle horizontally or drag the space between them to translate
+/// the interval. Pressing outside selects the nearer handle without a jump.
+/// When handles overlap, press to the left of their midpoint for the start
+/// and to its right for the end. Shift-drag anywhere to move the band.
+/// The press fixes the travel and initial values. Only release writes to
+/// the signal. Re-describing the same binding retains its tooltip and drag.
+/// Escape, capture loss, hiding, a new value or binding and
+/// permission revocation discard the preview. Another button dismisses
+/// only the readout for this gesture.
+///
+/// Tab focuses the pair. Space switches the active endpoint. Arrows move
+/// it by one step or 1% of continuous travel. Hold Shift to move the band.
+/// Home and End take the chosen part to its limits. Each key step commits
+/// immediately, including repeats. Movement stops at the scale or minimum gap.
+/// Inspection reports both displayed endpoints and the active part.
+///
+/// ```
+/// use pert_ui::{Element, Runtime};
+/// use pert_ui_extras::{RangeSlider, SliderRange};
+/// use std::num::NonZeroU32;
+/// let mut ui = Runtime::new();
+/// let price = ui.signal(SliderRange::stepped(0,100,20,60,NonZeroU32::MIN)?
+///     .with_minimum_gap(5.)?);
+/// let filter = RangeSlider::new(&ui, price.clone(), "Price")?;
+/// ui.mount_tree(Element::new("price", filter))?;
+/// ui.flush(std::time::Duration::ZERO)?;
+/// assert_eq!(price.get()?.start(),20.);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[must_use]
+pub struct RangeSlider {
+    source: Signal<SliderRange>,
+    name: String,
+    permission: Permission,
+    enabled: bool,
+    focused: bool,
+    revision: u64,
+    value: Option<SliderRange>,
+    active: Part,
+    drag: Option<Drag>,
+    tip: DragTooltip,
+    rebound: bool,
+}
+impl std::fmt::Debug for RangeSlider {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RangeSlider")
+            .field("active", &self.active)
+            .finish_non_exhaustive()
+    }
+}
+impl RangeSlider {
+    /// Binds an interval on the mounting UI runtime. The name describes
+    /// the pair. The lower endpoint starts active. The owner and its
+    /// tooltip must use this same runtime.
+    ///
+    /// # Errors
+    /// Returns [`LayoutError::BlankLabel`] for a whitespace-only name.
+    /// A foreign binding reports [`RuntimeError::ForeignRuntime`] on update.
+    pub fn new(
+        ui: &Runtime,
+        source: Signal<SliderRange>,
+        name: impl Into<String>,
+    ) -> Result<Self, LayoutError> {
+        let name = name.into();
+        if name.trim().is_empty() {
+            return Err(LayoutError::BlankLabel);
+        }
+        Ok(Self {
+            source,
+            name,
+            permission: Permission::allowed(),
+            enabled: true,
+            focused: false,
+            revision: 0,
+            value: None,
+            active: Part::Start,
+            drag: None,
+            tip: DragTooltip::new(ui),
+            rebound: false,
+        })
+    }
+    /// Restricts editing and focus. Repeated restrictions compose with AND.
+    /// A replacement description supplies its own permission.
+    pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
+        self.permission = self.permission.and(permission);
+        self
+    }
+    /// Denies focus and interaction.
+    pub fn disabled(self) -> Self {
+        self.enabled(false)
+    }
+    fn shown(&self) -> Option<SliderRange> {
+        self.drag.map(|d| d.preview).or(self.value)
+    }
+    fn stop(&mut self, cx: &EventContext) {
+        if self.drag.take().is_some() {
+            self.tip.finish(cx);
+            cx.release_pointer();
+            cx.invalidate(Invalidation::Paint);
+        }
+    }
+    fn commit(&mut self, next: SliderRange) -> Result<(), RuntimeError> {
+        if self.value != Some(next) {
+            self.source.set(next)?;
+            self.value = Some(next);
+            self.revision = self.source.revision();
+        }
+        Ok(())
+    }
+    fn current(&self) -> Result<bool, RuntimeError> {
+        Ok(self.enabled
+            && self.permission.get()?
+            && self.source.revision() == self.revision
+            && !self.rebound)
+    }
+}
+impl Component for RangeSlider {
+    fn retain_initial_children(&self) -> bool {
+        true
+    }
+    fn take_children(&mut self) -> Vec<Element> {
+        vec![self.tip.panel()]
+    }
+    fn child_visible(&self, _: &str) -> bool {
+        self.tip.is_visible()
+    }
+    fn child_surface(&self, key: &str) -> Option<SurfaceKind> {
+        (key == "drag-tip").then_some(SurfaceKind::Tooltip)
+    }
+    fn dismiss_surface(
+        &mut self,
+        cx: &mut EventContext,
+        why: SurfaceDismissal,
+    ) -> Result<(), RuntimeError> {
+        if why == SurfaceDismissal::Escape {
+            self.stop(cx)
+        } else {
+            self.tip.dismiss(cx)
+        }
+        Ok(())
+    }
+    fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
+        let rebound = !self
+            .source
+            .read_only()
+            .same_source(&next.source.read_only());
+        if !rebound && self.name == next.name && self.permission.same_as(&next.permission) {
+            return None;
+        }
+        self.rebound |= rebound;
+        self.source = next.source;
+        self.name = next.name;
+        self.permission = next.permission;
+        Some(Invalidation::Paint)
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        let enabled = self.permission.read_paint(cx)?;
+        let value = cx.read_paint(&self.source.read_only())?;
+        let revision = self.source.revision();
+        if self.drag.is_some() && (!enabled || self.rebound || revision != self.revision) {
+            self.input_reset();
+            cx.cancel_input();
+            cx.request_layout();
+        }
+        self.rebound = false;
+        self.value = Some(value);
+        self.revision = revision;
+        self.enabled = enabled;
+        self.focused = cx.focused();
+        Ok(())
+    }
+    fn measure(
+        &self,
+        cx: &MeasureContext<'_>,
+        available: Constraints,
+    ) -> Result<Size, RuntimeError> {
+        let h = cx.metric(MetricRole::ControlHeight);
+        Ok(Size::new(
+            available.width().unwrap_or(180.).min(180.),
+            available.height().unwrap_or(h).min(h),
+        )?)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        self.tip.arrange(cx, 0, size)
+    }
+    fn focusable(&self) -> bool {
+        self.enabled
+    }
+    fn focus_lost(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        self.stop(cx);
+        Ok(())
+    }
+    fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.stop(cx)
+    }
+    fn input_reset(&mut self) {
+        self.drag = None;
+        self.tip.reset();
+    }
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let Some(value) = self.value else {
+            return Ok(InputOutcome::Ignored);
+        };
+        if !self.current()? {
+            self.stop(cx);
+            return Ok(InputOutcome::Ignored);
+        }
+        let Some(p) = cx.to_local(e.position()) else {
+            self.stop(cx);
+            return Ok(InputOutcome::Ignored);
+        };
+        match e.kind() {
+            PointerKind::Press(PointerButton::Primary) if self.drag.is_none() => {
+                let t = Track::new(cx.size().unwrap_or(Size::ZERO));
+                if t.span == 0. || t.diameter == 0. {
+                    return Ok(InputOutcome::Ignored);
+                }
+                let part = if cx.modifiers().shift {
+                    Part::Band
+                } else {
+                    t.pick(value, p.x())
+                };
+                cx.capture_pointer()?;
+                cx.request_focus();
+                if part != Part::Band {
+                    self.active = part;
+                }
+                self.drag = Some(Drag {
+                    part,
+                    x: p.x(),
+                    span: t.span,
+                    preview: value,
+                });
+                cx.invalidate(Invalidation::Paint);
+            }
+            PointerKind::Move | PointerKind::Release(PointerButton::Primary)
+                if self.drag.is_some() =>
+            {
+                let Some(mut drag) = self.drag else {
+                    return Ok(InputOutcome::Ignored);
+                };
+                let delta =
+                    (f64::from(p.x()) - f64::from(drag.x)) / f64::from(drag.span) * value.span();
+                let next = value.shifted(drag.part, delta);
+                if matches!(e.kind(), PointerKind::Release(_)) {
+                    self.stop(cx);
+                    self.commit(next)?;
+                } else if !e.is_refresh() && (next != drag.preview || p.x() != drag.x) {
+                    self.tip
+                        .show(cx, p, format!("{} – {}", next.start, next.end))?;
+                    if next != drag.preview {
+                        drag.preview = next;
+                        self.drag = Some(drag);
+                        cx.invalidate(Invalidation::Paint);
+                    }
+                }
+            }
+            _ => return Ok(InputOutcome::Ignored),
+        }
+        Ok(InputOutcome::Handled)
+    }
+    fn keyboard_event(
+        &mut self,
+        cx: &mut EventContext,
+        e: KeyEvent,
+        keys: &KeyboardState,
+    ) -> Result<InputOutcome, RuntimeError> {
+        let key = keys.control_key(e);
+        let mods = keys.chord_modifiers(e);
+        if mods.control
+            || mods.super_key
+            || mods.alt
+            || !matches!(
+                e.transition,
+                KeyTransition::Pressed | KeyTransition::Repeated
+            )
+        {
+            return Ok(InputOutcome::Ignored);
+        }
+        if self.drag.is_some() {
+            if key == KeyCode::Escape {
+                self.stop(cx);
+                return Ok(InputOutcome::Handled);
+            }
+            return Ok(InputOutcome::Ignored);
+        }
+        let Some(value) = self.value else {
+            return Ok(InputOutcome::Ignored);
+        };
+        if !self.current()? {
+            return Ok(InputOutcome::Ignored);
+        }
+        if key == KeyCode::Space {
+            if e.transition == KeyTransition::Pressed {
+                self.active = self.active.other();
+                cx.invalidate(Invalidation::Paint);
+            }
+            return Ok(InputOutcome::Handled);
+        }
+        let step = value
+            .step
+            .map_or(value.span() / 100., |s| f64::from(s.get()));
+        let delta = match key {
+            KeyCode::ArrowLeft | KeyCode::ArrowDown => -step,
+            KeyCode::ArrowRight | KeyCode::ArrowUp => step,
+            KeyCode::Home => -value.span(),
+            KeyCode::End => value.span(),
+            _ => return Ok(InputOutcome::Ignored),
+        };
+        let part = if mods.shift { Part::Band } else { self.active };
+        self.commit(value.shifted(part, delta))?;
+        Ok(InputOutcome::Handled)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let Some(value) = self.shown() else {
+            return Ok(());
+        };
+        let size = p.size();
+        let t = Track::new(size);
+        if t.diameter <= 0. {
+            return Ok(());
+        }
+        let [a, b] = t.positions(value);
+        let y = size.height() / 2.;
+        let h = t.diameter.min(4.);
+        let ink = p.color(if self.enabled {
+            ColorRole::Primary
+        } else {
+            ColorRole::Muted
+        });
+        p.fill_rect(
+            Rect::new(t.left, y - h / 2., t.span, h)?,
+            p.color(ColorRole::Outline),
+        );
+        p.fill_rect(Rect::new(a, y - h / 2., b - a, h)?, ink);
+        for part in [self.active.other(), self.active] {
+            let x = if part == Part::Start { a } else { b };
+            let r = t.diameter / 2.;
+            p.fill_ellipse(Rect::new(x - r, y - r, 2. * r, 2. * r)?, ink)?;
+            if self.focused && part == self.active {
+                p.fill_ellipse(
+                    Rect::new(x - r / 2., y - r / 2., r, r)?,
+                    p.color(ColorRole::Surface),
+                )?;
+            }
+        }
+        if self.focused {
+            p.focus_ring(Rect::from_size(size), Shape::RECTANGLE)?;
+        }
+        Ok(())
+    }
+    fn inspect(&self) -> ComponentDetails {
+        let mut d = ComponentDetails::default();
+        d.validation.interactive = self.enabled;
+        if let Some(value) = self.shown() {
+            let part = self.drag.map_or(self.active, |drag| drag.part).name();
+            d.properties
+                .insert("start".into(), InspectValue::Number(value.start));
+            d.properties
+                .insert("end".into(), InspectValue::Number(value.end));
+            d.properties
+                .insert("active".into(), InspectValue::Text(part.into()));
+            d.semantics = Some(
+                Semantics::new(SemanticRole::Slider)
+                    .name(self.name.clone())
+                    .disabled(!self.enabled)
+                    .value(SemanticValue::Text(format!(
+                        "{} – {}",
+                        value.start, value.end
+                    ))),
+            );
+        }
+        d
+    }
+}

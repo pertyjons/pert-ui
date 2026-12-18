@@ -1035,6 +1035,15 @@ corner has one replaceable indicator. Visibility and role changes affect
 paint only. The margin stays inside the allocation. A dot has no input,
 tooltip or focus behavior. Provide the meaning in nearby text.
 
+The optional `RangeSlider` edits one local `SliderRange` signal. The
+validated pair includes its scale and minimum separation. A drag retains
+its starting interval, travel, part and signal revision. A different
+binding or revision, loss of input, Escape or revoked permission cancels
+the preview. Release writes both endpoints together. The retained tooltip
+and focus survive same-source redescription. Each arrow step writes once.
+The slider has one tab stop. Space switches ends and Shift moves both.
+Two host parameters would require a separate atomic edit protocol.
+
 ### Parameters and gestures
 
 Parameter identities are independent of labels, order and numeric value.

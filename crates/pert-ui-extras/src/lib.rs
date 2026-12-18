@@ -131,8 +131,10 @@ macro_rules! drag_widget {
 
 mod fader;
 mod knob;
+mod range_slider;
 pub use fader::{Fader, FaderOrigin};
 pub use knob::{ArcOrigin, Knob, KnobVariant};
+pub use range_slider::{RangeSlider, SliderRange};
 
 #[cfg(feature = "document")]
 pub mod document;

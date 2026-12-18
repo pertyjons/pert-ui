@@ -52,6 +52,10 @@ corner dots beside Check while preserving the button and focus ring.
 In **Working range**, `Knob::working_range` marks 0–100 on a 0–120 scale.
 Enter 110 in the adjacent editor. The full scale remains editable.
 
+The **Price interval** example on **Knobs & sliders** binds one
+`Signal<SliderRange>` to `pert_ui_extras::RangeSlider`. The floating value
+previews a drag. The label changes only on release. Use Space to switch ends.
+
 ## Guide chapters
 
 The chapter sources are in [`crates/pert-ui/src/guide/`](../crates/pert-ui/src/guide/);

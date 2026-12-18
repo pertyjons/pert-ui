@@ -274,7 +274,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 key: "input",
                 title: "Knobs & sliders",
                 purpose: "Set a value by hand and see it change while dragging.",
-                components: "Knob Fader FaderOrigin Slider KnobVariant DragValue ArcOrigin",
+                components: "RangeSlider SliderRange Knob Fader FaderOrigin Slider KnobVariant DragValue ArcOrigin",
                 help: "Drag fader A past the reference marks at zero and 50%. Watch the Orbit dial follow.",
             },
             Entry {
