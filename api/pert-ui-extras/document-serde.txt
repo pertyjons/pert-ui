@@ -367,6 +367,7 @@ pub fn pert_ui_extras::Knob<f32>::decimal_places(self, u8) -> core::result::Resu
 impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Knob<T>
 pub fn pert_ui_extras::Knob<T>::arc_origin(self, pert_ui_extras::ArcOrigin) -> Self
 pub fn pert_ui_extras::Knob<T>::diameter(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_extras::Knob<T>::markers(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_core::normalized::NormalizedValue>) -> Self
 pub fn pert_ui_extras::Knob<T>::new(pert_ui_runtime::parameter_binding::Parameter<T>) -> Self
 pub fn pert_ui_extras::Knob<T>::stroke(self, pert_ui_scene::primitives::Length) -> Self
 pub fn pert_ui_extras::Knob<T>::travel(self, pert_ui_scene::primitives::Length) -> Self

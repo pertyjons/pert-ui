@@ -1001,3 +1001,29 @@ fn travel_changes_on_redescription_and_zero_stroke_omits_the_face() {
     );
     assert_near(base(&parameter), 50.0);
 }
+
+#[test]
+fn reference_marks_replace_without_layout_and_paint_once_per_position() {
+    use pert_ui::parameter::NormalizedValue;
+    let lo = NormalizedValue::MIN;
+    let hi = NormalizedValue::MAX;
+    let s = setup(Knob::new);
+    let new = || Knob::new(s.parameter.clone());
+    let mut dial = new().markers([lo, hi]);
+    assert_eq!(dial.reconcile(new().markers([hi, lo, hi])), None);
+    assert_eq!(
+        dial.reconcile(new().markers([lo, hi]).markers([hi])),
+        Some(Invalidation::Paint)
+    );
+    for variant in [
+        KnobVariant::Bakelite,
+        KnobVariant::Orbit,
+        KnobVariant::Diode,
+    ] {
+        let count = |marks: Vec<_>| {
+            let mut s = setup(|p| Knob::new(p).variant(variant).markers(marks));
+            s.ui.paint().unwrap().commands().len()
+        };
+        assert_eq!(count(vec![hi, lo, hi]), count(vec![]) + 2);
+    }
+}

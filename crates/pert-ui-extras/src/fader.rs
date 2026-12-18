@@ -223,11 +223,10 @@ impl<T: DragValue> Fader<T> {
     /// are visual only and stay fixed when the parameter mapping changes.
     /// Normalize domain values again when redescribing with a new mapping.
     pub fn markers(self, positions: impl IntoIterator<Item = NormalizedValue>) -> Self {
-        Self(self.0.map_face(|f| {
-            f.markers = positions.into_iter().collect();
-            f.markers.sort_unstable();
-            f.markers.dedup();
-        }))
+        Self(
+            self.0
+                .map_face(|f| f.markers = crate::reference_marks(positions)),
+        )
     }
 }
 

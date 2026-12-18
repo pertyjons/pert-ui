@@ -10,7 +10,7 @@ dragging. Use `travel` to set the distance for a full drag in logical pixels.
 Enable the numeric readout with `show_value(true)`.
 
 - `Knob` draws a dial above the readout. Choose a `KnobVariant` and an
-  `ArcOrigin`. Override the preferred diameter or stroke with `diameter`
+  `ArcOrigin`. Add normalized reference ticks with `markers`. Override the preferred diameter or stroke with `diameter`
   and `stroke`.
 - `Fader` draws a vertical track below the readout. Choose a `FaderOrigin`,
   add normalized reference positions with `markers` and override the preferred

@@ -1,3 +1,4 @@
+use pert_ui::parameter::NormalizedValue;
 use pert_ui::*;
 /// Angle of a knob's minimum, in degrees clockwise from the rightward radius:
 /// the lower left, so the arc opens at the bottom.
@@ -39,6 +40,7 @@ pub enum ArcOrigin {
 
 #[derive(Debug, Default, PartialEq)]
 struct Dial {
+    markers: Vec<NormalizedValue>,
     variant: KnobVariant,
     arc_origin: ArcOrigin,
     diameter: Option<Length>,
@@ -160,6 +162,13 @@ impl DragFace for Dial {
                     )?;
                 }
             }
+            for mark in &self.markers {
+                p.stroke_polyline(
+                    &[at(mark.get(), 0.62)?, at(mark.get(), 0.98)?],
+                    StrokeStyle::new(Length::new(stroke.min(2.0))?),
+                    p.color(ColorRole::OnSurface),
+                )?;
+            }
         }
 
         Ok(())
@@ -180,7 +189,10 @@ impl DragFace for Dial {
 ///     ParameterId::new(1, 1, "balance")?,
 ///     ParameterSpec::new("Balance", -1.0, 1.0, 0.0)?,
 /// )?;
-/// let knob = ui.mount_tree(Element::new("balance", Knob::new(balance.clone()).arc_origin(ArcOrigin::Default).show_value(true)))?;
+/// let zero = balance.spec()?.normalize(&0.0)?;
+/// let dial = Knob::new(balance.clone()).arc_origin(ArcOrigin::Default)
+///     .markers([zero]).show_value(true);
+/// let knob = ui.mount_tree(Element::new("balance", dial))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// assert!(ui.bounds(&knob)?.is_some_and(|dial| dial.width() > 0.0));
 /// ui.focus(&knob)?;
@@ -244,6 +256,18 @@ impl<T: DragValue> Knob<T> {
     /// preserves the dial geometry and any active parameter gesture.
     pub fn variant(self, variant: KnobVariant) -> Self {
         Self(self.0.map_face(|f| f.variant = variant))
+    }
+
+    /// Replaces all reference ticks on the dial, initially empty. Like
+    /// [`Fader::markers`](crate::Fader::markers), collects, sorts and
+    /// deduplicates normalized positions now. Painting costs one stroke per
+    /// distinct mark. Marks never snap the value or intercept input.
+    /// Recompute positions for domain values if the mapping changes.
+    pub fn markers(self, positions: impl IntoIterator<Item = NormalizedValue>) -> Self {
+        Self(
+            self.0
+                .map_face(|f| f.markers = crate::reference_marks(positions)),
+        )
     }
 
     /// Selects where the value arc starts, [`ArcOrigin::Minimum`] by default.

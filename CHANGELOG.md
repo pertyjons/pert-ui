@@ -7,6 +7,8 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Knob::markers` for fixed reference ticks on each dial variant.
+
 - Added `DragTooltip` for immediate values at a fixed point or beside a
   captured pointer. Try **Fixed tip** in the gallery's Direct manipulation page.
 

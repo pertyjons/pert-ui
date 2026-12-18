@@ -15,6 +15,15 @@ use pert_ui_extras::document::TextDocument;
 "#
 )]
 
+fn reference_marks(
+    positions: impl IntoIterator<Item = pert_ui::parameter::NormalizedValue>,
+) -> Vec<pert_ui::parameter::NormalizedValue> {
+    let mut marks: Vec<_> = positions.into_iter().collect();
+    marks.sort_unstable();
+    marks.dedup();
+    marks
+}
+
 // Keep parameter builders and lifecycle forwarding identical for both faces.
 macro_rules! drag_widget {
     ($name:ident, $readout:literal) => {

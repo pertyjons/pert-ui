@@ -298,7 +298,8 @@ MonospaceCaption. InlineSlider accepts `style` for its value, unit and draft.
 
 For rotary and vertical relative controls, add the separate `pert-ui-extras`
 package and import `pert_ui_extras::{Knob, Fader}`. They share the parameter
-and edit contract. A press starts a relative drag without jumping. Choose
+and edit contract. Both accept `markers` with normalized positions from
+`ParameterSpec::normalize`. A press starts a relative drag without jumping. Choose
 a vertical Slider to set the position on press. The extras package includes
 runnable examples for dials, faders and normalized reference marks.
 

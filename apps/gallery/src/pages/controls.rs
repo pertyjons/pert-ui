@@ -900,6 +900,10 @@ pub(crate) fn input(
                 "knob-centered",
                 Knob::new(parameter.clone())
                     .variant(KnobVariant::Orbit)
+                    .markers([
+                        parameter.spec()?.normalize(&0.0)?,
+                        parameter.spec()?.normalize(&50.0)?,
+                    ])
                     .arc_origin(ArcOrigin::Default)
                     .show_value(true)
                     .unit("%"),
@@ -944,7 +948,7 @@ pub(crate) fn input(
             "parameter-controls",
             "Knob (pert-ui-extras) and Slider",
             [
-                label("try-knobs", "Drag a knob up. Both sliders and the other knobs follow the same value. Double-click a knob to restore the default."),
+                label("try-knobs", "Drag a knob up. The ticks on Orbit mark zero and 50%. Both sliders and the other knobs follow. Double-click a knob to restore the default."),
                 knobs,
                 label("slider-label", "Horizontal"),
                 Element::new("slider", Slider::new(parameter.clone()).show_value(true).unit("%")),

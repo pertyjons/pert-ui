@@ -77,7 +77,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Controls & forms › Text input | `editing` | Choose Password, write something and show it. Then limit the length and write past the limit. |
 | Controls & forms › Large documents | `documents` | Type in the editor and watch the preview. Select across paragraphs, copy and undo. |
 | Controls & forms › Number entry | `numbers` | Type 11 and press Enter: it is outside the range and refused. Press Escape to get the saved value back. |
-| Controls & forms › Knobs & sliders | `input` | Drag fader A and watch the knobs follow. Double-click a fader to restore its default. |
+| Controls & forms › Knobs & sliders | `input` | Drag fader A past the reference marks at zero and 50%. Watch the Orbit dial follow. |
 | Controls & forms › Parameter families | `families` | Edit a value and use Undo. The host records committed changes across control types. |
 | Controls & forms › Field status | `fields` | Leave the name empty and press Check. The editor receives focus and displays the reason. |
 | Controls & forms › Adaptive forms | `forms` | Drag the divider while editing a field. The columns reflow and the draft survives. |

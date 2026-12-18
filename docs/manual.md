@@ -41,6 +41,9 @@ them. `svg` adds SVG loading and its component, `cpu` the CPU renderer for
 headless captures, and `serde` serialization for the supported inspection
 and workspace documents. The crate's front page lists every feature.
 
+In **Knobs & sliders**, Orbit and fader A mark zero and 50% with
+`Knob::markers` and `Fader::markers`. The marks stay fixed during editing.
+
 ## Guide chapters
 
 The chapter sources are in [`crates/pert-ui/src/guide/`](../crates/pert-ui/src/guide/);
