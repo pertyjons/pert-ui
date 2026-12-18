@@ -63,7 +63,8 @@ cancellation. Native checks and verification in Studio remain open.
 
 ## Next
 
-Step 6 evaluates #7a, #7b, #12, #13 and #14 in a settings panel.
+The [step 6 inventory](settings-panel.md) covers #7a–d, #12, #13 and #14.
+Start with the proposed gallery comparison. The wheel trial needs native evidence.
 
 The displayed working range (#7c) and badge clipping (#12) need maintainer
 decisions when work reaches those proposals.
