@@ -429,7 +429,7 @@ pub struct pert_ui_extras::RangeSlider
 impl pert_ui_extras::RangeSlider
 pub fn pert_ui_extras::RangeSlider::disabled(self) -> Self
 pub fn pert_ui_extras::RangeSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
-pub fn pert_ui_extras::RangeSlider::new(&pert_ui_runtime::runtime::Runtime, pert_ui_runtime::signal::Signal<pert_ui_extras::SliderRange>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
+pub fn pert_ui_extras::RangeSlider::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_runtime::signal::Signal<pert_ui_extras::SliderRange>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
 impl core::fmt::Debug for pert_ui_extras::RangeSlider
 pub fn pert_ui_extras::RangeSlider::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_extras::RangeSlider
@@ -450,7 +450,7 @@ pub fn pert_ui_extras::RangeSlider::reconcile(&mut self, Self) -> core::option::
 pub fn pert_ui_extras::RangeSlider::retain_initial_children(&self) -> bool
 pub fn pert_ui_extras::RangeSlider::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
 pub fn pert_ui_extras::RangeSlider::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
-impl core::marker::Freeze for pert_ui_extras::RangeSlider
+impl !core::marker::Freeze for pert_ui_extras::RangeSlider
 impl !core::marker::Send for pert_ui_extras::RangeSlider
 impl !core::marker::Sync for pert_ui_extras::RangeSlider
 impl core::marker::Unpin for pert_ui_extras::RangeSlider

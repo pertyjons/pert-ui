@@ -12,6 +12,9 @@ history (this file at commit f5fde76).
 - Added `Gauge` in extras for latest samples, colored bands, reference marks,
   a second series and optional quiet deadlines.
 
+- `DragTooltip::new` and `RangeSlider::new` accept any `StateOwner`, including
+  update and event contexts.
+
 - Added `RangeSlider` and `SliderRange` in extras for two handles and
   whole-interval dragging on continuous and stepped scales.
 

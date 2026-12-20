@@ -1,5 +1,6 @@
 //! A local interval edited as one value.
 use pert_ui::*;
+use std::cell::Cell;
 use std::num::NonZeroU32;
 
 /// A validated interval and its linear scale for [`RangeSlider`].
@@ -110,6 +111,28 @@ impl SliderRange {
     fn span(self) -> f64 {
         self.max - self.min
     }
+    fn readout(self) -> String {
+        let compact = |v: f64| {
+            if v == 0. {
+                "0".to_owned()
+            } else if self.step.is_some() {
+                v.to_string()
+            } else if (0.001..1e7).contains(&v.abs()) {
+                format!("{v:.5}")
+                    .trim_end_matches('0')
+                    .trim_end_matches('.')
+                    .to_owned()
+            } else {
+                format!("{v:.5e}")
+            }
+        };
+        let (a, b) = (compact(self.start), compact(self.end));
+        if a == b && self.start != self.end {
+            format!("{} – {}", self.start, self.end)
+        } else {
+            format!("{a} – {b}")
+        }
+    }
     fn shifted(self, part: Part, delta: f64) -> Self {
         let delta = if let Some(step) = self.step {
             let unit = f64::from(step.get());
@@ -118,9 +141,16 @@ impl SliderRange {
             delta
         };
         let mut next = self;
+        // The current selection is valid. Rounding the opposite endpoint
+        // minus/plus the gap must never force a stationary handle backwards.
         match part {
-            Part::Start => next.start = (self.start + delta).max(self.min).min(self.end - self.gap),
-            Part::End => next.end = (self.end + delta).min(self.max).max(self.start + self.gap),
+            Part::Start => {
+                next.start =
+                    (self.start + delta).clamp(self.min, (self.end - self.gap).max(self.start))
+            }
+            Part::End => {
+                next.end = (self.end + delta).clamp((self.start + self.gap).min(self.end), self.max)
+            }
             Part::Band => {
                 let d = delta.clamp(self.min - self.start, self.max - self.end);
                 next.start = (self.start + d).max(self.min);
@@ -130,8 +160,11 @@ impl SliderRange {
         // Subtracting a decimal gap can land a single representable
         // value inside the forbidden interval (e.g. 1.0 - 0.1).
         if next.end - next.start < self.gap {
-            if part != Part::End && next.start > self.min {
-                next.start = next.start.next_down();
+            // The two ULPs can differ by orders of magnitude. For a band
+            // try either endpoint, preserving the other and both scale limits.
+            let lower = next.start.next_down();
+            if part != Part::End && lower >= self.min && next.end - lower >= self.gap {
+                next.start = lower;
             } else if part != Part::Start && next.end < self.max {
                 next.end = next.end.next_up();
             }
@@ -174,14 +207,15 @@ struct Drag {
     preview: SliderRange,
 }
 
+#[derive(Clone, Copy, Default)]
 struct Track {
     left: f32,
     span: f32,
     diameter: f32,
 }
 impl Track {
-    fn new(size: Size) -> Self {
-        let diameter = 16_f32.min(size.height()).min(size.width() * 0.5);
+    fn new(size: Size, icon: f32) -> Self {
+        let diameter = icon.min(size.height()).min(size.width() * 0.5);
         Self {
             left: diameter * 0.5,
             span: size.width() - diameter,
@@ -197,7 +231,7 @@ impl Track {
         let mid = (a + b) * 0.5;
         if x > a + radius && x < b - radius {
             Part::Band
-        } else if x < mid {
+        } else if x < mid || (x == mid && r.start == r.max) {
             Part::Start
         } else {
             Part::End
@@ -210,7 +244,8 @@ impl Track {
 /// Drag a handle horizontally or drag the space between them to translate
 /// the interval. Pressing outside selects the nearer handle without a jump.
 /// When handles overlap, press to the left of their midpoint for the start
-/// and to its right for the end. Shift-drag anywhere to move the band.
+/// and to its right for the end. The midpoint selects the end unless
+/// both handles are at the maximum. Shift-drag anywhere to move the band.
 /// The press fixes the travel and initial values. Only release writes to
 /// the signal. Re-describing the same binding retains its tooltip and drag.
 /// Escape, capture loss, hiding, a new value or binding and
@@ -221,7 +256,9 @@ impl Track {
 /// it by one step or 1% of continuous travel. Hold Shift to move the band.
 /// Home and End take the chosen part to its limits. Each key step commits
 /// immediately, including repeats. Movement stops at the scale or minimum gap.
-/// Inspection reports both displayed endpoints and the active part.
+/// The tooltip and semantic value abbreviate continuous values unless
+/// rounding would merge the endpoints. Inspection properties retain both
+/// exact endpoints and the active part.
 ///
 /// ```
 /// use pert_ui::{Element, Runtime};
@@ -243,6 +280,8 @@ pub struct RangeSlider {
     permission: Permission,
     enabled: bool,
     focused: bool,
+    hovered: bool,
+    track: Cell<Track>,
     revision: u64,
     value: Option<SliderRange>,
     active: Part,
@@ -260,13 +299,14 @@ impl std::fmt::Debug for RangeSlider {
 impl RangeSlider {
     /// Binds an interval on the mounting UI runtime. The name describes
     /// the pair. The lower endpoint starts active. The owner and its
-    /// tooltip must use this same runtime.
+    /// tooltip must use this same runtime. An update or event context
+    /// on that runtime can also create the slider.
     ///
     /// # Errors
     /// Returns [`LayoutError::BlankLabel`] for a whitespace-only name.
     /// A foreign binding reports [`RuntimeError::ForeignRuntime`] on update.
     pub fn new(
-        ui: &Runtime,
+        ui: &impl StateOwner,
         source: Signal<SliderRange>,
         name: impl Into<String>,
     ) -> Result<Self, LayoutError> {
@@ -280,6 +320,8 @@ impl RangeSlider {
             permission: Permission::allowed(),
             enabled: true,
             focused: false,
+            hovered: false,
+            track: Cell::default(),
             revision: 0,
             value: None,
             active: Part::Start,
@@ -376,6 +418,7 @@ impl Component for RangeSlider {
         self.revision = revision;
         self.enabled = enabled;
         self.focused = cx.focused();
+        self.hovered = cx.hovered();
         Ok(())
     }
     fn measure(
@@ -384,12 +427,17 @@ impl Component for RangeSlider {
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
         let h = cx.metric(MetricRole::ControlHeight);
+        let w = 3. * cx.metric(MetricRole::ControlWidth);
         Ok(Size::new(
-            available.width().unwrap_or(180.).min(180.),
+            available.width().map_or(w, |limit| limit.min(w)),
             available.height().unwrap_or(h).min(h),
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        self.track.set(Track::new(
+            size,
+            cx.measurement().metric(MetricRole::IconSize),
+        ));
         self.tip.arrange(cx, 0, size)
     }
     fn focusable(&self) -> bool {
@@ -424,7 +472,7 @@ impl Component for RangeSlider {
         };
         match e.kind() {
             PointerKind::Press(PointerButton::Primary) if self.drag.is_none() => {
-                let t = Track::new(cx.size().unwrap_or(Size::ZERO));
+                let t = self.track.get();
                 if t.span == 0. || t.diameter == 0. {
                     return Ok(InputOutcome::Ignored);
                 }
@@ -458,9 +506,10 @@ impl Component for RangeSlider {
                 if matches!(e.kind(), PointerKind::Release(_)) {
                     self.stop(cx);
                     self.commit(next)?;
-                } else if !e.is_refresh() && (next != drag.preview || p.x() != drag.x) {
-                    self.tip
-                        .show(cx, p, format!("{} – {}", next.start, next.end))?;
+                } else if !e.is_refresh()
+                    && (self.tip.is_visible() || next != drag.preview || p.x() != drag.x)
+                {
+                    self.tip.show(cx, p, next.readout())?;
                     if next != drag.preview {
                         drag.preview = next;
                         self.drag = Some(drag);
@@ -529,36 +578,54 @@ impl Component for RangeSlider {
             return Ok(());
         };
         let size = p.size();
-        let t = Track::new(size);
+        let t = self.track.get();
         if t.diameter <= 0. {
             return Ok(());
         }
         let [a, b] = t.positions(value);
         let y = size.height() / 2.;
-        let h = t.diameter.min(4.);
+        let breadth = t.diameter * 0.65;
+        let h = (2. * p.metric(MetricRole::BorderWidth)).min(breadth);
+        let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
+        if self.enabled && (self.hovered || self.drag.is_some()) {
+            p.fill_shape(
+                Rect::new(0., y - t.left, size.width(), t.diameter)?,
+                shape,
+                p.color(ColorRole::SurfaceHover),
+            )?;
+        }
         let ink = p.color(if self.enabled {
             ColorRole::Primary
         } else {
             ColorRole::Muted
         });
-        p.fill_rect(
+        p.fill_shape(
             Rect::new(t.left, y - h / 2., t.span, h)?,
+            shape,
             p.color(ColorRole::Outline),
-        );
-        p.fill_rect(Rect::new(a, y - h / 2., b - a, h)?, ink);
+        )?;
+        if b > a {
+            p.fill_shape(Rect::new(a, y - h / 2., b - a, h)?, shape, ink)?;
+        }
         for part in [self.active.other(), self.active] {
             let x = if part == Part::Start { a } else { b };
             let r = t.diameter / 2.;
-            p.fill_ellipse(Rect::new(x - r, y - r, 2. * r, 2. * r)?, ink)?;
-            if self.focused && part == self.active {
+            p.fill_shape(
+                Rect::new(x - r, y - breadth / 2., t.diameter, breadth)?,
+                shape,
+                ink,
+            )?;
+            if self.focused
+                && (part == self.active || self.drag.is_some_and(|d| d.part == Part::Band))
+            {
                 p.fill_ellipse(
                     Rect::new(x - r / 2., y - r / 2., r, r)?,
-                    p.color(ColorRole::Surface),
+                    p.color(ColorRole::OnPrimary),
                 )?;
             }
         }
         if self.focused {
-            p.focus_ring(Rect::from_size(size), Shape::RECTANGLE)?;
+            p.focus_ring(Rect::from_size(size), shape)?;
         }
         Ok(())
     }
@@ -577,12 +644,35 @@ impl Component for RangeSlider {
                 Semantics::new(SemanticRole::Slider)
                     .name(self.name.clone())
                     .disabled(!self.enabled)
-                    .value(SemanticValue::Text(format!(
-                        "{} – {}",
-                        value.start, value.end
-                    ))),
+                    .value(SemanticValue::Text(value.readout())),
             );
         }
         d
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readout_abbreviates_without_merging_distinct_endpoints() {
+        let zero = SliderRange::continuous(-1., 1., -0., 0.).unwrap();
+        assert_eq!(zero.readout(), "0 – 0");
+        let v = SliderRange::continuous(-1., 1., -0.4878048780487805, 0.5).unwrap();
+        assert_eq!(v.readout(), "-0.4878 – 0.5");
+        let close = SliderRange::continuous(0., 1., 0.5, 0.50000001).unwrap();
+        assert_eq!(close.readout(), "0.5 – 0.50000001");
+    }
+
+    #[test]
+    fn band_translation_repairs_rounding_at_the_larger_endpoint() {
+        let v = SliderRange::continuous(0., 1000., 0., 128.)
+            .unwrap()
+            .with_minimum_gap(128.)
+            .unwrap();
+        let moved = v.shifted(Part::Band, 0.2);
+        assert_eq!(moved.start, 0.2);
+        assert!(moved.end - moved.start >= 128.);
     }
 }

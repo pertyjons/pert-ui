@@ -99,7 +99,8 @@ description_debug!(DragTooltip);
 
 impl DragTooltip {
     /// Creates a hidden readout on the owning UI runtime, without a shadow.
-    pub fn new(ui: &Runtime) -> Self {
+    /// The owner may be the runtime or an update or event context on it.
+    pub fn new(ui: &impl crate::StateOwner) -> Self {
         Self {
             text: ui.signal(String::new()),
             state: State::Hidden,

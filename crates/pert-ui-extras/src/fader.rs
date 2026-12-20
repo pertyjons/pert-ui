@@ -122,7 +122,13 @@ impl DragFace for TrackFace {
                 );
             }
         }
-        let handle_w = width.min(22.0);
+        // Reserve a visible side mark even on compact tracks, without
+        // changing handle width when a reading appears or disappears.
+        let handle_w = if self.show_effective {
+            (width * 0.75).min(22.)
+        } else {
+            width.min(22.)
+        };
         if self.show_effective
             && let Some(n) = state.effective_position
             && width > handle_w
@@ -132,7 +138,11 @@ impl DragFace for TrackFace {
             let h = handle_h.min(3.);
             p.fill_rect(
                 Rect::new(center + handle_w * 0.5, at(n.get()) - h * 0.5, mark, h)?,
-                p.color(ColorRole::Secondary),
+                p.color(if state.editable {
+                    ColorRole::Secondary
+                } else {
+                    ColorRole::Muted
+                }),
             );
         }
         let handle = if state.editable && !state.hovered && !state.dragging {

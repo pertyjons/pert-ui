@@ -417,7 +417,7 @@ impl Workload {
                             .peak_hold(Duration::from_secs(1))
                             .running_signal(running.clone()),
                     ), Element::new("widgets-gauge-title",
-                        Label::new("Latest waveform sample above, level below. The center tick marks zero.").style(TextStyle::Caption),
+                        Label::new("Waveform above (−1 to 1). Level below (0 to 1) uses the right half. The center tick marks zero.").style(TextStyle::Caption),
                     ), Element::new("widgets-gauge",
                         pert_ui_extras::Gauge::new(self.trace.clone(), signal.clone())
                             .bands([(signal.normalize(&-1.)?,ColorRole::Error),(signal.normalize(&-0.8)?,ColorRole::Outline),(signal.normalize(&0.8)?,ColorRole::Error)])

@@ -441,3 +441,28 @@ fn tiny_preferred_height_uses_one_pixel_travel_even_in_a_large_allocation() {
     pointer(&mut ui, 20., 89.5, RELEASE);
     assert_eq!(p.snapshot().get().unwrap().base, 0.75);
 }
+
+#[test]
+fn narrow_effective_mark_stays_visible_and_follows_permission() {
+    let (mut ui, param, host) = setup();
+    let enabled = ui.signal(true);
+    let fader = Fader::new(param)
+        .width(22.into())
+        .show_effective(true)
+        .enabled(&enabled);
+    ui.mount_tree(Row::new([fader.key("fader")]).key("row"))
+        .unwrap();
+    host.set_effective(Some(0.75)).unwrap();
+    let palette = ui.theme().palette(ui.theme().mode().unwrap()).unwrap();
+    for (allowed, role) in [(true, ColorRole::Secondary), (false, ColorRole::Muted)] {
+        enabled.set(allowed).unwrap();
+        settle(&mut ui);
+        assert!(ui.paint().unwrap().commands().iter().any(|command| {
+            matches!(
+                command,
+                DrawCommand::FillRect { rect, color }
+                    if rect.height() == 3. && rect.width() >= 1. && *color == palette.color(role)
+            )
+        }));
+    }
+}

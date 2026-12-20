@@ -7,7 +7,6 @@ enum Reading {
     #[default]
     Missing,
     Disconnected,
-    Invalid,
     Sample {
         value: f32,
         quiet: bool,
@@ -26,9 +25,6 @@ impl Reading {
         let Some(sample) = status.latest else {
             return Ok(Self::Missing);
         };
-        if !sample.value.is_finite() {
-            return Ok(Self::Invalid);
-        }
         let mut quiet = false;
         if let (Some(limit), Some(time)) = (limit, status.received) {
             let age = cx.now().saturating_sub(time);
@@ -47,7 +43,6 @@ impl Reading {
         match self {
             Self::Missing => "missing",
             Self::Disconnected => "disconnected",
-            Self::Invalid => "invalid",
             Self::Sample { quiet: true, .. } => "quiet",
             Self::Sample { .. } => "current",
         }
@@ -60,8 +55,9 @@ impl Reading {
 /// The main pointer sits above the scale and the optional second pointer
 /// below. Finite readings outside the scale draw at the nearest endpoint.
 /// Inspection preserves the raw values and distinguishes missing,
-/// disconnected, nonfinite and quiet signals. Missing or disconnected
-/// sources and a nonfinite latest sample have no pointer. Lost samples are
+/// disconnected and quiet signals. Missing or disconnected sources have
+/// no pointer. The series rejects nonfinite inputs before delivery, so
+/// they neither replace the last reading nor refresh it. Lost samples are
 /// never reconstructed. The UI reads the same retained telemetry as other
 /// consumers without draining independently.
 ///
@@ -209,8 +205,9 @@ impl Component for Gauge {
     }
     fn measure(&self, cx: &MeasureContext<'_>, c: Constraints) -> Result<Size, RuntimeError> {
         let h = cx.metric(MetricRole::ControlHeight);
+        let w = 3. * cx.metric(MetricRole::ControlWidth);
         Ok(Size::new(
-            c.width().unwrap_or(180.).min(180.),
+            c.width().map_or(w, |limit| limit.min(w)),
             c.height().unwrap_or(h).min(h),
         )?)
     }
@@ -222,13 +219,16 @@ impl Component for Gauge {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        let d = size.width().min(size.height() / 3.).min(10.);
+        let d = size
+            .width()
+            .min(size.height() / 3.)
+            .min(p.metric(MetricRole::MeterThickness));
         if d <= 0. {
             return Ok(());
         }
         let y = size.height() / 2.;
         let x = |n: f32| d / 2. + (size.width() - d) * n;
-        let mut left = 0.;
+        let mut left = x(0.);
         let mut role = ColorRole::Outline;
         for (start, color) in self
             .bands
@@ -236,13 +236,7 @@ impl Component for Gauge {
             .copied()
             .chain([(NormalizedValue::MAX, ColorRole::Outline)])
         {
-            let right = if start == NormalizedValue::MAX {
-                size.width()
-            } else if start == NormalizedValue::MIN {
-                0.
-            } else {
-                x(start.get())
-            };
+            let right = x(start.get());
             if right > left {
                 p.fill_rect(
                     Rect::new(left, y - d / 4., right - left, d / 2.)?,
@@ -252,12 +246,14 @@ impl Component for Gauge {
             left = right;
             role = color;
         }
-        for mark in &self.marks {
-            let width = d.min(1.);
-            p.fill_rect(
-                Rect::new(x(mark.get()) - width / 2., y - d / 2., width, d)?,
-                p.color(ColorRole::OnSurface),
-            );
+        if !self.marks.is_empty() {
+            let width = d.min(p.metric(MetricRole::BorderWidth));
+            for mark in &self.marks {
+                p.fill_rect(
+                    Rect::new(x(mark.get()) - width / 2., y - d * 0.4, width, d * 0.8)?,
+                    p.color(ColorRole::OnSurface),
+                );
+            }
         }
         for (reading, top, role) in [
             (self.main, y - 1.5 * d, ColorRole::Primary),

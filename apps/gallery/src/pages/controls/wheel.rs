@@ -70,9 +70,11 @@ impl Component for WheelComparison {
         self.sample.remainder = 0.;
     }
     fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        let w = 5. * cx.metric(MetricRole::ControlWidth);
+        let h = cx.metric(MetricRole::ControlHeight);
         Ok(Size::new(
-            space.width().unwrap_or(320.).min(320.),
-            cx.metric(MetricRole::ControlHeight),
+            space.width().map_or(w, |limit| limit.min(w)),
+            space.height().map_or(h, |limit| limit.min(h)),
         )?)
     }
     fn arrange(&self, _: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
@@ -124,7 +126,8 @@ impl Component for WheelComparison {
             );
         }
         if self.focused {
-            p.focus_ring(Rect::from_size(size), Shape::RECTANGLE)?;
+            let shape = Shape::rounded(Length::new(p.metric(MetricRole::CornerRadius))?);
+            p.focus_ring(Rect::from_size(size), shape)?;
         }
         Ok(())
     }

@@ -239,7 +239,7 @@ pub fn pert_ui_widgets::DragTooltip::arrange(&self, &mut pert_ui_runtime::layout
 pub fn pert_ui_widgets::DragTooltip::dismiss(&mut self, &pert_ui_runtime::runtime::EventContext)
 pub fn pert_ui_widgets::DragTooltip::finish(&mut self, &pert_ui_runtime::runtime::EventContext)
 pub fn pert_ui_widgets::DragTooltip::is_visible(&self) -> bool
-pub fn pert_ui_widgets::DragTooltip::new(&pert_ui_runtime::runtime::Runtime) -> Self
+pub fn pert_ui_widgets::DragTooltip::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::DragTooltip::panel(&self) -> pert_ui_runtime::layout::Element
 pub fn pert_ui_widgets::DragTooltip::reset(&mut self)
 pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
@@ -8175,7 +8175,7 @@ pub fn pert_ui_widgets::DragTooltip::arrange(&self, &mut pert_ui_runtime::layout
 pub fn pert_ui_widgets::DragTooltip::dismiss(&mut self, &pert_ui_runtime::runtime::EventContext)
 pub fn pert_ui_widgets::DragTooltip::finish(&mut self, &pert_ui_runtime::runtime::EventContext)
 pub fn pert_ui_widgets::DragTooltip::is_visible(&self) -> bool
-pub fn pert_ui_widgets::DragTooltip::new(&pert_ui_runtime::runtime::Runtime) -> Self
+pub fn pert_ui_widgets::DragTooltip::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::DragTooltip::panel(&self) -> pert_ui_runtime::layout::Element
 pub fn pert_ui_widgets::DragTooltip::reset(&mut self)
 pub fn pert_ui_widgets::DragTooltip::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self

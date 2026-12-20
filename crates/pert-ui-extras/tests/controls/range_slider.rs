@@ -149,7 +149,10 @@ fn keyboard_writes_repaint_the_selected_band() {
             .commands()
             .iter()
             .filter_map(|c| match c {
-                DrawCommand::FillRect { rect, .. } if rect.height() == 4. => Some(rect.width()),
+                DrawCommand::DrawShape {
+                    geometry: ShapeGeometry::Rect { rect, .. },
+                    ..
+                } if rect.height() == 2. => Some(rect.width()),
                 _ => None,
             })
             .next_back()
@@ -158,4 +161,179 @@ fn keyboard_writes_repaint_the_selected_band() {
     let before = band(&mut ui);
     Driver::new(&mut ui).key(KeyCode::ArrowRight).unwrap();
     assert!(band(&mut ui) < before);
+}
+
+#[test]
+fn themed_thumbs_hover_and_pointer_travel_follow_density() {
+    let (mut ui, value, enabled, _) = setup(prices(0, 100));
+    ui.theme().set_density(Density::Comfortable).unwrap();
+    let metrics = ui.theme().metrics(Density::Comfortable).unwrap();
+    let icon = metrics.metric(MetricRole::IconSize);
+    let shape = Shape::rounded(Length::new(metrics.metric(MetricRole::CornerRadius)).unwrap());
+    let hover = ui
+        .theme()
+        .palette(ui.theme().mode().unwrap())
+        .unwrap()
+        .color(ColorRole::SurfaceHover);
+    let shows_hover = |ui: &mut Runtime| {
+        ui.paint().unwrap().commands().iter().any(|c| {
+            matches!(
+                c,
+                DrawCommand::DrawShape {
+                    geometry: ShapeGeometry::Rect { rect, shape: s },
+                    fill: Some(Paint::Solid(color)), ..
+                } if *color == hover && *s == shape && rect.height() == icon
+            )
+        })
+    };
+    let mut driver = Driver::new(&mut ui);
+    driver.settle().unwrap();
+    driver.pointer(at(10.), PointerKind::Move).unwrap();
+    assert!(shows_hover(&mut ui));
+    let scene = ui.paint().unwrap();
+    let thumbs = scene
+        .commands()
+        .iter()
+        .filter(|c| {
+            matches!(
+                c,
+                DrawCommand::DrawShape { geometry: ShapeGeometry::Rect { rect, shape: s }, .. }
+                    if rect.width() == icon && rect.height() == icon * 0.65 && *s == shape
+            )
+        })
+        .count();
+    assert_eq!(thumbs, 2);
+    Driver::new(&mut ui).drag(at(10.), at(108.)).unwrap();
+    assert_eq!(value.get().unwrap(), prices(50, 100));
+    enabled.set(false).unwrap();
+    Driver::new(&mut ui).settle().unwrap();
+    assert!(!shows_hover(&mut ui));
+}
+
+#[test]
+fn a_stationary_press_at_a_decimal_gap_does_not_write() {
+    let initial = SliderRange::continuous(0., 1., 0.2, 1.)
+        .unwrap()
+        .with_minimum_gap(0.8)
+        .unwrap();
+    let (mut ui, value, _, _) = setup(initial);
+    let revision = value.revision();
+    let mut driver = Driver::new(&mut ui);
+    driver.click_at(at(48.)).unwrap();
+    assert_eq!(value.get().unwrap(), initial);
+    driver.key(KeyCode::ArrowRight).unwrap();
+    assert_eq!(value.revision(), revision);
+}
+
+#[test]
+fn midpoint_at_maximum_moves_the_start_and_shift_moves_the_pair() {
+    let (mut ui, value, _, _) = setup(prices(100, 100));
+    assert!(matches!(
+        RangeSlider::new(&ui, value.clone(), " "),
+        Err(LayoutError::BlankLabel)
+    ));
+    let mut driver = Driver::new(&mut ui);
+    driver.drag(at(208.), at(188.)).unwrap();
+    assert_eq!(value.get().unwrap(), prices(90, 100));
+    let mut shift = |code| {
+        driver
+            .chord(
+                KeyChord::new(CommandKey::Named(code), Modifiers::default()).shifted(),
+                code,
+            )
+            .unwrap()
+    };
+    shift(KeyCode::Home);
+    assert_eq!(value.get().unwrap(), prices(0, 10));
+    shift(KeyCode::ArrowRight);
+    assert_eq!(value.get().unwrap(), prices(1, 11));
+    shift(KeyCode::End);
+    assert_eq!(value.get().unwrap(), prices(90, 100));
+}
+
+#[test]
+fn same_source_keeps_the_preview_while_escape_and_rebinding_cancel_it() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 200., 1.).unwrap())
+        .unwrap();
+    let first = ui.signal(prices(20, 60));
+    let second = ui.signal(prices(10, 50));
+    let slider = |ui: &Runtime, source: &Signal<SliderRange>| {
+        RangeSlider::new(ui, source.clone(), "Interval")
+            .unwrap()
+            .key("range")
+    };
+    let root = ui
+        .mount_tree(Column::new([slider(&ui, &first)]).key("root"))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let tip = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .iter()
+            .any(|c| c.key == "drag-tip" && c.visible)
+    };
+    let press = PointerKind::Press(PointerButton::Primary);
+    let release = PointerKind::Release(PointerButton::Primary);
+    let pointer = |ui: &mut Runtime, x, kind| {
+        Driver::new(ui)
+            .pointer(Point::new(x, 12.).unwrap(), kind)
+            .unwrap()
+    };
+    pointer(&mut ui, 80., press);
+    Driver::new(&mut ui).key(KeyCode::Escape).unwrap();
+    pointer(&mut ui, 100., release);
+    assert_eq!(first.get().unwrap(), prices(20, 60));
+    for rebind in [false, true] {
+        pointer(&mut ui, 80., press);
+        pointer(&mut ui, 100., PointerKind::Move);
+        assert!(tip(&ui));
+        let snapshot = ui.inspect();
+        let properties = &snapshot
+            .components
+            .iter()
+            .find(|c| c.key == "range")
+            .unwrap()
+            .details
+            .properties;
+        assert_eq!(properties["active"], InspectValue::Text("range".into()));
+        assert_ne!(properties["start"], InspectValue::Number(20.));
+        assert_ne!(properties["end"], InspectValue::Number(60.));
+        ui.reconcile_children(
+            &root,
+            vec![slider(&ui, if rebind { &second } else { &first })],
+        )
+        .unwrap();
+        Driver::new(&mut ui).settle().unwrap();
+        assert_eq!(tip(&ui), !rebind);
+        if !rebind {
+            Driver::new(&mut ui).key(KeyCode::Escape).unwrap();
+            assert!(!tip(&ui));
+        }
+        pointer(&mut ui, 100., release);
+        assert_eq!(first.get().unwrap(), prices(20, 60));
+        assert_eq!(second.get().unwrap(), prices(10, 50));
+    }
+}
+
+#[test]
+fn narrow_track_fits_the_thumbs_and_skips_an_empty_selection() {
+    let (mut ui, _, _, _) = setup(prices(100, 100));
+    ui.set_viewport(Viewport::new(3., 32., 1.).unwrap())
+        .unwrap();
+    ui.flush(ui.now()).unwrap();
+    let scene = ui.paint().unwrap();
+    let rects: Vec<_> = scene
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            DrawCommand::DrawShape {
+                geometry: ShapeGeometry::Rect { rect, .. },
+                ..
+            } => Some(rect),
+            _ => None,
+        })
+        .collect();
+    assert!(rects.iter().all(|rect| rect.width() > 0.));
+    assert!(rects[0].height() <= rects[1].height());
 }

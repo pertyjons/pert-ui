@@ -1042,13 +1042,18 @@ binding or revision, loss of input, Escape or revoked permission cancels
 the preview. Release writes both endpoints together. The retained tooltip
 and focus survive same-source redescription. Each arrow step writes once.
 The slider has one tab stop. Space switches ends and Shift moves both.
+Its track, handles and hover follow the standard slider theme. The tooltip
+and semantic text abbreviate continuous values while inspection properties
+preserve both exact endpoints.
 Two host parameters would require a separate atomic edit protocol.
 
 The optional `Gauge` displays the latest sample of each series on a shared
 scale. The sources need not be time-aligned. Each quiet deadline uses the
 runtime receipt time. Pausing freezes the display and releases subscriptions.
-Nonfinite, missing and disconnected readings have distinct inspection
-states and no pointer. Warning latches and reset actions belong to the host.
+Missing and disconnected readings have distinct inspection states and no
+pointer. The series rejects nonfinite samples before delivery, so they do
+not replace or refresh the last accepted reading. Warning latches and reset
+actions belong to the host.
 
 ### Parameters and gestures
 

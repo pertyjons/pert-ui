@@ -110,3 +110,54 @@ fn paused_and_hidden_gauges_do_not_keep_a_polling_deadline() {
     ui.flush(Duration::ZERO).unwrap();
     assert_eq!(ui.next_deadline(), None);
 }
+
+#[test]
+fn quiet_deadline_repaints_and_rejected_samples_do_not_refresh_the_pointer() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(240., 36., 1.).unwrap())
+        .unwrap();
+    let (mut output, input) = series_bridge(SeriesConfig::new(Capacity::new(8).unwrap()));
+    let source = ui.series_source(input, Delivery::Polled);
+    let scale = ParameterSpec::new("Load", 0., 1., 0.).unwrap();
+    let gauge = Gauge::new(source, scale).quiet_after(Duration::from_millis(5));
+    ui.mount_tree(gauge.key("load")).unwrap();
+    let pointer = |ui: &mut Runtime| {
+        ui.paint().unwrap().commands().iter().find_map(|c| match c {
+            DrawCommand::DrawVector {
+                paint: Paint::Solid(color),
+                ..
+            } => Some(*color),
+            _ => None,
+        })
+    };
+    let palette = ui.theme().palette(ui.theme().mode().unwrap()).unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    while ui.next_deadline() == Some(Duration::ZERO) {
+        ui.flush(Duration::ZERO).unwrap();
+    }
+    let _ = output.publish(2., Timestamp::new(1));
+    ui.flush(Duration::from_millis(20)).unwrap();
+    let details = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "load")
+            .unwrap()
+            .details
+    };
+    assert_eq!(details(&ui).properties["value"], InspectValue::Number(2.));
+    assert_eq!(pointer(&mut ui), Some(palette.color(ColorRole::Primary)));
+    ui.flush(Duration::from_millis(25)).unwrap();
+    assert_eq!(pointer(&mut ui), Some(palette.color(ColorRole::Muted)));
+    assert_eq!(
+        output.publish(f32::NAN, Timestamp::new(2)),
+        PublishOutcome::Invalid
+    );
+    ui.flush(Duration::from_millis(50)).unwrap();
+    assert_eq!(pointer(&mut ui), Some(palette.color(ColorRole::Muted)));
+    assert_eq!(details(&ui).properties["value"], InspectValue::Number(2.));
+    drop(output);
+    ui.flush(Duration::from_millis(75)).unwrap();
+    assert_eq!(pointer(&mut ui), None);
+    assert!(!details(&ui).properties.contains_key("value"));
+}

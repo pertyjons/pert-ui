@@ -164,6 +164,13 @@ impl DragFace for Dial {
                     )?;
                 }
             }
+            let overlay = |role| {
+                if state.editable {
+                    role
+                } else {
+                    ColorRole::Muted
+                }
+            };
             if let Some((lo, hi)) = self.working_range {
                 p.stroke_arc(
                     center,
@@ -171,24 +178,20 @@ impl DragFace for Dial {
                     KNOB_START_DEGREES + KNOB_SWEEP_DEGREES * lo.get(),
                     KNOB_SWEEP_DEGREES * (hi.get() - lo.get()),
                     Length::new(stroke * 0.55)?,
-                    p.color(ColorRole::Secondary),
+                    p.color(overlay(ColorRole::Info)),
                 )?;
             }
             if self.show_effective
                 && let Some(n) = state.effective_position
             {
-                disc(
-                    p,
-                    at(n.get(), 0.47)?,
-                    stroke.min(radius * 0.12),
-                    p.color(ColorRole::Secondary),
-                )?;
+                let effective = p.color(overlay(ColorRole::Secondary));
+                disc(p, at(n.get(), 0.39)?, stroke.min(radius * 0.12), effective)?;
             }
             for mark in &self.markers {
                 p.stroke_polyline(
                     &[at(mark.get(), 0.62)?, at(mark.get(), 0.98)?],
                     StrokeStyle::new(Length::new(stroke.min(2.0))?),
-                    p.color(ColorRole::OnSurface),
+                    p.color(overlay(ColorRole::OnSurface)),
                 )?;
             }
         }

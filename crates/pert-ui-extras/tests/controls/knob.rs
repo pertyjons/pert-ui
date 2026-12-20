@@ -32,6 +32,10 @@ fn effective_indicator_accepts_only_distinct_positions_and_preserves_base() {
     for value in [2, 3, -2, 12] {
         assert_eq!(paint(Some(value)), idle);
     }
+    assert_eq!(paint(Some(4)), idle + 1);
+    host.remove().unwrap();
+    ui.flush(ui.now()).unwrap();
+    assert_eq!(ui.paint().unwrap().commands().len(), idle);
     assert_eq!(param.snapshot().get().unwrap().base, 2);
 }
 
