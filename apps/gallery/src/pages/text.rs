@@ -1157,20 +1157,41 @@ pub(crate) fn button_adornments(status: &Signal<String>) -> Element {
 }
 
 pub(crate) fn documents(ui: &Runtime) -> Result<Element, AppError> {
-    use pert_ui_extras::document::{Document, TextDocument};
+    use pert_ui_extras::document::{
+        Document, DocumentDecoration::*, DocumentDecorations, TextDocument,
+    };
     let text = (1..=6_000)
         .map(|n| format!(
             "Field journal  /  Survey {n:04}\n\n06:15    A low bank of fog drifted over the north shore.\n07:40    Two herons landed beside the old wooden pier.\n09:05    The wind shifted west. We moved the recorder to the shelter.\n\n"
         ))
         .collect::<String>();
-    let value = ui.signal(TextDocument::new(&text).map_err(pert_ui::ApplicationError::new)?);
+    // Review the original snapshot once. Editing hides this review until undo
+    // restores the exact text revision. The preview stays undecorated.
+    let doc = TextDocument::new(&text).map_err(pert_ui::ApplicationError::new)?;
+    let mut marks = Vec::new();
+    let mut start = 0;
+    for (line, paragraph) in text.split_inclusive('\n').enumerate() {
+        if paragraph.starts_with("Field journal") {
+            let end = start + "Field journal".len();
+            marks.push(Foreground(start..end, ColorRole::Primary));
+        }
+        if let Some(i) = paragraph.find("fog") {
+            let at = start + i;
+            marks.push(Underline(at..at + "fog".len(), ColorRole::Error));
+            marks.push(Gutter(line, ColorRole::Error));
+        }
+        start += paragraph.len();
+    }
+    let review = DocumentDecorations::new(&doc, marks).map_err(pert_ui::ApplicationError::new)?;
+    let marks = ui.signal(Some(review));
+    let value = ui.signal(doc);
     Ok(page([section(
         "document-pair",
         "One document, two views",
         [
             intro(
                 "document-help",
-                "Edit the first view. Both share the text, and each keeps its own selection. The first also shows line numbers and marks the caret line. Try Page Down, then undo an edit.",
+                "The editor colors journal headings and flags fog reports in the margin. Edit the text to hide the original review, then undo to restore it. The preview shares the text and keeps its own selection.",
             ),
             stage(
                 "document-edit-stage",
@@ -1178,6 +1199,7 @@ pub(crate) fn documents(ui: &Runtime) -> Result<Element, AppError> {
                 Element::new(
                     "document-edit",
                     Document::edit(value.clone())
+                        .decorations(marks.read_only())
                         .line_numbers(true)
                         .highlight_caret_line(true),
                 )

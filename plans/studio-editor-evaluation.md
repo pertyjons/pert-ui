@@ -57,7 +57,7 @@ describe the earlier baseline.
 | 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **Implemented** | Shared markers and table navigation |
 | 9b | Table editing part 2: frozen leading columns | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **Implemented** | Frozen positions with a shared scrolling region |
 | 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **Implemented** | Selection only |
-| 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **P2 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
+| 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **[Implemented](archive/document-decorations.md)** | See the document contract |
 | 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | `pert-ui-widgets` (axis) + `pert-ui-extras` (optional `plot` feature) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
 | 16 | Following appended data | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **Implemented** | Incremental append remains separate |
@@ -287,9 +287,9 @@ that may lie outside the editable domain.
      each only when a consumer needs it. Single-cell editing stays independent.
 2. **#15. Text decorations in `Document`**
    ([document/control.rs](../crates/pert-ui-extras/src/document/control.rs)):
-   - **15a (separate design):** Limit the first slice to **paint-only**,
-     revision-checked decorations (color/style spans, diagnostic underlines, gutter
-     marks) that cannot alter text layout or wrapping. Stale revisions are discarded.
+   - **15a implemented.** [Document decorations](archive/document-decorations.md)
+     color text, underline diagnostics and mark numbered paragraphs. Only a
+     matching revision is painted. Selection and layout remain independent.
    - **15b (separate design later):** `DocumentLayout::caret()` is already public
      ([layout.rs](../crates/pert-ui-extras/src/document/control/layout.rs)), while
      mounted `Document` does not expose it. Neither `Popover`
@@ -450,5 +450,5 @@ a list, a grid and choice controls.
 8. **#9a** implemented in the table and virtualized collections.
 9. **#9b** implemented for frozen leading columns.
 10. **#9c / D1** implemented for cell selection. D2 and D3 deferred.
-11. Open separate consumer-backed designs for **#15a**
-   (paint-only `Document` decorations) and **#6** (`Plot`), and later probes for **#15b**, **#19** and **#20**.
+11. **#15a** implemented. Continue with the separate consumer-backed design
+    for **#6** (`Plot`), then probes for **#15b**, **#19** and **#20**.
