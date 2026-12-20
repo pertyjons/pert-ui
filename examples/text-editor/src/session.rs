@@ -128,7 +128,15 @@ fn exercise(dir: &Path) -> Outcome {
     let edit_menu = find(ui, "title/edit")?;
     let editor = find(ui, "editor")?;
     let mut d = Driver::new(ui);
-    d.type_text("First line")?;
+    d.type_text("First line Fi")?;
+    d.key(KeyCode::Enter)?;
+    assert_eq!(app.text.borrow().get()?.to_string(), "First line First");
+    assert_eq!(d.runtime().focused(), Some(editor.clone()));
+    d.chord(KeyChord::primary('z'), KeyCode::KeyZ)?;
+    assert_eq!(app.text.borrow().get()?.to_string(), "First line Fi");
+    for _ in 0..3 {
+        d.key(KeyCode::Backspace)?;
+    }
     d.key(KeyCode::Enter)?;
     d.type_text("e\u{301}x")?;
     assert!(app.position.get()?.starts_with("Ln 2, Col 3 "));

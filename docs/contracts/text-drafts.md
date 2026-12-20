@@ -338,6 +338,22 @@ and Enter are reported to the owner without moving focus. An optional
 debounce is one runtime deadline that each edit restarts, never a polling
 loop.
 
+## Document word completion
+
+`Document::completions` is opt-in. The application supplies a synchronous
+provider that runs in the input after a successful text edit and its change
+callback, on Backspace with suggestions open, or on primary modifier + Space.
+A request uses the committed revision and a collapsed caret at a word end.
+The shortcut also allows an empty prefix. A new request replaces the list.
+
+The editor arranges suggestions inside its viewport and keeps keyboard and
+IME focus. Only a visible list takes unmodified Up, Down, Enter and Escape.
+Enter or a primary press inserts the suffix through the same revision,
+permission and undo checks as typing. Escape dismisses without editing.
+Preedit, a source or selection replacement, permission loss, redescription,
+scrolling and focus loss discard the list. Inspection reports the selected
+index while visible and omits suggestion text.
+
 ## Document decorations
 
 The optional editor and its custom layout draw the host's latest batch only

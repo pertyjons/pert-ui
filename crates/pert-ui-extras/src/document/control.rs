@@ -138,6 +138,7 @@ impl Document {
     }
 }
 
+mod completion;
 mod decorations;
 pub use decorations::{DecorationError, DocumentDecoration, DocumentDecorations};
 mod controller;
@@ -242,6 +243,8 @@ struct Projection {
     hide: bool,
 }
 struct Control {
+    provider: Option<completion::Provider>,
+    list: Option<completion::List>,
     menu: TextClipboardMenu,
     source: DocumentSource,
     writer: Option<Signal<TextDocument>>,
@@ -317,6 +320,8 @@ impl Control {
             drag_point: None,
             clicks: ClickCounter::default(),
             thumb: None,
+            provider: None,
+            list: None,
             callback: None,
             observer: None,
             notifier: None,
@@ -355,6 +360,7 @@ impl Control {
             && signal.get()?.revision == doc.revision)
     }
     fn reset(&mut self) {
+        self.list = None;
         self.drag_unit = None;
         self.dragging = false;
         self.drag_point = None;
@@ -767,6 +773,9 @@ impl Control {
         };
         v.total = v.heights.top(count);
         v.scroll = (v.heights.top(first) - f64::from(top)).max(0.);
+        if let Some(list) = &self.list {
+            list.arrange(cx, v, self.style)?;
+        }
         Ok(())
     }
 
@@ -895,6 +904,9 @@ impl Control {
                     ColorRole::ScrollbarThumb
                 }),
             )
+        }
+        if let Some(list) = &self.list {
+            list.paint(p)?;
         }
         Ok(())
     }
@@ -1134,6 +1146,7 @@ impl Control {
         cx: &EventContext,
         cmd: TextCommand,
     ) -> Result<TextCommandOutcome, RuntimeError> {
+        self.dismiss_list(cx);
         use TextCommandOutcome::{Handled, Unavailable};
         let Some(doc) = &self.doc else {
             return Ok(Unavailable);
@@ -1414,7 +1427,11 @@ impl Control {
             return Ok(false);
         }
         let m = cx.modifiers();
+        if self.list_key(cx, e)? {
+            return Ok(true);
+        }
         if e.requests_context_menu(m) {
+            self.dismiss_list(cx);
             self.menu(cx, None)?;
             return Ok(true);
         }
@@ -1500,11 +1517,15 @@ impl Control {
                         range.end = adjacent(doc, range.end, true)
                     }
                 }
-                self.replace(cx, range, if e.code == Enter { "\n" } else { "" })?;
+                let refresh = self.list.is_some() && e.code == Backspace;
+                if self.replace(cx, range, if e.code == Enter { "\n" } else { "" })? && refresh {
+                    self.suggest(cx, false)?;
+                }
                 return Ok(true);
             }
             _ => return Ok(false),
         };
+        self.dismiss_list(cx);
         self.navigate(cx, movement, m.shift)?;
         Ok(true)
     }
@@ -1523,6 +1544,9 @@ impl Control {
         let Some(p) = cx.to_local(e.position()) else {
             return Ok(Ignored);
         };
+        if self.list_pointer(cx, e, p)? {
+            return Ok(Handled);
+        }
         if self.composing && matches!(e.kind(), PointerKind::Press(_)) {
             self.stop_input(cx);
             cx.invalidate(Invalidation::Layout);
@@ -1690,6 +1714,8 @@ impl Control {
         self.wrap = next.wrap;
         self.line_numbers = next.line_numbers;
         self.caret_line = next.caret_line;
+        self.list = None;
+        self.provider = next.provider;
         self.callback = next.callback;
         if self.observer.is_none() || next.observer.is_none() {
             self.reported = None;
@@ -1741,6 +1767,12 @@ impl Control {
                     InspectValue::Text(format!("{}..{end}", first.index)),
                 );
             }
+        }
+        if let Some(index) = self.list.as_ref().and_then(|list| list.selected()) {
+            d.properties.insert(
+                "completion_index".into(),
+                InspectValue::Number(index as f64),
+            );
         }
         d.semantics = Some(
             Semantics::new(if self.writer.is_some() {
@@ -1818,6 +1850,14 @@ impl Component for Document {
     }
     fn cursor(&self, point: Point) -> Option<CursorIcon> {
         let v = self.0.view.borrow();
+        if self
+            .0
+            .list
+            .as_ref()
+            .is_some_and(|list| list.hit(point).is_some())
+        {
+            return Some(CursorIcon::Pointer);
+        }
         self.0.enabled.then_some(
             if point.x() < v.gutter
                 || point.x() >= v.size.width() - v.lane && v.total > f64::from(v.size.height())
@@ -1889,12 +1929,16 @@ impl Component for Document {
     }
     fn text_input(&mut self, cx: &mut EventContext, text: &str) -> Result<(), RuntimeError> {
         if self.0.can_write()? {
+            let composing = self.0.composing;
             self.0.stop_input(cx);
             cx.invalidate(Invalidation::Layout);
             if !text.is_empty()
                 && let Some(text) = normalize(text)
             {
-                self.0.replace(cx, self.0.selection.range(), &text)?;
+                let accepted = self.0.replace(cx, self.0.selection.range(), &text)?;
+                if accepted && !composing {
+                    self.0.suggest(cx, false)?;
+                }
             }
         }
         Ok(())

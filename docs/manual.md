@@ -114,6 +114,13 @@ Search a snapshot in the application, then pass its revision and byte range to
 has changed since. `line_numbers` adds a margin, and `highlight_caret_line`
 marks the visual line with the caret.
 
+Use `Document::completions` on an editor to suggest words while typing.
+The application receives the snapshot, caret byte offset and current prefix.
+Return complete words in preferred order. Keep the search small because it
+runs during input. The [text editor](../examples/text-editor/) searches nearby
+paragraphs. Type `First line Fi` and press Enter to complete the second
+`First`. Undo removes only the inserted `rst`.
+
 Use `Document::decorations` to color ranges, underline diagnostics and mark
 numbered paragraphs. Build `DocumentDecorations` from the snapshot you
 analyzed. Check its revision against the current text before publishing a

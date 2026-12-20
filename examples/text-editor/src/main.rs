@@ -125,6 +125,31 @@ fn is_whole_word(text: &str, range: std::ops::Range<usize>) -> bool {
     !splits(range.start) && !splits(range.end)
 }
 
+// Limit the synchronous search to nearby text even for large files.
+fn nearby_words(doc: &TextDocument, at: usize, prefix: &str) -> Vec<String> {
+    let Some((line, _)) = doc.paragraph_at(at) else {
+        return Vec::new();
+    };
+    let mut matches = Vec::new();
+    for index in (line.saturating_sub(32)..=line).rev() {
+        let Some(text) = doc.paragraph(index) else {
+            break;
+        };
+        for word in text.unicode_words().take(256) {
+            if word.len() > prefix.len()
+                && word.starts_with(prefix)
+                && !matches.iter().any(|known| known == word)
+            {
+                matches.push(word.to_owned());
+                if matches.len() == 8 {
+                    return matches;
+                }
+            }
+        }
+    }
+    matches
+}
+
 impl Editor {
     fn document(&self) -> Result<Element> {
         let (position, saved, dirty, message) = (
@@ -141,6 +166,7 @@ impl Editor {
             .wrap(self.wrap.get()?)
             .line_numbers(self.line_numbers.get()?)
             .highlight_caret_line(true)
+            .completions(nearby_words)
             .controller(&self.navigator)
             .on_change(move |_, doc| {
                 dirty.set(doc.revision() != saved.get()?)?;

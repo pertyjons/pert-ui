@@ -107,6 +107,8 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::TextD
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::TextDocumentError
 pub struct pert_ui_extras::document::Document(_)
 impl pert_ui_extras::document::Document
+pub fn pert_ui_extras::document::Document::completions(self, impl core::ops::function::Fn(&pert_ui_extras::document::TextDocument, usize, &str) -> alloc::vec::Vec<alloc::string::String> + 'static) -> Self
+impl pert_ui_extras::document::Document
 pub fn pert_ui_extras::document::Document::controller(self, &pert_ui_extras::document::DocumentController) -> Self
 pub fn pert_ui_extras::document::Document::disabled(self) -> Self
 pub fn pert_ui_extras::document::Document::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self

@@ -16,6 +16,12 @@ dark/light themes without clearing undo history. The status line reports the
 wrap mode, logical line, grapheme column (both starting at one), and UTF-8
 bytes. The line with the caret is highlighted.
 
+Type `First line Fi` to see a suggestion for `First`. The editor checks
+the current paragraph and up to 32 preceding paragraphs, considering the first
+256 words in each. Press Ctrl+Space to request suggestions manually. Use Up
+and Down to choose, Enter or a click to accept, and Escape to dismiss.
+Undo removes the completed suffix in one step.
+
 **Edit › Find** opens a bar above the text. Press Enter in the search field
 for the next match; search wraps to the top. **Match case** starts on.
 Turn it off to compare the lowercase forms of individual Unicode characters.

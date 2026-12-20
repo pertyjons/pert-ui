@@ -811,3 +811,199 @@ fn offscreen_tokens_do_not_add_paint_commands() -> Result {
     assert_eq!(visible, draw(4000)?);
     Ok(())
 }
+
+fn completion_index(ui: &Runtime) -> Option<InspectValue> {
+    ui.inspect()
+        .components
+        .into_iter()
+        .find(|c| c.key == "editor")?
+        .details
+        .properties
+        .remove("completion_index")
+}
+
+#[test]
+fn completions_keep_focus_filter_and_undo_only_the_suffix() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 160., 1.25)?)?;
+    let doc = ui.signal(TextDocument::new("")?);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone()).completions(|doc, at, prefix| {
+            assert_eq!(doc.len(), at);
+            assert_eq!(prefix, "a\u{301}");
+            [
+                "unrelated",
+                "a\u{301}",
+                "a\u{301}\n",
+                "a\u{301}\0",
+                "a\u{301}bc",
+                "a\u{301}bc",
+                "a\u{301}de",
+            ]
+            .map(String::from)
+            .to_vec()
+        }),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    ui.text_input("🦀 a\u{301}")?;
+    frame(&mut ui);
+    assert_eq!(completion_index(&ui), Some(InspectValue::Number(0.)));
+    key(&mut ui, KeyCode::ArrowUp);
+    assert_eq!(completion_index(&ui), Some(InspectValue::Number(1.)));
+    key(&mut ui, KeyCode::ArrowDown);
+    key(&mut ui, KeyCode::ArrowDown);
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(doc.get()?.to_string(), "🦀 a\u{301}de");
+    assert_eq!(ui.focused(), Some(id));
+    assert_eq!(completion_index(&ui), None);
+    chord(&mut ui, KeyCode::KeyZ);
+    assert_eq!(doc.get()?.to_string(), "🦀 a\u{301}");
+    Ok(())
+}
+
+#[test]
+fn completions_cancel_and_recheck_authority() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 160., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("")?);
+    let allowed = ui.signal(true);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone())
+            .editable(allowed.read_only())
+            .completions(|_, _, _| vec!["planet".into()]),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    ui.text_input("pla")?;
+    frame(&mut ui);
+    key(&mut ui, KeyCode::Backspace);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    key(&mut ui, KeyCode::Escape);
+    assert!(completion_index(&ui).is_none());
+    assert_eq!(doc.get()?.to_string(), "pl");
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    ui.text_preedit(&TextPreedit::new("漢", Some(3..3))?)?;
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_none());
+    ui.text_preedit(&TextPreedit::new("", None)?)?;
+    frame(&mut ui);
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    ui.clear_focus();
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_none());
+    ui.focus(&id)?;
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    allowed.set(false)?;
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(doc.get()?.to_string(), "pl");
+    assert!(completion_index(&ui).is_none());
+    allowed.set(true)?;
+    frame(&mut ui);
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    doc.set(TextDocument::new("external")?)?;
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_none());
+    assert_eq!(doc.get()?.to_string(), "external");
+    Ok(())
+}
+
+#[test]
+fn completions_use_the_visible_row_above_the_caret_and_yield_in_tiny_views() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(185., 117., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("")?);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone()).completions(|_, _, _| vec!["blue".into(), "black".into()]),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    ui.text_input("\n\n\n\n\n\n\n\n\n\nbl")?;
+    frame(&mut ui);
+    let caret = ui.text_input_state().unwrap().1.caret;
+    assert!(caret.y() > 65.);
+    Driver::new(&mut ui).click_at(Point::new(45., caret.y() - 10.)?)?;
+    assert!(doc.get()?.to_string().ends_with("black"));
+    assert_eq!(ui.focused(), Some(id));
+    ui.set_viewport(Viewport::new(150., 26., 1.)?)?;
+    frame(&mut ui);
+    ui.text_input(" bl")?;
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_none());
+    key(&mut ui, KeyCode::Enter);
+    assert!(doc.get()?.to_string().ends_with(" bl\n"));
+    Ok(())
+}
+
+#[test]
+fn completions_fit_large_previews_without_truncating_the_edit() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(220., 120., 1.25)?)?;
+    let doc = ui.signal(TextDocument::new("")?);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone()).completions(|_, _, _| vec!["a".repeat(4096)]),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    ui.text_input("a")?;
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(doc.get()?.len(), 4096);
+    Ok(())
+}
+
+#[test]
+fn completions_follow_the_visible_window_and_drop_on_redescription() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(280., 85., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("")?);
+    let editor = || {
+        Element::new(
+            "editor",
+            Document::edit(doc.clone()).completions(|_, _, prefix| {
+                assert!(prefix.is_empty());
+                (0..10).map(|i| format!("choice{i}")).collect()
+            }),
+        )
+    };
+    let root = ui.mount_tree(Element::new("row", Row::new([editor()])))?;
+    frame(&mut ui);
+    let id = ui.children(&root)?[0].clone();
+    ui.focus(&id)?;
+    frame(&mut ui);
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    ui.reconcile_children(&root, vec![editor()])?;
+    frame(&mut ui);
+    assert_eq!(ui.focused(), Some(id));
+    assert!(completion_index(&ui).is_none());
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    let mut d = Driver::new(&mut ui);
+    d.key(KeyCode::ArrowUp)?;
+    assert_eq!(
+        completion_index(d.runtime()),
+        Some(InspectValue::Number(7.))
+    );
+    d.key(KeyCode::Enter)?;
+    assert_eq!(doc.get()?.to_string(), "choice7");
+    Ok(())
+}

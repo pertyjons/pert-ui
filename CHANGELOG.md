@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Document::completions` for application-provided word suggestions
+  at the caret. Keyboard and pointer selection keep focus in the editor.
+
 - Added the optional `plot` feature in `pert-ui-extras` with `PlotSeriesId`,
   `PlotSeries`, `PlotData` and `PlotError` to project shared records into
   validated line series with explicit gaps. Added `PlotAxis`, `PlotScale`,
