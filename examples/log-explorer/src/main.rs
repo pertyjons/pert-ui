@@ -17,9 +17,8 @@
 //! - a live tail that starts only once a file has loaded, takes identities
 //!   from one allocator shared by every worker, stops by generation, and
 //!   counts the lines a full mailbox refused or a stopped worker left queued
-//!   as a reported gap; and follow, which reveals the last row the table
-//!   shows after every filter, the filter field included, and observes the
-//!   reveal's receipt;
+//!   as a reported gap; and a main table that follows the filtered end,
+//!   pauses when scrolled away and resumes without restarting the worker;
 //! - an Errors view that can be detached into its own window;
 //! - "Copy lines" bound per table view, so the copy chord copies the table
 //!   that holds focus, through `Runtime::set_clipboard_text`;

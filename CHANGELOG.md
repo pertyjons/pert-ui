@@ -7,6 +7,11 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `scroll_position` and `set_follow_end` to `ListController`,
+  `TableController` and `TreeController`. `ListScroll` reports the viewport,
+  range, offset and `ListFollow` state. Following pauses when you scroll away
+  and resumes when you return to the end.
+
 - Added `on_row_press` to `VirtualList`, `Tree` and `Table` for repeated primary
   presses on a row, independent of selection changes and Enter.
 - Added `Icon::MatchCase` and `Icon::WholeWord` for search options.

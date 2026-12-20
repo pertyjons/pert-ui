@@ -439,7 +439,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Virtual list",
                 purpose: "Show a very long list by building only the rows in view.",
                 components: "VirtualList",
-                help: "Jump to the last keyed row, then back to the first. Only nearby rows are mounted.",
+                help: "Choose Follow / resume and Append 10. Jump to the first row to pause, append again, then resume. Only nearby rows are mounted.",
             },
         ],
     },

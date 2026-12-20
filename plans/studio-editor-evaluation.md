@@ -58,7 +58,7 @@ describe the earlier baseline.
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **P2 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | `pert-ui-widgets` (axis) + `pert-ui-extras` (optional `plot` feature) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
-| 16 | Following appended data (requires `VirtualList` scroll observation first) | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **P2/P3 (Separate design)** | **Medium** (~300–550 LOC / ~900–1,500 total; more with incremental append) |
+| 16 | Following appended data | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **Implemented** | Incremental append remains separate |
 | 5 | Editable curves (tone curve / animation easing) | **Examples / probes first** on top of #1–#4 | **Medium** — high domain-policy risk; good integration probe | **P3 (Example first)** | **Large** (~500–800 LOC as example; ~2,000–3,500 total as extras control) |
 | 19 | Mixed property values (indeterminate `Checkbox` + multi-edit pattern) | `pert-ui-runtime` (`SemanticValue` / schema) + `pert-ui-widgets` | **Medium** — multi-object inspectors; requires versioned inspection schema change | **P3 (Probe first)** | **Medium** (~300–500 LOC / ~1,000–1,500 total incl. schema) |
 | 20 | Overview navigator (minimap) | `pert-ui-widgets` (geometry notification on `ZoomView`) + example | **Low–Medium** — `arranged` is a non-reactive `Cell`; drawing stays in host | **P3** | **Medium** (~250–450 LOC / ~750–1,200 total) |
@@ -291,12 +291,10 @@ that may lie outside the editable domain.
      ranges, filled areas, reference marks, legends, linked cursors) benchmarked
      against a hand-painted baseline.
 4. **#16. Following appended data**:
-   - **Current gap:** `VirtualList`
-     ([virtual_list.rs](../crates/pert-ui-widgets/src/virtual_list.rs)) exposes no
-     public scroll offset or `on_scroll`, so an application cannot detect that the
-     user scrolled up. Step 1 is list scroll observation and defined behavior under
-     sorting and filtering; follow policy (and optional incremental source updates
-     from [follow-ups.md](follow-ups.md)) follows.
+   - **Implemented:** List, table and tree controllers expose
+     `scroll_position()` and `set_follow_end`. The gallery and Log Explorer
+     demonstrate pause and resume in displayed order. Incremental source
+     updates remain separate in [follow-ups.md](follow-ups.md).
 
 ---
 
@@ -430,6 +428,6 @@ a list, a grid and choice controls.
 5. Done. **H3** and **H4** simplify the examples and the guide.
 6. [Settings probes](settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
    **#7d** concluded with one step per event after the maintainer tried both devices.
-7. Open separate consumer-backed designs for **#9a–c** (`Table`), **#15a**
-   (paint-only `Document` decorations), **#16** (`VirtualList` scroll observation +
-   follow) and **#6** (`Plot`), and later probes for **#15b**, **#19** and **#20**.
+7. **#16** implemented for virtualized collections.
+8. Open separate consumer-backed designs for **#9a–c** (`Table`), **#15a**
+   (paint-only `Document` decorations) and **#6** (`Plot`), and later probes for **#15b**, **#19** and **#20**.

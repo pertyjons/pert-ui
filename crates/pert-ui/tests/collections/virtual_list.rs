@@ -462,3 +462,242 @@ fn typed_text_reaches_the_focused_list_but_not_from_its_items() -> TestResult {
     assert_eq!(*typed.borrow(), "ab", "an item's text is its own");
     Ok(())
 }
+
+#[test]
+fn following_pauses_for_reading_and_resumes_by_navigation_or_request() -> TestResult {
+    let Fixture {
+        mut ui,
+        items,
+        controller,
+        list,
+    } = fixture(100_000, 200.)?;
+    let position = controller.scroll_position();
+    let start = position.get()?.unwrap();
+    assert_eq!(
+        (start.offset, start.maximum, start.viewport, start.follow),
+        (0., 3_999_800., 200., ListFollow::Off)
+    );
+    controller.set_follow_end(true)?;
+    ui.flush(ui.now())?;
+    let end = position.get()?.unwrap();
+    assert!(end.at_end());
+    assert_eq!(
+        (end.follow, end.origin),
+        (ListFollow::Following, ChangeOrigin::Application)
+    );
+    items.set(rows(100_001))?;
+    ui.flush(ui.now())?;
+    assert_eq!(position.get()?.unwrap().offset, end.offset + 40.);
+    assert!(keys(&ui, &list).contains(&"row-100000".to_owned()));
+    wheel(&mut ui, -100.)?;
+    let paused = position.get()?.unwrap();
+    assert_eq!(
+        (paused.follow, paused.origin),
+        (ListFollow::Paused, ChangeOrigin::User)
+    );
+    items.set(rows(100_500))?;
+    ui.flush(ui.now())?;
+    let anchored = position.get()?.unwrap();
+    assert_eq!(anchored.offset, paused.offset);
+    assert_eq!(anchored.origin, ChangeOrigin::Redescription);
+    assert!(!anchored.at_end());
+    wheel(&mut ui, 50_000.)?;
+    assert_eq!(position.get()?.unwrap().follow, ListFollow::Following);
+    let request = controller.reveal("row-10")?;
+    ui.flush(ui.now())?;
+    assert!(matches!(request.status(), ListRevealStatus::Mounted(_)));
+    let revealed = position.get()?.unwrap();
+    assert_eq!(
+        (revealed.follow, revealed.origin),
+        (ListFollow::Paused, ChangeOrigin::Reveal)
+    );
+    controller.set_follow_end(true)?;
+    ui.flush(ui.now())?;
+    let resumed = position.get()?.unwrap();
+    assert!(resumed.at_end());
+    controller.set_follow_end(false)?;
+    items.set(rows(100_550))?;
+    ui.flush(ui.now())?;
+    assert_eq!(position.get()?.unwrap().offset, resumed.offset);
+    assert_eq!(position.get()?.unwrap().follow, ListFollow::Off);
+    assert!(ui.children(&list)?.len() < 20);
+    assert_eq!(ui.next_deadline(), None);
+    Ok(())
+}
+
+#[test]
+fn an_empty_following_list_tracks_the_first_batch_and_viewport_size() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(200., 120., 1.)?)?;
+    let controller = ListController::new(&ui);
+    let position = controller.scroll_position();
+    controller.set_follow_end(true)?;
+    let items = ui.signal(rows(0));
+    ui.mount_tree(Element::new(
+        "grid",
+        VirtualList::new(items.read_only(), 160.)?
+            .orientation(Orientation::Horizontal)
+            .lanes(2)?
+            .controller(controller),
+    ))?;
+    assert!(position.get()?.is_none());
+    ui.flush(ui.now())?;
+    assert!(position.get()?.unwrap().at_end());
+    items.set(rows(21))?;
+    ui.flush(ui.now())?;
+    assert_eq!(position.get()?.unwrap().offset, 1560.);
+    ui.set_viewport(Viewport::new(180., 120., 1.)?)?;
+    ui.flush(ui.now())?;
+    assert_eq!(position.get()?.unwrap().offset, 1580.);
+    items.set(rows(1))?;
+    ui.flush(ui.now())?;
+    assert_eq!(position.get()?.unwrap().offset, 0.);
+    Ok(())
+}
+
+#[test]
+fn following_survives_remount_but_a_pause_belongs_to_the_viewport() -> TestResult {
+    let mut f = fixture(100, 200.)?;
+    let position = f.controller.scroll_position();
+    f.controller.set_follow_end(true)?;
+    let reveal = f.controller.reveal("row-0")?;
+    f.ui.flush(f.ui.now())?;
+    assert!(matches!(reveal.status(), ListRevealStatus::Mounted(_)));
+    assert_eq!(position.get()?.unwrap().follow, ListFollow::Paused);
+    f.items.set(rows(2))?;
+    f.ui.flush(f.ui.now())?;
+    let fitting = position.get()?.unwrap();
+    assert!(fitting.at_end());
+    assert_eq!(fitting.follow, ListFollow::Paused);
+    f.ui.unmount(&f.list)?;
+    f.items.set(rows(100))?;
+    assert_eq!(position.get()?, Some(fitting));
+    f.ui.mount_tree(Element::new(
+        "again",
+        VirtualList::new(f.items.read_only(), ROW)?.controller(f.controller),
+    ))?;
+    f.ui.flush(f.ui.now())?;
+    let end = position.get()?.unwrap();
+    assert!(end.at_end() && end.offset > 0.);
+    assert_eq!(end.follow, ListFollow::Following);
+    Ok(())
+}
+
+#[test]
+fn following_respects_minimal_reveals_and_forward_intent_after_clamping() -> TestResult {
+    let mut f = fixture(10, 200.)?;
+    let position = f.controller.scroll_position();
+    for (row, offset) in [("row-4", 0.), ("row-5", 40.)] {
+        f.controller.set_follow_end(true)?;
+        let receipt = f.controller.reveal(row)?;
+        f.ui.flush(f.ui.now())?;
+        assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
+        let pos = position.get()?.unwrap();
+        assert_eq!(
+            (pos.offset, pos.follow, pos.origin),
+            (offset, ListFollow::Paused, ChangeOrigin::Reveal)
+        );
+    }
+    f.items.set(rows(3))?;
+    f.ui.flush(f.ui.now())?;
+    wheel(&mut f.ui, -100.)?;
+    assert_eq!(position.get()?.unwrap().follow, ListFollow::Paused);
+    wheel(&mut f.ui, 100.)?;
+    assert_eq!(position.get()?.unwrap().follow, ListFollow::Following);
+    f.items.set(rows(20))?;
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(position.get()?.unwrap().offset, 600.);
+    f.controller.set_follow_end(true)?;
+    f.controller.set_follow_end(false)?;
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(position.get()?.unwrap().follow, ListFollow::Off);
+    Ok(())
+}
+
+#[test]
+fn following_defers_the_initial_end_check_until_layout() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+    let controller = ListController::new(&ui);
+    let list =
+        VirtualList::new(ui.signal(rows(100)).read_only(), ROW)?.controller(controller.clone());
+    controller.set_follow_end(true)?;
+    let receipt = controller.reveal("row-99")?;
+    ui.mount_tree(Element::new("list", list))?;
+    ui.flush(ui.now())?;
+    assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
+    let position = controller.scroll_position().get()?.unwrap();
+    assert!(position.at_end());
+    assert_eq!(position.follow, ListFollow::Following);
+    Ok(())
+}
+
+#[test]
+fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
+    struct Broken(Rows);
+    impl ListItems for Broken {
+        fn len(&self) -> usize {
+            self.0.len()
+        }
+        fn key(&self, index: usize) -> Option<String> {
+            self.0.key(index)
+        }
+        fn build(&self, index: usize) -> Option<RowItem> {
+            if index == 50 {
+                None
+            } else {
+                self.0.build(index)
+            }
+        }
+    }
+    for follow in [true, false] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+        let items = ui.signal(rows(100));
+        let controller = ListController::new(&ui);
+        let selection = ListSelection::new(&ui, SelectionMode::Single);
+        ui.mount_tree(Element::new(
+            "list",
+            VirtualList::new(items.read_only(), ROW)?
+                .controller(controller.clone())
+                .selection(selection.clone()),
+        ))?;
+        ui.flush(ui.now())?;
+        items.set(ListSource::new(Broken(Rows {
+            count: 100,
+            generation: 0,
+        })))?;
+        let receipt = controller.reveal("row-50")?;
+        assert!(ui.flush(ui.now()).is_err());
+        assert_eq!(receipt.status(), ListRevealStatus::Pending);
+        items.set(rows(100))?;
+        if follow {
+            controller.set_follow_end(true)?;
+        } else {
+            selection.set_active(Some("row-99".into()))?;
+        }
+        ui.flush(ui.now())?;
+        assert_eq!(receipt.status(), ListRevealStatus::Superseded);
+        assert!(controller.scroll_position().get()?.unwrap().at_end());
+    }
+    Ok(())
+}
+
+#[test]
+fn keyboard_navigation_pauses_and_resumes_following() -> TestResult {
+    let mut f = fixture(100, 200.)?;
+    f.ui.focus(&f.list)?;
+    f.controller.set_follow_end(true)?;
+    f.ui.flush(f.ui.now())?;
+    for (key, follow) in [
+        (KeyCode::Home, ListFollow::Paused),
+        (KeyCode::End, ListFollow::Following),
+    ] {
+        f.ui.key_input(key, KeyAction::Press)?;
+        f.ui.key_input(key, KeyAction::Release)?;
+        f.ui.flush(f.ui.now())?;
+        let p = f.controller.scroll_position().get()?.unwrap();
+        assert_eq!((p.follow, p.origin), (follow, ChangeOrigin::User));
+    }
+    Ok(())
+}

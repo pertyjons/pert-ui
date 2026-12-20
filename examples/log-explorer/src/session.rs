@@ -7,8 +7,8 @@ use crate::model::{self, Level, LineId, MALFORMED_EVERY};
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use pert_ui::{
-    Capacity, Clipboard, ClipboardError, ContentQuery, ListRevealStatus, ProgressStatus,
-    SortDirection, TableSort, TextCommand, ValidationCode,
+    Capacity, Clipboard, ClipboardError, ContentQuery, ListFollow, ProgressStatus, SortDirection,
+    TableSort, TextCommand, ValidationCode,
 };
 use std::{
     cell::RefCell,
@@ -249,13 +249,14 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
         return Err("content search finds lines".into());
     }
 
-    // Following a live tail reveals the last row the filter field leaves.
+    // Follow the filtered table as the live tail grows.
     explorer.tail_interval.set(None);
     explorer.query.set("timeout".to_owned())?;
     for _ in 0..20 {
         s.settle()?;
     }
     explorer.follow.set(true)?;
+    explorer.all.controller.set_follow_end(true)?;
     explorer.set_tail(true)?;
     let before = explorer.store.borrow().entries.len();
     let start = Instant::now();
@@ -263,14 +264,12 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     while start.elapsed() < Duration::from_secs(2) {
         worst = worst.max(s.settle()?);
         let grew = explorer.store.borrow().entries.len() > before;
-        let mounted = matches!(
-            explorer
-                .followed
-                .borrow()
-                .as_ref()
-                .map(|receipt| receipt.status()),
-            Some(ListRevealStatus::Mounted(_))
-        );
+        let mounted = explorer
+            .all
+            .controller
+            .scroll_position()
+            .get()?
+            .is_some_and(|p| p.at_end() && p.follow == ListFollow::Following);
         if grew && mounted {
             break;
         }
@@ -279,17 +278,14 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     explorer.set_tail(false)?;
     s.settle()?;
     let after = explorer.store.borrow().entries.len();
-    let followed = explorer
-        .followed
-        .borrow()
-        .as_ref()
-        .map(|receipt| receipt.status());
+    let followed = explorer.all.controller.scroll_position().get()?;
     println!(
         "tail: {} lines in {:.2?}, worst flush {worst:.2?}, follow {followed:?}",
         after - before,
         start.elapsed(),
     );
-    if after == before || !matches!(followed, Some(ListRevealStatus::Mounted(_))) {
+    if after == before || !followed.is_some_and(|p| p.at_end() && p.follow == ListFollow::Following)
+    {
         return Err("following reveals the last matching row".into());
     }
     explorer.query.set(String::new())?;
@@ -297,6 +293,47 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
         s.settle()?;
     }
     s.bounded("after following")?;
+    let position = explorer.all.controller.scroll_position();
+    if position.get()?.is_some_and(|p| p.maximum > 0.) {
+        s.driver()
+            .pointer(over, PointerKind::Scroll(Point::new(0., -120.)?))?;
+        s.settle()?;
+        if !position
+            .get()?
+            .is_some_and(|p| p.follow == ListFollow::Paused)
+        {
+            return Err("scrolling up pauses the view".into());
+        }
+        // The worker keeps delivering even while the sorted view is paused.
+        let before = explorer.store.borrow().entries.len();
+        explorer.set_tail(true)?;
+        let start = Instant::now();
+        while explorer.store.borrow().entries.len() == before
+            && start.elapsed() < Duration::from_secs(2)
+        {
+            s.settle()?;
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        explorer.set_tail(false)?;
+        s.settle()?;
+        if explorer.store.borrow().entries.len() == before
+            || !position
+                .get()?
+                .is_some_and(|p| p.follow == ListFollow::Paused && !p.at_end())
+        {
+            return Err("new lines arrive without resuming the paused table".into());
+        }
+        let resume = s.widget("resume")?;
+        let point = s.ui.bounds(&resume)?.ok_or("resume laid out")?.center();
+        s.driver().click_at(point)?;
+        s.settle()?;
+        if !position
+            .get()?
+            .is_some_and(|p| p.at_end() && p.follow == ListFollow::Following)
+        {
+            return Err("Resume returns to the displayed end".into());
+        }
+    }
 
     // A tail the UI does not drain fills the mailbox: the lines it could not
     // deliver, and those still queued when it stops, are reported as lost.
@@ -325,6 +362,7 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     explorer.tail_interval.set(None);
     explorer.load(path.clone())?;
     explorer.follow.set(true)?;
+    explorer.all.controller.set_follow_end(true)?;
     explorer.set_tail(true)?;
     let start = Instant::now();
     while s.explorer.progress.get()? != ProgressStatus::Succeeded {
@@ -351,6 +389,7 @@ pub fn run(path: PathBuf, lines: u64) -> Result {
     }
     unique(&explorer)?;
     explorer.follow.set(false)?;
+    explorer.all.controller.set_follow_end(false)?;
 
     // An inspection snapshot asked for from another thread.
     let service = s.ui.inspection_service(Capacity::new(4)?)?;

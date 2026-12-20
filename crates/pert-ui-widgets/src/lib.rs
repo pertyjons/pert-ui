@@ -178,8 +178,8 @@ mod virtual_axis;
 pub use virtual_axis::VirtualAxis;
 mod virtual_list;
 pub use virtual_list::{
-    ListController, ListDropMark, ListDropPlacement, ListDropPoint, ListItems, ListSource,
-    RowHeight, VirtualList,
+    ListController, ListDropMark, ListDropPlacement, ListDropPoint, ListFollow, ListItems,
+    ListScroll, ListSource, RowHeight, VirtualList,
 };
 mod window_titles;
 mod windows;
@@ -239,10 +239,10 @@ pub mod prelude {
     pub use crate::{
         CellEdit, CellEditEnd, CellEditEndReason, DataSource, DataTreeError, FilterCounts,
         FilterMatcher, FilterOutcome, FilterTarget, HiddenActive, ListController, ListDrop,
-        ListDropMark, ListDropPlacement, ListDropPoint, ListDropPosition, ListFilter, ListItems,
-        ListSelection, ListSelectionChange, ListSource, RowHeight, SelectionMode, SortDirection,
-        TableColumn, TableController, TableItems, TableSort, TableSource, TreeController,
-        TreeItems, TreeSource,
+        ListDropMark, ListDropPlacement, ListDropPoint, ListDropPosition, ListFilter, ListFollow,
+        ListItems, ListScroll, ListSelection, ListSelectionChange, ListSource, RowHeight,
+        SelectionMode, SortDirection, TableColumn, TableController, TableItems, TableSort,
+        TableSource, TreeController, TreeItems, TreeSource,
     };
     // Vocabulary: files.
     #[doc(no_inline)]

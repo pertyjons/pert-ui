@@ -1139,6 +1139,28 @@ impl core::marker::Unpin for pert_ui_widgets::ListDropPosition
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ListDropPosition
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListDropPosition
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListDropPosition
+pub enum pert_ui_widgets::prelude::ListFollow
+pub pert_ui_widgets::prelude::ListFollow::Following
+pub pert_ui_widgets::prelude::ListFollow::Off
+pub pert_ui_widgets::prelude::ListFollow::Paused
+impl core::clone::Clone for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ListFollow
+impl core::cmp::PartialEq for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ListFollow
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ListFollow
+impl core::marker::Freeze for pert_ui_widgets::ListFollow
+impl core::marker::Send for pert_ui_widgets::ListFollow
+impl core::marker::Sync for pert_ui_widgets::ListFollow
+impl core::marker::Unpin for pert_ui_widgets::ListFollow
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ListFollow
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListFollow
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListFollow
 #[non_exhaustive] pub enum pert_ui_widgets::prelude::ListingDelivery
 pub pert_ui_widgets::prelude::ListingDelivery::Applied
 pub pert_ui_widgets::prelude::ListingDelivery::Stale
@@ -3494,6 +3516,8 @@ pub struct pert_ui_widgets::prelude::ListController
 impl pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
+pub fn pert_ui_widgets::ListController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ListController
@@ -3581,6 +3605,29 @@ impl core::marker::Unpin for pert_ui_widgets::ListFilter
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ListFilter
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListFilter
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListFilter
+pub struct pert_ui_widgets::prelude::ListScroll
+pub pert_ui_widgets::prelude::ListScroll::follow: pert_ui_widgets::ListFollow
+pub pert_ui_widgets::prelude::ListScroll::maximum: f64
+pub pert_ui_widgets::prelude::ListScroll::offset: f64
+pub pert_ui_widgets::prelude::ListScroll::origin: pert_ui_runtime::runtime::notify::ChangeOrigin
+pub pert_ui_widgets::prelude::ListScroll::viewport: f32
+impl pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::at_end(self) -> bool
+impl core::clone::Clone for pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ListScroll
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ListScroll
+impl core::marker::Freeze for pert_ui_widgets::ListScroll
+impl core::marker::Send for pert_ui_widgets::ListScroll
+impl core::marker::Sync for pert_ui_widgets::ListScroll
+impl core::marker::Unpin for pert_ui_widgets::ListScroll
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ListScroll
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListScroll
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListScroll
 pub struct pert_ui_widgets::prelude::ListSelection
 impl pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::ListSelection::active(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<alloc::string::String>>
@@ -4487,9 +4534,11 @@ pub fn pert_ui_widgets::TableController::filter(&self, &str, &pert_ui_widgets::F
 pub fn pert_ui_widgets::TableController::filter_counts(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::FilterCounts>
 pub fn pert_ui_widgets::TableController::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_widgets::ListSelection, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_widgets::TableColumn>, pert_ui_widgets::TableSource) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::TableController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TableController::set_active_column(&self, core::option::Option<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_column_width(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_sort(&self, core::option::Option<pert_ui_widgets::TableSort>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_source(&self, pert_ui_widgets::TableSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::sort(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableSort>>
@@ -4952,8 +5001,10 @@ pub fn pert_ui_widgets::TreeController::filter_counts(&self) -> pert_ui_runtime:
 pub fn pert_ui_widgets::TreeController::is_expanded(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_widgets::ListSelection, pert_ui_widgets::TreeSource) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TreeController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::TreeController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TreeController::set_expanded(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TreeController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::set_source(&self, pert_ui_widgets::TreeSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::toggle(&self, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::TreeController
@@ -6491,6 +6542,28 @@ impl core::marker::Unpin for pert_ui_widgets::ListDropPosition
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ListDropPosition
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListDropPosition
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListDropPosition
+pub enum pert_ui_widgets::ListFollow
+pub pert_ui_widgets::ListFollow::Following
+pub pert_ui_widgets::ListFollow::Off
+pub pert_ui_widgets::ListFollow::Paused
+impl core::clone::Clone for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::ListFollow
+impl core::cmp::PartialEq for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::ListFollow
+pub fn pert_ui_widgets::ListFollow::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ListFollow
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ListFollow
+impl core::marker::Freeze for pert_ui_widgets::ListFollow
+impl core::marker::Send for pert_ui_widgets::ListFollow
+impl core::marker::Sync for pert_ui_widgets::ListFollow
+impl core::marker::Unpin for pert_ui_widgets::ListFollow
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ListFollow
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListFollow
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListFollow
 #[non_exhaustive] pub enum pert_ui_widgets::ListingDelivery
 pub pert_ui_widgets::ListingDelivery::Applied
 pub pert_ui_widgets::ListingDelivery::Stale
@@ -9538,6 +9611,8 @@ pub struct pert_ui_widgets::ListController
 impl pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
+pub fn pert_ui_widgets::ListController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ListController
@@ -9644,6 +9719,29 @@ impl core::marker::Unpin for pert_ui_widgets::ListFilter
 impl core::marker::UnsafeUnpin for pert_ui_widgets::ListFilter
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListFilter
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListFilter
+pub struct pert_ui_widgets::ListScroll
+pub pert_ui_widgets::ListScroll::follow: pert_ui_widgets::ListFollow
+pub pert_ui_widgets::ListScroll::maximum: f64
+pub pert_ui_widgets::ListScroll::offset: f64
+pub pert_ui_widgets::ListScroll::origin: pert_ui_runtime::runtime::notify::ChangeOrigin
+pub pert_ui_widgets::ListScroll::viewport: f32
+impl pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::at_end(self) -> bool
+impl core::clone::Clone for pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::ListScroll
+pub fn pert_ui_widgets::ListScroll::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::ListScroll
+impl core::marker::StructuralPartialEq for pert_ui_widgets::ListScroll
+impl core::marker::Freeze for pert_ui_widgets::ListScroll
+impl core::marker::Send for pert_ui_widgets::ListScroll
+impl core::marker::Sync for pert_ui_widgets::ListScroll
+impl core::marker::Unpin for pert_ui_widgets::ListScroll
+impl core::marker::UnsafeUnpin for pert_ui_widgets::ListScroll
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::ListScroll
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::ListScroll
 pub struct pert_ui_widgets::ListSelection
 impl pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::ListSelection::active(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<alloc::string::String>>
@@ -10821,9 +10919,11 @@ pub fn pert_ui_widgets::TableController::filter(&self, &str, &pert_ui_widgets::F
 pub fn pert_ui_widgets::TableController::filter_counts(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::FilterCounts>
 pub fn pert_ui_widgets::TableController::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_widgets::ListSelection, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_widgets::TableColumn>, pert_ui_widgets::TableSource) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::TableController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TableController::set_active_column(&self, core::option::Option<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_column_width(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_sort(&self, core::option::Option<pert_ui_widgets::TableSort>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_source(&self, pert_ui_widgets::TableSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::sort(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableSort>>
@@ -11479,8 +11579,10 @@ pub fn pert_ui_widgets::TreeController::filter_counts(&self) -> pert_ui_runtime:
 pub fn pert_ui_widgets::TreeController::is_expanded(&self, &str) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_widgets::ListSelection, pert_ui_widgets::TreeSource) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TreeController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::TreeController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TreeController::set_expanded(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TreeController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::set_source(&self, pert_ui_widgets::TreeSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::toggle(&self, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::TreeController

@@ -79,18 +79,6 @@ impl Entry {
             None => &self.message,
         }
     }
-    /// The row's searchable text: its cells in column order, separated by a
-    /// space, as the table joins `TableItems::text`.
-    pub fn searchable(&self) -> String {
-        format!(
-            "{} {} {} {} {}",
-            self.id.0 + 1,
-            self.time,
-            self.level.name(),
-            self.source,
-            self.message
-        )
-    }
     /// The whole line, as copied.
     pub fn line(&self) -> String {
         format!(

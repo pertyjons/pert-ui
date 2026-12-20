@@ -5,6 +5,7 @@ use std::{
     rc::Rc,
 };
 
+use crate::ChangeOrigin;
 use crate::{
     ArrangeContext, ColorRole, Component, ComponentDetails, Constraints, DragEvent, DragOutcome,
     DragPayload, DragPhase, DragPreview, DragRole, DrawError, DropOperation, DropOperations,
@@ -15,7 +16,7 @@ use crate::{
     ReadSignal, Rect, RowItem, RuntimeError, SemanticAction, SemanticRole, SemanticValue,
     Semantics, Shape, Signal, Size, UpdateContext, VirtualAxis, list_selection::Gesture, scrollbar,
 };
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
 /// The rows a [`VirtualList`] can show, addressed by position and by stable key.
 ///
@@ -245,7 +246,71 @@ impl core::fmt::Debug for ListSource {
     }
 }
 
-/// Reveals rows of a [`VirtualList`] by key from application code.
+/// How a virtualized collection reacts to a change in its displayed extent.
+/// See [`ListController::set_follow_end`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ListFollow {
+    /// Preserve the ordinary top or leading row anchor. The default.
+    #[default]
+    Off,
+    /// Keep the trailing edge in view, even across a resize or source replacement.
+    Following,
+    /// Navigation moved away from the end. Keep the ordinary anchor until
+    /// navigation returns to the end or the application resumes following.
+    Paused,
+}
+
+/// The settled scrolling axis of a list, grid, table body or tree.
+/// Distances are logical pixels, with double precision for long lists.
+/// Estimated lists include estimates for unmeasured lines.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ListScroll {
+    /// Distance from the leading edge, zero at the top or left.
+    pub offset: f64,
+    /// Largest available offset, zero if all rows fit.
+    pub maximum: f64,
+    /// Allocated length along the scrolling axis.
+    pub viewport: f32,
+    /// Whether this viewport follows its displayed end.
+    pub follow: ListFollow,
+    /// Cause of the last change. User scrolling includes thumb and keyboard
+    /// movement. Reveals use `Reveal`, controller requests use `Application`,
+    /// selection navigation follows its selection origin, and layout or data
+    /// changes use `Redescription`.
+    pub origin: ChangeOrigin,
+}
+impl ListScroll {
+    fn same_view(self, other: Self) -> bool {
+        Self {
+            origin: other.origin,
+            ..self
+        } == other
+    }
+
+    /// Whether the viewport reaches the end, including an empty or fitting list.
+    /// This describes geometry independently of [`Self::follow`].
+    #[must_use]
+    pub fn at_end(self) -> bool {
+        self.offset == self.maximum
+    }
+}
+
+enum Notice {
+    Selection(Option<crate::ListSelectionChange>),
+    Scroll,
+}
+
+#[derive(Default)]
+struct ScrollState {
+    seen: Option<u64>,
+    awaiting_viewport: Cell<bool>,
+    follow: Cell<ListFollow>,
+    origin: Cell<Option<ChangeOrigin>>,
+    last: Cell<Option<ListScroll>>,
+    pending: Cell<bool>,
+}
+
+/// Navigates a [`VirtualList`] by key and observes or follows its scrolling axis.
 ///
 /// Created with [`Self::new`] and handed to the list with
 /// [`VirtualList::controller`]. A reveal is a request: the list resolves the key
@@ -305,6 +370,8 @@ impl core::fmt::Debug for ListSource {
 #[derive(Clone)]
 pub struct ListController {
     reveal: Signal<Option<RevealRequest>>,
+    follow: Signal<(u64, bool)>,
+    position: Signal<Option<ListScroll>>,
 }
 
 /// Shows no pending request; a reveal reports through its receipt.
@@ -341,7 +408,64 @@ impl ListController {
     pub fn new(ui: &impl crate::StateOwner) -> Self {
         Self {
             reveal: ui.signal(None),
+            follow: ui.signal((0, false)),
+            position: ui.signal(None),
         }
+    }
+
+    /// Observes the most recent settled position on the UI thread, initially
+    /// `None`. Changes publish after layout, including changes to the range,
+    /// viewport or follow state without motion. Intermediate layouts coalesce.
+    /// While hidden or unmounted the binding retains its last report. Reusing
+    /// the controller replaces that report on the next list's first layout.
+    /// As with [`Self::reveal`], attach to only one list at a time.
+    #[must_use]
+    pub fn scroll_position(&self) -> ReadSignal<Option<ListScroll>> {
+        self.position.read_only()
+    }
+
+    /// Starts or resumes following the displayed end, or stops without moving.
+    /// Off by default. Every `true` requests the end again, even when paused.
+    /// The latest request before update wins. The setting survives remounting,
+    /// while a pause belongs to the mounted viewport.
+    ///
+    /// Following tracks the last displayed line across sorting, filtering,
+    /// appends and measurement changes. It never writes selection or focus.
+    /// Scrolling or navigating away pauses it. Navigating back to the end
+    /// resumes it. A layout clamp alone never resumes a pause. A keyed reveal
+    /// in the same update takes priority. A later follow request supersedes a
+    /// pending reveal, as does following past its mounted range. A horizontal
+    /// list follows the right edge.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{DataSource, Element, Label, ListController, Runtime, Viewport, VirtualList};
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(240., 80., 1.)?)?;
+    /// let rows = |count| DataSource::new((0..count).collect::<Vec<usize>>())
+    ///     .list_rows(|id| id.to_string(), |id| Label::new(id.to_string()));
+    /// let data = ui.signal(rows(20));
+    /// let controller = ListController::new(&ui);
+    /// controller.set_follow_end(true)?;
+    /// ui.mount_tree(Element::new("log", VirtualList::new(&data, 40.)?
+    ///     .controller(controller.clone())))?;
+    /// ui.flush(ui.now())?;
+    /// data.set(rows(21))?;
+    /// ui.flush(ui.now())?;
+    /// let position = controller.scroll_position().get()?.unwrap();
+    /// assert!(position.at_end());
+    /// assert_eq!(position.offset, 760.);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Propagates [`Signal::update`] failures, including shutdown, a borrow
+    /// conflict or a write outside an allowed application or event phase.
+    pub fn set_follow_end(&self, enabled: bool) -> Result<(), RuntimeError> {
+        self.follow.update(|(serial, on)| {
+            *serial = serial.wrapping_add(1);
+            *on = enabled;
+        })
     }
 
     /// Asks the list to scroll to and mount the row with `key`, and returns a
@@ -350,7 +474,9 @@ impl ListController {
     /// The receipt becomes [`ListRevealStatus::NotFound`] at the list's next
     /// update for an unknown key, and [`ListRevealStatus::Mounted`] once the
     /// row is mounted, usually within the same flush. A newer request on this
-    /// controller supersedes an earlier one that has not completed.
+    /// controller supersedes an earlier one that has not completed. A pending
+    /// request is also superseded if navigation displaces its target from the
+    /// mounted range before it can complete.
     ///
     /// # Errors
     /// The errors of [`Signal::set`](crate::Signal::set): `Closed` after the
@@ -559,7 +685,8 @@ pub struct VirtualList {
     /// Changes recorded for [`Self::on_selection_change`] and not yet
     /// delivered, one per requested delivery. A removed callback empties the
     /// slots but keeps them, so the requests already made stay matched.
-    selection_pending: Vec<Option<crate::ListSelectionChange>>,
+    notices: RefCell<VecDeque<Notice>>,
+    scroll_state: Option<ScrollState>,
     notifier: Option<crate::Notifier>,
     outline: bool,
     /// Whether an owner's scrollbar crosses this list's at the far end, so
@@ -593,7 +720,6 @@ pub struct VirtualList {
     /// The items requested at the last update, in order: `(index, key)`.
     mounted: Vec<(usize, String)>,
     range: (usize, usize),
-    needed: Cell<Option<(usize, usize)>>,
     reveal_seen: Unserved,
     revealing: Revealing,
     /// Layout gave the rows another height since the last update.
@@ -918,7 +1044,8 @@ impl VirtualList {
             gate_removals: 0,
             owned_callbacks: false,
             selection_seen: None,
-            selection_pending: Vec::new(),
+            notices: RefCell::default(),
+            scroll_state: None,
             notifier: None,
             activate: None,
             row_press: None,
@@ -937,7 +1064,6 @@ impl VirtualList {
             bar_extents: Cell::new(scrollbar::ScrollbarMetrics::STANDARD),
             mounted: Vec::new(),
             range: (0, 0),
-            needed: Cell::new(None),
             reveal_seen: Unserved::default(),
             revealing: Revealing::default(),
             extent_changed: Cell::new(false),
@@ -1002,6 +1128,7 @@ impl VirtualList {
                 .map_or(0, |request| request.serial),
             source: Some(controller.reveal.clone()),
         };
+        self.scroll_state = Some(ScrollState::default());
         self.controller = Some(controller);
         self
     }
@@ -1280,7 +1407,11 @@ impl VirtualList {
     /// delivery requests stay, and find nothing. The next observation is a
     /// first one again.
     fn discard_selection_changes(&mut self) {
-        self.selection_pending.fill(None);
+        for notice in self.notices.get_mut() {
+            if let Notice::Selection(change) = notice {
+                *change = None;
+            }
+        }
         self.selection_seen = None;
     }
     /// Applies a removal of an owner's callback that the gate records.
@@ -1311,14 +1442,15 @@ impl VirtualList {
         if previous_active != active
             || !(Rc::ptr_eq(&previous_selected, &selected) || previous_selected == selected)
         {
-            self.selection_pending
-                .push(Some(crate::ListSelectionChange {
+            self.notices
+                .get_mut()
+                .push_back(Notice::Selection(Some(crate::ListSelectionChange {
                     previous_active,
                     active: active.clone(),
                     previous_selected,
                     selected: selected.clone(),
                     origin: selection.last_origin(),
-                }));
+                })));
             if let Some(notifier) = &self.notifier {
                 notifier.request();
             }
@@ -1917,9 +2049,84 @@ impl VirtualList {
         (index < self.axis().count()).then_some(index)
     }
 
-    fn scroll(&self, cx: &mut EventContext, offset: f64) -> Result<bool, RuntimeError> {
+    fn following(&self) -> bool {
+        self.scroll_state
+            .as_ref()
+            .is_some_and(|s| s.follow.get() == ListFollow::Following)
+    }
+
+    // A reveal takes priority even when the row is already visible. Before
+    // the first layout its position is provisional until the viewport is known.
+    fn navigate(&self, next: f64, origin: ChangeOrigin) -> bool {
+        let moved = self.offset.replace(next) != next;
+        let Some(state) = &self.scroll_state else {
+            return moved;
+        };
+        let old = state.follow.get();
+        if old != ListFollow::Off {
+            state.awaiting_viewport.set(self.main() == 0.);
+            state
+                .follow
+                .set(if next == self.axis().maximum_offset(self.main()) {
+                    ListFollow::Following
+                } else {
+                    ListFollow::Paused
+                });
+        }
+        let changed = moved || state.follow.get() != old;
+        if changed || state.origin.get().is_some() {
+            state.origin.set(Some(origin));
+        }
+        changed
+    }
+
+    fn observe_scroll(&self) {
+        let (Some(state), Some(notifier)) = (&self.scroll_state, &self.notifier) else {
+            return;
+        };
+        let old = state.last.get();
+        let position = ListScroll {
+            offset: self.offset.get(),
+            maximum: self.axis().maximum_offset(self.main()),
+            viewport: self.main(),
+            follow: state.follow.get(),
+            origin: state.origin.take().unwrap_or_else(|| {
+                if state.pending.get() {
+                    old.map_or(ChangeOrigin::Redescription, |s| s.origin)
+                } else {
+                    ChangeOrigin::Redescription
+                }
+            }),
+        };
+        if old.is_some_and(|last| last.same_view(position)) {
+            return;
+        }
+        state.last.set(Some(position));
+        if !state.pending.replace(true) {
+            self.notices.borrow_mut().push_back(Notice::Scroll);
+            notifier.request();
+        }
+    }
+
+    fn scroll(
+        &self,
+        cx: &mut EventContext,
+        offset: f64,
+        origin: ChangeOrigin,
+    ) -> Result<bool, RuntimeError> {
         let next = self.axis().clamp_offset(offset, self.main());
-        let changed = self.offset.replace(next) != next;
+        // A forward gesture can resume a paused view clamped to the end.
+        // Backward gestures and zero deltas on a fitting list cannot.
+        if next == self.offset.get()
+            && !(offset > next
+                && self
+                    .scroll_state
+                    .as_ref()
+                    .is_some_and(|s| s.follow.get() == ListFollow::Paused))
+        {
+            return Ok(false);
+        }
+        let changed = self.navigate(next, origin);
         if changed {
             cx.invalidate(Invalidation::Layout);
         }
@@ -1956,7 +2163,7 @@ impl VirtualList {
         }
         let bar = self.bar()?;
         if let Some(next) = bar.offset_for_pointer(point, grab) {
-            self.scroll(cx, next)?;
+            self.scroll(cx, next, ChangeOrigin::User)?;
         }
         Ok(())
     }
@@ -2085,7 +2292,7 @@ impl VirtualList {
             })?;
             self.active_index = Some(index);
             let offset = self.axis().reveal(index, self.offset.get(), self.main());
-            self.scroll(cx, offset)?;
+            self.scroll(cx, offset, ChangeOrigin::User)?;
         }
         Ok(())
     }
@@ -2162,16 +2369,29 @@ impl Component for VirtualList {
         Some(self.extent_for_validation())
     }
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        // `observe_selection` requests one delivery per change, so each call
-        // delivers the oldest change, in order with other components' changes.
         self.apply_gate();
-        if self.selection_pending.is_empty() {
-            return Ok(());
+        match self.notices.get_mut().pop_front() {
+            Some(Notice::Selection(Some(change))) => {
+                if let Some(handler) = &mut self.on_selection {
+                    handler(cx, &change)?;
+                }
+            }
+            Some(Notice::Scroll) => {
+                if let (Some(state), Some(controller)) = (&self.scroll_state, &self.controller) {
+                    state.pending.set(false);
+                    if let Some(position) = state.last.get()
+                        && !controller
+                            .position
+                            .get()?
+                            .is_some_and(|last| last.same_view(position))
+                    {
+                        controller.position.set(Some(position))?;
+                    }
+                }
+            }
+            _ => {}
         }
-        match (self.selection_pending.remove(0), &mut self.on_selection) {
-            (Some(change), Some(on_change)) => on_change(cx, &change),
-            _ => Ok(()),
-        }
+        Ok(())
     }
     fn reconcile(&mut self, next: Self) -> Option<Invalidation> {
         // The source binding, axis, lanes, overscan, controller, selection and
@@ -2247,11 +2467,31 @@ impl Component for VirtualList {
             self.placed.get_mut().clear();
             self.replacement_pending.set(true);
         }
+        if let (Some(state), Some(controller)) = (&mut self.scroll_state, &self.controller) {
+            self.notifier.get_or_insert_with(|| cx.notifier());
+            let (serial, enabled) = cx.read(&controller.follow)?;
+            if state.seen != Some(serial) {
+                state.seen = Some(serial);
+                state.awaiting_viewport.set(false);
+                state.follow.set(if enabled {
+                    ListFollow::Following
+                } else {
+                    ListFollow::Off
+                });
+                if enabled && let Some((_, receipt)) = self.revealing.0.take() {
+                    receipt.finish(ListRevealStatus::Superseded);
+                }
+                if serial != 0 {
+                    state.origin.set(Some(ChangeOrigin::Application));
+                    cx.request_layout();
+                }
+            }
+        }
         // A replaced source, such as a filtered one, keeps the row at the top
         // of the viewport where it was, by key, rather than the numeric
         // offset, which would now show another row.
         let anchor = match (&self.snapshot, replaced) {
-            (Some(previous), true) if self.offset.get() > 0.0 => {
+            (Some(previous), true) if !self.following() && self.offset.get() > 0.0 => {
                 let axis = self.axis.borrow();
                 let index = axis.line_at(self.offset.get()) * axis.lanes();
                 previous
@@ -2305,8 +2545,10 @@ impl Component for VirtualList {
                 if active != self.active
                     && let Some(index) = self.active_index
                 {
-                    self.offset
-                        .set(self.axis().reveal(index, self.offset.get(), self.main()));
+                    self.navigate(
+                        self.axis().reveal(index, self.offset.get(), self.main()),
+                        selection.last_origin(),
+                    );
                     cx.request_layout();
                 }
                 self.active = active;
@@ -2322,8 +2564,10 @@ impl Component for VirtualList {
                 older.finish(ListRevealStatus::Superseded);
             }
             if let Some(index) = items.index_of(&request.key) {
-                self.offset
-                    .set(self.axis().reveal(index, self.offset.get(), self.main()));
+                self.navigate(
+                    self.axis().reveal(index, self.offset.get(), self.main()),
+                    ChangeOrigin::Reveal,
+                );
                 cx.request_layout();
                 self.revealing.0 = Some((request.key, request.receipt));
             } else {
@@ -2335,12 +2579,22 @@ impl Component for VirtualList {
             && let Some((key, _)) = &self.revealing.0
             && let Some(index) = items.index_of(key)
         {
-            self.offset
-                .set(self.axis().reveal(index, self.offset.get(), self.main()));
-            self.needed.take();
+            self.navigate(
+                self.axis().reveal(index, self.offset.get(), self.main()),
+                ChangeOrigin::Reveal,
+            );
             cx.request_layout();
         }
-        let (start, end) = self.needed.take().unwrap_or_else(|| self.wanted());
+        // Resolve navigation against the prior viewport before following.
+        // Compute the range here because navigation can invalidate the window
+        // that prompted this update.
+        if self.following() {
+            let end = self.axis().maximum_offset(self.main());
+            if self.offset.replace(end) != end || replaced {
+                cx.request_layout();
+            }
+        }
+        let (start, end) = self.wanted();
         let count = self.axis().count();
         let (start, end) = (start.min(count), end.min(count));
         // Items outside the range stay mounted while they own focus or a
@@ -2384,10 +2638,16 @@ impl Component for VirtualList {
         // A requested row completes its receipt once it is mounted and stays
         // wanted; mounting it schedules the next update, which finds it.
         if let Some((key, receipt)) = &self.revealing.0 {
+            let wanted = self.mounted.iter().any(|(_, wanted)| wanted == key);
             if items.index_of(key).is_none() {
                 receipt.finish(ListRevealStatus::NotFound);
                 self.revealing.0 = None;
-            } else if self.mounted.iter().any(|(_, wanted)| wanted == key)
+            } else if !wanted && self.main() > 0. {
+                // A competing navigation displaced the target. Before first
+                // layout the window is empty and the request still stands.
+                receipt.finish(ListRevealStatus::Superseded);
+                self.revealing.0 = None;
+            } else if wanted
                 && let Some(child) = cx.children().iter().find(|child| child.key() == key)
             {
                 receipt.finish(ListRevealStatus::Mounted(child.id().clone()));
@@ -2465,8 +2725,22 @@ impl Component for VirtualList {
         if self.axis().is_estimated() {
             self.measure_lines(cx, size)?;
         }
-        self.offset
-            .set(self.axis().clamp_offset(self.offset.get(), self.main()));
+        let axis = self.axis();
+        let maximum = axis.maximum_offset(self.main());
+        let next = if self.following() {
+            maximum
+        } else {
+            axis.clamp_offset(self.offset.get(), self.main())
+        };
+        self.offset.set(next);
+        if self.main() > 0.
+            && let Some(state) = &self.scroll_state
+            && state.awaiting_viewport.take()
+            && next == maximum
+        {
+            state.follow.set(ListFollow::Following);
+        }
+        drop(axis);
         let shown = Rect::from_size(size);
         let mut placed = HashMap::with_capacity(cx.len());
         // Whether the children are the rows last requested, which they are
@@ -2519,9 +2793,11 @@ impl Component for VirtualList {
             placed.clear();
         }
         *self.placed.borrow_mut() = placed;
+        if adopted {
+            self.observe_scroll();
+        }
         let wanted = self.wanted();
         if wanted != self.range {
-            self.needed.set(Some(wanted));
             cx.request_update();
         }
         // If the row height changed while a reveal is pending, schedule the
@@ -2712,7 +2988,11 @@ impl Component for VirtualList {
                 } else {
                     delta.y()
                 };
-                if self.scroll(cx, self.offset.get() + f64::from(amount))? {
+                if self.scroll(
+                    cx,
+                    self.offset.get() + f64::from(amount),
+                    ChangeOrigin::User,
+                )? {
                     return Ok(InputOutcome::Handled);
                 }
             }
@@ -2839,7 +3119,7 @@ impl Component for VirtualList {
                 _ => return Ok(InputOutcome::Ignored),
             }
         };
-        Ok(if self.scroll(cx, next)? {
+        Ok(if self.scroll(cx, next, ChangeOrigin::User)? {
             InputOutcome::Handled
         } else {
             InputOutcome::Ignored
@@ -2857,7 +3137,11 @@ impl Component for VirtualList {
             (0.0, size.height(), rect.y(), rect.height())
         };
         let delta = scrollbar::reveal_delta(start, extent, target, length);
-        self.scroll(cx, self.offset.get() + f64::from(delta))
+        self.scroll(
+            cx,
+            self.offset.get() + f64::from(delta),
+            ChangeOrigin::Reveal,
+        )
     }
 
     fn hit_test_foreground(&self, point: Point) -> bool {
@@ -2960,7 +3244,11 @@ impl Component for VirtualList {
         }
         // The rows move under a still pointer, so the runtime resolves the drag
         // again after this layout and the insertion line follows.
-        if self.scroll(cx, self.offset.get() + f64::from(self.autoscroll))? {
+        if self.scroll(
+            cx,
+            self.offset.get() + f64::from(self.autoscroll),
+            ChangeOrigin::User,
+        )? {
             cx.set_timer(AUTOSCROLL_INTERVAL)?;
         } else {
             self.autoscroll = 0.0;

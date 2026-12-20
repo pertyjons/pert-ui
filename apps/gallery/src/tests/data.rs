@@ -1190,3 +1190,29 @@ fn the_shadow_editor_applies_effects_and_casters_to_its_preview_and_code() {
     assert!(ui.validation_report().issues.is_empty());
     assert!(ui.next_deadline().is_none(), "the editor schedules nothing");
 }
+
+#[test]
+fn virtual_list_follows_appends_and_pauses_on_a_jump() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(960., 1200., 1.).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "virtual");
+    for (action, state, row) in [
+        ("follow-end", "Following", "entry-99999"),
+        ("append", "Following", "entry-100009"),
+        ("jump-first", "Paused", "entry-0"),
+        ("append", "Paused", "entry-0"),
+        ("follow-end", "Following", "entry-100019"),
+        ("stop-follow", "Off", "entry-100019"),
+    ] {
+        let button = find(&ui, &root, action);
+        click(&mut ui, &button);
+        assert!(
+            text(&ui, "catalog-position")[0].starts_with(state),
+            "{action} {:?}",
+            text(&ui, "catalog-position")
+        );
+        let _ = find(&ui, &root, row);
+        assert!(ui.children(&find(&ui, &root, "catalog")).unwrap().len() < 40);
+    }
+}

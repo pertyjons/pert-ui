@@ -730,3 +730,28 @@ fn a_density_change_reaims_a_pending_reveal_even_when_the_mounted_range_is_uncha
     );
     Ok(())
 }
+
+#[test]
+fn following_estimated_lines_settles_against_the_last_measured_row() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+    let items = ui.signal(ListSource::new(Mixed(3000)));
+    let controller = ListController::new(&ui);
+    controller.set_follow_end(true)?;
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::estimated(items.read_only(), 30.)?.controller(controller.clone()),
+    ))?;
+    for count in [3000, 3011, 3020] {
+        items.set(ListSource::new(Mixed(count)))?;
+        ui.flush(ui.now())?;
+        let rows = mounted_rows(&ui, &list);
+        let (index, row) = rows.last().unwrap();
+        assert_eq!(*index, count - 1);
+        assert_eq!(row.y() + row.height(), 200.);
+        assert!(controller.scroll_position().get()?.unwrap().at_end());
+        assert!(rows.len() < 20);
+        assert_eq!(ui.next_deadline(), None);
+    }
+    Ok(())
+}

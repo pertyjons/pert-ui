@@ -2,10 +2,9 @@
 //! tree grouped by source, a detail pane, background loading and a live tail.
 use crate::model::{self, Entry, Level, LineId, Parsed, Store};
 use pert_ui::{
-    Capacity, CollectionFilter, CommandId, CommandScope, FilterMatcher, KeyChord,
-    ListRevealReceipt, ListRevealStatus, Mailbox, NormalizedValue, ProgressBar, ProgressStatus,
-    SendError, TableColumn, TableController, TableItems, TableSort, TableSource, TreeController,
-    TreeItems, TreeSource, UiSender,
+    Capacity, CollectionFilter, CommandId, CommandScope, KeyChord, ListFollow, Mailbox,
+    NormalizedValue, ProgressBar, ProgressStatus, SendError, TableColumn, TableController,
+    TableItems, TableSort, TableSource, TreeController, TreeItems, TreeSource, UiSender,
 };
 use pert_ui::{prelude::*, windowing::*};
 use std::{
@@ -301,8 +300,6 @@ pub struct Explorer {
     pub shown: ReadSignal<String>,
     pub detail: Signal<String>,
     pub follow: Signal<bool>,
-    /// The latest follow reveal, read when the next one is issued.
-    pub followed: RefCell<Option<ListRevealReceipt>>,
     /// The current load; lines of an earlier one are dropped.
     load: Cell<u64>,
     /// The tail worker that may deliver; changing it stops the running one.
@@ -367,7 +364,6 @@ impl Explorer {
             shown,
             detail: ui.signal("Select a line to see it here.".to_owned()),
             follow: ui.signal(false),
-            followed: RefCell::new(None),
             load: Cell::new(0),
             tail: Arc::new(AtomicU64::new(0)),
             next_id: Arc::new(AtomicU64::new(0)),
@@ -512,8 +508,7 @@ impl Explorer {
                 order.insert(at, position as u32);
             }
         }
-        self.republish()?;
-        self.follow_last()
+        self.republish()
     }
 
     /// Rebuilds every table's order from the store, for a changed filter or
@@ -576,48 +571,6 @@ impl Explorer {
             Kind::All => &self.all,
             Kind::Errors => &self.errors,
         }
-    }
-
-    /// While following, reveals the last row the main table shows (not the
-    /// last line stored: a filter may hide it and a sort may place it
-    /// elsewhere), and reports how the previous reveal ended.
-    fn follow_last(&self) -> Result<(), RuntimeError> {
-        if !self.follow.get()? {
-            return Ok(());
-        }
-        let previous = self
-            .followed
-            .borrow()
-            .as_ref()
-            .map(ListRevealReceipt::status);
-        if previous == Some(ListRevealStatus::NotFound) {
-            self.status
-                .set("Following: the last line was not found".to_owned())?;
-        }
-        let last = self.last_shown()?;
-        if let Some(key) = last {
-            *self.followed.borrow_mut() = Some(self.all.controller.reveal(key)?);
-        }
-        Ok(())
-    }
-
-    /// The key of the last row the main table shows after the filter field
-    /// too, which matches the query as the table does: case-insensitively
-    /// against the row's cells joined in column order.
-    fn last_shown(&self) -> Result<Option<String>, RuntimeError> {
-        let query = self.query.get()?;
-        let query = query.trim();
-        let store = self.store.borrow();
-        let matcher = FilterMatcher::substring();
-        Ok(self
-            .all
-            .order
-            .borrow()
-            .iter()
-            .rev()
-            .map(|position| &store.entries[*position as usize])
-            .find(|entry| query.is_empty() || matcher.matches(query, &entry.searchable()))
-            .map(|entry| entry.id.key()))
     }
 
     /// The detail pane's text for a line.
@@ -879,12 +832,18 @@ pub fn build(ui: &mut Runtime, path: PathBuf) -> Result<(Rc<Explorer>, WidgetId)
     let following = explorer.clone();
     let follow = Toggle::new(&explorer.follow, "Follow").on_change(move |_, on| {
         following.set_tail(on)?;
-        following.follow_last()
+        following.all.controller.set_follow_end(on)
     });
+    let controller = explorer.all.controller.clone();
+    let paused = controller
+        .scroll_position()
+        .map(|position| position.is_some_and(|p| p.follow == ListFollow::Paused))?;
+    let resume = Button::new("Resume", move |_| controller.set_follow_end(true)).enabled(paused);
     let toolbar = Row::new([
         Element::new("levels", levels),
         Element::new("all-sources", clear_source),
         Element::new("follow", follow),
+        Element::new("resume", resume),
         Element::new(
             "progress",
             ProgressBar::bound(explorer.progress.read_only()),

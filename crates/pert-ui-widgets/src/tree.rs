@@ -545,6 +545,22 @@ impl TreeController {
     pub fn filter_counts(&self) -> ReadSignal<crate::FilterCounts> {
         self.0.counts.read_only()
     }
+    /// Observes the vertical position of the visible, flattened tree.
+    /// See [`ListController::scroll_position`] for timing and lifetime.
+    #[must_use]
+    pub fn scroll_position(&self) -> crate::ReadSignal<Option<crate::ListScroll>> {
+        self.0.reveal.scroll_position()
+    }
+
+    /// Starts or resumes following the last displayed row, or stops in place.
+    /// See [`ListController::set_follow_end`] for pause and navigation behavior.
+    ///
+    /// # Errors
+    /// Propagates [`ListController::set_follow_end`] signal write errors.
+    pub fn set_follow_end(&self, enabled: bool) -> Result<(), RuntimeError> {
+        self.0.reveal.set_follow_end(enabled)
+    }
+
     /// Asks the tree to scroll to and mount the row of the node `key`.
     ///
     /// A request, served like [`ListController::reveal`](crate::ListController::reveal):

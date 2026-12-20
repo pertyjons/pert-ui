@@ -1612,7 +1612,19 @@ calling the builders still addresses that window; programmatic placement wins
 over initial geometry. Same-key redescription keeps the mounted controller.
 
 A `ListController` addresses one mounted list at a time, including hidden lists.
-Reuse it for another list only after the prior one is removed. Committed scroll,
+Reuse it for another list only after the prior one is removed.
+
+For a growing log, call `controller.set_follow_end(true)?` on a list, table
+or tree controller. The viewport follows the displayed order, so filtering
+and sorting determine which row is last. Scroll away to read earlier rows
+while new data arrives. Scroll back to the end or call the same method again
+to resume. Pass `false` to stop without moving. Bind a status label to
+`controller.scroll_position()`. After the first layout, its `ListScroll`
+reports the offset, maximum, viewport length and follow state. Use
+`at_end()` for geometry and `ListFollow::Paused` to enable a resume button.
+A paused view can still fit all rows after filtering.
+
+Committed scroll,
 divider, region, label-column and window geometry is reported live through
 `ScrollArea::on_scroll`, `SplitPane::on_resize`, `RegionLayout::on_resize`,
 `PropertyGrid::on_resize`, `FloatingWindow::on_frame` and the `Geometry` kind of

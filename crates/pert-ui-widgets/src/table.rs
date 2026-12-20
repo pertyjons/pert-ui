@@ -921,6 +921,22 @@ impl TableController {
     pub fn columns(&self) -> Vec<TableColumn> {
         self.0.shared.columns.borrow().clone()
     }
+    /// Observes the vertical position of the body below the header.
+    /// See [`ListController::scroll_position`] for timing and lifetime.
+    #[must_use]
+    pub fn scroll_position(&self) -> crate::ReadSignal<Option<crate::ListScroll>> {
+        self.0.reveal.scroll_position()
+    }
+
+    /// Starts or resumes following the last displayed row, or stops in place.
+    /// See [`ListController::set_follow_end`] for pause and navigation behavior.
+    ///
+    /// # Errors
+    /// Propagates [`ListController::set_follow_end`] signal write errors.
+    pub fn set_follow_end(&self, enabled: bool) -> Result<(), RuntimeError> {
+        self.0.reveal.set_follow_end(enabled)
+    }
+
     /// Asks the table to scroll vertically to and mount the row with `key`.
     ///
     /// A request, served like [`ListController::reveal`](crate::ListController::reveal):

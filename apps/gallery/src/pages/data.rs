@@ -10,7 +10,7 @@ use pert_ui::images;
 use pert_ui::prelude::*;
 use std::{cell::RefCell, rc::Rc};
 
-/// One hundred thousand rows, of which only the ones near the viewport exist.
+/// A growing catalog, of which only the ones near the viewport exist.
 struct Catalog {
     count: usize,
     status: Signal<String>,
@@ -63,11 +63,23 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
     const ROWS: usize = 100_000;
     // Pick reports beside the list rather than in the window's status bar.
     let picked = ui.signal("No entry picked yet.".to_owned());
-    let catalog = ui.signal(ListSource::new(Catalog {
-        count: ROWS,
-        status: picked.clone(),
-    }));
+    let count = ui.signal(ROWS);
+    let status = picked.clone();
+    let catalog = count.read_only().map(move |count| {
+        ListSource::new(Catalog {
+            count: *count,
+            status: status.clone(),
+        })
+    })?;
     let controller = ListController::new(ui);
+    let follow = controller.clone();
+    let stop = controller.clone();
+    let position = controller
+        .scroll_position()
+        .map(|position| match position {
+            None => "Waiting for layout".to_owned(),
+            Some(p) => format!("{:?} · {:.0} / {:.0} px", p.follow, p.offset, p.maximum),
+        })?;
     let receipt = ui.signal(None::<ListRevealReceipt>);
     let reveal = |key: &str, text: &str, row: String| {
         let (controller, receipt) = (controller.clone(), receipt.clone());
@@ -84,11 +96,11 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
     let entry = |number: usize| format!("entry-{}", number - 1);
     Ok(page([section(
         "virtual",
-        "VirtualList with 100,000 rows",
+        "VirtualList starting with 100,000 rows",
         [
             intro(
                 "help",
-                "Only the rows near the viewport are mounted, plus a few of overscan; scroll by wheel, keyboard or the bar, Tab through the mounted buttons, or jump to a row by key. A focused row stays mounted while scrolled away. The line below the buttons reports each jump's outcome: found and mounted, or no row with that key.",
+                "Only the rows near the viewport are mounted, plus a few of overscan; scroll by wheel, keyboard or the bar, Tab through the mounted buttons, or jump to a row by key. A focused row stays mounted while scrolled away. The line below the buttons reports each jump's outcome: found and mounted, or no row with that key. Choose Follow / resume and append rows. Scroll back to pause, then return to the end to resume.",
             ),
             Element::new(
                 "jumps",
@@ -119,11 +131,31 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
                     "catalog",
                     // A row holds a button, 40 px with the row's spacing;
                     // a shorter fixed row height would cut it off.
-                    VirtualList::new(catalog.read_only(), 40.0)?.controller(controller.clone()),
+                    VirtualList::new(catalog, 40.0)?.controller(controller.clone()),
                 )
                 .with_label("Catalog"),
             ),
             label("picked", picked.read_only()),
+            Element::new(
+                "tail-controls",
+                Wrap::new([
+                    Element::new(
+                        "follow-end",
+                        Button::new("Follow / resume", move |_| follow.set_follow_end(true)),
+                    ),
+                    Element::new(
+                        "append",
+                        Button::new("Append 10", move |_| {
+                            count.update(|n| *n = n.saturating_add(10))
+                        }),
+                    ),
+                    Element::new(
+                        "stop-follow",
+                        Button::new("Stop following", move |_| stop.set_follow_end(false)),
+                    ),
+                ]),
+            ),
+            label("catalog-position", position),
         ],
     )]))
 }

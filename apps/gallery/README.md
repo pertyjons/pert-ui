@@ -121,7 +121,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Lists, tables & files › File browser | `files` | Open a folder in the sample library. Slow listing lets you see late results being discarded. |
 | Lists, tables & files › File dialog | `file-dialog` | Choose a file and reopen the same request. It remembers the last accepted folder. |
 | Lists, tables & files › Drag & drop | `dragdrop` | Drag a track from one list to the other. Use the copy modifier to keep the original. |
-| Lists, tables & files › Virtual list | `virtual` | Jump to the last keyed row, then back to the first. Only nearby rows are mounted. |
+| Lists, tables & files › Virtual list | `virtual` | Choose Follow / resume and Append 10. Jump to the first row to pause, append again, then resume. Only nearby rows are mounted. |
 | Text, graphics & appearance › Typography & drawing | `text` | Choose a style and a color, then compare how a long text is cut. |
 | Text, graphics & appearance › Fonts & icons | `fonts` | Change the default font, inspect a truncated label and compare icons inside rich text. |
 | Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |

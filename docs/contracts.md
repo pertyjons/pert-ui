@@ -538,6 +538,25 @@ rather than ending the drag session; resize revocation restores geometry.
 
 ### Geometry notifications
 
+Virtual lists, table bodies and flattened trees publish a one-axis
+`ListScroll` through their controller's `scroll_position()` in the event phase
+after layout settles. The signal starts at `None`, coalesces intermediate
+layouts and retains the last report while hidden or removed. A change to the
+range, viewport or follow state also counts, even at the same offset.
+Layout and data changes use `Redescription`, explicit follow requests use
+`Application`, and navigation carries its origin.
+
+Following is opt-in. It tracks the trailing edge of the displayed order after
+filtering, sorting, expansion or measurement. Navigation away pauses following
+and restores ordinary anchoring. Returning by navigation or requesting
+`set_follow_end(true)` resumes it. A layout clamp alone preserves a pause.
+The latest setting survives remounting, but the pause belongs to the mounted
+view. A keyed reveal takes priority over a simultaneous follow request and
+uses the previous offset to minimize movement. A later request to follow,
+or following past the pending target's mounted range, supersedes its receipt.
+After a clamp to the end, scrolling forward resumes a paused view even if
+the offset is already at its maximum.
+
 Committed geometry is observable live through callbacks with a `ChangeOrigin`:
 `ScrollArea::on_scroll`, `SplitPane::on_resize`, `RegionLayout::on_resize`,
 `PropertyGrid::on_resize`, `FloatingWindow::on_frame` and

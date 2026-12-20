@@ -743,3 +743,45 @@ fn a_failed_row_press_does_not_leave_a_reorder_armed() -> TestResult {
     assert!(log.borrow().is_empty());
     Ok(())
 }
+
+#[test]
+fn following_tracks_table_and_tree_bodies_without_selecting() -> TestResult {
+    for table in [true, false] {
+        let mut f = Stage::new()?;
+        f.ui.set_viewport(Viewport::new(400., 80., 1.)?)?;
+        let (element, position) = if table {
+            f.table.set_follow_end(true)?;
+            (
+                Element::new("collection", Table::new(&f.table, TALL)?),
+                f.table.scroll_position(),
+            )
+        } else {
+            f.tree.set_follow_end(true)?;
+            (
+                Element::new("collection", Tree::new(&f.tree, TALL)?),
+                f.tree.scroll_position(),
+            )
+        };
+        f.describe(element.with_grow(1))?;
+        let end = position.get()?.unwrap();
+        assert!(end.at_end() && end.offset > 0., "table {table} {end:?}");
+        assert_eq!(end.follow, ListFollow::Following);
+        let receipt = if table {
+            f.table.reveal("row0")?
+        } else {
+            f.tree.reveal("row0")?
+        };
+        settle(&mut f.ui);
+        assert!(matches!(receipt.status(), ListRevealStatus::Mounted(_)));
+        assert_eq!(position.get()?.unwrap().follow, ListFollow::Paused);
+        assert!(f.selection.active().get()?.is_none());
+        f.selection.set_active(Some("row2".into()))?;
+        settle(&mut f.ui);
+        let last = position.get()?.unwrap();
+        assert_eq!(
+            (last.follow, last.origin),
+            (ListFollow::Following, ChangeOrigin::Application)
+        );
+    }
+    Ok(())
+}

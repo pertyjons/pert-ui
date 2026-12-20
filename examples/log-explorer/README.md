@@ -12,6 +12,11 @@ by text, level and source, sort the tables, follow a live tail, detach the
 Errors view into its own window and copy the selected lines with Ctrl+C
 (Command+C on macOS).
 
+Turn on **Follow** to start the live tail and follow the end of the main
+table in its current sort and filter order. Scroll up to pause the view
+while lines keep arriving. Scroll to the bottom or click **Resume** to
+catch up. Turn off **Follow** to stop the tail.
+
 ## How it works
 
 - [main.rs](src/main.rs) lists what the example shows and starts the window.
