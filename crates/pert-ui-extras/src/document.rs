@@ -228,6 +228,14 @@ impl TextDocument {
         let (i, k) = self.tree.locate(byte);
         self.tree.line(i).is_char_boundary(k).then_some((i, k))
     }
+    fn grapheme_boundary(&self, at: usize) -> bool {
+        self.paragraph_at(at).is_some_and(|(i, k)| {
+            let text = self.tree.line(i);
+            unicode_segmentation::GraphemeCursor::new(k, text.len(), true).is_boundary(text, 0)
+                == Ok(true)
+        })
+    }
+
     fn check(&self, range: &Range<usize>) -> Result<(), TextDocumentError> {
         if range.start > range.end
             || range.end > self.len()
@@ -316,8 +324,9 @@ impl<'de> serde::Deserialize<'de> for TextDocument {
 mod control;
 mod heights;
 pub use control::{
-    DecorationError, Document, DocumentController, DocumentDecoration, DocumentDecorations,
-    DocumentLayout, DocumentSelection, DocumentSource,
+    CompletionError, CompletionTrigger, DecorationError, Document, DocumentCompletion,
+    DocumentController, DocumentDecoration, DocumentDecorations, DocumentLayout, DocumentSelection,
+    DocumentSource,
 };
 
 #[cfg(test)]

@@ -340,16 +340,28 @@ loop.
 
 ## Document word completion
 
-`Document::completions` is opt-in. The application supplies a synchronous
-provider that runs in the input after a successful text edit and its change
-callback, on Backspace with suggestions open, or on primary modifier + Space.
-A request uses the committed revision and a collapsed caret at a word end.
-The shortcut also allows an empty prefix. A new request replaces the list.
+Completion is opt-in. The last of `Document::completions` and
+`Document::completion_provider` wins. The synchronous callback runs in the
+input after committed typing and its change callback, on Backspace with
+suggestions open, or on primary modifier + Space. It receives the current
+snapshot and a collapsed caret. Preedit and its commit suppress requests.
+
+- Word completion offers case-sensitive suffixes at a word end. The shortcut
+  also allows an empty prefix.
+- An edit provider can complete inside words. It receives `CompletionTrigger`
+  to distinguish word input, explicit requests and configured characters.
+  An opted-in last character takes precedence over word input.
+  Each `DocumentCompletion` belongs to the revision used to construct it.
+  The replacement uses absolute UTF-8 byte endpoints in that revision.
+  The caret uses an insertion-relative byte offset checked against grapheme
+  boundaries in the resulting document, including the joins. Invalid proposals
+  return `CompletionError` before they reach the list.
 
 The editor arranges suggestions inside its viewport and keeps keyboard and
 IME focus. Only a visible list takes unmodified Up, Down, Enter and Escape.
-Enter or a primary press inserts the suffix through the same revision,
-permission and undo checks as typing. Escape dismisses without editing.
+Enter or a primary press accepts through the same revision, permission,
+change callback and undo path as typing. Undo restores the original caret
+and redo restores the proposed caret. Escape dismisses without editing.
 Preedit, a source or selection replacement, permission loss, redescription,
 scrolling and focus loss discard the list. Inspection reports the selected
 index while visible and omits suggestion text.

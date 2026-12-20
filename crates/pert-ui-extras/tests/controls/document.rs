@@ -1007,3 +1007,191 @@ fn completions_follow_the_visible_window_and_drop_on_redescription() -> Result {
     assert_eq!(doc.get()?.to_string(), "choice7");
     Ok(())
 }
+
+#[test]
+fn completions_request_members_immediately_on_an_opted_in_character() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("src v = lfo-1")?);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone()).completion_provider(".", |snapshot, at, trigger| {
+            assert_eq!(trigger, CompletionTrigger::Character('.'));
+            assert_eq!(snapshot.to_string(), "src v = lfo-1.");
+            assert_eq!(at, snapshot.len());
+            vec![DocumentCompletion::new(snapshot, at..at, "out", "out", 3).unwrap()]
+        }),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    key(&mut ui, KeyCode::End);
+    frame(&mut ui);
+    ui.text_input(".")?;
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(doc.get()?.to_string(), "src v = lfo-1.out");
+    assert_eq!(ui.focused(), Some(id));
+    chord(&mut ui, KeyCode::KeyZ);
+    assert_eq!(doc.get()?.to_string(), "src v = lfo-1.");
+    Ok(())
+}
+
+#[test]
+fn completions_replace_whole_token_and_restore_both_carets() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(340., 160., 1.25)?)?;
+    let head = "π 🦀\n";
+    let doc = ui.signal(TextDocument::new(&format!("{head}phax"))?);
+    let changes = Rc::new(RefCell::new(Vec::new()));
+    let log = changes.clone();
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone())
+            .completion_provider(".", move |snapshot, at, trigger| {
+                assert_eq!(trigger, CompletionTrigger::Explicit);
+                assert_eq!(at, head.len() + 3);
+                vec![
+                    DocumentCompletion::new(
+                        snapshot,
+                        at - 3..at + 1,
+                        "phasor(rate[, sync])",
+                        "phasor()",
+                        7,
+                    )
+                    .unwrap(),
+                ]
+            })
+            .on_change(move |change, _| {
+                log.borrow_mut().push(change.clone());
+                Ok(())
+            }),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    chord(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::ArrowLeft);
+    frame(&mut ui);
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert!(completion_index(&ui).is_some());
+    assert!(changes.borrow().is_empty());
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    let caret = |n: usize| InspectValue::Text(format!("{n}..{n}"));
+    assert_eq!(doc.get()?.to_string(), format!("{head}phasor()"));
+    assert_eq!(prop(&ui, "selection"), caret(head.len() + 7));
+    assert_eq!(changes.borrow().len(), 1);
+    assert_eq!(changes.borrow()[0].removed, head.len()..head.len() + 4);
+    assert_eq!(changes.borrow()[0].inserted, head.len()..head.len() + 8);
+    chord(&mut ui, KeyCode::KeyZ);
+    frame(&mut ui);
+    assert_eq!(doc.get()?.to_string(), format!("{head}phax"));
+    assert_eq!(prop(&ui, "selection"), caret(head.len() + 3));
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+    chord(&mut ui, KeyCode::KeyZ);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+    frame(&mut ui);
+    assert_eq!(prop(&ui, "selection"), caret(head.len() + 7));
+    assert_eq!(doc.get()?.to_string(), format!("{head}phasor()"));
+    assert_eq!(ui.focused(), Some(id));
+    Ok(())
+}
+
+#[test]
+fn completions_reject_invalid_positions_and_check_joined_graphemes() -> Result {
+    let doc = TextDocument::new("éa\u{301}")?;
+    for range in [
+        1..2,
+        2..3,
+        0..usize::MAX,
+        std::ops::Range { start: 2, end: 0 },
+    ] {
+        assert!(
+            matches!(DocumentCompletion::new(&doc, range.clone(), "x","x",1),
+            Err(CompletionError::InvalidRange(r)) if r==range)
+        );
+    }
+    for (text, offset) in [("é", 1), ("e\u{301}", 1), ("a", usize::MAX), ("\u{301}", 0)] {
+        assert!(
+            matches!(DocumentCompletion::new(&doc,2..2,"letter",text,offset),
+            Err(CompletionError::InvalidCaret(n)) if n==offset)
+        );
+    }
+    for label in ["  ", "a\nb", "x\u{2028}"] {
+        assert!(matches!(
+            DocumentCompletion::new(&doc, 0..0, label, "a", 1),
+            Err(CompletionError::InvalidLabel)
+        ));
+    }
+    assert!(matches!(
+        DocumentCompletion::new(&doc, 0..0, "x", "\0", 1),
+        Err(CompletionError::Document(TextDocumentError::InvalidText))
+    ));
+    assert_eq!(doc.to_string(), "éa\u{301}");
+    Ok(())
+}
+
+#[test]
+fn completions_skip_foreign_revisions_and_recheck_permission_before_acceptance() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("x")?);
+    let allowed = ui.signal(true);
+    let stale = DocumentCompletion::new(&TextDocument::new("ax")?, 0..2, "foreign", "other", 5)?;
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone())
+            .editable(allowed.read_only())
+            .completion_provider(".", move |snapshot, at, trigger| {
+                assert_eq!(trigger, CompletionTrigger::Word);
+                assert_eq!(at, 1);
+                vec![
+                    stale.clone(),
+                    DocumentCompletion::new(snapshot, 0..2, "alpha", "alpha", 5).unwrap(),
+                ]
+            }),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    ui.text_input("a")?;
+    frame(&mut ui);
+    key(&mut ui, KeyCode::ArrowDown);
+    assert_eq!(completion_index(&ui), Some(InspectValue::Number(0.)));
+    allowed.set(false)?;
+    key(&mut ui, KeyCode::Enter);
+    frame(&mut ui);
+    assert_eq!(doc.get()?.to_string(), "ax");
+    assert_eq!(ui.focused(), Some(id));
+    assert!(completion_index(&ui).is_none());
+    Ok(())
+}
+
+#[test]
+fn completions_invalid_range_leaves_the_focused_editor_untouched() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
+    let doc = ui.signal(TextDocument::new("🦀")?);
+    let revision = doc.get()?.revision();
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone()).completion_provider("", |snapshot, _, trigger| {
+            assert_eq!(trigger, CompletionTrigger::Explicit);
+            let invalid = DocumentCompletion::new(snapshot, 1..2, "bad", "x", 1);
+            assert!(matches!(invalid, Err(CompletionError::InvalidRange(_))));
+            invalid.into_iter().collect()
+        }),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    let selection = prop(&ui, "selection");
+    chord(&mut ui, KeyCode::Space);
+    frame(&mut ui);
+    assert_eq!(doc.get()?.revision(), revision);
+    assert_eq!(prop(&ui, "selection"), selection);
+    assert_eq!(ui.focused(), Some(id));
+    assert!(completion_index(&ui).is_none());
+    Ok(())
+}

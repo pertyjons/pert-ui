@@ -20,6 +20,52 @@ impl core::marker::Unpin for pert_ui_extras::document::ChangeKind
 impl core::marker::UnsafeUnpin for pert_ui_extras::document::ChangeKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::ChangeKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::ChangeKind
+#[non_exhaustive] pub enum pert_ui_extras::document::CompletionError
+pub pert_ui_extras::document::CompletionError::Document(pert_ui_extras::document::TextDocumentError)
+pub pert_ui_extras::document::CompletionError::InvalidCaret(usize)
+pub pert_ui_extras::document::CompletionError::InvalidLabel
+pub pert_ui_extras::document::CompletionError::InvalidRange(core::ops::range::Range<usize>)
+impl core::clone::Clone for pert_ui_extras::document::CompletionError
+pub fn pert_ui_extras::document::CompletionError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::document::CompletionError
+impl core::cmp::PartialEq for pert_ui_extras::document::CompletionError
+pub fn pert_ui_extras::document::CompletionError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_extras::document::TextDocumentError> for pert_ui_extras::document::CompletionError
+pub fn pert_ui_extras::document::CompletionError::from(pert_ui_extras::document::TextDocumentError) -> Self
+impl core::error::Error for pert_ui_extras::document::CompletionError
+pub fn pert_ui_extras::document::CompletionError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_extras::document::CompletionError
+pub fn pert_ui_extras::document::CompletionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_extras::document::CompletionError
+pub fn pert_ui_extras::document::CompletionError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_extras::document::CompletionError
+impl core::marker::Freeze for pert_ui_extras::document::CompletionError
+impl core::marker::Send for pert_ui_extras::document::CompletionError
+impl core::marker::Sync for pert_ui_extras::document::CompletionError
+impl core::marker::Unpin for pert_ui_extras::document::CompletionError
+impl core::marker::UnsafeUnpin for pert_ui_extras::document::CompletionError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::CompletionError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::CompletionError
+pub enum pert_ui_extras::document::CompletionTrigger
+pub pert_ui_extras::document::CompletionTrigger::Character(char)
+pub pert_ui_extras::document::CompletionTrigger::Explicit
+pub pert_ui_extras::document::CompletionTrigger::Word
+impl core::clone::Clone for pert_ui_extras::document::CompletionTrigger
+pub fn pert_ui_extras::document::CompletionTrigger::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::document::CompletionTrigger
+impl core::cmp::PartialEq for pert_ui_extras::document::CompletionTrigger
+pub fn pert_ui_extras::document::CompletionTrigger::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::document::CompletionTrigger
+pub fn pert_ui_extras::document::CompletionTrigger::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::document::CompletionTrigger
+impl core::marker::StructuralPartialEq for pert_ui_extras::document::CompletionTrigger
+impl core::marker::Freeze for pert_ui_extras::document::CompletionTrigger
+impl core::marker::Send for pert_ui_extras::document::CompletionTrigger
+impl core::marker::Sync for pert_ui_extras::document::CompletionTrigger
+impl core::marker::Unpin for pert_ui_extras::document::CompletionTrigger
+impl core::marker::UnsafeUnpin for pert_ui_extras::document::CompletionTrigger
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::CompletionTrigger
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::CompletionTrigger
 #[non_exhaustive] pub enum pert_ui_extras::document::DecorationError
 pub pert_ui_extras::document::DecorationError::InvalidParagraph(usize)
 pub pert_ui_extras::document::DecorationError::InvalidRange(core::ops::range::Range<usize>)
@@ -91,6 +137,8 @@ pub fn pert_ui_extras::document::TextDocumentError::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_extras::document::TextDocumentError
 impl core::cmp::PartialEq for pert_ui_extras::document::TextDocumentError
 pub fn pert_ui_extras::document::TextDocumentError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_extras::document::TextDocumentError> for pert_ui_extras::document::CompletionError
+pub fn pert_ui_extras::document::CompletionError::from(pert_ui_extras::document::TextDocumentError) -> Self
 impl core::error::Error for pert_ui_extras::document::TextDocumentError
 impl core::fmt::Debug for pert_ui_extras::document::TextDocumentError
 pub fn pert_ui_extras::document::TextDocumentError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -106,6 +154,8 @@ impl core::marker::UnsafeUnpin for pert_ui_extras::document::TextDocumentError
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::TextDocumentError
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::TextDocumentError
 pub struct pert_ui_extras::document::Document(_)
+impl pert_ui_extras::document::Document
+pub fn pert_ui_extras::document::Document::completion_provider(self, impl core::convert::Into<alloc::string::String>, impl core::ops::function::Fn(&pert_ui_extras::document::TextDocument, usize, pert_ui_extras::document::CompletionTrigger) -> alloc::vec::Vec<pert_ui_extras::document::DocumentCompletion> + 'static) -> Self
 impl pert_ui_extras::document::Document
 pub fn pert_ui_extras::document::Document::completions(self, impl core::ops::function::Fn(&pert_ui_extras::document::TextDocument, usize, &str) -> alloc::vec::Vec<alloc::string::String> + 'static) -> Self
 impl pert_ui_extras::document::Document
@@ -160,6 +210,20 @@ impl core::marker::Unpin for pert_ui_extras::document::Document
 impl core::marker::UnsafeUnpin for pert_ui_extras::document::Document
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::Document
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::Document
+pub struct pert_ui_extras::document::DocumentCompletion
+impl pert_ui_extras::document::DocumentCompletion
+pub fn pert_ui_extras::document::DocumentCompletion::new(&pert_ui_extras::document::TextDocument, core::ops::range::Range<usize>, impl core::convert::Into<alloc::string::String>, &str, usize) -> core::result::Result<Self, pert_ui_extras::document::CompletionError>
+impl core::clone::Clone for pert_ui_extras::document::DocumentCompletion
+pub fn pert_ui_extras::document::DocumentCompletion::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_extras::document::DocumentCompletion
+pub fn pert_ui_extras::document::DocumentCompletion::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::document::DocumentCompletion
+impl core::marker::Send for pert_ui_extras::document::DocumentCompletion
+impl core::marker::Sync for pert_ui_extras::document::DocumentCompletion
+impl core::marker::Unpin for pert_ui_extras::document::DocumentCompletion
+impl core::marker::UnsafeUnpin for pert_ui_extras::document::DocumentCompletion
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::DocumentCompletion
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::DocumentCompletion
 pub struct pert_ui_extras::document::DocumentController
 impl pert_ui_extras::document::DocumentController
 pub fn pert_ui_extras::document::DocumentController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self

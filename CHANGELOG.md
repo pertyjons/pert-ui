@@ -9,6 +9,9 @@ history (this file at commit f5fde76).
 
 - Added `Document::completions` for application-provided word suggestions
   at the caret. Keyboard and pointer selection keep focus in the editor.
+  Added `Document::completion_provider`, `CompletionTrigger`,
+  `DocumentCompletion` and `CompletionError` for trigger characters, separate
+  labels, checked replacement ranges and placement of the caret after edits.
 
 - Added the optional `plot` feature in `pert-ui-extras` with `PlotSeriesId`,
   `PlotSeries`, `PlotData` and `PlotError` to project shared records into

@@ -139,6 +139,7 @@ impl Document {
 }
 
 mod completion;
+pub use completion::{CompletionError, CompletionTrigger, DocumentCompletion};
 mod decorations;
 pub use decorations::{DecorationError, DocumentDecoration, DocumentDecorations};
 mod controller;
@@ -1077,6 +1078,19 @@ impl Control {
                     c.inserted.end
                 }),
         ));
+        self.commit_edit(cx, next, change, to)
+    }
+
+    fn commit_edit(
+        &mut self,
+        cx: &EventContext,
+        next: TextDocument,
+        change: Option<TextChange>,
+        to: Selection,
+    ) -> Result<bool, RuntimeError> {
+        let Some(doc) = self.doc.as_ref() else {
+            return Ok(false);
+        };
         let Some(change) = change else {
             self.stop_input(cx);
             self.preferred_x = None;
@@ -1519,7 +1533,7 @@ impl Control {
                 }
                 let refresh = self.list.is_some() && e.code == Backspace;
                 if self.replace(cx, range, if e.code == Enter { "\n" } else { "" })? && refresh {
-                    self.suggest(cx, false)?;
+                    self.suggest(cx, CompletionTrigger::Word)?;
                 }
                 return Ok(true);
             }
@@ -1937,7 +1951,7 @@ impl Component for Document {
             {
                 let accepted = self.0.replace(cx, self.0.selection.range(), &text)?;
                 if accepted && !composing {
-                    self.0.suggest(cx, false)?;
+                    self.0.suggest_after_typing(cx, &text)?;
                 }
             }
         }

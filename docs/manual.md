@@ -121,6 +121,15 @@ runs during input. The [text editor](../examples/text-editor/) searches nearby
 paragraphs. Type `First line Fi` and press Enter to complete the second
 `First`. Undo removes only the inserted `rst`.
 
+For language-aware suggestions use `Document::completion_provider`. Pass
+`"."` to request members immediately after a dot. The callback can also
+handle explicit requests in the middle of an identifier. For example,
+at `pha|x` the host can replace bytes `0..4` using
+`DocumentCompletion::new(&doc, 0..4, "phasor(rate[, sync])", "phasor()", 7)`.
+The list shows the signature and accepting places the caret between the
+parentheses. Check the result before offering the item. The application
+chooses the token boundaries and ranks the matches.
+
 Use `Document::decorations` to color ranges, underline diagnostics and mark
 numbered paragraphs. Build `DocumentDecorations` from the snapshot you
 analyzed. Check its revision against the current text before publishing a

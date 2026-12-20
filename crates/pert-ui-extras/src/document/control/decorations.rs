@@ -2,7 +2,6 @@
 use super::super::DocumentRevision;
 use super::*;
 use std::{collections::BTreeMap, sync::Arc};
-use unicode_segmentation::GraphemeCursor;
 
 /// One theme-colored mark in a [DocumentDecorations] batch.
 /// Ranges are nonempty, half-open UTF-8 byte ranges in the whole snapshot.
@@ -80,17 +79,14 @@ impl DocumentDecorations {
                 }
             }
         }
-        let boundary = |at| {
-            doc.paragraph_at(at).is_some_and(|(i, k)| {
-                let text = doc.tree.line(i);
-                GraphemeCursor::new(k, text.len(), true).is_boundary(text, 0) == Ok(true)
-            })
-        };
         for spans in [&mut layers.foreground, &mut layers.underline] {
             spans.sort_unstable_by_key(|(r, _)| (r.start, r.end));
             let mut end = 0;
             for (r, _) in spans.iter() {
-                if r.start >= r.end || !boundary(r.start) || !boundary(r.end) {
+                if r.start >= r.end
+                    || !doc.grapheme_boundary(r.start)
+                    || !doc.grapheme_boundary(r.end)
+                {
                     return Err(DecorationError::InvalidRange(r.clone()));
                 }
                 if r.start < end {
