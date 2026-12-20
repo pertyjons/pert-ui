@@ -1019,6 +1019,108 @@ fn completions_follow_the_visible_window_and_drop_on_redescription() -> Result {
 }
 
 #[test]
+fn completions_refresh_exposed_triggers_only_while_open() -> Result {
+    for (ch, dismiss) in [('.', false), ('.', true), ('\n', false)] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(340., 160., 1.)?)?;
+        let doc = ui.signal(TextDocument::new("")?);
+        let id = ui.mount_tree(Element::new(
+            "editor",
+            Document::edit(doc.clone()).completion_provider(".\n", move |snapshot, at, trigger| {
+                let names: &[&str] = if at == 4 {
+                    assert_eq!(trigger, CompletionTrigger::Character(ch));
+                    &["left", "right"]
+                } else {
+                    assert_eq!(trigger, CompletionTrigger::Word);
+                    &["right"]
+                };
+                names
+                    .iter()
+                    .map(|&name| {
+                        DocumentCompletion::new(snapshot, 4..at, name, name, name.len()).unwrap()
+                    })
+                    .collect()
+            }),
+        ))?;
+        frame(&mut ui);
+        ui.focus(&id)?;
+        let prefix = format!("out{ch}");
+        ui.text_input(&prefix)?;
+        frame(&mut ui);
+        ui.text_input("r")?;
+        frame(&mut ui);
+        assert!(completion_index(&ui).is_some());
+        let mut driver = Driver::new(&mut ui);
+        if dismiss {
+            driver.key(KeyCode::Escape)?;
+        }
+        driver.key(KeyCode::Backspace)?;
+        assert_eq!(doc.get()?.to_string(), prefix);
+        if dismiss {
+            assert!(completion_index(driver.runtime()).is_none());
+        } else {
+            driver.key(KeyCode::ArrowDown)?;
+            assert_eq!(
+                completion_index(driver.runtime()),
+                Some(InspectValue::Number(1.))
+            );
+            driver.key(KeyCode::Enter)?;
+            assert_eq!(doc.get()?.to_string(), format!("{prefix}right"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn completions_navigate_beyond_eight_independently_of_visible_rows() -> Result {
+    use std::num::NonZeroU8;
+    for (height, cap, down, click_row, expected) in [
+        (85., None, 8, None, "slew"),
+        (85., Some(10), 9, None, "sah"),
+        (400., Some(2), 8, Some(1), "slew"),
+        (400., None, 8, Some(0), "sr"),
+    ] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(340., height, 1.)?)?;
+        let doc = ui.signal(TextDocument::new("")?);
+        let mut editor = Document::edit(doc.clone())
+            .completion_provider(
+                "",
+                word_completions(|_, _, _| {
+                    [
+                        "sr", "sin", "sqrt", "sum", "sign", "sub", "step", "scale", "slew", "sah",
+                    ]
+                    .map(String::from)
+                    .to_vec()
+                }),
+            )
+            .completion_limit(NonZeroU8::new(10).unwrap());
+        if let Some(rows) = cap {
+            editor = editor.completion_visible_rows(NonZeroU8::new(rows).unwrap());
+        }
+        let id = ui.mount_tree(Element::new("editor", editor))?;
+        frame(&mut ui);
+        ui.focus(&id)?;
+        ui.text_input("out = s")?;
+        frame(&mut ui);
+        let mut driver = Driver::new(&mut ui);
+        for _ in 0..down {
+            driver.key(KeyCode::ArrowDown)?;
+        }
+        if let Some(row) = click_row {
+            let caret = driver.runtime().text_input_state().unwrap().1.caret;
+            let y =
+                caret.y() + caret.height() + (row as f32 + 0.5) * (caret.height().max(18.) + 6.);
+            driver.click_at(Point::new(caret.x() + 10., y)?)?;
+        } else {
+            driver.key(KeyCode::Enter)?;
+        }
+        assert_eq!(doc.get()?.to_string(), format!("out = {expected}"));
+    }
+    Ok(())
+}
+
+#[test]
 fn completions_request_members_immediately_on_an_opted_in_character() -> Result {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(340., 160., 1.)?)?;

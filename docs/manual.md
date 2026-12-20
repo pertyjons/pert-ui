@@ -129,7 +129,14 @@ at `pha|x` the host can replace bytes `0..4` using
 `DocumentCompletion::new(&doc, 0..4, "phasor(rate[, sync])", "phasor()", 7)`.
 The list shows the signature and accepting places the caret between the
 parentheses. Check the result before offering the item. The application
-chooses the token boundaries and ranks the matches.
+chooses the token boundaries and ranks the matches. With suggestions open,
+Backspace from `out.r` to `out.` requests members again.
+
+By default the editor keeps eight distinct suggestions and shows as many
+whole rows as fit above or below the caret. Use `Document::completion_limit`
+to keep more candidates and `Document::completion_visible_rows` to cap the
+popup height in rows. Both take a `std::num::NonZeroU8`. Up and Down reach
+all retained suggestions even when only one row fits.
 
 Use `Document::decorations` to color ranges, underline diagnostics and mark
 numbered paragraphs. Build `DocumentDecorations` from the snapshot you

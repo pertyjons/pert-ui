@@ -345,7 +345,9 @@ wins. The synchronous callback runs in the input after committed typing and
 its change callback, on Backspace with suggestions visible, or on Ctrl+Space
 (also Command+Space on macOS if delivered). It receives the current snapshot,
 a collapsed caret and a `CompletionTrigger`. A configured last character
-takes precedence over word input. Preedit and its commit suppress requests.
+takes precedence over word input. Backspace checks the newly exposed character
+before the caret and never reopens a dismissed list. Preedit and its commit
+suppress requests.
 
 The application can replace a token around the caret or use
 `word_completions` to adapt a word lookup. This adapter offers case-sensitive
@@ -358,6 +360,13 @@ The caret uses an insertion-relative byte offset checked against grapheme
 boundaries in the resulting text, including the joins. Invalid proposals
 return `CompletionError` before they reach the list. Only accepting a
 suggestion builds the replacement document.
+
+The editor keeps the first eight distinct current-revision labels in provider
+order by default. `Document::completion_limit` sets the retained count and
+`Document::completion_visible_rows` optionally caps the whole rows that fit
+above or below the caret. Each setting accepts 1 through 255 independently.
+Up and Down wrap across all retained items. The visible range follows the
+selection and only its labels are laid out.
 
 The editor arranges suggestions inside its viewport and keeps keyboard and
 IME focus. Only a visible list takes unmodified Up, Down, Enter and Escape.

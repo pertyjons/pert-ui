@@ -22,6 +22,9 @@ the current paragraph and up to 32 preceding paragraphs, considering the first
 and Down to choose, Enter or a click to accept, and Escape to dismiss.
 Undo removes the completed suffix in one step. The example uses
 `Document::completion_provider` with the `word_completions` adapter.
+It keeps the default limit of eight suggestions and lets the available
+space determine how many rows appear. Up and Down reach all eight when
+the list is full, even in a short window.
 
 **Edit › Find** opens a bar above the text. Press Enter in the search field
 for the next match; search wraps to the top. **Match case** starts on.

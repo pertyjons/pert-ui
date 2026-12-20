@@ -155,7 +155,9 @@ impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::TextD
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::TextDocumentError
 pub struct pert_ui_extras::document::Document(_)
 impl pert_ui_extras::document::Document
+pub fn pert_ui_extras::document::Document::completion_limit(self, core::num::nonzero::NonZeroU8) -> Self
 pub fn pert_ui_extras::document::Document::completion_provider(self, impl core::convert::Into<alloc::string::String>, impl core::ops::function::Fn(&pert_ui_extras::document::TextDocument, usize, pert_ui_extras::document::CompletionTrigger) -> alloc::vec::Vec<pert_ui_extras::document::DocumentCompletion> + 'static) -> Self
+pub fn pert_ui_extras::document::Document::completion_visible_rows(self, core::num::nonzero::NonZeroU8) -> Self
 impl pert_ui_extras::document::Document
 pub fn pert_ui_extras::document::Document::controller(self, &pert_ui_extras::document::DocumentController) -> Self
 pub fn pert_ui_extras::document::Document::disabled(self) -> Self

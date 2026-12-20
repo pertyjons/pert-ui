@@ -11,6 +11,9 @@ history (this file at commit f5fde76).
   `DocumentCompletion` and `CompletionError` for caret-anchored suggestions
   with trigger characters, separate labels and checked replacement ranges.
   The editor keeps focus and builds the document change on acceptance.
+  `Document::completion_limit` sets the candidate limit (default eight).
+  `Document::completion_visible_rows` optionally caps the rows that fit.
+  Backspace refreshes an open list when it exposes a trigger character.
   **Breaking:** replaced `.completions(lookup)` with
   `.completion_provider("", word_completions(lookup))` for word suffixes.
 

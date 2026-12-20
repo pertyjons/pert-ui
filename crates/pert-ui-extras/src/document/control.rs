@@ -1,6 +1,7 @@
 //! Shared document viewport and editor event handling.
 use super::{ChangeKind, TextChange, TextDocument, heights::Heights};
 use pert_ui::*;
+use std::num::NonZeroU8;
 use std::{cell::RefCell, collections::VecDeque, fmt, ops::Range, rc::Rc};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -245,6 +246,8 @@ struct Projection {
 }
 struct Control {
     provider: Option<completion::Provider>,
+    completion_limit: Option<NonZeroU8>,
+    completion_visible_rows: Option<NonZeroU8>,
     list: RefCell<Option<completion::List>>,
     menu: TextClipboardMenu,
     source: DocumentSource,
@@ -322,6 +325,8 @@ impl Control {
             clicks: ClickCounter::default(),
             thumb: None,
             provider: None,
+            completion_limit: None,
+            completion_visible_rows: None,
             list: RefCell::default(),
             callback: None,
             observer: None,
@@ -1541,7 +1546,7 @@ impl Control {
                     .is_some_and(|list| list.selected().is_some())
                     && e.code == Backspace;
                 if self.replace(cx, range, if e.code == Enter { "\n" } else { "" })? && refresh {
-                    self.suggest(cx, CompletionTrigger::Word)?;
+                    self.suggest_after_edit(cx, None)?;
                 }
                 return Ok(true);
             }
@@ -1738,6 +1743,8 @@ impl Control {
         self.caret_line = next.caret_line;
         *self.list.get_mut() = None;
         self.provider = next.provider;
+        self.completion_limit = next.completion_limit;
+        self.completion_visible_rows = next.completion_visible_rows;
         self.callback = next.callback;
         if self.observer.is_none() || next.observer.is_none() {
             self.reported = None;
@@ -1960,7 +1967,7 @@ impl Component for Document {
             {
                 let accepted = self.0.replace(cx, self.0.selection.range(), &text)?;
                 if accepted && !composing {
-                    self.0.suggest_after_typing(cx, &text)?;
+                    self.0.suggest_after_edit(cx, Some(&text))?;
                 }
             }
         }
