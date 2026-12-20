@@ -105,6 +105,8 @@ impl Default for ParagraphCache {
 /// let layout = ui.event(&id, |cx| cx.paragraph("abc", None,
 ///     TextStyle::Body, ParagraphDirection::Auto))??;
 /// assert_eq!(layout.selection(3, 0)?.byte_range(), 0..3);
+/// let boxes = layout.cluster_boxes(pert_ui::Rect::from_size(layout.size()))?;
+/// assert_eq!(boxes[0].0, 0..1);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -417,6 +419,54 @@ impl ParagraphLayout {
         s.rectangles(&self.geometry)
     }
 
+    /// Returns UTF-8 byte ranges and advance boxes for shaped clusters that
+    /// intersect the paragraph-local viewport, in visual order on each line.
+    /// Boxes use logical pixels and are returned whole. They include spaces,
+    /// exclude zero-area advances and can differ from glyph ink bounds.
+    /// A cluster can span multiple characters. Byte order can run backwards.
+    ///
+    /// Use this to paint many ranges without querying selection geometry
+    /// separately for each. Scans lines and the clusters on intersecting
+    /// lines once, allocating for returned boxes. No rasterization occurs.
+    ///
+    /// # Errors
+    /// Returns a geometry error for unrepresentable shaped coordinates.
+    pub fn cluster_boxes(
+        &self,
+        viewport: Rect,
+    ) -> Result<Vec<(std::ops::Range<usize>, Rect)>, crate::GeometryError> {
+        let mut boxes = Vec::new();
+        if viewport.is_empty() {
+            return Ok(boxes);
+        }
+        let scale = self.geometry.scale;
+        for line in self.geometry.shaped.lines() {
+            // Match selection geometry, including the content outside the line box.
+            let m = line.metrics();
+            let top = m.block_min_coord.min(m.content_block_min_coord) / scale;
+            let bottom = m.block_max_coord.max(m.content_block_max_coord) / scale;
+            if bottom <= top || bottom <= viewport.y() || top >= viewport.y() + viewport.height() {
+                continue;
+            }
+            let mut x = f64::from(m.offset) + f64::from(m.inline_min_coord);
+            for cluster in line.runs().flat_map(|run| run.visual_clusters()) {
+                let next = x + f64::from(cluster.advance());
+                let left = x as f32 / scale;
+                let right = next as f32 / scale;
+                x = next;
+                if right <= left || right <= viewport.x() || left >= viewport.x() + viewport.width()
+                {
+                    continue;
+                }
+                let rect = Rect::new(left, top, right - left, bottom - top)?;
+                if !rect.intersection(viewport).is_empty() {
+                    boxes.push((cluster.text_range(), rect));
+                }
+            }
+        }
+        Ok(boxes)
+    }
+
     fn tile(
         &self,
         rect: Bounds,
@@ -590,6 +640,38 @@ mod tests {
             Ok(())
         }
     }
+    #[test]
+    fn visible_clusters_follow_wrapping_and_bidi_selection() -> Result<(), RuntimeError> {
+        let mut ui = Runtime::new();
+        let id = ui.mount_tree(Element::new("root", Empty))?;
+        ui.event(&id, |cx| -> Result<(), RuntimeError> {
+            let text = "abc אבג abc אבג abc אבג";
+            let layout = cx.paragraph(
+                text,
+                Some(72.),
+                TextStyle::Body,
+                ParagraphDirection::LeftToRight,
+            )?;
+            let full = Rect::from_size(layout.size());
+            let boxes = layout.cluster_boxes(full)?;
+            assert!(boxes.windows(2).any(|p| p[0].0.start > p[1].0.start));
+            assert!(boxes.last().unwrap().1.y() > boxes[0].1.y());
+            for (bytes, rect) in &boxes {
+                let selection = layout.selection(bytes.start, bytes.end)?;
+                let expected = layout.rectangles(selection)?[0];
+                assert!((rect.x() - expected.x()).abs() < 0.001);
+                assert!((rect.width() - expected.width()).abs() < 0.001);
+                assert_eq!(rect.y(), expected.y());
+                assert!((rect.height() - expected.height()).abs() < 0.001);
+            }
+            assert!(layout.cluster_boxes(Rect::new(1., 1., 0., 1.)?)?.is_empty());
+            let first = boxes[0].1;
+            let slice = Rect::new(first.x() + first.width() / 2., first.y(), 1., 1.)?;
+            assert_eq!(layout.cluster_boxes(slice)?, boxes[..1]);
+            Ok(())
+        })?
+    }
+
     #[test]
     fn oversized_paragraph_is_selectable_and_tiles_are_cropped() -> Result<(), RuntimeError> {
         let mut ui = Runtime::new();

@@ -17106,6 +17106,7 @@ impl pert_ui_runtime::ParagraphLayout
 pub fn pert_ui_runtime::ParagraphLayout::at_byte(&self, usize, pert_ui_runtime::CaretAffinity) -> core::result::Result<pert_ui_runtime::TextSelection, pert_ui_runtime::TextEditError>
 pub fn pert_ui_runtime::ParagraphLayout::at_point(&self, pert_ui_scene::primitives::Point) -> pert_ui_runtime::TextSelection
 pub fn pert_ui_runtime::ParagraphLayout::caret(&self, pert_ui_runtime::TextSelection) -> core::result::Result<pert_ui_scene::display_list::Rect, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_runtime::ParagraphLayout::cluster_boxes(&self, pert_ui_scene::display_list::Rect) -> core::result::Result<alloc::vec::Vec<(core::ops::range::Range<usize>, pert_ui_scene::display_list::Rect)>, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_runtime::ParagraphLayout::moved(&self, pert_ui_runtime::TextSelection, pert_ui_runtime::TextMovement, pert_ui_runtime::SelectionExtension) -> pert_ui_runtime::TextSelection
 pub fn pert_ui_runtime::ParagraphLayout::paint(&self, &mut pert_ui_runtime::Painter, pert_ui_scene::primitives::Point, pert_ui_scene::display_list::Rect, pert_ui_scene::display_list::Color) -> core::result::Result<(), pert_ui_runtime::DrawError>
 pub fn pert_ui_runtime::ParagraphLayout::raster_markers(&self) -> usize

@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `ParagraphLayout::cluster_boxes` for inspecting visible text ranges
+  and their visual positions in one pass.
+
 - Added `Table::cell_ranges`, `TableController::cell_range`, `TableCellRange`
   and `TableCellPosition` for rectangular selection by drag or Shift navigation
   with edge scrolling across virtualized rows and frozen columns.
