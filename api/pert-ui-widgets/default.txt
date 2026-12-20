@@ -719,6 +719,30 @@ impl core::marker::Unpin for pert_ui_widgets::DialogStatus
 impl core::marker::UnsafeUnpin for pert_ui_widgets::DialogStatus
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::DialogStatus
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::DialogStatus
+pub enum pert_ui_widgets::prelude::EnterAdvance
+pub pert_ui_widgets::prelude::EnterAdvance::NextCell
+pub pert_ui_widgets::prelude::EnterAdvance::NextRow
+pub pert_ui_widgets::prelude::EnterAdvance::PreviousCell
+pub pert_ui_widgets::prelude::EnterAdvance::PreviousRow
+pub pert_ui_widgets::prelude::EnterAdvance::Stay
+impl core::clone::Clone for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::EnterAdvance
+impl core::cmp::PartialEq for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::EnterAdvance
+impl core::marker::StructuralPartialEq for pert_ui_widgets::EnterAdvance
+impl core::marker::Freeze for pert_ui_widgets::EnterAdvance
+impl core::marker::Send for pert_ui_widgets::EnterAdvance
+impl core::marker::Sync for pert_ui_widgets::EnterAdvance
+impl core::marker::Unpin for pert_ui_widgets::EnterAdvance
+impl core::marker::UnsafeUnpin for pert_ui_widgets::EnterAdvance
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::EnterAdvance
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::EnterAdvance
 #[non_exhaustive] pub enum pert_ui_widgets::prelude::EntryColumn
 pub pert_ui_widgets::prelude::EntryColumn::Modified
 pub pert_ui_widgets::prelude::EntryColumn::Name
@@ -3518,6 +3542,7 @@ pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::State
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::ListController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ListController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ListController
@@ -4453,6 +4478,7 @@ pub struct pert_ui_widgets::prelude::Table
 impl pert_ui_widgets::Table
 pub fn pert_ui_widgets::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_widgets::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::layout::Element, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
+pub fn pert_ui_widgets::Table::enter_advance(self, pert_ui_widgets::EnterAdvance) -> Self
 pub fn pert_ui_widgets::Table::new(&pert_ui_widgets::TableController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
@@ -4539,6 +4565,7 @@ pub fn pert_ui_widgets::TableController::selection(&self) -> pert_ui_widgets::Li
 pub fn pert_ui_widgets::TableController::set_active_column(&self, core::option::Option<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_column_width(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_sort(&self, core::option::Option<pert_ui_widgets::TableSort>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_source(&self, pert_ui_widgets::TableSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::sort(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableSort>>
@@ -5005,6 +5032,7 @@ pub fn pert_ui_widgets::TreeController::scroll_position(&self) -> pert_ui_runtim
 pub fn pert_ui_widgets::TreeController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TreeController::set_expanded(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TreeController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::set_source(&self, pert_ui_widgets::TreeSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::toggle(&self, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::TreeController
@@ -6026,6 +6054,30 @@ impl core::marker::Unpin for pert_ui_widgets::EdgeMode
 impl core::marker::UnsafeUnpin for pert_ui_widgets::EdgeMode
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::EdgeMode
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::EdgeMode
+pub enum pert_ui_widgets::EnterAdvance
+pub pert_ui_widgets::EnterAdvance::NextCell
+pub pert_ui_widgets::EnterAdvance::NextRow
+pub pert_ui_widgets::EnterAdvance::PreviousCell
+pub pert_ui_widgets::EnterAdvance::PreviousRow
+pub pert_ui_widgets::EnterAdvance::Stay
+impl core::clone::Clone for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::EnterAdvance
+impl core::cmp::PartialEq for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::default() -> Self
+impl core::fmt::Debug for pert_ui_widgets::EnterAdvance
+pub fn pert_ui_widgets::EnterAdvance::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_widgets::EnterAdvance
+impl core::marker::StructuralPartialEq for pert_ui_widgets::EnterAdvance
+impl core::marker::Freeze for pert_ui_widgets::EnterAdvance
+impl core::marker::Send for pert_ui_widgets::EnterAdvance
+impl core::marker::Sync for pert_ui_widgets::EnterAdvance
+impl core::marker::Unpin for pert_ui_widgets::EnterAdvance
+impl core::marker::UnsafeUnpin for pert_ui_widgets::EnterAdvance
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::EnterAdvance
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::EnterAdvance
 #[non_exhaustive] pub enum pert_ui_widgets::EntryColumn
 pub pert_ui_widgets::EntryColumn::Modified
 pub pert_ui_widgets::EntryColumn::Name
@@ -9613,6 +9665,7 @@ pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::State
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
 pub fn pert_ui_widgets::ListController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::ListController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::ListController
 pub fn pert_ui_widgets::ListController::clone(&self) -> Self
 impl core::fmt::Debug for pert_ui_widgets::ListController
@@ -10838,6 +10891,7 @@ pub struct pert_ui_widgets::Table
 impl pert_ui_widgets::Table
 pub fn pert_ui_widgets::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_widgets::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::layout::Element, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
+pub fn pert_ui_widgets::Table::enter_advance(self, pert_ui_widgets::EnterAdvance) -> Self
 pub fn pert_ui_widgets::Table::new(&pert_ui_widgets::TableController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
@@ -10924,6 +10978,7 @@ pub fn pert_ui_widgets::TableController::selection(&self) -> pert_ui_widgets::Li
 pub fn pert_ui_widgets::TableController::set_active_column(&self, core::option::Option<alloc::string::String>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_column_width(&self, &str, pert_ui_scene::primitives::Length) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TableController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_sort(&self, core::option::Option<pert_ui_widgets::TableSort>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_source(&self, pert_ui_widgets::TableSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::sort(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableSort>>
@@ -11583,6 +11638,7 @@ pub fn pert_ui_widgets::TreeController::scroll_position(&self) -> pert_ui_runtim
 pub fn pert_ui_widgets::TreeController::selection(&self) -> pert_ui_widgets::ListSelection
 pub fn pert_ui_widgets::TreeController::set_expanded(&self, &str, bool) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::set_follow_end(&self, bool) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_widgets::TreeController::set_row_markers(&self, impl core::iter::traits::collect::IntoIterator<Item = (alloc::string::String, pert_ui_runtime::runtime::theme::ColorRole)>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::set_source(&self, pert_ui_widgets::TreeSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TreeController::toggle(&self, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 impl core::clone::Clone for pert_ui_widgets::TreeController

@@ -452,6 +452,11 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
             notes: written.clone(),
         }),
     )?;
+    table_state.set_row_markers([
+        ("sample-2".into(), ColorRole::Primary),
+        ("sample-5".into(), ColorRole::Warning),
+        ("sample-99999".into(), ColorRole::Success),
+    ])?;
     let sorted = table_state.clone();
     // The order the gallery shows, which a saved note keeps.
     let descending = Rc::new(std::cell::Cell::new(false));
@@ -592,7 +597,7 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                 crate::gallery::help(
                     "table-help",
                     "Editing, sorting and moving columns",
-                    "Click Sample to sort; the gallery reorders its own data and hands it back. Drag a column edge to resize it. Drag the titles from Square root to Parity to reorder those columns, or press Alt with Left or Right on a cell; Sample and Note stay where they are. The columns need more than the table's width, so header and rows scroll together: use a horizontal wheel, the bar along the bottom, or move the active cell with Left and Right, which scrolls its column into view. Click a cell or use the arrows, then press Enter. Note is edited in place: Enter, F2, a double-click or typing edits it, Enter saves, Escape cancels and Tab saves and moves to the next row's note. The last column, Progress, draws a bar beside its percentage: drag its edge narrower and the bar gives up width so the percentage stays in the cell.",
+                    "Click Sample to sort; the gallery reorders its own data and hands it back. Drag a column edge to resize it. Drag the titles from Square root to Parity to reorder those columns, or press Alt with Left or Right on a cell; Sample and Note stay where they are. The columns need more than the table's width, so header and rows scroll together: use a horizontal wheel, the bar along the bottom, or move the active cell with Left and Right, which scrolls its column into view. Click a cell or use the arrows, then press Enter. Note is edited in place: Enter, F2, a double-click or typing edits it, Enter and Tab save and open the next row's note. Escape cancels. Colored stripes mark samples 2, 5 and 99999 by key, independently of selection and sorting. The last column, Progress, draws a bar beside its percentage: drag its edge narrower and the bar gives up width so the percentage stays in the cell.",
                 ),
                 stage(
                     "table-stage",
@@ -605,6 +610,7 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                             Element::new(
                                 "collections-table",
                                 Table::new(&table_state, row_height)?
+                                    .enter_advance(EnterAdvance::NextRow)
                                     .on_selection_change(report_table)
                                     .on_sort(move |_, sort| {
                                         order.set(sort.direction == SortDirection::Descending);

@@ -785,3 +785,52 @@ fn following_tracks_table_and_tree_bodies_without_selecting() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn a_table_and_a_tree_draw_markers_without_selecting_rows() -> TestResult {
+    for table in [true, false] {
+        let mut f = Stage::new()?;
+        let markers = [("row1".to_owned(), ColorRole::Warning)];
+        let element = if table {
+            f.table.set_row_markers(markers)?;
+            Element::new("collection", Table::new(&f.table, TALL)?)
+        } else {
+            f.tree.set_row_markers(markers)?;
+            Element::new("collection", Tree::new(&f.tree, TALL)?)
+        };
+        f.describe(element.with_grow(1))?;
+        let theme = f.ui.theme();
+        let color = theme.palette(theme.mode()?)?.color(ColorRole::Warning);
+        let marks = support::colored(&f.ui.paint()?, color);
+        assert_eq!(marks.len(), 1);
+        assert_eq!(marks[0].height(), TALL);
+        assert!(f.selection.active().get()?.is_none());
+        if table {
+            f.table.set_row_markers([])?;
+        } else {
+            f.tree.set_row_markers([])?;
+        }
+        settle(&mut f.ui);
+        assert!(support::colored(&f.ui.paint()?, color).is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn row_markers_belong_to_the_retained_controller() -> TestResult {
+    let mut f = Stage::new()?;
+    let controller = ListController::new(&f.ui);
+    controller.set_row_markers([("row1".into(), ColorRole::Warning)])?;
+    f.describe(Element::new(
+        "collection",
+        f.list()?.controller(controller.clone()),
+    ))?;
+    let theme = f.ui.theme();
+    let color = theme.palette(theme.mode()?)?.color(ColorRole::Warning);
+    f.describe(Element::new("collection", f.list()?))?;
+    assert!(support::uses(&f.ui.paint()?, color));
+    controller.set_row_markers([])?;
+    settle(&mut f.ui);
+    assert!(!support::uses(&f.ui.paint()?, color));
+    Ok(())
+}

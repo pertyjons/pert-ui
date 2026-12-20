@@ -1,6 +1,6 @@
 //! In-place cell editing: the edit a table keeps open, the host component in
 //! the edited cell and the rules that begin, end and move an edit.
-use super::{Shared, TableController};
+use super::{EnterAdvance, Shared, TableController};
 use crate::{
     ArrangeContext, Component, Constraints, EditorCompletion, EditorOutcome, EditorSession,
     EditorStart, EditorTrigger, Element, EventContext, ListItems, MeasureContext, Notifier, Rect,
@@ -465,7 +465,11 @@ impl TableController {
     }
     /// The table's delivery: a begin a row asked for, an edit whose row left
     /// or whose editor failed, and the session's completions.
-    pub(super) fn deliver_edits(&self, cx: &EventContext) -> Result<(), RuntimeError> {
+    pub(super) fn deliver_edits(
+        &self,
+        cx: &EventContext,
+        enter_advance: EnterAdvance,
+    ) -> Result<(), RuntimeError> {
         let editing = &self.0.shared.editing;
         if editing.stale.replace(false) {
             editing.row.set(None)?;
@@ -501,7 +505,7 @@ impl TableController {
                 };
                 (done, open.row.clone(), open.column.clone(), open.focused)
             };
-            self.complete(cx, next)?;
+            self.complete(cx, next, enter_advance)?;
         }
         Ok(())
     }
@@ -509,6 +513,7 @@ impl TableController {
         &self,
         cx: &EventContext,
         (done, row, column, focused): (EditorCompletion, String, String, bool),
+        enter_advance: EnterAdvance,
     ) -> Result<(), RuntimeError> {
         if !done.outcome.is_terminal() {
             return Ok(());
@@ -522,24 +527,26 @@ impl TableController {
             }
             return Ok(());
         }
-        match (done.trigger, done.outcome) {
-            (EditorTrigger::FocusLeft, _) => {}
-            (EditorTrigger::Tab { direction }, EditorOutcome::Saved | EditorOutcome::Unchanged) => {
-                let reverse = direction == crate::FocusDirection::Backward;
-                match self.next_cell(&row, &column, reverse)? {
-                    Some((row, column)) => {
-                        self.begin_edit(cx, &row, &column, EditorStart::SelectAll)?;
-                    }
-                    None => {
-                        self.make_active(&row, &column)?;
-                        self.focus_body(cx)?;
-                    }
-                }
-            }
-            _ => {
-                self.make_active(&row, &column)?;
-                self.focus_body(cx)?;
-            }
+        if done.trigger == EditorTrigger::FocusLeft {
+            return Ok(());
+        }
+        let advance = match done.trigger {
+            EditorTrigger::Tab {
+                direction: crate::FocusDirection::Backward,
+            } => EnterAdvance::PreviousCell,
+            EditorTrigger::Tab { .. } => EnterAdvance::NextCell,
+            EditorTrigger::Enter => enter_advance,
+            _ => EnterAdvance::Stay,
+        };
+        if matches!(
+            done.outcome,
+            EditorOutcome::Saved | EditorOutcome::Unchanged
+        ) && let Some((row, column)) = self.next_cell(&row, &column, advance)?
+        {
+            self.begin_edit(cx, &row, &column, EditorStart::SelectAll)?;
+        } else {
+            self.make_active(&row, &column)?;
+            self.focus_body(cx)?;
         }
         Ok(())
     }
@@ -549,50 +556,71 @@ impl TableController {
             None => Ok(()),
         }
     }
-    /// The next or previous eligible cell after `row` and `column`, in the
-    /// current column and row order: along the row, then from the first or
-    /// last column of each following or preceding row.
+    /// Scan the post-save order once, either in one column or in Tab order.
     fn next_cell(
         &self,
         row: &str,
         column: &str,
-        reverse: bool,
+        advance: EnterAdvance,
     ) -> Result<Option<(String, String)>, RuntimeError> {
-        let columns: Vec<String> = self
-            .0
-            .shared
-            .columns
-            .borrow()
-            .iter()
-            .filter(|column| column.editable)
-            .map(|column| column.key.clone())
-            .collect();
+        let (reverse, same_column) = match advance {
+            EnterAdvance::Stay => return Ok(None),
+            EnterAdvance::NextCell => (false, false),
+            EnterAdvance::PreviousCell => (true, false),
+            EnterAdvance::NextRow => (false, true),
+            EnterAdvance::PreviousRow => (true, true),
+        };
         let items = self.0.items.get()?;
         let (Some(mut index), Some(position)) =
             (items.index_of(row), self.0.shared.column_index(column))
         else {
             return Ok(None);
         };
-        // Editable columns after (or before) the edited one, in column order.
-        let order = self.0.shared.columns.borrow();
-        let mut candidates: Vec<&String> = if reverse {
-            columns
-                .iter()
-                .rev()
-                .filter(|key| order.iter().position(|c| &c.key == *key) < Some(position))
-                .collect()
-        } else {
-            columns
-                .iter()
-                .filter(|key| order.iter().position(|c| &c.key == *key) > Some(position))
-                .collect()
-        };
-        drop(order);
+        let mut columns: Vec<_> = self
+            .0
+            .shared
+            .columns
+            .borrow()
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| c.editable && (!same_column || *i == position))
+            .map(|(i, c)| (i, c.key.clone()))
+            .collect();
+        if columns.is_empty() || self.0.shared.editing.editor.borrow().is_none() {
+            return Ok(None);
+        }
+        if reverse {
+            columns.reverse();
+        }
+        // On the starting row skip through the edited column. In single
+        // column mode this skips the whole starting row.
+        let skip = columns.partition_point(|(i, _)| {
+            if reverse {
+                *i >= position
+            } else {
+                *i <= position
+            }
+        });
+        let mut candidates = &columns[skip..];
+        let source = self.0.source.borrow().clone();
+        // Filtering only removes rows and preserves order. When all rows
+        // are shown, reuse the display index even for sources with linear
+        // key lookup. Otherwise resolve the source index once per row.
+        let all_shown = source.0.len() == items.len();
         let mut key = row.to_owned();
         loop {
-            for candidate in &candidates {
-                if self.editable_cell(&key, candidate) {
-                    return Ok(Some((key, (*candidate).clone())));
+            if !candidates.is_empty() {
+                let source_index = if all_shown {
+                    Some(index)
+                } else {
+                    source.0.index_of(&key)
+                };
+                if let Some(source_index) = source_index
+                    && let Some((_, candidate)) = candidates
+                        .iter()
+                        .find(|(_, column)| source.0.editable(source_index, column))
+                {
+                    return Ok(Some((key, candidate.clone())));
                 }
             }
             let next = if reverse {
@@ -608,11 +636,7 @@ impl TableController {
                 return Ok(None);
             };
             key = next_key;
-            candidates = if reverse {
-                columns.iter().rev().collect()
-            } else {
-                columns.iter().collect()
-            };
+            candidates = &columns;
         }
     }
 }

@@ -7,6 +7,11 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Table::enter_advance` and `EnterAdvance` to continue editing in
+  the same column or in Tab order after Enter. Staying in place is the default.
+- Added `set_row_markers` on `ListController`, `TableController` and
+  `TreeController` for theme-colored stripes keyed independently of selection.
+
 - Added `scroll_position` and `set_follow_end` to `ListController`,
   `TableController` and `TreeController`. `ListScroll` reports the viewport,
   range, offset and `ListFollow` state. Following pauses when you scroll away

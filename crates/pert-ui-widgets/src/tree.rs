@@ -545,6 +545,19 @@ impl TreeController {
     pub fn filter_counts(&self) -> ReadSignal<crate::FilterCounts> {
         self.0.counts.read_only()
     }
+    /// Replaces the visible row accents by stable key without changing
+    /// selection or scroll position. Absent keys keep their markers until
+    /// replaced. See [`ListController::set_row_markers`] for details.
+    ///
+    /// # Errors
+    /// Propagates [`ListController::set_row_markers`] signal write errors.
+    pub fn set_row_markers(
+        &self,
+        markers: impl IntoIterator<Item = (String, crate::ColorRole)>,
+    ) -> Result<(), RuntimeError> {
+        self.0.reveal.set_row_markers(markers)
+    }
+
     /// Observes the vertical position of the visible, flattened tree.
     /// See [`ListController::scroll_position`] for timing and lifetime.
     #[must_use]

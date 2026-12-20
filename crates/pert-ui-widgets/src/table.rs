@@ -21,6 +21,23 @@ mod editing;
 pub use editing::{CellEdit, CellEditEnd, CellEditEndReason};
 use editing::{CellEditorFn, EditEndFn, EditEndReporter, Editing};
 
+/// Where a successful Enter completion takes a cell edit.
+/// See [`Table::enter_advance`] for ordering and boundary behavior.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EnterAdvance {
+    /// Close the editor and focus the body on the edited cell (default).
+    #[default]
+    Stay,
+    /// Edit the next eligible row in the same column.
+    NextRow,
+    /// Edit the previous eligible row in the same column.
+    PreviousRow,
+    /// Edit the next eligible cell in Tab order.
+    NextCell,
+    /// Edit the previous eligible cell in Shift+Tab order.
+    PreviousCell,
+}
+
 /// One column of a [`Table`]: identity, title, width and what its header offers.
 ///
 /// A column is one weighted share of the width by default, never narrower than
@@ -312,9 +329,9 @@ pub trait TableItems {
     }
     /// Whether the cell of row `index` in the [editable](TableColumn::editable)
     /// column with key `column` can be edited now; true by default. The table
-    /// asks when an edit would begin and when Tab looks for the next cell to
-    /// edit, never during an open edit, so answering false later does not end
-    /// one. Answer from data the source holds, without side effects, as for
+    /// asks when an edit would begin and when Tab or Enter looks for the
+    /// next cell to edit. A later change to eligibility does not end
+    /// an open edit. Answer from data the source holds, without side effects, as for
     /// [`Self::text`].
     fn editable(&self, index: usize, column: &str) -> bool {
         let _ = (index, column);
@@ -921,6 +938,19 @@ impl TableController {
     pub fn columns(&self) -> Vec<TableColumn> {
         self.0.shared.columns.borrow().clone()
     }
+    /// Replaces the visible row accents by stable key without changing
+    /// selection or scroll position. Absent keys keep their markers until
+    /// replaced. See [`ListController::set_row_markers`] for details.
+    ///
+    /// # Errors
+    /// Propagates [`ListController::set_row_markers`] signal write errors.
+    pub fn set_row_markers(
+        &self,
+        markers: impl IntoIterator<Item = (String, crate::ColorRole)>,
+    ) -> Result<(), RuntimeError> {
+        self.0.reveal.set_row_markers(markers)
+    }
+
     /// Observes the vertical position of the body below the header.
     /// See [`ListController::scroll_position`] for timing and lifetime.
     #[must_use]
@@ -1380,7 +1410,8 @@ enum HeaderGesture {
 /// Describing a mounted table again keeps its controller, row height and
 /// [`cell_tab_stops`](Self::cell_tab_stops): the table's data, columns and
 /// state belong to its controller, so change them through it, or give the
-/// table a new key to replace them. Its callbacks and permissions follow the
+/// table a new key to replace them. [`Table::enter_advance`] follows the latest
+/// description, including during an edit. Its callbacks and permissions follow the
 /// new description, including their removal: [`on_sort`](Self::on_sort),
 /// [`on_row_press`](Self::on_row_press), [`on_activate`](Self::on_activate),
 /// [`on_selection_change`](Self::on_selection_change),
@@ -1464,7 +1495,8 @@ enum HeaderGesture {
 /// - **End.** The table acts only on reports, in its own delivery after the
 ///   editor's save callbacks have run, so a sort or filter they caused
 ///   applies. Escape, and Enter or a choice that saved or changed nothing,
-///   close the edit and return focus to the body on the edited cell. Tab and
+///   close the edit and return focus to the body on the edited cell by default.
+///   [`Table::enter_advance`] can move an Enter edit instead. Tab and
 ///   Shift+Tab that saved or changed nothing move the edit to the next or
 ///   previous eligible cell, along the row in the current column order and
 ///   then on the following or preceding rows, with the value selected; past
@@ -1491,9 +1523,10 @@ enum HeaderGesture {
 ///   editor callback, hiding), where the removed editor reports nothing.
 ///   Removing the table reports nothing.
 ///
-/// Tab looks for the next eligible cell row by row, asking
-/// [`TableItems::index_of`] and [`TableItems::editable`] for each, so a table
-/// with few editable rows pays for the rows it passes.
+/// Tab and configured Enter movement check [`TableItems::editable`] in display
+/// order. When filtering hides rows the scan also calls [`TableItems::index_of`]
+/// once per row it searches. Provide a fast lookup for large filtered tables
+/// with few editable cells.
 ///
 /// ```
 /// # use pert_ui_widgets as pert_ui;
@@ -1524,7 +1557,7 @@ enum HeaderGesture {
 /// // The row holds the editor, a text field of ControlHeight.
 /// let theme = ui.theme();
 /// let row = theme.metrics(theme.density()?)?.metric(MetricRole::ControlHeight);
-/// let table = Table::new(&state, row)?.cell_editor(move |edit| {
+/// let table = Table::new(&state, row)?.enter_advance(EnterAdvance::NextRow).cell_editor(move |edit| {
 ///     let index: usize = edit.row().trim_start_matches("item").parse().unwrap_or(0);
 ///     let (name, rows, republish) = (rows[index].clone(), rows.clone(), republish.clone());
 ///     Ok(Element::new(
@@ -1548,7 +1581,7 @@ enum HeaderGesture {
 /// ui.key_input(KeyCode::Enter, KeyAction::Release)?;
 /// ui.flush(ui.now())?;
 /// assert_eq!(names[0].get()?, "Laptop");
-/// assert_eq!(ui.focused(), Some(body), "the body has focus again");
+/// assert_eq!(state.selection().active().get()?.as_deref(), Some("item1"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[must_use]
@@ -1567,6 +1600,7 @@ pub struct Table {
     on_edit_end: Option<EditEndFn>,
     /// Whether cell content is a Tab stop, installed by the mounted table.
     cell_stops: bool,
+    enter_advance: EnterAdvance,
     /// The mounted body, which a header press focuses so Escape reaches the
     /// header gesture; retained from the last update.
     body_id: Option<WidgetId>,
@@ -1756,6 +1790,7 @@ impl Table {
             cell_editor: None,
             on_edit_end: None,
             cell_stops: true,
+            enter_advance: EnterAdvance::default(),
             body: Some(
                 VirtualList::new(controller.0.items.read_only(), row_height)?
                     .selection(controller.selection())
@@ -1983,6 +2018,21 @@ impl Table {
         self.on_edit_end = Some(Box::new(ended));
         self
     }
+    /// Chooses where Enter goes after an editor reports a saved or unchanged
+    /// value. Defaults to [`EnterAdvance::Stay`]. The latest description at
+    /// completion applies, including to an open edit.
+    ///
+    /// Movement starts at the edited key in the displayed order after save
+    /// callbacks. It skips ineligible cells, selects the new editor's contents
+    /// and never wraps past the table ends. Without a destination the edited
+    /// cell stays active and the body regains focus. A removed row or lost
+    /// editor focus prevents advance. Tab, choices and refused edits keep their
+    /// usual behavior. See [`Table`] for an example and lookup costs.
+    pub fn enter_advance(mut self, advance: EnterAdvance) -> Self {
+        self.enter_advance = advance;
+        self
+    }
+
     /// Whether interactive content inside cells, such as a checkbox, is a
     /// stop of Tab traversal; true by default. With false the body is the
     /// table's one Tab stop ([`VirtualList::item_tab_stops`]): F2 on an
@@ -2541,6 +2591,7 @@ impl Component for Table {
         *self.row_press.borrow_mut() = next.row_press.borrow_mut().take();
         *self.activate.borrow_mut() = next.activate.borrow_mut().take();
         self.on_sort = next.on_sort;
+        self.enter_advance = next.enter_advance;
         // Edits that begin from now on build their editor with the new
         // callback; an open edit keeps the editor it built. A first
         // description's callback not yet installed is replaced too.
@@ -3142,7 +3193,7 @@ impl Component for Table {
     // The body is the Tab stop. With one lane it leaves the cross arrows
     // unhandled, and they arrive here to move the active cell.
     fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        self.state.deliver_edits(cx)
+        self.state.deliver_edits(cx, self.enter_advance)
     }
     fn visibility_changed(&mut self, visible: bool) {
         // No edit survives hiding; the plain cell returns at the next delivery.

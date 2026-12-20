@@ -1256,9 +1256,13 @@ the editor for one cell from a [`CellEdit`]: a [`TextField`],
 [`IntegerInput`], [`DecimalInput`] or [`Select`] built with
 [`CellEdit::session`], its signals created through [`CellEdit::owner`].
 Enter, F2, a double-click or typing begins an edit. The table hosts the
-editor in the cell and keeps the row mounted while the edit is open; Enter
-and Escape return to the table, and Tab and Shift+Tab move to the next or
-previous editable cell. The editor writes the value: publish the plain
+editor in the cell and keeps the row mounted while the edit is open.
+By default Enter and Escape return to the table. Tab and Shift+Tab open the
+next or previous editable cell. For data entry down one column use
+`.enter_advance(EnterAdvance::NextRow)` on [`Table`]. After a save this
+starts from the edited key in the new display order and skips locked cells.
+[`Table::enter_advance`] also supports moving up or following Tab order.
+A removed row or a missing destination ends the edit. The editor writes the value: publish the plain
 cell's new content from its save callback, and [`Table::on_edit_end`]
 reports the end of each edit. A save that sorts or filters the source can
 move the edited row out of view, and the table does not follow it; call
@@ -1613,6 +1617,14 @@ over initial geometry. Same-key redescription keeps the mounted controller.
 
 A `ListController` addresses one mounted list at a time, including hidden lists.
 Reuse it for another list only after the prior one is removed.
+
+To highlight rows without moving the selection, call
+`controller.set_row_markers([("sample-2".into(), ColorRole::Warning)])?`.
+List, table and tree controllers draw stripes for the supplied keys as they
+come into view. Leave the leading edge clear of opaque content so the
+stripe shows. The markers follow the keys through sorting and filtering.
+Each call replaces the whole set. Use `controller.set_row_markers([])?` to
+clear it. Include a text equivalent in the row for meaningful status.
 
 For a growing log, call `controller.set_follow_end(true)?` on a list, table
 or tree controller. The viewport follows the displayed order, so filtering

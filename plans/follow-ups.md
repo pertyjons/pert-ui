@@ -139,7 +139,6 @@ until then if one is being written.
 
 - **Table editing extensions.** From table-editing slice 6 and its
   follow-ups:
-  - Enter moving down after a confirm.
   - Range selection of cells with multi-cell copy and paste.
   - A fill handle.
   - A row-level edit transaction across several cells.

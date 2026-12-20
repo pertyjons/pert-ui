@@ -52,7 +52,7 @@ describe the earlier baseline.
 | 12 | Decorations (corner badges / overlays) | `pert-ui-widgets` (needs clipping/overflow decision first) | **Medium–High** — no general overlay/badge wrapper exists today | **P2** | **Medium** (~200–350 LOC / ~650–1,000 total) |
 | 13 | Two-handle range slider (`RangeSlider`) | `pert-ui-extras` | **Medium–High** — price filters, time windows, histograms | **P2** | **Medium–Large** (~450–700 LOC / ~1,400–2,200 total) |
 | 14 | Meter extensions (**threshold bands, reference marks, secondary reading**; keep latch in host) | `pert-ui-extras` (or narrow builders on `LevelMeter`) | **Medium** — temperature, CPU load, battery, telemetry | **P2** | **Medium** (~250–450 LOC / ~800–1,300 total) |
-| 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **P2** | **Small–Medium** (~150–300 LOC / ~500–900 total) |
+| 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **Implemented** | Shared markers and table navigation |
 | 9b | Table editing part 2: frozen leading columns + grouped headers | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
 | 9c | Table editing part 3: cell ranges + rectangular copy/paste | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — spreadsheet editing with validation and refusal | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **P2 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
@@ -260,9 +260,9 @@ that may lie outside the editable domain.
 
 1. **#9. Table editing** ([table.rs](../crates/pert-ui-widgets/src/table.rs),
    [table/editing.rs](../crates/pert-ui-widgets/src/table/editing.rs)):
-   - **9a:** `Tab` already commits and opens the next editable cell. Limit 9a to
-     configurable **Enter** movement (defining behavior when saving re-sorts the row)
-     and a domain-neutral keyed row decoration (no playback or follow policy).
+   - **9a implemented:** `Table::enter_advance` shares Tab traversal or stays
+     in one column, using the edited key after sorting. List, tree and table
+     controllers share `set_row_markers`. The gallery demonstrates both.
    - **9b (separate design):** Frozen leading columns and grouped headers; must cover
      column reordering, resizing, `reveal`, horizontal scrolling and hit testing.
    - **9c (separate design, synced with [follow-ups.md](follow-ups.md)):** Cell range
@@ -429,5 +429,6 @@ a list, a grid and choice controls.
 6. [Settings probes](settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
    **#7d** concluded with one step per event after the maintainer tried both devices.
 7. **#16** implemented for virtualized collections.
-8. Open separate consumer-backed designs for **#9a–c** (`Table`), **#15a**
+8. **#9a** implemented in the table and virtualized collections.
+9. Open separate consumer-backed designs for **#9b–c** (`Table`), **#15a**
    (paint-only `Document` decorations) and **#6** (`Plot`), and later probes for **#15b**, **#19** and **#20**.

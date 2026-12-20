@@ -536,6 +536,21 @@ during a drag-out forbids the drop and an already detached view keeps its
 window. Tool-window drag permission revocation forbids dropping the active drag,
 rather than ending the drag session; resize revocation restores geometry.
 
+### Keyed row markers
+
+`ListController`, `TreeController` and `TableController` retain the latest
+`set_row_markers` set. A key maps to a theme color role. The last entry for
+a repeated key wins. Replacing the set with an empty one clears it. Missing
+keys stay dormant across source changes, filtering and remounts, so applications
+must replace the set when changing the meaning of keys.
+
+The list paints a stripe at each matching item's left edge (top edge on
+a horizontal list), clipped to the viewport, above hover and selection fills
+and below row content, focus, drop and scrollbar indicators. Opaque row
+content can cover the stripe. Markers do not request rows,
+select them, alter geometry, move focus or reveal a target. They carry no
+semantic status. Provide meaningful status in the row's accessible content.
+
 ### Geometry notifications
 
 Virtual lists, table bodies and flattened trees publish a one-axis
@@ -1978,9 +1993,10 @@ A `Table` with a cell editor edits one cell at a time and hosts the editor
 through an [editor session](#editor-sessions), so a parameter-bound editor,
 which ignores sessions, is not a cell editor. The table owns the open cell
 edit rather than the cell: the edited row stays mounted for the whole edit,
-and the table acts on how the edit ended after the save's callbacks, so Tab's
-destination follows the order they left; an edit that ended after focus left
-the editor never moves focus. An edit closes when its row leaves the rows,
+and the table acts on the result after the save callbacks. Tab and configured
+Enter movement start at the edited key in the resulting displayed order.
+An edit that ended after focus left the editor never moves focus. An edit
+closes when its row leaves the rows,
 when another edit begins (discarding a refused draft), and when the table is
 hidden or unmounted. Disabling the editor, a text or a number field alike,
 leaves its draft unsaved and the edit open until the table ends it, which it
@@ -1988,6 +2004,16 @@ does on Escape on its body. `Table::on_edit_end` reports each edit's end with
 a `CellEditEnd`, whether the editor completed it or the table ended it, as
 the [draft policy](#draft-policy) states (rule 11 and the completion table);
 removing the table reports nothing.
+
+`Table::enter_advance` follows the latest description even during an open
+edit. The default `Stay` returns to the edited cell. For an Enter completion
+of `Saved` or `Unchanged`, `NextRow` and `PreviousRow` search the same column
+in the indicated direction. `NextCell` and `PreviousCell` use the Tab and
+Shift+Tab traversal respectively. Both skip ineligible cells, open the
+destination with its value selected and stop at either end without wrapping.
+If there is no destination the body takes focus on the edited cell. Removal
+of the edited row prevents advance. Escape, refusal, choice completion and
+focus departure keep their existing rules.
 
 ### Search field
 

@@ -7,7 +7,8 @@ use std::{
     rc::Rc,
 };
 
-const ROW: f32 = 24.0;
+// Fit the standard editor and checkbox without clipping.
+const ROW: f32 = 32.0;
 
 /// The `(row, column)` of each `on_activate` call.
 type Activations = Rc<RefCell<Vec<(String, Option<String>)>>>;
@@ -101,6 +102,7 @@ struct Options {
     rows: usize,
     on_save: OnSave,
     cell_stops: bool,
+    advance: EnterAdvance,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -108,6 +110,7 @@ impl Default for Options {
             rows: 3,
             on_save: OnSave::Nothing,
             cell_stops: true,
+            advance: EnterAdvance::Stay,
         }
     }
 }
@@ -144,8 +147,15 @@ impl Fixture {
         let on_save = options.on_save;
         let (name_editable, name_enabled) = (ui.signal(true), ui.signal(true));
         let (editable, enabled) = (name_editable.read_only(), name_enabled.read_only());
-        let table = Table::new(&state, ROW)
-            .unwrap()
+        let table = Table::new(&state, ROW).unwrap();
+        let table = if options.advance == EnterAdvance::Stay {
+            table
+        } else {
+            table
+                .enter_advance(EnterAdvance::Stay)
+                .enter_advance(options.advance)
+        };
+        let table = table
             .cell_tab_stops(options.cell_stops)
             .on_activate(move |_, row, column| {
                 log.borrow_mut()
@@ -685,7 +695,10 @@ fn an_editor_callback_error_closes_the_edit() {
 #[test]
 fn a_dropdown_editor_completes_on_a_choice() {
     for native in [false, true] {
-        let mut f = Fixture::new(Options::default());
+        let mut f = Fixture::new(Options {
+            advance: EnterAdvance::NextRow,
+            ..Options::default()
+        });
         f.activate("a", "kind");
         f.key(KeyCode::Enter, false, native);
         assert!(f.editor_focused(), "native {native}");
@@ -1234,7 +1247,7 @@ struct Tracked {
 impl Tracked {
     fn new(ends: Ends) -> Self {
         let mut ui = Runtime::new();
-        ui.set_viewport(Viewport::new(480.0, 160.0, 1.0).unwrap())
+        ui.set_viewport(Viewport::new(480.0, 200.0, 1.0).unwrap())
             .unwrap();
         let items = make_items(&ui, 3);
         let state = controller(&ui, &items);
@@ -1701,4 +1714,168 @@ fn discard_draft_keeps_a_cells_edit_open() {
         ["end a/quantity Completed(EditorCompletion { trigger: Enter, outcome: Unchanged })"]
     );
     assert_eq!(t.quantity("a"), 10);
+}
+
+#[test]
+fn enter_moves_in_one_column_or_in_tab_order_and_skips_locked_rows() {
+    for native in [false, true] {
+        for (advance, row, column, next_row, next_column) in [
+            (EnterAdvance::NextRow, "a", "name", "c", "name"),
+            (EnterAdvance::PreviousRow, "c", "quantity", "a", "quantity"),
+            (EnterAdvance::NextCell, "a", "name", "a", "quantity"),
+            (EnterAdvance::PreviousCell, "c", "name", "a", "kind"),
+        ] {
+            let mut f = Fixture::new(Options {
+                advance,
+                ..Options::default()
+            });
+            f.activate(row, column);
+            f.key(KeyCode::Enter, false, native);
+            f.key(KeyCode::Enter, false, native);
+            assert_eq!(
+                f.edited(),
+                Some((next_row.into(), next_column.into())),
+                "{advance:?}"
+            );
+            assert!(f.editor_focused());
+            f.key(KeyCode::Escape, false, native);
+            assert_eq!(f.edited(), None);
+        }
+    }
+}
+
+#[test]
+fn enter_uses_the_saved_keys_new_position_or_stops_if_it_left() {
+    for native in [false, true] {
+        for (on_save, advance, expected) in [
+            (OnSave::Sort, EnterAdvance::PreviousRow, Some("c")),
+            (OnSave::Sort, EnterAdvance::NextRow, None),
+            (OnSave::Remove, EnterAdvance::NextRow, None),
+        ] {
+            let mut f = Fixture::new(Options {
+                on_save,
+                advance,
+                ..Options::default()
+            });
+            f.activate("a", "name");
+            f.key(KeyCode::Enter, false, native);
+            f.type_text("Zebra");
+            f.key(KeyCode::Enter, false, native);
+            assert_eq!(f.edited(), expected.map(|row| (row.into(), "name".into())));
+            if expected.is_none() {
+                assert_eq!(f.focused().as_deref(), Some("body"));
+            }
+        }
+    }
+}
+
+#[test]
+fn enter_refusal_keeps_the_draft_and_tab_keeps_its_own_direction() {
+    let mut f = Fixture::new(Options {
+        advance: EnterAdvance::NextRow,
+        ..Options::default()
+    });
+    f.activate("a", "name");
+    f.key(KeyCode::Enter, false, true);
+    f.key(KeyCode::Backspace, false, true);
+    f.key(KeyCode::Enter, false, true);
+    assert_eq!(f.edited(), Some(("a".into(), "name".into())));
+    assert!(f.editor_focused());
+    f.type_text("New");
+    f.key(KeyCode::Tab, false, true);
+    assert_eq!(f.edited(), Some(("a".into(), "quantity".into())));
+}
+
+#[test]
+fn an_open_edit_uses_the_latest_enter_policy_without_replacing_its_draft() {
+    let mut f = Fixture::new(Options::default());
+    f.activate("a", "name");
+    f.key(KeyCode::Enter, false, true);
+    f.type_text("Changed");
+    let view = f.widget("view").unwrap();
+    let table = Table::new(&f.state, ROW)
+        .unwrap()
+        .enter_advance(EnterAdvance::NextRow)
+        .cell_editor(|edit| {
+            Ok(Element::new(
+                "editor",
+                TextField::new(edit.owner().signal(String::new())).session(edit.session()),
+            ))
+        });
+    f.ui.reconcile_children(&view, vec![Element::new("table", table)])
+        .unwrap();
+    f.settle();
+    assert_eq!(f.text(), "Changed");
+    f.key(KeyCode::Enter, false, true);
+    assert_eq!(f.name("a"), "Changed");
+    assert_eq!(f.edited(), Some(("c".into(), "name".into())));
+}
+
+#[test]
+fn enter_checks_eligibility_at_the_source_index_after_filtering() {
+    // The filter hides locked Mouse. Tape is at displayed index 1 but
+    // eligibility must be checked at source index 2.
+    let mut f = Fixture::new(Options {
+        advance: EnterAdvance::NextRow,
+        ..Options::default()
+    });
+    let _ = f.state.filter("a", &FilterMatcher::substring()).unwrap();
+    f.settle();
+    f.activate("a", "name");
+    f.key(KeyCode::Enter, false, true);
+    f.key(KeyCode::Enter, false, true);
+    assert_eq!(f.edited(), Some(("c".into(), "name".into())));
+}
+
+#[test]
+fn the_row_marker_is_below_the_active_cells_focus_ring() {
+    let mut f = Fixture::new(Options::default());
+    let theme = f.ui.theme();
+    let marker = Color::from_srgb8(255, 0, 255, 255);
+    let ring = Color::from_srgb8(0, 255, 255, 255);
+    let mode = theme.mode().unwrap();
+    theme.set_color(mode, ColorRole::Error, marker).unwrap();
+    theme.set_color(mode, ColorRole::OnSelection, ring).unwrap();
+    f.state
+        .set_row_markers([("a".into(), ColorRole::Error)])
+        .unwrap();
+    f.activate("a", "name");
+    let scene = f.ui.paint().unwrap();
+    let position = |color| {
+        scene
+            .commands()
+            .iter()
+            .position(|cmd| {
+                support::paints_with(cmd, color)
+                    && (color != ring || matches!(cmd, DrawCommand::DrawShape { .. }))
+            })
+            .unwrap()
+    };
+    assert!(position(marker) < position(ring));
+}
+
+#[test]
+fn enter_stops_before_the_first_row_and_reveals_a_distant_destination() {
+    let mut f = Fixture::new(Options {
+        rows: 100,
+        advance: EnterAdvance::PreviousRow,
+        ..Options::default()
+    });
+    f.activate("a", "name");
+    for _ in 0..2 {
+        f.key(KeyCode::Enter, false, true);
+    }
+    assert_eq!(f.edited(), None);
+    let mut items = f.items.borrow().clone();
+    for item in &mut items[1..99] {
+        item.locked = true;
+    }
+    f.state.set_source(TableSource::new(Rows(items))).unwrap();
+    f.activate("r99", "name");
+    for _ in 0..2 {
+        f.key(KeyCode::Enter, false, true);
+    }
+    assert_eq!(f.edited(), Some(("a".into(), "name".into())));
+    assert!(f.editor_focused());
+    assert_eq!(f.state.scroll_position().get().unwrap().unwrap().offset, 0.);
 }

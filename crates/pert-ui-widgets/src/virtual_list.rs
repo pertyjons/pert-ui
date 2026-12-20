@@ -310,7 +310,7 @@ struct ScrollState {
     pending: Cell<bool>,
 }
 
-/// Navigates a [`VirtualList`] by key and observes or follows its scrolling axis.
+/// Navigates and marks [`VirtualList`] items by key and observes or follows scrolling.
 ///
 /// Created with [`Self::new`] and handed to the list with
 /// [`VirtualList::controller`]. A reveal is a request: the list resolves the key
@@ -372,6 +372,7 @@ pub struct ListController {
     reveal: Signal<Option<RevealRequest>>,
     follow: Signal<(u64, bool)>,
     position: Signal<Option<ListScroll>>,
+    markers: Signal<Rc<HashMap<String, ColorRole>>>,
 }
 
 /// Shows no pending request; a reveal reports through its receipt.
@@ -410,7 +411,56 @@ impl ListController {
             reveal: ui.signal(None),
             follow: ui.signal((0, false)),
             position: ui.signal(None),
+            markers: ui.signal(Rc::default()),
         }
+    }
+
+    /// Replaces the row markers with theme colors keyed by stable item identity.
+    /// The last color for a repeated key wins. Pass an empty array to clear.
+    /// The controller retains markers for absent keys across filtering,
+    /// sorting and remounts until replaced. Initially there are none.
+    ///
+    /// Each visible match gets a narrow stripe at its left edge (top edge
+    /// on a horizontal axis), over selection but behind the row's content.
+    /// Leave space at that edge for the stripe (twice [`MetricRole::FocusWidth`])
+    /// because opaque content can cover it. Markers do not change selection,
+    /// focus, layout, scrolling, hit testing or semantics.
+    /// Give meaningful status a text equivalent in the row. Replacing the set
+    /// takes time proportional to the old and new sets. Painting looks up
+    /// mounted keys only and never requests rows for markers.
+    ///
+    /// Call on the UI thread from application code or an event handler.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{ColorRole, DataSource, Element, Label, ListController, Runtime, Viewport, VirtualList};
+    /// let mut ui = Runtime::new();
+    /// ui.set_viewport(Viewport::new(240., 80., 1.)?)?;
+    /// let rows = DataSource::new([1, 2]).list_rows(
+    ///     |id| id.to_string(), |id| Label::new(id.to_string()));
+    /// let controller = ListController::new(&ui);
+    /// controller.set_row_markers([("2".into(), ColorRole::Primary)])?;
+    /// ui.mount_tree(Element::new("list", VirtualList::new(ui.signal(rows).read_only(), 40.)?
+    ///     .controller(controller.clone())))?;
+    /// ui.flush(ui.now())?;
+    /// controller.set_row_markers([])?;
+    /// ui.flush(ui.now())?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Propagates [`Signal::set_changed`] failures including shutdown, a borrow
+    /// conflict or a write outside a permitted phase.
+    pub fn set_row_markers(
+        &self,
+        markers: impl IntoIterator<Item = (String, ColorRole)>,
+    ) -> Result<(), RuntimeError> {
+        let mut by_key = HashMap::new();
+        for (key, role) in markers {
+            by_key.insert(key, role);
+        }
+        self.markers.set_changed(Rc::new(by_key))?;
+        Ok(())
     }
 
     /// Observes the most recent settled position on the UI thread, initially
@@ -731,6 +781,7 @@ pub struct VirtualList {
     /// The selection's keys, shared with it: an update reads them without
     /// copying, and only mounted keys are looked up when painting.
     selected: Rc<BTreeSet<String>>,
+    markers: Option<Rc<HashMap<String, ColorRole>>>,
     reorder: Option<Reorder>,
     reorder_permission: Permission,
     /// Whether the permission allowed reordering at the last update while
@@ -1072,6 +1123,7 @@ impl VirtualList {
             active: None,
             active_index: None,
             selected: Rc::default(),
+            markers: None,
             reorder: None,
             reorder_permission: Permission::allowed(),
             reorder_allowed: true,
@@ -2469,6 +2521,8 @@ impl Component for VirtualList {
         }
         if let (Some(state), Some(controller)) = (&mut self.scroll_state, &self.controller) {
             self.notifier.get_or_insert_with(|| cx.notifier());
+            let markers = cx.read_paint(&controller.markers)?;
+            self.markers = (!markers.is_empty()).then_some(markers);
             let (serial, enabled) = cx.read(&controller.follow)?;
             if state.seen != Some(serial) {
                 state.seen = Some(serial);
@@ -3257,16 +3311,21 @@ impl Component for VirtualList {
     }
 
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        if self.selected.is_empty() && self.hovered_point.is_none() {
+        if self.selected.is_empty() && self.hovered_point.is_none() && self.markers.is_none() {
             return Ok(());
         }
-        let size = painter.size();
-        let bounds = Rect::from_size(size);
+        let bounds = Rect::from_size(painter.size());
         let hovered_index = self.hovered_point.and_then(|point| self.item_at(point));
+        let thickness = 2. * painter.metric(MetricRole::FocusWidth);
         for (index, key) in &self.mounted {
             let selected = self.selected.contains(key);
-            if selected || hovered_index == Some(*index) {
-                let slot = self.slot(*index)?;
+            let hovered = hovered_index == Some(*index);
+            let marker = self.markers.as_ref().and_then(|markers| markers.get(key));
+            if !selected && !hovered && marker.is_none() {
+                continue;
+            }
+            let slot = self.slot(*index)?;
+            if selected || hovered {
                 painter.fill_rect(
                     slot.intersection(bounds),
                     painter.color(if selected && self.focused {
@@ -3278,13 +3337,27 @@ impl Component for VirtualList {
                     }),
                 );
             }
+            // Paint below children so an editor or a table cell always has
+            // its whole focus outline, even at the edge of the viewport.
+            if let Some(role) = marker {
+                let [x, y, w, h] = slot.values();
+                let stripe = if self.horizontal {
+                    Rect::new(x, y, w, thickness.min(h))?
+                } else {
+                    Rect::new(x, y, thickness.min(w), h)?
+                }
+                .intersection(bounds);
+                if !stripe.is_empty() {
+                    painter.fill_rect(stripe, painter.color(*role));
+                }
+            }
         }
         Ok(())
     }
 
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        // While a drop is indicated, the indication is what the list shows.
         let size = painter.size();
+        // While a drop is indicated, it takes precedence over focus.
         if self.focused
             && self.outline
             && self.mark.is_none()

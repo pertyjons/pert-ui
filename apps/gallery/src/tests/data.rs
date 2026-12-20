@@ -1216,3 +1216,25 @@ fn virtual_list_follows_appends_and_pauses_on_a_jump() {
         assert!(ui.children(&find(&ui, &root, "catalog")).unwrap().len() < 40);
     }
 }
+
+#[test]
+fn enter_opens_the_next_sample_note_in_the_gallery() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(960., 2000., 1.).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "collections");
+    let table = find(&ui, &root, "collections-table");
+    let body = ui.children(&table).unwrap()[0].clone();
+    ui.focus(&body).unwrap();
+    for code in [KeyCode::Home]
+        .into_iter()
+        .chain(std::iter::repeat_n(KeyCode::ArrowRight, 6))
+        .chain([KeyCode::Enter, KeyCode::Enter])
+    {
+        press(&mut ui, code);
+    }
+    let row = find(&ui, &body, "sample-2");
+    let _ = find(&ui, &find(&ui, &row, "note"), "note-editor");
+    press(&mut ui, KeyCode::Escape);
+    assert_eq!(ui.focused(), Some(body));
+}

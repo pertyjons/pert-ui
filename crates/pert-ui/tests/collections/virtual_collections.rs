@@ -755,3 +755,89 @@ fn following_estimated_lines_settles_against_the_last_measured_row() -> TestResu
     }
     Ok(())
 }
+
+#[test]
+fn row_markers_follow_keys_and_only_paint_mounted_items() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
+    let items = ui.signal(ListSource::new(Labels(100_000)));
+    let controller = ListController::new(&ui);
+    let selection = ListSelection::new(&ui, SelectionMode::Single);
+    let list = ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(items.read_only(), ROW)?
+            .selection(selection.clone())
+            .controller(controller.clone()),
+    ))?;
+    ui.flush(ui.now())?;
+    let before = ui.children(&list)?;
+    let position = controller.scroll_position().get()?;
+    let theme = ui.theme();
+    let color = theme.palette(theme.mode()?)?.color(ColorRole::Error);
+    let stripes = |ui: &mut Runtime| support::colored(&ui.paint().unwrap(), color);
+    controller.set_row_markers([
+        ("item-2".into(), ColorRole::Primary),
+        ("item-2".into(), ColorRole::Error),
+        ("item-99999".into(), ColorRole::Error),
+    ])?;
+    ui.flush(ui.now())?;
+    assert_eq!(ui.children(&list)?, before);
+    assert_eq!(controller.scroll_position().get()?, position);
+    assert!(selection.active().get()?.is_none());
+    assert_eq!(stripes(&mut ui).len(), 1);
+    assert_eq!(stripes(&mut ui)[0].y(), ROW * 2.);
+    wheel(&mut ui, ROW * 2.5);
+    let partial = stripes(&mut ui);
+    assert_eq!((partial[0].y(), partial[0].height()), (0., ROW * 0.5));
+    wheel(&mut ui, -ROW * 2.5);
+    selection.select(["item-2".into()])?;
+    ui.flush(ui.now())?;
+    assert_eq!(stripes(&mut ui).len(), 1);
+    items.set(ListSource::new(Labels(1)))?;
+    ui.flush(ui.now())?;
+    assert!(stripes(&mut ui).is_empty());
+    items.set(ListSource::new(Labels(100_000)))?;
+    ui.flush(ui.now())?;
+    let _ = controller.reveal("item-99999")?;
+    ui.flush(ui.now())?;
+    assert_eq!(stripes(&mut ui).len(), 1);
+    assert_eq!(stripes(&mut ui)[0].y(), 200. - ROW);
+    controller.set_row_markers([])?;
+    ui.flush(ui.now())?;
+    assert!(stripes(&mut ui).is_empty());
+    assert!(ui.children(&list)?.len() < 30);
+    Ok(())
+}
+
+#[test]
+fn horizontal_markers_move_with_the_key_and_resolve_the_current_theme() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 100., 1.)?)?;
+    let rows = |order| {
+        DataSource::new(order).list_rows(|id: &u32| id.to_string(), |id| Label::new(id.to_string()))
+    };
+    let data = ui.signal(rows([1, 2, 3]));
+    let controller = ListController::new(&ui);
+    controller.set_row_markers([("1".into(), ColorRole::Error)])?;
+    ui.mount_tree(Element::new(
+        "list",
+        VirtualList::new(data.read_only(), 100.)?
+            .orientation(Orientation::Horizontal)
+            .controller(controller),
+    ))?;
+    ui.flush(ui.now())?;
+    let theme = ui.theme();
+    let color = theme.palette(theme.mode()?)?.color(ColorRole::Error);
+    let first = support::colored(&ui.paint()?, color);
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].x(), 0.);
+    data.set(rows([2, 3, 1]))?;
+    let changed = Color::from_srgb8(255, 0, 255, 255);
+    theme.set_color(theme.mode()?, ColorRole::Error, changed)?;
+    ui.flush(ui.now())?;
+    let last = support::colored(&ui.paint()?, changed);
+    assert_eq!(last.len(), 1);
+    assert_eq!((last[0].x(), last[0].width()), (200., 100.));
+    assert!(last[0].height() < 100.);
+    Ok(())
+}
