@@ -1281,6 +1281,12 @@ In debug builds validation reports content taller than its row as
 `<table>/<row key>/<column key>/<content key>`, and a test clicks a column
 title with [`Driver::click_item`](crate::testing::Driver::click_item).
 
+On a wide table, use `Table::new(&state, row_height)?.frozen_columns(1)`
+to keep the first column visible while the others scroll. Leave the identifier
+column immovable to keep that key first. Freezing follows positions when
+the user moves columns. Narrow windows temporarily release frozen positions
+so the remaining columns stay reachable. See [`Table::frozen_columns`].
+
 A sortable header passes a [`TableSort`] to the application. Compare the
 chosen field, then use [`TableSort::apply`] to apply the direction. With a
 stable sort, equal records keep their previous order. For an explicit ID

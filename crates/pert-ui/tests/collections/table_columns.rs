@@ -40,6 +40,13 @@ struct Fixture {
 /// column is 100 wide, `name` is sortable as well as fixed and `a` is sortable
 /// as well as movable.
 fn fixture(width: f32, extra: &[&str]) -> Result<Fixture, Box<dyn std::error::Error>> {
+    with_prefix(width, extra, 0)
+}
+fn with_prefix(
+    width: f32,
+    extra: &[&str],
+    frozen: usize,
+) -> Result<Fixture, Box<dyn std::error::Error>> {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(width, 200.0, 1.0)?)?;
     let column =
@@ -62,10 +69,12 @@ fn fixture(width: f32, extra: &[&str]) -> Result<Fixture, Box<dyn std::error::Er
     let counted = sorts.clone();
     let table = ui.mount_tree(Element::new(
         "table",
-        Table::new(&state, ROW)?.on_sort(move |_, _| {
-            *counted.borrow_mut() += 1;
-            Ok(())
-        }),
+        Table::new(&state, ROW)?
+            .frozen_columns(frozen)
+            .on_sort(move |_, _| {
+                *counted.borrow_mut() += 1;
+                Ok(())
+            }),
     ))?;
     ui.flush(ui.now())?;
     Ok(Fixture {
@@ -1037,5 +1046,24 @@ fn publication_failure_restores_existing_user_sized_columns() -> TestResult {
     );
     assert_eq!(state.columns(), columns);
     assert_eq!(table.workspace_state()?, before);
+    Ok(())
+}
+
+#[test]
+fn movable_columns_cross_the_frozen_split_by_drag_and_keyboard() -> TestResult {
+    let mut f = with_prefix(400., &[], 2)?;
+    f.pointer(270., 60., PointerKind::Scroll(Point::new(100., 0.)?));
+    f.drag(150., 280.);
+    assert_eq!(f.order(), keys(&["name", "b", "c", "a", "d"]));
+    assert_eq!(f.cells()[1], ("b".into(), 100.));
+    let body = f.ui.children(&f.table)?[0].clone();
+    f.ui.focus(&body)?;
+    f.state.set_active_column(Some("b".into()))?;
+    f.alt(KeyCode::ArrowRight);
+    assert_eq!(f.order(), keys(&["name", "c", "b", "a", "d"]));
+    assert_eq!(f.cells()[1], ("c".into(), 100.));
+    assert_eq!(f.cells()[2], ("b".into(), 200.));
+    f.alt(KeyCode::ArrowLeft);
+    assert_eq!(f.cells()[1], ("b".into(), 100.));
     Ok(())
 }

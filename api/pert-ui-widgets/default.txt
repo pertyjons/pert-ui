@@ -4479,6 +4479,7 @@ impl pert_ui_widgets::Table
 pub fn pert_ui_widgets::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_widgets::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::layout::Element, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
 pub fn pert_ui_widgets::Table::enter_advance(self, pert_ui_widgets::EnterAdvance) -> Self
+pub fn pert_ui_widgets::Table::frozen_columns(self, usize) -> Self
 pub fn pert_ui_widgets::Table::new(&pert_ui_widgets::TableController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
@@ -10892,6 +10893,7 @@ impl pert_ui_widgets::Table
 pub fn pert_ui_widgets::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_widgets::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::layout::Element, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
 pub fn pert_ui_widgets::Table::enter_advance(self, pert_ui_widgets::EnterAdvance) -> Self
+pub fn pert_ui_widgets::Table::frozen_columns(self, usize) -> Self
 pub fn pert_ui_widgets::Table::new(&pert_ui_widgets::TableController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self

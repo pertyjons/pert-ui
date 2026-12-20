@@ -709,6 +709,17 @@ type Activations = Rc<RefCell<Vec<(String, Option<String>)>>>;
 type Wide = (Runtime, TableController, WidgetId, Activations);
 
 fn wide() -> Result<Wide, Box<dyn std::error::Error>> {
+    wide_with_prefix(0)
+}
+
+fn wide_with_prefix(frozen: usize) -> Result<Wide, Box<dyn std::error::Error>> {
+    wide_with_grip(frozen, true)
+}
+
+fn wide_with_grip(
+    frozen: usize,
+    first_resizable: bool,
+) -> Result<Wide, Box<dyn std::error::Error>> {
     struct Wide;
     impl TableItems for Wide {
         fn len(&self) -> usize {
@@ -726,7 +737,7 @@ fn wide() -> Result<Wide, Box<dyn std::error::Error>> {
     let columns = ["a", "b", "c", "d", "e"].map(|key| {
         TableColumn::new(key, key.to_uppercase())
             .width(Length::new(150.0).unwrap())
-            .resizable(true)
+            .resizable(key != "a" || first_resizable)
     });
     let state = TableController::new(
         &ui,
@@ -738,11 +749,13 @@ fn wide() -> Result<Wide, Box<dyn std::error::Error>> {
     let log = activated.clone();
     let table = ui.mount_tree(Element::new(
         "table",
-        Table::new(&state, ROW)?.on_activate(move |_, row, column| {
-            log.borrow_mut()
-                .push((row.to_owned(), column.map(str::to_owned)));
-            Ok(())
-        }),
+        Table::new(&state, ROW)?
+            .frozen_columns(frozen)
+            .on_activate(move |_, row, column| {
+                log.borrow_mut()
+                    .push((row.to_owned(), column.map(str::to_owned)));
+                Ok(())
+            }),
     ))?;
     ui.flush(ui.now())?;
     Ok((ui, state, table, activated))
@@ -1123,5 +1136,171 @@ fn a_saved_width_below_the_minimum_is_rejected_and_the_minimum_restores() -> Tes
         captured_widths(&f.ui.capture_workspace()?),
         [("number".to_owned(), f64::from(TableColumn::MIN_WIDTH))]
     );
+    Ok(())
+}
+
+#[test]
+fn frozen_cells_keep_their_hits_while_scrollable_cells_reveal_by_key() -> TestResult {
+    let (mut ui, state, table, _) = wide_with_prefix(1)?;
+    let body = ui.children(&table)?[0].clone();
+    let rows = ui.children(&body)?;
+    let cells = ui.children(&rows[0])?;
+    support::pointer(
+        &mut ui,
+        50.,
+        100.,
+        PointerKind::Scroll(Point::new(150., 0.)?),
+    );
+    ui.flush(ui.now())?;
+    // The full bounds coincide. Only the frozen cell can be hit.
+    assert_eq!(first_row_cells(&ui, &table), [0., 0., 150., 300., 450.]);
+    let center = ui.bounds(&cells[0])?.unwrap().center();
+    support::click_at(&mut ui, center);
+    assert_eq!(state.active_column().get()?.as_deref(), Some("a"));
+    assert_eq!(scroll_x(&ui), 150.);
+    let _ = ui.reveal(&cells[0])?;
+    assert_eq!(scroll_x(&ui), 150.);
+    let _ = ui.reveal(&cells[1])?;
+    assert_eq!(scroll_x(&ui), 0.);
+    ui.focus(&body)?;
+    state.set_active_column(Some("e".into()))?;
+    tap(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(scroll_x(&ui), 350.);
+    for _ in 0..3 {
+        tap(&mut ui, KeyCode::ArrowLeft);
+    }
+    assert_eq!(state.active_column().get()?.as_deref(), Some("b"));
+    assert_eq!(scroll_x(&ui), 0.);
+    assert_eq!(ui.children(&body)?, rows);
+    ui.paint()?;
+    Ok(())
+}
+
+#[test]
+fn freezing_yields_to_narrow_layout_and_returns_without_changing_column_widths() -> TestResult {
+    let (mut ui, _, table, _) = wide_with_prefix(usize::MAX)?;
+    support::pointer(
+        &mut ui,
+        50.,
+        100.,
+        PointerKind::Scroll(Point::new(80., 0.)?),
+    );
+    ui.flush(ui.now())?;
+    for (width, expected) in [
+        (400., [0., 150., 220.]),
+        (220., [0., 70., 220.]),
+        (160., [-80., 70., 220.]),
+        (400., [0., 150., 220.]),
+    ] {
+        ui.set_viewport(Viewport::new(width, 200., 1.)?)?;
+        ui.flush(ui.now())?;
+        assert_eq!(&first_row_cells(&ui, &table)[..3], &expected);
+        let snapshot = ui.inspect();
+        let details = &snapshot
+            .components
+            .iter()
+            .find(|c| c.key == "table")
+            .unwrap()
+            .details;
+        let count = match width {
+            400. => 2,
+            220. => 1,
+            _ => 0,
+        };
+        assert_eq!(
+            details.properties["frozen_columns"],
+            InspectValue::Number(count as f64)
+        );
+        let [x, _, w, _] = details.semantics.as_ref().unwrap().items[count]
+            .bounds
+            .unwrap();
+        assert_eq!(x, count as f32 * 150.);
+        assert_eq!(w, 70.);
+        ui.paint()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_frozen_resize_grip_and_the_scrolling_bar_use_separate_regions() -> TestResult {
+    let (mut ui, state, table, _) = wide_with_prefix(1)?;
+    support::pointer(
+        &mut ui,
+        50.,
+        100.,
+        PointerKind::Scroll(Point::new(150., 0.)?),
+    );
+    support::drag_between(&mut ui, Point::new(150., 10.)?, Point::new(180., 10.)?);
+    ui.flush(ui.now())?;
+    assert_eq!(state.columns()[0].fixed_width(), Some(180.));
+    assert_eq!(state.columns()[1].fixed_width(), Some(150.));
+    assert_eq!(first_row_cells(&ui, &table)[0], 0.);
+    support::drag_between(&mut ui, Point::new(50., 197.)?, Point::new(150., 197.)?);
+    assert_eq!(scroll_x(&ui), 150.);
+    support::drag_between(&mut ui, Point::new(260., 197.)?, Point::new(0., 197.)?);
+    assert_eq!(scroll_x(&ui), 0.);
+    Ok(())
+}
+
+#[test]
+fn a_hidden_grip_cannot_resize_through_a_fixed_frozen_column() -> TestResult {
+    // A covered edge, the part of a visible grip over the frozen pane,
+    // and the same visible grip pressed on the scrolling side.
+    for (offset, start, width) in [(155., 145., 150.), (149., 149., 150.), (149., 151., 179.)] {
+        let (mut ui, state, _, _) = wide_with_grip(1, false)?;
+        support::pointer(
+            &mut ui,
+            50.,
+            100.,
+            PointerKind::Scroll(Point::new(offset, 0.)?),
+        );
+        ui.flush(ui.now())?;
+        assert_eq!(scroll_x(&ui), f64::from(offset));
+        support::drag_between(&mut ui, Point::new(start, 10.)?, Point::new(180., 10.)?);
+        assert_eq!(state.columns()[1].fixed_width(), Some(width));
+    }
+    Ok(())
+}
+
+#[test]
+fn frozen_positions_belong_to_the_mount_even_with_a_reused_controller() -> TestResult {
+    let (mut ui, state, table, _) = wide_with_prefix(1)?;
+    ui.unmount(&table)?;
+    let root = ui.mount_tree(Element::new("root", Column::new([])))?;
+    for (key, requested, effective) in [
+        ("zero", 0, 0.),
+        ("one", 1, 1.),
+        ("one", 0, 1.),
+        ("two", 0, 0.),
+    ] {
+        ui.reconcile_children(
+            &root,
+            vec![
+                Element::new(key, Table::new(&state, ROW)?.frozen_columns(requested)).with_grow(1),
+            ],
+        )?;
+        ui.flush(ui.now())?;
+        let snapshot = ui.inspect();
+        let details = &snapshot
+            .components
+            .iter()
+            .find(|c| c.key == key)
+            .unwrap()
+            .details;
+        assert_eq!(
+            details.properties["frozen_columns"],
+            InspectValue::Number(effective)
+        );
+        support::pointer(
+            &mut ui,
+            50.,
+            100.,
+            PointerKind::Scroll(Point::new(20., 0.)?),
+        );
+        ui.flush(ui.now())?;
+        let cells = first_row_cells(&ui, &ui.children(&root)?[0]);
+        assert!(cells[1] < 150.);
+        assert_eq!(cells[0], if effective == 0. { cells[1] - 150. } else { 0. });
+    }
     Ok(())
 }

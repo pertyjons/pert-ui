@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Table::frozen_columns` to hold leading column positions in place
+  while the rest of the table scrolls horizontally.
+
 - Added `Component::reveal_through` to distinguish overlapping children
   during scroll reveal. Existing `Component::reveal` implementations still run
   through its default.

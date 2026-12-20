@@ -363,6 +363,11 @@ struct Shared {
     columns: RefCell<Vec<TableColumn>>,
     /// `(x, width)` per column from the table's last arrangement.
     resolved: RefCell<Vec<(f32, f32)>>,
+    // The mounted table requests a prefix. A narrow viewport can temporarily
+    // release trailing positions so scrolling always has room.
+    requested: Cell<usize>,
+    frozen: Cell<usize>,
+    split: Cell<f32>,
     /// Bumped when a column or the horizontal offset changes, so mounted rows
     /// arrange their cells again although their own allocation did not change.
     revision: Signal<u64>,
@@ -438,8 +443,48 @@ impl Shared {
             .collect();
         self.total.set(x.min(largest) as f32);
         self.width.set(width);
+        let resolved = self.resolved.borrow();
+        let limit = self.requested.get().min(resolved.len().saturating_sub(1));
+        let count = resolved
+            .iter()
+            .skip(1)
+            .take(limit)
+            .take_while(|(start, _)| width - start >= TableColumn::MIN_WIDTH)
+            .count();
+        self.frozen.set(count);
+        self.split.set(resolved.get(count).map_or(0., |c| c.0));
         self.offset
             .set(self.offset.get().clamp(0.0, self.maximum_offset()));
+    }
+    // Geometry common to headers, row cells, focus and pointer input.
+    fn screen_x(&self, index: usize, start: f32) -> f32 {
+        if index < self.frozen.get() {
+            start
+        } else {
+            start - self.offset.get()
+        }
+    }
+    fn pane(&self, index: usize, height: f32) -> Result<Rect, crate::GeometryError> {
+        let split = self.split.get();
+        if index < self.frozen.get() {
+            Rect::new(0., 0., split, height)
+        } else {
+            Rect::new(split, 0., self.width.get() - split, height)
+        }
+    }
+    fn content_x(&self, x: f32) -> f32 {
+        if x < self.split.get() {
+            x
+        } else {
+            x + self.offset.get()
+        }
+    }
+    fn column_at(&self, x: f32) -> Option<usize> {
+        let x = self.content_x(x);
+        self.resolved
+            .borrow()
+            .iter()
+            .position(|(start, width)| x >= *start && x < start + width)
     }
     fn maximum_offset(&self) -> f32 {
         (self.total.get() - self.width.get()).max(0.0)
@@ -459,7 +504,12 @@ impl Shared {
         let Some((start, width)) = self.resolved.borrow().get(column).copied() else {
             return Ok(false);
         };
-        let (offset, view) = (self.offset.get(), self.width.get());
+        if column < self.frozen.get() {
+            return Ok(false);
+        }
+        let split = self.split.get();
+        let start = start - split;
+        let (offset, view) = (self.offset.get(), self.width.get() - split);
         let next = if start < offset || width > view {
             start
         } else if start + width > offset + view {
@@ -683,6 +733,9 @@ impl TableController {
         let shared = Rc::new(Shared {
             columns: RefCell::new(columns),
             resolved: RefCell::new(Vec::new()),
+            requested: Cell::new(0),
+            frozen: Cell::new(0),
+            split: Cell::new(0.),
             revision: ui.signal(0),
             offset: Cell::new(0.0),
             total: Cell::new(0.0),
@@ -1184,7 +1237,6 @@ impl Component for TableRow {
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
         let resolved = self.shared.resolved.borrow();
-        let offset = self.shared.offset.get();
         for child in 0..cx.len() {
             // By key rather than position: the cells are in the order the row
             // was built in, which a column move changes before the row is
@@ -1193,10 +1245,37 @@ impl Component for TableRow {
             let (x, width) = column
                 .and_then(|column| resolved.get(column).copied())
                 .unwrap_or((0.0, 0.0));
-            let cell = Rect::new(x - offset, 0.0, width, size.height())?;
-            cx.place_clipped(child, cell, cell)?;
+            let index = column.unwrap_or(0);
+            let cell = Rect::new(self.shared.screen_x(index, x), 0.0, width, size.height())?;
+            let clip = cell.intersection(self.shared.pane(index, size.height())?);
+            cx.place_clipped(child, cell, clip)?;
         }
         Ok(())
+    }
+    fn reveal_through(
+        &mut self,
+        cx: &mut EventContext,
+        key: &str,
+        rect: Rect,
+    ) -> Result<bool, RuntimeError> {
+        let shared = &self.shared;
+        let split = shared.split.get();
+        if split == 0.
+            || shared
+                .column_index(key)
+                .is_none_or(|i| i < shared.frozen.get())
+        {
+            return Ok(false);
+        }
+        let Some(rect) = cx.to_local_rect(rect) else {
+            return Ok(false);
+        };
+        let dx = scrollbar::reveal_delta(split, shared.width.get() - split, rect.x(), rect.width());
+        let moved = shared.scroll_to(shared.offset.get() + dx)?;
+        if moved {
+            cx.invalidate(Invalidation::Layout);
+        }
+        Ok(moved)
     }
     fn pointer_input(
         &mut self,
@@ -1209,13 +1288,7 @@ impl Component for TableRow {
         if event.kind() == PointerKind::Press(PointerButton::Primary)
             && let Some(point) = cx.to_local(event.position())
         {
-            let x = point.x() + self.shared.offset.get();
-            let column = self
-                .shared
-                .resolved
-                .borrow()
-                .iter()
-                .position(|(start, width)| x >= *start && x < start + width);
+            let column = self.shared.column_at(point.x());
             if let Some(column) = column {
                 let key = self.shared.columns.borrow()[column].key.clone();
                 self.shared.active_column.set(Some(key.clone()))?;
@@ -1243,8 +1316,13 @@ impl Component for TableRow {
         let Some((start, width)) = self.shared.resolved.borrow().get(column).copied() else {
             return Ok(());
         };
-        let cell = Rect::new(start - self.shared.offset.get(), 0.0, width, size.height())?
-            .intersection(Rect::from_size(size));
+        let cell = Rect::new(
+            self.shared.screen_x(column, start),
+            0.0,
+            width,
+            size.height(),
+        )?
+        .intersection(self.shared.pane(column, size.height())?);
         if cell.is_empty() {
             return Ok(());
         }
@@ -1312,7 +1390,8 @@ enum HeaderGesture {
 /// the table's width, header and rows scroll together by one horizontal offset:
 /// by a horizontal wheel, by an overlay scrollbar along the bottom edge that
 /// follows the theme's scrollbar metrics, and by moving the active cell, which
-/// scrolls its column into view.
+/// scrolls its column into view. [`Table::frozen_columns`] keeps a leading
+/// prefix in place as the other columns scroll.
 ///
 /// The title of a [`TableColumn::movable`] column can be dragged: once the press
 /// has moved [`DRAG_THRESHOLD`](crate::DRAG_THRESHOLD) it becomes a
@@ -1320,7 +1399,7 @@ enum HeaderGesture {
 /// while it is over the table a Primary line across header and rows marks the
 /// column boundary nearest the pointer where it would go. A column moves only
 /// among the movable columns next to it. Resting within 24 logical pixels of the
-/// left or right edge of a table whose columns overflow scrolls them. A release
+/// left or right edge of the scrolling pane scrolls overflowing columns. A release
 /// over the table moves the column; anywhere else, or Escape, leaves it where it
 /// was. Alt with Left or Right moves the active cell's column one place. The
 /// table owns the order, as it owns dragged widths: cells follow their column,
@@ -1397,7 +1476,7 @@ enum HeaderGesture {
 ///     [TableColumn::new("n", "n"), TableColumn::new("square", "n²").sortable(true)],
 ///     TableSource::new(Squares(100_000)),
 /// )?;
-/// let table = ui.mount_tree(Element::new("squares", Table::new(&state, 24.0)?))?;
+/// let table = ui.mount_tree(Element::new("squares", Table::new(&state, 24.0)?.frozen_columns(1)))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// let body = ui.children(&table)?[0].clone();
 /// assert!(ui.children(&body)?.len() < 40, "rows are virtualized");
@@ -1408,7 +1487,7 @@ enum HeaderGesture {
 /// ```
 ///
 /// Describing a mounted table again keeps its controller, row height and
-/// [`cell_tab_stops`](Self::cell_tab_stops): the table's data, columns and
+/// [`frozen_columns`](Self::frozen_columns) and [`cell_tab_stops`](Self::cell_tab_stops): the table's data, columns and
 /// state belong to its controller, so change them through it, or give the
 /// table a new key to replace them. [`Table::enter_advance`] follows the latest
 /// description, including during an edit. Its callbacks and permissions follow the
@@ -1598,6 +1677,7 @@ pub struct Table {
     cell_editor: Option<CellEditorFn>,
     /// The edit-end callback until the mounted table installs it.
     on_edit_end: Option<EditEndFn>,
+    frozen_columns: usize,
     /// Whether cell content is a Tab stop, installed by the mounted table.
     cell_stops: bool,
     enter_advance: EnterAdvance,
@@ -1789,6 +1869,7 @@ impl Table {
             body_id: None,
             cell_editor: None,
             on_edit_end: None,
+            frozen_columns: 0,
             cell_stops: true,
             enter_advance: EnterAdvance::default(),
             body: Some(
@@ -2018,6 +2099,22 @@ impl Table {
         self.on_edit_end = Some(Box::new(ended));
         self
     }
+    /// Keeps up to `count` leading columns in place during horizontal scrolling.
+    /// The default is zero. Set before mounting. As with [`Self::cell_tab_stops`],
+    /// a same-key description keeps the original setting.
+    ///
+    /// Freezing follows display positions, including after column moves or
+    /// workspace restoration. Use [`TableColumn::movable`] to control which
+    /// keys may move. At least one column stays outside the prefix. Layout
+    /// releases trailing frozen positions until at least [`TableColumn::MIN_WIDTH`]
+    /// logical pixels remain available, and restores them as space returns.
+    /// A table narrower than that scrolls all columns. Widths and permissions
+    /// are unchanged. The horizontal bar covers only the scrolling region.
+    pub fn frozen_columns(mut self, count: usize) -> Self {
+        self.frozen_columns = count;
+        self
+    }
+
     /// Chooses where Enter goes after an editor reports a saved or unchanged
     /// value. Defaults to [`EnterAdvance::Stay`]. The latest description at
     /// completion applies, including to an open edit.
@@ -2148,9 +2245,14 @@ impl Table {
         let crossing = self.rows.get() as f32 * self.row_height.get() > body;
         scrollbar::geometry(
             extents,
-            Rect::from_size(size),
+            Rect::new(
+                shared.split.get(),
+                0.,
+                size.width() - shared.split.get(),
+                size.height(),
+            )?,
             false,
-            shared.total.get(),
+            shared.total.get() - shared.split.get(),
             shared.offset.get(),
             if crossing { extents.lane } else { 0.0 },
         )
@@ -2204,31 +2306,27 @@ impl Table {
     // The column whose trailing edge is within the resize grip of `x`, a
     // position in the table's own coordinates.
     fn edge_at(&self, x: f32, grip: f32) -> Option<usize> {
-        let x = x + self.state.0.shared.offset.get();
-        let columns = self.state.0.shared.columns.borrow();
-        self.state
-            .0
-            .shared
+        let shared = &self.state.0.shared;
+        let columns = shared.columns.borrow();
+        shared
             .resolved
             .borrow()
             .iter()
             .enumerate()
             .find(|(index, (start, width))| {
-                self.resize_allowed
+                let edge = shared.screen_x(*index, *start) + width;
+                let visible = *index < shared.frozen.get()
+                    || shared.split.get() == 0.
+                    || (edge > shared.split.get() && x >= shared.split.get());
+                visible
+                    && self.resize_allowed
                     && columns[*index].resizable
-                    && (x - (start + width)).abs() <= grip / 2.0
+                    && (x - edge).abs() <= grip / 2.
             })
             .map(|(index, _)| index)
     }
     fn column_at(&self, x: f32) -> Option<usize> {
-        let x = x + self.state.0.shared.offset.get();
-        self.state
-            .0
-            .shared
-            .resolved
-            .borrow()
-            .iter()
-            .position(|(start, width)| x >= *start && x < start + width)
+        self.state.0.shared.column_at(x)
     }
     // Moves a column to a boundary and rebuilds the rows in the new order.
     fn move_column_to(
@@ -2274,7 +2372,7 @@ impl Table {
     fn drop_boundary(&self) -> Option<(usize, usize)> {
         let shared = &self.state.0.shared;
         let column = shared.column_index(self.dragging.as_deref()?)?;
-        let x = self.drop_x? + shared.offset.get();
+        let x = shared.content_x(self.drop_x?);
         Some((column, shared.boundary_near(column, x)?))
     }
     // How fast a column drag at local `x` scrolls: negative towards the start.
@@ -2283,7 +2381,11 @@ impl Table {
         if !self.overflows() {
             return 0.0;
         }
-        crate::manipulation::edge_step(x, width)
+        let split = self.state.0.shared.split.get();
+        if x < split {
+            return 0.;
+        }
+        crate::manipulation::edge_step(x - split, width - split)
     }
     fn end_drop_indication(&mut self, cx: &mut EventContext) {
         if self.drop_x.take().is_some() {
@@ -2615,6 +2717,10 @@ impl Component for Table {
         update.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if self.frozen_columns > 0 {
+            // A descendant reveal can scroll from the row itself.
+            cx.read_paint(&self.state.0.shared.revision)?;
+        }
         let editing = &self.state.0.shared.editing;
         // The mounted description's editing options; a redescription
         // installs its editor callback itself.
@@ -2760,6 +2866,10 @@ impl Component for Table {
         let (Some(size), Some(rect)) = (cx.size(), cx.to_local_rect(rect)) else {
             return Ok(false);
         };
+        // With overlapping columns the row resolves the target by column key.
+        if self.state.0.shared.frozen.get() > 0 {
+            return Ok(false);
+        }
         let dx = scrollbar::reveal_delta(0.0, size.width(), rect.x(), rect.width());
         if dx == 0.0 {
             return Ok(false);
@@ -2803,6 +2913,7 @@ impl Component for Table {
         self.bar_extents
             .set(scrollbar::ScrollbarMetrics::read(cx.measurement()));
         let shared = &self.state.0.shared;
+        shared.requested.set(self.frozen_columns);
         shared.resolve(size.width());
         self.grip
             .set(cx.measurement().metric(MetricRole::ResizeWidth));
@@ -2837,15 +2948,16 @@ impl Component for Table {
         let columns = self.state.0.shared.columns.borrow();
         let resolved = self.state.0.shared.resolved.borrow();
         let titles = self.titles.borrow();
-        let offset = self.state.0.shared.offset.get();
+        let shared = &self.state.0.shared;
         let header_hover = self
             .header_hover
             .and_then(|point| self.header_target(point));
         for (index, (start, width)) in resolved.iter().copied().enumerate() {
-            let start = start - offset;
+            let start = shared.screen_x(index, start);
+            let pane = shared.pane(index, header)?;
             let Some(column) = Rect::new(start, 0.0, width, header)
                 .ok()
-                .map(|rect| rect.intersection(Rect::from_size(size)))
+                .map(|rect| rect.intersection(pane))
                 .filter(|rect| !rect.is_empty())
             else {
                 continue;
@@ -2856,8 +2968,7 @@ impl Component for Table {
             if header_hover == Some((index, true)) {
                 let grip = self.grip.get().min(width);
                 painter.fill_rect(
-                    Rect::new(start + width - grip / 2.0, 0.0, grip, header)?
-                        .intersection(Rect::from_size(size)),
+                    Rect::new(start + width - grip / 2.0, 0.0, grip, header)?.intersection(pane),
                     painter.color(ColorRole::ResizeHandleHover),
                 );
             }
@@ -2905,10 +3016,9 @@ impl Component for Table {
                 }
                 Ok(())
             })?;
-            // Unclipped, so a divider scrolled partly past an edge keeps
-            // its position; the painter cuts what lies outside.
+            // A divider must not cross the frozen boundary.
             painter.fill_line(
-                Rect::new(start + width - border, 0.0, border, header)?,
+                Rect::new(start + width - border, 0.0, border, header)?.intersection(pane),
                 painter.color(ColorRole::Divider),
             );
         }
@@ -3175,8 +3285,12 @@ impl Component for Table {
             if let Some(edge) = edge {
                 let thickness = painter.metric(MetricRole::FocusWidth);
                 // Kept inside the table so the first and last boundaries show.
-                let x = (edge - shared.offset.get() - thickness / 2.0)
-                    .clamp(0.0, (size.width() - thickness).max(0.0));
+                let edge = if boundary <= shared.frozen.get() && shared.frozen.get() > 0 {
+                    edge
+                } else {
+                    (edge - shared.offset.get()).max(shared.split.get())
+                };
+                let x = (edge - thickness / 2.0).clamp(0.0, (size.width() - thickness).max(0.0));
                 painter.fill_rect(
                     Rect::new(x, 0.0, thickness.min(size.width()), size.height())?,
                     painter.color(ColorRole::Primary),
@@ -3354,7 +3468,11 @@ impl Component for Table {
         // Each title's rectangle is the one painting fills and `column_at`
         // finds it in.
         let resolved = self.state.0.shared.resolved.borrow();
-        let offset = self.state.0.shared.offset.get();
+        let shared = &self.state.0.shared;
+        details.properties.insert(
+            "frozen_columns".into(),
+            InspectValue::Number(shared.frozen.get() as f64),
+        );
         let header = self.header.get();
         details.semantics = Some(
             Semantics::new(SemanticRole::Table)
@@ -3386,7 +3504,13 @@ impl Component for Table {
                         item
                     };
                     match resolved.get(index).and_then(|(start, width)| {
-                        Rect::new(start - offset, 0.0, *width, header).ok()
+                        let rect =
+                            Rect::new(shared.screen_x(index, *start), 0., *width, header).ok()?;
+                        Some(if shared.frozen.get() > 0 {
+                            rect.intersection(shared.pane(index, header).ok()?)
+                        } else {
+                            rect
+                        })
                     }) {
                         Some(rect) => item.local_bounds(rect),
                         None => item,

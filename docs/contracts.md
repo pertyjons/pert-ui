@@ -1992,6 +1992,29 @@ events are its report.
 | `Refused` | keeps the edit open; after Enter focus stays in the editor; after a departure the editor stays unfocused until its cell is activated again |
 | Ended by the table (body Escape, replacement, row left, failed callback, hiding) | the editor is removed without a report of its own; `on_edit_end` reports the reason |
 
+### Frozen table columns
+
+`Table::frozen_columns(n)` requests up to the first `n` display positions,
+default zero. Like row height it belongs to the mounted description. Repeated
+builder calls replace the count. Changing the setting on a mounted table
+requires a new key. The workspace stores the existing column order and width
+preferences, so the restored order determines which keys occupy those slots.
+Movable runs and resize permissions still govern both regions.
+
+Compute widths for the entire table before freezing. Keep at least one
+column outside the prefix, and release trailing frozen positions until at
+least `TableColumn::MIN_WIDTH` logical pixels remain for scrolling. Below
+that width all columns scroll. Widening the table restores the requested
+prefix as space permits. Inspection reports the effective count in
+`frozen_columns`. The horizontal offset still ranges from zero to the total
+overflow. Only the scrolling pane carries the horizontal scrollbar.
+
+Each cell retains its full layout bounds. The pane clips drawing, focus
+outlines, header items and hits. A frozen target keeps the offset unchanged.
+For a scrolling descendant the row uses the immediate column key from
+`Component::reveal_through` to distinguish a cell behind the prefix from
+one inside it. The table's vertical list still owns row reveal and mounting.
+
 ### Table cell edits
 
 A `Table` with a cell editor edits one cell at a time and hosts the editor

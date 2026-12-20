@@ -103,6 +103,7 @@ struct Options {
     on_save: OnSave,
     cell_stops: bool,
     advance: EnterAdvance,
+    frozen: usize,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -111,6 +112,7 @@ impl Default for Options {
             on_save: OnSave::Nothing,
             cell_stops: true,
             advance: EnterAdvance::Stay,
+            frozen: 0,
         }
     }
 }
@@ -147,7 +149,9 @@ impl Fixture {
         let on_save = options.on_save;
         let (name_editable, name_enabled) = (ui.signal(true), ui.signal(true));
         let (editable, enabled) = (name_editable.read_only(), name_enabled.read_only());
-        let table = Table::new(&state, ROW).unwrap();
+        let table = Table::new(&state, ROW)
+            .unwrap()
+            .frozen_columns(options.frozen);
         let table = if options.advance == EnterAdvance::Stay {
             table
         } else {
@@ -1878,4 +1882,35 @@ fn enter_stops_before_the_first_row_and_reveals_a_distant_destination() {
     assert_eq!(f.edited(), Some(("a".into(), "name".into())));
     assert!(f.editor_focused());
     assert_eq!(f.state.scroll_position().get().unwrap().unwrap().offset, 0.);
+}
+
+#[test]
+fn editing_across_a_frozen_boundary_keeps_the_editor_in_its_pane() {
+    let mut f = Fixture::new(Options {
+        frozen: 1,
+        ..Options::default()
+    });
+    for key in ["name", "quantity", "done", "kind", "note"] {
+        f.state
+            .set_column_width(key, Length::new(160.).unwrap())
+            .unwrap();
+    }
+    f.settle();
+    f.activate("a", "quantity");
+    f.key(KeyCode::Enter, false, true);
+    f.key(KeyCode::Tab, false, true);
+    assert_eq!(f.edited(), Some(("a".into(), "kind".into())));
+    let host = f.host().unwrap().0;
+    assert!(f.ui.bounds(&host).unwrap().unwrap().x() >= 160.);
+    f.key(KeyCode::Tab, true, true);
+    assert_eq!(f.edited(), Some(("a".into(), "quantity".into())));
+    let host = f.host().unwrap().0;
+    assert!(f.ui.bounds(&host).unwrap().unwrap().x() >= 160.);
+    f.key(KeyCode::Tab, true, true);
+    assert_eq!(f.edited(), Some(("a".into(), "name".into())));
+    let host = f.host().unwrap().0;
+    assert!(f.ui.bounds(&host).unwrap().unwrap().x() < 160.);
+    f.type_text("Saved");
+    f.key(KeyCode::Enter, false, true);
+    assert_eq!(f.name("a"), "Saved");
 }
