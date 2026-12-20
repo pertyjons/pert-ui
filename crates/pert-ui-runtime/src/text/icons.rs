@@ -45,6 +45,10 @@ pub enum Icon {
     Power,
     /// Search.
     Search,
+    /// Match letter case in search (Material text fields).
+    MatchCase,
+    /// Match whole words in search (Material ABC).
+    WholeWord,
     /// Refresh.
     Refresh,
     /// Delete.
@@ -137,6 +141,8 @@ crate::tables::variant_list! {
         Error,
         Power,
         Search,
+        MatchCase,
+        WholeWord,
         Refresh,
         Delete,
         CheckboxChecked,
@@ -209,6 +215,8 @@ impl Icon {
             Self::Error => '\u{e000}',
             Self::Power => '\u{e8ac}',
             Self::Search => '\u{e8b6}',
+            Self::MatchCase => '\u{e262}',
+            Self::WholeWord => '\u{eb94}',
             Self::Refresh => '\u{e5d5}',
             Self::Delete => '\u{e872}',
             Self::CheckboxChecked => '\u{e834}',

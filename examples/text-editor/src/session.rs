@@ -76,6 +76,14 @@ fn navigate(ui: &mut Runtime, app: &Editor, editor: &WidgetId) -> Outcome {
     app.query.set("needle".into())?;
     Driver::new(ui).click(&next)?;
     assert!(app.position.get()?.starts_with("Ln 1, Col 7 "));
+    app.query.set("NEEDLE".into())?;
+    Driver::new(ui).click(&next)?;
+    assert_eq!(app.message.get()?, "No match for “NEEDLE”");
+    let case = find(ui, "match-case")?;
+    Driver::new(ui).click(&case)?;
+    Driver::new(ui).click(&next)?;
+    assert!(app.position.get()?.starts_with("Ln 502, Col 7 "));
+    assert_eq!(super::find_match("åK!", "k", false), Some((2, 3)));
     ui.focus(&field)?;
     // Edit > Cut reaches the focused search field, not the match.
     let document = app.text.borrow().get()?.revision();

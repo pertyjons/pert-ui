@@ -17,8 +17,9 @@ wrap mode, logical line, grapheme column (both starting at one), and UTF-8
 bytes. The line with the caret is highlighted.
 
 **Edit › Find** opens a bar above the text. Press Enter in the search field
-for the next match; the search is case sensitive and continues from the top.
-The **ab** toggle limits it to whole words.
+for the next match; search wraps to the top. **Match case** starts on.
+Turn it off to compare the lowercase forms of individual Unicode characters.
+**Match whole words** skips matches inside words.
 Enter a number in the other field to go to that line.
 
 | Action | Shortcut |

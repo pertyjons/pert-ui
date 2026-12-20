@@ -438,7 +438,20 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
         Label::new(tree.1).overflow(TextOverflow::Ellipsis)
     });
     let simple = ListSelection::new(ui, SelectionMode::Single);
-    let list = VirtualList::new(ui.signal(choices), 36.)?.selection(simple.clone());
+    let presses = ui.signal((0_u64, String::new()));
+    let feedback = presses.map(|(count, key)| match count {
+        0 => "Press the same row twice in either view.".to_owned(),
+        _ => format!("Row presses {count} · Last key {key}"),
+    })?;
+    let press = move |_: &mut EventContext, key: &str| {
+        presses.update(|(count, last)| {
+            *count = count.saturating_add(1);
+            key.clone_into(last);
+        })
+    };
+    let list = VirtualList::new(ui.signal(choices), 36.)?
+        .selection(simple.clone())
+        .on_row_press(press.clone());
     let tree_cell = |tree: &(&'static str, &'static str), _: &str| {
         Some(
             Label::new(tree.1)
@@ -452,10 +465,12 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
         [TableColumn::new("tree", "Tree").sortable(true)],
         trees.table_rows(key, tree_cell),
     )?;
-    let table = Table::new(&shared, 28.)?.on_sort(move |_, sort| {
-        let ordered = trees.sorted_by(sort.direction, |a, b| a.1.cmp(b.1));
-        shared.set_source(ordered.table_rows(key, tree_cell))
-    });
+    let table = Table::new(&shared, 28.)?
+        .on_row_press(press)
+        .on_sort(move |_, sort| {
+            let ordered = trees.sorted_by(sort.direction, |a, b| a.1.cmp(b.1));
+            shared.set_source(ordered.table_rows(key, tree_cell))
+        });
     Ok(page([
         section(
             "simple-list",
@@ -477,6 +492,7 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                     .key("shared-selection"),
                 ),
                 picked("simple-choice", &simple)?,
+                Label::new(feedback).key("simple-presses"),
             ],
         ),
         section(

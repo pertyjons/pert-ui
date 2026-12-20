@@ -966,6 +966,7 @@ pub(crate) fn input(
             faders,
         ]),
         working_range(ui)?,
+        typed_range(ui)?,
         price_filter(ui)?,
         wheel::trial(ui)?,
         stepped,
@@ -1012,6 +1013,37 @@ fn price_filter(ui: &Runtime) -> Result<Element, AppError> {
                 .key("price-reset"),
             ])
             .key("price-row"),
+        ],
+    ))
+}
+
+fn typed_range(ui: &mut Runtime) -> Result<Element, AppError> {
+    let (amount, host) = ui.parameter(
+        ParameterId::new(2, 107, "typed-amount")?,
+        ParameterSpec::new("Amount", 20., 100., 50.)?,
+    )?;
+    let wider = ParameterSpec::new("Amount", 10., 100., 50.)?;
+    let field = InlineDecimal::for_parameter(amount.clone())
+        .label("Amount")
+        .on_range_request(move |_, value| {
+            if (10.0..20.0).contains(&value) {
+                host.replace_spec(wider.clone())?;
+            }
+            Ok(())
+        })?;
+    Ok(section(
+        "typed-range",
+        "Expand the range by typing",
+        [
+            label(
+                "typed-help",
+                "The slider starts at 20–100. Type 10 in Amount and press Enter to extend both controls to 10–100. Smaller values are refused. Escape cancels the draft.",
+            ),
+            Wrap::new([
+                field.key("typed-field"),
+                Slider::new(amount).show_value(true).key("typed-slider"),
+            ])
+            .key("typed-row"),
         ],
     ))
 }

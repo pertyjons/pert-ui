@@ -494,6 +494,66 @@ struct NumberReading<T> {
     name: Option<String>,
 }
 
+type RangeRequest<T> = Box<dyn FnMut(&mut EventContext, T) -> Result<(), RuntimeError>>;
+
+// A range change belongs to the host. A busy, stale or inaccessible
+// parameter must not invite the host to displace an existing edit.
+fn requestable<T: ParameterValue>(
+    parameter: &Parameter<T>,
+    revision: Revision,
+) -> Result<bool, RuntimeError> {
+    let snapshot = parameter.snapshot().get()?;
+    Ok(snapshot.available
+        && snapshot.revision == revision
+        && snapshot.edit_source.is_none()
+        && parameter.spec()?.is_editable()
+        && parameter.delivery_status().get()? != DeliveryStatus::Faulted
+        && crate::control_binding::authority_allows_edit(
+            parameter
+                .authority_status()
+                .map(|s| s.get())
+                .transpose()?
+                .as_ref(),
+        ))
+}
+
+struct Replacement<T> {
+    revision: Revision,
+    min: T,
+    max: T,
+    step: Option<T>,
+}
+
+// Only the one requested metadata write may carry a draft forward.
+// Check the entire response before replacing the source's cached spec.
+fn replacement<T: ParameterValue, V: Number>(
+    parameter: &Parameter<T>,
+    cached: &RefCell<Option<ParameterSpec<T>>>,
+    previous: Revision,
+    value: V,
+    domain: impl Fn(&ParameterSpec<T>) -> (V, V, Option<V>),
+) -> Result<Option<Replacement<V>>, RuntimeError> {
+    let revision = parameter.snapshot().get()?.revision;
+    if previous.get().checked_add(1) != Some(revision.get()) || !requestable(parameter, revision)? {
+        return Ok(None);
+    }
+    let Some((old_min, old_max, _)) = cached.borrow().as_ref().map(&domain) else {
+        return Ok(None);
+    };
+    let spec = parameter.spec()?;
+    let (min, max, step) = domain(&spec);
+    if min > old_min || max < old_max || value < min || value > max {
+        return Ok(None);
+    }
+    *cached.borrow_mut() = Some(spec);
+    Ok(Some(Replacement {
+        revision,
+        min,
+        max,
+        step,
+    }))
+}
+
 /// A local signal, or a parameter driven through its public edit protocol.
 trait NumberSource<T> {
     /// The source as `Any`, so [`Self::same`] can compare concrete sources.
@@ -514,6 +574,17 @@ trait NumberSource<T> {
     /// Whether this source still owns an unfinished preview gesture.
     fn owns_preview(&self) -> Result<bool, RuntimeError> {
         Ok(false)
+    }
+    fn request_value(&self, value: T) -> Result<T, NumberInputError> {
+        Ok(value)
+    }
+    fn can_request(&self, _: Revision) -> Result<bool, RuntimeError> {
+        Ok(false)
+    }
+    /// Read back a synchronous specification replacement. Leave the normal
+    /// update responsible for observing all metadata and scheduling layout.
+    fn replacement(&self, _: Revision, _: T) -> Result<Option<Replacement<T>>, RuntimeError> {
+        Ok(None)
     }
     /// Extra validation beyond the bounds, such as a parameter's step lattice.
     fn check(&self, _: T) -> Result<(), NumberInputError> {
@@ -590,6 +661,10 @@ fn refused<R>(result: Result<R, RuntimeError>) -> Result<Option<R>, RuntimeError
     }
 }
 
+fn integer_step(spec: &ParameterSpec<i64>) -> i64 {
+    i64::try_from(spec.step().get()).unwrap_or(i64::MAX)
+}
+
 impl NumberSource<i64> for IntegerParameter {
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -605,7 +680,7 @@ impl NumberSource<i64> for IntegerParameter {
     fn read(&self, cx: &mut UpdateContext) -> Result<NumberReading<i64>, RuntimeError> {
         let (snapshot, spec, editable, _) =
             crate::control_binding::read_parameter(&self.parameter, cx)?;
-        let step = i64::try_from(spec.step().get()).unwrap_or(i64::MAX);
+        let step = integer_step(&spec);
         let reading = NumberReading {
             value: snapshot.preview.unwrap_or(snapshot.base),
             domain: Some((spec.minimum(), spec.maximum())),
@@ -629,6 +704,18 @@ impl NumberSource<i64> for IntegerParameter {
             .borrow()
             .as_ref()
             .map_or(Ok(false), |session| Ok(session.outcome()?.is_none()))
+    }
+    fn can_request(&self, revision: Revision) -> Result<bool, RuntimeError> {
+        requestable(&self.parameter, revision)
+    }
+    fn replacement(
+        &self,
+        previous: Revision,
+        value: i64,
+    ) -> Result<Option<Replacement<i64>>, RuntimeError> {
+        replacement(&self.parameter, &self.spec, previous, value, |spec| {
+            (spec.minimum(), spec.maximum(), Some(integer_step(spec)))
+        })
     }
     fn check(&self, value: i64) -> Result<(), NumberInputError> {
         match self
@@ -773,6 +860,23 @@ impl NumberSource<f64> for DecimalParameter {
             .as_ref()
             .map_or(Ok(false), |session| Ok(session.outcome()?.is_none()))
     }
+    fn request_value(&self, value: f64) -> Result<f64, NumberInputError> {
+        narrowed(value)
+            .map(shown)
+            .ok_or(NumberInputError::OutOfRange)
+    }
+    fn can_request(&self, revision: Revision) -> Result<bool, RuntimeError> {
+        requestable(&self.parameter, revision)
+    }
+    fn replacement(
+        &self,
+        previous: Revision,
+        value: f64,
+    ) -> Result<Option<Replacement<f64>>, RuntimeError> {
+        replacement(&self.parameter, &self.spec, previous, value, |spec| {
+            (shown(spec.minimum()), shown(spec.maximum()), None)
+        })
+    }
     fn check(&self, value: f64) -> Result<(), NumberInputError> {
         let Some(value) = narrowed(value) else {
             return Err(NumberInputError::OutOfRange);
@@ -884,6 +988,7 @@ struct NumberEditor<T> {
     refused: Option<NumberInputError>,
     /// The application's adjustment of a changed value before validation.
     normalizer: Option<Normalizer<T>>,
+    range_request: Option<RangeRequest<T>>,
     report: RejectionReport,
     saved_report: SaveReport<T>,
     /// The host's edit this field reports into ([`IntegerInput::session`]).
@@ -921,6 +1026,7 @@ impl<T: Number> NumberEditor<T> {
             editable: true,
             refused: None,
             normalizer: None,
+            range_request: None,
             report: RejectionReport::default(),
             saved_report: SaveReport::default(),
             fill: false,
@@ -1223,16 +1329,23 @@ impl<T: Number> NumberEditor<T> {
             self.step
         }
     }
+    fn parsed(&self) -> Result<T, NumberInputError> {
+        // Resting and stepped drafts carry the exact value in their undo
+        // snapshot. Range requests compare typed values at parameter precision.
+        if let Some(value) = self.field.payload() {
+            return Ok(value);
+        }
+        let value = self.field.parse(T::parse)?;
+        if self.range_request.is_some() && value.finite() {
+            self.source.request_value(value)
+        } else {
+            Ok(value)
+        }
+    }
     /// The value a save would write: the parsed draft, normalized when it
     /// differs from the bound value, then validated.
     fn draft(&self) -> Result<T, EntryError> {
-        // Resting/stepped text can round even outside a narrow range. The
-        // corresponding exact value is retained in the same undo snapshot.
-        let value = match self.field.payload() {
-            Some(value) => value,
-            None => self.field.parse(T::parse)?,
-        };
-        self.entry(value)
+        self.entry(self.parsed()?)
     }
     /// Normalizes a value that differs from the bound value, then validates
     /// it. The bound value itself is never normalized: the application wrote it.
@@ -1245,11 +1358,7 @@ impl<T: Number> NumberEditor<T> {
     }
     /// The draft's own value, validated but not normalized: the base of a step.
     fn raw_draft(&self) -> Result<T, EntryError> {
-        let value = match self.field.payload() {
-            Some(value) => value,
-            None => self.field.parse(T::parse)?,
-        };
-        Ok(self.validate(value)?)
+        Ok(self.validate(self.parsed()?)?)
     }
     /// Whether the draft still shows the bound value unchanged.
     fn pristine(&self) -> bool {
@@ -1378,6 +1487,34 @@ impl<T: Number> NumberEditor<T> {
                 .display_value(value, value.format(self.precision))?;
         }
         self.field.update(cx)
+    }
+    fn commit_text(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if self.range_request.is_some() {
+            self.sync(self.source.current()?)?;
+            if self.field.editor.enabled
+                && !self.field.editor.read_only
+                && self.field.payload().is_none()
+                && let Ok(value) = self.parsed()
+                && value.finite()
+                && (value < self.min || value > self.max)
+                && self.source.can_request(self.revision)?
+                && let Some(request) = &mut self.range_request
+            {
+                request(cx, value)?;
+                if self.saved == Some(self.source.current()?)
+                    && let Some(new) = self.source.replacement(self.revision, value)?
+                {
+                    (self.min, self.max) = (new.min, new.max);
+                    if let Some(step) = new.step {
+                        self.step = step;
+                    }
+                    // A lattice refusal must retain the draft on the next flush.
+                    self.revision = new.revision;
+                    cx.invalidate(Invalidation::Layout);
+                }
+            }
+        }
+        self.commit(cx)
     }
     fn commit(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
         self.sync(self.source.current()?)?;
@@ -1535,6 +1672,7 @@ impl<T: Number> NumberEditor<T> {
             }
             invalidation = Some(Invalidation::Layout);
         }
+        self.range_request = next.range_request;
         self.normalizer = next.normalizer;
         if next
             .session
@@ -1724,7 +1862,7 @@ impl<T: Number> NumberEditor<T> {
         match control {
             KeyCode::Enter => {
                 if event.transition == KeyTransition::Pressed {
-                    self.commit(cx)?;
+                    self.commit_text(cx)?;
                 }
                 Ok(InputOutcome::Handled)
             }
@@ -1774,7 +1912,7 @@ impl<T: Number> NumberEditor<T> {
         match event.code {
             KeyCode::Enter => {
                 if event.transition == KeyTransition::Pressed {
-                    self.commit(cx)?;
+                    self.commit_text(cx)?;
                     if !self.field.editing {
                         cx.request_focus();
                     }
@@ -2224,6 +2362,36 @@ impl<T: Number> NumberEditor<T> {
 macro_rules! number_shared {
     ($name:ident, $ty:ty) => {
         impl $name {
+            /// Lets the host widen a parameter's bounds when Enter confirms typed input.
+            /// Runs during input, once per attempt, with the finite parsed number
+            /// outside the current bounds. With this handler installed, typed
+            /// decimals are compared and reported at parameter precision (the
+            /// shortest decimal that round-trips the nearest finite `f32`).
+            /// See [`InlineDecimal::for_parameter`] for a working example.
+            /// No request runs for steps, gestures, cancellation, an in-range
+            /// lattice error, or a busy, stale or non-editable parameter.
+            ///
+            /// Leave the specification alone to refuse, or synchronously call
+            /// [`crate::ParameterHost::replace_spec`] once to include both the old
+            /// domain and this number. The field checks the new bounds and lattice
+            /// and submits one ordinary revision-checked edit. Only a successful
+            /// submission or commit calls [`Self::on_save`]. The host change is
+            /// independent and survives a later refusal or callback error.
+            /// Errors propagate. A new description replaces or removes the handler.
+            ///
+            /// # Errors
+            /// Returns [`NumberInputError::ParameterRequired`] for a local signal.
+            pub fn on_range_request(
+                mut self,
+                request: impl FnMut(&mut EventContext, $ty) -> Result<(), RuntimeError> + 'static,
+            ) -> Result<Self, NumberInputError> {
+                if !self.0.source.is_parameter() {
+                    return Err(NumberInputError::ParameterRequired);
+                }
+                self.0.range_request = Some(Box::new(request));
+                Ok(self)
+            }
+
             /// Sets inclusive bounds; equal bounds describe one allowed value.
             ///
             /// # Errors
@@ -3048,6 +3216,35 @@ impl DecimalInput {
 impl InlineDecimal {
     /// Creates an inline row bound to a continuous parameter, with the rules of
     /// [`DecimalInput::for_parameter`] and an empty caption and unit.
+    ///
+    /// A host can opt into [`Self::on_range_request`] to consider typed values
+    /// beyond the current travel. Here only the lower limit can change.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Element, InlineDecimal, ParameterId, ParameterSpec, Runtime};
+    /// use pert_ui::testing::Driver;
+    /// use pert_ui::KeyCode;
+    /// let mut ui = Runtime::new();
+    /// let (amount, host) = ui.parameter(ParameterId::new(1, 1, "amount")?,
+    ///     ParameterSpec::new("Amount", 20., 100., 50.)?)?;
+    /// let wider = ParameterSpec::new("Amount", 10., 100., 50.)?;
+    /// let row = InlineDecimal::for_parameter(amount.clone())
+    ///     .on_range_request(move |_, value| {
+    ///         if (10.0..20.0).contains(&value) {
+    ///             host.replace_spec(wider.clone())?;
+    ///         }
+    ///         Ok(())
+    ///     })?;
+    /// let id = ui.mount_tree(Element::new("amount", row))?;
+    /// ui.focus(&id)?;
+    /// let mut driver = Driver::new(&mut ui);
+    /// driver.key(KeyCode::Enter)?;
+    /// driver.type_text("10")?;
+    /// driver.key(KeyCode::Enter)?;
+    /// assert_eq!(amount.snapshot().get()?.base, 10.);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     pub fn for_parameter(parameter: Parameter<f32>) -> Self {
         Self(NumberEditor::new(decimal_parameter(parameter), true))
     }

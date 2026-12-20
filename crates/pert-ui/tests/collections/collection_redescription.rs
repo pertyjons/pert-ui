@@ -636,3 +636,110 @@ fn a_redescription_replaces_the_drag_operations() -> TestResult {
     }
     Ok(())
 }
+
+#[test]
+fn repeated_row_presses_are_independent_of_selection_and_activation() -> TestResult {
+    for kind in 0..3 {
+        let mut f = Stage::new()?;
+        let log: Log = Rc::default();
+        for name in [Some("press"), Some("new"), None] {
+            macro_rules! describe {
+                ($control:expr) => {{
+                    let control = $control.on_selection_change(selection_recorder(&log, "select"));
+                    match name {
+                        Some(name) => control.on_row_press(recorder(&log, name)),
+                        None => control,
+                    }
+                }};
+            }
+            let element = match kind {
+                0 => Element::new(
+                    "collection",
+                    describe!(f.list()?).on_activate(recorder(&log, "enter")),
+                ),
+                1 => Element::new(
+                    "collection",
+                    describe!(Tree::new(&f.tree, ROW)?).on_activate(recorder(&log, "enter")),
+                ),
+                _ => {
+                    let mut record = recorder(&log, "enter");
+                    Element::new(
+                        "collection",
+                        describe!(Table::new(&f.table, ROW)?)
+                            .on_activate(move |cx, key, _| record(cx, key)),
+                    )
+                }
+            };
+            f.describe(element)?;
+            let collection = support::widget(&f.ui, &f.root, "collection");
+            let body = if kind == 2 {
+                f.ui.children(&collection)?[0].clone()
+            } else {
+                collection
+            };
+            let row = f.ui.children(&body)?[1].clone();
+            let point = f.ui.bounds(&row)?.ok_or("row")?.center();
+            Driver::new(&mut f.ui).click_at(point)?;
+            if name == Some("press") {
+                Driver::new(&mut f.ui).click_at(point)?;
+                f.enter();
+            }
+        }
+        assert_eq!(
+            *log.borrow(),
+            [
+                "press:row1",
+                "select:row1",
+                "press:row1",
+                "enter:row1",
+                "new:row1"
+            ],
+            "kind {kind}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn row_presses_without_selection_exclude_empty_space_and_secondary_input() -> TestResult {
+    let mut f = Stage::new()?;
+    let log: Log = Rc::default();
+    let list = VirtualList::new(f.items.read_only(), ROW)?.on_row_press(recorder(&log, "row"));
+    f.describe(Element::new("collection", list))?;
+    let point = Point::new(30., 10.)?;
+    let mut driver = Driver::new(&mut f.ui);
+    driver.pointer(point, PointerKind::Press(PointerButton::Secondary))?;
+    driver.pointer(point, PointerKind::Release(PointerButton::Secondary))?;
+    driver.click_at(Point::new(30., 150.)?)?;
+    assert!(log.borrow().is_empty());
+    driver.click_at(point)?;
+    assert_eq!(*log.borrow(), ["row:row0"]);
+    Ok(())
+}
+
+#[test]
+fn a_failed_row_press_does_not_leave_a_reorder_armed() -> TestResult {
+    let mut f = Stage::new()?;
+    let log: Log = Rc::default();
+    let list = f
+        .list()?
+        .reorderable(dropping(&log, "drop"))
+        .on_row_press(|_, _| Err(RuntimeError::Closed));
+    f.describe(Element::new("collection", list))?;
+    let point = Point::new(30., 10.)?;
+    assert!(
+        f.ui.pointer_input(PointerEvent::new(
+            point,
+            PointerKind::Press(PointerButton::Primary)
+        ))
+        .is_err()
+    );
+    settle(&mut f.ui);
+    assert_eq!(f.selection.active().get()?.as_deref(), Some("row0"));
+    let other = Point::new(30., 60.)?;
+    let mut driver = Driver::new(&mut f.ui);
+    driver.pointer(other, PointerKind::Move)?;
+    driver.pointer(other, PointerKind::Release(PointerButton::Primary))?;
+    assert!(log.borrow().is_empty());
+    Ok(())
+}

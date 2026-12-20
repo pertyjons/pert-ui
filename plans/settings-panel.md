@@ -15,7 +15,9 @@ with 7c and 7d. The original proposals follow the implementation summary.
   reading from `Gauge` (#14) with the peak from `LevelMeter`.
 - **Wheel and touchpad experiment** (#7d) compares both policies on a
   focused pair of bars. It consumes small vertical events while focused.
-  Native trials remain open before changing any production control.
+  On 2026-12-20 the maintainer reported testing a mouse wheel and a
+  precision touchpad and preferred the existing one-step-per-event policy.
+  Keep accumulation in the gallery comparison only.
 
 See the [gallery guide](../apps/gallery/README.md) for the interactions.
 The remaining sections describe the initial inventory and alternatives.
@@ -97,6 +99,11 @@ Keep ordinary travel unchanged and skip the alternative in step 3.
 If the host declares a hard maximum of 100, accepting 110 requires a separate
 host decision about changing the specification. Parameter-bound number
 editors reject a second `range`. Keep that validation and edit protocol intact.
+
+**Typed requests, 2026-12-20.** Parameter number fields now offer
+`on_range_request`. The host can explicitly widen the specification on
+a typed save. The new bounds then apply to every bound control. There is
+still only one authoritative domain. See the [draft contract](../docs/contracts.md#text-and-draft-editing).
 
 ### 7d — Wheel and precision scrolling
 

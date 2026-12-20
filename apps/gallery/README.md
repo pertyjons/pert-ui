@@ -30,7 +30,12 @@ the preview. **Reset price** restores both endpoints on the current scale.
 In **Knobs & sliders**, click the bars in **Wheel and touchpad experiment**.
 Try a wheel click and a slow touchpad swipe. Compare the upper bar (one step
 per vertical event) with the lower bar (one per 40 logical pixels). Shift
-uses tenths. Home resets both. Tab away to let the page scroll again.
+uses tenths. The upper bar follows the default for focused numeric controls.
+Home resets both. Tab away to let the page scroll again.
+
+In **Knobs & sliders**, try **Expand the range by typing**. Type 10 and
+press Enter to lower the slider minimum. In **Collections**, press the
+same tree name twice. The row counter advances even when selection stays put.
 
 Start **Level & trace**. The gauge shows the latest waveform sample
 above the track and the level below, with colored bands near both ends.

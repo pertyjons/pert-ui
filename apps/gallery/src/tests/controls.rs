@@ -984,3 +984,33 @@ fn wheel_trial_accumulates_only_while_focused() {
         ["Per event 58.0% · Per 40 px 50.0%"]
     );
 }
+
+#[test]
+fn the_slider_follows_only_a_confirmed_range_extension() {
+    use pert_ui::testing::Driver;
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let field = find(&ui, &root, "typed-field");
+    let reading = |ui: &Runtime| {
+        ui.inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "typed-slider")
+            .and_then(|c| c.details.semantics)
+            .and_then(|s| match s.value {
+                Some(SemanticValue::Number { value, minimum, .. }) => Some((value, minimum)),
+                _ => None,
+            })
+    };
+    ui.reveal(&field).unwrap();
+    ui.focus(&field).unwrap();
+    let mut driver = Driver::new(&mut ui);
+    driver.key(KeyCode::F2).unwrap();
+    driver.type_text("10").unwrap();
+    driver.key(KeyCode::Escape).unwrap();
+    assert_eq!(reading(driver.runtime()), Some((50., Some(20.))));
+    driver.key(KeyCode::F2).unwrap();
+    driver.type_text("10").unwrap();
+    driver.key(KeyCode::Enter).unwrap();
+    assert_eq!(reading(driver.runtime()), Some((10., Some(10.))));
+}

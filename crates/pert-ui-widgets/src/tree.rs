@@ -926,7 +926,7 @@ impl Component for TreeRow {
 /// tree's data, expansion and selection belong to the controller, so change
 /// them through it, or give the tree a new key to replace them. Its callbacks
 /// and permission follow the new description, including their removal:
-/// [`on_activate`](Self::on_activate),
+/// [`on_row_press`](Self::on_row_press), [`on_activate`](Self::on_activate),
 /// [`on_selection_change`](Self::on_selection_change),
 /// [`reorderable`](Self::reorderable),
 /// [`reorder_permission`](Self::reorder_permission) and
@@ -1127,6 +1127,20 @@ impl Tree {
         self.list = self.list.on_selection_change(on_change);
         self
     }
+    /// Reports each primary press reaching a node row with its stable key,
+    /// including repeated presses. Expanders and children that handle input
+    /// are excluded. [`VirtualList::on_row_press`] defines timing, reorder
+    /// and error behavior. Double-click expansion still waits for release.
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    ///
+    pub fn on_row_press(
+        mut self,
+        press: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,
+    ) -> Self {
+        self.list = self.list.on_row_press(press);
+        self
+    }
+
     /// Runs when Enter is pressed on the active node; receives its key.
     ///
     /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).

@@ -159,6 +159,13 @@ fn small_collection_views_share_identity_across_sorting() {
     };
     ui.focus(&list).unwrap();
     Driver::new(&mut ui).key(KeyCode::ArrowDown).unwrap();
+    let oak = ui.children(&list).unwrap()[0].clone();
+    Driver::new(&mut ui).click(&oak).unwrap();
+    Driver::new(&mut ui).click(&oak).unwrap();
+    assert_eq!(
+        text(&ui, "simple-presses"),
+        ["Row presses 2 · Last key oak"]
+    );
     assert!(text(&ui, "simple-choice").contains(&"Active item: oak".into()));
     Driver::new(&mut ui).click_item(&table, 0).unwrap();
     assert_eq!(keys(&mut ui, &table), ["ash", "elm", "oak"]);

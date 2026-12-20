@@ -1157,3 +1157,174 @@ fn the_identity_normalizer_saves_finished_edits_without_changing_them() {
         }
     }
 }
+
+#[test]
+fn range_requests_widen_only_on_an_explicit_typed_save() -> Result<(), Box<dyn std::error::Error>> {
+    for inline in [false, true] {
+        let mut ui = Runtime::new();
+        let (p, host) = ui.parameter(
+            ParameterId::new(1, 1, "amount")?,
+            ParameterSpec::new("Amount", 20., 20000., 100.)?,
+        )?;
+        let wider = ParameterSpec::new("Amount", 10., 20000., 100.)?;
+        let requests = ui.signal(Vec::new());
+        let saves = ui.signal(Vec::new());
+        let log = requests.clone();
+        let request = move |_: &mut EventContext, value: f64| {
+            let mut values = log.get()?;
+            values.push(value);
+            log.set(values)?;
+            if value == 10. {
+                host.replace_spec(wider.clone())?;
+            }
+            Ok(())
+        };
+        let log = saves.clone();
+        let save = move |_: &mut EventContext, value: f64| {
+            let mut values = log.get()?;
+            values.push(value);
+            log.set(values)
+        };
+        if inline {
+            mount(
+                &mut ui,
+                InlineDecimal::for_parameter(p.clone())
+                    .on_range_request(request)?
+                    .on_save(save),
+            );
+            enter(&mut ui);
+        } else {
+            mount(
+                &mut ui,
+                DecimalInput::for_parameter(p.clone())
+                    .on_range_request(request)?
+                    .on_save(save),
+            );
+        }
+        replace(&mut ui, "10");
+        key(&mut ui, KeyCode::Escape);
+        frame(&mut ui);
+        assert!(requests.get()?.is_empty());
+        assert_eq!(p.spec()?.minimum(), 20.);
+        if inline {
+            enter(&mut ui);
+        }
+        for text in ["NaN", "1e100", "-1"] {
+            replace(&mut ui, text);
+            enter(&mut ui);
+            assert_eq!(p.snapshot().get()?.base, 100.);
+        }
+        assert_eq!(requests.get()?, [-1.]);
+        assert!(saves.get()?.is_empty());
+        replace(&mut ui, "10");
+        enter(&mut ui);
+        assert_eq!(p.spec()?.minimum(), 10.);
+        assert_eq!(p.snapshot().get()?.base, 10.);
+        assert_eq!(saves.get()?, [10.]);
+        assert_eq!(requests.get()?, [-1., 10.]);
+        assert!(!invalid(&ui));
+        key(&mut ui, KeyCode::ArrowDown);
+        frame(&mut ui);
+        assert_eq!(requests.get()?, [-1., 10.]);
+    }
+    Ok(())
+}
+
+#[test]
+fn range_requests_respect_the_integer_lattice_and_external_changes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    assert_eq!(
+        InlineInteger::new(ui.signal(3))
+            .on_range_request(|_, _| Ok(()))
+            .err(),
+        Some(NumberInputError::ParameterRequired)
+    );
+    let step = std::num::NonZeroU64::new(5).unwrap();
+    let (p, host) = ui.parameter(
+        ParameterId::new(1, 1, "count")?,
+        ParameterSpec::stepped("Count", 0, 10, 5)?.with_step(step)?,
+    )?;
+    let wide = ParameterSpec::stepped("Count", 0, 20, 5)?.with_step(step)?;
+    let calls = ui.signal(Vec::new());
+    let log = calls.clone();
+    mount(
+        &mut ui,
+        IntegerInput::for_parameter(p.clone()).on_range_request(move |_, v| {
+            let mut values = log.get()?;
+            values.push(v);
+            log.set(values)?;
+            host.replace_spec(wide.clone())?;
+            if v == 25 {
+                host.write_base(0)?;
+            }
+            Ok(())
+        })?,
+    );
+    replace(&mut ui, "7");
+    enter(&mut ui);
+    assert!(calls.get()?.is_empty());
+    replace(&mut ui, "15");
+    enter(&mut ui);
+    assert_eq!(p.snapshot().get()?.base, 15);
+    replace(&mut ui, "25");
+    enter(&mut ui);
+    assert_eq!(p.snapshot().get()?.base, 0);
+    assert_eq!(calls.get()?, [15, 25]);
+    Ok(())
+}
+
+#[test]
+fn range_requests_keep_an_off_step_draft_for_correction_after_expansion()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    let (p, host) = ui.parameter(
+        ParameterId::new(1, 1, "count")?,
+        ParameterSpec::stepped("Count", 0, 10, 5)?,
+    )?;
+    let wide = ParameterSpec::stepped("Count", 0, 20, 5)?
+        .with_step(std::num::NonZeroU64::new(5).unwrap())?;
+    mount(
+        &mut ui,
+        IntegerInput::for_parameter(p.clone())
+            .on_range_request(move |_, _| host.replace_spec(wide.clone()))?,
+    );
+    replace(&mut ui, "17");
+    enter(&mut ui);
+    assert_eq!(property(&ui, "text"), Some(InspectValue::Text("17".into())));
+    assert!(invalid(&ui));
+    assert_eq!(p.snapshot().get()?.base, 5);
+    replace(&mut ui, "15");
+    enter(&mut ui);
+    assert_eq!(p.snapshot().get()?.base, 15);
+    Ok(())
+}
+
+#[test]
+fn range_requests_use_parameter_precision_for_decimal_bounds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    let (p, host) = ui.parameter(
+        ParameterId::new(1, 1, "amount")?,
+        ParameterSpec::new("Amount", 20., 100., 50.)?,
+    )?;
+    let wide = ParameterSpec::new("Amount", 20., 100.1, 50.)?;
+    let requests = ui.signal(Vec::new());
+    let log = requests.clone();
+    mount(
+        &mut ui,
+        DecimalInput::for_parameter(p.clone()).on_range_request(move |_, value| {
+            log.update(|values| values.push(value))?;
+            host.replace_spec(wide.clone())
+        })?,
+    );
+    replace(&mut ui, "19.9999999");
+    enter(&mut ui);
+    assert_eq!(p.snapshot().get()?.base, 20.);
+    assert!(requests.get()?.is_empty());
+    replace(&mut ui, "100.1000001");
+    enter(&mut ui);
+    assert_eq!(p.snapshot().get()?.base, 100.1);
+    assert_eq!(requests.get()?, [100.1]);
+    Ok(())
+}

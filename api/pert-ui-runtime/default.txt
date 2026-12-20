@@ -1200,6 +1200,7 @@ pub pert_ui_runtime::component::Icon::History
 pub pert_ui_runtime::component::Icon::Info
 pub pert_ui_runtime::component::Icon::Last
 pub pert_ui_runtime::component::Icon::Link
+pub pert_ui_runtime::component::Icon::MatchCase
 pub pert_ui_runtime::component::Icon::Microphone
 pub pert_ui_runtime::component::Icon::MoreHorizontal
 pub pert_ui_runtime::component::Icon::MoreVertical
@@ -1229,6 +1230,7 @@ pub pert_ui_runtime::component::Icon::VisibilityOff
 pub pert_ui_runtime::component::Icon::VolumeOff
 pub pert_ui_runtime::component::Icon::VolumeOn
 pub pert_ui_runtime::component::Icon::Warning
+pub pert_ui_runtime::component::Icon::WholeWord
 impl pert_ui_runtime::Icon
 pub const pert_ui_runtime::Icon::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::Icon
@@ -7894,6 +7896,7 @@ pub pert_ui_runtime::prelude::Icon::History
 pub pert_ui_runtime::prelude::Icon::Info
 pub pert_ui_runtime::prelude::Icon::Last
 pub pert_ui_runtime::prelude::Icon::Link
+pub pert_ui_runtime::prelude::Icon::MatchCase
 pub pert_ui_runtime::prelude::Icon::Microphone
 pub pert_ui_runtime::prelude::Icon::MoreHorizontal
 pub pert_ui_runtime::prelude::Icon::MoreVertical
@@ -7923,6 +7926,7 @@ pub pert_ui_runtime::prelude::Icon::VisibilityOff
 pub pert_ui_runtime::prelude::Icon::VolumeOff
 pub pert_ui_runtime::prelude::Icon::VolumeOn
 pub pert_ui_runtime::prelude::Icon::Warning
+pub pert_ui_runtime::prelude::Icon::WholeWord
 impl pert_ui_runtime::Icon
 pub const pert_ui_runtime::Icon::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::Icon
@@ -8140,6 +8144,7 @@ pub pert_ui_runtime::prelude::NumberInputError::NonFinite
 pub pert_ui_runtime::prelude::NumberInputError::OffStep
 pub pert_ui_runtime::prelude::NumberInputError::OutOfRange
 pub pert_ui_runtime::prelude::NumberInputError::ParameterDomain
+pub pert_ui_runtime::prelude::NumberInputError::ParameterRequired
 impl pert_ui_runtime::NumberInputError
 pub const pert_ui_runtime::NumberInputError::MAX_PRECISION: u8
 impl core::clone::Clone for pert_ui_runtime::NumberInputError
@@ -12348,6 +12353,7 @@ pub pert_ui_runtime::Icon::History
 pub pert_ui_runtime::Icon::Info
 pub pert_ui_runtime::Icon::Last
 pub pert_ui_runtime::Icon::Link
+pub pert_ui_runtime::Icon::MatchCase
 pub pert_ui_runtime::Icon::Microphone
 pub pert_ui_runtime::Icon::MoreHorizontal
 pub pert_ui_runtime::Icon::MoreVertical
@@ -12377,6 +12383,7 @@ pub pert_ui_runtime::Icon::VisibilityOff
 pub pert_ui_runtime::Icon::VolumeOff
 pub pert_ui_runtime::Icon::VolumeOn
 pub pert_ui_runtime::Icon::Warning
+pub pert_ui_runtime::Icon::WholeWord
 impl pert_ui_runtime::Icon
 pub const pert_ui_runtime::Icon::ALL: &'static [Self]
 impl core::clone::Clone for pert_ui_runtime::Icon
@@ -12806,6 +12813,7 @@ pub pert_ui_runtime::NumberInputError::NonFinite
 pub pert_ui_runtime::NumberInputError::OffStep
 pub pert_ui_runtime::NumberInputError::OutOfRange
 pub pert_ui_runtime::NumberInputError::ParameterDomain
+pub pert_ui_runtime::NumberInputError::ParameterRequired
 impl pert_ui_runtime::NumberInputError
 pub const pert_ui_runtime::NumberInputError::MAX_PRECISION: u8
 impl core::clone::Clone for pert_ui_runtime::NumberInputError

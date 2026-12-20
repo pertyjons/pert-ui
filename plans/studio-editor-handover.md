@@ -64,8 +64,7 @@ cancellation. Native checks and verification in Studio remain open.
 ## Next
 
 The [step 6 gallery probes](settings-panel.md) cover #7a–d, #12, #13 and #14.
-Compare the wheel trial with a physical wheel and precision touchpad before
-changing defaults. [Step 7](studio-editor-evaluation.md#recommended-execution-order)
+The maintainer tried both devices and chose to keep one step per event. [Step 7](studio-editor-evaluation.md#recommended-execution-order)
 starts separate designs for consumer needs in tables, documents, lists and plots.
 
 The working range (#7c) is a visual guide on the full editable scale. Corner indicators (#12)

@@ -28,6 +28,7 @@ struct Editor {
     search_from: Rc<Cell<usize>>,
     finding: Signal<bool>,
     query: Signal<String>,
+    match_case: Signal<bool>,
     whole_words: Signal<bool>,
     line: Signal<String>,
     font: Signal<TextStyle>,
@@ -94,6 +95,26 @@ fn error(message: &str) -> RuntimeError {
     ApplicationError::new(std::io::Error::other(message.to_owned())).into()
 }
 
+// Keep byte positions in the original document. Lowercasing the entire
+// string first could change offsets (for example, Kelvin sign versus k).
+fn find_match(text: &str, query: &str, match_case: bool) -> Option<(usize, usize)> {
+    if query.is_empty() {
+        return None;
+    }
+    if match_case {
+        return text.find(query).map(|at| (at, query.len()));
+    }
+    text.char_indices().find_map(|(at, _)| {
+        let mut rest = text[at..].chars();
+        for expected in query.chars() {
+            if !rest.next()?.to_lowercase().eq(expected.to_lowercase()) {
+                return None;
+            }
+        }
+        Some((at, text.len() - at - rest.as_str().len()))
+    })
+}
+
 /// Whether `range` neither starts nor ends inside a word.
 fn is_whole_word(text: &str, range: std::ops::Range<usize>) -> bool {
     let word = |c: char| c.is_alphanumeric() || c == '_';
@@ -154,17 +175,19 @@ impl Editor {
         if query.is_empty() {
             return Ok(());
         }
+        let match_case = self.match_case.get()?;
         let whole_words = self.whole_words.get()?;
         let doc = self.text.borrow().get()?;
         let text = doc.to_string();
         let from = self.search_from.get().min(text.len());
         for (start, wrapped) in [(from, false), (0, true)] {
             let mut start = start;
-            while let Some(at) = text[start..].find(&query).map(|n| start + n) {
+            while let Some((offset, len)) = find_match(&text[start..], &query, match_case) {
+                let at = start + offset;
                 if wrapped && at >= from {
                     break;
                 }
-                let end = at + query.len();
+                let end = at + len;
                 start = at + text[at..].chars().next().map_or(1, char::len_utf8);
                 if whole_words && !is_whole_word(&text, at..end) {
                     continue;
@@ -247,8 +270,13 @@ impl Editor {
                 .with_grow(1),
                 // An inline toggle shows its name as help by itself.
                 Element::new(
+                    "match-case",
+                    InlineToggle::new(app.match_case.clone(), "Match case").icon(Icon::MatchCase),
+                ),
+                Element::new(
                     "whole-words",
-                    InlineToggle::new(app.whole_words.clone(), "Match whole words").glyph("ab"),
+                    InlineToggle::new(app.whole_words.clone(), "Match whole words")
+                        .icon(Icon::WholeWord),
                 ),
                 Element::new(
                     "next-help",
@@ -760,6 +788,7 @@ fn build(ui: &mut Runtime, folder: PathBuf) -> std::result::Result<Rc<Editor>, A
         search_from: Rc::default(),
         finding: ui.signal(false),
         query: ui.signal(String::new()),
+        match_case: ui.signal(true),
         whole_words: ui.signal(false),
         line: ui.signal(String::new()),
         font: ui.signal(TextStyle::Monospace),

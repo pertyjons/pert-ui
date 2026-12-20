@@ -2123,6 +2123,7 @@ pub fn pert_ui_widgets::DecimalInput::editable(self, impl core::convert::Into<pe
 pub fn pert_ui_widgets::DecimalInput::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::DecimalInput::format(self, pert_ui_widgets::NumberFormat<f64>) -> Self
 pub fn pert_ui_widgets::DecimalInput::normalize(self, impl core::ops::function::Fn(f64) -> core::result::Result<f64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::DecimalInput::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::DecimalInput::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::DecimalInput::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::DecimalInput::range(self, f64, f64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -3087,6 +3088,7 @@ pub fn pert_ui_widgets::InlineDecimal::editable(self, impl core::convert::Into<p
 pub fn pert_ui_widgets::InlineDecimal::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineDecimal::format(self, pert_ui_widgets::NumberFormat<f64>) -> Self
 pub fn pert_ui_widgets::InlineDecimal::normalize(self, impl core::ops::function::Fn(f64) -> core::result::Result<f64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineDecimal::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::InlineDecimal::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineDecimal::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineDecimal::range(self, f64, f64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -3143,6 +3145,7 @@ pub fn pert_ui_widgets::InlineInteger::editable(self, impl core::convert::Into<p
 pub fn pert_ui_widgets::InlineInteger::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineInteger::format(self, pert_ui_widgets::NumberFormat<i64>) -> Self
 pub fn pert_ui_widgets::InlineInteger::normalize(self, impl core::ops::function::Fn(i64) -> core::result::Result<i64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineInteger::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::InlineInteger::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineInteger::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineInteger::range(self, i64, i64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -3374,6 +3377,7 @@ pub fn pert_ui_widgets::IntegerInput::editable(self, impl core::convert::Into<pe
 pub fn pert_ui_widgets::IntegerInput::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::IntegerInput::format(self, pert_ui_widgets::NumberFormat<i64>) -> Self
 pub fn pert_ui_widgets::IntegerInput::normalize(self, impl core::ops::function::Fn(i64) -> core::result::Result<i64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::IntegerInput::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::IntegerInput::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::IntegerInput::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::IntegerInput::range(self, i64, i64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -4405,6 +4409,7 @@ pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
 pub fn pert_ui_widgets::Table::new(&pert_ui_widgets::TableController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Table::on_row_press(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_sort(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::TableSort) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::reorder_permission(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -4901,6 +4906,7 @@ impl pert_ui_widgets::Tree
 pub fn pert_ui_widgets::Tree::drag_operations(self, pert_ui_runtime::drag::DropOperations) -> Self
 pub fn pert_ui_widgets::Tree::new(&pert_ui_widgets::TreeController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Tree::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Tree::on_row_press(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Tree::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Tree::reorder_permission(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::Tree::reorderable(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListDrop<'_>) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
@@ -5014,6 +5020,7 @@ pub fn pert_ui_widgets::VirtualList::keep_mounted(self, pert_ui_runtime::signal:
 pub fn pert_ui_widgets::VirtualList::lanes(self, usize) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
 pub fn pert_ui_widgets::VirtualList::new(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::ListSource>>, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::VirtualList::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::VirtualList::on_row_press(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::VirtualList::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::VirtualList::on_text_input(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::VirtualList::orientation(self, pert_ui_runtime::layout::Orientation) -> Self
@@ -7855,6 +7862,7 @@ pub fn pert_ui_widgets::DecimalInput::editable(self, impl core::convert::Into<pe
 pub fn pert_ui_widgets::DecimalInput::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::DecimalInput::format(self, pert_ui_widgets::NumberFormat<f64>) -> Self
 pub fn pert_ui_widgets::DecimalInput::normalize(self, impl core::ops::function::Fn(f64) -> core::result::Result<f64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::DecimalInput::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::DecimalInput::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::DecimalInput::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::DecimalInput::range(self, f64, f64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -9058,6 +9066,7 @@ pub fn pert_ui_widgets::InlineDecimal::editable(self, impl core::convert::Into<p
 pub fn pert_ui_widgets::InlineDecimal::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineDecimal::format(self, pert_ui_widgets::NumberFormat<f64>) -> Self
 pub fn pert_ui_widgets::InlineDecimal::normalize(self, impl core::ops::function::Fn(f64) -> core::result::Result<f64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineDecimal::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::InlineDecimal::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineDecimal::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, f64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineDecimal::range(self, f64, f64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -9114,6 +9123,7 @@ pub fn pert_ui_widgets::InlineInteger::editable(self, impl core::convert::Into<p
 pub fn pert_ui_widgets::InlineInteger::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineInteger::format(self, pert_ui_widgets::NumberFormat<i64>) -> Self
 pub fn pert_ui_widgets::InlineInteger::normalize(self, impl core::ops::function::Fn(i64) -> core::result::Result<i64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::InlineInteger::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::InlineInteger::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineInteger::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::InlineInteger::range(self, i64, i64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -9387,6 +9397,7 @@ pub fn pert_ui_widgets::IntegerInput::editable(self, impl core::convert::Into<pe
 pub fn pert_ui_widgets::IntegerInput::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::IntegerInput::format(self, pert_ui_widgets::NumberFormat<i64>) -> Self
 pub fn pert_ui_widgets::IntegerInput::normalize(self, impl core::ops::function::Fn(i64) -> core::result::Result<i64, pert_ui_widgets::InputRejection> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+pub fn pert_ui_widgets::IntegerInput::on_range_request(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 pub fn pert_ui_widgets::IntegerInput::on_rejection(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, core::option::Option<&pert_ui_widgets::InputRejection>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::IntegerInput::on_save(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, i64) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::IntegerInput::range(self, i64, i64) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
@@ -10732,6 +10743,7 @@ pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
 pub fn pert_ui_widgets::Table::new(&pert_ui_widgets::TableController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Table::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str, core::option::Option<&str>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_edit_end(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::CellEditEnd) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Table::on_row_press(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::on_sort(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::TableSort) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Table::reorder_permission(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -11421,6 +11433,7 @@ impl pert_ui_widgets::Tree
 pub fn pert_ui_widgets::Tree::drag_operations(self, pert_ui_runtime::drag::DropOperations) -> Self
 pub fn pert_ui_widgets::Tree::new(&pert_ui_widgets::TreeController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::Tree::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Tree::on_row_press(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Tree::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::Tree::reorder_permission(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::Tree::reorderable(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListDrop<'_>) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
@@ -11574,6 +11587,7 @@ pub fn pert_ui_widgets::VirtualList::keep_mounted(self, pert_ui_runtime::signal:
 pub fn pert_ui_widgets::VirtualList::lanes(self, usize) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
 pub fn pert_ui_widgets::VirtualList::new(impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<pert_ui_widgets::ListSource>>, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
 pub fn pert_ui_widgets::VirtualList::on_activate(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::VirtualList::on_row_press(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::VirtualList::on_selection_change(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &pert_ui_widgets::ListSelectionChange) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::VirtualList::on_text_input(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, &str) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
 pub fn pert_ui_widgets::VirtualList::orientation(self, pert_ui_runtime::layout::Orientation) -> Self

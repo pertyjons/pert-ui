@@ -832,6 +832,14 @@ choose callback answers, so work that must outlive the surface is queued with
 `EventContext::defer`, which runs after the surface has closed ([calling the
 runtime from callbacks](#calling-the-runtime-from-callbacks)).
 
+`VirtualList`, `Tree` and `Table` deliver `on_row_press` in the input for
+each primary press reaching a visible row, including modified presses, both
+presses of a double-click and a press that starts a reorder. The callback receives the row key after any
+immediate selection write. It replaces a row wrapper for actions such as
+recentering a view. Children that consume the press keep it. A deferred
+selection can still change on release. Enter uses `on_activate` and
+`on_selection_change` still reports only actual changes after settling.
+
 ### After settling
 
 The callback runs in an event phase once the update and layout waves of the
@@ -1904,11 +1912,29 @@ For the built-in editors:
 | Hiding, removal | discarded | cancelled | ended | nothing |
 | Close admission | as focus loss when focused, else untouched | as focus loss | as focus loss when focused, else untouched | as focus loss |
 
+A parameter number field can install `on_range_request` to let the host
+consider a finite typed value outside the current bounds on Enter.
+The callback replaces a separate host text editor for that request.
+When installed, typed decimals are compared and reported at the bound
+parameter's precision using the shortest decimal for the nearest finite
+`f32`. Parameter bindings ignore editor sessions.
+It runs before validation of the save, never during draft evaluation,
+steps, dragging or cancellation. The current revision must still be editable
+and idle. A host declines by leaving the specification unchanged. To accept,
+it replaces the specification once, preserving the base and including the
+previous bounds and the requested value. This synchronous response is the
+one metadata change that can carry the draft forward. The editor checks the
+new lattice and uses the new revision for normal edit admission. Metadata
+and submission are separate operations. A callback error propagates and
+a later refusal cannot undo the host's change. Gestures always use the
+current specification. `InlineSlider` already owns an edit in text mode,
+so replacing the specification would terminate that edit.
+
 A parameter number field's save attempt has five outcomes:
 
 | Outcome | Draft afterwards | Callbacks and host |
 |---|---|---|
-| Validation refusal: does not parse, out of range, off the step lattice | kept with the outline | `on_rejection`; no `on_save`; the host sees nothing, or a gesture's `Cancelled` |
+| Validation refusal: does not parse, out of range, off the step lattice | kept with the outline | `on_rejection`; no `on_save`; no edit reaches the host, or a gesture ends as `Cancelled` |
 | Refused admission: the edit cannot begin (busy, stale, read-only, unavailable, delivery fault) | replaced by the parameter's value; an inline row leaves text mode | `on_rejection(None)` clears a shown refusal; no `on_save`; no host outcome |
 | Terminal refusal of an admitted edit (conflict, rejection) | replaced by the parameter's value | no `on_save`; the host's outcome event reports the refusal |
 | Unchanged: the draft equals the base | replaced by the equal value | no `on_save`; no host outcome, or a gesture's `Cancelled` |

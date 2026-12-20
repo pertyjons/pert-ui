@@ -522,7 +522,7 @@ impl ListController {
 /// list a new key to replace them. Its callbacks, its permission and
 /// [`report_items`](Self::report_items) follow
 /// the new description, including their removal:
-/// [`on_activate`](Self::on_activate), [`on_text_input`](Self::on_text_input),
+/// [`on_row_press`](Self::on_row_press), [`on_activate`](Self::on_activate), [`on_text_input`](Self::on_text_input),
 /// [`on_selection_change`](Self::on_selection_change),
 /// [`reorderable`](Self::reorderable), [`placement`](Self::placement),
 /// [`reorder_permission`](Self::reorder_permission) and
@@ -542,7 +542,8 @@ pub struct VirtualList {
     overscan: usize,
     controller: Option<ListController>,
     selection: Option<ListSelection>,
-    activate: Option<Activate>,
+    activate: Option<RowHandler>,
+    row_press: Option<RowHandler>,
     on_selection: Option<OnSelection>,
     /// An owner's switch for observing the selection, for a callback it
     /// installs before it knows whether its own user asks for changes.
@@ -628,7 +629,7 @@ pub struct VirtualList {
 }
 description_debug!(VirtualList);
 
-type Activate = Box<dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>>;
+pub(crate) type RowHandler = Box<dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>>;
 type OnText = Box<dyn FnMut(&mut EventContext, &str) -> Result<(), RuntimeError>>;
 type OnSelection =
     Box<dyn FnMut(&mut EventContext, &crate::ListSelectionChange) -> Result<(), RuntimeError>>;
@@ -920,6 +921,7 @@ impl VirtualList {
             selection_pending: Vec::new(),
             notifier: None,
             activate: None,
+            row_press: None,
             outline: true,
             crossing: None,
             item_stops: true,
@@ -1324,11 +1326,43 @@ impl VirtualList {
         self.selection_seen = Some((active, selected));
     }
 
+    /// Reports the stable item key on every primary press reaching a row,
+    /// even without a selection model or when the selection stays unchanged.
+    /// This includes modified presses and both presses of a double-click.
+    /// A child that handles the press, the scrollbar and empty space are excluded.
+    /// Runs during input after any immediate selection write, before settled
+    /// selection notifications. A reorder can still start and selection may
+    /// be deferred to release. Cancellation does not retract the press.
+    /// Errors propagate without undoing selection. Enter uses [`Self::on_activate`].
+    ///
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{DataSource, Element, Label, Runtime, VirtualList};
+    /// let mut ui = Runtime::new();
+    /// let rows = DataSource::new([(7, "Oak"), (2, "Ash")])
+    ///     .list_rows(|row| row.0.to_string(), |row| Label::new(row.1));
+    /// let last = ui.signal(String::new());
+    /// let list = VirtualList::new(ui.signal(rows).read_only(), 24.0)?
+    ///     .on_row_press(move |_, key| last.set(key.to_owned()));
+    /// ui.mount_tree(Element::new("trees", list))?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn on_row_press(
+        mut self,
+        press: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,
+    ) -> Self {
+        self.row_press = Some(Box::new(press));
+        self
+    }
+
     /// Runs when Enter is pressed on the active item of a list with a selection.
     /// The callback receives the item's key and may write bindings; failures
     /// propagate through input routing. This is keyboard activation; selecting
-    /// a row with a pointer does not call it. For pointer opening, build the
-    /// row as a [`crate::Button`] whose callback performs the action, and use
+    /// a row with a pointer does not call it. Use [`Self::on_row_press`] to
+    /// act immediately while retaining list selection and focus behavior.
+    /// For activation on release, build the row as a [`crate::Button`] whose callback performs the action, and use
     /// this callback for Enter on the list. A Button row can run even when the
     /// row is already selected; selection-change notifications are not an
     /// activation callback.
@@ -2162,6 +2196,15 @@ impl Component for VirtualList {
         // schedules sees.
         let mut update = !observed && self.on_selection.is_some();
         self.activate = next.activate;
+        if self.row_press.is_some()
+            && next.row_press.is_none()
+            && self.selection.is_none()
+            && !self.is_reorderable()
+            && self.hovered_point.take().is_some()
+        {
+            update = true;
+        }
+        self.row_press = next.row_press;
         self.on_text = next.on_text;
         // The update re-reads whether the list is reorderable and cancels an
         // armed or active reorder that no longer is.
@@ -2514,7 +2557,7 @@ impl Component for VirtualList {
                 && event.kind() == PointerKind::Move
                 && !event.is_outside()
                 && cx.pointer_inside()
-                && (self.selection.is_some() || self.is_reorderable())
+                && (self.selection.is_some() || self.row_press.is_some() || self.is_reorderable())
             {
                 self.item_at(point).map(|_| point)
             } else {
@@ -2573,9 +2616,20 @@ impl Component for VirtualList {
                             },
                         )?;
                     }
+                }
+                if let Some(press) = &mut self.row_press
+                    && let Some(index) = item
+                    && let Some((_, key)) = self.mounted.iter().find(|(row, _)| *row == index)
+                    && self
+                        .placed
+                        .borrow()
+                        .get(key)
+                        .is_some_and(|slot| slot.contains(point))
+                {
+                    press(cx, key)?;
                     return Ok(InputOutcome::Handled);
                 }
-                if self.armed.is_some() {
+                if (item.is_some() && self.selection.is_some()) || self.armed.is_some() {
                     return Ok(InputOutcome::Handled);
                 }
             }

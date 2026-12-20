@@ -158,6 +158,9 @@ pub enum NumberInputError {
     /// cannot define a second domain.
     #[error("the parameter specification supplies the bounds and step")]
     ParameterDomain,
+    /// Only a parameter-bound field can request a change of specification.
+    #[error("a range request requires a parameter binding")]
+    ParameterRequired,
 }
 impl NumberInputError {
     /// The most fractional digits a fixed decimal display precision may have: 15.

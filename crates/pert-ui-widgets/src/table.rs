@@ -1366,7 +1366,7 @@ enum HeaderGesture {
 /// state belong to its controller, so change them through it, or give the
 /// table a new key to replace them. Its callbacks and permissions follow the
 /// new description, including their removal: [`on_sort`](Self::on_sort),
-/// [`on_activate`](Self::on_activate),
+/// [`on_row_press`](Self::on_row_press), [`on_activate`](Self::on_activate),
 /// [`on_selection_change`](Self::on_selection_change),
 /// [`cell_editor`](Self::cell_editor),
 /// [`resize_permission`](Self::resize_permission) and
@@ -1573,6 +1573,7 @@ pub struct Table {
     /// which have no metric access.
     row_height: Cell<f32>,
     activate: Rc<RefCell<Option<CellHandler>>>,
+    row_press: Rc<RefCell<Option<crate::virtual_list::RowHandler>>>,
     /// The body list forwards its selection changes here, observing them only
     /// once a callback is installed.
     on_selection: Rc<RefCell<Option<SelectionHandler>>>,
@@ -1722,6 +1723,8 @@ impl Table {
     ) -> Result<Self, crate::GeometryError> {
         let row_height = row_height.into();
         let activate: Rc<RefCell<Option<CellHandler>>> = Rc::new(RefCell::new(None));
+        let row_press: Rc<RefCell<Option<crate::virtual_list::RowHandler>>> = Rc::default();
+        let press = row_press.clone();
         let (handler, column) = (activate.clone(), controller.active_column());
         let on_selection: Rc<RefCell<Option<SelectionHandler>>> = Rc::new(RefCell::new(None));
         let selection_handler = on_selection.clone();
@@ -1757,6 +1760,10 @@ impl Table {
                             Some(handler) => handler(cx, change),
                             None => Ok(()),
                         }
+                    })
+                    .on_row_press(move |cx, row| match press.borrow_mut().as_mut() {
+                        Some(handler) => handler(cx, row),
+                        None => Ok(()),
                     })
                     .on_activate(move |cx, row| {
                         let column = column.get()?;
@@ -1805,6 +1812,7 @@ impl Table {
             row: row_height,
             row_height: Cell::new(row_height.initial()),
             activate,
+            row_press,
             on_selection,
             observe_selection,
             dragging: None,
@@ -1825,6 +1833,20 @@ impl Table {
         self.on_sort = Some(Box::new(sort));
         self
     }
+    /// Reports each primary press reaching a body row with its stable key,
+    /// including repeated presses. Headers and cells that consume the press
+    /// are excluded. [`VirtualList::on_row_press`] defines timing and error
+    /// behavior. Enter and double-click editing keep their usual behavior.
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    ///
+    pub fn on_row_press(
+        self,
+        press: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,
+    ) -> Self {
+        *self.row_press.borrow_mut() = Some(Box::new(press));
+        self
+    }
+
     /// Runs when Enter is pressed on the active row: receives the row's key and
     /// the active column's key, or `None` while no column is active. This is
     /// where an application opens an editor for the cell. Failures propagate
@@ -2500,6 +2522,7 @@ impl Component for Table {
         let on_selection = next.on_selection.borrow_mut().take();
         self.observe_selection.set(on_selection.is_some());
         *self.on_selection.borrow_mut() = on_selection;
+        *self.row_press.borrow_mut() = next.row_press.borrow_mut().take();
         *self.activate.borrow_mut() = next.activate.borrow_mut().take();
         self.on_sort = next.on_sort;
         // Edits that begin from now on build their editor with the new
