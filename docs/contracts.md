@@ -2015,6 +2015,33 @@ For a scrolling descendant the row uses the immediate column key from
 `Component::reveal_through` to distinguish a cell behind the prefix from
 one inside it. The table's vertical list still owns row reveal and mounting.
 
+### Table cell ranges
+
+`Table::cell_ranges(true)` opts a mount into one inclusive rectangle. The
+default is off. A same-key description keeps the original setting. This
+replaces application-side drag tracking and interpreting Shift for cell
+selection. Interactive descendants keep first refusal. The virtual list
+owns capture so the starting row can leave the viewport. The table owns
+column geometry, including the split shared with header dragging.
+
+A primary press or plain navigation to a cell starts a rectangle. Shift-click,
+Shift navigation and a drag extend it in displayed order, including read-only
+cells. The active cell follows the end. In multiple selection, extension
+keeps the existing selected row keys. In single selection the active row
+is the selected row. Control-click and Control navigation leave the rectangle
+unchanged. Existing row callbacks and commands continue to use
+`ListSelection`. A cell rectangle never expands into a set of row keys.
+Escape clears the rectangle after children, editors and header gestures
+have had first refusal. Shift inside an editor continues
+to belong to the editor.
+
+`TableController::cell_range` is a UI-local signal of two keyed corners with
+display indices. An application move of the active cell leaves this snapshot
+alone and changes the starting point for the next extension. Release, focus
+loss, hiding and unmount end the drag and keep the last rectangle. Publishing
+a new list source clears it and ends capture, including after a filter,
+column move or mounting an editor. A workspace does not store the rectangle.
+
 ### Table cell edits
 
 A `Table` with a cell editor edits one cell at a time and hosts the editor

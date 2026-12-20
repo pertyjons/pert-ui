@@ -17,6 +17,8 @@ use std::{
     rc::Rc,
 };
 
+mod ranges;
+pub use ranges::{TableCellPosition, TableCellRange};
 mod editing;
 pub use editing::{CellEdit, CellEditEnd, CellEditEndReason};
 use editing::{CellEditorFn, EditEndFn, EditEndReporter, Editing};
@@ -378,6 +380,8 @@ struct Shared {
     width: Cell<f32>,
     /// The column of the active cell; the active row is the selection's.
     active_column: Signal<Option<String>>,
+    range: Signal<Option<TableCellRange>>,
+    range_enabled: Cell<bool>,
     selection: ListSelection,
     /// The column keys in the order the application gave them, which a
     /// captured workspace records a move against.
@@ -485,6 +489,13 @@ impl Shared {
             .borrow()
             .iter()
             .position(|(start, width)| x >= *start && x < start + width)
+    }
+    fn autoscroll_at(&self, x: f32) -> f32 {
+        let split = self.split.get();
+        if self.maximum_offset() == 0. || (split > 0. && x < split) {
+            return 0.;
+        }
+        crate::manipulation::edge_step(x - split, self.width.get() - split)
     }
     fn maximum_offset(&self) -> f32 {
         (self.total.get() - self.width.get()).max(0.0)
@@ -741,6 +752,8 @@ impl TableController {
             total: Cell::new(0.0),
             width: Cell::new(0.0),
             active_column: ui.signal(None),
+            range: ui.signal(None),
+            range_enabled: Cell::new(false),
             selection: selection.clone(),
             described,
             described_widths,
@@ -838,6 +851,7 @@ impl TableController {
             matcher,
         );
         self.0.items.set(rows)?;
+        self.0.shared.range.set_changed(None)?;
         self.0.counts.set(counts)?;
         Ok(counts)
     }
@@ -1291,7 +1305,16 @@ impl Component for TableRow {
             let column = self.shared.column_at(point.x());
             if let Some(column) = column {
                 let key = self.shared.columns.borrow()[column].key.clone();
-                self.shared.active_column.set(Some(key.clone()))?;
+                // Range gestures need the previous column until the body
+                // resolves both coordinates, including on Shift-click.
+                let modifiers = cx.modifiers();
+                if !self.shared.range_enabled.get()
+                    || modifiers.control
+                    || modifiers.alt
+                    || modifiers.super_key
+                {
+                    self.shared.active_column.set(Some(key.clone()))?;
+                }
                 let unmodified = cx.modifiers() == crate::Modifiers::default();
                 if !unmodified || self.clicked.as_deref() != Some(key.as_str()) {
                     self.clicks.reset();
@@ -1443,7 +1466,8 @@ enum HeaderGesture {
 /// The active cell is the [`ListSelection`]'s active row and the
 /// [`TableController::active_column`]. Unmodified Left and Right move it between
 /// columns, from no column to the first or the last, and stop at the ends (other
-/// modified chords than Alt's column move are left to command bindings); a press on a cell
+/// modified chords except Alt column moves and optional Shift cell range
+/// extension are left to command bindings). A press on a cell
 /// sets its column as well as its row. The cell is outlined in place of the
 /// list's row mark, shown whenever a column is active: on a selected row by one
 /// [`ColorRole::OnSelection`] band of [`MetricRole::FocusWidth`], and on a row
@@ -1476,18 +1500,29 @@ enum HeaderGesture {
 ///     [TableColumn::new("n", "n"), TableColumn::new("square", "n²").sortable(true)],
 ///     TableSource::new(Squares(100_000)),
 /// )?;
-/// let table = ui.mount_tree(Element::new("squares", Table::new(&state, 24.0)?.frozen_columns(1)))?;
+/// let table = ui.mount_tree(Element::new("squares",
+///     Table::new(&state, 24.0)?.frozen_columns(1).cell_ranges(true)))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// let body = ui.children(&table)?[0].clone();
 /// assert!(ui.children(&body)?.len() < 40, "rows are virtualized");
 /// // Row "n3", column "square", the content keyed "value".
 /// let nine = ui.find(&table, &["n3", "square", "value"])?.ok_or("not mounted")?;
 /// assert_eq!(ui.key(&nine)?, "value");
+/// use pert_ui::{KeyAction, KeyCode};
+/// ui.focus(&body)?;
+/// for key in [KeyCode::Home, KeyCode::ArrowRight] {
+///     ui.key_input(key, KeyAction::Press)?;
+///     ui.key_input(key, KeyAction::Release)?;
+/// }
+/// ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+/// ui.key_input(KeyCode::ArrowRight, KeyAction::Press)?;
+/// let range = state.cell_range().get()?.ok_or("no range")?;
+/// assert_eq!((range.anchor.column.as_str(), range.end.column.as_str()), ("n", "square"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 ///
 /// Describing a mounted table again keeps its controller, row height and
-/// [`frozen_columns`](Self::frozen_columns) and [`cell_tab_stops`](Self::cell_tab_stops): the table's data, columns and
+/// [`frozen_columns`](Self::frozen_columns), [`cell_ranges`](Self::cell_ranges) and [`cell_tab_stops`](Self::cell_tab_stops): the table's data, columns and
 /// state belong to its controller, so change them through it, or give the
 /// table a new key to replace them. [`Table::enter_advance`] follows the latest
 /// description, including during an edit. Its callbacks and permissions follow the
@@ -1678,6 +1713,7 @@ pub struct Table {
     /// The edit-end callback until the mounted table installs it.
     on_edit_end: Option<EditEndFn>,
     frozen_columns: usize,
+    cell_ranges: bool,
     /// Whether cell content is a Tab stop, installed by the mounted table.
     cell_stops: bool,
     enter_advance: EnterAdvance,
@@ -1870,6 +1906,7 @@ impl Table {
             cell_editor: None,
             on_edit_end: None,
             frozen_columns: 0,
+            cell_ranges: false,
             cell_stops: true,
             enter_advance: EnterAdvance::default(),
             body: Some(
@@ -2099,6 +2136,23 @@ impl Table {
         self.on_edit_end = Some(Box::new(ended));
         self
     }
+    /// Enables rectangular selection by primary drag, Shift-click or Shift
+    /// with the arrow keys. Off by default. Like [`Self::frozen_columns`],
+    /// this setting belongs to the mount and a same-key description keeps it.
+    ///
+    /// Plain navigation starts a new rectangle. Extension moves the active
+    /// cell and keeps the anchor. In multiple selection it leaves the selected
+    /// row keys alone. Control-click toggles rows and Control navigation
+    /// leaves the rectangle untouched. Escape clears the rectangle if no
+    /// child, edit or header gesture handles it first. A drag scrolls near the viewport
+    /// edges and stops on release, focus loss or hiding.
+    /// See [`TableController::cell_range`] for the observable corners and
+    /// when they are cleared. Editing still operates on one cell.
+    pub fn cell_ranges(mut self, enabled: bool) -> Self {
+        self.cell_ranges = enabled;
+        self
+    }
+
     /// Keeps up to `count` leading columns in place during horizontal scrolling.
     /// The default is zero. Set before mounting. As with [`Self::cell_tab_stops`],
     /// a same-key description keeps the original setting.
@@ -2283,7 +2337,12 @@ impl Table {
         Ok(())
     }
     // Left and Right: from no column to the first or last, then one at a time.
-    fn move_column(&self, cx: &mut EventContext, right: bool) -> Result<bool, RuntimeError> {
+    fn move_column(
+        &self,
+        cx: &mut EventContext,
+        right: bool,
+        extend: bool,
+    ) -> Result<(), RuntimeError> {
         let shared = &self.state.0.shared;
         let count = shared.columns.borrow().len();
         let current = shared
@@ -2296,12 +2355,20 @@ impl Table {
             (Some(column), true) => (column + 1).min(count - 1),
             (Some(column), false) => column.saturating_sub(1),
         };
-        let key = shared.columns.borrow()[next].key.clone();
-        let moved = shared.active_column.set_changed(Some(key))?;
+
+        if self.cell_ranges
+            && let Some(row) = shared.selection.active().get()?
+            && let Some(index) = self.state.range_row(&row)?
+        {
+            self.state.select_cell(index, next, extend)?;
+        } else {
+            let key = shared.columns.borrow()[next].key.clone();
+            shared.active_column.set_changed(Some(key))?;
+        }
         if shared.reveal_column(next)? {
             cx.invalidate(Invalidation::Paint);
         }
-        Ok(moved)
+        Ok(())
     }
     // The column whose trailing edge is within the resize grip of `x`, a
     // position in the table's own coordinates.
@@ -2374,18 +2441,6 @@ impl Table {
         let column = shared.column_index(self.dragging.as_deref()?)?;
         let x = shared.content_x(self.drop_x?);
         Some((column, shared.boundary_near(column, x)?))
-    }
-    // How fast a column drag at local `x` scrolls: negative towards the start.
-    fn autoscroll_at(&self, x: f32) -> f32 {
-        let width = self.size.get().width();
-        if !self.overflows() {
-            return 0.0;
-        }
-        let split = self.state.0.shared.split.get();
-        if x < split {
-            return 0.;
-        }
-        crate::manipulation::edge_step(x - split, width - split)
     }
     fn end_drop_indication(&mut self, cx: &mut EventContext) {
         if self.drop_x.take().is_some() {
@@ -2669,9 +2724,15 @@ impl Component for Table {
     fn take_children(&mut self) -> Vec<Element> {
         // The body stays the first child; the reporter that delivers edit
         // ends follows it.
-        let Some(body) = self.body.take() else {
+        let Some(mut body) = self.body.take() else {
             return Vec::new();
         };
+        if self.cell_ranges {
+            body.ranges = Some(Box::new(ranges::Ranges {
+                state: self.state.clone(),
+                shown: None,
+            }));
+        }
         vec![
             Element::new("body", body).structural(),
             Element::new(
@@ -2717,7 +2778,8 @@ impl Component for Table {
         update.then_some(Invalidation::Paint)
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if self.frozen_columns > 0 {
+        self.state.0.shared.range_enabled.set(self.cell_ranges);
+        if self.frozen_columns > 0 || self.cell_ranges {
             // A descendant reveal can scroll from the row itself.
             cx.read_paint(&self.state.0.shared.revision)?;
         }
@@ -3236,7 +3298,7 @@ impl Component for Table {
             self.move_column_to(cx, column, boundary)?;
             return Ok(DropResponse::Accepted(DropOperation::Move));
         }
-        let speed = self.autoscroll_at(point.x());
+        let speed = self.state.0.shared.autoscroll_at(point.x());
         if speed != 0.0 && self.autoscroll == 0.0 {
             cx.set_timer(AUTOSCROLL_INTERVAL)?;
         } else if speed == 0.0 && self.autoscroll != 0.0 {
@@ -3366,6 +3428,13 @@ impl Component for Table {
             }
             return Ok(InputOutcome::Handled);
         }
+        if self.cell_ranges
+            && control == KeyCode::Escape
+            && event.transition == KeyTransition::Pressed
+            && self.state.0.shared.range.set_changed(None)?
+        {
+            return Ok(InputOutcome::Handled);
+        }
         // The keyboard equivalent of pressing the active cell's title: Alt
         // with Up or Down asks for that direction. A repeat asks nothing again.
         let direction = match control {
@@ -3414,10 +3483,17 @@ impl Component for Table {
             return Ok(InputOutcome::Handled);
         }
         // Other modified chords are left to command bindings.
-        if keys.chord_modifiers(event) != crate::Modifiers::default() {
+        let modifiers = keys.chord_modifiers(event);
+        let extend = self.cell_ranges
+            && modifiers
+                == (crate::Modifiers {
+                    shift: true,
+                    ..Default::default()
+                });
+        if !extend && modifiers != crate::Modifiers::default() {
             return Ok(InputOutcome::Ignored);
         }
-        self.move_column(cx, right)?;
+        self.move_column(cx, right, extend)?;
         Ok(InputOutcome::Handled)
     }
     fn inspect(&self) -> ComponentDetails {

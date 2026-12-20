@@ -54,7 +54,7 @@ describe the earlier baseline.
 | 14 | Meter extensions (**threshold bands, reference marks, secondary reading**; keep latch in host) | `pert-ui-extras` (or narrow builders on `LevelMeter`) | **Medium** — temperature, CPU load, battery, telemetry | **P2** | **Medium** (~250–450 LOC / ~800–1,300 total) |
 | 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **Implemented** | Shared markers and table navigation |
 | 9b | Table editing part 2: frozen leading columns | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **Implemented** | Frozen positions with a shared scrolling region |
-| 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **P2 (Separate design)** | **Large** (selection only) |
+| 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **Implemented** | Selection only |
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **P2 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | `pert-ui-widgets` (axis) + `pert-ui-extras` (optional `plot` feature) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
@@ -447,5 +447,6 @@ a list, a grid and choice controls.
 7. **#16** implemented for virtualized collections.
 8. **#9a** implemented in the table and virtualized collections.
 9. **#9b** implemented for frozen leading columns.
-10. Open separate consumer-backed designs for **#9c** (`Table`), **#15a**
+10. **#9c / D1** implemented for cell selection. D2 and D3 deferred.
+11. Open separate consumer-backed designs for **#15a**
    (paint-only `Document` decorations) and **#6** (`Plot`), and later probes for **#15b**, **#19** and **#20**.

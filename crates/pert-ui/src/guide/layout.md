@@ -1287,6 +1287,13 @@ column immovable to keep that key first. Freezing follows positions when
 the user moves columns. Narrow windows temporarily release frozen positions
 so the remaining columns stay reachable. See [`Table::frozen_columns`].
 
+Enable [`Table::cell_ranges`] to drag across cells or hold Shift while
+clicking or moving with arrows. The [`TableController::cell_range`] signal
+gives both corners by key and display index, even when the starting row
+has scrolled away. For example, `range.anchor.row_index.abs_diff(range.end.row_index) + 1`
+counts the rows in either direction. Keep row commands bound to
+[`ListSelection`]. A rectangle can cover rows outside the row selection.
+
 A sortable header passes a [`TableSort`] to the application. Compare the
 chosen field, then use [`TableSort::apply`] to apply the direction. With a
 stable sort, equal records keep their previous order. For an explicit ID

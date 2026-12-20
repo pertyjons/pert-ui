@@ -18,6 +18,22 @@ use crate::{
 };
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
+// A composite collection supplies the cross-axis hit test and selection.
+// The list owns row geometry, keyboard navigation, capture and edge scrolling.
+pub(crate) trait RangeInteraction {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError>;
+    fn select(&self, index: usize, x: Option<f32>, extend: bool) -> Result<bool, RuntimeError>;
+    fn across_step(&self, x: f32) -> f32;
+    fn scroll_across(&self, delta: f32) -> Result<bool, RuntimeError>;
+    fn paint(&self, painter: &mut Painter, index: usize, slot: Rect) -> Result<(), DrawError>;
+}
+
+struct RangeDrag {
+    origin: Point,
+    pointer: Option<Point>,
+    scheduled: bool,
+}
+
 /// The rows a [`VirtualList`] can show, addressed by position and by stable key.
 ///
 /// For a small collection, [`DataSource::list_rows`](crate::DataSource::list_rows) builds a source directly.
@@ -709,6 +725,8 @@ impl ListController {
 /// delivered.
 #[must_use]
 pub struct VirtualList {
+    pub(crate) ranges: Option<Box<dyn RangeInteraction>>,
+    range_drag: Option<RangeDrag>,
     items: ReadSignal<ListSource>,
     /// What the axis's line extent follows.
     row: RowHeight,
@@ -1100,6 +1118,8 @@ impl VirtualList {
             notifier: None,
             activate: None,
             row_press: None,
+            ranges: None,
+            range_drag: None,
             outline: true,
             crossing: None,
             item_stops: true,
@@ -2331,6 +2351,74 @@ impl VirtualList {
         })
     }
 
+    fn extend_drag(
+        &mut self,
+        cx: &mut EventContext,
+        point: Point,
+        tick: bool,
+    ) -> Result<(), RuntimeError> {
+        let Some(range) = &self.ranges else {
+            return Ok(());
+        };
+        let size = self.viewport.get();
+        if size.width() <= 0. || size.height() <= 0. {
+            return Ok(());
+        }
+        if let Some(drag) = &self.range_drag {
+            let dy = self.autoscroll_at(point);
+            let dx = range.across_step(point.x());
+            let moving = if tick {
+                let across = range.scroll_across(dx)?;
+                let down =
+                    self.scroll(cx, self.offset.get() + f64::from(dy), ChangeOrigin::User)?;
+                across || down
+            } else {
+                dx != 0. || dy != 0.
+            };
+            // A stream of motion events must not postpone the pending step.
+            if moving && (tick || !drag.scheduled) {
+                cx.set_timer(AUTOSCROLL_INTERVAL)?;
+            } else if !moving && drag.scheduled {
+                cx.cancel_timer();
+            }
+            if let Some(drag) = &mut self.range_drag {
+                drag.scheduled = moving;
+            }
+        }
+        let x = point.x().clamp(0., size.width().next_down());
+        let y = point.y().clamp(0., size.height().next_down());
+        let Some(index) = self
+            .item_at(Point::new(x, y)?)
+            .or_else(|| self.axis().count().checked_sub(1))
+        else {
+            return Ok(());
+        };
+        if range.select(index, Some(x), true)?
+            && self.active_index != Some(index)
+            && let (Some(selection), Some(items)) = (&self.selection, &self.snapshot)
+        {
+            selection.with_origin(ChangeOrigin::User, || {
+                selection.apply(
+                    &**items,
+                    index,
+                    Gesture::Move {
+                        extend: false,
+                        keep: true,
+                    },
+                )
+            })?;
+            self.active_index = Some(index);
+        }
+        Ok(())
+    }
+
+    fn end_range_drag(&mut self, cx: &EventContext) {
+        if self.range_drag.take().is_some() {
+            cx.release_pointer();
+            cx.cancel_timer();
+        }
+    }
+
     // Applies a selection gesture to an item and scrolls it into view.
     fn choose(
         &mut self,
@@ -2512,6 +2600,13 @@ impl Component for VirtualList {
         self.focused = cx.focused();
         let items = cx.read(&self.items)?;
         let replaced = self.snapshot.as_ref() != Some(&items) || !self.rows_current;
+        if let Some(range) = &mut self.ranges {
+            range.update(cx)?;
+            if self.range_drag.is_some() && (replaced || !self.focused) {
+                self.range_drag = None;
+                cx.cancel_input();
+            }
+        }
         self.rows_current = false;
         if replaced {
             // A position, and a key's slot, may now belong to another row:
@@ -2875,6 +2970,29 @@ impl Component for VirtualList {
         let Some(point) = cx.to_local(event.position()) else {
             return Ok(InputOutcome::Ignored);
         };
+        if let Some(drag) = &mut self.range_drag {
+            match event.kind() {
+                PointerKind::Move => {
+                    if drag.pointer.is_some()
+                        || point.distance(drag.origin) >= crate::DRAG_THRESHOLD
+                    {
+                        drag.pointer = Some(point);
+                        self.extend_drag(cx, point, false)?;
+                    }
+                    return Ok(InputOutcome::Handled);
+                }
+                PointerKind::Release(PointerButton::Primary) => {
+                    let moved = drag.pointer.is_some()
+                        || point.distance(drag.origin) >= crate::DRAG_THRESHOLD;
+                    self.end_range_drag(cx);
+                    if moved {
+                        self.extend_drag(cx, point, false)?;
+                    }
+                    return Ok(InputOutcome::Handled);
+                }
+                _ => {}
+            }
+        }
         // The bar under the pointer shows that it can be dragged. Moving onto an
         // item that takes the pointer delivers `Leave` here, which clears it.
         if self.drag.is_none() && matches!(event.kind(), PointerKind::Move | PointerKind::Leave) {
@@ -2936,7 +3054,32 @@ impl Component for VirtualList {
                     && let Some(index) = item
                 {
                     cx.request_focus();
-                    if !deferred {
+                    let mut extending = false;
+                    if let Some(range) = &self.ranges
+                        && !modifiers.control
+                        && !modifiers.alt
+                        && !modifiers.super_key
+                    {
+                        extending = modifiers.shift;
+                        if range.select(index, Some(point.x()), extending)? {
+                            cx.capture_pointer()?;
+                            self.range_drag = Some(RangeDrag {
+                                origin: point,
+                                pointer: None,
+                                scheduled: false,
+                            });
+                        }
+                    }
+                    if extending {
+                        self.choose(
+                            cx,
+                            index,
+                            Gesture::Move {
+                                extend: false,
+                                keep: true,
+                            },
+                        )?;
+                    } else if !deferred {
                         self.choose(
                             cx,
                             index,
@@ -3075,6 +3218,11 @@ impl Component for VirtualList {
         ) {
             return Ok(InputOutcome::Ignored);
         }
+        if control == KeyCode::Escape && self.range_drag.is_some() {
+            self.end_range_drag(cx);
+            // The owner handles Escape after any header or scrollbar gesture.
+            return Ok(InputOutcome::Ignored);
+        }
         if control == KeyCode::Escape && self.drag.take().is_some() {
             // The drag's emphasis ends; as on release, the bar stays emphasized
             // only if the stationary pointer is still over it.
@@ -3138,12 +3286,19 @@ impl Component for VirtualList {
             let Some(index) = self.destination(control) else {
                 return Ok(InputOutcome::Ignored);
             };
+            let mut extending = false;
+            if let Some(range) = &self.ranges
+                && !modifiers.control
+            {
+                extending = modifiers.shift;
+                range.select(index, None, extending)?;
+            }
             self.choose(
                 cx,
                 index,
                 Gesture::Move {
-                    extend: modifiers.shift,
-                    keep: modifiers.control,
+                    extend: modifiers.shift && !extending,
+                    keep: modifiers.control || extending,
                 },
             )?;
             return Ok(InputOutcome::Handled);
@@ -3203,6 +3358,7 @@ impl Component for VirtualList {
     }
 
     fn input_reset(&mut self) {
+        self.range_drag = None;
         self.drag = None;
         self.armed = None;
         self.bar_hover = false;
@@ -3292,6 +3448,9 @@ impl Component for VirtualList {
     }
 
     fn timer_elapsed(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(point) = self.range_drag.as_ref().and_then(|d| d.pointer) {
+            return self.extend_drag(cx, point, true);
+        }
         if self.autoscroll == 0.0 || !cx.drag_active() {
             self.autoscroll = 0.0;
             return Ok(());
@@ -3311,7 +3470,11 @@ impl Component for VirtualList {
     }
 
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        if self.selected.is_empty() && self.hovered_point.is_none() && self.markers.is_none() {
+        if self.ranges.is_none()
+            && self.selected.is_empty()
+            && self.hovered_point.is_none()
+            && self.markers.is_none()
+        {
             return Ok(());
         }
         let bounds = Rect::from_size(painter.size());
@@ -3321,7 +3484,7 @@ impl Component for VirtualList {
             let selected = self.selected.contains(key);
             let hovered = hovered_index == Some(*index);
             let marker = self.markers.as_ref().and_then(|markers| markers.get(key));
-            if !selected && !hovered && marker.is_none() {
+            if self.ranges.is_none() && !selected && !hovered && marker.is_none() {
                 continue;
             }
             let slot = self.slot(*index)?;
@@ -3336,6 +3499,9 @@ impl Component for VirtualList {
                         ColorRole::SurfaceHover
                     }),
                 );
+            }
+            if let Some(range) = &self.ranges {
+                range.paint(painter, *index, slot.intersection(bounds))?;
             }
             // Paint below children so an editor or a table cell always has
             // its whole focus outline, even at the edge of the viewport.

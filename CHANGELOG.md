@@ -7,6 +7,10 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Table::cell_ranges`, `TableController::cell_range`, `TableCellRange`
+  and `TableCellPosition` for rectangular selection by drag or Shift navigation
+  with edge scrolling across virtualized rows and frozen columns.
+
 - Added `Table::frozen_columns` to hold leading column positions in place
   while the rest of the table scrolls horizontally.
 

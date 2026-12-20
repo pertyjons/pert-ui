@@ -152,8 +152,8 @@ mod split;
 pub use split::{SplitAxis, SplitPane, SplitRule, SplitSizing};
 mod table;
 pub use table::{
-    CellEdit, CellEditEnd, CellEditEndReason, EnterAdvance, Table, TableColumn, TableController,
-    TableItems, TableSort, TableSource,
+    CellEdit, CellEditEnd, CellEditEndReason, EnterAdvance, Table, TableCellPosition,
+    TableCellRange, TableColumn, TableController, TableItems, TableSort, TableSource,
 };
 mod tabs;
 pub use tabs::{Tab, Tabs};
@@ -241,8 +241,8 @@ pub mod prelude {
         FilterCounts, FilterMatcher, FilterOutcome, FilterTarget, HiddenActive, ListController,
         ListDrop, ListDropMark, ListDropPlacement, ListDropPoint, ListDropPosition, ListFilter,
         ListFollow, ListItems, ListScroll, ListSelection, ListSelectionChange, ListSource,
-        RowHeight, SelectionMode, SortDirection, TableColumn, TableController, TableItems,
-        TableSort, TableSource, TreeController, TreeItems, TreeSource,
+        RowHeight, SelectionMode, SortDirection, TableCellPosition, TableCellRange, TableColumn,
+        TableController, TableItems, TableSort, TableSource, TreeController, TreeItems, TreeSource,
     };
     // Vocabulary: files.
     #[doc(no_inline)]

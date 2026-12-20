@@ -4477,6 +4477,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Tab
 pub struct pert_ui_widgets::prelude::Table
 impl pert_ui_widgets::Table
 pub fn pert_ui_widgets::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_widgets::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::layout::Element, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Table::cell_ranges(self, bool) -> Self
 pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
 pub fn pert_ui_widgets::Table::enter_advance(self, pert_ui_widgets::EnterAdvance) -> Self
 pub fn pert_ui_widgets::Table::frozen_columns(self, usize) -> Self
@@ -4522,6 +4523,44 @@ impl core::marker::Unpin for pert_ui_widgets::Table
 impl core::marker::UnsafeUnpin for pert_ui_widgets::Table
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Table
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Table
+pub struct pert_ui_widgets::prelude::TableCellPosition
+pub pert_ui_widgets::prelude::TableCellPosition::column: alloc::string::String
+pub pert_ui_widgets::prelude::TableCellPosition::column_index: usize
+pub pert_ui_widgets::prelude::TableCellPosition::row: alloc::string::String
+pub pert_ui_widgets::prelude::TableCellPosition::row_index: usize
+impl core::clone::Clone for pert_ui_widgets::TableCellPosition
+pub fn pert_ui_widgets::TableCellPosition::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::TableCellPosition
+impl core::cmp::PartialEq for pert_ui_widgets::TableCellPosition
+pub fn pert_ui_widgets::TableCellPosition::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::TableCellPosition
+pub fn pert_ui_widgets::TableCellPosition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::TableCellPosition
+impl core::marker::Freeze for pert_ui_widgets::TableCellPosition
+impl core::marker::Send for pert_ui_widgets::TableCellPosition
+impl core::marker::Sync for pert_ui_widgets::TableCellPosition
+impl core::marker::Unpin for pert_ui_widgets::TableCellPosition
+impl core::marker::UnsafeUnpin for pert_ui_widgets::TableCellPosition
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::TableCellPosition
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TableCellPosition
+pub struct pert_ui_widgets::prelude::TableCellRange
+pub pert_ui_widgets::prelude::TableCellRange::anchor: pert_ui_widgets::TableCellPosition
+pub pert_ui_widgets::prelude::TableCellRange::end: pert_ui_widgets::TableCellPosition
+impl core::clone::Clone for pert_ui_widgets::TableCellRange
+pub fn pert_ui_widgets::TableCellRange::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::TableCellRange
+impl core::cmp::PartialEq for pert_ui_widgets::TableCellRange
+pub fn pert_ui_widgets::TableCellRange::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::TableCellRange
+pub fn pert_ui_widgets::TableCellRange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::TableCellRange
+impl core::marker::Freeze for pert_ui_widgets::TableCellRange
+impl core::marker::Send for pert_ui_widgets::TableCellRange
+impl core::marker::Sync for pert_ui_widgets::TableCellRange
+impl core::marker::Unpin for pert_ui_widgets::TableCellRange
+impl core::marker::UnsafeUnpin for pert_ui_widgets::TableCellRange
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::TableCellRange
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TableCellRange
 pub struct pert_ui_widgets::prelude::TableColumn
 impl pert_ui_widgets::TableColumn
 pub const pert_ui_widgets::TableColumn::MIN_WIDTH: f32
@@ -4570,6 +4609,8 @@ pub fn pert_ui_widgets::TableController::set_row_markers(&self, impl core::iter:
 pub fn pert_ui_widgets::TableController::set_sort(&self, core::option::Option<pert_ui_widgets::TableSort>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_source(&self, pert_ui_widgets::TableSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::sort(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableSort>>
+impl pert_ui_widgets::TableController
+pub fn pert_ui_widgets::TableController::cell_range(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableCellRange>>
 impl core::clone::Clone for pert_ui_widgets::TableController
 pub fn pert_ui_widgets::TableController::clone(&self) -> Self
 impl core::convert::From<pert_ui_widgets::TableController> for pert_ui_widgets::FilterTarget
@@ -10891,6 +10932,7 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Tab
 pub struct pert_ui_widgets::Table
 impl pert_ui_widgets::Table
 pub fn pert_ui_widgets::Table::cell_editor(self, impl core::ops::function::FnMut(&mut pert_ui_widgets::CellEdit<'_>) -> core::result::Result<pert_ui_runtime::layout::Element, pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+pub fn pert_ui_widgets::Table::cell_ranges(self, bool) -> Self
 pub fn pert_ui_widgets::Table::cell_tab_stops(self, bool) -> Self
 pub fn pert_ui_widgets::Table::enter_advance(self, pert_ui_widgets::EnterAdvance) -> Self
 pub fn pert_ui_widgets::Table::frozen_columns(self, usize) -> Self
@@ -10936,6 +10978,44 @@ impl core::marker::Unpin for pert_ui_widgets::Table
 impl core::marker::UnsafeUnpin for pert_ui_widgets::Table
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Table
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Table
+pub struct pert_ui_widgets::TableCellPosition
+pub pert_ui_widgets::TableCellPosition::column: alloc::string::String
+pub pert_ui_widgets::TableCellPosition::column_index: usize
+pub pert_ui_widgets::TableCellPosition::row: alloc::string::String
+pub pert_ui_widgets::TableCellPosition::row_index: usize
+impl core::clone::Clone for pert_ui_widgets::TableCellPosition
+pub fn pert_ui_widgets::TableCellPosition::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::TableCellPosition
+impl core::cmp::PartialEq for pert_ui_widgets::TableCellPosition
+pub fn pert_ui_widgets::TableCellPosition::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::TableCellPosition
+pub fn pert_ui_widgets::TableCellPosition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::TableCellPosition
+impl core::marker::Freeze for pert_ui_widgets::TableCellPosition
+impl core::marker::Send for pert_ui_widgets::TableCellPosition
+impl core::marker::Sync for pert_ui_widgets::TableCellPosition
+impl core::marker::Unpin for pert_ui_widgets::TableCellPosition
+impl core::marker::UnsafeUnpin for pert_ui_widgets::TableCellPosition
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::TableCellPosition
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TableCellPosition
+pub struct pert_ui_widgets::TableCellRange
+pub pert_ui_widgets::TableCellRange::anchor: pert_ui_widgets::TableCellPosition
+pub pert_ui_widgets::TableCellRange::end: pert_ui_widgets::TableCellPosition
+impl core::clone::Clone for pert_ui_widgets::TableCellRange
+pub fn pert_ui_widgets::TableCellRange::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_widgets::TableCellRange
+impl core::cmp::PartialEq for pert_ui_widgets::TableCellRange
+pub fn pert_ui_widgets::TableCellRange::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_widgets::TableCellRange
+pub fn pert_ui_widgets::TableCellRange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_widgets::TableCellRange
+impl core::marker::Freeze for pert_ui_widgets::TableCellRange
+impl core::marker::Send for pert_ui_widgets::TableCellRange
+impl core::marker::Sync for pert_ui_widgets::TableCellRange
+impl core::marker::Unpin for pert_ui_widgets::TableCellRange
+impl core::marker::UnsafeUnpin for pert_ui_widgets::TableCellRange
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::TableCellRange
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::TableCellRange
 pub struct pert_ui_widgets::TableColumn
 impl pert_ui_widgets::TableColumn
 pub const pert_ui_widgets::TableColumn::MIN_WIDTH: f32
@@ -10984,6 +11064,8 @@ pub fn pert_ui_widgets::TableController::set_row_markers(&self, impl core::iter:
 pub fn pert_ui_widgets::TableController::set_sort(&self, core::option::Option<pert_ui_widgets::TableSort>) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::set_source(&self, pert_ui_widgets::TableSource) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::TableController::sort(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableSort>>
+impl pert_ui_widgets::TableController
+pub fn pert_ui_widgets::TableController::cell_range(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::TableCellRange>>
 impl core::clone::Clone for pert_ui_widgets::TableController
 pub fn pert_ui_widgets::TableController::clone(&self) -> Self
 impl core::convert::From<pert_ui_widgets::TableController> for pert_ui_widgets::FilterTarget

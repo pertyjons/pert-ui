@@ -720,6 +720,18 @@ fn wide_with_grip(
     frozen: usize,
     first_resizable: bool,
 ) -> Result<Wide, Box<dyn std::error::Error>> {
+    wide_options(frozen, first_resizable, None)
+}
+
+fn range_table() -> Result<Wide, Box<dyn std::error::Error>> {
+    wide_options(1, true, Some(SelectionMode::Multiple))
+}
+
+fn wide_options(
+    frozen: usize,
+    first_resizable: bool,
+    ranges: Option<SelectionMode>,
+) -> Result<Wide, Box<dyn std::error::Error>> {
     struct Wide;
     impl TableItems for Wide {
         fn len(&self) -> usize {
@@ -738,10 +750,11 @@ fn wide_with_grip(
         TableColumn::new(key, key.to_uppercase())
             .width(Length::new(150.0).unwrap())
             .resizable(key != "a" || first_resizable)
+            .movable(ranges.is_some())
     });
     let state = TableController::new(
         &ui,
-        ListSelection::new(&ui, SelectionMode::Single),
+        ListSelection::new(&ui, ranges.unwrap_or(SelectionMode::Single)),
         columns,
         TableSource::new(Wide),
     )?;
@@ -751,6 +764,7 @@ fn wide_with_grip(
         "table",
         Table::new(&state, ROW)?
             .frozen_columns(frozen)
+            .cell_ranges(ranges.is_some())
             .on_activate(move |_, row, column| {
                 log.borrow_mut()
                     .push((row.to_owned(), column.map(str::to_owned)));
@@ -1302,5 +1316,249 @@ fn frozen_positions_belong_to_the_mount_even_with_a_reused_controller() -> TestR
         assert!(cells[1] < 150.);
         assert_eq!(cells[0], if effective == 0. { cells[1] - 150. } else { 0. });
     }
+    Ok(())
+}
+
+#[test]
+fn cell_range_extension_crosses_the_split_and_reverses_without_selecting_rows() -> TestResult {
+    let (mut ui, state, table, _) = range_table()?;
+    let body = ui.children(&table)?[0].clone();
+    let row = ui.children(&body)?[2].clone();
+    let center = ui.bounds(&ui.children(&row)?[1])?.unwrap().center();
+    support::click_at(&mut ui, center);
+    let anchor = state.cell_range().get()?.unwrap().anchor;
+    assert_eq!((&*anchor.row, &*anchor.column), ("r2", "b"));
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+    tap(&mut ui, KeyCode::ArrowRight);
+    tap(&mut ui, KeyCode::ArrowDown);
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!(range.anchor, anchor);
+    assert_eq!((range.end.row_index, range.end.column_index), (3, 2));
+    assert!(scroll_x(&ui) > 0.);
+    tap(&mut ui, KeyCode::ArrowLeft);
+    tap(&mut ui, KeyCode::ArrowLeft);
+    tap(&mut ui, KeyCode::ArrowUp);
+    tap(&mut ui, KeyCode::ArrowUp);
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!(range.anchor, anchor);
+    assert_eq!((range.end.row_index, range.end.column_index), (1, 0));
+    support::click_at(&mut ui, Point::new(320., center.y())?);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)?;
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!(range.anchor, anchor);
+    assert_eq!(range.end.column, "c");
+    assert_eq!(
+        *state.selection().selected().get()?,
+        std::collections::BTreeSet::from(["r2".to_owned()])
+    );
+    ui.paint()?;
+    tap(&mut ui, KeyCode::ArrowLeft);
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!(range.anchor, range.end);
+    tap(&mut ui, KeyCode::Escape);
+    assert_eq!(state.cell_range().get()?, None);
+    Ok(())
+}
+
+#[test]
+fn cell_drag_scrolls_both_axes_past_recycled_rows_and_stops_on_release() -> TestResult {
+    let (mut ui, state, table, _) = range_table()?;
+    let body = ui.children(&table)?[0].clone();
+    let first = ui.children(&body)?[0].clone();
+    let start = ui.bounds(&ui.children(&first)?[0])?.unwrap().center();
+    support::pointer_at(&mut ui, start, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, 420., 198., PointerKind::Move);
+    for _ in 0..32 {
+        ui.flush(ui.next_deadline().expect("scroll while held"))?;
+    }
+    assert_eq!(scroll_x(&ui), 350.);
+    // Even past the right edge, further ticks must update the end row.
+    let before = state.cell_range().get()?.unwrap().end.row_index;
+    for _ in 0..4 {
+        ui.flush(ui.next_deadline().expect("vertical scrolling continues"))?;
+    }
+    assert!(state.cell_range().get()?.unwrap().end.row_index > before);
+    assert!(!ui.children(&body)?.contains(&first));
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!((range.anchor.row_index, range.anchor.column_index), (0, 0));
+    assert!(range.end.row_index > 10);
+    assert_eq!(range.end.column, "e");
+    ui.paint()?;
+    support::pointer(
+        &mut ui,
+        420.,
+        198.,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(ui.next_deadline(), None);
+    support::pointer(&mut ui, 30., 50., PointerKind::Move);
+    assert_eq!(state.cell_range().get()?, Some(range));
+    Ok(())
+}
+
+#[test]
+fn republishing_rows_cancels_a_captured_range_without_retargeting() -> TestResult {
+    let (mut ui, state, _, _) = range_table()?;
+    support::pointer(
+        &mut ui,
+        60.,
+        60.,
+        PointerKind::Press(PointerButton::Primary),
+    );
+    support::pointer(&mut ui, 398., 198., PointerKind::Move);
+    assert!(ui.next_deadline().is_some());
+    state.filter("", &FilterMatcher::default())?;
+    ui.flush(ui.now())?;
+    assert_eq!(ui.next_deadline(), None);
+    support::pointer(&mut ui, 200., 80., PointerKind::Move);
+    assert_eq!(state.cell_range().get()?, None);
+    Ok(())
+}
+
+#[test]
+fn ordinary_tables_leave_shift_horizontal_unhandled_and_have_no_rectangle() -> TestResult {
+    let (mut ui, state, _, _) = wide()?;
+    support::click_at(&mut ui, Point::new(60., 60.)?);
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+    tap(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(state.active_column().get()?.as_deref(), Some("a"));
+    assert_eq!(state.cell_range().get()?, None);
+    Ok(())
+}
+
+#[test]
+fn row_commands_preserve_the_rectangle_and_extension_uses_the_current_cell() -> TestResult {
+    let (mut ui, state, _, _) = range_table()?;
+    support::drag_between(&mut ui, Point::new(50., 55.)?, Point::new(200., 120.)?);
+    let before = state.cell_range().get()?.unwrap();
+    ui.key_input(KeyCode::ControlLeft, KeyAction::Press)?;
+    support::click_at(&mut ui, Point::new(330., 80.)?);
+    tap(&mut ui, KeyCode::ArrowDown);
+    tap(&mut ui, KeyCode::ArrowLeft);
+    ui.key_input(KeyCode::ControlLeft, KeyAction::Release)?;
+    assert_eq!(state.cell_range().get()?, Some(before));
+    assert_eq!(state.active_column().get()?.as_deref(), Some("c"));
+    state.selection().set_active(Some("r4".into()))?;
+    state.set_active_column(Some("b".into()))?;
+    ui.flush(ui.now())?;
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press)?;
+    tap(&mut ui, KeyCode::ArrowRight);
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!((range.anchor.row_index, range.anchor.column_index), (4, 1));
+    assert_eq!((range.end.row_index, range.end.column_index), (4, 2));
+    Ok(())
+}
+
+#[test]
+fn dragging_past_the_last_column_keeps_tracking_rows_in_a_wide_viewport() -> TestResult {
+    let (mut ui, state, _, _) = wide_options(1, true, Some(SelectionMode::Single))?;
+    ui.set_viewport(Viewport::new(920., 200., 1.)?)?;
+    ui.flush(ui.now())?;
+    support::drag_between(&mut ui, Point::new(50., 55.)?, Point::new(850., 140.)?);
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!(range.end.column, "e");
+    assert!(range.end.row_index > range.anchor.row_index);
+    assert!(state.selection().selected().get()?.contains(&range.end.row));
+    Ok(())
+}
+
+#[test]
+fn interrupted_range_drag_stops_scrolling_and_keeps_the_last_rectangle() -> TestResult {
+    for interruption in ["blur", "hide", "unmount"] {
+        let (mut ui, state, table, _) = range_table()?;
+        support::pointer(
+            &mut ui,
+            60.,
+            60.,
+            PointerKind::Press(PointerButton::Primary),
+        );
+        support::pointer(&mut ui, 398., 198., PointerKind::Move);
+        let last = state.cell_range().get()?.unwrap();
+        assert!(ui.next_deadline().is_some());
+        match interruption {
+            "blur" => Driver::new(&mut ui).clear_focus()?,
+            "hide" => ui.set_visible(&table, false)?,
+            _ => ui.unmount(&table)?,
+        }
+        ui.flush(ui.now())?;
+        assert_eq!(ui.next_deadline(), None, "{interruption}");
+        support::pointer(&mut ui, 200., 80., PointerKind::Move);
+        assert_eq!(state.cell_range().get()?, Some(last));
+    }
+    Ok(())
+}
+
+#[test]
+fn escape_ends_a_header_resize_before_clearing_a_cell_range() -> TestResult {
+    let (mut ui, state, _, _) = range_table()?;
+    support::click_at(&mut ui, Point::new(60., 60.)?);
+    support::pointer(
+        &mut ui,
+        150.,
+        10.,
+        PointerKind::Press(PointerButton::Primary),
+    );
+    tap(&mut ui, KeyCode::Escape);
+    support::pointer(&mut ui, 180., 10., PointerKind::Move);
+    assert_eq!(state.columns()[0].fixed_width(), Some(150.));
+    assert!(state.cell_range().get()?.is_some());
+    Ok(())
+}
+
+#[test]
+fn the_range_fill_respects_the_frozen_split_and_column_moves_clear_it() -> TestResult {
+    let (mut ui, state, _, _) = range_table()?;
+    support::pointer(
+        &mut ui,
+        60.,
+        80.,
+        PointerKind::Scroll(Point::new(150., 0.)?),
+    );
+    // B is completely hidden behind A. Drag from A to C in the same row.
+    support::drag_between(&mut ui, Point::new(60., 60.)?, Point::new(200., 60.)?);
+    let range = state.cell_range().get()?.unwrap();
+    assert_eq!(
+        (range.anchor.column.as_str(), range.end.column.as_str()),
+        ("a", "c")
+    );
+    let tint = ui
+        .theme()
+        .palette(ThemeMode::Dark)?
+        .color(ColorRole::Primary)
+        .scale_alpha(0.22)?;
+    let fills: Vec<_> = ui
+        .paint()?
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            DrawCommand::FillRect { rect, color } if *color == tint => {
+                Some((rect.x(), rect.width()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills, [(0., 150.), (150., 150.)]);
+    ui.key_input(KeyCode::AltLeft, KeyAction::Press)?;
+    tap(&mut ui, KeyCode::ArrowRight);
+    assert_eq!(state.columns()[3].key(), "c");
+    assert_eq!(state.cell_range().get()?, None);
+    Ok(())
+}
+
+#[test]
+fn escape_while_extending_cancels_the_timer_and_clears_the_rectangle() -> TestResult {
+    let (mut ui, state, _, _) = range_table()?;
+    support::pointer(
+        &mut ui,
+        60.,
+        60.,
+        PointerKind::Press(PointerButton::Primary),
+    );
+    support::pointer(&mut ui, 398., 198., PointerKind::Move);
+    assert!(ui.next_deadline().is_some());
+    tap(&mut ui, KeyCode::Escape);
+    assert_eq!(ui.next_deadline(), None);
+    support::pointer(&mut ui, 200., 80., PointerKind::Move);
+    assert_eq!(state.cell_range().get()?, None);
     Ok(())
 }
