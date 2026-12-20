@@ -1145,7 +1145,7 @@ impl InspectionService {
     /// It runs on the UI thread while answering, with signal and parameter
     /// writes forbidden; report only what the connected tool should see.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn set_application(&self, provider: impl Fn() -> BTreeMap<String, InspectValue> + 'static) {
         *self.inner.application.borrow_mut() = Some(Box::new(provider));
     }

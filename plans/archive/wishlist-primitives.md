@@ -1,5 +1,7 @@
 # General component primitives
 
+Status: Done (implemented in `e7f27501`; evaluated in [interval-evaluation.md](interval-evaluation.md)).
+
 Scope from the interval editor experiment, based on 1f521f6. This is a design
 and acceptance plan. Names in the plan are sketches until implemented. The
 editor is being developed independently. Keep the library usable without it,

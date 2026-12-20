@@ -1,5 +1,7 @@
 # Gallery presentation review
 
+Status: Active (slices 1–7 done; slice 8 open).
+
 The remaining work is listed under [Progress](#progress). The findings
 below describe the gallery at 0.3.167 on 2026-12-12. For current navigation,
 lessons and workbenches see the [gallery guide](../apps/gallery/README.md).

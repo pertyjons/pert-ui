@@ -1,6 +1,6 @@
 //! The frozen coordinate, viewport and clipping contract, through the facade.
 //!
-//! These pin the rules in [the coordinate contract](../../../docs/rendering-platform.md).
+//! These pin the rules in [the coordinate contract](../../../../docs/rendering-platform.md).
 //! They are deliberately written against observable `DisplayList` output rather
 //! than internal geometry, because the contract describes visual meaning that any
 //! backend must reproduce, not this runtime's implementation.

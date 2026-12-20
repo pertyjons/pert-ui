@@ -1,0 +1,219 @@
+#!/usr/bin/env bash
+# Unified verification gate runner shared by CI (.github/workflows/ci.yml) and
+# local agent/developer runs. Keep command lists here rather than duplicating
+# them across workflow files and documentation.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+
+usage() {
+    cat <<'EOF'
+Usage: scripts/gate.sh <profile> [profile ...]
+
+Profiles:
+  fmt              Check formatting (`cargo fmt --all --check`).
+  clippy           Run Clippy across the workspace with -D warnings.
+  test             Run workspace tests (`cargo test --locked --workspace`).
+  examples         Run all facade and example application headless sessions.
+  doc              Run strict doctests and rustdoc (`RUSTDOCFLAGS="-D warnings"`).
+  workspace-dev    Run fmt, clippy, test, examples and doc.
+  workspace-release Run release-profile workspace tests.
+  loom             Run pert-ui-core live-data loom models (release profile).
+  diagnostics      Run ignored trybuild compiler-diagnostic snapshots.
+  consistency      Run structural consistency rules (`scripts/consistency-guard.sh`).
+  doc-hygiene      Run markdown link, anchor, WISHLIST, plan-status and AGENTS size checks.
+  api              Regenerate `api/` listings and fail if any tracked listing differs.
+  feature-matrix   Run the supported feature configurations across pert-ui crates.
+  packaging        Inspect and verify publishable library packages.
+  full-local       Run workspace-dev, diagnostics, consistency and doc-hygiene.
+EOF
+}
+
+run_fmt() {
+    cargo fmt --all --check
+}
+
+run_clippy() {
+    cargo clippy --locked --workspace --all-targets -- -D warnings
+}
+
+run_test() {
+    cargo test --locked --workspace
+}
+
+run_examples() {
+    cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_documents
+    cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example layout_checks
+    cargo run --locked -p pert-ui-example-text-editor -- --headless
+    cargo run --locked -p pert-ui-example-interval-editor -- --headless
+    cargo run --locked -p pert-ui-example-diagram-editor -- --headless
+    cargo run --locked -p pert-ui-example-tone-curve -- --headless
+    cargo run --locked -p pert-ui-example-live-mixer -- --headless
+    cargo run --locked -p pert-ui-example-log-explorer -- --headless --lines 10000
+    cargo run --locked -p pert-ui-example-inventory -- --headless --items 2000
+    cargo run --locked -p pert-ui-gallery -- --headless
+}
+
+run_doc() {
+    RUSTDOCFLAGS="-D warnings" cargo test --locked --workspace --doc
+    RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
+}
+
+run_workspace_dev() {
+    run_fmt
+    run_clippy
+    run_test
+    run_examples
+    run_doc
+}
+
+run_workspace_release() {
+    cargo test --locked --release --workspace
+}
+
+run_loom() {
+    RUSTFLAGS="--cfg loom" cargo test --locked -p pert-ui-core --test loom --release
+}
+
+run_diagnostics() {
+    cargo test --locked -p pert-ui-diagnostics -- --ignored
+}
+
+run_consistency() {
+    scripts/consistency-guard.sh
+}
+
+run_doc_hygiene() {
+    scripts/doc-hygiene.sh
+}
+
+run_api() {
+    api/generate.sh
+    if [ -n "$(git status --porcelain -- api/)" ]; then
+        git status --short -- api/
+        git diff --stat -- api/
+        echo "scripts/gate.sh api: public API listings under api/ are out of date." >&2
+        exit 1
+    fi
+}
+
+run_feature_matrix() {
+    local rustdocflags="-D warnings"
+
+    cargo clippy --locked -p pert-ui --no-default-features --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --no-deps
+
+    # Optional controls without desktop feature unification.
+    cargo test --locked -p pert-ui-extras
+    cargo clippy --locked -p pert-ui-extras --all-targets -- -D warnings
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-extras --no-deps
+    cargo test --locked -p pert-ui-extras --no-default-features
+    cargo test --locked -p pert-ui-extras --features document
+    cargo clippy --locked -p pert-ui-extras --features document --all-targets -- -D warnings
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-extras --features document --no-deps
+    cargo test --locked -p pert-ui-extras --features document-serde
+    cargo clippy --locked -p pert-ui-extras --features document-serde --all-targets -- -D warnings
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-extras --features document-serde --no-deps
+
+    cargo clippy --locked -p pert-ui --features image-formats --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --features image-formats --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --features image-formats --no-deps
+
+    cargo clippy --locked -p pert-ui --no-default-features --features png --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --features png --lib --test features
+
+    cargo clippy --locked -p pert-ui --features images --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --features images --lib --test features
+
+    cargo clippy --locked -p pert-ui --features svg --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --features svg --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --features svg --no-deps
+
+    cargo clippy --locked -p pert-ui --no-default-features --features svg --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --features svg --lib --test features
+
+    cargo clippy --locked -p pert-ui --features serde --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --features serde --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --features serde --no-deps
+
+    cargo clippy --locked -p pert-ui --no-default-features --features serde --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --features serde --lib --test features
+
+    cargo clippy --locked -p pert-ui-core --features serde --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-core --features serde
+
+    cargo clippy --locked -p pert-ui-scene --features serde --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-scene --features serde
+
+    cargo clippy --locked -p pert-ui-runtime --features serde --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-runtime --features serde
+
+    cargo clippy --locked -p pert-ui --features cpu --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --features cpu --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --features cpu --no-deps
+
+    cargo clippy --locked -p pert-ui --no-default-features --features cpu --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --features cpu --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --features cpu --no-deps
+
+    cargo clippy --locked -p pert-ui --features desktop-cpu --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --features desktop-cpu --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --features desktop-cpu --no-deps
+
+    cargo clippy --locked -p pert-ui --no-default-features --features desktop-cpu --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --features desktop-cpu --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --features desktop-cpu --no-deps
+}
+
+run_packaging() {
+    cargo package --locked --workspace \
+        --exclude pert-ui-gallery \
+        --exclude pert-ui-native-checks \
+        --exclude pert-ui-diagnostics \
+        --exclude 'pert-ui-example-*' \
+        --list
+    cargo package --locked --workspace \
+        --exclude pert-ui-gallery \
+        --exclude pert-ui-native-checks \
+        --exclude pert-ui-diagnostics \
+        --exclude 'pert-ui-example-*'
+}
+
+run_full_local() {
+    run_workspace_dev
+    run_diagnostics
+    run_consistency
+    run_doc_hygiene
+}
+
+if [ "$#" -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+    usage
+    exit 0
+fi
+
+for profile in "$@"; do
+    case "$profile" in
+        fmt) run_fmt ;;
+        clippy) run_clippy ;;
+        test) run_test ;;
+        examples) run_examples ;;
+        doc) run_doc ;;
+        workspace-dev) run_workspace_dev ;;
+        workspace-release) run_workspace_release ;;
+        loom) run_loom ;;
+        diagnostics) run_diagnostics ;;
+        consistency) run_consistency ;;
+        doc-hygiene) run_doc_hygiene ;;
+        api) run_api ;;
+        feature-matrix) run_feature_matrix ;;
+        packaging) run_packaging ;;
+        full-local) run_full_local ;;
+        *)
+            echo "scripts/gate.sh: unknown profile '$profile'" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done

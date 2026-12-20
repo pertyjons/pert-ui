@@ -93,7 +93,7 @@ impl<T> NumberFormat<T> {
     /// text until `edit_text` overrides it. `parse` interprets text in those display
     /// units and returns a canonical value or a user-visible validation error.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation), for `display` and `parse`: an
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation), for `display` and `parse`: an
     /// editor parses its draft whenever it evaluates it, in update, paint and
     /// inspection as well as at a save.
     pub fn new(
@@ -114,7 +114,7 @@ impl<T> NumberFormat<T> {
     /// Overrides initial editing text, for example with unrounded display units.
     /// Unchanged submissions preserve the original exact value even if text rounds.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn edit_text(mut self, edit: impl Fn(T) -> String + 'static) -> Self {
         self.edit = Rc::new(edit);
         self
@@ -124,7 +124,7 @@ impl<T> NumberFormat<T> {
     /// editing text without this suffix; use a stable editing scale if the resting
     /// suffix changes scale, such as seconds/milliseconds. Pair it with `edit_unit`.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     ///
     /// ```
     /// # use pert_ui_widgets as pert_ui;

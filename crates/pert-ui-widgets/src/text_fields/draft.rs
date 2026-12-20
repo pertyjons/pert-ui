@@ -550,7 +550,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
     /// [`Self::begin`], [`Self::replace`] or [`Self::end`]. Replaces an earlier
     /// callback.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// The owner is repainted after each such change, so it can show live
     /// validation, such as an error outline while the draft does not parse.
@@ -631,7 +631,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
 /// - **Policy.** The owner chooses what happens to a draft: when it saves,
 ///   refuses, cancels or keeps it. The built-in owners ([`InlineText`] and
 ///   the text mode of the inline number rows) follow the library's
-///   [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy);
+///   [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy);
 ///   a custom owner keeps its own, for example discarding on focus loss a
 ///   draft it refuses on Enter. To follow its own editing permission without
 ///   ending the session, it calls [`DraftEditorController::set_read_only`].

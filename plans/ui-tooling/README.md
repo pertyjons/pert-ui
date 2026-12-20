@@ -11,7 +11,7 @@ container. Test a visible field, a scrolled-out field, an overlapping input
 surface and a field before first layout. Record the intended target and window,
 committed geometry, clip, semantic state and actual recipient of pointer input.
 
-Use [inspection](../../docs/contracts.md#inspection-and-diagnostics) and
+Use [inspection](../../docs/contracts/inspection.md#inspection-and-diagnostics) and
 [driver behavior](../../crates/pert-ui-runtime/src/testing.rs) as the baseline.
 Read before calling `Driver::click`, which requests reveal. Compare a raw
 pointer sequence at the original point with a separate run allowing reveal.

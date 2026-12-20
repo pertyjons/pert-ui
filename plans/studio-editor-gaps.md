@@ -1,5 +1,7 @@
 # General editor capabilities suggested by Pertylizer Studio
 
+Status: Superseded (consumer proposal evaluated and tracked in [studio-editor-evaluation.md](studio-editor-evaluation.md)).
+
 Pertylizer Studio, 2026-12-17 · Proposal for team evaluation
 
 See [the codebase evaluation and plan](studio-editor-evaluation.md) for the
@@ -26,7 +28,7 @@ dependency, implementation or schedule has been approved.
 Keep musical rules, units, data processing, graph validity, document
 transactions, clipboard formats and undo in the host. A complete interval
 editor remains host-owned. The [interval editor example](../examples/interval-editor/)
-and [integration findings](interval-evaluation.md) show how to compose one.
+and [integration findings](archive/interval-evaluation.md) show how to compose one.
 The [architecture](../docs/architecture.md) and [control contracts](../docs/contracts.md)
 remain the baseline for evaluating any change.
 

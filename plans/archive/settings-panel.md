@@ -1,6 +1,8 @@
 # Step 6 — Settings panel inventory
 
-2026-12-18 · Source review at `bddd4b9c`. This expands [step 6](studio-editor-evaluation.md#recommended-execution-order)
+Status: Done (2026-12-18; step 6 gallery probes and controls implemented).
+
+2026-12-18 · Source review at `bddd4b9c`. This expands [step 6](../studio-editor-evaluation.md#recommended-execution-order)
 with 7c and 7d. The original proposals follow the implementation summary.
 
 ## Implemented in the gallery
@@ -19,7 +21,7 @@ with 7c and 7d. The original proposals follow the implementation summary.
   precision touchpad and preferred the existing one-step-per-event policy.
   Keep accumulation in the gallery comparison only.
 
-See the [gallery guide](../apps/gallery/README.md) for the interactions.
+See the [gallery guide](../../apps/gallery/README.md) for the interactions.
 The remaining sections describe the initial inventory and alternatives.
 
 ## What should share an implementation?
@@ -44,25 +46,25 @@ after two implementations need it. Keep the existing defaults.
 
 ### 7a and 7b — Marks and a second reading
 
-[`Fader::markers`](../crates/pert-ui-extras/src/fader.rs) replaces, sorts and
-deduplicates normalized reference positions. [`Knob`](../crates/pert-ui-extras/src/knob.rs)
+[`Fader::markers`](../../crates/pert-ui-extras/src/fader.rs) replaces, sorts and
+deduplicates normalized reference positions. [`Knob`](../../crates/pert-ui-extras/src/knob.rs)
 already draws its own scale on some variants. A reference is a specific
 application position, independent of the scale ticks and arc origin. Reuse
 the fader convention and test default, endpoint and duplicate marks at
 small sizes. An update should only repaint. No snapping, extra hit regions
 or new layout. Skip a slider builder until a horizontal use case needs it.
 
-[`NumericControl`](../crates/pert-ui-widgets/src/numeric_controls.rs) reads the
+[`NumericControl`](../../crates/pert-ui-widgets/src/numeric_controls.rs) reads the
 snapshot and paints preview or base. Its `DragFaceState` supplies the snapped
-and default positions to custom faces. The [gallery](../apps/gallery/src/pages/controls.rs)
+and default positions to custom faces. The [gallery](../../apps/gallery/src/pages/controls.rs)
 already toggles an effective overlay. Try a target of 60 and a measured
 value of 45, then edit the target while the reading changes.
 
-- [`effective`](../crates/pert-ui-core/src/edit.rs) falls back to preview or
+- [`effective`](../../crates/pert-ui-core/src/edit.rs) falls back to preview or
   base. Equality cannot distinguish a real equal reading from absence.
   Hide a coincident tick. Use a separate source if presence matters.
-- [`set_effective`](../crates/pert-ui-runtime/src/parameter_binding.rs) can supply
-  values outside the domain. [`normalize`](../crates/pert-ui-core/src/parameter.rs)
+- [`set_effective`](../../crates/pert-ui-runtime/src/parameter_binding.rs) can supply
+  values outside the domain. [`normalize`](../../crates/pert-ui-core/src/parameter.rs)
   requires a valid editable value. A stepped integer may also be between
   steps. Distinguish below, above and off-step readings in the probe.
   Keep exact text available. Never snap a reading into a write or let a
@@ -78,7 +80,7 @@ A warning can be painted without changing the mapping. A narrower working
 range that fills the entire dial also changes how motion maps to values.
 
 1. Give the parameter a valid domain of 0–120 and a preferred interval
-   of 0–100. Bind [`InlineDecimal`](../crates/pert-ui-widgets/src/text_fields/number_inputs.rs)
+   of 0–100. Bind [`InlineDecimal`](../../crates/pert-ui-widgets/src/text_fields/number_inputs.rs)
    to the same parameter. Enter 110. Preserve the canonical 110 through
    formatting, inspection, a press without motion and cancellation. Reject
    121. Repeat below a preferred lower bound and with a stepped integer.
@@ -103,14 +105,14 @@ editors reject a second `range`. Keep that validation and edit protocol intact.
 **Typed requests, 2026-12-20.** Parameter number fields now offer
 `on_range_request`. The host can explicitly widen the specification on
 a typed save. The new bounds then apply to every bound control. There is
-still only one authoritative domain. See the [draft contract](../docs/contracts.md#text-and-draft-editing).
+still only one authoritative domain. See the [draft contract](../../docs/contracts/text-drafts.md#text-and-draft-editing).
 
 ### 7d — Wheel and precision scrolling
 
-The [native adapter](../crates/pert-ui/src/platform/mod.rs) converts lines
+The [native adapter](../../crates/pert-ui/src/platform/mod.rs) converts lines
 to 40 logical pixels per line and physical pixels by viewport scale before
 dispatching `Scroll(Point)`. The widget cannot identify the device from
-this event. The [numeric controls](../crates/pert-ui-widgets/src/numeric_controls.rs)
+this event. The [numeric controls](../../crates/pert-ui-widgets/src/numeric_controls.rs)
 step once per eligible nonzero vertical event while focused. Preserve that
 focus requirement in both trials. A wheel over an unfocused control should
 still scroll its parent. A focused number editor can
@@ -127,8 +129,8 @@ verify arithmetic alone. Keep this experiment outside the default controls.
 
 ### 12 — Decorations
 
-[`Container`](../crates/pert-ui-widgets/src/containers.rs) already provides
-padding and styling. [`paint_foreground` and `hit_test_foreground`](../crates/pert-ui-runtime/src/runtime.rs)
+[`Container`](../../crates/pert-ui-widgets/src/containers.rs) already provides
+padding and styling. [`paint_foreground` and `hit_test_foreground`](../../crates/pert-ui-runtime/src/runtime.rs)
 let a wrapper paint over its child and optionally intercept hits. Start
 with a passive mark inside the allocation. Compare two corner marks on
 a compact knob and a text input across densities and zoom. Check the focus
@@ -156,10 +158,10 @@ both endpoints and the active part. Reuse `DragTooltip` for feedback.
 
 ### 14 — Peak level or latest reading?
 
-[`LevelMeter`](../crates/pert-ui-widgets/src/live_widgets.rs) folds peaks
+[`LevelMeter`](../../crates/pert-ui-widgets/src/live_widgets.rs) folds peaks
 over retained arrivals and can hold a peak marker. A quiet connected source
 retains its last level. A disconnected source returns to a muted default.
-The [live mixer](../examples/live-mixer/src/main.rs) exercises the existing path.
+The [live mixer](../../examples/live-mixer/src/main.rs) exercises the existing path.
 
 For a temperature gauge, feed 80 then 40 in one drain. A latest-value gauge
 should show 40 while a peak display should show 80. First try a label and
@@ -171,7 +173,7 @@ that resetting a warning never changes the source.
 
 ## Suggested first slice
 
-Use the gallery's [property grid](../apps/gallery/src/pages/properties.rs)
+Use the gallery's [property grid](../../apps/gallery/src/pages/properties.rs)
 and existing parameter examples to compare a plain dial, a marked dial,
 an effective reading and a numeric editor. Keep the same parameter and
 test that passive updates never interrupt a drag. Then try the price

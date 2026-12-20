@@ -2,7 +2,7 @@
 //!
 //! These pin `ZoomView`'s gestures, its controller, its workspace participation
 //! and what a pan and a zoom cost, as described in
-//! [transforms](../../../docs/rendering-platform.md).
+//! [transforms](../../../../docs/rendering-platform.md).
 use crate::support;
 use pert_ui::testing::HostIntegration;
 

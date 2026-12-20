@@ -46,7 +46,7 @@ type MatchFn = dyn Fn(&str, &str) -> bool;
 impl FilterMatcher {
     /// Uses `matches(query, text)` as the rule.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn new(matches: impl Fn(&str, &str) -> bool + 'static) -> Self {
         Self(Rc::new(matches))
     }

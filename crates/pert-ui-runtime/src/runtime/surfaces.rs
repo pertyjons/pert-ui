@@ -25,7 +25,7 @@ pub enum SurfaceKind {
     /// the child's visibility, and should keep it hidden after
     /// `dismiss_surface` until the pointer and focus have left; wrapping a
     /// `Tooltip` provides all of it. See the
-    /// [tooltip help contract](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#tooltip-help).
+    /// [tooltip help contract](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/input-focus.md#tooltip-help).
     Tooltip,
     /// Window-modal content, centered in the window. Blocks input outside its
     /// subtree; Escape requests cancellation and outside presses are consumed.

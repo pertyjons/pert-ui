@@ -170,7 +170,7 @@ impl Toast {
     /// dialogs for authoritative task responses; a toast can expire or
     /// disappear with its owner without invoking the action.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn action(
         mut self,
         label: impl Into<TextSource>,

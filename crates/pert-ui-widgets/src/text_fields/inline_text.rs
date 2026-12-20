@@ -153,7 +153,7 @@ impl InlineText {
     /// Creates an editable label showing `text`, which the application owns;
     /// each save proposes the saved text to `on_save`.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// The label writes nothing. It shows the described text only: a save
     /// ends the session and the label shows the described text again, and a
@@ -293,7 +293,7 @@ impl InlineText {
     /// Adjusts a changed draft when it is saved, such as trimming it, or
     /// refuses it with an [`InputRejection`].
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input), at the save it checks.
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input), at the save it checks.
     ///
     /// Saving runs the normalizer, checks the result as single-line bound text
     /// ([`TextField::check`]), prepares it and writes it, or, on a
@@ -467,7 +467,7 @@ impl InlineText {
     /// failure does not keep editing active; the clear notification stays pending
     /// for a later retry.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_rejection(
         mut self,
         report: impl FnMut(&mut EventContext, Option<&InputRejection>) -> Result<(), RuntimeError>
@@ -485,7 +485,7 @@ impl InlineText {
     /// moments, and the label shows the described text until a new
     /// description changes it.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_save(
         mut self,
         saved: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,
@@ -502,7 +502,7 @@ impl InlineText {
     /// `true`, also when focus left and the session stays open for
     /// correction.
     ///
-    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     ///
     /// Each change is delivered once and in order, changes made in an update
     /// later in the same flush; the callback may write signals, for example

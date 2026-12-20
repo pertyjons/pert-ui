@@ -839,7 +839,7 @@ impl<S: 'static> App<S> {
     ///    native focus, so nothing else is held, but a programmatic close of an
     ///    inactive window also ends held input in the active one.
     /// 3. Each focused editor makes the focus-loss save attempt of the
-    ///    [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy),
+    ///    [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy),
     ///    which closing does not change: a local draft its rules accept is
     ///    saved, a refused one is kept unsaved, a parameter draft is cancelled
     ///    (parameter authority commits only on an explicit commit), and an

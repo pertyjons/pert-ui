@@ -1,5 +1,7 @@
 # Plan: improvements for application authors
 
+Status: Active (OS services and application tutorial slices open).
+
 The remaining work covers operating system services and an application
 tutorial. Earlier slices are in Git history at `116ab0c`. Large-buffer
 editing from slice 6 shipped separately as
@@ -49,7 +51,7 @@ window-free.
   failure, owner-window identity, modality, completion after the owner
   closed; no blocking file work in components.
   The proposed service invokes the system picker. Reuse the mode, filter
-  and outcome types of the existing [in-app file dialog](../docs/contracts.md#file-dialog-sessions)
+  and outcome types of the existing [in-app file dialog](../docs/contracts/component-and-host-authors.md#file-dialog-sessions)
   where their semantics match.
 - **External file drop** and **opening a URL or file** in the default
   application.

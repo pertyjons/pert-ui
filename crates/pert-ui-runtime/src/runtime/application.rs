@@ -150,7 +150,7 @@ impl Runtime {
     /// `deliver` on the UI thread, in the first flush after it arrives or,
     /// while no window can flush, in the host's application service.
     ///
-    /// Timing class of `deliver`: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush).
+    /// Timing class of `deliver`: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#at-the-next-flush).
     ///
     /// This is for occasional work that must not block the interface, such
     /// as reading or writing a file: each call starts one thread, and at most
@@ -281,7 +281,7 @@ impl Runtime {
     /// Calls `tick` every `period` until it is cancelled or the runtime shuts
     /// down, for application work on a schedule, such as saving a draft.
     ///
-    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush).
+    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#at-the-next-flush).
     ///
     /// The timer belongs to the application, not to a component or window:
     /// focus changes, input cancellation and hidden windows do not stop it.

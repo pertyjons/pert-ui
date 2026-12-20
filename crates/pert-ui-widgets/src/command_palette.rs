@@ -45,7 +45,7 @@ impl CommandMatcher {
     /// Uses `score` as the matching and ranking policy; see the type
     /// documentation for its rules.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn new(score: impl Fn(&str, &CommandEntry) -> Option<u32> + 'static) -> Self {
         Self(Rc::new(score))
     }
@@ -592,7 +592,7 @@ impl CommandPalette {
     /// retains its captured formatter. Reentrant redescription during the choose
     /// callback retains the active callback's formatter.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn outcome_text(
         self,
         text: impl Fn(&str, &Result<CommandOutcome, RuntimeError>) -> String + 'static,

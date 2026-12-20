@@ -122,7 +122,7 @@ impl PickMatcher {
     /// Uses `score` as the matching and ranking policy; see the type
     /// documentation for its rules.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn new(score: impl Fn(&str, &PickItem) -> Option<u32> + 'static) -> Self {
         Self(Rc::new(score))
     }
@@ -329,7 +329,7 @@ impl PickPending {
     /// A pending result read from `binding` through `resolve`; see the type
     /// documentation.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn new<S: Clone + 'static>(
         binding: impl Into<ReadSignal<S>>,
         resolve: impl Fn(&S) -> Option<Result<(), String>> + 'static,
@@ -969,7 +969,7 @@ impl QuickPick {
     /// documentation. The controller is claimed when the picker mounts, not
     /// here.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn new(
         controller: QuickPickController,
         anchor: Element,

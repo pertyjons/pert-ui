@@ -41,7 +41,7 @@ need their last column names.
 Each callback's documentation names its timing class: whether it runs in the
 input that caused it, after the flush has settled, at the next flush, at
 parameter delivery or whenever a value is evaluated. The
-[callback timing](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#callback-timing)
+[callback timing](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#callback-timing)
 contract defines the classes.
 
 # Signals and controls
@@ -272,7 +272,7 @@ Revert writes the applied values back, clears the statuses the application
 published and calls [`FormFields::discard_drafts`]. The write alone is not
 enough: writing the value a field already shows changes nothing and keeps its
 draft, as the
-[draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)
+[draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)
 says. The click on Revert first takes focus, so a valid draft is saved by
 focus loss and then overwritten by the write, and a refused one is kept until
 the write ends it (a changed value) or the discard does (an equal one). The

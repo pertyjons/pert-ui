@@ -374,7 +374,7 @@ impl RangeSlider {
     /// The signal and the exact `start` and `end` inspection properties do
     /// not depend on formatting.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     /// The UI thread may call this repeatedly during input, refresh and
     /// inspection. Keep it deterministic, bounded and free of side effects.
     ///

@@ -2,8 +2,29 @@
 
 Verified deviations from [AGENTS.md](AGENTS.md) or the design notes, and
 concrete improvements, found outside the scope of the task that noticed them.
-See "Reporting deviations and improvements" in AGENTS.md for the entry format
-and lifecycle. Entries are suggestions for the maintainer to prioritize.
+Entries are suggestions for the maintainer to prioritize — do not fix them
+without instruction.
+
+## Entry rules
+
+- Record verified findings, not hunches: a lint, `rg` or `ast-grep` hit is a
+  lead until you have read the code and the governing rule.
+- Name the file, item or document, the rule or design decision involved, the
+  deviation or improvement and its benefit, and a suggested fix.
+- Search this file before adding an entry and update an existing one instead of
+  duplicating. Append newest items last within their section.
+- Remove an entry when a change resolves it (the changelog and Git history
+  record what was done).
+- Keep this file for deviations and missing platform evidence — not a
+  changelog, feature backlog or design proposal (those belong in `docs/`).
+  Do not leave a `TODO`/`FIXME` comment in shipped code as the sole record.
+- Format:
+
+```markdown
+- [ ] 2026-09-15 `crates/pert-ui-runtime/src/example.rs` `Example::new` — Rust
+  and data invariants: clamps a non-finite input instead of rejecting it. Return
+  an error from a fallible constructor and add a rejection test.
+```
 
 ## Open on the development platform
 
@@ -35,12 +56,6 @@ and lifecycle. Entries are suggestions for the maintainer to prioritize.
   stopping the check before later cursor assertions. Set
   `.opacity(Opacity::OPAQUE)` on this placement fixture and rerun the native
   drag check.
-- [ ] 2026-12-18 `api/generate.sh` — The API listing gate removes all
-  selected snapshots before rebuilding them. Running the workspace tests
-  concurrently in one checkout failed in `testing_closure.rs` while
-  `api/pert-ui/default.txt` was missing. Document serial execution in
-  the verification guide or generate in a staging directory and replace
-  completed files before removing obsolete listings.
 
 ## Needs another platform
 

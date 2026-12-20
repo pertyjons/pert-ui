@@ -387,7 +387,7 @@ impl Component for Popover {
 /// middle prefers north, as does help shown for keyboard focus. It keeps
 /// `MetricRole::TooltipGap` from the anchor and never covers it; a side
 /// without room in the window gives way to another, as the
-/// [tooltip help contract](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#tooltip-help)
+/// [tooltip help contract](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/input-focus.md#tooltip-help)
 /// orders them. The side stays while the help is shown.
 ///
 /// Leaving hover and focus, window focus loss, hiding/removal or a fully

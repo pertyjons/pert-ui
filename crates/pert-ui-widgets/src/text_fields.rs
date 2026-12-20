@@ -435,7 +435,7 @@ macro_rules! editor_api {
             /// Adjusts the entered text when it is saved, such as trimming it or
             /// changing its case, or refuses it with an [`InputRejection`].
             ///
-            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input), at the save it checks.
+            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input), at the save it checks.
             ///
             /// A normalizing editor holds a **draft**: edits stay local, and the
             /// binding is written only by a save of a changed draft, which runs
@@ -464,7 +464,7 @@ macro_rules! editor_api {
             /// [`FieldStatus`](crate::FieldStatus) through its
             /// [`FieldHandle`](crate::FieldHandle).
             ///
-            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
             ///
             /// The callback runs on the UI thread in the event phase. It
             /// receives `Some` on each save the normalizer or a length limit
@@ -543,7 +543,7 @@ macro_rules! editor_api {
             /// user finished entering, for example to update other state from
             /// it.
             ///
-            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
             ///
             /// Only an editor in draft mode saves, one with a normalizer, a
             /// length limit or, for a `TextField`, a
@@ -672,7 +672,7 @@ macro_rules! editor_api {
             /// so a [`FormFields`](crate::FormFields) counts unsaved fields.
             /// Only an editor in draft mode ever reports `true`; it keeps a
             /// draft unsaved while disabled or read-only, which this reports,
-            /// as the [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)
+            /// as the [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)
             /// states. Its error is returned from the flush or input call
             /// that delivered it and is not replayed; a removed field reports
             /// nothing. With a [session](TextField::session) the report of a
@@ -680,7 +680,7 @@ macro_rules! editor_api {
             /// ends the edit and removes the field does so after the field's
             /// `false`. Replaced by a later call and by each description.
             ///
-            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
             ///
             /// ```
             /// # use pert_ui_widgets as pert_ui;
@@ -717,7 +717,7 @@ macro_rules! editor_api {
             /// to its binding, with the reason, and with `None` when an
             /// acceptable value ends the refusal.
             ///
-            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
             ///
             /// A refused value, such as text longer than
             /// [`TextEditError::MAX_TEXT_BYTES`] or a control character the
@@ -1107,7 +1107,7 @@ impl TextField {
     /// With [`Self::normalize`], Enter first saves the draft, and the callback
     /// runs only when that save succeeds, with the saved text.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_submit(
         mut self,
         submit: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,

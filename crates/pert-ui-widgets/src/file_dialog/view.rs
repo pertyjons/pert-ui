@@ -167,7 +167,7 @@ impl FileDialog {
     /// can act on it without watching [`FileDialogController::status`].
     ///
     /// The mounted dialog takes the outcome from its controller and hands it
-    /// over [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling):
+    /// over [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling):
     /// in an event phase, once the flush that follows the ending has settled.
     /// The callback may write signals and may open the next session. Dialogs
     /// are called in the order their sessions ended, and a hidden dialog is

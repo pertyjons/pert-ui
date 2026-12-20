@@ -266,7 +266,7 @@ impl SearchField {
     /// [`EventContext::request_text_command`] (including its own clipboard
     /// menu's), is written at once, and focus leaving while editing is
     /// denied discards a pending edit instead of keeping it; see the
-    /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy).
+    /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy).
     ///
     /// `Duration::ZERO`, the default, writes every edit at once.
     pub fn debounce(mut self, delay: Duration) -> Self {
@@ -280,7 +280,7 @@ impl SearchField {
     /// callback propagates from the input call that delivered the key.
     /// Replaces an earlier callback.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_key(
         mut self,
         report: impl FnMut(&mut EventContext, SearchKey) -> Result<(), RuntimeError> + 'static,

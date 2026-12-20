@@ -1,6 +1,6 @@
 //! The transform contract, through the facade.
 //!
-//! These pin the rules in [transforms](../../../docs/rendering-platform.md): affine maps
+//! These pin the rules in [transforms](../../../../docs/rendering-platform.md): affine maps
 //! of path geometry, quarter turns of masks and text, and the uniform view
 //! transform a container gives its children. Like the coordinate contract they
 //! extend, they are written against observable `DisplayList` output and public

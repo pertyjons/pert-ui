@@ -171,7 +171,7 @@ impl ColorSwatch {
     /// may write bindings, such as one that opens a picker; its error
     /// propagates out of the input call.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_activate(
         mut self,
         action: impl FnMut(&mut EventContext) -> Result<(), RuntimeError> + 'static,

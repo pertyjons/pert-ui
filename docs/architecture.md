@@ -96,7 +96,7 @@ or explicit UI delivery contracts. Local state, authoritative edits and lossy
 telemetry are separate paths. A telemetry gap is observable; a committed edit or
 terminal gesture outcome must not silently disappear. Callback-safe producer
 endpoints have narrower guarantees than ordinary senders. Consult
-[contracts](contracts.md#data-and-edit-ownership) before connecting a producer.
+[contracts](contracts/data-ownership.md#data-and-edit-ownership) before connecting a producer.
 
 ![Data paths and threads: a real-time producer publishes into a lossy series
 drained on the UI thread, workers send owned values to a Mailbox, tooling queries

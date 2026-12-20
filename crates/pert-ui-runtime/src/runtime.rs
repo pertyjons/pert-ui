@@ -4731,7 +4731,7 @@ impl Runtime {
 
     /// Runs a fallible application event and records its reported success/failure.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// Unlike `event`, this can inspect the closure's Result. Delivery failures
     /// remain the outer runtime error; application failures remain the inner error.
@@ -4957,7 +4957,7 @@ impl Runtime {
     /// Creates a bounded mailbox that delivers owned values from other threads to
     /// `handler` on this runtime's thread.
     ///
-    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush).
+    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#at-the-next-flush).
     ///
     /// Hand [`Mailbox::sender`](crate::Mailbox::sender) handles to workers; each
     /// accepted value wakes the host like a [`LiveWaker`](crate::LiveWaker) and
@@ -5096,7 +5096,7 @@ impl Runtime {
 
     /// Dispatches a general event closure to a visible mount and focuses it.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// Switching focus first cancels the old component's active gestures. The
     /// closure may write signals or begin/edit parameter gestures. Its return

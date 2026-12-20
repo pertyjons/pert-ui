@@ -1075,7 +1075,7 @@ impl Accordion {
     /// Redescription replaces the handler; removing it discards queued changes.
     /// Removing the component prevents delivery. By default there is no handler.
     ///
-    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     ///
     /// ```
     /// # use pert_ui_widgets as pert_ui;

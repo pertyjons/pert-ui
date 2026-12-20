@@ -280,7 +280,7 @@ pub enum TextCommand {
     ///
     /// It is how an application drops a draft a field keeps, for example one
     /// a disabled field holds (see the
-    /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)),
+    /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)),
     /// without touching the binding: writing the bound value the field
     /// already shows changes nothing. Because it changes no application data,
     /// an editor answers it also while it is disabled or read-only. It

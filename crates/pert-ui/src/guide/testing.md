@@ -412,7 +412,7 @@ window's deactivation, as when the user switches to another application,
 followed by a settle. It ends what the window's focus held: pressed keys and
 reported modifiers, menus and popovers (modal dialogs stay), and the focused
 editor's edit, which applies its focus-loss rules, so a valid draft is saved
-as the [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)
+as the [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)
 says. Releasing held keys is what a deactivation does, so it needs no neutral
 input, and the next action needs no release first. Application commands still
 receive chords with nothing focused.

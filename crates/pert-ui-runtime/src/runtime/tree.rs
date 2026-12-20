@@ -363,7 +363,7 @@ impl Runtime {
     /// region names `top`, `bottom`, `left`, `right` and `center`.
     ///
     /// The segments follow the rules of
-    /// [workspace persistence](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#workspace-persistence)
+    /// [workspace persistence](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/theme-and-workspace.md#workspace-persistence)
     /// and inspection's `Selector::path`: an element contributes its key, a
     /// slot contributes its slot name, a part contributes its part name for
     /// itself only, and structural elements contribute nothing. `segments` is

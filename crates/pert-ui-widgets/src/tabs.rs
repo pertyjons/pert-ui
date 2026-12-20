@@ -512,7 +512,7 @@ impl Tabs {
     /// Lets titles be dragged to a new place in the strip, and Alt with Left or
     /// Right move the selected tab one place, with no other modifier.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// The strip does not own its order: the application describes the tabs, so
     /// `on_reorder` performs the move in the application's model and describes
@@ -593,7 +593,7 @@ impl Tabs {
     /// [`ChangeOrigin`](crate::ChangeOrigin), so an application can follow the
     /// pages a user opens without asking the strip.
     ///
-    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     ///
     /// The origins are:
     ///

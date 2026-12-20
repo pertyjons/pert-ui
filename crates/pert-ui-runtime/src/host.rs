@@ -54,7 +54,7 @@
 //! complete custom-host example; [contracts.md's custom hosts] states what a
 //! host must do.
 //!
-//! [contracts.md's custom hosts]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#custom-hosts
+//! [contracts.md's custom hosts]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/component-and-host-authors.md#custom-hosts
 use std::time::Duration;
 
 #[doc(no_inline)]
@@ -145,7 +145,7 @@ pub use crate::{
 /// as draining [`take_shutdown_errors`](Self::take_shutdown_errors) before it
 /// drops the runtime.
 ///
-/// [contracts.md's custom hosts]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#custom-hosts
+/// [contracts.md's custom hosts]: https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/component-and-host-authors.md#custom-hosts
 pub trait HostIntegration: sealed::HostIntegrationSeal {
     // Event loop
     /// Flushes eligible roots at a shared time, retaining the selected root.

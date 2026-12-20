@@ -883,7 +883,7 @@ fn derived<S: 'static, T: Clone + PartialEq + 'static>(
 impl<T: Clone + 'static> ReadSignal<T> {
     /// Derives a read-only value, retaining this input for the result's lifetime.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     ///
     /// The pure UI-thread function runs once here, then at most once per batch of
     /// input writes (or an earlier explicit read). Equal results do not invalidate
@@ -1173,7 +1173,7 @@ impl<T: Clone + PartialEq + 'static> ReadSignal<T> {
     /// Derives a read-only value from 2 to 12 bindings of one runtime, with
     /// the batching, equality and ownership rules of [`Self::map`].
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     ///
     /// `inputs` is a tuple of [`Signal`]s and [`ReadSignal`]s, or references
     /// to them, in any mix: `(&name, &port)`, `(filter.items(), &query)`. Each

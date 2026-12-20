@@ -21,7 +21,7 @@ use crate::choice_controls::rounded;
 /// Hiding and unmount discard drafts without saving. Revoking
 /// [`Self::enabled`] or [`Self::editable`] keeps a typed or stepped draft
 /// unsaved, focused or not, as the
-/// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)
+/// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)
 /// states for every standalone editor, and [`Self::on_modified`] reports it;
 /// [`TextCommand::DiscardDraft`] discards it without touching the binding.
 /// Input/clipboard errors and geometry changes clear transient input state
@@ -2490,7 +2490,7 @@ macro_rules! number_shared {
             /// row's text mode ends unsaved, as Escape ends it, and a
             /// parameter gesture or draft is cancelled without committing.
             /// [`TextCommand::DiscardDraft`] discards a kept draft. See the
-            /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy).
+            /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy).
             /// A binding from another runtime fails the update with
             /// [`RuntimeError::ForeignRuntime`].
             pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
@@ -2540,7 +2540,7 @@ macro_rules! number_shared {
             /// Adjusts a changed value before it is validated and saved, such as
             /// rounding it to tenths, or refuses it with an [`InputRejection`].
             ///
-            /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation): the editor normalizes its draft
+            /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation): the editor normalizes its draft
             /// whenever it evaluates it, in update, paint and inspection as well as at a
             /// save.
             ///
@@ -2585,7 +2585,7 @@ macro_rules! number_shared {
             /// [`FormFields::discard_drafts`](crate::FormFields::discard_drafts)
             /// sends to every field of a form).
             ///
-            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
             ///
             /// A refusal is the normalizer's [`InputRejection`] or the field's
             /// own, with a message from the installed
@@ -2633,7 +2633,7 @@ macro_rules! number_shared {
             /// rejection report does not suppress it. Replaces an earlier
             /// callback.
             ///
-            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+            /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
             pub fn on_save(
                 mut self,
                 saved: impl FnMut(&mut EventContext, $ty) -> Result<(), RuntimeError> + 'static,
@@ -2953,14 +2953,14 @@ macro_rules! field_api {
             /// protocol refusal that replaces the draft. A refused save keeps
             /// it `true`.
             ///
-            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
             ///
             /// The draft is the field's typed or stepped text, including
             /// text a [`TextCommand`] put there while the field did not hold
             /// focus. A field bound to a signal keeps it unsaved while it is
             /// disabled or read-only, focused or not, so a close policy that
             /// counts unsaved fields sees it (the
-            /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)).
+            /// [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)).
             /// Each change is delivered once and in order, changes made in an
             /// update later in the same flush; the callback may write
             /// signals, for example
@@ -3052,7 +3052,7 @@ macro_rules! inline_api {
             /// `true`, also when the save was focus leaving and text mode
             /// stays open.
             ///
-            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+            /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
             ///
             /// Only text mode holds a draft. A value drag, a held step key or
             /// a step button at rest is a gesture, saved or committed as it

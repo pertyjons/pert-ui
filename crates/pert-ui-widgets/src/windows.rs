@@ -386,7 +386,7 @@ impl FloatingWindow {
     /// origin, from an event phase after layout settles, as
     /// [`Component::deliver_notifications`] describes.
     ///
-    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     ///
     /// The callback receives the placement after the change:
     /// [`ChangeOrigin::User`] when a title-bar move or a corner resize ends
@@ -472,7 +472,7 @@ impl FloatingWindow {
     /// open; the action is never replayed. Return KeepOpen while asking the user,
     /// then call WindowController::close after confirmation. No implicit save/undo occurs.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_close(
         mut self,
         action: impl FnMut(&mut EventContext) -> Result<WindowCloseAction, RuntimeError> + 'static,

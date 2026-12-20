@@ -2392,7 +2392,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
     /// The context belongs to the closing list; work queued with
     /// [`EventContext::defer`] runs after the list has closed.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// ```
     /// # use pert_ui_widgets as pert_ui;
@@ -2789,7 +2789,7 @@ impl<T: Clone + Eq + 'static> InlineSelect<T> {
     /// to the closing list; work queued with [`EventContext::defer`] runs after it
     /// has closed.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_change(
         mut self,
         handler: impl FnMut(&mut EventContext, &T) -> Result<(), RuntimeError> + 'static,

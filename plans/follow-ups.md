@@ -1,5 +1,7 @@
 # Follow-up index
 
+Status: Active (living index of optional and deferred follow-up items).
+
 Optional and deferred work that the completed plans leave open. Each item
 is taken up only when an application needs it. That need must be shown by
 a probe or a real consumer. Each item then gets a plan of its own with a
@@ -24,7 +26,7 @@ until then if one is being written.
 - **General signal observer outside components.** From the
   [app-author plan](app-author-improvements.md). Declined by the
   mixer-probe plan (`plans/archive/mixer-probe-improvements.md`) slice 3 checkpoint and in
-  [user-write callbacks](../docs/contracts.md#user-write-callbacks):
+  [user-write callbacks](../docs/contracts/composition.md#user-write-callbacks):
   user writes report through the controls' callbacks, application writes
   are known to the code that makes them. It would need ownership,
   event-phase delivery, batching, reentrancy, failure and feedback budgets
@@ -51,7 +53,7 @@ until then if one is being written.
   (removed 2026-11-04). The maintainer chose to keep the current
   ownership: a retained controller stays with its mounted component across
   same-key redescription (see
-  [controller ownership](../docs/contracts.md#controller-ownership)),
+  [controller ownership](../docs/contracts/composition.md#controller-ownership)),
   refusals are reported per control family, and a reveal controller serves
   one mounted view. Reopen only for an application need that the current
   ownership cannot serve.

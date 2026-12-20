@@ -209,7 +209,7 @@ impl EventContext {
     /// commands, open or save a document or change a tree in response to
     /// input. Background work starts with [`Self::spawn`].
     ///
-    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush).
+    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#at-the-next-flush).
     ///
     /// The operation belongs to the application, not to the widget: only
     /// runtime shutdown cancels it before delivery. It runs once at the next
@@ -344,7 +344,7 @@ impl EventContext {
     /// [`set_timer`](Self::set_timer) deadline does. Application callbacks use
     /// [`Self::defer`].
     ///
-    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush).
+    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#at-the-next-flush).
     ///
     /// The [`ShownTaskReceipt`] reads `Cancelled` without running the
     /// operation when, at delivery, the component is unmounted or not
@@ -420,7 +420,7 @@ impl EventContext {
     /// Starts `work` on a background thread from a callback and hands its
     /// result to `deliver` on the UI thread, as [`Runtime::spawn`] does.
     ///
-    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush), for the start and for `deliver`.
+    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#at-the-next-flush), for the start and for `deliver`.
     ///
     /// A callback has no runtime, so this queues the start: it is the
     /// operation `|ui| ui.spawn(work, deliver).map(|_| ())` queued with
@@ -531,7 +531,7 @@ impl Runtime {
     /// the operation runs with whichever window the delivering flush has
     /// selected; select one explicitly for window-specific work.
     ///
-    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#at-the-next-flush).
+    /// Timing class: [at the next flush](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#at-the-next-flush).
     ///
     /// # Errors
     /// Returns `TaskQueueFull` or the runtime phase/shutdown error, `Closed`

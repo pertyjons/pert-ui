@@ -159,7 +159,7 @@ description_debug!(Dynamic<T>);
 impl<T: Clone + 'static> Dynamic<T> {
     /// Describes one child from `source`'s value with `build`.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn new(
         source: impl Into<ReadSignal<T>>,
         build: impl Fn(&DescribeContext<'_>, &T) -> Element + 'static,
@@ -208,7 +208,7 @@ description_debug!(Show);
 impl Show {
     /// Describes a child with `build` while `when` reads true.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn new(
         when: impl Into<ReadSignal<bool>>,
         build: impl Fn(&DescribeContext<'_>) -> Element + 'static,
@@ -343,7 +343,7 @@ impl<T: Clone + 'static> Each<T> {
     /// and naming: an item's address is this element's address followed by
     /// the item's key.
     ///
-    /// Timing class of `key` and `build`: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class of `key` and `build`: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     ///
     /// ```
     /// # use pert_ui_widgets as pert_ui;
@@ -383,7 +383,7 @@ impl<T: Clone + 'static> Each<T> {
     /// The container's addressing is decided when it first mounts; to change
     /// it, give the new container another key, which mounts the items again.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     pub fn within(mut self, within: impl Fn(Vec<Element>) -> Element + 'static) -> Self {
         self.inner = Described::new(
             self.items.clone(),

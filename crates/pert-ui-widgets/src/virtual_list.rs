@@ -1360,7 +1360,7 @@ impl VirtualList {
     /// event phase; its error propagates from the text input call. Describing
     /// the list again replaces or removes the handler.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_text_input(
         mut self,
         handler: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,
@@ -1374,7 +1374,7 @@ impl VirtualList {
     /// application can follow the user's choice, for example to show the
     /// chosen item in a detail view.
     ///
-    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     ///
     /// The list observes its selection when it updates. A change it sees is
     /// reported with the origin of the latest write: [`ChangeOrigin::User`](crate::ChangeOrigin::User)
@@ -1539,7 +1539,7 @@ impl VirtualList {
     /// be deferred to release. Cancellation does not retract the press.
     /// Errors propagate without undoing selection. Enter uses [`Self::on_activate`].
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// ```
     /// # use pert_ui_widgets as pert_ui;
@@ -1586,7 +1586,7 @@ impl VirtualList {
     /// it; only a [`Capture`](crate::CommandScope::Capture) binding runs
     /// first. Without the callback the list leaves Enter to them.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_activate(
         mut self,
         activate: impl FnMut(&mut EventContext, &str) -> Result<(), RuntimeError> + 'static,
@@ -1598,7 +1598,7 @@ impl VirtualList {
     /// Makes items draggable and the list a drop target for
     /// [`ListDragItems`], which is how rows are reordered and moved between lists.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// A primary press on an item that the item's own content did not handle
     /// arms a drag; once it has moved [`DRAG_THRESHOLD`](crate::DRAG_THRESHOLD)
@@ -1669,7 +1669,7 @@ impl VirtualList {
     /// into a node and after an enclosing level. Has no effect without
     /// [`Self::reorderable`].
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input), on each movement of the drag.
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input), on each movement of the drag.
     ///
     /// While a [`ListDragItems`] drag is over the list as the drop candidate,
     /// the rule receives the dragged keys and a [`ListDropPoint`], and answers

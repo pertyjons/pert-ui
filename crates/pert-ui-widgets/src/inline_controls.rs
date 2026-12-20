@@ -114,7 +114,7 @@ impl InlineToggle {
     /// value cancels a pending press. Callback errors propagate to the input
     /// caller without rollback or replay. [`Self::on_change`] replaces the callback.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     /// Use [`Dynamic`] to follow a read-only source such as
     /// [`ToolWindowController::expanded_binding`] without mirroring its state.
@@ -282,7 +282,7 @@ impl InlineToggle {
     /// Application writes and authority responses do not call it. Failures do not
     /// roll back or replay the write; redescription replaces the handler.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_change(
         mut self,
         handler: impl FnMut(&mut EventContext, bool) -> Result<(), RuntimeError> + 'static,

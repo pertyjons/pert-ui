@@ -10,14 +10,16 @@ Git history (this file at commit f5fde76).
 
 ## Workspace gate
 
-Run the smallest gate covering the change. The verification table and the
-workspace gate commands are in [AGENTS.md](../AGENTS.md) under
-"Verification and review", and `.github/workflows/ci.yml` is authoritative:
-it runs formatting, Clippy, the workspace tests, the facade examples' and
-example applications' headless sessions, the doctests, strict rustdoc, the diagnostics snapshots and
-the API listing gate. This page explains those checks rather than repeating
-the command list, so the list is kept in step in one place beside the
-workflow.
+Run the smallest gate covering the change. The change-to-gate table is in
+[AGENTS.md](../AGENTS.md#verification-and-review), and both local runs and
+`.github/workflows/ci.yml` execute the shared profiles in
+[`scripts/gate.sh`](../scripts/gate.sh): formatting, Clippy, the workspace
+tests, the facade examples' and example applications' headless sessions, the
+doctests, strict rustdoc, the diagnostics snapshots, structural consistency
+(`scripts/consistency-guard.sh`), documentation hygiene
+(`scripts/doc-hygiene.sh`) and the API listing gate. This page explains those
+checks rather than repeating the command list, so the list stays in one
+executable place.
 
 The `pert-ui-diagnostics` package (`tests/diagnostics`, never published)
 holds `trybuild` snapshots of the compiler messages pert-ui shapes with
@@ -634,9 +636,9 @@ are in Git history.
 
 ## Structural searches
 
-`ast-grep` is verified locally with version 0.45.3, installed through npm. Use
-the full command name, not the `sg` alias, and single-quote patterns so the
-shell preserves metavariables:
+`ast-grep` is verified locally with version 0.51.1 (the same version pinned by
+CI's `hygiene` job), installed through npm. Use the full command name, not the
+`sg` alias, and single-quote patterns so the shell preserves metavariables:
 
 ```sh
 ast-grep run --lang rust --pattern '$VALUE.unwrap()' --files-with-matches crates apps
@@ -649,9 +651,11 @@ pattern. Preview a rewrite with `--rewrite` before applying it with
 AST matching is syntactic: it does not establish Rust type resolution,
 macro-expanded behavior or safety. Introduce reusable `scan` rules with rule
 tests only when a repeated check warrants them. `scripts/consistency-guard.sh`
-runs the runtime's structural allowlist checks (`ControlBox` padding rules,
-`Painter::focus_ring`, paired `ColorRole::OnButton`, and shared `Shadow`
-presets) against `crates/pert-ui-runtime/src`.
+(invoked via `scripts/gate.sh consistency` and CI's `hygiene` job) runs the
+structural allowlist checks (`ControlBox` padding rules, `Painter::focus_ring`,
+paired `ColorRole::OnButton`, and shared `Shadow` presets) against
+`crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src` and
+`crates/pert-ui-widgets/src`.
 
 ## Package and consumer checks
 

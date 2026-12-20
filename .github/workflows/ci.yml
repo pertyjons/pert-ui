@@ -41,30 +41,20 @@ jobs:
           key: ${{ runner.os }}-dev-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-dev-${{ matrix.toolchain }}-
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
+      - run: scripts/gate.sh fmt
+        shell: bash
+      - run: scripts/gate.sh clippy
+        shell: bash
+      - run: scripts/gate.sh test
+        shell: bash
       - name: Run the examples' headless sessions
-        # The facade examples name the features the workspace build above
-        # unifies (the gallery adds png, svg and desktop-cpu), so the ones it
-        # built are reused; the packages in examples/ choose their own. Each
-        # session bounds its own waits; the timeout contains a hang that slips
-        # through.
+        # Each session bounds its own waits; the timeout contains a hang that
+        # slips through. The command list lives in scripts/gate.sh.
         timeout-minutes: 10
         shell: bash
-        run: |
-          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example dynamic_documents
-          cargo run --locked -p pert-ui --features png,svg,desktop-cpu --example layout_checks
-          cargo run --locked -p pert-ui-example-text-editor -- --headless
-          cargo run --locked -p pert-ui-example-interval-editor -- --headless
-          cargo run --locked -p pert-ui-example-diagram-editor -- --headless
-          cargo run --locked -p pert-ui-example-tone-curve -- --headless
-          cargo run --locked -p pert-ui-example-live-mixer -- --headless
-          cargo run --locked -p pert-ui-example-log-explorer -- --headless --lines 10000
-          cargo run --locked -p pert-ui-example-inventory -- --headless --items 2000
-          cargo run --locked -p pert-ui-gallery -- --headless
-      - run: cargo test --locked --workspace --doc
-      - run: cargo doc --locked --workspace --no-deps
+        run: scripts/gate.sh examples
+      - run: scripts/gate.sh doc
+        shell: bash
 
   workspace-release:
     name: Workspace release / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
@@ -97,12 +87,12 @@ jobs:
           key: ${{ runner.os }}-release-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-release-${{ matrix.toolchain }}-
-      - run: cargo test --locked --release --workspace
+      - run: scripts/gate.sh workspace-release
+        shell: bash
       - name: Model-check the live-data protocols with loom
         if: runner.os == 'Linux'
-        run: cargo test --locked -p pert-ui-core --test loom --release
-        env:
-          RUSTFLAGS: --cfg loom
+        shell: bash
+        run: scripts/gate.sh loom
 
   feature-matrix:
     name: Features / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
@@ -141,57 +131,9 @@ jobs:
       # feature configuration compiles all targets under Clippy and executes
       # `--lib --test features` rather than re-running feature-independent
       # widget suites already verified in `workspace-dev`.
-      - run: cargo clippy --locked -p pert-ui --no-default-features --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --lib --test features
-      - run: cargo doc --locked -p pert-ui --no-default-features --no-deps
-      - name: Check optional controls without desktop feature unification
-        run: |
-          cargo test --locked -p pert-ui-extras
-          cargo clippy --locked -p pert-ui-extras --all-targets -- -D warnings
-          cargo doc --locked -p pert-ui-extras --no-deps
-          cargo test --locked -p pert-ui-extras --no-default-features
-          cargo test --locked -p pert-ui-extras --features document
-          cargo clippy --locked -p pert-ui-extras --features document --all-targets -- -D warnings
-          cargo doc --locked -p pert-ui-extras --features document --no-deps
-          cargo test --locked -p pert-ui-extras --features document-serde
-          cargo clippy --locked -p pert-ui-extras --features document-serde --all-targets -- -D warnings
-          cargo doc --locked -p pert-ui-extras --features document-serde --no-deps
+      - name: Run supported feature configurations
         shell: bash
-      - run: cargo clippy --locked -p pert-ui --features image-formats --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features image-formats --lib --test features
-      - run: cargo doc --locked -p pert-ui --features image-formats --no-deps
-      - run: cargo clippy --locked -p pert-ui --no-default-features --features png --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features png --lib --test features
-      - run: cargo clippy --locked -p pert-ui --features images --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features images --lib --test features
-      - run: cargo clippy --locked -p pert-ui --features svg --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features svg --lib --test features
-      - run: cargo doc --locked -p pert-ui --features svg --no-deps
-      - run: cargo clippy --locked -p pert-ui --no-default-features --features svg --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features svg --lib --test features
-      - run: cargo clippy --locked -p pert-ui --features serde --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features serde --lib --test features
-      - run: cargo doc --locked -p pert-ui --features serde --no-deps
-      - run: cargo clippy --locked -p pert-ui --no-default-features --features serde --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features serde --lib --test features
-      - run: cargo clippy --locked -p pert-ui-core --features serde --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui-core --features serde
-      - run: cargo clippy --locked -p pert-ui-scene --features serde --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui-scene --features serde
-      - run: cargo clippy --locked -p pert-ui-runtime --features serde --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui-runtime --features serde
-      - run: cargo clippy --locked -p pert-ui --features cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features cpu --lib --test features
-      - run: cargo doc --locked -p pert-ui --features cpu --no-deps
-      - run: cargo clippy --locked -p pert-ui --no-default-features --features cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features cpu --lib --test features
-      - run: cargo doc --locked -p pert-ui --no-default-features --features cpu --no-deps
-      - run: cargo clippy --locked -p pert-ui --features desktop-cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --features desktop-cpu --lib --test features
-      - run: cargo doc --locked -p pert-ui --features desktop-cpu --no-deps
-      - run: cargo clippy --locked -p pert-ui --no-default-features --features desktop-cpu --all-targets -- -D warnings
-      - run: cargo test --locked -p pert-ui --no-default-features --features desktop-cpu --lib --test features
-      - run: cargo doc --locked -p pert-ui --no-default-features --features desktop-cpu --no-deps
+        run: scripts/gate.sh feature-matrix
 
   packaging:
     name: Packaging / ${{ matrix.os }} / Rust ${{ matrix.toolchain }}
@@ -225,10 +167,9 @@ jobs:
           key: ${{ runner.os }}-pkg-sources-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-pkg-sources-${{ matrix.toolchain }}-
-      - name: Inspect library contents
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude 'pert-ui-example-*' --list
-      - name: Verify library packages
-        run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude 'pert-ui-example-*'
+      - name: Inspect and verify library packages
+        shell: bash
+        run: scripts/gate.sh packaging
 
   diagnostics:
     # Snapshots of the compiler messages pert-ui shapes with diagnostic
@@ -257,7 +198,8 @@ jobs:
           key: linux-diagnostics-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
           restore-keys: |
             linux-diagnostics-
-      - run: cargo test --locked -p pert-ui-diagnostics -- --ignored
+      - run: scripts/gate.sh diagnostics
+        shell: bash
 
   api-listing:
     # The public API listings under api/ must match the code. They are a view
@@ -285,12 +227,22 @@ jobs:
             linux-api-
       - name: Install cargo-public-api
         run: cargo install --locked "cargo-public-api@$(sed -n 's/^TOOL_VERSION=//p' api/generate.sh)"
-      - run: api/generate.sh
-      - name: Check that the listings are current
-        run: |
-          if [ -n "$(git status --porcelain -- api/)" ]; then
-            git status --short -- api/
-            git diff --stat -- api/
-            echo "::error::The public API listings under api/ are out of date. Run api/generate.sh and commit api/."
-            exit 1
-          fi
+      - run: scripts/gate.sh api
+        shell: bash
+
+  hygiene:
+    # Fast structural consistency (ast-grep allowlists) and documentation
+    # hygiene (relative/GitHub links, anchors, WISHLIST link guard, plan status
+    # headers and AGENTS.md size budget).
+    name: Structural and documentation hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Documentation hygiene
+        run: scripts/gate.sh doc-hygiene
+      - name: Install ast-grep
+        run: npm install --global @ast-grep/cli@0.51.1
+      - name: Structural consistency guard
+        run: scripts/gate.sh consistency

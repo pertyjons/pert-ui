@@ -546,7 +546,7 @@ pub mod testing {
 ///   [`flush_windows`](host::HostIntegration::flush_windows).
 ///
 /// [contracts.md's custom
-/// hosts](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#custom-hosts)
+/// hosts](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/component-and-host-authors.md#custom-hosts)
 /// states every obligation a host takes on.
 ///
 /// # What application code sees

@@ -1629,7 +1629,7 @@ enum HeaderGesture {
 ///   closes the edit. Escape on the body cancels an open edit whose editor
 ///   does not hold focus, such as a disabled one, which keeps its draft
 ///   unsaved until then (the
-///   [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)).
+///   [draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)).
 /// - **Reports.** [`Table::on_edit_end`] reports each edit's end with a
 ///   [`CellEditEnd`]: the editor's own terminal completion, after the
 ///   editor's `on_modified` report, and each end the table performs itself
@@ -1994,7 +1994,7 @@ impl Table {
     /// publish the sorted rows with [`TableController::set_source`]. Failures propagate through
     /// input routing.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_sort(
         mut self,
         sort: impl FnMut(&mut EventContext, &TableSort) -> Result<(), RuntimeError> + 'static,
@@ -2006,7 +2006,7 @@ impl Table {
     /// including repeated presses. Headers and cells that consume the press
     /// are excluded. [`VirtualList::on_row_press`] defines timing and error
     /// behavior. Enter and double-click editing keep their usual behavior.
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     ///
     pub fn on_row_press(
         self,
@@ -2021,7 +2021,7 @@ impl Table {
     /// where an application opens an editor for the cell. Failures propagate
     /// through input routing.
     ///
-    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#in-the-input).
+    /// Timing class: [in the input](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#in-the-input).
     pub fn on_activate(
         self,
         activate: impl FnMut(&mut EventContext, &str, Option<&str>) -> Result<(), RuntimeError>
@@ -2039,7 +2039,7 @@ impl Table {
     /// the body. Describing the table again replaces or removes it, as for a
     /// list.
     ///
-    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     pub fn on_selection_change(
         self,
         on_change: impl FnMut(
@@ -2061,7 +2061,7 @@ impl Table {
     /// [`CellEdit::session`]; parameter-bound editors ignore sessions and
     /// are not cell editors.
     ///
-    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     ///
     /// The callback runs once per edit, in the update of the cell's host:
     /// its error fails that flush, is not retried, and closes the edit with
@@ -2085,7 +2085,7 @@ impl Table {
     /// failed [cell editor](Self::cell_editor) and the table hiding.
     /// [`CellEditEnd`] names the cell and the [`CellEditEndReason`].
     ///
-    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#after-settling).
+    /// Timing class: [after settling](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#after-settling).
     ///
     /// This is where an application clears what it tracks per edit, such as
     /// the unsaved count a cell editor's `on_modified` feeds: the callback

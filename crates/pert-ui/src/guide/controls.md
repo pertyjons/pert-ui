@@ -481,7 +481,7 @@ making it read-only keeps a typed draft unsaved, as a [`TextField`] keeps one, a
 [`IntegerInput::on_modified`] reports it; [`TextCommand::DiscardDraft`] discards
 it without touching the binding, and [`FormFields::discard_drafts`] discards
 every draft a form's fields keep. The
-[draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)
+[draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)
 states these rules for every built-in editor.
 
 ```rust
@@ -730,5 +730,5 @@ inline row's text mode) ends its draft unsaved, a parameter draft is cancelled,
 and SearchField discards a pending debounced query without publishing it.
 [`TextCommand::DiscardDraft`] discards a kept draft. Read-only selection and
 copying remain separate from enablement. The
-[draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#draft-policy)
+[draft policy](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/text-drafts.md#draft-policy)
 states every editor's rules in one place.

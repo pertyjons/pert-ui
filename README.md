@@ -115,7 +115,7 @@ are also available. The [static/live workload](docs/verification.md#presentation
 separate work counters. Text/IME, clipboard editing and
 integer/decimal inputs are available. The library ships no MCP server; an
 application builds its own tooling on the
-[inspection contract](docs/contracts.md#inspection-and-diagnostics). Unit
+[inspection contract](docs/contracts/inspection.md#inspection-and-diagnostics). Unit
 presets, platform accessibility and application-specific editing surfaces remain
 future work. Window and widget capture are implemented. The
 [architecture](docs/architecture.md#direction-and-limits) records proposed work;

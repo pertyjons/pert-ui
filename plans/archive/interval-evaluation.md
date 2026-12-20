@@ -1,7 +1,9 @@
 # Interval editor integration
 
+Status: Done (2026-12-16 integration evaluation of the interval editor).
+
 The [design](wishlist-primitives.md) proposed general controls and rendering
-primitives. The [interval editor](../examples/interval-editor/README.md)
+primitives. The [interval editor](../../examples/interval-editor/README.md)
 uses the public facade throughout. The comparison starts at the editor
 commit `6d1b32f`. The library work was integrated from `45fded2`.
 

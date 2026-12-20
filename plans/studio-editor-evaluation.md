@@ -1,5 +1,7 @@
 # Evaluation and plan: General editor capabilities
 
+Status: Active (steps 0–6 done; step 7+ ongoing).
+
 pert-ui, 2026-12-17 · Codebase evaluation of [studio-editor-gaps.md](studio-editor-gaps.md)
 (reviewed against `b34478f` and the in-progress example-package move, including an
 independent read-only review by Claude).
@@ -12,7 +14,7 @@ domain boundaries, contract tensions and a probe-first order of work.
 
 **Status 2026-12-18:** the example-package move (step 0, `50d36f5`) and the general
 helpers H1 and H2 (step 1, 0.3.183) are done. Step 2 added the controlled
-`InlineToggle` (#8). See the [inventory and results](editor-primitives.md#results-on-2026-12-18)
+`InlineToggle` (#8). See the [inventory and results](archive/editor-primitives.md#results-on-2026-12-18)
 for steps 3 and 4. Step 5 added H3 and H4. The proposal assessments below
 describe the earlier baseline.
 
@@ -88,7 +90,7 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
   [control_binding.rs](../crates/pert-ui-widgets/src/control_binding.rs).
   [inline_controls.rs](../crates/pert-ui-widgets/src/inline_controls.rs) already
   uses the same `Rc<dyn ValueBinding<bool>>` seam.
-- **Contract boundary:** Per [contracts.md](../docs/contracts.md#controlled-controls),
+- **Contract boundary:** Per [contracts.md](../docs/contracts/data-ownership.md#controlled-controls),
   a controlled control's displayed value changes *only* through redescription. Adding
   a `ReadSignal<bool>` constructor to `controlled` would alter that contract and mix
   controlled and bound semantics.
@@ -107,7 +109,7 @@ the validation targets (`examples/diagram-editor`, `examples/interval-editor`,
 Probe these together in **two independent consumers**:
 [examples/diagram-editor](../examples/diagram-editor/) and the [interval grid](../examples/interval-editor/),
 using today's public facade first. A tone curve is a later independent check.
-Extract shared behavior without domain policy. Follow the [inventory](editor-primitives.md)
+Extract shared behavior without domain policy. Follow the [inventory](archive/editor-primitives.md)
 for small complementary operations and the order of the probes.
 
 ##### #1. Drag handles (pointer-drag helper)
@@ -335,7 +337,7 @@ that may lie outside the editable domain.
   the host.
 - **#10. Coordinated viewports:** Defer; compose shared `ScrollArea` `Signal<Length>`
   axes, `show_scrollbars(false)` (verified in
-  [interval-evaluation.md](interval-evaluation.md)) and `AxisMapping` first.
+  [interval-evaluation.md](archive/interval-evaluation.md)) and `AxisMapping` first.
 - **#18. Clipped text inspection:** Keep deferred per the maintainer's 2026-12-16
   decision.
 
@@ -442,7 +444,7 @@ a list, a grid and choice controls.
 4. Extract shared behavior and small complementary operations. Name what each
    replaces. Keep marquee (#4) as example code if its shared core stays tiny.
 5. Done. **H3** and **H4** simplify the examples and the guide.
-6. [Settings probes](settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
+6. [Settings probes](archive/settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
    **#7d** concluded with one step per event after the maintainer tried both devices.
 7. **#16** implemented for virtualized collections.
 8. **#9a** implemented in the table and virtualized collections.

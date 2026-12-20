@@ -17,7 +17,7 @@ others rely on, state it in contracts.md instead.
 ## Surface admission and command queries
 
 These notes belong to [menus, pickers and
-dialogs](contracts.md#menus-pickers-and-dialogs).
+dialogs](contracts/composition.md#menus-pickers-and-dialogs).
 
 Error recovery records the current kind and retries incomplete admission; no-flush
 command queries read the current kind rather than a cached admission kind. A
@@ -30,7 +30,7 @@ synchronized frontier.
 ## Notification delivery
 
 These notes belong to [delivery order and hidden
-windows](contracts.md#delivery-order-and-hidden-windows).
+windows](contracts/data-ownership.md#delivery-order-and-hidden-windows).
 
 Preparation follows the mounted incarnation's current owner and repeats visible
 presentation settlement after callback writes, without replaying the mailbox,
@@ -44,7 +44,7 @@ including hidden roots.
 ## Failure provenance
 
 These notes belong to [failure cleanup in
-components](contracts.md#failure-cleanup-in-components).
+components](contracts/component-and-host-authors.md#failure-cleanup-in-components).
 
 Pending notification requests hold weak input provenance, which is why a request
 cannot retarget a later event. Nested input calls share

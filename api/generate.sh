@@ -12,6 +12,10 @@
 # rustdoc's JSON output is unstable. Instead of a nightly toolchain, the JSON is
 # built with the pinned stable toolchain and RUSTC_BOOTSTRAP=1, set for that one
 # command only; no build, test or package of the library uses it.
+#
+# Listings are built into a staging directory first and moved into place only
+# after every requested listing succeeds, so concurrent test runs never see
+# missing files in `api/`.
 set -euo pipefail
 
 TOOL_VERSION=0.52.0
@@ -34,7 +38,13 @@ case "$rustc" in
 esac
 
 target_dir="$root/target/api"
+mkdir -p "$target_dir"
+staging_dir="$(mktemp -d "$target_dir/staging.XXXXXX")"
+trap 'rm -rf "$staging_dir"' EXIT
+
 filter=("$@")
+generated_files=()
+selected_packages=()
 
 want_package() {
     local package="$1"
@@ -50,13 +60,16 @@ want_package() {
     return 1
 }
 
-if [ "${#filter[@]}" -eq 0 ]; then
-    rm -f api/*/*.txt
-else
-    for wanted in "${filter[@]}"; do
-        rm -f "api/$wanted"/*.txt
+record_package() {
+    local package="$1"
+    local existing
+    for existing in "${selected_packages[@]}"; do
+        if [ "$existing" = "$package" ]; then
+            return 0
+        fi
     done
-fi
+    selected_packages+=("$package")
+}
 
 # listing <package> <configuration> [feature arguments...]
 listing() {
@@ -65,15 +78,17 @@ listing() {
     if ! want_package "$package"; then
         return 0
     fi
+    record_package "$package"
     # Empty encoded flags take precedence over every other flag source
     # (environment, target-specific variables and Cargo configuration).
     CARGO_ENCODED_RUSTFLAGS='' CARGO_ENCODED_RUSTDOCFLAGS='' RUSTC_BOOTSTRAP=1 \
         cargo rustdoc --locked --quiet -p "$package" --target "$TARGET" \
         --target-dir "$target_dir" "$@" -- -Z unstable-options --output-format json
-    mkdir -p "api/$package"
+    mkdir -p "$staging_dir/$package"
     cargo-public-api --color=never --simplified \
         --rustdoc-json "$target_dir/$TARGET/doc/${package//-/_}.json" \
-        >"api/$package/$configuration.txt"
+        >"$staging_dir/$package/$configuration.txt"
+    generated_files+=("$package/$configuration.txt")
     echo "api/$package/$configuration.txt"
 }
 
@@ -104,3 +119,39 @@ listing pert-ui cpu --features cpu
 listing pert-ui no-default-cpu --no-default-features --features cpu
 listing pert-ui desktop-cpu --features desktop-cpu
 listing pert-ui no-default-desktop-cpu --no-default-features --features desktop-cpu
+
+# Replace generated listings atomically on the same filesystem, then remove
+# obsolete listings only for regenerated packages (or all packages when
+# unfiltered).
+for rel in "${generated_files[@]}"; do
+    pkg="${rel%%/*}"
+    mkdir -p "api/$pkg"
+    mv -f "$staging_dir/$rel" "api/$rel"
+done
+
+cleanup_targets=()
+if [ "${#filter[@]}" -eq 0 ]; then
+    for existing in api/*/*.txt; do
+        [ -e "$existing" ] && cleanup_targets+=("$existing")
+    done
+else
+    for pkg in "${selected_packages[@]}"; do
+        for existing in "api/$pkg"/*.txt; do
+            [ -e "$existing" ] && cleanup_targets+=("$existing")
+        done
+    done
+fi
+
+for existing in "${cleanup_targets[@]}"; do
+    rel="${existing#api/}"
+    keep=0
+    for gen in "${generated_files[@]}"; do
+        if [ "$gen" = "$rel" ]; then
+            keep=1
+            break
+        fi
+    done
+    if [ "$keep" -eq 0 ]; then
+        rm -f "$existing"
+    fi
+done
