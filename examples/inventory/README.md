@@ -6,6 +6,10 @@ An inventory table edited in place like a spreadsheet.
 cargo run --release --locked -p pert-ui-example-inventory
 ```
 
+Drag across cells or hold Shift while clicking or using the arrows to select
+a rectangle. Escape clears it. Control-click toggles individual rows. Copy,
+paste, duplicate and delete still operate on rows. Editing changes one cell.
+
 Press Enter or F2, double-click or type to edit a cell. Enter keeps the value,
 Escape cancels, and Tab and Shift+Tab move between editable cells. A refused
 value stays open for correction. `-- --items N` sets the number of generated

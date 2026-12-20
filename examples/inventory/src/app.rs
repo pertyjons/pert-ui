@@ -624,6 +624,7 @@ pub fn build(ui: &mut Runtime, items: usize) -> Result<(Rc<Inventory>, Commands,
         .metrics(theme.density()?)?
         .metric(MetricRole::ControlHeight);
     let table = Table::new(&inventory.table, row_height)?
+        .cell_ranges(true)
         // One Tab stop: F2 reaches the Active checkbox, Tab leaves the table.
         .cell_tab_stops(false)
         .on_sort(move |_, sort| sorting.sort(Some(sort.clone())))

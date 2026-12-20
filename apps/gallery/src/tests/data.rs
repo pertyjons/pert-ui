@@ -223,9 +223,17 @@ fn the_collections_page_navigates_a_grid_a_lazy_tree_and_a_sorted_table() {
     let cell = |ui: &Runtime, key: &str| ui.bounds(&find(ui, &row, key)).unwrap().unwrap();
     let sample = cell(&ui, "sample");
     let note = cell(&ui, "note");
-    for _ in 0..6 {
+    key(&mut ui, KeyCode::ArrowRight);
+    assert!(text(&ui, "table-range").contains(&"Cell range: 1 × 1".into()));
+    key(&mut ui, KeyCode::Escape);
+    assert!(text(&ui, "table-range").contains(&"No cell range".into()));
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Press).unwrap();
+    for _ in 0..5 {
         key(&mut ui, KeyCode::ArrowRight);
     }
+    ui.key_input(KeyCode::ShiftLeft, KeyAction::Release)
+        .unwrap();
+    assert!(text(&ui, "table-range").contains(&"Cell range: 1 × 6".into()));
     let visible = cell(&ui, "note");
     assert_eq!(cell(&ui, "sample"), sample);
     assert!(visible.x() < note.x());
@@ -233,6 +241,7 @@ fn the_collections_page_navigates_a_grid_a_lazy_tree_and_a_sorted_table() {
     let bounds = ui.bounds(&table).unwrap().unwrap();
     assert!(visible.x() + visible.width() <= bounds.x() + bounds.width());
     key(&mut ui, KeyCode::Enter);
+    assert!(text(&ui, "table-range").contains(&"No cell range".into()));
     ui.text_input("Calibrated").unwrap();
     key(&mut ui, KeyCode::Enter);
     let row = find(&ui, &body, "sample-100000");

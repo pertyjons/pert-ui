@@ -170,20 +170,45 @@ pub fn run(items: usize) -> Result {
     let mounted = s.ui.inspect().components.len();
     check(mounted < 3_000, &format!("{mounted} components mounted"))?;
 
-    // A click makes a cell active; Enter edits it with the value selected,
-    // and Enter saves and returns to the table.
+    // The end of a drag becomes active. Enter edits that one cell.
     let body = s.widget("body")?;
     let rows = s.ui.children(&body)?;
     let row = s.ui.key(rows.get(1).ok_or("a second row")?)?.to_owned();
-    s.click(s.cell(&row, "name")?)?;
+    // Cross a read-only total without including the next row in row commands.
+    let first = s.ui.key(&rows[0])?.to_owned();
+    let from = s.cell(&first, "total")?;
+    let to = s.cell(&row, "name")?;
+    s.driver().drag(from, to)?;
+    let rectangle = inventory.table.cell_range().get()?.ok_or("a cell range")?;
+    check(
+        rectangle.anchor.row == first
+            && rectangle.anchor.column == "total"
+            && rectangle.end.row == row
+            && rectangle.end.column == "name"
+            && !inventory.table.selection().selected().get()?.contains(&row),
+        "a rectangle crosses rows independently of row commands",
+    )?;
+    s.driver().chord(KeyChord::primary('c'), KeyCode::KeyC)?;
+    check(
+        *clipboard.0.borrow() == s.item(&first, crate::model::Item::tsv)?,
+        "copy still targets the selected row while the rectangle spans two rows",
+    )?;
+    check(
+        inventory.table.cell_range().get()? == Some(rectangle),
+        "copy leaves the rectangle in place",
+    )?;
     check(
         s.active()? == Some(row.clone()),
-        "a click makes the row active",
+        "the drag activates the end row",
     )?;
     let start = Instant::now();
     s.driver().key(KeyCode::Enter)?;
     report("Enter opens the editor", start.elapsed());
     check(s.editing_is(&row, Field::Name)?, "Enter edits the name")?;
+    check(
+        inventory.table.cell_range().get()?.is_none(),
+        "editing clears the rectangle",
+    )?;
     s.driver().type_text("Renamed item")?;
     let start = Instant::now();
     s.driver().key(KeyCode::Enter)?;
