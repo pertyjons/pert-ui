@@ -53,7 +53,7 @@ describe the earlier baseline.
 | 13 | Two-handle range slider (`RangeSlider`) | `pert-ui-extras` | **Medium–High** — price filters, time windows, histograms | **P2** | **Medium–Large** (~450–700 LOC / ~1,400–2,200 total) |
 | 14 | Meter extensions (**threshold bands, reference marks, secondary reading**; keep latch in host) | `pert-ui-extras` (or narrow builders on `LevelMeter`) | **Medium** — temperature, CPU load, battery, telemetry | **P2** | **Medium** (~250–450 LOC / ~800–1,300 total) |
 | 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **Implemented** | Shared markers and table navigation |
-| 9b | Table editing part 2: frozen leading columns + grouped headers | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
+| 9b | Table editing part 2: frozen leading columns | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
 | 9c | Table editing part 3: cell ranges + rectangular copy/paste | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — spreadsheet editing with validation and refusal | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **P2 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
@@ -263,8 +263,13 @@ that may lie outside the editable domain.
    - **9a implemented:** `Table::enter_advance` shares Tab traversal or stays
      in one column, using the edited key after sorting. List, tree and table
      controllers share `set_row_markers`. The gallery demonstrates both.
-   - **9b (separate design):** Frozen leading columns and grouped headers; must cover
-     column reordering, resizing, `reveal`, horizontal scrolling and hit testing.
+   - **9b:** Freeze leading column positions. Keep the existing rules for
+     movable runs and resize permissions. Reordering changes which keys occupy
+     those positions. Narrow tables should release trailing frozen positions
+     temporarily so the remaining columns stay reachable. Header hit testing,
+     row clipping, focus and reveal must use the same split.
+   - **Deferred 2026-12-20:** Grouped column headers are outside the current
+     plan. Revisit only when a concrete application needs them.
    - **9c (separate design, synced with [follow-ups.md](follow-ups.md)):** Cell range
      selection and rectangular copy/paste with validation and refusal.
 2. **#15. Text decorations in `Document`**

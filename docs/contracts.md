@@ -1489,7 +1489,12 @@ A reveal makes a possibly hidden target visible. `Runtime::reveal` opens the
 containers on the target's presentation path from the outermost inwards through
 the public `Component::reveal_child` hook, settles update and layout after each
 change and revalidates the same `WidgetId`, then scrolls with the focus reveal
-path. `Runtime::reveal_and_focus` also focuses a focusable target; a
+path. For each scrolling ancestor, `Component::reveal_through` receives
+the immediate presentation child's key and the target's current window
+bounds. This distinguishes overlapping regions whose bounds coincide.
+The default forwards to `Component::reveal`. After a placement change
+the runtime settles layout and rechecks the target path.
+`Runtime::reveal_and_focus` also focuses a focusable target. A
 non-focusable one is revealed without claiming focus. A container changes only
 state it owns, through its ordinary transition (`Tabs` selects the tab, a
 `Collapsible` or `Accordion` expands the section), and the default hook

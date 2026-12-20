@@ -7,6 +7,10 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Component::reveal_through` to distinguish overlapping children
+  during scroll reveal. Existing `Component::reveal` implementations still run
+  through its default.
+
 - Added `Table::enter_advance` and `EnterAdvance` to continue editing in
   the same column or in Tab order after Enter. Staying in place is the default.
 - Added `set_row_markers` on `ListController`, `TableController` and

@@ -87,6 +87,8 @@ impl Runtime {
     /// flush: the walk stops when the target is unmounted or hidden, or when
     /// the ancestor it just asked is no longer on the target's path.
     pub(super) fn reveal_focus(&mut self, id: &WidgetId) -> Result<(), RuntimeError> {
+        let mut child = id.0.serial;
+        let mut key = String::new();
         let mut parent = id.0.presentation_parent_serial();
         while let Some(serial) = parent {
             if !id.0.mounted.get() || !id.0.visible.get() {
@@ -96,13 +98,18 @@ impl Runtime {
                 break;
             };
             let surface = self.surface_kind(serial).is_some();
+            let Some(step) = self.entries.get(&child) else {
+                break;
+            };
+            key.clone_from(&step.key);
             let Some(entry) = self.entries.get_mut(&serial) else {
                 break;
             };
-            if entry.component.reveal(
+            if entry.component.reveal_through(
                 &mut EventContext {
                     node: entry.node.clone(),
                 },
+                &key,
                 bounds,
             )? {
                 self.flush(self.shared.now.get())?;
@@ -119,6 +126,7 @@ impl Runtime {
                     .get(&ancestor)
                     .and_then(|entry| entry.node.presentation_parent_serial());
                 if ancestor == serial {
+                    child = serial;
                     parent = next;
                     break;
                 }

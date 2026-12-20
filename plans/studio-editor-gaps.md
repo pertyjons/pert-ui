@@ -170,7 +170,8 @@ must preserve the owner's state. Compare with Studio's
 `Table` already has an active column, row selection, cell editors and edit
 sessions. V1 uses direct entry and advances after some edits while retaining
 the cursor after others. Evaluate configurable movement after confirmation,
-frozen columns, grouped headers and an external row indicator. Range selection,
+frozen columns and an external row indicator. Grouped column headers are
+deferred until a concrete need arises. Range selection,
 multi-cell clipboard operations, horizontal virtualization and transactions
 across cells overlap existing follow-ups.
 

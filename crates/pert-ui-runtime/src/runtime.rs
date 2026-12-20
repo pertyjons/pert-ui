@@ -1929,6 +1929,27 @@ pub trait Component: std::any::Any {
     fn reveal(&mut self, _cx: &mut EventContext, _rect: crate::Rect) -> Result<bool, RuntimeError> {
         Ok(false)
     }
+    /// Reveals a descendant through the immediate presentation child `key`.
+    /// The runtime supplies the target's current window-coordinate bounds
+    /// and walks from the nearest ancestor out during focus or explicit reveal.
+    /// The default delegates to [`Self::reveal`]. Override this method when
+    /// overlapping child bounds alone cannot identify which region to scroll.
+    ///
+    /// The key is local to this step of the walk. Return true after changing
+    /// placement and invalidating layout. The runtime settles those changes
+    /// before continuing along the target's current presentation path.
+    /// [`Self::reveal_child`] separately opens hidden children.
+    ///
+    /// # Errors
+    /// Propagate scroll or geometry errors as for [`Self::reveal`].
+    fn reveal_through(
+        &mut self,
+        cx: &mut EventContext,
+        _key: &str,
+        rect: crate::Rect,
+    ) -> Result<bool, RuntimeError> {
+        self.reveal(cx, rect)
+    }
     /// Opens the way to the immediate, mounted child `key` that
     /// [`Self::child_visible`] currently hides, for [`Runtime::reveal`],
     /// [`Runtime::reveal_and_focus`], [`EventContext::request_reveal`],

@@ -3960,6 +3960,7 @@ pub fn pert_ui_runtime::component::Component::restore_workspace_state_with_child
 pub fn pert_ui_runtime::component::Component::retain_initial_children(&self) -> bool
 pub fn pert_ui_runtime::component::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::component::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::component::Component::size_limits(&self) -> pert_ui_runtime::SizeLimits
 pub fn pert_ui_runtime::component::Component::stacks_children(&self) -> bool
 pub fn pert_ui_runtime::component::Component::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>
@@ -18462,6 +18463,7 @@ pub fn pert_ui_runtime::Component::restore_workspace_state_with_children(&mut se
 pub fn pert_ui_runtime::Component::retain_initial_children(&self) -> bool
 pub fn pert_ui_runtime::Component::reveal(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::reveal_child(&mut self, &mut pert_ui_runtime::EventContext, &str) -> core::result::Result<pert_ui_runtime::ChildReveal, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::Component::reveal_through(&mut self, &mut pert_ui_runtime::EventContext, &str, pert_ui_scene::display_list::Rect) -> core::result::Result<bool, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Component::size_limits(&self) -> pert_ui_runtime::SizeLimits
 pub fn pert_ui_runtime::Component::stacks_children(&self) -> bool
 pub fn pert_ui_runtime::Component::tab_navigation(&mut self, &mut pert_ui_runtime::EventContext, pert_ui_runtime::FocusDirection, pert_ui_runtime::KeyTransition) -> core::result::Result<pert_ui_runtime::InputOutcome, pert_ui_runtime::RuntimeError>

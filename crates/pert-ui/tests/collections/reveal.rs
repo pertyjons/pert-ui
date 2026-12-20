@@ -1030,3 +1030,90 @@ fn a_reveal_queued_during_dispatch_is_due_for_the_application() -> TestResult {
     assert_eq!(second.status(), RevealStatus::Finished(Ok(REVEALED)));
     Ok(())
 }
+
+#[test]
+fn scrolling_ancestors_receive_the_immediate_child_on_the_target_path() -> TestResult {
+    struct Layer {
+        children: Vec<Element>,
+        keys: Rc<std::cell::RefCell<Vec<(String, f32)>>>,
+        shift: f32,
+    }
+    impl Component for Layer {
+        fn stacks_children(&self) -> bool {
+            true
+        }
+        fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn take_children(&mut self) -> Vec<Element> {
+            std::mem::take(&mut self.children)
+        }
+        fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+            for i in 0..cx.len() {
+                cx.place(
+                    i,
+                    Rect::new(self.shift, 0., size.width() - self.shift, size.height())?,
+                )?;
+            }
+            Ok(())
+        }
+        fn reveal_through(
+            &mut self,
+            cx: &mut EventContext,
+            key: &str,
+            rect: Rect,
+        ) -> Result<bool, RuntimeError> {
+            self.keys.borrow_mut().push((key.to_owned(), rect.x()));
+            if key == "target" && self.shift == 0. {
+                self.shift = 10.;
+                cx.invalidate(Invalidation::Layout);
+                return Ok(true);
+            }
+            Ok(false)
+        }
+    }
+    let mut ui = ui();
+    let keys = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let layer = |children| Layer {
+        children,
+        keys: keys.clone(),
+        shift: 0.,
+    };
+    let calls = Rc::new(Cell::new(0));
+    let seen = calls.clone();
+    let outer = Scroller::new(Element::new(
+        "root",
+        layer(vec![
+            Element::new("fixed", Label::new("Fixed")),
+            Element::new(
+                "moving",
+                layer(vec![Element::new(
+                    "target",
+                    Button::new("Target", |_| Ok(())),
+                )]),
+            ),
+        ]),
+    ))
+    .on_reveal(move || {
+        seen.set(seen.get() + 1);
+        Ok(())
+    });
+    let root = ui.mount_tree(Element::new("outer", outer))?;
+    ui.flush(ui.now())?;
+    let target = ui.find(&root, &["root", "moving", "target"])?.unwrap();
+    keys.borrow_mut().clear();
+    ui.focus(&target)?;
+    assert_eq!(
+        &*keys.borrow(),
+        &[("target".into(), 0.), ("moving".into(), 10.)]
+    );
+    assert_eq!(calls.get(), 1);
+    keys.borrow_mut().clear();
+    let _ = ui.reveal(&target)?;
+    assert_eq!(
+        &*keys.borrow(),
+        &[("target".into(), 10.), ("moving".into(), 10.)]
+    );
+    assert_eq!(calls.get(), 2);
+    Ok(())
+}
