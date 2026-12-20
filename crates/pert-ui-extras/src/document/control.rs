@@ -139,7 +139,7 @@ impl Document {
 }
 
 mod completion;
-pub use completion::{CompletionError, CompletionTrigger, DocumentCompletion};
+pub use completion::{CompletionError, CompletionTrigger, DocumentCompletion, word_completions};
 mod decorations;
 pub use decorations::{DecorationError, DocumentDecoration, DocumentDecorations};
 mod controller;
@@ -245,7 +245,7 @@ struct Projection {
 }
 struct Control {
     provider: Option<completion::Provider>,
-    list: Option<completion::List>,
+    list: RefCell<Option<completion::List>>,
     menu: TextClipboardMenu,
     source: DocumentSource,
     writer: Option<Signal<TextDocument>>,
@@ -322,7 +322,7 @@ impl Control {
             clicks: ClickCounter::default(),
             thumb: None,
             provider: None,
-            list: None,
+            list: RefCell::default(),
             callback: None,
             observer: None,
             notifier: None,
@@ -361,7 +361,7 @@ impl Control {
             && signal.get()?.revision == doc.revision)
     }
     fn reset(&mut self) {
-        self.list = None;
+        *self.list.get_mut() = None;
         self.drag_unit = None;
         self.dragging = false;
         self.drag_point = None;
@@ -774,8 +774,11 @@ impl Control {
         };
         v.total = v.heights.top(count);
         v.scroll = (v.heights.top(first) - f64::from(top)).max(0.);
-        if let Some(list) = &self.list {
-            list.arrange(cx, v, self.style)?;
+        let mut suggestions = self.list.borrow_mut();
+        if let Some(list) = suggestions.as_mut()
+            && !list.arrange(cx, v, self.style)?
+        {
+            *suggestions = None;
         }
         Ok(())
     }
@@ -906,7 +909,7 @@ impl Control {
                 }),
             )
         }
-        if let Some(list) = &self.list {
+        if let Some(list) = self.list.borrow().as_ref() {
             list.paint(p)?;
         }
         Ok(())
@@ -1531,7 +1534,12 @@ impl Control {
                         range.end = adjacent(doc, range.end, true)
                     }
                 }
-                let refresh = self.list.is_some() && e.code == Backspace;
+                let refresh = self
+                    .list
+                    .get_mut()
+                    .as_ref()
+                    .is_some_and(|list| list.selected().is_some())
+                    && e.code == Backspace;
                 if self.replace(cx, range, if e.code == Enter { "\n" } else { "" })? && refresh {
                     self.suggest(cx, CompletionTrigger::Word)?;
                 }
@@ -1728,7 +1736,7 @@ impl Control {
         self.wrap = next.wrap;
         self.line_numbers = next.line_numbers;
         self.caret_line = next.caret_line;
-        self.list = None;
+        *self.list.get_mut() = None;
         self.provider = next.provider;
         self.callback = next.callback;
         if self.observer.is_none() || next.observer.is_none() {
@@ -1782,7 +1790,7 @@ impl Control {
                 );
             }
         }
-        if let Some(index) = self.list.as_ref().and_then(|list| list.selected()) {
+        if let Some(index) = self.list.borrow().as_ref().and_then(|list| list.selected()) {
             d.properties.insert(
                 "completion_index".into(),
                 InspectValue::Number(index as f64),
@@ -1867,6 +1875,7 @@ impl Component for Document {
         if self
             .0
             .list
+            .borrow()
             .as_ref()
             .is_some_and(|list| list.hit(point).is_some())
         {

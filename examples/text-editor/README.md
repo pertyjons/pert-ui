@@ -20,7 +20,8 @@ Type `First line Fi` to see a suggestion for `First`. The editor checks
 the current paragraph and up to 32 preceding paragraphs, considering the first
 256 words in each. Press Ctrl+Space to request suggestions manually. Use Up
 and Down to choose, Enter or a click to accept, and Escape to dismiss.
-Undo removes the completed suffix in one step.
+Undo removes the completed suffix in one step. The example uses
+`Document::completion_provider` with the `word_completions` adapter.
 
 **Edit › Find** opens a bar above the text. Press Enter in the search field
 for the next match; search wraps to the top. **Match case** starts on.
@@ -35,7 +36,8 @@ Enter a number in the other field to go to that line.
 | Cut, Copy, Paste, Select all | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A |
 | Find, Go to line | Ctrl+F, Ctrl+G |
 
-On macOS use Command in place of Ctrl. The editor also has a clipboard
+On macOS use Command in place of Ctrl for the menu shortcuts above.
+Ctrl+Space also requests completion on macOS. The editor also has a clipboard
 context menu. Cut and Copy require a selection. The status line reports
 file command failures and refused Edit menu actions.
 

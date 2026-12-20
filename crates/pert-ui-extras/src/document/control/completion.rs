@@ -1,17 +1,13 @@
 //! The editor owns the list so navigating it never transfers text focus.
+use super::super::{DocumentRevision, TextDocumentError};
 use super::*;
 
-use super::super::{DocumentRevision, TextDocumentError};
+const MAX_ITEMS: usize = 8;
+type Request = dyn Fn(&TextDocument, usize, CompletionTrigger) -> Vec<DocumentCompletion>;
 
-type Words = dyn Fn(&TextDocument, usize, &str) -> Vec<String>;
-type Edits = dyn Fn(&TextDocument, usize, CompletionTrigger) -> Vec<DocumentCompletion>;
-
-pub(super) enum Provider {
-    Words(Box<Words>),
-    Edits {
-        triggers: String,
-        request: Box<Edits>,
-    },
+pub(super) struct Provider {
+    triggers: String,
+    request: Box<Request>,
 }
 
 /// Why [Document::completion_provider] is being called during editor input.
@@ -23,7 +19,7 @@ pub enum CompletionTrigger {
     /// The last character of committed typing was an opted-in trigger.
     /// This takes precedence over [Self::Word].
     Character(char),
-    /// The user pressed the primary modifier and Space.
+    /// The user requested completion with Ctrl+Space or the primary modifier and Space.
     Explicit,
 }
 
@@ -48,15 +44,16 @@ pub enum CompletionError {
 
 /// An immutable suggestion for one exact snapshot. Its single-line label
 /// can describe a signature while the edit inserts a call with the caret
-/// between parentheses. The prepared result shares unchanged document storage.
+/// between parentheses. Owns the label and insertion, retaining only the
+/// revision identity of the source. The edit is built on acceptance.
 /// See [Document::completion_provider] for an example.
 #[derive(Clone, Debug)]
 #[must_use]
 pub struct DocumentCompletion {
     base: DocumentRevision,
     label: String,
-    next: TextDocument,
-    change: Option<TextChange>,
+    range: Range<usize>,
+    insert: String,
     caret: usize,
 }
 
@@ -70,8 +67,8 @@ impl DocumentCompletion {
     /// The label needs a non-whitespace character. Control characters and
     /// line or paragraph separators are forbidden. Insertion follows [TextDocument::replace],
     /// including LF and tab support. Equal replacements can move the caret
-    /// without creating an undo entry. Preparing an item costs one persistent
-    /// edit, so rank and limit candidates before construction.
+    /// without creating an undo entry. Validation may assemble the caret's
+    /// paragraph for Unicode boundary checks. It never edits the document tree.
     ///
     /// # Errors
     /// Returns [CompletionError] for an invalid label, range, replacement
@@ -97,53 +94,71 @@ impl DocumentCompletion {
         {
             return Err(CompletionError::InvalidRange(range));
         }
-        let start = range.start;
-        let (next, change) = doc.replace(range, insert)?;
-        if caret > insert.len() || !next.grapheme_boundary(start + caret) {
+        let (before, after) = doc.validate_replacement(&range, insert)?;
+        if !valid_caret(before, insert, after, caret) {
             return Err(CompletionError::InvalidCaret(caret));
         }
         Ok(Self {
             base: doc.revision(),
             label,
-            next,
-            change,
-            caret: start + caret,
+            caret: range.start + caret,
+            range,
+            insert: insert.to_owned(),
         })
     }
 }
 
-enum Candidate {
-    Word { label: String, prefix: usize },
-    Edit(DocumentCompletion),
-}
-
-impl Candidate {
-    fn label(&self) -> &str {
-        match self {
-            Self::Word { label, .. } => label,
-            Self::Edit(edit) => &edit.label,
-        }
+// The join can change a grapheme even when all original offsets were
+// boundaries. Paragraph separators are LF only. No CR can join an LF.
+fn valid_caret(before: &str, insert: &str, after: &str, caret: usize) -> bool {
+    let Some((left, right)) = insert.split_at_checked(caret) else {
+        return false;
+    };
+    let previous = left.as_bytes().last().or_else(|| before.as_bytes().last());
+    let following = right
+        .as_bytes()
+        .first()
+        .or_else(|| after.as_bytes().first());
+    let (Some(a), Some(b)) = (previous, following) else {
+        return true;
+    };
+    if a.is_ascii() && b.is_ascii() {
+        return true;
     }
+    let (before, left) = left
+        .rsplit_once('\n')
+        .map_or((before, left), |(_, tail)| ("", tail));
+    let (right, after) = right
+        .split_once('\n')
+        .map_or((right, after), |(head, _)| (head, ""));
+    let line = [before, left, right, after].concat();
+    unicode_segmentation::GraphemeCursor::new(before.len() + left.len(), line.len(), true)
+        .is_boundary(&line, 0)
+        == Ok(true)
 }
 
 impl Document {
-    /// Offers application-defined edits, including inside words. This and
-    /// [Self::completions] replace one another. Both are off by default.
+    /// Offers application-defined edits, including inside words. Off by default.
+    /// The last provider wins. Use [word_completions] for simple suffixes.
     ///
     /// The UI thread calls `provider` synchronously in the input with the
     /// committed snapshot, absolute UTF-8 caret byte and [CompletionTrigger].
     /// The string `triggers` lists extra characters such as `".:"` (empty
     /// for none). Typing a trigger requests suggestions even after punctuation.
-    /// The primary modifier + Space works at any collapsed caret. Requests
-    /// require an editable document and a collapsed selection at invocation.
+    /// Ctrl+Space (also Command+Space on macOS if delivered) works at any
+    /// collapsed caret in an editable document. A selection suppresses requests.
     /// Committing IME preedit does not trigger a request.
     /// Keep the callback fast and side-effect free. It owns parsing and ranking.
     ///
     /// The first eight distinct labels for the current revision are shown
-    /// in provider order. The list shares [Self::completions] navigation,
-    /// cancellation and focus behavior. Acceptance rechecks write permission
-    /// and revision, then applies the range and caret together through the
-    /// ordinary edit and undo path. Stale results are ignored.
+    /// in provider order. Up and Down cycle, Escape dismisses, and Enter
+    /// or a primary press accepts through the ordinary edit and undo path.
+    /// Acceptance rechecks write permission and revision. Stale results are
+    /// ignored. Focus stays in the editor. Moving the caret, scrolling, focus
+    /// loss, preedit, redescription, a new revision or revoked edit permission
+    /// closes the list. The list is dismissed if no row fits above or below
+    /// the caret. Long labels use a middle ellipsis. Inspection exposes only
+    /// the zero-based `completion_index` while the list is visible.
     ///
     /// ```
     /// use pert_ui::{Element, KeyAction, KeyCode, Runtime, Viewport};
@@ -178,7 +193,7 @@ impl Document {
         triggers: impl Into<String>,
         provider: impl Fn(&TextDocument, usize, CompletionTrigger) -> Vec<DocumentCompletion> + 'static,
     ) -> Self {
-        self.0.provider = Some(Provider::Edits {
+        self.0.provider = Some(Provider {
             triggers: triggers.into(),
             request: Box::new(provider),
         });
@@ -186,62 +201,86 @@ impl Document {
     }
 }
 
-impl Document {
-    /// Offers word completions in an editable document. Off by default. The
-    /// last provider wins. A viewer never calls it.
-    ///
-    /// The provider runs synchronously on the UI thread in the input, after
-    /// committed typing (outside IME composition), after Backspace with the
-    /// list open, or on primary modifier + Space. Keep it fast and side-effect
-    /// free. It receives the current snapshot, caret byte offset and prefix
-    /// of alphanumeric or underscore graphemes immediately before the caret.
-    /// Automatic requests require a nonempty prefix. The shortcut also works
-    /// with an empty prefix. Neither runs inside a word or with selected text.
-    ///
-    /// Return full single-line strings in preference order. The first eight
-    /// distinct, valid, case-sensitive extensions of the prefix are offered.
-    /// Up and Down cycle, Escape dismisses, and Enter or a primary press
-    /// inserts just the suffix as one ordinary undoable edit. Input that
-    /// moves the caret, scrolling, focus loss, preedit, redescription, a new
-    /// revision or revoked edit permission closes the list. The list fits
-    /// above or below the caret inside the editor and needs room for one row.
-    /// Long labels use a middle ellipsis. Inspection exposes only the zero-based
-    /// `completion_index` while the list is visible. Results are local to the
-    /// current request. A rejected edit leaves the document unchanged.
-    ///
-    /// ```
-    /// use pert_ui::{Element, KeyAction, KeyCode, Runtime, Viewport};
-    /// use pert_ui_extras::document::{Document, TextDocument};
-    /// let mut ui = Runtime::new();
-    /// ui.set_viewport(Viewport::new(320., 160., 1.)?)?;
-    /// let text = ui.signal(TextDocument::new("")?);
-    /// let editor = Document::edit(text.clone()).completions(|_, _, prefix| {
-    ///     ["print", "println"].into_iter().filter(|s| s.starts_with(prefix))
-    ///         .map(String::from).collect()
-    /// });
-    /// let id = ui.mount_tree(Element::new("editor", editor))?;
-    /// ui.flush(std::time::Duration::ZERO)?;
-    /// ui.focus(&id)?;
-    /// ui.text_input("pri")?;
-    /// ui.flush(std::time::Duration::ZERO)?;
-    /// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
-    /// ui.key_input(KeyCode::Enter, KeyAction::Release)?;
-    /// assert_eq!(text.get()?.to_string(), "print");
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// ```
-    pub fn completions(
-        mut self,
-        provider: impl Fn(&TextDocument, usize, &str) -> Vec<String> + 'static,
-    ) -> Self {
-        self.0.provider = Some(Provider::Words(Box::new(provider)));
-        self
+/// Adapts a word lookup to [Document::completion_provider]. Pass an empty
+/// trigger string to complete words while typing and on Ctrl+Space.
+/// The lookup runs synchronously on the UI thread during input. It receives
+/// the snapshot, absolute UTF-8 caret byte and prefix of alphanumeric or
+/// underscore graphemes. It never runs inside a word. Explicit requests
+/// and extra trigger characters also allow an empty prefix.
+///
+/// Return full words in preference order. The adapter keeps up to eight
+/// distinct, valid single-line labels that extend the case-sensitive prefix.
+/// Acceptance inserts only the suffix. Invalid labels and edits, including
+/// those that would split a joined grapheme at the final caret, are skipped.
+///
+/// ```
+/// use pert_ui::{Element, KeyAction, KeyCode, Runtime, Viewport};
+/// use pert_ui_extras::document::{Document, TextDocument, word_completions};
+/// let mut ui = Runtime::new();
+/// ui.set_viewport(Viewport::new(320., 160., 1.)?)?;
+/// let text = ui.signal(TextDocument::new("")?);
+/// let editor = Document::edit(text.clone()).completion_provider("", word_completions(|_, _, prefix| {
+///     ["print", "println"].into_iter().filter(|s| s.starts_with(prefix))
+///         .map(String::from).collect()
+/// }));
+/// let id = ui.mount_tree(Element::new("editor", editor))?;
+/// ui.flush(std::time::Duration::ZERO)?;
+/// ui.focus(&id)?;
+/// ui.text_input("pri")?;
+/// ui.flush(std::time::Duration::ZERO)?;
+/// ui.key_input(KeyCode::Enter, KeyAction::Press)?;
+/// ui.key_input(KeyCode::Enter, KeyAction::Release)?;
+/// assert_eq!(text.get()?.to_string(), "print");
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn word_completions(
+    lookup: impl Fn(&TextDocument, usize, &str) -> Vec<String>,
+) -> impl Fn(&TextDocument, usize, CompletionTrigger) -> Vec<DocumentCompletion> {
+    move |doc, at, trigger| {
+        let Some((i, k)) = doc.paragraph_at(at) else {
+            return Vec::new();
+        };
+        let line = doc.tree.line(i);
+        if line[k..].graphemes(true).next().is_some_and(word) {
+            return Vec::new();
+        }
+        let length: usize = line[..k]
+            .graphemes(true)
+            .rev()
+            .take_while(|g| word(g))
+            .map(str::len)
+            .sum();
+        if length == 0 && trigger == CompletionTrigger::Word {
+            return Vec::new();
+        }
+        let prefix = &line[k - length..k];
+        let mut items: Vec<DocumentCompletion> = Vec::new();
+        for label in lookup(doc, at, prefix) {
+            if label.len() <= length
+                || !label.starts_with(prefix)
+                || items.iter().any(|item| item.label == label)
+            {
+                continue;
+            }
+            let suffix = &label[length..];
+            if let Ok(edit) =
+                DocumentCompletion::new(doc, at..at, label.as_str(), suffix, suffix.len())
+            {
+                items.push(edit);
+                if items.len() == MAX_ITEMS {
+                    break;
+                }
+            }
+        }
+        items
     }
 }
 
 pub(super) struct List {
-    items: Vec<Candidate>,
+    items: Vec<DocumentCompletion>,
     selected: usize,
-    popup: RefCell<Option<Popup>>,
+    first: usize,
+    popup: Option<Popup>,
 }
 
 fn word(g: &str) -> bool {
@@ -254,7 +293,7 @@ impl Control {
         cx: &EventContext,
         text: &str,
     ) -> Result<(), RuntimeError> {
-        let trigger = if let Some(Provider::Edits { triggers, .. }) = &self.provider
+        let trigger = if let Some(Provider { triggers, .. }) = &self.provider
             && let Some(c) = text.chars().next_back()
             && triggers.contains(c)
         {
@@ -291,59 +330,30 @@ impl Control {
         {
             return Ok(());
         }
-        let mut items: Vec<Candidate> = Vec::new();
-        let mut push_until_full = |candidate: Candidate| {
-            if !items.iter().any(|item| item.label() == candidate.label()) {
-                items.push(candidate);
-            }
-            items.len() == 8
-        };
-        match provider {
-            Provider::Words(request) => {
-                if line[k..].graphemes(true).next().is_some_and(word) {
-                    return Ok(());
-                }
-                let length: usize = before
-                    .graphemes(true)
-                    .rev()
-                    .take_while(|g| word(g))
-                    .map(str::len)
-                    .sum();
-                let prefix = &before[k - length..];
-                for label in request(doc, at, prefix) {
-                    if let Some(suffix) = label.strip_prefix(prefix)
-                        && !suffix.is_empty()
-                        && !label.contains(['\n', '\t'])
-                        && TextDocument::validate(
-                            suffix,
-                            doc.len(),
-                            doc.paragraph_count() - 1,
-                            k,
-                            line.len() - k,
-                        )
-                        .is_ok()
-                        && push_until_full(Candidate::Word {
-                            label,
-                            prefix: length,
-                        })
-                    {
-                        break;
-                    }
-                }
-            }
-            Provider::Edits { request, .. } => {
-                for edit in request(doc, at, trigger) {
-                    if edit.base == doc.revision && push_until_full(Candidate::Edit(edit)) {
-                        break;
-                    }
+        let mut items = (provider.request)(doc, at, trigger);
+        let mut kept = 0;
+        for i in 0..items.len() {
+            if items[i].base == doc.revision
+                && !items[..kept]
+                    .iter()
+                    .any(|item| item.label == items[i].label)
+            {
+                items.swap(kept, i);
+                kept += 1;
+                if kept == MAX_ITEMS {
+                    break;
                 }
             }
         }
+        items.truncate(kept);
         if !items.is_empty() {
-            self.list = Some(List {
+            // Avoid retaining a provider's oversized buffer until dismissal.
+            items.shrink_to(MAX_ITEMS);
+            *self.list.get_mut() = Some(List {
                 items,
                 selected: 0,
-                popup: RefCell::default(),
+                first: 0,
+                popup: None,
             });
             self.view.get_mut().reveal = true;
             cx.invalidate(Invalidation::Layout);
@@ -352,28 +362,24 @@ impl Control {
     }
 
     pub(super) fn dismiss_list(&mut self, cx: &EventContext) {
-        if self.list.take().is_some() {
+        if self.list.get_mut().take().is_some() {
             cx.invalidate(Invalidation::Paint);
         }
     }
 
     fn complete(&mut self, cx: &EventContext, index: usize) -> Result<(), RuntimeError> {
-        if let Some(mut list) = self.list.take() {
+        if let Some(mut list) = self.list.get_mut().take() {
             cx.invalidate(Invalidation::Paint);
-            match list.items.swap_remove(index) {
-                Candidate::Word { label, prefix } => {
-                    self.replace(cx, self.selection.range(), &label[prefix..])?;
-                }
-                Candidate::Edit(edit) => {
-                    if self.can_write()?
-                        && self
-                            .doc
-                            .as_ref()
-                            .is_some_and(|doc| doc.revision == edit.base)
-                    {
-                        self.commit_edit(cx, edit.next, edit.change, Selection::caret(edit.caret))?;
-                    }
-                }
+            let edit = list.items.swap_remove(index);
+            if self.can_write()?
+                && let Some(doc) = &self.doc
+                && doc.revision == edit.base
+            {
+                // Validation ran against this exact immutable revision.
+                let (next, change) = doc
+                    .replace(edit.range, &edit.insert)
+                    .map_err(ApplicationError::new)?;
+                self.commit_edit(cx, next, change, Selection::caret(edit.caret))?;
             }
         }
         Ok(())
@@ -386,7 +392,7 @@ impl Control {
     ) -> Result<bool, RuntimeError> {
         let m = cx.modifiers();
         if e.code == KeyCode::Space
-            && m.primary()
+            && (m.control || m.primary())
             && !m.shift
             && !m.alt
             && !(m.super_key && m.control)
@@ -398,10 +404,10 @@ impl Control {
             self.suggest(cx, CompletionTrigger::Explicit)?;
             return Ok(true);
         }
-        let Some(list) = &mut self.list else {
+        let Some(list) = self.list.get_mut() else {
             return Ok(false);
         };
-        if !m.control && !m.alt && !m.super_key && !m.shift && list.popup.get_mut().is_some() {
+        if !m.control && !m.alt && !m.super_key && !m.shift && list.popup.is_some() {
             let count = list.items.len();
             match e.code {
                 KeyCode::ArrowDown => list.selected = (list.selected + 1) % count,
@@ -411,9 +417,13 @@ impl Control {
                     self.complete(cx, index)?;
                     return Ok(true);
                 }
-                KeyCode::Escape => self.list = None,
+                KeyCode::Escape => {
+                    self.dismiss_list(cx);
+                    return Ok(true);
+                }
                 _ => return Ok(false),
             }
+            list.reveal_selection();
             cx.invalidate(Invalidation::Paint);
             return Ok(true);
         }
@@ -426,7 +436,7 @@ impl Control {
         e: PointerEvent,
         p: Point,
     ) -> Result<bool, RuntimeError> {
-        if let Some(list) = &self.list
+        if let Some(list) = self.list.get_mut()
             && matches!(e.kind(), PointerKind::Press(PointerButton::Primary))
             && !e.is_outside()
             && let Some(index) = list.hit(p)
@@ -450,17 +460,18 @@ struct Popup {
 
 impl List {
     pub(super) fn selected(&self) -> Option<usize> {
-        self.popup.borrow().as_ref().map(|_| self.selected)
+        self.popup.as_ref().map(|_| self.selected)
     }
 
     pub(super) fn arrange(
-        &self,
+        &mut self,
         cx: &MeasureContext<'_>,
         v: &ViewportState,
         style: TextStyle,
-    ) -> Result<(), RuntimeError> {
-        *self.popup.borrow_mut() = self.prepare(cx, v, style)?;
-        Ok(())
+    ) -> Result<bool, RuntimeError> {
+        self.popup = self.prepare(cx, v, style)?;
+        self.reveal_selection();
+        Ok(self.popup.is_some())
     }
 
     fn prepare(
@@ -492,7 +503,7 @@ impl List {
             .iter()
             .map(|item| {
                 cx.fitted_text(
-                    item.label(),
+                    &item.label,
                     width - 14.,
                     style,
                     TextOverflow::MiddleEllipsis,
@@ -513,33 +524,35 @@ impl List {
         }))
     }
 
-    fn first(&self, menu: &Popup) -> usize {
-        self.selected.saturating_sub(menu.rows - 1)
+    fn reveal_selection(&mut self) {
+        if let Some(menu) = &self.popup {
+            self.first = self.first.clamp(
+                self.selected.saturating_sub(menu.rows - 1),
+                self.selected.min(self.items.len() - menu.rows),
+            );
+        }
     }
 
     pub(super) fn hit(&self, p: Point) -> Option<usize> {
-        let popup = self.popup.borrow();
-        let menu = popup.as_ref()?;
+        let menu = self.popup.as_ref()?;
         menu.bounds.contains(p).then(|| {
-            self.first(menu)
-                + (((p.y() - menu.bounds.y()) / menu.height) as usize).min(menu.rows - 1)
+            self.first + (((p.y() - menu.bounds.y()) / menu.height) as usize).min(menu.rows - 1)
         })
     }
 
     pub(super) fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let popup = self.popup.borrow();
-        let Some(menu) = popup.as_ref() else {
+        let Some(menu) = self.popup.as_ref() else {
             return Ok(());
         };
         let b = menu.bounds;
         p.fill_rect(b, p.color(ColorRole::Outline));
         for row in 0..menu.rows {
-            let index = self.first(menu) + row;
+            let index = self.first + row;
             let area = Rect::new(
                 b.x() + 1.,
                 b.y() + row as f32 * menu.height + 1.,
                 b.width() - 2.,
-                menu.height - 2.,
+                menu.height - if row + 1 == menu.rows { 2. } else { 1. },
             )?;
             let (bg, fg) = if index == self.selected {
                 (ColorRole::Primary, ColorRole::OnPrimary)
@@ -558,5 +571,40 @@ impl List {
             })?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deferred_caret_matches_a_materialized_replacement() {
+        for before in ["", "a", "👩\u{200d}", "🇸", "क्"] {
+            for after in ["", "b", "\u{301}", "🔬", "🇪", "क"] {
+                let doc = TextDocument::new(&format!("{before}\nold\n{after}")).unwrap();
+                let range = before.len()..doc.len() - after.len();
+                for insert in [
+                    "",
+                    "a",
+                    "é",
+                    "a\u{301}",
+                    "\u{301}\n👩\u{200d}",
+                    "🇫🇮",
+                    "\n\t\n",
+                ] {
+                    let (next, _) = doc.replace(range.clone(), insert).unwrap();
+                    for offset in 0..=insert.len() {
+                        let edit =
+                            DocumentCompletion::new(&doc, range.clone(), "label", insert, offset);
+                        assert_eq!(
+                            edit.is_ok(),
+                            next.grapheme_boundary(before.len() + offset),
+                            "{before:?} + {insert:?} + {after:?} at {offset}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

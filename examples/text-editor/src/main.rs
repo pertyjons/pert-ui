@@ -4,7 +4,9 @@ mod session;
 
 use files::{Job, Reply};
 use pert_ui::*;
-use pert_ui_extras::document::{Document, DocumentController, DocumentRevision, TextDocument};
+use pert_ui_extras::document::{
+    Document, DocumentController, DocumentRevision, TextDocument, word_completions,
+};
 use std::{
     cell::{Cell, OnceCell, RefCell},
     path::PathBuf,
@@ -166,7 +168,7 @@ impl Editor {
             .wrap(self.wrap.get()?)
             .line_numbers(self.line_numbers.get()?)
             .highlight_caret_line(true)
-            .completions(nearby_words)
+            .completion_provider("", word_completions(nearby_words))
             .controller(&self.navigator)
             .on_change(move |_, doc| {
                 dirty.set(doc.revision() != saved.get()?)?;

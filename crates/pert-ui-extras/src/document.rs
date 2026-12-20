@@ -271,6 +271,26 @@ impl TextDocument {
         }
         Ok(result)
     }
+    // Validate without editing the tree. The retained text on either side
+    // also supplies the grapheme context for a proposed completion caret.
+    fn validate_replacement(
+        &self,
+        range: &Range<usize>,
+        text: &str,
+    ) -> Result<(&str, &str), TextDocumentError> {
+        self.check(range)?;
+        let (first, a) = self.tree.locate(range.start);
+        let (last, b) = self.tree.locate(range.end);
+        Self::validate(
+            text,
+            self.len() - range.len(),
+            self.tree.lines - (last - first + 1),
+            a,
+            self.tree.line(last).len() - b,
+        )?;
+        Ok((&self.tree.line(first)[..a], &self.tree.line(last)[b..]))
+    }
+
     /// Returns a persistent replacement of the given UTF-8 byte range.
     /// Equal replacements keep the old revision and return no change.
     ///
@@ -282,16 +302,7 @@ impl TextDocument {
         range: Range<usize>,
         text: &str,
     ) -> Result<(Self, Option<TextChange>), TextDocumentError> {
-        self.check(&range)?;
-        let (first, a) = self.tree.locate(range.start);
-        let (last, b) = self.tree.locate(range.end);
-        Self::validate(
-            text,
-            self.len() - range.len(),
-            self.tree.lines - (last - first + 1),
-            a,
-            self.tree.line(last).len() - b,
-        )?;
+        self.validate_replacement(&range, text)?;
         if range.len() == text.len() && self.slice(range.clone())? == text {
             return Ok((self.clone(), None));
         }
@@ -326,7 +337,7 @@ mod heights;
 pub use control::{
     CompletionError, CompletionTrigger, DecorationError, Document, DocumentCompletion,
     DocumentController, DocumentDecoration, DocumentDecorations, DocumentLayout, DocumentSelection,
-    DocumentSource,
+    DocumentSource, word_completions,
 };
 
 #[cfg(test)]

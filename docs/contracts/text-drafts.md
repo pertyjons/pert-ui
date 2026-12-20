@@ -338,24 +338,26 @@ and Enter are reported to the owner without moving focus. An optional
 debounce is one runtime deadline that each edit restarts, never a polling
 loop.
 
-## Document word completion
+## Document completion
 
-Completion is opt-in. The last of `Document::completions` and
-`Document::completion_provider` wins. The synchronous callback runs in the
-input after committed typing and its change callback, on Backspace with
-suggestions open, or on primary modifier + Space. It receives the current
-snapshot and a collapsed caret. Preedit and its commit suppress requests.
+`Document::completion_provider` opts into suggestions. The last provider
+wins. The synchronous callback runs in the input after committed typing and
+its change callback, on Backspace with suggestions visible, or on Ctrl+Space
+(also Command+Space on macOS if delivered). It receives the current snapshot,
+a collapsed caret and a `CompletionTrigger`. A configured last character
+takes precedence over word input. Preedit and its commit suppress requests.
 
-- Word completion offers case-sensitive suffixes at a word end. The shortcut
-  also allows an empty prefix.
-- An edit provider can complete inside words. It receives `CompletionTrigger`
-  to distinguish word input, explicit requests and configured characters.
-  An opted-in last character takes precedence over word input.
-  Each `DocumentCompletion` belongs to the revision used to construct it.
-  The replacement uses absolute UTF-8 byte endpoints in that revision.
-  The caret uses an insertion-relative byte offset checked against grapheme
-  boundaries in the resulting document, including the joins. Invalid proposals
-  return `CompletionError` before they reach the list.
+The application can replace a token around the caret or use
+`word_completions` to adapt a word lookup. This adapter offers case-sensitive
+suffixes at a word end. An explicit request or trigger character also allows
+an empty prefix. It skips invalid labels, exact matches and invalid edits.
+
+Every `DocumentCompletion` belongs to the revision used to construct it.
+The replacement uses absolute UTF-8 byte endpoints in that revision.
+The caret uses an insertion-relative byte offset checked against grapheme
+boundaries in the resulting text, including the joins. Invalid proposals
+return `CompletionError` before they reach the list. Only accepting a
+suggestion builds the replacement document.
 
 The editor arranges suggestions inside its viewport and keeps keyboard and
 IME focus. Only a visible list takes unmodified Up, Down, Enter and Escape.
@@ -363,7 +365,8 @@ Enter or a primary press accepts through the same revision, permission,
 change callback and undo path as typing. Undo restores the original caret
 and redo restores the proposed caret. Escape dismisses without editing.
 Preedit, a source or selection replacement, permission loss, redescription,
-scrolling and focus loss discard the list. Inspection reports the selected
+scrolling and focus loss discard the list. If no row fits, the list is
+dismissed and resizing alone cannot reopen it. Inspection reports the selected
 index while visible and omits suggestion text.
 
 ## Document decorations

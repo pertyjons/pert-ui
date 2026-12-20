@@ -61,7 +61,7 @@ describe the earlier baseline.
 | 9b | Table editing part 2: frozen leading columns | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **Implemented** | Frozen positions with a shared scrolling region |
 | 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **Implemented** | Selection only |
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **[Implemented](archive/document-decorations.md)** | See the document contract |
-| 15b | Caret-anchored suggestion list | `Document::{completions, completion_provider}` in extras | **Medium–High** | **Implemented** | [Text editor](../examples/text-editor/) |
+| 15b | Caret-anchored suggestion list | `Document::completion_provider` in extras | **Medium–High** | **Implemented** | [Text editor](../examples/text-editor/) |
 | 6 | Interactive plots | [`pert-ui-extras` (optional `plot` feature)](archive/interactive-plots.md) | **High** — science, sensor comparison, profiling | **Implemented** | [Release study](plot-probe/README.md) |
 | 16 | Following appended data | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **Implemented** | Incremental append remains separate |
 | 5 | Editable curves (tone curve / animation easing) | **Examples / probes first** on top of #1–#4 | **Medium** — high domain-policy risk; good integration probe | **P3 (Example first)** | **Large** (~500–800 LOC as example; ~2,000–3,500 total as extras control) |
@@ -294,11 +294,12 @@ that may lie outside the editable domain.
      color text, underline diagnostics and mark numbered paragraphs. Only a
      matching revision is painted. Selection and layout remain independent.
    - **15b implemented.** The [text editor](../examples/text-editor/) supplies
-     nearby words through [document completion](../docs/contracts/text-drafts.md#document-word-completion).
+     nearby words through [document completion](../docs/contracts/text-drafts.md#document-completion).
      A separate `Popover` or `QuickPick` would take focus. The mounted editor
      already has the arranged caret, input session and undo history. Painting
      and hit testing the list there keeps the existing focus and edit path.
-     The word provider handles suffixes. The optional edit provider supports
+     The `word_completions` adapter offers suffixes through the same provider
+     as application-defined edits. The provider supports
      member triggers and whole-token replacement with a separate signature
      and caret position. The host owns parsing, vocabulary and ranking.
      No runtime changes are needed.

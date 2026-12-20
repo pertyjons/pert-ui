@@ -114,7 +114,8 @@ Search a snapshot in the application, then pass its revision and byte range to
 has changed since. `line_numbers` adds a margin, and `highlight_caret_line`
 marks the visual line with the caret.
 
-Use `Document::completions` on an editor to suggest words while typing.
+To suggest words while typing, import `pert_ui_extras::document::word_completions`
+and call `.completion_provider("", word_completions(lookup))` on the editor.
 The application receives the snapshot, caret byte offset and current prefix.
 Return complete words in preferred order. Keep the search small because it
 runs during input. The [text editor](../examples/text-editor/) searches nearby

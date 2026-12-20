@@ -42,7 +42,7 @@ guarantee this document does not state.
   - [Frozen table columns](contracts/text-drafts.md#frozen-table-columns)
   - [Table cell ranges](contracts/text-drafts.md#table-cell-ranges)
   - [Table cell edits](contracts/text-drafts.md#table-cell-edits)
-  - [Document word completion](contracts/text-drafts.md#document-word-completion)
+  - [Document completion](contracts/text-drafts.md#document-completion)
 - [Theme palettes](contracts/theme-and-workspace.md#theme-palettes)
 - [Workspace persistence](contracts/theme-and-workspace.md#workspace-persistence)
 - [Inspection and diagnostics](contracts/inspection.md#inspection-and-diagnostics)
