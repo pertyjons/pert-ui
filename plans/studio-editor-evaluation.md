@@ -54,7 +54,7 @@ describe the earlier baseline.
 | 14 | Meter extensions (**threshold bands, reference marks, secondary reading**; keep latch in host) | `pert-ui-extras` (or narrow builders on `LevelMeter`) | **Medium** — temperature, CPU load, battery, telemetry | **P2** | **Medium** (~250–450 LOC / ~800–1,300 total) |
 | 9a | Table editing part 1: configurable **Enter** advance + keyed row decoration | `pert-ui-widgets` (`Table`) | **High** — Tab already advances; covers sheets and debuggers | **Implemented** | Shared markers and table navigation |
 | 9b | Table editing part 2: frozen leading columns | `pert-ui-widgets` (`Table`, separate design) | **High** — wide data grids (affects reorder, resize, reveal, h-scroll, hit testing) | **Implemented** | Frozen positions with a shared scrolling region |
-| 9c | Table editing part 3: cell ranges + rectangular copy/paste | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — spreadsheet editing with validation and refusal | **P2 (Separate design)** | **Very large** (~900–1,500 LOC / ~2,500–4,000 total) |
+| 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **P2 (Separate design)** | **Large** (selection only) |
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **P2 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
 | 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | `pert-ui-widgets` (axis) + `pert-ui-extras` (optional `plot` feature) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
@@ -270,8 +270,19 @@ that may lie outside the editable domain.
      row clipping, focus and reveal must use the same split.
    - **Deferred 2026-12-20:** Grouped column headers are outside the current
      plan. Revisit only when a concrete application needs them.
-   - **9c (separate design, synced with [follow-ups.md](follow-ups.md)):** Cell range
-     selection and rectangular copy/paste with validation and refusal.
+   - **9c / D1:** Select a rectangle by dragging or extending from an anchor
+     with Shift and the arrow keys. Try it in Inventory and the gallery.
+     Use the virtual list for row hit testing, capture and scrolling so
+     recycling the starting row cannot end a gesture. Use the same frozen
+     boundary for painting, horizontal scrolling and picking the end cell.
+     Keep row commands tied to row selection. Expose both corners by key
+     without constructing every cell in the rectangle.
+     Publishing rows again (including filters and row or column reordering)
+     or opening an editor clears the rectangle and ends capture. Focus loss,
+     hiding and unmount end capture but keep the controller selection.
+   - **Deferred 2026-12-20:** D2 (copy a rectangle) and D3 (paste a rectangle,
+     including validation and refusal) are outside the current plan. Revisit
+     each only when a consumer needs it. Single-cell editing stays independent.
 2. **#15. Text decorations in `Document`**
    ([document/control.rs](../crates/pert-ui-extras/src/document/control.rs)):
    - **15a (separate design):** Limit the first slice to **paint-only**,

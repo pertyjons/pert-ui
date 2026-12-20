@@ -171,12 +171,13 @@ must preserve the owner's state. Compare with Studio's
 sessions. V1 uses direct entry and advances after some edits while retaining
 the cursor after others. Evaluate configurable movement after confirmation,
 frozen columns and an external row indicator. Grouped column headers are
-deferred until a concrete need arises. Range selection,
-multi-cell clipboard operations, horizontal virtualization and transactions
+deferred until a concrete need arises. The same applies to copying and pasting
+cell ranges (D2 and D3). Range selection (D1), horizontal virtualization and transactions
 across cells overlap existing follow-ups.
 
-**Check.** In an inventory sheet, type directly, confirm, cancel and paste a
-rectangle containing an invalid value. Verify cursor movement, refusal and
+**Check.** In an inventory sheet, type directly, try an invalid edit,
+confirm a valid edit, cancel another and select a
+rectangle across editable and read-only columns. Verify cursor movement, refusal and
 focus. Scroll horizontally with a frozen identifier column. Moving an external
 execution marker must leave the edited cell and draft untouched.
 

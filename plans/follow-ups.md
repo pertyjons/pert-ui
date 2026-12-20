@@ -139,7 +139,8 @@ until then if one is being written.
 
 - **Table editing extensions.** From table-editing slice 6 and its
   follow-ups:
-  - Range selection of cells with multi-cell copy and paste.
+  - Cell range selection (D1). Multi-cell copy (D2) and paste (D3) were
+    deferred on 2026-12-20 until requested by a consumer.
   - A fill handle.
   - A row-level edit transaction across several cells.
   - The session protocol in `Tree` rows and `PropertyGrid`.
