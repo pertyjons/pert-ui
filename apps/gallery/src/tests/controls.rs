@@ -935,7 +935,10 @@ fn price_filter_edits_one_interval_with_two_keyboard_handles() {
     press(&mut ui, KeyCode::ArrowRight);
     press(&mut ui, KeyCode::Space);
     press(&mut ui, KeyCode::ArrowLeft);
-    assert_eq!(text(&ui, "price-status"), ["Price 21 – 59"]);
+    assert_eq!(text(&ui, "price-status"), ["$21.00 – $59.00"]);
+    let reset = find(&ui, &root, "price-reset");
+    click(&mut ui, &reset);
+    assert_eq!(text(&ui, "price-status"), ["$20.00 – $60.00"]);
 }
 
 #[test]

@@ -31,7 +31,10 @@ with `bands` and `markers`. Use the facade's `LevelMeter` to hold peaks.
 `RangeSlider` edits a single `Signal<SliderRange>` with a continuous or
 integer scale. Drag the selection to translate it. Press Space to switch
 handles. Hold Shift to move both. The local signal changes on release or
-a keyboard step. See the runnable example on `RangeSlider`.
+a keyboard step. Share a formatter between `RangeSlider::format` and
+`Signal::map` for consistent preview and saved text. Use
+`SliderRange::with_endpoints` to validate an external edit on the existing
+scale before writing the pair. Both methods have runnable examples.
 
 ## Large documents
 

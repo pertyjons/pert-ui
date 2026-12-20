@@ -426,16 +426,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
     /// Inspection keeps the fixed-decimal value padded to the wider endpoint.
     fn value_text(&self, padded: bool) -> String {
         if let Some(format) = &self.field.format {
-            let mut text = (format.display)(self.value);
-            let unit = format
-                .unit
-                .as_ref()
-                .map_or_else(|| self.unit.clone(), |unit| unit(self.value));
-            if !unit.is_empty() {
-                text.push(' ');
-                text.push_str(&unit);
-            }
-            return text;
+            return format.display_with_unit(self.value, &self.unit);
         }
         let width = if padded { self.columns() } else { 0 };
         let mut text = format!("{:>width$}", self.number(self.value));

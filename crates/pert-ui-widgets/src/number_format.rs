@@ -38,10 +38,10 @@ type Parse<T> = Rc<dyn Fn(&str) -> Result<T, NumberInputError>>;
 #[must_use]
 pub struct NumberFormat<T> {
     pub(crate) hint: String,
-    pub(crate) display: Format<T>,
+    display: Format<T>,
     pub(crate) edit: Format<T>,
     pub(crate) parse: Parse<T>,
-    pub(crate) unit: Option<Format<T>>,
+    unit: Option<Format<T>>,
     pub(crate) edit_unit: Option<String>,
 }
 
@@ -149,6 +149,55 @@ impl<T> NumberFormat<T> {
     pub fn edit_unit(mut self, unit: impl Into<String>) -> Self {
         self.edit_unit = Some(unit.into());
         self
+    }
+}
+
+impl<T: Copy> NumberFormat<T> {
+    /// Formats a canonical value for a label, tooltip or other UI text.
+    /// Includes the [dynamic unit](Self::unit) after one space when nonempty.
+    /// Literal units set on individual controls belong to those controls.
+    ///
+    /// Calls the display and optional unit callbacks once each on the UI
+    /// thread. Editing text, parsing and the width hint are unused. The caller
+    /// supplies a valid value. The destination applies its own text limits.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::prelude::*;
+    /// use pert_ui::NumberLocale;
+    /// let mut ui = Runtime::new();
+    /// let time = ui.signal(1.234_f64);
+    /// let seconds = NumberFormat::localized_decimal(NumberLocale::default(), Some(2), "99.99 s")
+    ///     .unit(|_| "s".into());
+    /// let editor = InlineDecimal::new(time.clone()).format(seconds.clone());
+    /// let summary = time.map(move |v| format!("Duration {}", seconds.display_text(*v)))?;
+    /// assert_eq!(summary.get()?, "Duration 1.23 s");
+    /// ui.mount_tree(Row::new([editor.key("time"), Label::new(summary).key("summary")]).key("row"))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert_eq!(time.get()?, 1.234);
+    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// ```
+    #[must_use]
+    pub fn display_text(&self, value: T) -> String {
+        self.display_with_unit(value, "")
+    }
+
+    pub(crate) fn display_with_unit(&self, value: T, literal: &str) -> String {
+        let (mut text, suffix) = self.display_parts(value);
+        let unit = suffix.as_deref().unwrap_or(literal);
+        if !unit.is_empty() {
+            text.push(' ');
+            text.push_str(unit);
+        }
+        text
+    }
+
+    // Inline editors lay out the suffix separately and keep it outside the draft.
+    pub(crate) fn display_parts(&self, value: T) -> (String, Option<String>) {
+        (
+            (self.display)(value),
+            self.unit.as_ref().map(|unit| unit(value)),
+        )
     }
 }
 

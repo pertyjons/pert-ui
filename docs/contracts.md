@@ -1042,9 +1042,16 @@ binding or revision, loss of input, Escape or revoked permission cancels
 the preview. Release writes both endpoints together. The retained tooltip
 and focus survive same-source redescription. Each arrow step writes once.
 The slider has one tab stop. Space switches ends and Shift moves both.
-Its track, handles and hover follow the standard slider theme. The tooltip
-and semantic text abbreviate continuous values while inspection properties
-preserve both exact endpoints.
+Its track, handles and hover follow the standard slider theme.
+`SliderRange::with_endpoints` validates an external replacement against
+the stored scale, step and gap without writing or snapping either endpoint.
+
+The tooltip and semantic text abbreviate continuous values by default.
+`RangeSlider::format` replaces that presentation for the whole interval.
+It is an evaluation callback and can also format the saved signal through
+`map`. A new description replaces or removes it. A visible tooltip refreshes
+in the event phase of the settling flush without restarting the drag.
+Inspection properties preserve both exact endpoints.
 Two host parameters would require a separate atomic edit protocol.
 
 The optional `Gauge` displays the latest sample of each series on a shared
@@ -1062,6 +1069,11 @@ Parameter identities are independent of labels, order and numeric value.
 are finite values in `0.0..=1.0`; presentation formatting does not change the
 canonical value. Backspace on a numeric control and double-click on a knob or fader
 preview and commit the typed default directly, even for nonlinear mappings.
+`NumberFormat::display_text` runs the same display and dynamic unit callbacks
+as the resting control. It joins a nonempty unit with one space. Literal
+units belong to the individual control. Editable fields still keep the unit
+outside the draft. Formatting application text uses neither editing nor
+parsing callbacks.
 Cloning a `NumberFormat` preserves its callback identity: an
 unchanged clone on a numeric control retains layout during redescription. New
 callbacks or changed format metadata request new measurement. This is an

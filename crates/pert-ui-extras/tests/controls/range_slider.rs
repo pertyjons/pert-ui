@@ -337,3 +337,229 @@ fn narrow_track_fits_the_thumbs_and_skips_an_empty_selection() {
     assert!(rects.iter().all(|rect| rect.width() > 0.));
     assert!(rects[0].height() <= rects[1].height());
 }
+
+#[test]
+fn external_edits_reuse_bounds_step_origin_and_gap_atomically() {
+    let ui = Runtime::new();
+    let initial = SliderRange::stepped(-3, 97, 2, 22, NonZeroU32::new(5).unwrap())
+        .unwrap()
+        .with_minimum_gap(10.)
+        .unwrap();
+    let value = ui.signal(initial);
+    let replace = |start, end| -> Result<(), RuntimeError> {
+        value.set(value.get()?.with_endpoints(start, end)?)
+    };
+    let before = value.revision();
+    for (a, b, error) in [
+        (f64::NAN, 42., ParameterError::NonFinite),
+        (2., f64::INFINITY, ParameterError::NonFinite),
+        (22., 2., ParameterError::InvalidRange),
+        (-8., 12., ParameterError::OutOfRange),
+        (2., 102., ParameterError::OutOfRange),
+        (2., 7., ParameterError::OutOfRange),
+        (2., 2., ParameterError::OutOfRange),
+        (0., 22., ParameterError::OffLattice),
+        (2., 23., ParameterError::OffLattice),
+        (2.5, 22., ParameterError::OffLattice),
+    ] {
+        assert!(matches!(replace(a, b), Err(RuntimeError::Parameter(e)) if e == error));
+        assert_eq!(value.get().unwrap(), initial);
+        assert_eq!(value.revision(), before);
+    }
+    replace(87., 97.).unwrap();
+    assert_eq!(value.revision(), before + 1);
+    assert_eq!(
+        value.get().unwrap().with_endpoints(2., 22.).unwrap(),
+        initial
+    );
+    assert_eq!(
+        prices(20, 60).with_endpoints(10., 10.).unwrap(),
+        prices(10, 10)
+    );
+    let large = SliderRange::stepped(i32::MIN, i32::MAX, 0, 1, NonZeroU32::MIN).unwrap();
+    assert_eq!(
+        large.with_endpoints(f64::EPSILON, 1.),
+        Err(ParameterError::OffLattice)
+    );
+    let fractional = SliderRange::continuous(-1., 1., 0., 1.)
+        .unwrap()
+        .with_minimum_gap(0.25)
+        .unwrap();
+    assert_eq!(
+        fractional.with_endpoints(-0.125, 0.125).unwrap().start(),
+        -0.125
+    );
+    assert_eq!(
+        fractional.with_endpoints(0., 0.24),
+        Err(ParameterError::OutOfRange)
+    );
+}
+
+#[test]
+fn tooltip_and_semantics_follow_format_changes_during_capture() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400., 160., 1.).unwrap())
+        .unwrap();
+    let initial = SliderRange::continuous(0., 1., 0.125, 0.625).unwrap();
+    let value = ui.signal(initial);
+    let revision = value.revision();
+    let percent = |r: &SliderRange| format!("{:.0} – {:.0}%", r.start() * 100., r.end() * 100.);
+    let time = NumberFormat::new(
+        "999 ms",
+        |v: f64| {
+            if v < 0.5 {
+                format!("{:.0}", v * 1000.)
+            } else {
+                format!("{v:.2}")
+            }
+        },
+        |_| panic!("display must not parse"),
+    )
+    .unit(|v| if v < 0.5 { "ms".into() } else { "s".into() });
+    let label = value.map(percent).unwrap();
+    let slider = |ui: &Runtime| RangeSlider::new(ui, value.clone(), "Filter").unwrap();
+    let root = ui
+        .mount_tree(
+            Column::new([slider(&ui)
+                .format(|_| "old".into())
+                .format(percent)
+                .key("range")])
+            .key("root"),
+        )
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let pointer = |ui: &mut Runtime, x, kind| {
+        Driver::new(ui)
+            .pointer(Point::new(x, 12.).unwrap(), kind)
+            .unwrap()
+    };
+    let check = |ui: &Runtime, text: &str| {
+        let snapshot = ui.inspect();
+        let slider = snapshot
+            .components
+            .iter()
+            .find(|c| c.key == "range")
+            .unwrap();
+        assert_eq!(
+            slider.details.semantics.as_ref().unwrap().value,
+            Some(SemanticValue::Text(text.into()))
+        );
+        assert_eq!(
+            slider.details.properties["start"],
+            InspectValue::Number(0.25)
+        );
+        assert_eq!(
+            slider.details.properties["end"],
+            InspectValue::Number(0.625)
+        );
+        assert!(snapshot.components.iter().any(|c| c.visible
+            && c.details.properties.get("text") == Some(&InspectValue::Text(text.into()))));
+        assert_eq!(value.revision(), revision);
+    };
+    pointer(&mut ui, 30., PointerKind::Press(PointerButton::Primary));
+    pointer(&mut ui, 52., PointerKind::Move);
+    check(&ui, "25 – 62%");
+    assert_eq!(label.get().unwrap(), percent(&initial));
+    for (control, text) in [
+        (
+            slider(&ui).format(move |r| {
+                format!(
+                    "{} to {}",
+                    time.display_text(r.start()),
+                    time.display_text(r.end())
+                )
+            }),
+            "250 ms to 0.62 s",
+        ),
+        (slider(&ui), "0.25 – 0.625"),
+        (slider(&ui).format(percent), "25 – 62%"),
+    ] {
+        ui.reconcile_children(&root, vec![control.key("range")])
+            .unwrap();
+        Driver::new(&mut ui).settle().unwrap();
+        check(&ui, text);
+    }
+    pointer(&mut ui, 52., PointerKind::Release(PointerButton::Primary));
+    assert_eq!(label.get().unwrap(), "25 – 62%");
+    assert_eq!(
+        value.get().unwrap(),
+        initial.with_endpoints(0.25, 0.625).unwrap()
+    );
+    assert_eq!(value.revision(), revision + 1);
+}
+
+#[test]
+fn formatting_never_reopens_a_dismissed_or_cancelled_preview() {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(400., 160., 1.).unwrap())
+        .unwrap();
+    let value = ui.signal(prices(20, 60));
+    let slider = |ui: &Runtime| RangeSlider::new(ui, value.clone(), "Filter").unwrap();
+    let root = ui
+        .mount_tree(Column::new([slider(&ui).key("range")]).key("root"))
+        .unwrap();
+    ui.flush(Duration::ZERO).unwrap();
+    let describe = |ui: &mut Runtime, unit: &'static str| {
+        ui.reconcile_children(
+            &root,
+            vec![
+                slider(ui)
+                    .format(move |r| format!("{}..{} {unit}", r.start(), r.end()))
+                    .key("range"),
+            ],
+        )
+        .unwrap();
+        Driver::new(ui).settle().unwrap();
+    };
+    let check = |ui: &Runtime, text: &str, visible: bool| {
+        let snapshot = ui.inspect();
+        let slider = snapshot
+            .components
+            .iter()
+            .find(|c| c.key == "range")
+            .unwrap();
+        assert_eq!(
+            slider.details.semantics.as_ref().unwrap().value,
+            Some(SemanticValue::Text(text.into()))
+        );
+        assert_eq!(
+            snapshot
+                .components
+                .iter()
+                .any(|c| c.key == "drag-tip" && c.visible),
+            visible
+        );
+    };
+    let pointer = |ui: &mut Runtime, x, kind| {
+        Driver::new(ui)
+            .pointer(Point::new(x, 12.).unwrap(), kind)
+            .unwrap()
+    };
+    describe(&mut ui, "s");
+    check(&ui, "20..60 s", false);
+    for dismiss in [true, false] {
+        pointer(&mut ui, 80., PointerKind::Press(PointerButton::Primary));
+        pointer(&mut ui, 124., PointerKind::Move);
+        check(&ui, "45..85 s", true);
+        if dismiss {
+            pointer(&mut ui, 124., PointerKind::Press(PointerButton::Secondary));
+            pointer(
+                &mut ui,
+                124.,
+                PointerKind::Release(PointerButton::Secondary),
+            );
+            describe(&mut ui, "ms");
+            check(&ui, "45..85 ms", false);
+            Driver::new(&mut ui).key(KeyCode::Escape).unwrap();
+            describe(&mut ui, "s");
+        } else {
+            value
+                .set(value.get().unwrap().with_endpoints(10., 50.).unwrap())
+                .unwrap();
+            describe(&mut ui, "ms");
+            check(&ui, "10..50 ms", false);
+        }
+        pointer(&mut ui, 124., PointerKind::Release(PointerButton::Primary));
+    }
+    assert_eq!(value.get().unwrap(), prices(10, 50));
+}

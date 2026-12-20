@@ -7,6 +7,9 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `NumberFormat::display_text` to reuse a numeric control's display
+  text and dynamic unit in application text.
+
 - Added a gallery comparison of wheel steps per event and per 40 logical pixels.
 
 - Added `Gauge` in extras for latest samples, colored bands, reference marks,
@@ -17,6 +20,8 @@ history (this file at commit f5fde76).
 
 - Added `RangeSlider` and `SliderRange` in extras for two handles and
   whole-interval dragging on continuous and stepped scales.
+  `RangeSlider::format` customizes preview and semantic text.
+  `SliderRange::with_endpoints` validates a new pair on the existing scale.
 
 - Added `Knob::working_range` to highlight a preferred interval on the full dial.
 

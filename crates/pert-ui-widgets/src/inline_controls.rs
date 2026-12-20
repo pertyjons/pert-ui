@@ -844,8 +844,7 @@ impl InlineReadout {
         let hint = format.hint.clone();
         let mut readout = Self::with_source(ReadoutSource::Formatted(Box::new(move |cx| {
             let value = cx.read_paint(&source)?;
-            let unit = format.unit.as_ref().map(|unit| unit(value));
-            Ok(((format.display)(value), unit))
+            Ok(format.display_parts(value))
         })));
         readout.hint = Some(hint);
         readout

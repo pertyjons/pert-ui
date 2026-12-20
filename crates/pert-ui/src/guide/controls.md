@@ -607,6 +607,8 @@ value-dependent suffix, all in application-defined units. It remains UI-local;
 canonical quantities and the parameter mapping retain their own validation.
 Its width example reserves the entire value/unit slot, preventing adjacent
 controls from moving as values change. Formatting never rounds stored values.
+Use [`NumberFormat::display_text`] to apply the same display text and dynamic
+unit in labels or tooltips. A literal unit on a control applies only there.
 
 ```rust
 use pert_ui::{Element, InlineDecimal, NumberFormat, NumberInputError, Runtime};
@@ -616,9 +618,11 @@ let milliseconds = NumberFormat::new("9999.00 ms",
     |v: f64| format!("{:.2}", v * 1000.0),
     |s| s.trim().replace(',', ".").parse::<f64>().map(|v| v / 1000.0)
         .map_err(|_| NumberInputError::InvalidNumber))
-    .edit_text(|v| (v * 1000.0).to_string());
+    .edit_text(|v| (v * 1000.0).to_string())
+    .unit(|_| "ms".into());
+assert_eq!(milliseconds.display_text(seconds.get()?), "0.90 ms");
 ui.mount_tree(Element::new("delay", InlineDecimal::new(seconds)
-    .range(0.0, 2.0)?.step(0.0001)?.label("Delay").unit("ms")
+    .range(0.0, 2.0)?.step(0.0001)?.label("Delay")
     .format(milliseconds)))?;
 # Ok::<(), pert_ui::RuntimeError>(())
 ```

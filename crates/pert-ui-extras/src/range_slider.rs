@@ -24,9 +24,6 @@ impl SliderRange {
     /// [`ParameterError::InvalidRange`] for an empty or reversed scale
     /// or reversed selection, and [`ParameterError::OutOfRange`] outside the scale.
     pub fn continuous(min: f64, max: f64, start: f64, end: f64) -> Result<Self, ParameterError> {
-        if ![min, max, start, end].into_iter().all(f64::is_finite) {
-            return Err(ParameterError::NonFinite);
-        }
         Self::checked(min, max, start, end, None)
     }
 
@@ -52,7 +49,7 @@ impl SliderRange {
         end: f64,
         step: Option<NonZeroU32>,
     ) -> Result<Self, ParameterError> {
-        if !(max - min).is_finite() {
+        if !(max - min).is_finite() || !start.is_finite() || !end.is_finite() {
             return Err(ParameterError::NonFinite);
         }
         if max <= min || start > end {
@@ -66,7 +63,12 @@ impl SliderRange {
             if (max - min) % unit != 0. {
                 return Err(ParameterError::InvalidStep);
             }
-            if (start - min) % unit != 0. || (end - min) % unit != 0. {
+            // Subtracting a large negative minimum can round a fractional
+            // endpoint onto an integer step. Check integrality first.
+            if [start, end]
+                .into_iter()
+                .any(|v| v.fract() != 0. || (v - min) % unit != 0.)
+            {
                 return Err(ParameterError::OffLattice);
             }
         }
@@ -79,6 +81,32 @@ impl SliderRange {
             gap: 0.,
         })
     }
+    /// Returns a new selection on the same scale, preserving its step and
+    /// minimum gap. Both values are in scale units and must fit exactly.
+    /// No snapping, clamping or signal write occurs.
+    ///
+    /// # Errors
+    /// Returns [`ParameterError::NonFinite`] for nonfinite endpoints,
+    /// [`ParameterError::InvalidRange`] for reversed endpoints,
+    /// [`ParameterError::OutOfRange`] outside the scale or below the minimum
+    /// gap, and [`ParameterError::OffLattice`] between integer steps.
+    ///
+    /// ```
+    /// use pert_ui::{ParameterError, Runtime};
+    /// use pert_ui_extras::SliderRange;
+    /// use std::num::NonZeroU32;
+    /// let ui = Runtime::new();
+    /// let step = NonZeroU32::new(5).unwrap();
+    /// let range = ui.signal(SliderRange::stepped(0, 100, 20, 60, step)?.with_minimum_gap(10.)?);
+    /// range.set(range.get()?.with_endpoints(30., 70.)?)?;
+    /// assert_eq!(range.get()?.with_endpoints(30., 35.), Err(ParameterError::OutOfRange));
+    /// assert_eq!(range.get()?.end(), 70.);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn with_endpoints(self, start: f64, end: f64) -> Result<Self, ParameterError> {
+        Self::checked(self.min, self.max, start, end, self.step)?.with_minimum_gap(self.gap)
+    }
+
     /// Replaces the minimum separation in scale units.
     ///
     /// # Errors
@@ -205,6 +233,8 @@ struct Drag {
     x: f32,
     span: f32,
     preview: SliderRange,
+    tip_at: Point,
+    refresh_tip: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -239,6 +269,8 @@ impl Track {
     }
 }
 
+type RangeFormat = Box<dyn Fn(&SliderRange) -> String>;
+
 /// A horizontal two-handle slider for one local [`SliderRange`] signal.
 ///
 /// Drag a handle horizontally or drag the space between them to translate
@@ -256,7 +288,7 @@ impl Track {
 /// it by one step or 1% of continuous travel. Hold Shift to move the band.
 /// Home and End take the chosen part to its limits. Each key step commits
 /// immediately, including repeats. Movement stops at the scale or minimum gap.
-/// The tooltip and semantic value abbreviate continuous values unless
+/// By default the tooltip and semantic value abbreviate continuous values unless
 /// rounding would merge the endpoints. Inspection properties retain both
 /// exact endpoints and the active part.
 ///
@@ -287,6 +319,7 @@ pub struct RangeSlider {
     active: Part,
     drag: Option<Drag>,
     tip: DragTooltip,
+    format: Option<RangeFormat>,
     rebound: bool,
 }
 impl std::fmt::Debug for RangeSlider {
@@ -327,9 +360,50 @@ impl RangeSlider {
             active: Part::Start,
             drag: None,
             tip: DragTooltip::new(ui),
+            format: None,
             rebound: false,
         })
     }
+    /// Replaces the compact default text for the drag tooltip and semantic
+    /// value. The callback receives the whole interval, including the preview
+    /// during a drag. Include any units in the returned single line. Use
+    /// [`NumberFormat::display_text`] to reuse a numeric editor's format for
+    /// each endpoint. A format change updates a visible tooltip in the
+    /// settling flush without interrupting the drag. A tooltip that cannot
+    /// prepare the text clears it, as for [`DragTooltip::show`].
+    /// The signal and the exact `start` and `end` inspection properties do
+    /// not depend on formatting.
+    ///
+    /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md#evaluation).
+    /// The UI thread may call this repeatedly during input, refresh and
+    /// inspection. Keep it deterministic, bounded and free of side effects.
+    ///
+    /// ```
+    /// use pert_ui::prelude::*;
+    /// use pert_ui_extras::{RangeSlider, SliderRange};
+    /// fn duration(r: &SliderRange) -> String {
+    ///     format!("{:.1} – {:.1} s", r.start(), r.end())
+    /// }
+    /// let mut ui = Runtime::new();
+    /// let time = ui.signal(SliderRange::continuous(0., 10., 1.25, 4.)?);
+    /// let label = time.map(duration)?;
+    /// assert_eq!(label.get()?, "1.2 – 4.0 s");
+    /// let slider = RangeSlider::new(&ui, time.clone(), "Duration")?.format(duration);
+    /// ui.mount_tree(Column::new([slider.key("time"), Label::new(label).key("saved")]).key("pair"))?;
+    /// ui.flush(std::time::Duration::ZERO)?;
+    /// assert_eq!(time.get()?.start(), 1.25);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn format(mut self, format: impl Fn(&SliderRange) -> String + 'static) -> Self {
+        self.format = Some(Box::new(format));
+        self
+    }
+    fn readout(&self, value: SliderRange) -> String {
+        self.format
+            .as_ref()
+            .map_or_else(|| value.readout(), |format| format(&value))
+    }
+
     /// Restricts editing and focus. Repeated restrictions compose with AND.
     /// A replacement description supplies its own permission.
     pub fn enabled(mut self, permission: impl Into<Permission>) -> Self {
@@ -395,7 +469,16 @@ impl Component for RangeSlider {
             .source
             .read_only()
             .same_source(&next.source.read_only());
-        if !rebound && self.name == next.name && self.permission.same_as(&next.permission) {
+        let refresh = self.tip.is_visible() && (self.format.is_some() || next.format.is_some());
+        self.format = next.format;
+        if refresh && let Some(drag) = &mut self.drag {
+            drag.refresh_tip = true;
+        }
+        if !refresh
+            && !rebound
+            && self.name == next.name
+            && self.permission.same_as(&next.permission)
+        {
             return None;
         }
         self.rebound |= rebound;
@@ -413,12 +496,27 @@ impl Component for RangeSlider {
             cx.cancel_input();
             cx.request_layout();
         }
+        if let Some(drag) = &mut self.drag
+            && std::mem::take(&mut drag.refresh_tip)
+        {
+            // DragTooltip publishes its label through a signal in the event phase.
+            cx.notifier().request();
+        }
         self.rebound = false;
         self.value = Some(value);
         self.revision = revision;
         self.enabled = enabled;
         self.focused = cx.focused();
         self.hovered = cx.hovered();
+        Ok(())
+    }
+    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
+        if let Some(drag) = self.drag
+            && self.tip.is_visible()
+            && self.current()?
+        {
+            self.tip.show(cx, drag.tip_at, self.readout(drag.preview))?;
+        }
         Ok(())
     }
     fn measure(
@@ -491,6 +589,8 @@ impl Component for RangeSlider {
                     x: p.x(),
                     span: t.span,
                     preview: value,
+                    tip_at: p,
+                    refresh_tip: false,
                 });
                 cx.invalidate(Invalidation::Paint);
             }
@@ -509,12 +609,14 @@ impl Component for RangeSlider {
                 } else if !e.is_refresh()
                     && (self.tip.is_visible() || next != drag.preview || p.x() != drag.x)
                 {
-                    self.tip.show(cx, p, next.readout())?;
+                    self.tip.show(cx, p, self.readout(next))?;
                     if next != drag.preview {
-                        drag.preview = next;
-                        self.drag = Some(drag);
                         cx.invalidate(Invalidation::Paint);
                     }
+                    drag.refresh_tip = false;
+                    drag.tip_at = p;
+                    drag.preview = next;
+                    self.drag = Some(drag);
                 }
             }
             _ => return Ok(InputOutcome::Ignored),
@@ -644,7 +746,7 @@ impl Component for RangeSlider {
                 Semantics::new(SemanticRole::Slider)
                     .name(self.name.clone())
                     .disabled(!self.enabled)
-                    .value(SemanticValue::Text(value.readout())),
+                    .value(SemanticValue::Text(self.readout(value))),
             );
         }
         d

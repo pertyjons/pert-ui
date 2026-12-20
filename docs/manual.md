@@ -62,6 +62,11 @@ is local to the gallery.
 The **Price interval** example on **Knobs & sliders** binds one
 `Signal<SliderRange>` to `pert_ui_extras::RangeSlider`. The floating value
 previews a drag. The label changes only on release. Use Space to switch ends.
+Pass the same function to `RangeSlider::format` and `Signal::map` to share
+precision, units and punctuation. The gallery applies
+`NumberFormat::display_text` to each endpoint and adds the currency prefix
+in the application. **Reset price** calls `with_endpoints`
+on the current `SliderRange` before writing the pair once.
 
 Compare **Level & trace** in the gallery. `pert_ui_extras::Gauge` reads
 the latest sample in a drain. `LevelMeter` retains the peak. Set

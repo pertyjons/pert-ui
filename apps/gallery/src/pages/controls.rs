@@ -982,7 +982,16 @@ fn price_filter(ui: &Runtime) -> Result<Element, AppError> {
     use std::num::NonZeroU32;
     let price =
         ui.signal(SliderRange::stepped(0, 100, 20, 60, NonZeroU32::MIN)?.with_minimum_gap(5.)?);
-    let status = price.map(|r| format!("Price {} – {}", r.start(), r.end()))?;
+    let amount =
+        NumberFormat::localized_decimal(pert_ui::NumberLocale::default(), Some(2), "100.00");
+    let dollars = move |r: &SliderRange| {
+        format!(
+            "${} – ${}",
+            amount.display_text(r.start()),
+            amount.display_text(r.end())
+        )
+    };
+    let status = price.map(dollars.clone())?;
     Ok(section(
         "price-filter",
         "Price interval",
@@ -991,8 +1000,18 @@ fn price_filter(ui: &Runtime) -> Result<Element, AppError> {
                 "price-help",
                 "Drag either handle or the selection. Space switches ends. Use arrows to step or Shift to move both. Escape cancels. The minimum gap is 5.",
             ),
-            RangeSlider::new(ui, price, "Price")?.key("price-range"),
-            Label::new(status).key("price-status"),
+            Wrap::new([
+                RangeSlider::new(ui, price.clone(), "Price")?
+                    .format(dollars)
+                    .key("price-range"),
+                Label::new(status).key("price-status"),
+                Button::new("Reset price", move |_| {
+                    let reset = price.get()?.with_endpoints(20., 60.)?;
+                    price.set(reset)
+                })
+                .key("price-reset"),
+            ])
+            .key("price-row"),
         ],
     ))
 }

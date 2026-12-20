@@ -3811,6 +3811,8 @@ impl pert_ui_widgets::NumberFormat<f64>
 pub fn pert_ui_widgets::NumberFormat<f64>::localized_decimal(pert_ui_widgets::NumberLocale, core::option::Option<u8>, impl core::convert::Into<alloc::string::String>) -> Self
 impl pert_ui_widgets::NumberFormat<i64>
 pub fn pert_ui_widgets::NumberFormat<i64>::localized_integer(pert_ui_widgets::NumberLocale, impl core::convert::Into<alloc::string::String>) -> Self
+impl<T: core::marker::Copy> pert_ui_widgets::NumberFormat<T>
+pub fn pert_ui_widgets::NumberFormat<T>::display_text(&self, T) -> alloc::string::String
 impl<T> pert_ui_widgets::NumberFormat<T>
 pub fn pert_ui_widgets::NumberFormat<T>::edit_text(self, impl core::ops::function::Fn(T) -> alloc::string::String + 'static) -> Self
 pub fn pert_ui_widgets::NumberFormat<T>::edit_unit(self, impl core::convert::Into<alloc::string::String>) -> Self
@@ -9865,6 +9867,8 @@ impl pert_ui_widgets::NumberFormat<f64>
 pub fn pert_ui_widgets::NumberFormat<f64>::localized_decimal(pert_ui_widgets::NumberLocale, core::option::Option<u8>, impl core::convert::Into<alloc::string::String>) -> Self
 impl pert_ui_widgets::NumberFormat<i64>
 pub fn pert_ui_widgets::NumberFormat<i64>::localized_integer(pert_ui_widgets::NumberLocale, impl core::convert::Into<alloc::string::String>) -> Self
+impl<T: core::marker::Copy> pert_ui_widgets::NumberFormat<T>
+pub fn pert_ui_widgets::NumberFormat<T>::display_text(&self, T) -> alloc::string::String
 impl<T> pert_ui_widgets::NumberFormat<T>
 pub fn pert_ui_widgets::NumberFormat<T>::edit_text(self, impl core::ops::function::Fn(T) -> alloc::string::String + 'static) -> Self
 pub fn pert_ui_widgets::NumberFormat<T>::edit_unit(self, impl core::convert::Into<alloc::string::String>) -> Self

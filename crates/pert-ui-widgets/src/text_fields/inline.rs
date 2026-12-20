@@ -169,15 +169,11 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         check_text(unit, self.editor.multi)
     }
     pub(crate) fn display_value(&mut self, value: T, fallback: String) -> Result<(), RuntimeError> {
-        let display = self
+        let (display, unit) = self
             .format
             .as_ref()
-            .map_or(fallback, |f| (f.display)(value));
-        let suffix = self
-            .format
-            .as_ref()
-            .and_then(|f| f.unit.as_ref())
-            .map_or_else(|| self.unit.clone(), |f| f(value));
+            .map_or((fallback, None), |f| f.display_parts(value));
+        let suffix = unit.unwrap_or_else(|| self.unit.clone());
         self.editor.validate(&display)?;
         self.editor.validate(&suffix)?;
         if let Some(unit) = self.format.as_ref().and_then(|f| f.edit_unit.as_ref()) {

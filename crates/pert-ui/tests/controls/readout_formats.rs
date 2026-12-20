@@ -232,3 +232,51 @@ fn unchanged_cloned_formats_retain_layout_and_changed_ones_remeasure() -> TestRe
     );
     Ok(())
 }
+
+#[test]
+fn application_text_uses_the_same_display_and_dynamic_unit_as_the_control() -> TestResult {
+    let mut ui = Runtime::new();
+    let (param, host) = gain(&mut ui)?;
+    let format = NumberFormat::new(
+        "999 ms",
+        |v: f32| {
+            if v < 1. {
+                format!("{:.0}", v * 1000.)
+            } else {
+                format!("{v:.1}")
+            }
+        },
+        |_| panic!("display must not parse"),
+    )
+    .unit(|v| if v < 1. { "ms".into() } else { "s".into() })
+    .edit_text(|_| panic!("display must not request editing text"))
+    .edit_unit("ignored");
+    let summary = format.clone();
+    let text = param
+        .snapshot()
+        .map(move |s| summary.display_text(s.base))?;
+    ui.mount_tree(
+        Column::new([
+            Slider::new(param.clone())
+                .show_value(true)
+                .unit("ignored")
+                .format(format.clone())
+                .key("slider"),
+            Label::new(text.clone()).key("summary"),
+        ])
+        .key("row"),
+    )?;
+    for (v, expected) in [(0.1234, "123 ms"), (1., "1.0 s")] {
+        host.write_base(v)?;
+        ui.flush(ui.now())?;
+        assert_eq!(text.get()?, expected);
+        assert_eq!(
+            readout(&ui, "slider"),
+            Some(InspectValue::Text(expected.into()))
+        );
+        assert_eq!(param.snapshot().get()?.base, v);
+    }
+    assert_eq!(format.unit(|_| String::new()).display_text(1.), "1.0");
+    assert_eq!(percent().display_text(0.5), "50.0");
+    Ok(())
+}

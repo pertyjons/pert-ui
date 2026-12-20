@@ -23,7 +23,9 @@ In **Knobs & sliders**, type 110 in **Working range**. The dial moves
 beyond the inner arc. A value of 121 is outside the parameter.
 
 Try **Price interval** on **Knobs & sliders**. Move the selection to
-the right edge to change 20–60 to 60–100. Escape rolls back the preview.
+the right edge to change 20–60 to 60–100. The tooltip previews the price
+in dollars. The label uses the same format after release. Escape rolls back
+the preview. **Reset price** restores both endpoints on the current scale.
 
 In **Knobs & sliders**, click the bars in **Wheel and touchpad experiment**.
 Try a wheel click and a slow touchpad swipe. Compare the upper bar (one step

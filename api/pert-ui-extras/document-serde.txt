@@ -433,6 +433,7 @@ pub struct pert_ui_extras::RangeSlider
 impl pert_ui_extras::RangeSlider
 pub fn pert_ui_extras::RangeSlider::disabled(self) -> Self
 pub fn pert_ui_extras::RangeSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_extras::RangeSlider::format(self, impl core::ops::function::Fn(&pert_ui_extras::SliderRange) -> alloc::string::String + 'static) -> Self
 pub fn pert_ui_extras::RangeSlider::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_runtime::signal::Signal<pert_ui_extras::SliderRange>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
 impl core::fmt::Debug for pert_ui_extras::RangeSlider
 pub fn pert_ui_extras::RangeSlider::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -441,6 +442,7 @@ pub fn pert_ui_extras::RangeSlider::arrange(&self, &mut pert_ui_runtime::layout:
 pub fn pert_ui_extras::RangeSlider::cancel_input(&mut self, &mut pert_ui_runtime::runtime::EventContext)
 pub fn pert_ui_extras::RangeSlider::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::runtime::surfaces::SurfaceKind>
 pub fn pert_ui_extras::RangeSlider::child_visible(&self, &str) -> bool
+pub fn pert_ui_extras::RangeSlider::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::RangeSlider::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::runtime::surfaces::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::RangeSlider::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_extras::RangeSlider::focusable(&self) -> bool
@@ -467,6 +469,7 @@ pub fn pert_ui_extras::SliderRange::continuous(f64, f64, f64, f64) -> core::resu
 pub fn pert_ui_extras::SliderRange::end(self) -> f64
 pub fn pert_ui_extras::SliderRange::start(self) -> f64
 pub fn pert_ui_extras::SliderRange::stepped(i32, i32, i32, i32, core::num::nonzero::NonZeroU32) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+pub fn pert_ui_extras::SliderRange::with_endpoints(self, f64, f64) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
 pub fn pert_ui_extras::SliderRange::with_minimum_gap(self, f64) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
 impl core::clone::Clone for pert_ui_extras::SliderRange
 pub fn pert_ui_extras::SliderRange::clone(&self) -> Self
