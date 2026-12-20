@@ -1,7 +1,7 @@
 # Plan: optional fonts and icon packs
 
-Status: draft, 2026-12-17, revised after an independent review. Nothing here is
-implemented. The code blocks are sketches, not available API.
+Status: Draft (2026-12-17, revised after an independent review; nothing here is
+implemented; the code blocks are sketches, not available API).
 
 ## Goal
 

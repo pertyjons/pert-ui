@@ -1,8 +1,8 @@
 # Widget instructions (`pert-ui-widgets`)
 
 These rules supplement the repository root [AGENTS.md](../../AGENTS.md) for
-`crates/pert-ui-widgets/` (and apply equally to optional widgets in
-`crates/pert-ui-extras/`).
+`crates/pert-ui-widgets/` (optional controls in `crates/pert-ui-extras/` have
+their own [`AGENTS.md`](../pert-ui-extras/AGENTS.md) referencing these rules).
 
 Read the relevant contract under [docs/contracts.md](../../docs/contracts.md)
 before changing a component family:
@@ -57,5 +57,6 @@ before changing a component family:
 
 ## Verification
 
-- Run `scripts/gate.sh consistency` after widget drawing, focus-ring, `OnButton`
-  or `Shadow` changes so `scripts/consistency-guard.sh` stays green.
+- Run `scripts/gate.sh consistency` after widget drawing, `ControlBox`,
+  `Painter::focus_ring`, `ColorRole::OnButton` or `Shadow` changes (verified
+  across scene, runtime and widgets).

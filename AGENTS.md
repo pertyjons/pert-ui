@@ -3,18 +3,21 @@
 ## Scope and routing
 
 These instructions apply throughout this repository. More specific nested
-`AGENTS.md` files govern their subtree; user instructions take precedence.
-Code, comments, documentation, UI strings and commit messages are in English;
-respond to the user in their language. This file is the single authoritative
-root instruction file; `CLAUDE.md` only contains `@AGENTS.md` so Claude Code
-imports it. Put root instructions here, never there.
+`AGENTS.md` files govern their subtree (each has a sibling `CLAUDE.md`
+containing `@AGENTS.md` so Claude Code loads it too); user instructions take
+precedence. Code, comments, documentation, UI strings and commit messages are
+in English; respond to the user in their language. This file is the single
+authoritative root instruction file; root `CLAUDE.md` only contains
+`@AGENTS.md`. Put root instructions here, never there.
 
 This is a public Rust GUI library built from scratch, with general widgets and
 opinionated defaults. Application requirements guide capabilities, not
-domain-specific widget types. Both the headless and native gallery use the
-public facade. The library ships no MCP server: applications build tooling
-transports on the public inspection contract. No library has been published.
-Do not describe proposed APIs, platforms or performance targets as verified;
+domain-specific widget types. Future unit presets may compose general
+parameter/mapping/formatting APIs; do not bake application semantics into base
+controls or the data model. Both the headless and native gallery use the public
+facade. The library ships no MCP server: applications build tooling transports
+on the public inspection contract. No library has been published. Do not
+describe proposed APIs, platforms or performance targets as verified;
 [CHANGELOG.md](CHANGELOG.md) and the design notes record what exists.
 
 Outside initial scope: AccessKit, legacy OS support, X11, browser rendering
@@ -35,18 +38,22 @@ Read the governing document before changing an area:
 | Verification, native evidence & structural searches | [docs/verification.md](docs/verification.md) |
 | Application manual | [docs/manual.md](docs/manual.md) |
 | Packaging, unpublished breaking changes & release | [docs/releasing.md](docs/releasing.md) |
+| Plans, evaluations & archive lifecycle | [plans/README.md](plans/README.md) |
+| Facade & platform integration | [crates/pert-ui/AGENTS.md](crates/pert-ui/AGENTS.md) |
 | Core real-time & `live` (`loom`) rules | [crates/pert-ui-core/AGENTS.md](crates/pert-ui-core/AGENTS.md) |
-| Runtime scheduling, input & inspection rules | [crates/pert-ui-runtime/AGENTS.md](crates/pert-ui-runtime/AGENTS.md) |
-| Widget & component API conventions | [crates/pert-ui-widgets/AGENTS.md](crates/pert-ui-widgets/AGENTS.md) |
+| Runtime scheduling, input, callbacks & inspection | [crates/pert-ui-runtime/AGENTS.md](crates/pert-ui-runtime/AGENTS.md) |
+| Widget & optional-control API conventions | [crates/pert-ui-widgets/AGENTS.md](crates/pert-ui-widgets/AGENTS.md), [crates/pert-ui-extras/AGENTS.md](crates/pert-ui-extras/AGENTS.md) |
 | GPU & CPU renderer boundaries | [crates/pert-ui-wgpu/AGENTS.md](crates/pert-ui-wgpu/AGENTS.md), [crates/pert-ui-cpu/AGENTS.md](crates/pert-ui-cpu/AGENTS.md) |
 
 ## Working practice
 
 - `ast-grep` is the tool for structural Rust searches and scoped rewrites; `rg`
   is for file discovery and literal text. Run `ast-grep --version` before
-  relying on it; if absent, say so and fall back to `rg` rather than presenting
-  a text search as a structural result
-  ([verification.md](docs/verification.md#structural-searches)).
+  relying on it; if absent, say so and fall back to `rg` for ad-hoc searches
+  rather than presenting a text search as a structural result
+  ([verification.md](docs/verification.md#structural-searches)). An `rg`
+  fallback does **not** satisfy `scripts/gate.sh consistency`, which requires
+  `ast-grep`.
 - Inspect existing work before editing and preserve unrelated changes. When
   Git metadata is available, inspect status and staged/unstaged diffs before
   committing, run `git diff --check`, and stage only intended paths. If Git
@@ -58,6 +65,8 @@ Read the governing document before changing an area:
   to a sibling checkout.
 - Run only checks that exist; never claim a check, platform result, real-time
   guarantee or performance target you did not verify.
+- Preparing or packaging libraries is not uploading them; never publish without
+  an explicit publication instruction ([docs/releasing.md](docs/releasing.md)).
 
 ## Separation of concerns
 
@@ -80,24 +89,36 @@ and public signatures.
 - The library does not own the application's data model, background processor
   or undo history. Local state, authoritative edits and lossy telemetry are
   separate contracts with explicit ownership and failure behavior.
+- Application consumers choose content and domain meaning, not repaint timers,
+  renderer types or cache bookkeeping; keep the supported default path complete.
 - Ordinary application code uses the public facade, bindings and defaults;
   custom widgets must be possible through documented public extension points
   without privileged built-in paths. Add abstractions only for demonstrated
   responsibilities.
+- Real-time producer callback boundaries (no allocation, locking, panics,
+  logging, I/O, event-loop wakes or heap drops) and retained-invalidation rules
+  apply wherever callback-facing endpoints or UI updates live — including
+  `pert-ui-core`, `pert-ui-runtime`, `pert-ui` and examples.
 
 ## Public API and documentation are one deliverable
 
 - Every exposed item (including public fields, variants and trait methods)
   needs useful rustdoc in the same change: purpose, defaults, valid
-  values/units, ownership, thread restrictions, lifecycle, errors, gesture/
-  cancellation/freshness semantics and trait invariants. Keep private
-  implementation private (`pub(crate)` when internal sharing is needed); never
-  use `#[doc(hidden)]` to bypass documentation.
+  values/units, ownership, thread restrictions, lifecycle, errors, relevant
+  performance behavior, gesture/cancellation/freshness/dropped-data semantics
+  and trait invariants. Keep private implementation private (`pub(crate)` when
+  internal sharing is needed); never use `#[doc(hidden)]` to bypass
+  documentation.
 - Each important use case needs a complete example importing only the public
   API. Rustdoc examples run as doctests (`no_run` only for windows/GPU, still
   compiled; `compile_fail` for type-level restrictions; never `ignore` to hide
   broken examples). Public examples and packaged docs must work without
   workspace-only files. Distinguish design sketches from available APIs.
+- When behavior changes, update rustdoc, examples, tests and affected design
+  notes together. Keep [CHANGELOG.md](CHANGELOG.md) concise (one section per
+  milestone: name added/removed public items and every breaking change with its
+  one-line replacement; summarize other changes by user-visible effect; note
+  dependency or toolchain churn as such; no plan, review or evidence narrative).
 - Root `[workspace.lints]` in [Cargo.toml](Cargo.toml) denies documentation,
   `unsafe_code`, `Debug`, `#[must_use]` and excessive-bool lints; every member
   inherits `[lints] workspace = true`. Never relax them without asking the
@@ -113,7 +134,8 @@ and public signatures.
   local crates still keep a version beside their workspace path.
 - Follow the pinned MSRV/toolchain (`rust-toolchain.toml`) and stable Rust.
   The sole `RUSTC_BOOTSTRAP=1` exception is `api/generate.sh` for rustdoc JSON;
-  nothing else may use it.
+  nothing else may use it. Use `Self` in impls, conventional conversion traits
+  and focused public types.
 - Give domain quantities and identities validated types with private
   invariants. Keep IDs distinct from indices, labels, display order and
   samples/ticks so reordering or recreation cannot retarget stale events.
@@ -134,42 +156,48 @@ and public signatures.
   the user first, document safety invariants and test it.
 - Version persisted schemas separately from crate versions. Validate closed
   schemas, required fields, identities and ranges; test round trips and
-  rejection of invalid/unsupported versions. Persist deterministic workspace
-  state separately from application data.
+  rejection of invalid/unsupported versions; never reinterpret old data
+  silently. Persist deterministic workspace state separately from application
+  data.
 
 ## Verification and review
 
 Use the smallest gate covering the change. [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
-and [`scripts/gate.sh`](scripts/gate.sh) are the shared authoritative gates;
-when either changes, keep them in step.
+and [`scripts/gate.sh`](scripts/gate.sh) are the shared authoritative gates
+(local script prerequisites: Bash, Python 3 and `ast-grep`).
 
 | Change | Required checks |
 |---|---|
 | Markdown only | Author review, `scripts/gate.sh doc-hygiene`, `git diff --check`, consistency with existing decisions. |
 | Rustdoc / public examples | Targeted doctests, example compilation, affected headless session, warning-free rustdoc, `scripts/gate.sh doc-hygiene`. |
 | Package-local ordinary implementation | Formatting, targeted Clippy and package tests (including doctests), `scripts/gate.sh consistency` when touching scene/runtime/widgets, and `scripts/gate.sh diagnostics` when shaped compiler messages change. |
-| Public API, identity, scheduling, concurrency, persistence, real-time boundary or cross-package change | `scripts/gate.sh workspace-dev`, `diagnostics`, `consistency`, `doc-hygiene`, `api` (on x86_64 Linux, committing `api/`), `loom` (if `pert-ui-core::live` changed), focused contract tests and semantic review. |
-| Dependencies, features, platform integration or release | All checks above plus `workspace-release`, `feature-matrix`, `packaging`, MSRV, consumer checks ([docs/releasing.md](docs/releasing.md)) and affected native checks. |
+| Public API, identity, scheduling, concurrency, persistence, real-time boundary or cross-package change | `scripts/gate.sh dev-local`, `api-update` (on x86_64 Linux, committing `api/`, then `api` clean), `loom` (if `pert-ui-core::live` changed), `workspace-release` when debug/release behavior can differ, focused contract tests and semantic review. |
+| Dependencies, features, toolchain, platform integration or release | All checks above plus `workspace-release`, `feature-matrix`, `packaging`, MSRV, consumer checks ([docs/releasing.md](docs/releasing.md)) and affected native checks. |
 
 Key verification rules:
-- Run `scripts/gate.sh --help` for the exact profile commands. An example
-  application lives in its own package under `examples/` (window by default,
-  headless with `--headless`) and joins `scripts/gate.sh examples`; short API
-  examples live in `crates/pert-ui/examples`.
-- Public API listings in `api/` must match the code; regenerate with
-  `scripts/gate.sh api` (requires the pinned `cargo-public-api` version named
-  in `api/generate.sh`) and review the `api/` diff alongside the code.
-- Group new facade tests into the matching area binary
-  (`crates/pert-ui/tests/<area>/main.rs`, sharing `tests/support`) rather than
-  adding top-level test binaries per test file.
+- Run `scripts/gate.sh --help` for profile commands. An example application
+  lives in its own package under `examples/` (window by default, headless with
+  `--headless`) and joins `scripts/gate.sh examples`; short API examples live
+  in `crates/pert-ui/examples`.
+- A new feature defines its supported configurations in
+  `scripts/gate.sh feature-matrix`; never rely on an incoherent
+  `--all-features` combination.
+- Run release-profile boundary tests (`scripts/gate.sh workspace-release`) when
+  debug and release behavior can differ (including real-time boundaries).
+- Public API listings in `api/` must match the code; regenerate locally with
+  `scripts/gate.sh api-update` (or `api/generate.sh`, using the pinned
+  `cargo-public-api` version), review the `api/` diff, commit it, and verify
+  cleanliness with `scripts/gate.sh api` (which CI runs).
 - Headless CI does not establish native GPU/windowing behavior. Run
   `cargo run --locked -p pert-ui-native-checks` on an unlocked hardware-GPU
   desktop and record the platform and result in
   [docs/verification.md](docs/verification.md#native-evidence).
 - High-risk changes require an independent human or fresh-context review
   (prefer a different model family when using AI). Reviewers inspect the
-  declared scope without authoring fixes or delegating the review. Record
-  missing reviewers or platforms explicitly; never claim an unrun gate passed.
+  declared scope without authoring fixes or delegating the review. If a
+  reviewer or platform is unavailable, record missing evidence explicitly and
+  continue reversible work without claiming the gate passed. Recheck repaired
+  risks without repeatedly rerunning unrelated expensive checks.
 
 ## Reporting deviations and wishes
 
@@ -180,14 +208,16 @@ to fix unrelated issues.
 - **In scope:** fix as part of the task and mention in your reply.
 - **Out-of-scope deviation or improvement:** do not fix without instruction;
   report it in your reply and record a verified finding (never a hunch) in
-  [TODO.md](TODO.md) following the format and lifecycle rules in its header.
-  Mention any `TODO.md` entries touching files you change; remove an entry when
-  resolved. Never leave a `TODO`/`FIXME` comment in shipped code as the sole
-  record.
+  [TODO.md](TODO.md) (creating it if missing) following the format and section
+  rules in its header. Mention any `TODO.md` entries touching files you change;
+  resolving an existing entry is in scope only when the user includes it or the
+  task needs it. Remove an entry when resolved, and never leave a `TODO`/
+  `FIXME` comment in shipped code as the sole record.
 - **Missing or improvable library capability:** when work (such as an example
   or the gallery) reveals a gap or workaround, verify in code that it is really
-  missing, search `WISHLIST.md` first, and add/extend an entry (heading with
-  capability, requester, date, status; what is missing with commit/API;
-  purpose; why it matters; possible direction and verification check). Do not
-  implement wishes without instruction, mention new entries in your reply, and
-  **never link to `WISHLIST.md` from tracked files** (Git ignores it).
+  missing, search `WISHLIST.md` first, and add/extend an entry (creating the
+  file if missing; heading with capability, requester, date, status; what is
+  missing with commit/API; purpose; why it matters; possible direction and
+  verification check). Do not implement wishes without instruction, mention new
+  entries in your reply, and **never link to `WISHLIST.md` from tracked files**
+  (Git ignores it).

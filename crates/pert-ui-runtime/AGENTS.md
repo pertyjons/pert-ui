@@ -3,12 +3,6 @@
 These rules supplement the repository root [AGENTS.md](../../AGENTS.md) for
 `crates/pert-ui-runtime/`.
 
-## Package boundary
-
-- `pert-ui-runtime` must build without window or GPU dependencies. No backend
-  types (winit, wgpu, Parley, OS handles) may leak into public signatures,
-  bounds, errors or callbacks.
-
 ## Scheduling, invalidation and input
 
 - Retain layout, text and drawing data for unchanged widgets. Binding changes
@@ -22,6 +16,15 @@ These rules supplement the repository root [AGENTS.md](../../AGENTS.md) for
   hiding and unmount.
 - Never publish signals from reconciliation except for the documented lifecycle
   cleanup in [component redescription](../../docs/contracts/composition.md#component-redescription).
+
+## Callback-facing endpoints and real-time boundaries
+
+- Callback-facing endpoints in `src/mailbox.rs` and `src/parameter_binding/`
+  must uphold the real-time producer rules in
+  [`crates/pert-ui-core/AGENTS.md`](../pert-ui-core/AGENTS.md): no allocation,
+  locking, panics, logging, I/O, OS event-loop wakes or heap drops on
+  time-critical producer threads, with bounded work and explicit overflow/
+  reclamation semantics.
 
 ## Inspection and diagnostics
 
@@ -40,5 +43,6 @@ These rules supplement the repository root [AGENTS.md](../../AGENTS.md) for
 
 ## Verification
 
-- Run `scripts/gate.sh consistency` when changing shared drawing, focus-ring,
-  `ControlBox` or `Shadow` primitives.
+- Run `scripts/gate.sh consistency` after changing shared drawing,
+  `ControlBox`, `Painter::focus_ring`, `ColorRole::OnButton` or `Shadow`
+  primitives (verified across scene, runtime and widgets).

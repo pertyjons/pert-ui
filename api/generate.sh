@@ -13,9 +13,11 @@
 # built with the pinned stable toolchain and RUSTC_BOOTSTRAP=1, set for that one
 # command only; no build, test or package of the library uses it.
 #
-# Listings are built into a staging directory first and moved into place only
-# after every requested listing succeeds, so concurrent test runs never see
-# missing files in `api/`.
+# Listings are built into a staging directory under `target/api` first and
+# moved into place per file only after every requested listing succeeds, so
+# concurrent `cargo test` readers never see missing files in `api/`. Running
+# two `api/generate.sh` processes concurrently in the same checkout is not
+# supported because they share `target/api`.
 set -euo pipefail
 
 TOOL_VERSION=0.52.0
@@ -45,6 +47,30 @@ trap 'rm -rf "$staging_dir"' EXIT
 filter=("$@")
 generated_files=()
 selected_packages=()
+known_packages=(
+    pert-ui-core
+    pert-ui-scene
+    pert-ui-runtime
+    pert-ui-widgets
+    pert-ui-cpu
+    pert-ui-wgpu
+    pert-ui-extras
+    pert-ui
+)
+
+for wanted in "${filter[@]}"; do
+    found=0
+    for known in "${known_packages[@]}"; do
+        if [ "$wanted" = "$known" ]; then
+            found=1
+            break
+        fi
+    done
+    if [ "$found" -eq 0 ]; then
+        echo "api/generate.sh: unknown package '$wanted'; valid packages: ${known_packages[*]}" >&2
+        exit 1
+    fi
+done
 
 want_package() {
     local package="$1"

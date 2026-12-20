@@ -13,13 +13,16 @@ Git history (this file at commit f5fde76).
 Run the smallest gate covering the change. The change-to-gate table is in
 [AGENTS.md](../AGENTS.md#verification-and-review), and both local runs and
 `.github/workflows/ci.yml` execute the shared profiles in
-[`scripts/gate.sh`](../scripts/gate.sh): formatting, Clippy, the workspace
-tests, the facade examples' and example applications' headless sessions, the
-doctests, strict rustdoc, the diagnostics snapshots, structural consistency
-(`scripts/consistency-guard.sh`), documentation hygiene
-(`scripts/doc-hygiene.sh`) and the API listing gate. This page explains those
-checks rather than repeating the command list, so the list stays in one
-executable place.
+[`scripts/gate.sh`](../scripts/gate.sh) (local prerequisites: Bash, Python 3
+and `ast-grep`): formatting, Clippy, the workspace tests, the facade examples'
+and example applications' headless sessions, the doctests, strict rustdoc, the
+diagnostics snapshots, structural consistency (`scripts/consistency-guard.sh`),
+documentation hygiene (`scripts/doc-hygiene.sh`) and the API listing gate
+(`scripts/gate.sh api-update` regenerates listings locally for review;
+`scripts/gate.sh api` verifies a clean committed baseline, as CI runs). The
+`dev-local` profile runs `workspace-dev`, `diagnostics`, `consistency` and
+`doc-hygiene`. This page explains those checks rather than repeating the
+command list, so the list stays in one executable place.
 
 The `pert-ui-diagnostics` package (`tests/diagnostics`, never published)
 holds `trybuild` snapshots of the compiler messages pert-ui shapes with
@@ -650,12 +653,12 @@ pattern. Preview a rewrite with `--rewrite` before applying it with
 `--update-all`, inspect the result and run the checks the code change needs.
 AST matching is syntactic: it does not establish Rust type resolution,
 macro-expanded behavior or safety. Introduce reusable `scan` rules with rule
-tests only when a repeated check warrants them. `scripts/consistency-guard.sh`
-(invoked via `scripts/gate.sh consistency` and CI's `hygiene` job) runs the
-structural allowlist checks (`ControlBox` padding rules, `Painter::focus_ring`,
-paired `ColorRole::OnButton`, and shared `Shadow` presets) against
-`crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src` and
-`crates/pert-ui-widgets/src`.
+tests only when a repeated check warrants them. `scripts/consistency-guard.sh` (invoked via `scripts/gate.sh consistency` and
+CI's `hygiene` job) runs the structural allowlist checks (`ControlBox` padding
+rules, `Painter::focus_ring`, paired `ColorRole::OnButton`, and shared `Shadow`
+presets) against `crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src` and
+`crates/pert-ui-widgets/src`. It requires `ast-grep` and fails if it is absent;
+an ad-hoc `rg` fallback does not satisfy the consistency gate.
 
 ## Package and consumer checks
 

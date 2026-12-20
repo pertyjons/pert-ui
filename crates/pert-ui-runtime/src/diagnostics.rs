@@ -1013,7 +1013,7 @@ pub struct ComponentInspection {
         serde(deserialize_with = "crate::diagnostics::exposed_part_name")
     )]
     pub exposed_part: Option<String>,
-    /// The addressable key path of [workspace persistence](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md):
+    /// The addressable key path of [workspace persistence](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/theme-and-workspace.md#workspace-persistence):
     /// application keys and container slots from the root down to the segment
     /// this component introduces, without library-internal structure. `None`
     /// for a structural component, which shares its nearest addressable

@@ -1,7 +1,7 @@
 //! Errors shared across modules: the application's own failures carried through
 //! library callbacks, and the conversions of leaf errors into the higher levels.
 //!
-//! The policy these follow is in `docs/contracts.md`, "Error policy".
+//! The policy these follow is in `docs/contracts/api-policies.md` ("Error policy").
 use std::{error::Error, fmt, sync::Arc};
 
 /// An application's own failure, carried through a library callback that

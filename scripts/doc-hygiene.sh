@@ -2,72 +2,95 @@
 # Documentation and governance hygiene guard.
 #
 # Checks:
-# 1. Root AGENTS.md stays within its byte budget so agent harnesses do not
-#    silently truncate root instructions.
-# 2. Relative markdown links and GitHub blob/main links in tracked markdown
-#    and Rust doc comments resolve to existing paths and heading anchors.
-# 3. No tracked file contains a markdown link to the git-ignored WISHLIST.md.
-# 4. Top-level plan documents in plans/*.md carry a Status: header near the top.
+# 1. Root AGENTS.md stays within its repository byte budget to prevent silent
+#    client truncation and keep always-loaded instructions concise.
+# 2. Every nested AGENTS.md has a sibling CLAUDE.md containing `@AGENTS.md`.
+# 3. Relative markdown links, local image links and GitHub blob/main links in
+#    tracked markdown and Rust doc comments resolve to existing paths and
+#    GitHub-compatible heading anchors.
+# 4. No tracked markdown or Rust doc comment links to git-ignored WISHLIST.md.
+# 5. Top-level plan documents in plans/*.md carry a valid Status: header
+#    (`Active`, `Draft`, `Handover`, `Superseded`, or `Done`) in the first 10 lines.
+#
+# Pass `--self-test` to run built-in regression checks for the parser and guards.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-python3 - "$root" <<'EOF'
+mode="check"
+if [ "${1:-}" = "--self-test" ]; then
+    mode="self-test"
+elif [ "$#" -gt 0 ]; then
+    echo "Usage: scripts/doc-hygiene.sh [--self-test]" >&2
+    exit 2
+fi
+
+python3 - "$root" "$mode" <<'EOF'
 import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 
 root = pathlib.Path(sys.argv[1]).resolve()
-errors: list[str] = []
+mode = sys.argv[2]
 
-# 1. Root AGENTS.md size cap (keeps clear headroom under ~24 KB client limits).
 MAX_AGENTS_BYTES = 16384
-agents_md = root / "AGENTS.md"
-agents_size = agents_md.stat().st_size
-if agents_size > MAX_AGENTS_BYTES:
-    errors.append(
-        f"AGENTS.md is {agents_size} bytes (limit {MAX_AGENTS_BYTES}); "
-        "move area-specific details to docs/ or nested AGENTS.md files."
-    )
+GITHUB_PREFIX = "https://github.com/pertyjons/pert-ui/blob/main/"
+INLINE_LINK_RE = re.compile(r"!?\[[^\]]+\]\(([^)\s]+)\)")
+REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
+INLINE_CODE_RE = re.compile(r"(`+)[^`\n]+?\1")
+PLAN_STATUS_RE = re.compile(
+    r"^(?:\*\*)?Status:\s*(Active|Draft|Handover|Superseded|Done)\b"
+)
 
-# Collect tracked files (plus any new untracked non-ignored files in working tree).
-def list_repo_files() -> list[pathlib.Path]:
-    out = subprocess.check_output(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
-        cwd=root,
-        text=True,
-    )
-    files = []
-    for rel in out.splitlines():
-        p = root / rel
-        if p.is_file():
-            files.append(p)
-    return files
-
-repo_files = list_repo_files()
-
-# GitHub-compatible heading anchor slugifier with duplicate suffixing (-1, -2, ...).
-heading_cache: dict[pathlib.Path, set[str]] = {}
 
 def slugify(title: str) -> str:
-    s = title.strip().lower()
-    s = re.sub(r"[`*_~]", "", s)
-    # Strip markdown links in headings: [text](url) -> text
-    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
-    s = re.sub(r"[^\w\s-]", "", s)
-    s = re.sub(r"\s+", "-", s)
-    return s
+    """GitHub-compatible heading slugifier.
 
-def anchors_for(md_path: pathlib.Path) -> set[str]:
-    md_path = md_path.resolve()
-    if md_path in heading_cache:
-        return heading_cache[md_path]
+    Keeps underscores (`foo_bar` -> `foo_bar`) and maps each space to `-`
+    without collapsing multiple spaces left by removed punctuation
+    (`Input & focus` -> `input--focus`).
+    """
+    s = title.strip().lower()
+    # Unwrap markdown links in headings: [text](url) -> text
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+    # Strip backticks and emphasis markers, preserving underscores inside identifiers.
+    s = re.sub(r"[`*~]", "", s)
+    # Remove punctuation other than word chars (including `_`), spaces and `-`.
+    s = re.sub(r"[^\w -]", "", s)
+    return s.replace(" ", "-")
+
+
+def strip_fenced_code(text: str) -> str:
+    out = []
+    in_fence = False
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+            out.append("")
+            continue
+        out.append("" if in_fence else line)
+    return "\n".join(out)
+
+
+def mask_inline_code(text: str) -> str:
+    """Replace inline code spans with a non-empty placeholder `CODE`.
+
+    Literal markdown examples inside backticks (e.g. `` `[a](missing.md)` ``)
+    become `CODE` and do not false-positive, while backtick-wrapped link labels
+    (e.g. `` [`WISHLIST.md`](WISHLIST.md) ``) become `[CODE](WISHLIST.md)` and
+    are still validated.
+    """
+    return INLINE_CODE_RE.sub("CODE", text)
+
+
+def extract_anchors(text: str) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
     in_fence = False
-    for line in md_path.read_text(encoding="utf-8", errors="replace").splitlines():
+    for line in text.splitlines():
         if line.lstrip().startswith("```"):
             in_fence = not in_fence
             continue
@@ -82,127 +105,233 @@ def anchors_for(md_path: pathlib.Path) -> set[str]:
             else:
                 counts[base] = 0
                 anchors.add(base)
-    heading_cache[md_path] = anchors
     return anchors
 
-def strip_fenced_code(text: str) -> str:
-    out = []
-    in_fence = False
+
+def extract_markdown_links(text: str) -> list[str]:
+    cleaned = mask_inline_code(strip_fenced_code(text))
+    urls = [m.group(1) for m in INLINE_LINK_RE.finditer(cleaned)]
+    urls.extend(m.group(1) for m in REF_DEF_RE.finditer(cleaned))
+    return urls
+
+
+def extract_rustdoc_links(text: str) -> list[str]:
+    doc_lines = []
     for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-            out.append("")
-            continue
-        out.append("" if in_fence else line)
-    return "\n".join(out)
+        stripped = line.lstrip()
+        if stripped.startswith("///"):
+            doc_lines.append(stripped[3:])
+        elif stripped.startswith("//!"):
+            doc_lines.append(stripped[3:])
+    if not doc_lines:
+        return []
+    return extract_markdown_links("\n".join(doc_lines))
 
-GITHUB_PREFIX = "https://github.com/pertyjons/pert-ui/blob/main/"
-INLINE_LINK_RE = re.compile(r"(?<!!)\[[^\]]+\]\(([^)\s]+)\)")
-REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 
-def check_target(src: pathlib.Path, raw_url: str, is_rustdoc: bool) -> None:
-    rel_src = src.relative_to(root)
-    url = raw_url.strip().strip("<>")
-    if not url:
-        return
+def check_repo(repo_root: pathlib.Path, files: list[pathlib.Path]) -> list[str]:
+    errors: list[str] = []
+    heading_cache: dict[pathlib.Path, set[str]] = {}
 
-    # Reject markdown links to git-ignored WISHLIST.md in any tracked file.
-    if re.search(r"(^|/)WISHLIST\.md(#|$)", url):
-        errors.append(f"{rel_src}: tracked file links to git-ignored WISHLIST.md ({url})")
-        return
+    def anchors_for(md_path: pathlib.Path) -> set[str]:
+        md_path = md_path.resolve()
+        if md_path not in heading_cache:
+            heading_cache[md_path] = extract_anchors(
+                md_path.read_text(encoding="utf-8", errors="replace")
+            )
+        return heading_cache[md_path]
 
-    if url.startswith(GITHUB_PREFIX):
-        repo_rel = url[len(GITHUB_PREFIX):]
-        path_part, _, anchor = repo_rel.partition("#")
-        target = (root / path_part).resolve()
-    elif "://" in url or url.startswith("mailto:"):
-        return
-    elif is_rustdoc:
-        # In Rust doc comments and `include_str!` rustdoc guides, bare targets
-        # like `crate::guide::state` or `Type::method` are intra-doc links
-        # verified by rustdoc (`broken_intra_doc_links = "deny"`). Still check
-        # explicit relative file paths (containing `/` or `.md`).
-        if not ("/" in url or ".md" in url):
-            return
-        path_part, _, anchor = url.partition("#")
-        target = (src.parent / path_part).resolve()
+    # 1. Root AGENTS.md size cap.
+    agents_md = repo_root / "AGENTS.md"
+    if not agents_md.is_file():
+        errors.append("Missing root AGENTS.md")
     else:
-        path_part, _, anchor = url.partition("#")
-        if not path_part:
-            target = src.resolve()
-        else:
+        agents_size = agents_md.stat().st_size
+        if agents_size > MAX_AGENTS_BYTES:
+            errors.append(
+                f"AGENTS.md is {agents_size} bytes (limit {MAX_AGENTS_BYTES}); "
+                "move area-specific details to docs/ or nested AGENTS.md files."
+            )
+
+    # 2. Every AGENTS.md has a sibling CLAUDE.md importing `@AGENTS.md`.
+    for p in files:
+        if p.name == "AGENTS.md":
+            claude_md = p.parent / "CLAUDE.md"
+            rel = p.relative_to(repo_root)
+            if not claude_md.is_file():
+                errors.append(f"{rel}: missing sibling CLAUDE.md with '@AGENTS.md'")
+            elif claude_md.read_text(encoding="utf-8").strip() != "@AGENTS.md":
+                errors.append(
+                    f"{claude_md.relative_to(repo_root)}: must contain only '@AGENTS.md'"
+                )
+
+    def check_target(src: pathlib.Path, raw_url: str, is_rustdoc: bool) -> None:
+        rel_src = src.relative_to(repo_root)
+        url = raw_url.strip().strip("<>")
+        if not url:
+            return
+
+        # Reject markdown links to git-ignored WISHLIST.md.
+        if re.search(r"(^|/)WISHLIST\.md(#|$)", url):
+            errors.append(
+                f"{rel_src}: tracked file links to git-ignored WISHLIST.md ({url})"
+            )
+            return
+
+        if url.startswith(GITHUB_PREFIX):
+            repo_rel = url[len(GITHUB_PREFIX):]
+            path_part, _, anchor = repo_rel.partition("#")
+            target = (repo_root / path_part).resolve()
+        elif "://" in url or url.startswith("mailto:"):
+            return
+        elif is_rustdoc:
+            # Bare targets like `crate::guide::state` or `Type::method` are
+            # rustdoc intra-doc links verified by `broken_intra_doc_links`.
+            if not ("/" in url or ".md" in url):
+                return
+            path_part, _, anchor = url.partition("#")
             target = (src.parent / path_part).resolve()
+        else:
+            path_part, _, anchor = url.partition("#")
+            target = src.resolve() if not path_part else (src.parent / path_part).resolve()
 
-    try:
-        target.relative_to(root)
-    except ValueError:
-        errors.append(f"{rel_src}: link escapes repository root ({url})")
-        return
+        try:
+            target.relative_to(repo_root)
+        except ValueError:
+            errors.append(f"{rel_src}: link escapes repository root ({url})")
+            return
 
-    if not target.exists():
-        errors.append(f"{rel_src}: broken link target '{url}'")
-        return
+        if not target.exists():
+            errors.append(f"{rel_src}: broken link target '{url}'")
+            return
 
-    if anchor and target.is_file() and target.suffix == ".md":
-        if anchor not in anchors_for(target):
-            errors.append(
-                f"{rel_src}: broken anchor '#{anchor}' in '{target.relative_to(root)}' (from '{url}')"
-            )
+        if anchor and target.is_file() and target.suffix == ".md":
+            if anchor not in anchors_for(target):
+                errors.append(
+                    f"{rel_src}: broken anchor '#{anchor}' in "
+                    f"'{target.relative_to(repo_root)}' (from '{url}')"
+                )
 
-# 2 & 3. Check markdown links in tracked .md and .rs files.
-# Skip historical CHANGELOG.md and raw probe result dumps under plans/rendering/*/results/.
-for p in repo_files:
-    rel = p.relative_to(root)
-    if rel.name == "CHANGELOG.md":
-        continue
-    if len(rel.parts) >= 4 and rel.parts[0] == "plans" and rel.parts[1] == "rendering" and "results" in rel.parts:
-        continue
-
-    if p.suffix == ".md":
-        is_rustdoc_md = len(rel.parts) >= 3 and rel.parts[0] == "crates" and rel.parts[2] == "src"
-        body = strip_fenced_code(p.read_text(encoding="utf-8", errors="replace"))
-        # Strip inline code spans so template examples like `[text](path)` in backticks don't false-positive.
-        body = re.sub(r"`[^`\n]+`", "", body)
-        for m in INLINE_LINK_RE.finditer(body):
-            check_target(p, m.group(1), is_rustdoc=is_rustdoc_md)
-        for m in REF_DEF_RE.finditer(body):
-            check_target(p, m.group(1), is_rustdoc=is_rustdoc_md)
-    elif p.suffix == ".rs":
-        text = p.read_text(encoding="utf-8", errors="replace")
-        # Inspect doc comment lines only (`///` and `//!`).
-        doc_lines = []
-        for line in text.splitlines():
-            stripped = line.lstrip()
-            if stripped.startswith("///"):
-                doc_lines.append(stripped[3:])
-            elif stripped.startswith("//!"):
-                doc_lines.append(stripped[3:])
-        if not doc_lines:
+    # 3 & 4. Validate links in markdown and Rust doc comments.
+    for p in files:
+        rel = p.relative_to(repo_root)
+        if rel.name == "CHANGELOG.md":
             continue
-        doc_text = strip_fenced_code("\n".join(doc_lines))
-        doc_text = re.sub(r"`[^`\n]+`", "", doc_text)
-        for m in INLINE_LINK_RE.finditer(doc_text):
-            check_target(p, m.group(1), is_rustdoc=True)
-        for m in REF_DEF_RE.finditer(doc_text):
-            check_target(p, m.group(1), is_rustdoc=True)
-
-# 4. Top-level plans/*.md must carry a `Status:` line in the first 10 lines.
-plans_dir = root / "plans"
-if plans_dir.is_dir():
-    for p in sorted(plans_dir.glob("*.md")):
-        if p.name == "README.md":
+        if (
+            len(rel.parts) >= 4
+            and rel.parts[0] == "plans"
+            and rel.parts[1] == "rendering"
+            and "results" in rel.parts
+        ):
             continue
-        head = p.read_text(encoding="utf-8", errors="replace").splitlines()[:10]
-        if not any(re.match(r"^(?:\*\*)?Status:", line.strip()) for line in head):
-            errors.append(
-                f"{p.relative_to(root)}: missing 'Status:' line in the first 10 lines"
-            )
 
+        if p.suffix == ".md":
+            is_rustdoc_md = (
+                len(rel.parts) >= 3 and rel.parts[0] == "crates" and rel.parts[2] == "src"
+            )
+            text = p.read_text(encoding="utf-8", errors="replace")
+            for url in extract_markdown_links(text):
+                check_target(p, url, is_rustdoc=is_rustdoc_md)
+        elif p.suffix == ".rs":
+            text = p.read_text(encoding="utf-8", errors="replace")
+            for url in extract_rustdoc_links(text):
+                check_target(p, url, is_rustdoc=True)
+
+    # 5. Top-level plans/*.md must start with a valid lifecycle Status: token.
+    plans_dir = repo_root / "plans"
+    if plans_dir.is_dir():
+        for p in sorted(plans_dir.glob("*.md")):
+            if p.name == "README.md":
+                continue
+            head = p.read_text(encoding="utf-8", errors="replace").splitlines()[:10]
+            if not any(PLAN_STATUS_RE.match(line.strip()) for line in head):
+                errors.append(
+                    f"{p.relative_to(repo_root)}: missing valid "
+                    "'Status: Active|Draft|Handover|Superseded|Done' line in first 10 lines"
+                )
+
+    return errors
+
+
+def run_self_test() -> None:
+    # Slugifier edge cases.
+    assert slugify("Input & focus") == "input--focus", slugify("Input & focus")
+    assert slugify("foo_bar and `baz_qux`") == "foo_bar-and-baz_qux"
+    assert slugify("Drag & drop") == "drag--drop"
+    assert slugify("API: v1.0") == "api-v10"
+
+    # Inline-code link masking vs literal code examples.
+    sample = (
+        "Literal example: `[ignored](missing.md)`.\n"
+        "Real backtick link: [`Example`](real_missing.md).\n"
+        "Wishlist bypass: [`WISHLIST.md`](WISHLIST.md).\n"
+        "Image link: ![shot](missing.png).\n"
+    )
+    urls = extract_markdown_links(sample)
+    assert "missing.md" not in urls, urls
+    assert "real_missing.md" in urls, urls
+    assert "WISHLIST.md" in urls, urls
+    assert "missing.png" in urls, urls
+
+    # End-to-end fixture check in a temporary directory.
+    with tempfile.TemporaryDirectory() as tmp:
+        troot = pathlib.Path(tmp).resolve()
+        (troot / "AGENTS.md").write_text("# Root\n")
+        (troot / "CLAUDE.md").write_text("@AGENTS.md\n")
+        (troot / "sub").mkdir()
+        (troot / "sub/AGENTS.md").write_text("# Sub without CLAUDE\n")
+        (troot / "docs").mkdir()
+        (troot / "docs/a.md").write_text("# Input & focus\n\n## foo_bar\n")
+        (troot / "docs/b.md").write_text(
+            "[ok](a.md#input--focus)\n"
+            "[ok2](a.md#foo_bar)\n"
+            "[bad_anchor](a.md#input-focus)\n"
+            "[`broken`](nope.md)\n"
+            "[`WISHLIST.md`](../WISHLIST.md)\n"
+            "![img](missing.png)\n"
+        )
+        (troot / "plans").mkdir()
+        (troot / "plans/good.md").write_text("# Good\n\nStatus: Active (ok).\n")
+        (troot / "plans/bad.md").write_text("# Bad\n\nStatus: reviewed yesterday.\n")
+
+        all_files = sorted(p for p in troot.rglob("*") if p.is_file())
+        errs = check_repo(troot, all_files)
+        joined = "\n".join(errs)
+        assert "sub/AGENTS.md: missing sibling CLAUDE.md" in joined, joined
+        assert "broken anchor '#input-focus'" in joined, joined
+        assert "broken link target 'nope.md'" in joined, joined
+        assert "git-ignored WISHLIST.md" in joined, joined
+        assert "broken link target 'missing.png'" in joined, joined
+        assert "plans/bad.md: missing valid" in joined, joined
+        assert "plans/good.md" not in joined, joined
+        assert len(errs) == 6, f"Expected 6 errors, got {len(errs)}:\n{joined}"
+
+    print("doc-hygiene: self-test passed")
+
+
+if mode == "self-test":
+    run_self_test()
+    sys.exit(0)
+
+# Collect tracked + untracked non-ignored files with NUL separation.
+raw = subprocess.check_output(
+    ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    cwd=root,
+)
+repo_files = []
+for entry in raw.split(b"\0"):
+    if not entry:
+        continue
+    p = root / entry.decode("utf-8", errors="surrogateescape")
+    if p.is_file():
+        repo_files.append(p)
+
+errors = check_repo(root, repo_files)
 if errors:
     for err in errors:
         print(f"doc-hygiene FAIL: {err}", file=sys.stderr)
     sys.exit(1)
 
+agents_size = (root / "AGENTS.md").stat().st_size
 print(
     f"doc-hygiene: passed (AGENTS.md={agents_size}/{MAX_AGENTS_BYTES} bytes, "
     f"checked {len(repo_files)} files)"

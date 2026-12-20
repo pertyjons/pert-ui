@@ -7,8 +7,9 @@ duplicating row layout, hit testing and drag handling. It was declined as
 library API, because domain-specific editors belong in the host. This shows
 how a host can build one from the public facade, and Studio can copy from it. Nothing here becomes library API.
 
-Status: reviewed by Codex 2026-12-15, whose seven findings are worked in;
-slice 1 built as 0.3.178, with native evidence missing. Slices 2 and 3 are open.
+Status: Active (reviewed by Codex 2026-12-15, whose seven findings are worked
+in; slice 1 built as 0.3.178, with native evidence missing; slices 2 and 3 are
+open).
 
 ## What it demonstrates
 

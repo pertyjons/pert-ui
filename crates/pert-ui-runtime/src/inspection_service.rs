@@ -34,7 +34,7 @@ use crate::{
 ///
 /// The interface has three kinds of identity and a selector uses each for what
 /// it is good for: the addressable key path of
-/// [workspace persistence](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts.md),
+/// [workspace persistence](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/theme-and-workspace.md#workspace-persistence),
 /// which survives restarts and reordering; the runtime incarnation from an
 /// earlier result, which never retargets; and the typed semantics, which find
 /// a control the way a user describes it. A selector may match several
