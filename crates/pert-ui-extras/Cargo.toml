@@ -13,6 +13,7 @@ categories = ["gui"]
 include = ["/src/**", "/tests/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
 
 [features]
+plot = ["dep:thiserror"]
 document = ["dep:thiserror", "dep:icu_properties", "dep:unicode-segmentation"]
 document-serde = ["document", "dep:serde"]
 

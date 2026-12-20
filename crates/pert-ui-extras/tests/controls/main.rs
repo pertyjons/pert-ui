@@ -8,5 +8,9 @@ mod fader;
 mod font;
 mod gauge;
 mod knob;
+#[cfg(feature = "plot")]
+mod plot;
+#[cfg(feature = "plot")]
+mod plot_view;
 mod range_slider;
 mod stepped_knob;

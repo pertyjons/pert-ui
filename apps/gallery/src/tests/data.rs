@@ -508,6 +508,87 @@ fn the_vector_shapes_page_preserves_geometry_and_supports_mask_fallback() {
 }
 
 #[test]
+fn gallery_plots_link_navigation_and_keep_the_frequency_axis_independent()
+-> Result<(), Box<dyn std::error::Error>> {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "meters");
+    ui.clear_focus();
+    ui.set_viewport(Viewport::new(800., 800., 1.25)?)?;
+    settle(&mut ui);
+    let meters = page(&ui, &root, "meters");
+    let chart = find(&ui, &meters, "comparison");
+    let north = find(&ui, &meters, "north");
+    let south = find(&ui, &meters, "south");
+    let frequency = find(&ui, &meters, "frequency");
+    assert!(ui.reveal(&chart)?.is_revealed());
+    let read = |ui: &Runtime, id: &WidgetId, name: &str| {
+        let key = ui.inspection_id(id).unwrap();
+        ui.inspect()
+            .components
+            .iter()
+            .find(|c| c.id == key)
+            .unwrap()
+            .details
+            .properties
+            .get(name)
+            .cloned()
+    };
+    Driver::new(&mut ui).settle()?;
+    let at = ui.bounds(&chart)?.ok_or("missing chart")?.center();
+    let original = read(&ui, &chart, "x");
+    let hz = read(&ui, &frequency, "x");
+    assert!(hz.is_some() && original.is_some() && hz != original);
+    Driver::new(&mut ui).click_at(at)?;
+    for panel in [&chart, &north, &south] {
+        assert_eq!(read(&ui, panel, "cursor"), Some(InspectValue::Number(4.)));
+    }
+    assert_eq!(read(&ui, &frequency, "cursor"), None);
+    let mut driver = Driver::new(&mut ui);
+    driver.pointer(at, PointerKind::Pinch(pert_ui::Magnification::new(2.)?))?;
+    let zoom = read(&ui, &chart, "x");
+    let bounds = |view: &Option<InspectValue>| {
+        let Some(InspectValue::List(parts)) = view else {
+            panic!("missing plot axis")
+        };
+        let [InspectValue::Number(lo), InspectValue::Number(hi), ..] = parts.as_slice() else {
+            panic!("missing plot limits")
+        };
+        (*lo, *hi)
+    };
+    assert_eq!(bounds(&zoom), (2., 6.));
+    for panel in [&north, &south] {
+        assert_eq!(read(&ui, panel, "x"), zoom);
+    }
+    Driver::new(&mut ui).pointer(at, PointerKind::Scroll(Point::new(20., 0.)?))?;
+    let moved = read(&ui, &chart, "x");
+    let (lo, hi) = bounds(&moved);
+    assert!(lo > 2. && hi > 6. && (hi - lo - 4.).abs() < 1e-8);
+    for panel in [&north, &south] {
+        assert_eq!(read(&ui, panel, "x"), moved);
+    }
+    assert_eq!(read(&ui, &frequency, "x"), hz);
+    open(&mut ui, &root, "layout");
+    open(&mut ui, &root, "meters");
+    assert!(ui.reveal(&chart)?.is_revealed());
+    ui.focus(&chart)?;
+    settle(&mut ui);
+    assert_eq!(read(&ui, &chart, "x"), moved);
+    press(&mut ui, KeyCode::Home);
+    for panel in [&chart, &north, &south] {
+        assert_eq!(read(&ui, panel, "x"), original);
+    }
+    assert_eq!(read(&ui, &south, "cursor"), Some(InspectValue::Number(4.)));
+    press(&mut ui, KeyCode::Escape);
+    for panel in [&chart, &north, &south] {
+        assert_eq!(read(&ui, panel, "cursor"), None);
+    }
+    ui.paint()?;
+    assert!(!ui.needs_paint());
+    assert!(ui.next_deadline().is_none());
+    Ok(())
+}
+
+#[test]
 fn the_level_and_trace_page_reads_its_sources_only_while_running() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "meters");

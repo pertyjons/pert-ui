@@ -1,0 +1,586 @@
+pub mod pert_ui_extras
+pub mod pert_ui_extras::plot
+#[non_exhaustive] pub enum pert_ui_extras::plot::PlotError
+pub pert_ui_extras::plot::PlotError::DuplicateSeries(pert_ui_extras::plot::PlotSeriesId, usize)
+pub pert_ui_extras::plot::PlotError::EmptyRun(pert_ui_extras::plot::PlotSeriesId, usize)
+pub pert_ui_extras::plot::PlotError::InvalidAnnotation
+pub pert_ui_extras::plot::PlotError::InvalidCursor
+pub pert_ui_extras::plot::PlotError::InvalidInterval(pert_ui_extras::plot::PlotSeriesId, usize)
+pub pert_ui_extras::plot::PlotError::InvalidLevel(pert_ui_extras::plot::PlotSeriesId)
+pub pert_ui_extras::plot::PlotError::InvalidWindow
+pub pert_ui_extras::plot::PlotError::LogDomain(pert_ui_extras::plot::PlotSeriesId, usize)
+pub pert_ui_extras::plot::PlotError::MissingPoint(pert_ui_extras::plot::PlotSeriesId)
+pub pert_ui_extras::plot::PlotError::NonFinite(pert_ui_extras::plot::PlotSeriesId, usize)
+pub pert_ui_extras::plot::PlotError::Unordered(pert_ui_extras::plot::PlotSeriesId, usize)
+impl core::clone::Clone for pert_ui_extras::plot::PlotError
+pub fn pert_ui_extras::plot::PlotError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::plot::PlotError
+impl core::cmp::PartialEq for pert_ui_extras::plot::PlotError
+pub fn pert_ui_extras::plot::PlotError::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_extras::plot::PlotError
+impl core::fmt::Debug for pert_ui_extras::plot::PlotError
+pub fn pert_ui_extras::plot::PlotError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_extras::plot::PlotError
+pub fn pert_ui_extras::plot::PlotError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_extras::plot::PlotError
+impl core::marker::Freeze for pert_ui_extras::plot::PlotError
+impl core::marker::Send for pert_ui_extras::plot::PlotError
+impl core::marker::Sync for pert_ui_extras::plot::PlotError
+impl core::marker::Unpin for pert_ui_extras::plot::PlotError
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotError
+#[non_exhaustive] pub enum pert_ui_extras::plot::PlotEvent
+pub pert_ui_extras::plot::PlotEvent::Cursor(core::option::Option<f64>)
+pub pert_ui_extras::plot::PlotEvent::Point(pert_ui_extras::plot::PlotData, pert_ui_extras::plot::PlotSeriesId, f64, f64)
+pub pert_ui_extras::plot::PlotEvent::View(pert_ui_extras::plot::PlotAxis, pert_ui_extras::plot::PlotAxis)
+pub pert_ui_extras::plot::PlotEvent::Visibility(pert_ui_extras::plot::PlotSeriesId, bool)
+impl core::clone::Clone for pert_ui_extras::plot::PlotEvent
+pub fn pert_ui_extras::plot::PlotEvent::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotEvent
+pub fn pert_ui_extras::plot::PlotEvent::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotEvent
+impl core::marker::Send for pert_ui_extras::plot::PlotEvent
+impl core::marker::Sync for pert_ui_extras::plot::PlotEvent
+impl core::marker::Unpin for pert_ui_extras::plot::PlotEvent
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotEvent
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotEvent
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotEvent
+pub enum pert_ui_extras::plot::PlotMarker
+pub pert_ui_extras::plot::PlotMarker::Circle
+pub pert_ui_extras::plot::PlotMarker::Square
+impl core::clone::Clone for pert_ui_extras::plot::PlotMarker
+pub fn pert_ui_extras::plot::PlotMarker::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::plot::PlotMarker
+impl core::cmp::PartialEq for pert_ui_extras::plot::PlotMarker
+pub fn pert_ui_extras::plot::PlotMarker::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::plot::PlotMarker
+pub fn pert_ui_extras::plot::PlotMarker::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::plot::PlotMarker
+impl core::marker::StructuralPartialEq for pert_ui_extras::plot::PlotMarker
+impl core::marker::Freeze for pert_ui_extras::plot::PlotMarker
+impl core::marker::Send for pert_ui_extras::plot::PlotMarker
+impl core::marker::Sync for pert_ui_extras::plot::PlotMarker
+impl core::marker::Unpin for pert_ui_extras::plot::PlotMarker
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotMarker
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotMarker
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotMarker
+pub enum pert_ui_extras::plot::PlotPlacement
+pub pert_ui_extras::plot::PlotPlacement::Above
+pub pert_ui_extras::plot::PlotPlacement::Below
+pub pert_ui_extras::plot::PlotPlacement::Left
+pub pert_ui_extras::plot::PlotPlacement::Right
+impl core::clone::Clone for pert_ui_extras::plot::PlotPlacement
+pub fn pert_ui_extras::plot::PlotPlacement::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::plot::PlotPlacement
+impl core::cmp::PartialEq for pert_ui_extras::plot::PlotPlacement
+pub fn pert_ui_extras::plot::PlotPlacement::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_extras::plot::PlotPlacement
+pub fn pert_ui_extras::plot::PlotPlacement::default() -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotPlacement
+pub fn pert_ui_extras::plot::PlotPlacement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::plot::PlotPlacement
+impl core::marker::StructuralPartialEq for pert_ui_extras::plot::PlotPlacement
+impl core::marker::Freeze for pert_ui_extras::plot::PlotPlacement
+impl core::marker::Send for pert_ui_extras::plot::PlotPlacement
+impl core::marker::Sync for pert_ui_extras::plot::PlotPlacement
+impl core::marker::Unpin for pert_ui_extras::plot::PlotPlacement
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotPlacement
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotPlacement
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotPlacement
+pub enum pert_ui_extras::plot::PlotScale
+pub pert_ui_extras::plot::PlotScale::Linear
+pub pert_ui_extras::plot::PlotScale::Log
+impl core::clone::Clone for pert_ui_extras::plot::PlotScale
+pub fn pert_ui_extras::plot::PlotScale::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_extras::plot::PlotScale
+pub fn pert_ui_extras::plot::PlotScale::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::plot::PlotScale
+pub fn pert_ui_extras::plot::PlotScale::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::plot::PlotScale
+impl core::marker::StructuralPartialEq for pert_ui_extras::plot::PlotScale
+impl core::marker::Freeze for pert_ui_extras::plot::PlotScale
+impl core::marker::Send for pert_ui_extras::plot::PlotScale
+impl core::marker::Sync for pert_ui_extras::plot::PlotScale
+impl core::marker::Unpin for pert_ui_extras::plot::PlotScale
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotScale
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotScale
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotScale
+pub enum pert_ui_extras::plot::PlotX
+pub pert_ui_extras::plot::PlotX::Linked(pert_ui_extras::plot::PlotLink)
+pub pert_ui_extras::plot::PlotX::Local(pert_ui_extras::plot::PlotAxis)
+impl core::clone::Clone for pert_ui_extras::plot::PlotX
+pub fn pert_ui_extras::plot::PlotX::clone(&self) -> Self
+impl core::convert::From<&pert_ui_extras::plot::PlotLink> for pert_ui_extras::plot::PlotX
+pub fn pert_ui_extras::plot::PlotX::from(&pert_ui_extras::plot::PlotLink) -> Self
+impl core::convert::From<pert_ui_extras::plot::PlotAxis> for pert_ui_extras::plot::PlotX
+pub fn pert_ui_extras::plot::PlotX::from(pert_ui_extras::plot::PlotAxis) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotX
+pub fn pert_ui_extras::plot::PlotX::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotX
+impl !core::marker::Send for pert_ui_extras::plot::PlotX
+impl !core::marker::Sync for pert_ui_extras::plot::PlotX
+impl core::marker::Unpin for pert_ui_extras::plot::PlotX
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotX
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotX
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotX
+pub struct pert_ui_extras::plot::Plot
+impl pert_ui_extras::plot::Plot
+pub fn pert_ui_extras::plot::Plot::annotation(self, pert_ui_extras::plot::PlotAnnotation) -> Self
+pub fn pert_ui_extras::plot::Plot::bound(impl core::convert::Into<pert_ui_extras::plot::PlotX>, pert_ui_extras::plot::PlotAxis, pert_ui_runtime::signal::ReadSignal<pert_ui_extras::plot::PlotData>) -> Self
+pub fn pert_ui_extras::plot::Plot::disabled(self) -> Self
+pub fn pert_ui_extras::plot::Plot::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_extras::plot::Plot::new(impl core::convert::Into<pert_ui_extras::plot::PlotX>, pert_ui_extras::plot::PlotAxis, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_extras::plot::PlotSeries>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::Plot::x_style(self, pert_ui_extras::plot::PlotAxisStyle) -> Self
+pub fn pert_ui_extras::plot::Plot::y_style(self, pert_ui_extras::plot::PlotAxisStyle) -> Self
+impl pert_ui_extras::plot::Plot
+pub fn pert_ui_extras::plot::Plot::legend(self, bool) -> Self
+pub fn pert_ui_extras::plot::Plot::on_event(self, impl core::ops::function::FnMut(&mut pert_ui_runtime::runtime::EventContext, pert_ui_extras::plot::PlotEvent) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError> + 'static) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::Plot
+pub fn pert_ui_extras::plot::Plot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::runtime::Component for pert_ui_extras::plot::Plot
+pub fn pert_ui_extras::plot::Plot::cancel_input(&mut self, &mut pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_extras::plot::Plot::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::plot::Plot::focusable(&self) -> bool
+pub fn pert_ui_extras::plot::Plot::input_reset(&mut self)
+pub fn pert_ui_extras::plot::Plot::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
+pub fn pert_ui_extras::plot::Plot::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::plot::Plot::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::plot::Plot::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
+pub fn pert_ui_extras::plot::Plot::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::plot::Plot::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::plot::Plot::tab_navigation(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::FocusDirection, pert_ui_runtime::input::KeyTransition) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::plot::Plot::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl !core::marker::Freeze for pert_ui_extras::plot::Plot
+impl !core::marker::Send for pert_ui_extras::plot::Plot
+impl !core::marker::Sync for pert_ui_extras::plot::Plot
+impl core::marker::Unpin for pert_ui_extras::plot::Plot
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::Plot
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::Plot
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::Plot
+pub struct pert_ui_extras::plot::PlotAnnotation
+impl pert_ui_extras::plot::PlotAnnotation
+pub fn pert_ui_extras::plot::PlotAnnotation::at(f64, f64) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotAnnotation::background(self, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::border(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::foreground(self, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::label(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::leader_line(self, bool) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::placement(self, pert_ui_extras::plot::PlotPlacement) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_extras::plot::PlotAnnotation::value(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::clone::Clone for pert_ui_extras::plot::PlotAnnotation
+pub fn pert_ui_extras::plot::PlotAnnotation::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotAnnotation
+pub fn pert_ui_extras::plot::PlotAnnotation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotAnnotation
+impl core::marker::Send for pert_ui_extras::plot::PlotAnnotation
+impl core::marker::Sync for pert_ui_extras::plot::PlotAnnotation
+impl core::marker::Unpin for pert_ui_extras::plot::PlotAnnotation
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotAnnotation
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotAnnotation
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotAnnotation
+pub struct pert_ui_extras::plot::PlotAxis
+impl pert_ui_extras::plot::PlotAxis
+pub fn pert_ui_extras::plot::PlotAxis::bounds(self) -> (f64, f64)
+pub fn pert_ui_extras::plot::PlotAxis::linear(f64, f64) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::plot::PlotAxis::log(f64, f64) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::plot::PlotAxis::map(self, f64) -> core::result::Result<pert_ui_extras::plot::PlotMapping, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::plot::PlotAxis::new(pert_ui_extras::plot::PlotScale, f64, f64) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::plot::PlotAxis::scale(self) -> pert_ui_extras::plot::PlotScale
+impl core::clone::Clone for pert_ui_extras::plot::PlotAxis
+pub fn pert_ui_extras::plot::PlotAxis::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_extras::plot::PlotAxis
+pub fn pert_ui_extras::plot::PlotAxis::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_extras::plot::PlotAxis> for pert_ui_extras::plot::PlotX
+pub fn pert_ui_extras::plot::PlotX::from(pert_ui_extras::plot::PlotAxis) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotAxis
+pub fn pert_ui_extras::plot::PlotAxis::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::plot::PlotAxis
+impl core::marker::StructuralPartialEq for pert_ui_extras::plot::PlotAxis
+impl core::marker::Freeze for pert_ui_extras::plot::PlotAxis
+impl core::marker::Send for pert_ui_extras::plot::PlotAxis
+impl core::marker::Sync for pert_ui_extras::plot::PlotAxis
+impl core::marker::Unpin for pert_ui_extras::plot::PlotAxis
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotAxis
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotAxis
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotAxis
+pub struct pert_ui_extras::plot::PlotAxisStyle
+impl pert_ui_extras::plot::PlotAxisStyle
+pub fn pert_ui_extras::plot::PlotAxisStyle::extra_gutter(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_extras::plot::PlotAxisStyle::format(self, impl core::ops::function::Fn(f64) -> alloc::string::String + 'static) -> Self
+pub fn pert_ui_extras::plot::PlotAxisStyle::grid(self, bool) -> Self
+pub fn pert_ui_extras::plot::PlotAxisStyle::ticks(self, bool) -> Self
+pub fn pert_ui_extras::plot::PlotAxisStyle::title(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl core::default::Default for pert_ui_extras::plot::PlotAxisStyle
+pub fn pert_ui_extras::plot::PlotAxisStyle::default() -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotAxisStyle
+pub fn pert_ui_extras::plot::PlotAxisStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotAxisStyle
+impl !core::marker::Send for pert_ui_extras::plot::PlotAxisStyle
+impl !core::marker::Sync for pert_ui_extras::plot::PlotAxisStyle
+impl core::marker::Unpin for pert_ui_extras::plot::PlotAxisStyle
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotAxisStyle
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotAxisStyle
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotAxisStyle
+pub struct pert_ui_extras::plot::PlotData(_)
+impl pert_ui_extras::plot::PlotData
+pub fn pert_ui_extras::plot::PlotData::new(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_extras::plot::PlotSeries>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotData::series(&self) -> &[pert_ui_extras::plot::PlotSeries]
+impl core::clone::Clone for pert_ui_extras::plot::PlotData
+pub fn pert_ui_extras::plot::PlotData::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::plot::PlotData
+impl core::cmp::PartialEq for pert_ui_extras::plot::PlotData
+pub fn pert_ui_extras::plot::PlotData::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::plot::PlotData
+pub fn pert_ui_extras::plot::PlotData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotData
+impl core::marker::Send for pert_ui_extras::plot::PlotData
+impl core::marker::Sync for pert_ui_extras::plot::PlotData
+impl core::marker::Unpin for pert_ui_extras::plot::PlotData
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotData
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotData
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotData
+pub struct pert_ui_extras::plot::PlotLink
+impl pert_ui_extras::plot::PlotLink
+pub fn pert_ui_extras::plot::PlotLink::cursor(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<f64>>
+pub fn pert_ui_extras::plot::PlotLink::limits(&self) -> pert_ui_extras::plot::PlotAxis
+pub fn pert_ui_extras::plot::PlotLink::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_extras::plot::PlotAxis) -> Self
+pub fn pert_ui_extras::plot::PlotLink::set_cursor(&self, core::option::Option<f64>) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::plot::PlotLink::set_window(&self, pert_ui_extras::plot::PlotAxis) -> core::result::Result<bool, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::plot::PlotLink::window(&self) -> pert_ui_runtime::signal::ReadSignal<pert_ui_extras::plot::PlotAxis>
+impl core::clone::Clone for pert_ui_extras::plot::PlotLink
+pub fn pert_ui_extras::plot::PlotLink::clone(&self) -> Self
+impl core::convert::From<&pert_ui_extras::plot::PlotLink> for pert_ui_extras::plot::PlotX
+pub fn pert_ui_extras::plot::PlotX::from(&pert_ui_extras::plot::PlotLink) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotLink
+pub fn pert_ui_extras::plot::PlotLink::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotLink
+impl !core::marker::Send for pert_ui_extras::plot::PlotLink
+impl !core::marker::Sync for pert_ui_extras::plot::PlotLink
+impl core::marker::Unpin for pert_ui_extras::plot::PlotLink
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotLink
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotLink
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotLink
+pub struct pert_ui_extras::plot::PlotMapping
+impl pert_ui_extras::plot::PlotMapping
+pub fn pert_ui_extras::plot::PlotMapping::extent(self) -> f64
+pub fn pert_ui_extras::plot::PlotMapping::navigate(self, pert_ui_extras::plot::PlotAxis, f64, f64, f64) -> core::result::Result<pert_ui_extras::plot::PlotAxis, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::plot::PlotMapping::pixel(self, f64) -> core::result::Result<f64, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::plot::PlotMapping::start(self) -> f64
+pub fn pert_ui_extras::plot::PlotMapping::ticks(self, f64) -> core::result::Result<alloc::vec::Vec<f64>, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_extras::plot::PlotMapping::value(self, f64) -> core::result::Result<f64, pert_ui_scene::primitives::GeometryError>
+impl core::clone::Clone for pert_ui_extras::plot::PlotMapping
+pub fn pert_ui_extras::plot::PlotMapping::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotMapping
+pub fn pert_ui_extras::plot::PlotMapping::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::plot::PlotMapping
+impl core::marker::Freeze for pert_ui_extras::plot::PlotMapping
+impl core::marker::Send for pert_ui_extras::plot::PlotMapping
+impl core::marker::Sync for pert_ui_extras::plot::PlotMapping
+impl core::marker::Unpin for pert_ui_extras::plot::PlotMapping
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotMapping
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotMapping
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotMapping
+pub struct pert_ui_extras::plot::PlotSeries
+impl pert_ui_extras::plot::PlotSeries
+pub fn pert_ui_extras::plot::PlotSeries::annotate(self, pert_ui_extras::plot::PlotAnnotation) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::id(&self) -> &pert_ui_extras::plot::PlotSeriesId
+pub fn pert_ui_extras::plot::PlotSeries::label(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn pert_ui_extras::plot::PlotSeries::line(pert_ui_extras::plot::PlotSeriesId, impl core::iter::traits::collect::IntoIterator<Item = (f64, f64)>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::line_from<T>(pert_ui_extras::plot::PlotSeriesId, &pert_ui_widgets::rows::DataSource<T>, impl core::ops::function::FnMut(&T) -> (f64, f64)) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::line_runs(pert_ui_extras::plot::PlotSeriesId, impl core::iter::traits::collect::IntoIterator<Item = impl core::iter::traits::collect::IntoIterator<Item = (f64, f64)>>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::runs(&self) -> &[alloc::vec::Vec<(f64, f64)>]
+pub fn pert_ui_extras::plot::PlotSeries::style(self, pert_ui_extras::plot::PlotStyle) -> Self
+impl pert_ui_extras::plot::PlotSeries
+pub fn pert_ui_extras::plot::PlotSeries::area(pert_ui_extras::plot::PlotSeriesId, f64, impl core::iter::traits::collect::IntoIterator<Item = impl core::iter::traits::collect::IntoIterator<Item = (f64, f64)>>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::band(pert_ui_extras::plot::PlotSeriesId, impl core::iter::traits::collect::IntoIterator<Item = impl core::iter::traits::collect::IntoIterator<Item = (f64, f64, f64)>>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::bars(pert_ui_extras::plot::PlotSeriesId, f64, impl core::iter::traits::collect::IntoIterator<Item = (f64, f64, f64)>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::horizontal(pert_ui_extras::plot::PlotSeriesId, f64) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::points(pert_ui_extras::plot::PlotSeriesId, impl core::iter::traits::collect::IntoIterator<Item = (f64, f64)>) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+pub fn pert_ui_extras::plot::PlotSeries::vertical(pert_ui_extras::plot::PlotSeriesId, f64) -> core::result::Result<Self, pert_ui_extras::plot::PlotError>
+impl pert_ui_extras::plot::PlotSeries
+pub fn pert_ui_extras::plot::PlotSeries::reduced_lines(&self, pert_ui_extras::plot::PlotMapping, f64, f64) -> core::result::Result<alloc::vec::Vec<alloc::vec::Vec<(f64, f64)>>, pert_ui_scene::primitives::GeometryError>
+impl core::clone::Clone for pert_ui_extras::plot::PlotSeries
+pub fn pert_ui_extras::plot::PlotSeries::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotSeries
+pub fn pert_ui_extras::plot::PlotSeries::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotSeries
+impl core::marker::Send for pert_ui_extras::plot::PlotSeries
+impl core::marker::Sync for pert_ui_extras::plot::PlotSeries
+impl core::marker::Unpin for pert_ui_extras::plot::PlotSeries
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotSeries
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotSeries
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotSeries
+pub struct pert_ui_extras::plot::PlotSeriesId(_)
+impl pert_ui_extras::plot::PlotSeriesId
+pub fn pert_ui_extras::plot::PlotSeriesId::new() -> Self
+impl core::clone::Clone for pert_ui_extras::plot::PlotSeriesId
+pub fn pert_ui_extras::plot::PlotSeriesId::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::plot::PlotSeriesId
+impl core::cmp::PartialEq for pert_ui_extras::plot::PlotSeriesId
+pub fn pert_ui_extras::plot::PlotSeriesId::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_extras::plot::PlotSeriesId
+pub fn pert_ui_extras::plot::PlotSeriesId::default() -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotSeriesId
+pub fn pert_ui_extras::plot::PlotSeriesId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_extras::plot::PlotSeriesId
+pub fn pert_ui_extras::plot::PlotSeriesId::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Freeze for pert_ui_extras::plot::PlotSeriesId
+impl core::marker::Send for pert_ui_extras::plot::PlotSeriesId
+impl core::marker::Sync for pert_ui_extras::plot::PlotSeriesId
+impl core::marker::Unpin for pert_ui_extras::plot::PlotSeriesId
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotSeriesId
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotSeriesId
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotSeriesId
+pub struct pert_ui_extras::plot::PlotStyle
+impl pert_ui_extras::plot::PlotStyle
+pub fn pert_ui_extras::plot::PlotStyle::gradient(self, pert_ui_scene::gradient::Gradient) -> core::result::Result<Self, pert_ui_scene::gradient::GradientError>
+pub fn pert_ui_extras::plot::PlotStyle::marker(self, pert_ui_extras::plot::PlotMarker) -> Self
+pub fn pert_ui_extras::plot::PlotStyle::paint(self, impl core::convert::Into<pert_ui_scene::shapes::prepare::Paint>) -> Self
+pub fn pert_ui_extras::plot::PlotStyle::role(self, pert_ui_runtime::runtime::theme::ColorRole) -> Self
+pub fn pert_ui_extras::plot::PlotStyle::shadow(self, pert_ui_scene::shapes::shadow::Shadow, pert_ui_scene::display_list::Color) -> Self
+pub fn pert_ui_extras::plot::PlotStyle::width(self, pert_ui_scene::primitives::Length) -> Self
+impl core::clone::Clone for pert_ui_extras::plot::PlotStyle
+pub fn pert_ui_extras::plot::PlotStyle::clone(&self) -> Self
+impl core::default::Default for pert_ui_extras::plot::PlotStyle
+pub fn pert_ui_extras::plot::PlotStyle::default() -> Self
+impl core::fmt::Debug for pert_ui_extras::plot::PlotStyle
+pub fn pert_ui_extras::plot::PlotStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_extras::plot::PlotStyle
+impl core::marker::Send for pert_ui_extras::plot::PlotStyle
+impl core::marker::Sync for pert_ui_extras::plot::PlotStyle
+impl core::marker::Unpin for pert_ui_extras::plot::PlotStyle
+impl core::marker::UnsafeUnpin for pert_ui_extras::plot::PlotStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::plot::PlotStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::plot::PlotStyle
+#[non_exhaustive] pub enum pert_ui_extras::ArcOrigin
+pub pert_ui_extras::ArcOrigin::Default
+pub pert_ui_extras::ArcOrigin::Minimum
+impl core::clone::Clone for pert_ui_extras::ArcOrigin
+pub fn pert_ui_extras::ArcOrigin::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::ArcOrigin
+impl core::cmp::PartialEq for pert_ui_extras::ArcOrigin
+pub fn pert_ui_extras::ArcOrigin::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_extras::ArcOrigin
+pub fn pert_ui_extras::ArcOrigin::default() -> Self
+impl core::fmt::Debug for pert_ui_extras::ArcOrigin
+pub fn pert_ui_extras::ArcOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::ArcOrigin
+impl core::marker::StructuralPartialEq for pert_ui_extras::ArcOrigin
+impl core::marker::Freeze for pert_ui_extras::ArcOrigin
+impl core::marker::Send for pert_ui_extras::ArcOrigin
+impl core::marker::Sync for pert_ui_extras::ArcOrigin
+impl core::marker::Unpin for pert_ui_extras::ArcOrigin
+impl core::marker::UnsafeUnpin for pert_ui_extras::ArcOrigin
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::ArcOrigin
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::ArcOrigin
+#[non_exhaustive] pub enum pert_ui_extras::FaderOrigin
+pub pert_ui_extras::FaderOrigin::Default
+pub pert_ui_extras::FaderOrigin::Minimum
+pub pert_ui_extras::FaderOrigin::Position(pert_ui_core::normalized::NormalizedValue)
+impl core::clone::Clone for pert_ui_extras::FaderOrigin
+pub fn pert_ui_extras::FaderOrigin::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::FaderOrigin
+impl core::cmp::PartialEq for pert_ui_extras::FaderOrigin
+pub fn pert_ui_extras::FaderOrigin::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_extras::FaderOrigin
+pub fn pert_ui_extras::FaderOrigin::default() -> Self
+impl core::fmt::Debug for pert_ui_extras::FaderOrigin
+pub fn pert_ui_extras::FaderOrigin::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::FaderOrigin
+impl core::marker::StructuralPartialEq for pert_ui_extras::FaderOrigin
+impl core::marker::Freeze for pert_ui_extras::FaderOrigin
+impl core::marker::Send for pert_ui_extras::FaderOrigin
+impl core::marker::Sync for pert_ui_extras::FaderOrigin
+impl core::marker::Unpin for pert_ui_extras::FaderOrigin
+impl core::marker::UnsafeUnpin for pert_ui_extras::FaderOrigin
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::FaderOrigin
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::FaderOrigin
+#[non_exhaustive] pub enum pert_ui_extras::KnobVariant
+pub pert_ui_extras::KnobVariant::Bakelite
+pub pert_ui_extras::KnobVariant::Diode
+pub pert_ui_extras::KnobVariant::Orbit
+impl core::clone::Clone for pert_ui_extras::KnobVariant
+pub fn pert_ui_extras::KnobVariant::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::KnobVariant
+impl core::cmp::PartialEq for pert_ui_extras::KnobVariant
+pub fn pert_ui_extras::KnobVariant::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_extras::KnobVariant
+pub fn pert_ui_extras::KnobVariant::default() -> Self
+impl core::fmt::Debug for pert_ui_extras::KnobVariant
+pub fn pert_ui_extras::KnobVariant::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::KnobVariant
+impl core::marker::StructuralPartialEq for pert_ui_extras::KnobVariant
+impl core::marker::Freeze for pert_ui_extras::KnobVariant
+impl core::marker::Send for pert_ui_extras::KnobVariant
+impl core::marker::Sync for pert_ui_extras::KnobVariant
+impl core::marker::Unpin for pert_ui_extras::KnobVariant
+impl core::marker::UnsafeUnpin for pert_ui_extras::KnobVariant
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::KnobVariant
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::KnobVariant
+pub struct pert_ui_extras::Fader<T: pert_ui_widgets::numeric_controls::DragValue>(_)
+impl pert_ui_extras::Fader<f32>
+pub fn pert_ui_extras::Fader<f32>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Fader<T>
+pub fn pert_ui_extras::Fader<T>::disabled(self) -> Self
+pub fn pert_ui_extras::Fader<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_extras::Fader<T>::format(self, pert_ui_widgets::number_format::NumberFormat<T>) -> Self
+pub fn pert_ui_extras::Fader<T>::show_effective(self, bool) -> Self
+pub fn pert_ui_extras::Fader<T>::show_value(self, bool) -> Self
+pub fn pert_ui_extras::Fader<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self
+pub fn pert_ui_extras::Fader<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Fader<T>
+pub fn pert_ui_extras::Fader<T>::fill_origin(self, pert_ui_extras::FaderOrigin) -> Self
+pub fn pert_ui_extras::Fader<T>::height(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_extras::Fader<T>::markers(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_core::normalized::NormalizedValue>) -> Self
+pub fn pert_ui_extras::Fader<T>::new(pert_ui_runtime::parameter_binding::Parameter<T>) -> Self
+pub fn pert_ui_extras::Fader<T>::travel(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_extras::Fader<T>::width(self, pert_ui_scene::primitives::Length) -> Self
+impl<T: core::fmt::Debug + pert_ui_widgets::numeric_controls::DragValue> core::fmt::Debug for pert_ui_extras::Fader<T>
+pub fn pert_ui_extras::Fader<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_runtime::runtime::Component for pert_ui_extras::Fader<T>
+pub fn pert_ui_extras::Fader<T>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::pointer::CursorIcon>
+pub fn pert_ui_extras::Fader<T>::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::focusable(&self) -> bool
+pub fn pert_ui_extras::Fader<T>::hover_changed(&mut self, &mut pert_ui_runtime::runtime::EventContext, bool)
+pub fn pert_ui_extras::Fader<T>::input_reset(&mut self)
+pub fn pert_ui_extras::Fader<T>::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
+pub fn pert_ui_extras::Fader<T>::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
+pub fn pert_ui_extras::Fader<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Fader<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::Fader<T>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl<T> !core::marker::Freeze for pert_ui_extras::Fader<T>
+impl<T> !core::marker::Send for pert_ui_extras::Fader<T>
+impl<T> !core::marker::Sync for pert_ui_extras::Fader<T>
+impl<T> core::marker::Unpin for pert_ui_extras::Fader<T> where T: core::marker::Unpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for pert_ui_extras::Fader<T> where T: core::marker::UnsafeUnpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::UnsafeUnpin
+impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::Fader<T>
+impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::Fader<T>
+pub struct pert_ui_extras::Gauge
+impl pert_ui_extras::Gauge
+pub fn pert_ui_extras::Gauge::bands(self, impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_core::normalized::NormalizedValue, pert_ui_runtime::runtime::theme::ColorRole)>) -> Self
+pub fn pert_ui_extras::Gauge::markers(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_core::normalized::NormalizedValue>) -> Self
+pub fn pert_ui_extras::Gauge::new(pert_ui_runtime::live_source::SeriesSource<f32>, pert_ui_core::parameter::ParameterSpec<f32>) -> Self
+pub fn pert_ui_extras::Gauge::quiet_after(self, core::time::Duration) -> Self
+pub fn pert_ui_extras::Gauge::running_signal(self, impl core::convert::Into<pert_ui_runtime::signal::ReadSignal<bool>>) -> Self
+pub fn pert_ui_extras::Gauge::secondary(self, pert_ui_runtime::live_source::SeriesSource<f32>) -> Self
+impl core::fmt::Debug for pert_ui_extras::Gauge
+pub fn pert_ui_extras::Gauge::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::runtime::Component for pert_ui_extras::Gauge
+pub fn pert_ui_extras::Gauge::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Gauge::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
+pub fn pert_ui_extras::Gauge::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Gauge::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
+pub fn pert_ui_extras::Gauge::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::Gauge::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl core::marker::Freeze for pert_ui_extras::Gauge
+impl !core::marker::Send for pert_ui_extras::Gauge
+impl !core::marker::Sync for pert_ui_extras::Gauge
+impl core::marker::Unpin for pert_ui_extras::Gauge
+impl core::marker::UnsafeUnpin for pert_ui_extras::Gauge
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::Gauge
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::Gauge
+pub struct pert_ui_extras::Knob<T: pert_ui_widgets::numeric_controls::DragValue>(_)
+impl pert_ui_extras::Knob<f32>
+pub fn pert_ui_extras::Knob<f32>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Knob<T>
+pub fn pert_ui_extras::Knob<T>::arc_origin(self, pert_ui_extras::ArcOrigin) -> Self
+pub fn pert_ui_extras::Knob<T>::diameter(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_extras::Knob<T>::markers(self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_core::normalized::NormalizedValue>) -> Self
+pub fn pert_ui_extras::Knob<T>::new(pert_ui_runtime::parameter_binding::Parameter<T>) -> Self
+pub fn pert_ui_extras::Knob<T>::stroke(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_extras::Knob<T>::travel(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_extras::Knob<T>::variant(self, pert_ui_extras::KnobVariant) -> Self
+pub fn pert_ui_extras::Knob<T>::working_range(self, pert_ui_core::normalized::NormalizedValue, pert_ui_core::normalized::NormalizedValue) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Knob<T>
+pub fn pert_ui_extras::Knob<T>::disabled(self) -> Self
+pub fn pert_ui_extras::Knob<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_extras::Knob<T>::format(self, pert_ui_widgets::number_format::NumberFormat<T>) -> Self
+pub fn pert_ui_extras::Knob<T>::show_effective(self, bool) -> Self
+pub fn pert_ui_extras::Knob<T>::show_value(self, bool) -> Self
+pub fn pert_ui_extras::Knob<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self
+pub fn pert_ui_extras::Knob<T>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
+impl<T: core::fmt::Debug + pert_ui_widgets::numeric_controls::DragValue> core::fmt::Debug for pert_ui_extras::Knob<T>
+pub fn pert_ui_extras::Knob<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_runtime::runtime::Component for pert_ui_extras::Knob<T>
+pub fn pert_ui_extras::Knob<T>::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::cursor(&self, pert_ui_scene::primitives::Point) -> core::option::Option<pert_ui_runtime::pointer::CursorIcon>
+pub fn pert_ui_extras::Knob<T>::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::focusable(&self) -> bool
+pub fn pert_ui_extras::Knob<T>::hover_changed(&mut self, &mut pert_ui_runtime::runtime::EventContext, bool)
+pub fn pert_ui_extras::Knob<T>::input_reset(&mut self)
+pub fn pert_ui_extras::Knob<T>::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
+pub fn pert_ui_extras::Knob<T>::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
+pub fn pert_ui_extras::Knob<T>::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::Knob<T>::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::Knob<T>::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl<T> !core::marker::Freeze for pert_ui_extras::Knob<T>
+impl<T> !core::marker::Send for pert_ui_extras::Knob<T>
+impl<T> !core::marker::Sync for pert_ui_extras::Knob<T>
+impl<T> core::marker::Unpin for pert_ui_extras::Knob<T> where T: core::marker::Unpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::Unpin
+impl<T> core::marker::UnsafeUnpin for pert_ui_extras::Knob<T> where T: core::marker::UnsafeUnpin, <T as pert_ui_core::family::sealed::ParameterValueSeal>::Domain: core::marker::UnsafeUnpin
+impl<T> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::Knob<T>
+impl<T> !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::Knob<T>
+pub struct pert_ui_extras::RangeSlider
+impl pert_ui_extras::RangeSlider
+pub fn pert_ui_extras::RangeSlider::disabled(self) -> Self
+pub fn pert_ui_extras::RangeSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
+pub fn pert_ui_extras::RangeSlider::format(self, impl core::ops::function::Fn(&pert_ui_extras::SliderRange) -> alloc::string::String + 'static) -> Self
+pub fn pert_ui_extras::RangeSlider::new(&impl pert_ui_runtime::signal::StateOwner, pert_ui_runtime::signal::Signal<pert_ui_extras::SliderRange>, impl core::convert::Into<alloc::string::String>) -> core::result::Result<Self, pert_ui_runtime::layout::LayoutError>
+impl core::fmt::Debug for pert_ui_extras::RangeSlider
+pub fn pert_ui_extras::RangeSlider::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl pert_ui_runtime::runtime::Component for pert_ui_extras::RangeSlider
+pub fn pert_ui_extras::RangeSlider::arrange(&self, &mut pert_ui_runtime::layout::ArrangeContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::cancel_input(&mut self, &mut pert_ui_runtime::runtime::EventContext)
+pub fn pert_ui_extras::RangeSlider::child_surface(&self, &str) -> core::option::Option<pert_ui_runtime::runtime::surfaces::SurfaceKind>
+pub fn pert_ui_extras::RangeSlider::child_visible(&self, &str) -> bool
+pub fn pert_ui_extras::RangeSlider::deliver_notifications(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::dismiss_surface(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::runtime::surfaces::SurfaceDismissal) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::focus_lost(&mut self, &mut pert_ui_runtime::runtime::EventContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::focusable(&self) -> bool
+pub fn pert_ui_extras::RangeSlider::input_reset(&mut self)
+pub fn pert_ui_extras::RangeSlider::inspect(&self) -> pert_ui_runtime::diagnostics::ComponentDetails
+pub fn pert_ui_extras::RangeSlider::keyboard_event(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::input::KeyEvent, &pert_ui_runtime::input::KeyboardState) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::measure(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_runtime::layout::Constraints) -> core::result::Result<pert_ui_scene::primitives::Size, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::paint(&self, &mut pert_ui_runtime::drawing::Painter) -> core::result::Result<(), pert_ui_runtime::drawing::DrawError>
+pub fn pert_ui_extras::RangeSlider::pointer_input(&mut self, &mut pert_ui_runtime::runtime::EventContext, pert_ui_runtime::pointer::PointerEvent) -> core::result::Result<pert_ui_runtime::pointer::InputOutcome, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_extras::RangeSlider::reconcile(&mut self, Self) -> core::option::Option<pert_ui_runtime::runtime::Invalidation>
+pub fn pert_ui_extras::RangeSlider::retain_initial_children(&self) -> bool
+pub fn pert_ui_extras::RangeSlider::take_children(&mut self) -> alloc::vec::Vec<pert_ui_runtime::layout::Element>
+pub fn pert_ui_extras::RangeSlider::update(&mut self, &mut pert_ui_runtime::runtime::UpdateContext) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
+impl !core::marker::Freeze for pert_ui_extras::RangeSlider
+impl !core::marker::Send for pert_ui_extras::RangeSlider
+impl !core::marker::Sync for pert_ui_extras::RangeSlider
+impl core::marker::Unpin for pert_ui_extras::RangeSlider
+impl core::marker::UnsafeUnpin for pert_ui_extras::RangeSlider
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::RangeSlider
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::RangeSlider
+pub struct pert_ui_extras::SliderRange
+impl pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::continuous(f64, f64, f64, f64) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+pub fn pert_ui_extras::SliderRange::end(self) -> f64
+pub fn pert_ui_extras::SliderRange::start(self) -> f64
+pub fn pert_ui_extras::SliderRange::stepped(i32, i32, i32, i32, core::num::nonzero::NonZeroU32) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+pub fn pert_ui_extras::SliderRange::with_endpoints(self, f64, f64) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+pub fn pert_ui_extras::SliderRange::with_minimum_gap(self, f64) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
+impl core::clone::Clone for pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::clone(&self) -> Self
+impl core::cmp::PartialEq for pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::SliderRange
+pub fn pert_ui_extras::SliderRange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for pert_ui_extras::SliderRange
+impl core::marker::StructuralPartialEq for pert_ui_extras::SliderRange
+impl core::marker::Freeze for pert_ui_extras::SliderRange
+impl core::marker::Send for pert_ui_extras::SliderRange
+impl core::marker::Sync for pert_ui_extras::SliderRange
+impl core::marker::Unpin for pert_ui_extras::SliderRange
+impl core::marker::UnsafeUnpin for pert_ui_extras::SliderRange
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::SliderRange
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::SliderRange

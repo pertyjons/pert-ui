@@ -14,6 +14,19 @@ use pert_ui_extras::document::TextDocument;
 ```
 "#
 )]
+#![cfg_attr(
+    not(feature = "plot"),
+    doc = r#"
+Enable the optional `plot` feature to project typed records into series.
+
+```compile_fail,E0432
+use pert_ui_extras::plot::PlotSeries;
+```
+"#
+)]
+
+#[cfg(feature = "plot")]
+pub mod plot;
 
 fn reference_marks(
     positions: impl IntoIterator<Item = pert_ui::parameter::NormalizedValue>,

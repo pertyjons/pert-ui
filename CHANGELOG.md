@@ -7,6 +7,20 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added the optional `plot` feature in `pert-ui-extras` with `PlotSeriesId`,
+  `PlotSeries`, `PlotData` and `PlotError` to project shared records into
+  validated line series with explicit gaps. Added `PlotAxis`, `PlotScale`,
+  `PlotMapping`, `PlotLink` and `PlotSeries::reduced_lines` for linked navigation
+  and stroke reduction by physical pixel column.
+  Added `Plot`, `PlotX`, `PlotStyle`, `PlotAnnotation`, `PlotPlacement` and
+  `PlotSeries::{label, style, annotate}` for interactive lines, gradients,
+  shadows and persistent point labels.
+  Added `PlotSeries::{points, bars, band, area, horizontal, vertical}` for
+  mixed layers on the same axes.
+  Added `PlotEvent`, `Plot::on_event`, `Plot::legend`, `PlotAxisStyle`,
+  `Plot::{x_style, y_style}`, `PlotMarker` and `PlotStyle::marker` for point
+  selection, keyboard legend controls and axis and marker presentation.
+
 - Added `Document::decorations` and `DocumentLayout::set_decorations` for
   revision-checked text colors, diagnostic underlines and gutter marks.
   Build a batch of `DocumentDecoration` values with `DocumentDecorations::new`,

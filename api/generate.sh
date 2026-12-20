@@ -109,6 +109,7 @@ run_listings() {
     listing pert-ui-wgpu default
     listing pert-ui-extras default
     listing pert-ui-extras no-default --no-default-features
+    listing pert-ui-extras plot --features plot
     listing pert-ui-extras document --features document
     listing pert-ui-extras document-serde --features document-serde
     listing pert-ui default

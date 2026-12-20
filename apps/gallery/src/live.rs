@@ -356,7 +356,7 @@ impl Workload {
 
     /// The same two sources presented by the library's own `Trace` and
     /// `LevelMeter`, which need no consumer component at all.
-    pub(super) fn widgets_element(&self) -> Result<Element, RuntimeError> {
+    pub(super) fn widgets_element(&self, ui: &Runtime) -> Result<Element, RuntimeError> {
         let running = self.widgets_running.read_only();
         let signal = ParameterSpec::new("Synthetic waveform", -1.0, 1.0, 0.0)?;
         let level = ParameterSpec::new("Synthetic level", 0.0, 1.0, 0.0)?;
@@ -423,7 +423,7 @@ impl Workload {
                             .bands([(signal.normalize(&-1.)?,ColorRole::Error),(signal.normalize(&-0.8)?,ColorRole::Outline),(signal.normalize(&0.8)?,ColorRole::Error)])
                             .markers([signal.normalize(&0.)?]).secondary(self.level.clone())
                             .quiet_after(Duration::from_secs(1)).running_signal(running),
-                    )])]),
+                    )]), linked_plots(ui)?]),
             )).padding(MetricRole::ContentMargin).key("widgets-margin").structural()),
         ))
     }
@@ -877,11 +877,87 @@ pub(super) fn benchmark() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn linked_plots(ui: &Runtime) -> Result<Element, RuntimeError> {
+    use pert_ui_extras::plot::*;
+    let failure = |error| RuntimeError::from(pert_ui::ApplicationError::new(error));
+    Ok(frame("plots", "Linked measurements", {
+        let id = PlotSeriesId::new;
+        let time = PlotLink::new(ui, PlotAxis::linear(0., 8.)?);
+        let a = PlotSeries::line(id(), [(0., 2.), (2., 6.), (4., 4.), (6., 7.), (8., 3.)])
+            .map_err(failure)?
+            .label("North")
+            .annotate(
+                PlotAnnotation::at(6., 7.)
+                    .map_err(failure)?
+                    .label("High")
+                    .value("7 °C"),
+            )
+            .map_err(failure)?;
+        let b = PlotSeries::line_runs(
+            id(),
+            [
+                vec![(0., 5.), (1., 4.), (3., 7.)],
+                vec![(5., 2.), (7., 4.), (8., 5.)],
+            ],
+        )
+        .map_err(failure)?
+        .label("South")
+        .style(PlotStyle::default().role(ColorRole::Success));
+        let level = PlotAxis::linear(0., 10.)?;
+        let frequency = PlotAxis::log(10., 10000.)?;
+        let band = PlotSeries::band(
+            id(),
+            [[
+                (10., 1., 3.),
+                (100., 5., 8.),
+                (1000., 4., 7.),
+                (10000., 1., 4.),
+            ]],
+        )
+        .map_err(failure)?
+        .label("Range")
+        .style(PlotStyle::default().paint(Color::from_srgb8(37, 148, 222, 72)));
+        let response = PlotSeries::line(id(), [(10., 2.), (100., 6.), (1000., 5.), (10000., 2.)])
+            .map_err(failure)?
+            .label("Response")
+            .annotate(
+                PlotAnnotation::at(1000., 5.)
+                    .map_err(failure)?
+                    .label("1 kHz")
+                    .value("5 dB"),
+            )
+            .map_err(failure)?;
+        [
+            Label::new("Click a point to compare readings. Drag to pan, pinch or use Ctrl/Cmd and the wheel to zoom. Home resets the view.").key("instructions"),
+            Plot::new(&time,level,[a.clone()]).map_err(failure)?.legend(true).key("north").with_label("North temperature"),
+            Plot::new(&time,PlotAxis::linear(-2.,12.)?,[b.clone()]).map_err(failure)?.legend(true).key("south").with_label("South temperature"),
+            Plot::new(&time,level,[a,b]).map_err(failure)?.key("comparison").with_label("Temperature comparison"),
+            Label::new("Frequency in Hz on a logarithmic axis").key("frequency-label"),
+            Plot::new(frequency,level,[band,response,PlotSeries::horizontal(id(),3.).map_err(failure)?.label("Target")]).map_err(failure)?.key("frequency").with_label("Frequency response"),
+        ]
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const INTERVAL: Duration = Duration::from_nanos(16_666_667);
+
+    #[test]
+    fn measurement_card_lays_out_interactive_plots() -> Result<(), Box<dyn std::error::Error>> {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(920., 1400., 1.25)?)?;
+        let root = ui.mount_tree(linked_plots(&ui)?)?;
+        ui.flush(ui.now())?;
+        for key in ["north", "south", "comparison", "frequency"] {
+            let plot = ui.find_descendant(&root, key)?.ok_or("missing plot")?;
+            let bounds = ui.bounds(&plot)?.ok_or("missing bounds")?;
+            assert!(bounds.height() > 150., "{key} {bounds:?}");
+        }
+        ui.paint()?;
+        Ok(())
+    }
 
     fn mounted() -> (Runtime, Workload, Producer, WidgetId) {
         let mut ui = Runtime::new();

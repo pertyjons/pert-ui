@@ -68,6 +68,10 @@ run_examples() {
     cargo run --locked -p pert-ui-example-live-mixer -- --headless
     cargo run --locked -p pert-ui-example-log-explorer -- --headless --lines 10000
     cargo run --locked -p pert-ui-example-inventory -- --headless --items 2000
+    cargo run --locked -p pert-ui-example-plot-records -- --headless
+    cargo run --locked -p pert-ui-example-plot-records -- --dense --headless
+    cargo run --locked -p pert-ui-example-plot-records -- --linked --headless
+    cargo run --locked -p pert-ui-example-plot-records -- --frequency --headless
     cargo run --locked -p pert-ui-gallery -- --headless
 }
 
@@ -134,7 +138,7 @@ run_feature_matrix() {
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --no-deps
     section_end
 
-    section_start "pert-ui-extras (default, no-default, document, document-serde)"
+    section_start "pert-ui-extras (default, no-default, document, document-serde, plot combinations)"
     cargo test --locked -p pert-ui-extras
     cargo clippy --locked -p pert-ui-extras --all-targets -- -D warnings
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-extras --no-deps
@@ -145,6 +149,12 @@ run_feature_matrix() {
     cargo test --locked -p pert-ui-extras --features document-serde
     cargo clippy --locked -p pert-ui-extras --features document-serde --all-targets -- -D warnings
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-extras --features document-serde --no-deps
+    local features
+    for features in plot plot,document plot,document-serde; do
+        cargo test --locked -p pert-ui-extras --no-default-features --features "$features"
+        cargo clippy --locked -p pert-ui-extras --no-default-features --features "$features" --all-targets -- -D warnings
+        RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-extras --no-default-features --features "$features" --no-deps
+    done
     section_end
 
     section_start "pert-ui (images, image-formats, png, svg)"

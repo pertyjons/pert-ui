@@ -1,0 +1,16 @@
+[package]
+name = "pert-ui-example-plot-records"
+description = "Shared records in an editable table, list and line plot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+pert-ui = { workspace = true, features = ["desktop"] }
+pert-ui-extras = { workspace = true, features = ["plot"] }
+
+[lints]
+workspace = true

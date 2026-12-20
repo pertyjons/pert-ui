@@ -59,7 +59,7 @@ describe the earlier baseline.
 | 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **Implemented** | Selection only |
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **[Implemented](archive/document-decorations.md)** | See the document contract |
 | 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
-| 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | `pert-ui-widgets` (axis) + `pert-ui-extras` (optional `plot` feature) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
+| 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | [`pert-ui-extras` (optional `plot` feature)](interactive-plots.md) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
 | 16 | Following appended data | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **Implemented** | Incremental append remains separate |
 | 5 | Editable curves (tone curve / animation easing) | **Examples / probes first** on top of #1–#4 | **Medium** — high domain-policy risk; good integration probe | **P3 (Example first)** | **Large** (~500–800 LOC as example; ~2,000–3,500 total as extras control) |
 | 19 | Mixed property values (indeterminate `Checkbox` + multi-edit pattern) | `pert-ui-runtime` (`SemanticValue` / schema) + `pert-ui-widgets` | **Medium** — multi-object inspectors; requires versioned inspection schema change | **P3 (Probe first)** | **Medium** (~300–500 LOC / ~1,000–1,500 total incl. schema) |
@@ -298,7 +298,10 @@ that may lie outside the editable domain.
      completion because both transfer focus away from the editor. This needs a
      separate design for a caret-anchored interactive list that leaves focus in the
      editor and accepts forwarded navigation keys.
-3. **#6. Interactive plots**:
+3. **#6. Interactive plots** ([design](interactive-plots.md)):
+   - **6a.0 (implemented):** Project shared records into validated line series.
+     The [example](../examples/plot-records/) links selection and edits across
+     a table, list and custom plot.
    - **6a:** `Trace` ([live_widgets.rs](../crates/pert-ui-widgets/src/live_widgets.rs))
      reduces by *sample index* and ignores intra-column gaps, while logarithmic
      normalization already exists in `ParameterSpec`. Irregular `(x, y)` series need

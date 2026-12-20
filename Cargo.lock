@@ -1848,6 +1848,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-example-plot-records"
+version = "0.3.183"
+dependencies = [
+ "pert-ui",
+ "pert-ui-extras",
+]
+
+[[package]]
 name = "pert-ui-example-text-editor"
 version = "0.3.183"
 dependencies = [

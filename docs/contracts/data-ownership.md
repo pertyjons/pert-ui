@@ -35,6 +35,33 @@ permission rules instead; bindings that switch presence or work
 `Trace::running_signal`) and an action row's mark
 (`MenuItem::checked_signal`, `selected_signal`) have no fixed form.
 
+## Shared records and line data
+
+A `DataSource` view orders the records a projection visits. Project from the
+application's chronological view before sorting the table. Apply a shared
+filter before creating either presentation. The plot adapter retains only
+numeric pairs. A filtered view forms a continuous line unless the host
+supplies separate runs. Each series has its own x positions.
+
+Publish a fresh `PlotData` when coordinates or their row identities change.
+Clones share its identity. Guard pending point hits with this snapshot and
+the series ID before looking up an original sample position. Selection uses
+stable row keys. Offscreen rows remain eligible. The application decides
+whether a selection affects highlighting or membership.
+
+A `PlotEvent::Point` carries a shared snapshot, the series ID and original
+coordinates. Check that snapshot against the current projection before
+using an application-owned lookup. Local callbacks report successful
+gestures once. An error propagates without undoing completed writes.
+
+`Plot::bound` adopts a complete validated snapshot. Keep the same series ID
+across changes in order, and assign a new ID on recreation. Series captions
+belong to a snapshot. Rebuild sample annotations from the current record
+key after an edit or filter. A fixed plot annotation stays at its domain
+coordinates independently of changes in series membership. Shared links
+store x in domain units. Cursor and window changes are separate signal
+writes, and each panel owns its y window and local series visibility.
+
 ## Controlled controls
 
 `Checkbox::controlled`, `Toggle::controlled`, `InlineToggle::controlled` and

@@ -129,7 +129,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins, caps and shadows, then zoom to inspect their edges. |
 | Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
 | Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare linear, radial and sweep gradients below it. |
-| Text, graphics & appearance › Level & trace | `meters` | Start the producer. Compare the latest samples on the gauge with the held peak on the meter. |
+| Text, graphics & appearance › Level & trace | `meters` | Start the producer. Compare the latest samples on the gauge with the held peak on the meter. Scroll to Linked measurements to compare the same time across plots and inspect a logarithmic frequency response. |
 | Animation › Pixel effects | `pixels` | Click the plasma and press Space to cycle palettes, then press 2 to fly through the tunnel. |
 | Animation › Vector graphics | `vectors` | Drag to rotate, then press 2 to twist the mesh into rubber. |
 | Animation › Scrollers | `scrollers` | Edit the greeting, then click the preview and hold Up to deepen the wave. |

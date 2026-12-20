@@ -1,0 +1,6 @@
+data,mode,phase,p50_ns,p95_ns,allocations,net_bytes,peak_bytes,commands,paths,elements
+broken,plot,cold,0,0,4220,1291027,2962291,4106,0,0
+broken,plot,pan,0,0,2421,0,835680,2342,0,0
+broken,plot,cursor,0,0,47,0,835696,2344,0,0
+broken,plot,resize,0,0,2420,0,835680,2342,0,0
+broken,plot,idle,0,0,0,0,0,0,0,0

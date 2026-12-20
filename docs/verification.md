@@ -130,6 +130,44 @@ execution evidence. Every other matrix platform has **no native evidence**;
 headless CI does not change that status. A later run should record its OS patch,
 adapter and driver rather than infer missing details.
 
+On 2026-12-20, outside the target matrix, Fedora 45 Workstation on Wayland
+(kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770, Vulkan,
+mesa-vulkan-drivers-26.3.2-2.fc45.x86_64) passed the selected
+`native_cpu_gpu_parity` check with clipboard checks skipped. A separate
+temporary offscreen probe compared CPU and GPU channels for the plot records
+example at 960 × 820 logical pixels, scales 1, 1.25 and 2, with and without
+a cursor. The largest absolute 8-bit channel difference was one for
+`--linked` and two for `--frequency` with overlapping translucent layers.
+These are observed differences, without a per-command parity classification
+or a manual interaction check.
+
+On the same Fedora 45 hardware on 2026-12-20, a temporary instrumented
+debug build at the plot focus fix (`abad509`) recorded Vulkan timestamps
+around the offscreen gallery encoder, including stroke coverage, layers
+and the root pass. Each row measures the whole visible Level & trace page
+scrolled to the chosen plot at 1280 × 800 logical pixels. The runtime driver
+alternated clicks 25 logical pixels to either side of center, then applied
+a 2× pinch and alternated horizontal scrolls of 20 logical pixels. Each
+condition ran once, discarding 10 frames and measuring 60 serially.
+Columns show GPU p50 / p95 in milliseconds. Forced redraws of an unchanged
+scene are the control. These observations exclude CPU preparation, uploads
+before the encoder, readback, window presentation and input latency.
+
+| Plot | Scale | Unchanged | Cursor | Pan |
+|---|---:|---:|---:|---:|
+| Comparison | 1 | 1.16 / 1.32 | 1.18 / 1.39 | 0.71 / 1.43 |
+| Frequency | 1 | 1.47 / 1.48 | 1.47 / 1.48 | 0.68 / 1.22 |
+| Comparison | 1.25 | 1.95 / 1.97 | 1.02 / 2.05 | 2.08 / 2.10 |
+| Frequency | 1.25 | 2.18 / 2.19 | 2.19 / 2.22 | 1.00 / 1.14 |
+
+The machine was shared and GPU clocks were uncontrolled. The scenes differ
+after zoom, so the numbers cannot isolate the cost of a gesture. A visual
+check at scale 1 of the focused Intervals entry in the frequency example showed
+a continuous ring after hiding and restoring the bars. CPU regression tests
+sample both focus bands in the visible and hidden states at scales 1, 1.25
+and 2. The gallery test exercises runtime input routing and page changes.
+Native OS gesture translation and other GPUs remain unverified here.
+
 A run on 2026-11-13 at 0.3.118, with the renderers covering strokes
 themselves, passed the 18 checks other than the clipboard's, which was left
 out: Fedora 45, kernel 7.3.3-300.fc45.x86_64, GNOME on Wayland, Intel UHD
@@ -672,6 +710,10 @@ both document configurations. The disabled module has an import rejection
 doctest. Check `cargo tree --locked -p pert-ui-extras -e normal` with and
 without each document feature for unwanted desktop
 dependencies and check that the facade has no reverse edge to extras.
+
+The matrix also checks `plot` alone and with each document configuration
+in extras, with default features disabled. The disabled import doctest
+checks that the plot module remains opt-in.
 
 For each library package, inspect `cargo package --list`, verify packaging, and
 run `cargo publish --dry-run` when its dependency versions are

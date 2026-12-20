@@ -36,6 +36,18 @@ a keyboard step. Share a formatter between `RangeSlider::format` and
 `SliderRange::with_endpoints` to validate an external edit on the existing
 scale before writing the pair. Both methods have runnable examples.
 
+## Line data
+
+The optional `plot` feature exposes `pert_ui_extras::plot` for interactive plots.
+Project records from the same `DataSource` as a table or list with
+`PlotSeries::line_from`. Use `PlotSeries::line` for numeric iterators or
+`PlotSeries::line_runs` for explicit gaps. X must strictly increase even
+across gaps. Keep each `PlotSeriesId` for the lifetime of that series.
+Publish the validated `PlotData` together with the corresponding row keys.
+Use `Plot::new` for fixed layers or `Plot::bound` for updates. Share a
+`PlotLink` across panels. Add permanent captions with `Plot::annotation`
+or attach a caption to an exact sample with `PlotSeries::annotate`.
+
 ## Large documents
 
 Enable `document` on this package. The application owns the text and file

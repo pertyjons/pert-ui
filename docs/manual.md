@@ -123,6 +123,51 @@ See the [complete example](../crates/pert-ui-extras/README.md#large-documents)
 and **Controls & forms › Large documents** in the gallery. Use `TextArea`
 for multiline forms backed by a string.
 
+## Plotting records
+
+Enable `plot` on `pert-ui-extras` to use the line data adapters in
+`pert_ui_extras::plot`. Keep the typed `DataSource` in the application.
+Use `PlotSeries::line_from` on its chronological view for each numeric
+field and `DataSource::table_rows` on a separately sorted view. Collect the series with
+`PlotData::new` before updating the display. The adapter supplies the data
+for a custom component. The [plot records example](../examples/plot-records/)
+shows how to map a point back to a stable row key, share selection with a
+list and table, and update the graph after a cell edit.
+
+For a custom plot, use `PlotAxis::linear` or `PlotAxis::log` and map its
+visible window to each panel width. `PlotLink` shares a window and optional
+cursor across panels in the same runtime. Use `PlotSeries::reduced_lines`
+with the painter pixel scale for drawing, and original samples for readings.
+
+Use `Plot::new` for fixed layers or `Plot::bound` with a read signal for
+changing data. Pass the same `&PlotLink` to share horizontal navigation and
+clicks. An unlinked plot accepts a `PlotAxis` directly. Hover hints are
+transient. `PlotAnnotation::at(x, y)?.label("Peak").value("7 V")` creates
+a permanent caption. Add it with `Plot::annotation` for a location, or
+`PlotSeries::annotate` for an exact point on one series. The latter follows
+series visibility and expires with that series snapshot. Labels try other
+sides before giving up when space is tight. `PlotStyle::gradient` interprets
+positions as fractions of the plot, keeping the ramp continuous across gaps.
+
+Persistent captions get priority over hover hints. To select a record from
+a plot, handle `PlotEvent::Point` in `Plot::on_event`. Check the snapshot
+and series ID before resolving the original x to a stable key. The listener
+receives local input only. Moving a shared cursor does not echo through
+the other panels.
+
+Use `PlotAxisStyle` with `x_style` and `y_style` to format ticks, add titles,
+reserve space or suppress repeated labels and grid lines. Point marks
+alternate circles and squares unless overridden by `PlotStyle::marker`.
+The legend appears for multiple layers by default. Override with `legend`.
+Tab through entries, including those beyond the visible strip, and press
+Space to toggle a layer. Shift+Tab moves back toward the plot.
+
+Draw layers in the order supplied to `Plot`. A `band` takes runs of
+(x, low, high), an `area` takes a baseline and runs of (x, y), and `bars`
+take a baseline and nonoverlapping (left, right, value) intervals. Add
+`points` for individual observations and `horizontal` or `vertical` for
+reference levels. Log axes require positive baselines and endpoints.
+
 ## Example applications
 
 The [example applications](../examples/README.md) each have their own Cargo
