@@ -1,24 +1,25 @@
 # Interactive plots in pert-ui-extras
 
-Status: Active (2026-12-20, Studio editor #6). The 6a.0 line data API and
-[shared records example](../examples/plot-records/) are implemented.
-The 6a [dense line reference](../examples/plot-records/src/dense.rs) uses
-a logarithmic x axis and a fixed linear y axis. The shared mapping and reduction
-now live in extras. The example remains the hand-painted baseline. The shared widget,
-mixed layers and persistent labels are available. The interaction and
-performance targets below remain under evaluation.
+Status: Done (2026-12-20, Studio editor #6, implemented in `ffcf173c`).
 
-The 6b public probe includes linked and frequency examples, keyboard legend
-navigation, point events, tick formatting and cached axis layouts. Persistent
-labels take precedence over hover hints. The native comparison is recorded
-in [verification](../docs/verification.md#native-evidence). The [matched release
-study](plot-probe/README.md) completes step 4 for headless line recording.
-Retain the shared widget in extras and the owned
-custom-painter adapter. Backend timings and interaction latency remain open.
+The [shared records example](../../examples/plot-records/) connects table and list
+selection to a plot. The [hand-painted baseline](../../examples/plot-records/src/dense.rs)
+and the shared widget use the same mapping and reduction. The linked and
+frequency examples exercise mixed layers, persistent labels and keyboard
+navigation.
+
+The [release study](../plot-probe/README.md) supports keeping the widget and
+geometry cache in extras and the owned reduction adapter for custom painters.
+The [native checks](../../docs/verification.md#native-evidence) include CPU/GPU
+comparisons and offscreen Vulkan timings. The maintainer also reported manual
+verification. Full backend comparisons and input-to-display latency measurements
+remain separate follow-ups outside the Studio milestone.
+
+The sections below preserve the original design and evaluation criteria.
 
 ## Consumer and scope
 
-[Compare irregular sensor recordings](studio-editor-gaps.md#6-interactive-plots)
+[Compare irregular sensor recordings](../studio-editor-gaps.md#6-interactive-plots)
 in two panels with different sampling times, y scales, widths and gutters.
 Pan or zoom either panel, inspect both recordings at the same x and distinguish
 a missing reading from a zero. Then overlay both in one panel and repeat.
@@ -29,7 +30,7 @@ them. Editing points, interpolation policies for editable curves, acquisition
 and real-time transport stay outside this feature.
 
 Keep the entire new surface under `pert_ui_extras::plot`, behind an opt-in
-`plot` feature. Follow the [package boundaries](../docs/architecture.md#package-boundaries).
+`plot` feature. Follow the [package boundaries](../../docs/architecture.md#package-boundaries).
 Extras uses only the public facade with defaults disabled. Examples depend
 directly on extras and the facade, opting into native startup themselves.
 No base crate depends on extras. The plot replaces custom component work for
@@ -39,11 +40,11 @@ these comparisons. Hand painting remains available for specialized views.
 
 | Existing code | Decision |
 |---|---|
-| [AxisMapping](../crates/pert-ui-widgets/src/axis_mapping.rs) and [interval timeline](../examples/interval-editor/src/timeline.rs) | Compose the existing relative f64 mapping, ticks, pan and anchored zoom. Put domain conversion, log ticks and paired x/y geometry in extras. Keep the timeline's playback and timebase rules there. |
-| [Parameter mapping](../crates/pert-ui-core/src/family.rs) | Reuse the positive-domain invariant. A parameter's bounded f32 normalization loses offscreen values and precision required for f64 navigation. No new parameter or core API. |
-| [Trace](../crates/pert-ui-widgets/src/live_widgets.rs) and [Gauge](../crates/pert-ui-extras/src/gauge.rs) | Preserve their bounded live sources and freshness rules. Trace bins by retained sample index and tolerates breaks inside a column. Reuse its physical-column idea. A single reducer would change either gap semantics or placement. |
-| [ZoomView](../crates/pert-ui-widgets/src/zoom_view.rs), [tone curve](../examples/tone-curve/src/main.rs) and [projection](../crates/pert-ui-scene/src/geometry/projection.rs) | Reuse WheelGesture, DragTracker, capture and point projection for screen-space proximity. ZoomController serves one mount with a uniform transform. A shared domain window must work across different panel sizes. |
-| [Painter paths](../crates/pert-ui-runtime/src/geometry.rs), [shadows](../crates/pert-ui-runtime/src/shapes.rs) and [paint contract](../docs/rendering-platform.md#gradient-paints) | Reuse the public drawing primitives and clipping. Share paint resolution across marks, references and legends. Keep the renderers unchanged. |
+| [AxisMapping](../../crates/pert-ui-widgets/src/axis_mapping.rs) and [interval timeline](../../examples/interval-editor/src/timeline.rs) | Compose the existing relative f64 mapping, ticks, pan and anchored zoom. Put domain conversion, log ticks and paired x/y geometry in extras. Keep the timeline's playback and timebase rules there. |
+| [Parameter mapping](../../crates/pert-ui-core/src/family.rs) | Reuse the positive-domain invariant. A parameter's bounded f32 normalization loses offscreen values and precision required for f64 navigation. No new parameter or core API. |
+| [Trace](../../crates/pert-ui-widgets/src/live_widgets.rs) and [Gauge](../../crates/pert-ui-extras/src/gauge.rs) | Preserve their bounded live sources and freshness rules. Trace bins by retained sample index and tolerates breaks inside a column. Reuse its physical-column idea. A single reducer would change either gap semantics or placement. |
+| [ZoomView](../../crates/pert-ui-widgets/src/zoom_view.rs), [tone curve](../../examples/tone-curve/src/main.rs) and [projection](../../crates/pert-ui-scene/src/geometry/projection.rs) | Reuse WheelGesture, DragTracker, capture and point projection for screen-space proximity. ZoomController serves one mount with a uniform transform. A shared domain window must work across different panel sizes. |
+| [Painter paths](../../crates/pert-ui-runtime/src/geometry.rs), [shadows](../../crates/pert-ui-runtime/src/shapes.rs) and [paint contract](../../docs/rendering-platform.md#gradient-paints) | Reuse the public drawing primitives and clipping. Share paint resolution across marks, references and legends. Keep the renderers unchanged. |
 
 First try the mapper and cursor lookup as example-local helpers in the
 baseline and a custom inspector. Compare gesture math with the timeline
@@ -53,14 +54,14 @@ A common internal implementation for every plot layer is required from day one.
 
 ## 6a.0 Shared records for collections and plots
 
-Start with the existing [DataSource](../crates/pert-ui-widgets/src/rows.rs).
+Start with the existing [DataSource](../../crates/pert-ui-widgets/src/rows.rs).
 It owns a UI-local snapshot of records. Clones share storage. Its
 `list_rows` (lists and grids), `table_rows` and `tree_rows` adapters build
 presentation sources. Those sources do not expose the original typed
 records. Keep the snapshot in the application and project from it directly.
 This works for offscreen records without mounting rows, parsing formatted
 cell text or treating a column index as a field. See the existing
-[shared selection example](../apps/gallery/src/pages/data.rs).
+[shared selection example](../../apps/gallery/src/pages/data.rs).
 
 The headless example compares `PlotSeries::line` over an iterator with
 `PlotSeries::line_from` taking `&DataSource<T>` and a field projection.
@@ -109,7 +110,7 @@ let data = PlotData::new([temperature, target])?;
 
 ### Selection probe
 
-Use one [ListSelection](../crates/pert-ui-widgets/src/list_selection.rs)
+Use one [ListSelection](../../crates/pert-ui-widgets/src/list_selection.rs)
 for the table and list. Compare highlighting selected samples over all
 records with plotting only records whose stable keys occur in `selected()`.
 Use `active()` for the keyboard navigation target. Resolve keys through
@@ -235,7 +236,7 @@ revocation, link replacement or an external view change stop the gesture
 and clear local previews. No rollback over a newer write. Do not mistake
 a refreshed pointer position for user movement. Preserve the shared cursor
 until explicitly cleared or moved. Offscreen cursors stay hidden. Follow
-[input](../docs/contracts/input-focus.md) and [callback timing](../docs/contracts/callback-timing.md).
+[input](../../docs/contracts/input-focus.md) and [callback timing](../../docs/contracts/callback-timing.md).
 User-write callbacks run in input after successful writes, propagate errors
 once and never echo application writes or updates in sibling plots.
 Propagate write failures and cancel capture. Observe shared state through
@@ -365,5 +366,5 @@ and paint failures per the rendering contract.
 5. For implementation update feature-matrix, disabled-import doctests,
    API listings, examples, manual, contracts and changelog together.
    Exercise plot alone, with document features and with desktop defaults
-   disabled. Follow [verification](../docs/verification.md) for platform,
+   disabled. Follow [verification](../../docs/verification.md) for platform,
    release, packaging and independent review evidence.

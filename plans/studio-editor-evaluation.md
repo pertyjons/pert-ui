@@ -1,6 +1,10 @@
 # Evaluation and plan: General editor capabilities
 
-Status: Active (steps 0–10 done; step 11+ open).
+Status: Active (2026-12-20, steps 0–10 done, #15a and #6 complete in step 11).
+
+Next in step 11 is **#15b**, a caret-anchored completion probe that preserves
+editor focus. Then investigate **#19** (mixed property values) and **#20**
+(overview navigator). See the [execution order](#recommended-execution-order).
 
 pert-ui, 2026-12-17 · Codebase evaluation of [studio-editor-gaps.md](studio-editor-gaps.md)
 (reviewed against `b34478f` and the in-progress example-package move, including an
@@ -59,7 +63,7 @@ describe the earlier baseline.
 | 9c | Table editing part 3: cell ranges | `pert-ui-widgets` (`Table`, aligned with `follow-ups.md`) | **High** — selection across rows and columns | **Implemented** | Selection only |
 | 15a | Text decorations in `Document` (**paint-only**: spans, diagnostics, gutter marks) | `pert-ui-extras` (`document`) | **High** — makes `Document` viable as a code/JSON/script editor | **[Implemented](archive/document-decorations.md)** | See the document contract |
 | 15b | Caret-anchored suggestion list (completion without stealing focus) | **Separate design** (`runtime` + `widgets` + `document`) | **Medium–High** — neither `Popover` nor `QuickPick` preserves editor focus | **P3 (Separate design)** | **Large** (~600–1,000 LOC / ~1,800–2,800 total) |
-| 6 | Interactive plots: **6a** log axis + x-binned reduction -> **6b** `Plot` | [`pert-ui-extras` (optional `plot` feature)](interactive-plots.md) | **High** — science, sensor comparison, profiling | **P2 (Separate design)** | **Very large** (~1,800–3,000 LOC / ~4,500–7,000 total) |
+| 6 | Interactive plots | [`pert-ui-extras` (optional `plot` feature)](archive/interactive-plots.md) | **High** — science, sensor comparison, profiling | **Implemented** | [Release study](plot-probe/README.md) |
 | 16 | Following appended data | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **Implemented** | Incremental append remains separate |
 | 5 | Editable curves (tone curve / animation easing) | **Examples / probes first** on top of #1–#4 | **Medium** — high domain-policy risk; good integration probe | **P3 (Example first)** | **Large** (~500–800 LOC as example; ~2,000–3,500 total as extras control) |
 | 19 | Mixed property values (indeterminate `Checkbox` + multi-edit pattern) | `pert-ui-runtime` (`SemanticValue` / schema) + `pert-ui-widgets` | **Medium** — multi-object inspectors; requires versioned inspection schema change | **P3 (Probe first)** | **Medium** (~300–500 LOC / ~1,000–1,500 total incl. schema) |
@@ -298,19 +302,12 @@ that may lie outside the editable domain.
      completion because both transfer focus away from the editor. This needs a
      separate design for a caret-anchored interactive list that leaves focus in the
      editor and accepts forwarded navigation keys.
-3. **#6. Interactive plots** ([design](interactive-plots.md)):
-   - **6a.0 (implemented):** Project shared records into validated line series.
-     The [example](../examples/plot-records/) links selection and edits across
-     a table, list and custom plot.
-   - **6a:** `Trace` ([live_widgets.rs](../crates/pert-ui-widgets/src/live_widgets.rs))
-     reduces by *sample index* and ignores intra-column gaps, while logarithmic
-     normalization already exists in `ParameterSpec`. Irregular `(x, y)` series need
-     a **new x-binned min/max reduction** that preserves gaps, plus logarithmic
-     ticks, panning and anchored zoom alongside `AxisMapping`
-     ([axis_mapping.rs](../crates/pert-ui-widgets/src/axis_mapping.rs)).
-   - **6b:** Optional `plot` feature in `pert-ui-extras` (lines, points, bars,
-     ranges, filled areas, reference marks, legends, linked cursors) benchmarked
-     against a hand-painted baseline.
+3. **#6. Interactive plots** ([completed design](archive/interactive-plots.md)):
+   - **Implemented.** The [shared records example](../examples/plot-records/)
+     links selection and edits across a table, list and custom plot. The shared
+     widget supports logarithmic axes, gap-preserving reduction and linked views.
+   - The [release study](plot-probe/README.md) and [native measurements](../docs/verification.md#native-evidence)
+     support closing #6. Further backend and latency measurements are optional.
 4. **#16. Following appended data**:
    - **Implemented:** List, table and tree controllers expose
      `scroll_position()` and `set_follow_end`. The gallery and Log Explorer
@@ -378,8 +375,9 @@ Done in 0.3.183: `Rect::center`, `inset`, `offset`, `from_corners` and `union`, 
 `Point::offset` and `distance`. `union` and `from_corners` were included at the
 maintainer's request regardless of how many places use them. `from_corners` covers the
 normalized rectangle in #4. `Painter::fill_triangle` keeps its own bounds calculation,
-since rounding in two steps could admit a triangle that is too large. The remaining parts
-of #3 (`Rect::intersects` and `contains_rect`, segments and polylines) are still open.
+since rounding in two steps could admit a triangle that is too large. Steps 3–4 completed the
+[rectangle, segment and polyline queries](archive/editor-primitives.md#results-on-2026-12-18)
+from #3. Path queries remain deferred.
 
 ### H3. List rows from ordinary data
 
@@ -437,15 +435,13 @@ a list, a grid and choice controls.
 ## Recommended execution order
 
 0. Done in `50d36f5`: the example applications are packages in `examples/`.
-1. Done in 0.3.183: **H1** and **H2**. The remaining queries of **#3** are
-   left to the probe in step 3.
+1. Done in 0.3.183: **H1** and **H2**.
 2. Done: **#8** (`InlineToggle::controlled(bool, ...)`) with workspace restoration
    through `Dynamic` over `ToolWindowController::expanded_binding`.
-3. Probe **#1, #2, segment/polyline #3, #4 and captured #11** together in
-   `examples/diagram-editor` and the interval editor using today's public APIs.
-   Check the resulting helpers in a tone curve view.
-4. Extract shared behavior and small complementary operations. Name what each
-   replaces. Keep marquee (#4) as example code if its shared core stays tiny.
+3. Done. The diagram and interval editors exercised **#1–4** and **#11**.
+   The tone curve provided an independent check.
+4. Done. The [editor probes](archive/editor-primitives.md#results-on-2026-12-18)
+   yielded shared geometry and drag helpers. Selection policy stays in examples.
 5. Done. **H3** and **H4** simplify the examples and the guide.
 6. [Settings probes](archive/settings-panel.md) implemented for **#7a–c, #12, #13 and #14**.
    **#7d** concluded with one step per event after the maintainer tried both devices.
@@ -453,5 +449,6 @@ a list, a grid and choice controls.
 8. **#9a** implemented in the table and virtualized collections.
 9. **#9b** implemented for frozen leading columns.
 10. **#9c / D1** implemented for cell selection. D2 and D3 deferred.
-11. **#15a** implemented. Continue with the separate consumer-backed design
-    for **#6** (`Plot`), then probes for **#15b**, **#19** and **#20**.
+11. **#15a** and **#6** are complete. Probe **#15b** next, then **#19**
+    and **#20**. Record the outcome of each probe, including any decision
+    to keep behavior in application code.
