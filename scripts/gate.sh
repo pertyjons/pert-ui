@@ -213,10 +213,27 @@ run_dev_local() {
     run_doc_hygiene
 }
 
-if [ "$#" -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
+if [ "$#" -eq 0 ]; then
     usage
     exit 0
 fi
+
+# Validate all arguments before executing any profile.
+for profile in "$@"; do
+    case "$profile" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        fmt|clippy|test|examples|doc|workspace-dev|workspace-release|loom|diagnostics|consistency|doc-hygiene|api-update|api|feature-matrix|packaging|dev-local)
+            ;;
+        *)
+            echo "scripts/gate.sh: unknown profile '$profile'" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+done
 
 for profile in "$@"; do
     case "$profile" in
@@ -236,10 +253,5 @@ for profile in "$@"; do
         feature-matrix) run_feature_matrix ;;
         packaging) run_packaging ;;
         dev-local) run_dev_local ;;
-        *)
-            echo "scripts/gate.sh: unknown profile '$profile'" >&2
-            usage >&2
-            exit 2
-            ;;
     esac
 done

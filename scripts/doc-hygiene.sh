@@ -38,12 +38,17 @@ mode = sys.argv[2]
 
 MAX_AGENTS_BYTES = 16384
 GITHUB_PREFIX = "https://github.com/pertyjons/pert-ui/blob/main/"
-INLINE_LINK_RE = re.compile(r"!?\[[^\]]+\]\(([^)\s]+)\)")
+# Match inline links and images, including empty alt `![](img.png)` and optional titles `[a](b "t")`.
+INLINE_LINK_RE = re.compile(
+    r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+(?:\"[^\"]*\"|'[^']*'))?\)"
+)
 REF_DEF_RE = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 INLINE_CODE_RE = re.compile(r"(`+)[^`\n]+?\1")
+FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})")
 PLAN_STATUS_RE = re.compile(
-    r"^(?:\*\*)?Status:\s*(Active|Draft|Handover|Superseded|Done)\b"
+    r"^(?:\*\*)?Status:\s*(Active|Draft|Handover|Superseded|Done)(?:$|\s|[.(,:—])"
 )
+WISHLIST_RE = re.compile(r"(^|/)WISHLIST\.md(#|$)")
 
 
 def slugify(title: str) -> str:
@@ -65,13 +70,23 @@ def slugify(title: str) -> str:
 
 def strip_fenced_code(text: str) -> str:
     out = []
-    in_fence = False
+    fence_char = None
+    fence_len = 0
     for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-            out.append("")
-            continue
-        out.append("" if in_fence else line)
+        m = FENCE_RE.match(line)
+        if m:
+            marker = m.group(1)
+            if fence_char is None:
+                fence_char = marker[0]
+                fence_len = len(marker)
+                out.append("")
+                continue
+            elif marker[0] == fence_char and len(marker) >= fence_len and line.strip() == marker:
+                fence_char = None
+                fence_len = 0
+                out.append("")
+                continue
+        out.append("" if fence_char is not None else line)
     return "\n".join(out)
 
 
@@ -89,13 +104,7 @@ def mask_inline_code(text: str) -> str:
 def extract_anchors(text: str) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
-    in_fence = False
-    for line in text.splitlines():
-        if line.lstrip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
-            continue
+    for line in strip_fenced_code(text).splitlines():
         m = re.match(r"^#{1,6}\s+(.*?)\s*#*\s*$", line)
         if m:
             base = slugify(m.group(1))
@@ -164,17 +173,22 @@ def check_repo(repo_root: pathlib.Path, files: list[pathlib.Path]) -> list[str]:
                     f"{claude_md.relative_to(repo_root)}: must contain only '@AGENTS.md'"
                 )
 
-    def check_target(src: pathlib.Path, raw_url: str, is_rustdoc: bool) -> None:
+    def check_target(
+        src: pathlib.Path, raw_url: str, is_rustdoc: bool, wishlist_only: bool = False
+    ) -> None:
         rel_src = src.relative_to(repo_root)
         url = raw_url.strip().strip("<>")
         if not url:
             return
 
-        # Reject markdown links to git-ignored WISHLIST.md.
-        if re.search(r"(^|/)WISHLIST\.md(#|$)", url):
+        # Reject markdown links to git-ignored WISHLIST.md in all tracked files.
+        if WISHLIST_RE.search(url):
             errors.append(
                 f"{rel_src}: tracked file links to git-ignored WISHLIST.md ({url})"
             )
+            return
+
+        if wishlist_only:
             return
 
         if url.startswith(GITHUB_PREFIX):
@@ -214,15 +228,12 @@ def check_repo(repo_root: pathlib.Path, files: list[pathlib.Path]) -> list[str]:
     # 3 & 4. Validate links in markdown and Rust doc comments.
     for p in files:
         rel = p.relative_to(repo_root)
-        if rel.name == "CHANGELOG.md":
-            continue
-        if (
+        is_historical = rel.name == "CHANGELOG.md" or (
             len(rel.parts) >= 4
             and rel.parts[0] == "plans"
             and rel.parts[1] == "rendering"
             and "results" in rel.parts
-        ):
-            continue
+        )
 
         if p.suffix == ".md":
             is_rustdoc_md = (
@@ -230,19 +241,21 @@ def check_repo(repo_root: pathlib.Path, files: list[pathlib.Path]) -> list[str]:
             )
             text = p.read_text(encoding="utf-8", errors="replace")
             for url in extract_markdown_links(text):
-                check_target(p, url, is_rustdoc=is_rustdoc_md)
+                check_target(p, url, is_rustdoc=is_rustdoc_md, wishlist_only=is_historical)
         elif p.suffix == ".rs":
             text = p.read_text(encoding="utf-8", errors="replace")
             for url in extract_rustdoc_links(text):
-                check_target(p, url, is_rustdoc=True)
+                check_target(p, url, is_rustdoc=True, wishlist_only=is_historical)
 
-    # 5. Top-level plans/*.md must start with a valid lifecycle Status: token.
+    # 5. Top-level plans/*.md must start with a valid lifecycle Status: token
+    #    outside fenced code blocks.
     plans_dir = repo_root / "plans"
     if plans_dir.is_dir():
         for p in sorted(plans_dir.glob("*.md")):
             if p.name == "README.md":
                 continue
-            head = p.read_text(encoding="utf-8", errors="replace").splitlines()[:10]
+            stripped = strip_fenced_code(p.read_text(encoding="utf-8", errors="replace"))
+            head = stripped.splitlines()[:10]
             if not any(PLAN_STATUS_RE.match(line.strip()) for line in head):
                 errors.append(
                     f"{p.relative_to(repo_root)}: missing valid "
@@ -259,15 +272,19 @@ def run_self_test() -> None:
     assert slugify("Drag & drop") == "drag--drop"
     assert slugify("API: v1.0") == "api-v10"
 
-    # Inline-code link masking vs literal code examples.
+    # Inline-code link masking, titles, empty-alt images and tilde fences.
     sample = (
         "Literal example: `[ignored](missing.md)`.\n"
         "Real backtick link: [`Example`](real_missing.md).\n"
-        "Wishlist bypass: [`WISHLIST.md`](WISHLIST.md).\n"
-        "Image link: ![shot](missing.png).\n"
+        'Titled wishlist bypass: [x](WISHLIST.md "details").\n'
+        "Empty alt image: ![](missing.png).\n"
+        "~~~\n"
+        "[inside tilde fence](ignored_fence.md)\n"
+        "~~~\n"
     )
     urls = extract_markdown_links(sample)
     assert "missing.md" not in urls, urls
+    assert "ignored_fence.md" not in urls, urls
     assert "real_missing.md" in urls, urls
     assert "WISHLIST.md" in urls, urls
     assert "missing.png" in urls, urls
@@ -277,6 +294,9 @@ def run_self_test() -> None:
         troot = pathlib.Path(tmp).resolve()
         (troot / "AGENTS.md").write_text("# Root\n")
         (troot / "CLAUDE.md").write_text("@AGENTS.md\n")
+        (troot / "CHANGELOG.md").write_text(
+            "Historical [old](gone.md) ok, but [bad](WISHLIST.md) fails.\n"
+        )
         (troot / "sub").mkdir()
         (troot / "sub/AGENTS.md").write_text("# Sub without CLAUDE\n")
         (troot / "docs").mkdir()
@@ -286,24 +306,30 @@ def run_self_test() -> None:
             "[ok2](a.md#foo_bar)\n"
             "[bad_anchor](a.md#input-focus)\n"
             "[`broken`](nope.md)\n"
-            "[`WISHLIST.md`](../WISHLIST.md)\n"
-            "![img](missing.png)\n"
+            '[titled](../WISHLIST.md "info")\n'
+            "![](missing.png)\n"
         )
         (troot / "plans").mkdir()
         (troot / "plans/good.md").write_text("# Good\n\nStatus: Active (ok).\n")
-        (troot / "plans/bad.md").write_text("# Bad\n\nStatus: reviewed yesterday.\n")
+        (troot / "plans/bad1.md").write_text("# Bad1\n\nStatus: reviewed yesterday.\n")
+        (troot / "plans/bad2.md").write_text("# Bad2\n\nStatus: Active-invalid.\n")
+        (troot / "plans/bad3.md").write_text("# Bad3\n\n```\nStatus: Active\n```\n")
 
         all_files = sorted(p for p in troot.rglob("*") if p.is_file())
         errs = check_repo(troot, all_files)
         joined = "\n".join(errs)
+        assert "CHANGELOG.md: tracked file links to git-ignored WISHLIST.md" in joined, joined
+        assert "gone.md" not in joined, joined
         assert "sub/AGENTS.md: missing sibling CLAUDE.md" in joined, joined
         assert "broken anchor '#input-focus'" in joined, joined
         assert "broken link target 'nope.md'" in joined, joined
-        assert "git-ignored WISHLIST.md" in joined, joined
+        assert "docs/b.md: tracked file links to git-ignored WISHLIST.md" in joined, joined
         assert "broken link target 'missing.png'" in joined, joined
-        assert "plans/bad.md: missing valid" in joined, joined
+        assert "plans/bad1.md: missing valid" in joined, joined
+        assert "plans/bad2.md: missing valid" in joined, joined
+        assert "plans/bad3.md: missing valid" in joined, joined
         assert "plans/good.md" not in joined, joined
-        assert len(errs) == 6, f"Expected 6 errors, got {len(errs)}:\n{joined}"
+        assert len(errs) == 9, f"Expected 9 errors, got {len(errs)}:\n{joined}"
 
     print("doc-hygiene: self-test passed")
 

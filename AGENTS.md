@@ -41,6 +41,7 @@ Read the governing document before changing an area:
 | Plans, evaluations & archive lifecycle | [plans/README.md](plans/README.md) |
 | Facade & platform integration | [crates/pert-ui/AGENTS.md](crates/pert-ui/AGENTS.md) |
 | Core real-time & `live` (`loom`) rules | [crates/pert-ui-core/AGENTS.md](crates/pert-ui-core/AGENTS.md) |
+| Scene geometry, paints, shadows & `DisplayList` | [crates/pert-ui-scene/AGENTS.md](crates/pert-ui-scene/AGENTS.md) |
 | Runtime scheduling, input, callbacks & inspection | [crates/pert-ui-runtime/AGENTS.md](crates/pert-ui-runtime/AGENTS.md) |
 | Widget & optional-control API conventions | [crates/pert-ui-widgets/AGENTS.md](crates/pert-ui-widgets/AGENTS.md), [crates/pert-ui-extras/AGENTS.md](crates/pert-ui-extras/AGENTS.md) |
 | GPU & CPU renderer boundaries | [crates/pert-ui-wgpu/AGENTS.md](crates/pert-ui-wgpu/AGENTS.md), [crates/pert-ui-cpu/AGENTS.md](crates/pert-ui-cpu/AGENTS.md) |

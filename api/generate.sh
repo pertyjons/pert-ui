@@ -14,7 +14,8 @@
 # command only; no build, test or package of the library uses it.
 #
 # Listings are built into a staging directory under `target/api` first and
-# moved into place per file only after every requested listing succeeds, so
+# moved into place per file only after every requested listing succeeds (atomic
+# rename when `target/api` and `api/` reside on the same filesystem), so
 # concurrent `cargo test` readers never see missing files in `api/`. Running
 # two `api/generate.sh` processes concurrently in the same checkout is not
 # supported because they share `target/api`.
@@ -39,38 +40,22 @@ case "$rustc" in
     *) echo "api/generate.sh: needs the pinned Rust $pinned, found '$rustc'" >&2; exit 1 ;;
 esac
 
-target_dir="$root/target/api"
-mkdir -p "$target_dir"
-staging_dir="$(mktemp -d "$target_dir/staging.XXXXXX")"
-trap 'rm -rf "$staging_dir"' EXIT
-
 filter=("$@")
+known_packages=()
 generated_files=()
 selected_packages=()
-known_packages=(
-    pert-ui-core
-    pert-ui-scene
-    pert-ui-runtime
-    pert-ui-widgets
-    pert-ui-cpu
-    pert-ui-wgpu
-    pert-ui-extras
-    pert-ui
-)
+mode="discover"
 
-for wanted in "${filter[@]}"; do
-    found=0
-    for known in "${known_packages[@]}"; do
-        if [ "$wanted" = "$known" ]; then
-            found=1
-            break
+record_unique() {
+    local array_name="$1" value="$2" existing
+    local -n arr="$array_name"
+    for existing in "${arr[@]}"; do
+        if [ "$existing" = "$value" ]; then
+            return 0
         fi
     done
-    if [ "$found" -eq 0 ]; then
-        echo "api/generate.sh: unknown package '$wanted'; valid packages: ${known_packages[*]}" >&2
-        exit 1
-    fi
-done
+    arr+=("$value")
+}
 
 want_package() {
     local package="$1"
@@ -86,25 +71,18 @@ want_package() {
     return 1
 }
 
-record_package() {
-    local package="$1"
-    local existing
-    for existing in "${selected_packages[@]}"; do
-        if [ "$existing" = "$package" ]; then
-            return 0
-        fi
-    done
-    selected_packages+=("$package")
-}
-
 # listing <package> <configuration> [feature arguments...]
 listing() {
     local package="$1" configuration="$2"
     shift 2
+    if [ "$mode" = "discover" ]; then
+        record_unique known_packages "$package"
+        return 0
+    fi
     if ! want_package "$package"; then
         return 0
     fi
-    record_package "$package"
+    record_unique selected_packages "$package"
     # Empty encoded flags take precedence over every other flag source
     # (environment, target-specific variables and Cargo configuration).
     CARGO_ENCODED_RUSTFLAGS='' CARGO_ENCODED_RUSTDOCFLAGS='' RUSTC_BOOTSTRAP=1 \
@@ -118,37 +96,62 @@ listing() {
     echo "api/$package/$configuration.txt"
 }
 
-# The configurations CI checks, each package on its own.
-listing pert-ui-core default
-listing pert-ui-core serde --features serde
-listing pert-ui-scene default
-listing pert-ui-scene serde --features serde
-listing pert-ui-runtime default
-listing pert-ui-runtime serde --features serde
-listing pert-ui-widgets default
-listing pert-ui-cpu default
-listing pert-ui-wgpu default
-listing pert-ui-extras default
-listing pert-ui-extras no-default --no-default-features
-listing pert-ui-extras document --features document
-listing pert-ui-extras document-serde --features document-serde
-listing pert-ui default
-listing pert-ui no-default --no-default-features
-listing pert-ui images --features images
-listing pert-ui image-formats --features image-formats
-listing pert-ui no-default-png --no-default-features --features png
-listing pert-ui svg --features svg
-listing pert-ui no-default-svg --no-default-features --features svg
-listing pert-ui serde --features serde
-listing pert-ui no-default-serde --no-default-features --features serde
-listing pert-ui cpu --features cpu
-listing pert-ui no-default-cpu --no-default-features --features cpu
-listing pert-ui desktop-cpu --features desktop-cpu
-listing pert-ui no-default-desktop-cpu --no-default-features --features desktop-cpu
+# Single source of truth for the configurations CI checks, each package on its own.
+run_listings() {
+    listing pert-ui-core default
+    listing pert-ui-core serde --features serde
+    listing pert-ui-scene default
+    listing pert-ui-scene serde --features serde
+    listing pert-ui-runtime default
+    listing pert-ui-runtime serde --features serde
+    listing pert-ui-widgets default
+    listing pert-ui-cpu default
+    listing pert-ui-wgpu default
+    listing pert-ui-extras default
+    listing pert-ui-extras no-default --no-default-features
+    listing pert-ui-extras document --features document
+    listing pert-ui-extras document-serde --features document-serde
+    listing pert-ui default
+    listing pert-ui no-default --no-default-features
+    listing pert-ui images --features images
+    listing pert-ui image-formats --features image-formats
+    listing pert-ui no-default-png --no-default-features --features png
+    listing pert-ui svg --features svg
+    listing pert-ui no-default-svg --no-default-features --features svg
+    listing pert-ui serde --features serde
+    listing pert-ui no-default-serde --no-default-features --features serde
+    listing pert-ui cpu --features cpu
+    listing pert-ui no-default-cpu --no-default-features --features cpu
+    listing pert-ui desktop-cpu --features desktop-cpu
+    listing pert-ui no-default-desktop-cpu --no-default-features --features desktop-cpu
+}
 
-# Replace generated listings atomically on the same filesystem, then remove
-# obsolete listings only for regenerated packages (or all packages when
-# unfiltered).
+# Validate filter arguments against the packages declared in run_listings above.
+run_listings
+for wanted in "${filter[@]}"; do
+    found=0
+    for known in "${known_packages[@]}"; do
+        if [ "$wanted" = "$known" ]; then
+            found=1
+            break
+        fi
+    done
+    if [ "$found" -eq 0 ]; then
+        echo "api/generate.sh: unknown package '$wanted'; valid packages: ${known_packages[*]}" >&2
+        exit 1
+    fi
+done
+
+target_dir="$root/target/api"
+mkdir -p "$target_dir"
+staging_dir="$(mktemp -d "$target_dir/staging.XXXXXX")"
+trap 'rm -rf "$staging_dir"' EXIT
+
+mode="generate"
+run_listings
+
+# Replace generated listings per file, then remove obsolete listings only for
+# regenerated packages (or all packages when unfiltered).
 for rel in "${generated_files[@]}"; do
     pkg="${rel%%/*}"
     mkdir -p "api/$pkg"

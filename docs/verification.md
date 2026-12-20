@@ -653,10 +653,11 @@ pattern. Preview a rewrite with `--rewrite` before applying it with
 `--update-all`, inspect the result and run the checks the code change needs.
 AST matching is syntactic: it does not establish Rust type resolution,
 macro-expanded behavior or safety. Introduce reusable `scan` rules with rule
-tests only when a repeated check warrants them. `scripts/consistency-guard.sh` (invoked via `scripts/gate.sh consistency` and
-CI's `hygiene` job) runs the structural allowlist checks (`ControlBox` padding
-rules, `Painter::focus_ring`, paired `ColorRole::OnButton`, and shared `Shadow`
-presets) against `crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src` and
+tests only when a repeated check warrants them. `scripts/consistency-guard.sh`
+(invoked via `scripts/gate.sh consistency` and CI's `hygiene` job) runs the
+structural allowlist checks (`ControlBox` padding rules, `Painter::focus_ring`,
+paired `ColorRole::OnButton`, and shared `Shadow` presets) against
+`crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src` and
 `crates/pert-ui-widgets/src`. It requires `ast-grep` and fails if it is absent;
 an ad-hoc `rg` fallback does not satisfy the consistency gate.
 

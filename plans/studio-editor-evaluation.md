@@ -1,6 +1,6 @@
 # Evaluation and plan: General editor capabilities
 
-Status: Active (steps 0–6 done; step 7+ ongoing).
+Status: Active (steps 0–10 done; step 11+ open).
 
 pert-ui, 2026-12-17 · Codebase evaluation of [studio-editor-gaps.md](studio-editor-gaps.md)
 (reviewed against `b34478f` and the in-progress example-package move, including an
