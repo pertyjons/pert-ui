@@ -980,3 +980,43 @@ fn a_view_that_grows_shows_the_start_of_lines_that_fit() -> Result {
     assert!((end - 140.).abs() <= 1., "{end}");
     Ok(())
 }
+
+#[test]
+fn custom_layout_uses_selection_ink_and_drops_stale_colors_after_an_edit() -> Result {
+    let doc = TextDocument::new("one\nabc אבג three")?;
+    let marks = DocumentDecorations::new(
+        &doc,
+        [DocumentDecoration::Foreground(
+            0..doc.len(),
+            ColorRole::Error,
+        )],
+    )?;
+    let rendered = |mut layout: DocumentLayout| -> Result<Vec<u8>> {
+        layout.select(8, 14)?;
+        let mut ui = window(300.)?;
+        ui.mount_tree(Element::new(
+            "probe",
+            Probe(Rc::new(RefCell::new(layout)), Size::new(300., 140.)?),
+        ))?;
+        Ok(Shot::new(&mut ui)?.pixels)
+    };
+    let mut decorated = DocumentLayout::new(doc.clone());
+    decorated.set_decorations(Some(marks.clone()));
+    let mut outside = DocumentLayout::new(doc.clone());
+    outside.set_decorations(Some(DocumentDecorations::new(
+        &doc,
+        [
+            DocumentDecoration::Foreground(0..8, ColorRole::Error),
+            DocumentDecoration::Foreground(14..doc.len(), ColorRole::Error),
+        ],
+    )?));
+    let expected = rendered(outside)?;
+    assert_ne!(expected, rendered(DocumentLayout::new(doc.clone()))?);
+    let mut all = DocumentLayout::new(doc);
+    all.set_decorations(Some(marks));
+    assert_eq!(expected, rendered(all)?);
+    decorated.select(8, 14)?;
+    let (next, _) = decorated.replace_selection("abcdef")?;
+    assert_eq!(rendered(decorated)?, rendered(DocumentLayout::new(next))?);
+    Ok(())
+}

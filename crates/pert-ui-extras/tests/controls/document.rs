@@ -614,3 +614,200 @@ fn settled_selection_reports_navigation_edits_and_replacements_once() -> Result 
     );
     Ok(())
 }
+
+#[test]
+fn decorations_validate_the_entire_batch() -> Result {
+    use DocumentDecoration::*;
+    let role = ColorRole::Error;
+    let doc = TextDocument::new("åe\u{301}\n")?;
+    let batch = |marks| DocumentDecorations::new(&doc, marks);
+    for range in [
+        0..0,
+        0..1,
+        3..5,
+        0..7,
+        5..usize::MAX,
+        std::ops::Range { start: 5, end: 2 },
+    ] {
+        assert_eq!(
+            batch(vec![Underline(range.clone(), role)]),
+            Err(DecorationError::InvalidRange(range))
+        );
+    }
+    assert_eq!(
+        batch(vec![Gutter(2, role)]),
+        Err(DecorationError::InvalidParagraph(2))
+    );
+    assert_eq!(
+        batch(vec![Gutter(1, role), Gutter(1, role)]),
+        Err(DecorationError::InvalidParagraph(1))
+    );
+    assert_eq!(
+        batch(vec![Foreground(2..5, role), Foreground(0..5, role)]),
+        Err(DecorationError::Overlap(2..5))
+    );
+    let marks = batch(vec![
+        Foreground(2..5, role),
+        Foreground(0..2, role),
+        Underline(0..6, role),
+        Gutter(1, role),
+    ])?;
+    assert_eq!(marks.revision(), doc.revision());
+    Ok(())
+}
+
+fn diagnostic_rects(ui: &mut Runtime) -> Vec<Rect> {
+    ui.flush(ui.now()).unwrap();
+    let error = Palette::dark().color(ColorRole::Error);
+    ui.paint()
+        .unwrap()
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            DrawCommand::FillRect { rect, color } if *color == error => Some(*rect),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn diagnostics_follow_exact_revisions_and_reveal_after_revalidation() -> Result {
+    use DocumentDecoration::*;
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let json = r#"{"å": ?}"#;
+    let original = TextDocument::new(json)?;
+    let doc = ui.signal(original.clone());
+    let controller = DocumentController::new(&ui);
+    let diagnostics = |doc: &TextDocument, start, line| {
+        DocumentDecorations::new(
+            doc,
+            [
+                Underline(start..start + 1, ColorRole::Error),
+                Gutter(line, ColorRole::Error),
+            ],
+        )
+    };
+    let marks = ui.signal(None);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc.clone())
+            .line_numbers(true)
+            .controller(&controller)
+            .decorations(marks.read_only()),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    frame(&mut ui);
+    let caret = ui.text_input_state().unwrap().1.caret;
+    marks.set(Some(diagnostics(&original, 7, 0)?))?;
+    let boxes = diagnostic_rects(&mut ui);
+    assert_eq!(boxes.len(), 2);
+    assert_eq!(boxes[0].x(), 0.);
+    assert!(boxes[1].x() > caret.x());
+    assert_eq!(ui.text_input_state().unwrap().1.caret, caret);
+    ui.text_preedit(&TextPreedit::new("x", Some(1..1))?)?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    ui.text_preedit(&TextPreedit::new("", None)?)?;
+    assert_eq!(diagnostic_rects(&mut ui), boxes);
+    ui.text_input("x")?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    chord(&mut ui, KeyCode::KeyZ);
+    assert_eq!(diagnostic_rects(&mut ui), boxes);
+    marks.set(Some(diagnostics(&TextDocument::new(json)?, 7, 0)?))?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    ui.text_input(&"\n".repeat(80))?;
+    let current = doc.get()?;
+    assert!(controller.select(&current.revision(), 0, 0)?);
+    marks.set(Some(diagnostics(&current, 87, 80)?))?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    assert!(!controller.select(&original.revision(), 7, 8)?);
+    assert!(controller.select(&current.revision(), 87, 88)?);
+    assert_eq!(diagnostic_rects(&mut ui).len(), 2);
+    marks.set(None)?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    Ok(())
+}
+
+#[test]
+fn decorated_view_wraps_and_skips_empty_lines_and_separators() -> Result {
+    use DocumentDecoration::*;
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(135., 250., 1.25)?)?;
+    let doc = TextDocument::new("alpha beta gamma delta epsilon\n\nשלום")?;
+    let lf = doc.paragraph(0).unwrap().len();
+    let marks = ui.signal(None);
+    ui.mount_tree(Element::new(
+        "editor",
+        Document::view(doc.clone()).decorations(marks.read_only()),
+    ))?;
+    let pixels = |ui: &mut Runtime| {
+        ui.flush(ui.now()).unwrap();
+        cpu::CpuRenderer::new()
+            .render(&ui.paint().unwrap())
+            .unwrap()
+            .pixels()
+            .to_vec()
+    };
+    let plain = pixels(&mut ui);
+    marks.set(Some(DocumentDecorations::new(
+        &doc,
+        [
+            Foreground(0..lf, ColorRole::OnSurface),
+            Underline(lf..lf + 2, ColorRole::Error),
+            Gutter(0, ColorRole::Error),
+        ],
+    )?))?;
+    assert_eq!(pixels(&mut ui), plain);
+    marks.set(Some(DocumentDecorations::new(
+        &doc,
+        [Foreground(0..5, ColorRole::Primary)],
+    )?))?;
+    let colored = pixels(&mut ui);
+    assert_ne!(colored, plain);
+    assert!(
+        colored
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(plain.as_chunks::<4>().0.iter())
+            .all(|(a, b)| a[3] == b[3])
+    );
+    marks.set(Some(DocumentDecorations::new(
+        &doc,
+        [Underline(0..doc.len(), ColorRole::Error)],
+    )?))?;
+    let lines = diagnostic_rects(&mut ui);
+    assert!(lines.len() >= 3, "{lines:?}");
+    assert!(lines.iter().all(|rect| rect.width() > 0. && rect.x() >= 0.));
+    Ok(())
+}
+
+#[test]
+fn offscreen_tokens_do_not_add_paint_commands() -> Result {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(240., 100., 1.)?)?;
+    let doc = TextDocument::new(&"a ".repeat(4000))?;
+    let marks = ui.signal(None);
+    ui.mount_tree(Element::new(
+        "editor",
+        Document::view(doc.clone())
+            .wrap(false)
+            .decorations(marks.read_only()),
+    ))?;
+    let mut draw = |count| -> std::result::Result<usize, Box<dyn std::error::Error>> {
+        let spans = (0..count).flat_map(|i| {
+            [
+                DocumentDecoration::Foreground(2 * i..2 * i + 1, ColorRole::Primary),
+                DocumentDecoration::Underline(2 * i..2 * i + 1, ColorRole::Error),
+            ]
+        });
+        marks.set(Some(DocumentDecorations::new(&doc, spans)?))?;
+        ui.flush(ui.now())?;
+        Ok(ui.paint()?.commands().len())
+    };
+    let visible = draw(100)?;
+    assert!(visible > draw(0)?);
+    assert_eq!(visible, draw(4000)?);
+    Ok(())
+}

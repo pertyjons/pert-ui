@@ -316,7 +316,8 @@ impl<'de> serde::Deserialize<'de> for TextDocument {
 mod control;
 mod heights;
 pub use control::{
-    Document, DocumentController, DocumentLayout, DocumentSelection, DocumentSource,
+    DecorationError, Document, DocumentController, DocumentDecoration, DocumentDecorations,
+    DocumentLayout, DocumentSelection, DocumentSource,
 };
 
 #[cfg(test)]

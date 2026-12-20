@@ -7,6 +7,11 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Document::decorations` and `DocumentLayout::set_decorations` for
+  revision-checked text colors, diagnostic underlines and gutter marks.
+  Build a batch of `DocumentDecoration` values with `DocumentDecorations::new`,
+  which rejects invalid or conflicting marks with `DecorationError`.
+
 - Added `ParagraphLayout::cluster_boxes` for inspecting visible text ranges
   and their visual positions in one pass.
 

@@ -337,3 +337,19 @@ both: on both paths an unmodified Escape first dismisses it. Navigation keys
 and Enter are reported to the owner without moving focus. An optional
 debounce is one runtime deadline that each edit restarts, never a polling
 loop.
+
+## Document decorations
+
+The optional editor and its custom layout draw the host's latest batch only
+on the exact snapshot used to validate it. Equal text from a new document
+has a different revision. Undo can restore the old identity. No decoration
+history is kept. Composition hides marks until it ends. An application
+publishing asynchronous results checks revision before replacing its batch.
+
+Foreground and underline ranges use half-open UTF-8 bytes at grapheme
+boundaries. Each layer accepts adjacent, disjoint ranges. Resolve competing
+diagnostics in the host. A range crossing paragraphs decorates their text,
+skipping LF and empty lines. Visual rectangles determine tint even where
+glyphs overhang. Selected ink takes priority and underlines retain their
+theme role. Paragraph marks occupy the leading gap beside the number, when
+available. Neither validation nor painting changes selection or layout.

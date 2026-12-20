@@ -138,6 +138,8 @@ impl Document {
     }
 }
 
+mod decorations;
+pub use decorations::{DecorationError, DocumentDecoration, DocumentDecorations};
 mod controller;
 mod layout;
 use DocumentSelection as Selection;
@@ -243,6 +245,8 @@ struct Control {
     menu: TextClipboardMenu,
     source: DocumentSource,
     writer: Option<Signal<TextDocument>>,
+    decoration_source: Option<ReadSignal<Option<DocumentDecorations>>>,
+    decorations: Option<DocumentDecorations>,
     style: TextStyle,
     wrap: bool,
     line_numbers: bool,
@@ -296,6 +300,8 @@ impl Control {
             menu: TextClipboardMenu::default(),
             source,
             writer: None,
+            decoration_source: None,
+            decorations: None,
             style: TextStyle::Monospace,
             wrap: true,
             line_numbers: false,
@@ -368,6 +374,10 @@ impl Control {
         let doc = match &self.source {
             DocumentSource::Fixed(doc) => doc.clone(),
             DocumentSource::Bound(s) => cx.read(s)?,
+        };
+        self.decorations = match &self.decoration_source {
+            Some(marks) => cx.read_paint(marks)?,
+            None => None,
         };
         let enabled = self.enable.read(cx)?;
         let writable = enabled && self.writer.is_some() && self.edit.read(cx)?;
@@ -767,6 +777,10 @@ impl Control {
         let v = self.view.borrow();
         let right = (v.size.width() - v.lane).max(0.);
         let viewport = Rect::new(v.gutter, 0., (right - v.gutter).max(0.), v.size.height())?;
+        let marks = self
+            .decorations
+            .as_ref()
+            .filter(|batch| !self.composing && batch.matches(doc));
         let fg = p.color(ColorRole::OnSurface);
         if v.margin > 0. {
             p.fill_rect(
@@ -788,10 +802,23 @@ impl Control {
         if v.margin > 0. {
             let margin = Rect::new(0., 0., v.margin, v.size.height())?;
             let muted = p.color(ColorRole::Muted);
+            let overhang = self
+                .widest_number
+                .borrow()
+                .as_ref()
+                .map_or(0., |(_, size)| size[1]);
             p.with_clip(margin, |p| -> Result<(), DrawError> {
                 for row in &v.rows {
                     if let Some(number) = &row.number {
                         let x = (v.margin - v.number_gap - number.size().width()).max(0.);
+                        if let Some(role) = marks.and_then(|m| m.gutter(row.index)) {
+                            let width = (x - overhang).clamp(0., 3.);
+                            let stripe = Rect::new(0., row.y, width, number.size().height())?
+                                .intersection(margin);
+                            if !stripe.is_empty() {
+                                p.fill_rect(stripe, p.color(role));
+                            }
+                        }
                         number.paint(p, Point::new(x, row.y)?, margin, muted)?;
                     }
                 }
@@ -829,17 +856,7 @@ impl Control {
                 for b in &boxes {
                     p.fill_rect(shifted(*b, v.origin_x(), row.y)?, highlight)
                 }
-                row.layout.paint(p, origin, viewport, fg)?;
-                for b in boxes {
-                    let rect = shifted(b, v.origin_x(), row.y)?.intersection(viewport);
-                    if rect.width() == 0. || rect.height() == 0. {
-                        continue;
-                    }
-                    p.with_clip(rect, |p| {
-                        row.layout
-                            .paint(p, origin, rect, p.color(ColorRole::OnTextSelection))
-                    })?;
-                }
+                row.paint_text(p, origin, viewport, marks, selected.byte_range())?;
                 if let Some(projection) = &self.projection {
                     let pre = row
                         .layout
@@ -1666,6 +1683,7 @@ impl Control {
             controller.attach(&self.owner, &self.source);
         }
         self.writer = next.writer;
+        self.decoration_source = next.decoration_source;
         self.edit = next.edit;
         self.enable = next.enable;
         self.style = next.style;

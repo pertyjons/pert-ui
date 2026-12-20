@@ -114,6 +114,11 @@ Search a snapshot in the application, then pass its revision and byte range to
 has changed since. `line_numbers` adds a margin, and `highlight_caret_line`
 marks the visual line with the caret.
 
+Use `Document::decorations` to color ranges, underline diagnostics and mark
+numbered paragraphs. Build `DocumentDecorations` from the snapshot you
+analyzed. Check its revision against the current text before publishing a
+result. A stale batch hides all marks until batch and text match again.
+
 See the [complete example](../crates/pert-ui-extras/README.md#large-documents)
 and **Controls & forms › Large documents** in the gallery. Use `TextArea`
 for multiline forms backed by a string.

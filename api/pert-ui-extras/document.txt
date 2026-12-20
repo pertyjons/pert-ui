@@ -20,6 +20,47 @@ impl core::marker::Unpin for pert_ui_extras::document::ChangeKind
 impl core::marker::UnsafeUnpin for pert_ui_extras::document::ChangeKind
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::ChangeKind
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::ChangeKind
+#[non_exhaustive] pub enum pert_ui_extras::document::DecorationError
+pub pert_ui_extras::document::DecorationError::InvalidParagraph(usize)
+pub pert_ui_extras::document::DecorationError::InvalidRange(core::ops::range::Range<usize>)
+pub pert_ui_extras::document::DecorationError::Overlap(core::ops::range::Range<usize>)
+impl core::clone::Clone for pert_ui_extras::document::DecorationError
+pub fn pert_ui_extras::document::DecorationError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::document::DecorationError
+impl core::cmp::PartialEq for pert_ui_extras::document::DecorationError
+pub fn pert_ui_extras::document::DecorationError::eq(&self, &Self) -> bool
+impl core::error::Error for pert_ui_extras::document::DecorationError
+impl core::fmt::Debug for pert_ui_extras::document::DecorationError
+pub fn pert_ui_extras::document::DecorationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_extras::document::DecorationError
+pub fn pert_ui_extras::document::DecorationError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_extras::document::DecorationError
+impl core::marker::Freeze for pert_ui_extras::document::DecorationError
+impl core::marker::Send for pert_ui_extras::document::DecorationError
+impl core::marker::Sync for pert_ui_extras::document::DecorationError
+impl core::marker::Unpin for pert_ui_extras::document::DecorationError
+impl core::marker::UnsafeUnpin for pert_ui_extras::document::DecorationError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::DecorationError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::DecorationError
+pub enum pert_ui_extras::document::DocumentDecoration
+pub pert_ui_extras::document::DocumentDecoration::Foreground(core::ops::range::Range<usize>, pert_ui_runtime::runtime::theme::ColorRole)
+pub pert_ui_extras::document::DocumentDecoration::Gutter(usize, pert_ui_runtime::runtime::theme::ColorRole)
+pub pert_ui_extras::document::DocumentDecoration::Underline(core::ops::range::Range<usize>, pert_ui_runtime::runtime::theme::ColorRole)
+impl core::clone::Clone for pert_ui_extras::document::DocumentDecoration
+pub fn pert_ui_extras::document::DocumentDecoration::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::document::DocumentDecoration
+impl core::cmp::PartialEq for pert_ui_extras::document::DocumentDecoration
+pub fn pert_ui_extras::document::DocumentDecoration::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::document::DocumentDecoration
+pub fn pert_ui_extras::document::DocumentDecoration::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_extras::document::DocumentDecoration
+impl core::marker::Freeze for pert_ui_extras::document::DocumentDecoration
+impl core::marker::Send for pert_ui_extras::document::DocumentDecoration
+impl core::marker::Sync for pert_ui_extras::document::DocumentDecoration
+impl core::marker::Unpin for pert_ui_extras::document::DocumentDecoration
+impl core::marker::UnsafeUnpin for pert_ui_extras::document::DocumentDecoration
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::DocumentDecoration
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::DocumentDecoration
 pub enum pert_ui_extras::document::DocumentSource
 pub pert_ui_extras::document::DocumentSource::Bound(pert_ui_runtime::signal::ReadSignal<pert_ui_extras::document::TextDocument>)
 pub pert_ui_extras::document::DocumentSource::Fixed(pert_ui_extras::document::TextDocument)
@@ -73,6 +114,8 @@ pub fn pert_ui_extras::document::Document::highlight_caret_line(self, bool) -> S
 pub fn pert_ui_extras::document::Document::line_numbers(self, bool) -> Self
 pub fn pert_ui_extras::document::Document::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_extras::document::Document::wrap(self, bool) -> Self
+impl pert_ui_extras::document::Document
+pub fn pert_ui_extras::document::Document::decorations(self, pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_extras::document::DocumentDecorations>>) -> Self
 impl pert_ui_extras::document::Document
 pub fn pert_ui_extras::document::Document::edit(pert_ui_runtime::signal::Signal<pert_ui_extras::document::TextDocument>) -> Self
 pub fn pert_ui_extras::document::Document::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
@@ -130,6 +173,25 @@ impl core::marker::Unpin for pert_ui_extras::document::DocumentController
 impl core::marker::UnsafeUnpin for pert_ui_extras::document::DocumentController
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::DocumentController
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::DocumentController
+pub struct pert_ui_extras::document::DocumentDecorations
+impl pert_ui_extras::document::DocumentDecorations
+pub fn pert_ui_extras::document::DocumentDecorations::new(&pert_ui_extras::document::TextDocument, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_extras::document::DocumentDecoration>) -> core::result::Result<Self, pert_ui_extras::document::DecorationError>
+pub fn pert_ui_extras::document::DocumentDecorations::revision(&self) -> pert_ui_extras::document::DocumentRevision
+impl core::clone::Clone for pert_ui_extras::document::DocumentDecorations
+pub fn pert_ui_extras::document::DocumentDecorations::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_extras::document::DocumentDecorations
+impl core::cmp::PartialEq for pert_ui_extras::document::DocumentDecorations
+pub fn pert_ui_extras::document::DocumentDecorations::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_extras::document::DocumentDecorations
+pub fn pert_ui_extras::document::DocumentDecorations::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_extras::document::DocumentDecorations
+impl core::marker::Freeze for pert_ui_extras::document::DocumentDecorations
+impl core::marker::Send for pert_ui_extras::document::DocumentDecorations
+impl core::marker::Sync for pert_ui_extras::document::DocumentDecorations
+impl core::marker::Unpin for pert_ui_extras::document::DocumentDecorations
+impl core::marker::UnsafeUnpin for pert_ui_extras::document::DocumentDecorations
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_extras::document::DocumentDecorations
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_extras::document::DocumentDecorations
 pub struct pert_ui_extras::document::DocumentLayout(_)
 impl pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::arrange(&self, &pert_ui_runtime::layout::MeasureContext<'_>, pert_ui_scene::primitives::Size) -> core::result::Result<(), pert_ui_runtime::runtime::RuntimeError>
@@ -151,6 +213,8 @@ pub fn pert_ui_extras::document::DocumentLayout::selection(&self) -> pert_ui_ext
 pub fn pert_ui_extras::document::DocumentLayout::style(self, pert_ui_runtime::text::TextStyle) -> Self
 pub fn pert_ui_extras::document::DocumentLayout::text_width(&self) -> f32
 pub fn pert_ui_extras::document::DocumentLayout::wrap(self, bool) -> Self
+impl pert_ui_extras::document::DocumentLayout
+pub fn pert_ui_extras::document::DocumentLayout::set_decorations(&mut self, core::option::Option<pert_ui_extras::document::DocumentDecorations>)
 impl core::fmt::Debug for pert_ui_extras::document::DocumentLayout
 pub fn pert_ui_extras::document::DocumentLayout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl !core::marker::Freeze for pert_ui_extras::document::DocumentLayout

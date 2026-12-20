@@ -248,3 +248,12 @@ impl DocumentLayout {
         self.0.paint(p)
     }
 }
+
+impl DocumentLayout {
+    /// Replaces the optional marks drawn by [Self::paint]. Schedule a repaint
+    /// after changing them. Only marks matching the current revision appear.
+    /// Defaults to None. Uses the same layers as [Document::decorations].
+    pub fn set_decorations(&mut self, marks: Option<DocumentDecorations>) {
+        self.0.decorations = marks;
+    }
+}
