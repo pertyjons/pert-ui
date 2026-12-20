@@ -150,7 +150,10 @@ For a custom in-place editor, see the public
 The Text input and Sign-in form pages demonstrate the ready-made editors.
 
 For alignment checks, narrow **Sample** after sorting it on **Lists, tables & files ›
-Collections**; its heading should stop before the sort arrow. Resize the window
+Collections**. Its heading should stop before the sort arrow. Scroll right to edit
+**Note** and check that the **Sample** heading and values stay aligned on the left.
+If fewer than 40 logical pixels would remain, Sample scrolls with the other columns.
+Resize the window
 and post an actionable notification on **Menus, windows & feedback › Dialogs & notifications** to
 see its buttons stack in a narrow viewport. On **Controls & forms › Text input**, compare
 the tall field with the button beside it. On **Controls & forms › Toolbar**, compare

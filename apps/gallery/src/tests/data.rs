@@ -218,11 +218,20 @@ fn the_collections_page_navigates_a_grid_a_lazy_tree_and_a_sorted_table() {
     ui.focus(&body).unwrap();
     key(&mut ui, KeyCode::End);
     assert!(text(&ui, "table-active").contains(&"Active item: sample-100000".into()));
-    // Right enters the first column and then walks past the visible ones, which
-    // scrolls the columns; Enter edits the Note cell in place and saves it.
+    // Walk to Note while keeping the sample identifier in view.
+    let row = find(&ui, &body, "sample-100000");
+    let cell = |ui: &Runtime, key: &str| ui.bounds(&find(ui, &row, key)).unwrap().unwrap();
+    let sample = cell(&ui, "sample");
+    let note = cell(&ui, "note");
     for _ in 0..6 {
         key(&mut ui, KeyCode::ArrowRight);
     }
+    let visible = cell(&ui, "note");
+    assert_eq!(cell(&ui, "sample"), sample);
+    assert!(visible.x() < note.x());
+    assert!(visible.x() >= sample.x() + sample.width());
+    let bounds = ui.bounds(&table).unwrap().unwrap();
+    assert!(visible.x() + visible.width() <= bounds.x() + bounds.width());
     key(&mut ui, KeyCode::Enter);
     ui.text_input("Calibrated").unwrap();
     key(&mut ui, KeyCode::Enter);

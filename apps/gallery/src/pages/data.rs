@@ -597,7 +597,7 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                 crate::gallery::help(
                     "table-help",
                     "Editing, sorting and moving columns",
-                    "Click Sample to sort; the gallery reorders its own data and hands it back. Drag a column edge to resize it. Drag the titles from Square root to Parity to reorder those columns, or press Alt with Left or Right on a cell; Sample and Note stay where they are. The columns need more than the table's width, so header and rows scroll together: use a horizontal wheel, the bar along the bottom, or move the active cell with Left and Right, which scrolls its column into view. Click a cell or use the arrows, then press Enter. Note is edited in place: Enter, F2, a double-click or typing edits it, Enter and Tab save and open the next row's note. Escape cancels. Colored stripes mark samples 2, 5 and 99999 by key, independently of selection and sorting. The last column, Progress, draws a bar beside its percentage: drag its edge narrower and the bar gives up width so the percentage stays in the cell.",
+                    "Click Sample to sort; the gallery reorders its own data and hands it back. Drag a column edge to resize it. Drag the titles from Square root to Parity to reorder those columns, or press Alt with Left or Right on a cell; Sample and Note stay where they are. Use the horizontal wheel, the bottom scrollbar or Left and Right to reach Note. Sample stays visible on the left unless the table is too narrow to leave room for the other columns. Click a cell or use the arrows, then press Enter. Note is edited in place: Enter, F2, a double-click or typing edits it, Enter and Tab save and open the next row's note. Escape cancels. Colored stripes mark samples 2, 5 and 99999 by key, independently of selection and sorting. The last column, Progress, draws a bar beside its percentage: drag its edge narrower and the bar gives up width so the percentage stays in the cell.",
                 ),
                 stage(
                     "table-stage",
@@ -610,6 +610,7 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
                             Element::new(
                                 "collections-table",
                                 Table::new(&table_state, row_height)?
+                                    .frozen_columns(1)
                                     .enter_advance(EnterAdvance::NextRow)
                                     .on_selection_change(report_table)
                                     .on_sort(move |_, sort| {
