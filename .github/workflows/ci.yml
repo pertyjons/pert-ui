@@ -215,16 +215,16 @@ jobs:
           persist-credentials: false
       - name: Install Rust
         run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
+      # Rebuild packaged crates even when their source changes at the same version.
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
-            target/
-          key: ${{ runner.os }}-pkg-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
+          key: ${{ runner.os }}-pkg-sources-${{ matrix.toolchain }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-pkg-${{ matrix.toolchain }}-
+            ${{ runner.os }}-pkg-sources-${{ matrix.toolchain }}-
       - name: Inspect library contents
         run: cargo package --locked --workspace --exclude pert-ui-gallery --exclude pert-ui-native-checks --exclude pert-ui-diagnostics --exclude 'pert-ui-example-*' --list
       - name: Verify library packages
