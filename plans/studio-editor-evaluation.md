@@ -1,10 +1,10 @@
 # Evaluation and plan: General editor capabilities
 
-Status: Active (2026-12-20, steps 0–10 done, #15a and #6 complete in step 11).
+Status: Active (2026-12-20, steps 0–10 done, #15a, #6 and #20 complete in step 11).
 
 Next in step 11 is **#15b**, a caret-anchored completion probe that preserves
-editor focus. Then investigate **#19** (mixed property values) and **#20**
-(overview navigator). See the [execution order](#recommended-execution-order).
+editor focus. Then investigate **#19** (mixed property values). See the
+[execution order](#recommended-execution-order).
 
 pert-ui, 2026-12-17 · Codebase evaluation of [studio-editor-gaps.md](studio-editor-gaps.md)
 (reviewed against `b34478f` and the in-progress example-package move, including an
@@ -67,7 +67,7 @@ describe the earlier baseline.
 | 16 | Following appended data | `pert-ui-widgets` (`VirtualList`) | **Medium** — logs, terminals, activity feeds | **Implemented** | Incremental append remains separate |
 | 5 | Editable curves (tone curve / animation easing) | **Examples / probes first** on top of #1–#4 | **Medium** — high domain-policy risk; good integration probe | **P3 (Example first)** | **Large** (~500–800 LOC as example; ~2,000–3,500 total as extras control) |
 | 19 | Mixed property values (indeterminate `Checkbox` + multi-edit pattern) | `pert-ui-runtime` (`SemanticValue` / schema) + `pert-ui-widgets` | **Medium** — multi-object inspectors; requires versioned inspection schema change | **P3 (Probe first)** | **Medium** (~300–500 LOC / ~1,000–1,500 total incl. schema) |
-| 20 | Overview navigator (minimap) | `pert-ui-widgets` (geometry notification on `ZoomView`) + example | **Low–Medium** — `arranged` is a non-reactive `Cell`; drawing stays in host | **P3** | **Medium** (~250–450 LOC / ~750–1,200 total) |
+| 20 | Overview navigator (minimap) | [Gallery and interval editor](archive/editor-primitives.md#overview-probe) | **Low–Medium** | **Probe complete** | Host composition with existing mappings |
 | 17 | Diagram editing helpers (snapping, alignment guides, connection preview) | **New example work in `examples/diagram-editor`** | **Low–Medium** — absent from example today; routing belongs in host | **P3 (Example)** | **Medium** (~300–600 LOC in example) |
 | 10 | Coordinated viewports | **Composition first** (no new API now) | **Low** — `ScrollArea` already has shared `Signal<Length>` + `show_scrollbars(false)` | **Defer** | **Minimal** (~0 library LOC now) |
 | 18 | Clipped text inspection | **Keep deferred** | **Low (now)** — explicitly deferred by maintainer 2026-12-16 | **Deferred** | **Small** (~80–150 LOC / ~300 total if reopened) |
@@ -330,11 +330,13 @@ that may lie outside the editable domain.
   schema change and a defined rule for what activating a mixed checkbox proposes.
   Probe in a multi-object inspector first; keep `PropertyGrid`
   ([property_grid.rs](../crates/pert-ui-widgets/src/property_grid.rs)) model-free.
-- **#20. Overview navigator (minimap):** `ZoomController`'s `arranged` state
-  ([zoom_view.rs](../crates/pert-ui-widgets/src/zoom_view.rs)) is a non-reactive
-  `Cell` updated during layout, where signal writes are forbidden. Exposing bounds
-  requires a geometry notification, not a trivial getter. Keep overview drawing in
-  the host.
+- **#20. Overview navigator (minimap).** The [overview probe](archive/editor-primitives.md#overview-probe)
+  is complete. In the [gallery](../apps/gallery/src/pages/layout/composition.rs),
+  two `ViewTransform`s map the sheet and visible rectangle. Click to center,
+  drag to pan, or press Escape to restore the previous view. The
+  [interval editor](../examples/interval-editor/README.md) pans each timeline
+  independently without seeking. Both hosts own their bounds and navigation
+  rules, so neither needs a shared controller or new `ZoomView` notifications.
 - **#10. Coordinated viewports:** Defer; compose shared `ScrollArea` `Signal<Length>`
   axes, `show_scrollbars(false)` (verified in
   [interval-evaluation.md](archive/interval-evaluation.md)) and `AxisMapping` first.
@@ -449,6 +451,6 @@ a list, a grid and choice controls.
 8. **#9a** implemented in the table and virtualized collections.
 9. **#9b** implemented for frozen leading columns.
 10. **#9c / D1** implemented for cell selection. D2 and D3 deferred.
-11. **#15a** and **#6** are complete. Probe **#15b** next, then **#19**
-    and **#20**. Record the outcome of each probe, including any decision
-    to keep behavior in application code.
+11. **#15a**, **#6** and the [**#20** overview probe](archive/editor-primitives.md#overview-probe)
+    are complete. Probe **#15b** next, then **#19**. Record the outcome of each
+    probe, including any decision to keep behavior in application code.
