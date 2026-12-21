@@ -1,20 +1,13 @@
 # Bundled fonts
 
-`NotoSans.ttf` is the unmodified Noto Sans variable font from
-[Google Fonts](https://github.com/google/fonts/tree/main/ofl/notosans), downloaded
-2026-09-11. Copyright belongs to the Noto Project Authors. It is redistributed
-under the SIL Open Font License 1.1 in [OFL.txt](OFL.txt).
+`NotoSans.ttf`, `NotoSansMono.ttf` and their SIL Open Font License 1.1 notices
+live in the `pert-ui-noto` package (`crates/pert-ui-noto/assets/`), which
+`pert-ui-runtime` depends on for its default text fonts.
+`TextStyle::Monospace` selects Noto Sans Mono's regular weight and normal width
+at 14 logical pixels for aligned values, table cells and code. Other presets
+use Noto Sans.
 
-`NotoSansMono.ttf` is the unmodified Noto Sans Mono variable font from
-[Google Fonts, commit 097bc1b8c04c3224087c2ae95f7a923859b778cf](https://github.com/google/fonts/tree/097bc1b8c04c3224087c2ae95f7a923859b778cf/ofl/notosansmono),
-downloaded 2026-09-12. Copyright 2022 The Noto Project Authors. Its separate
-SIL Open Font License 1.1 notice is in [OFL-NotoSansMono.txt](OFL-NotoSansMono.txt)
-(only trailing whitespace was normalized). The font bytes have SHA-256
-`2cb2adb378a8f574213e23df697050b83c54c27df465a2015552740b2769a081`.
-`TextStyle::Monospace` selects its regular weight and normal width at 14 logical
-pixels for aligned values, table cells and code. Other presets use Noto Sans.
-
-The bytes are included in the library package; builds do not download fonts or
+The bytes are included in the library packages; builds do not download fonts or
 depend on installed system fonts. The initial text path uses the font's regular
 weight and width. Missing characters render the font's missing-glyph mark, except literal tabs
 which keep their shaped advance without tab-only ink. This is not an aligned

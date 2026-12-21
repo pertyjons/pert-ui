@@ -7,6 +7,11 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added the standalone `pert-ui-noto` asset crate exporting `SANS` and
+  `SANS_MONO` (unmodified Noto Sans and Noto Sans Mono variable font bytes
+  with their SIL OFL 1.1 notices). `pert-ui-runtime` now depends on
+  `pert-ui-noto` for its default text fonts without changing runtime behavior.
+
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.
 

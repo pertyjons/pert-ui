@@ -1902,11 +1902,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pert-ui-noto"
+version = "0.3.183"
+
+[[package]]
 name = "pert-ui-runtime"
 version = "0.3.183"
 dependencies = [
  "parley",
  "pert-ui-core",
+ "pert-ui-noto",
  "pert-ui-scene",
  "serde",
  "skrifa 0.50.0",

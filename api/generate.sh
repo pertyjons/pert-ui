@@ -100,6 +100,7 @@ listing() {
 run_listings() {
     listing pert-ui-core default
     listing pert-ui-core serde --features serde
+    listing pert-ui-noto default
     listing pert-ui-scene default
     listing pert-ui-scene serde --features serde
     listing pert-ui-runtime default

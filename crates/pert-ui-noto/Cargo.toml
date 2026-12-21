@@ -1,0 +1,18 @@
+[package]
+name = "pert-ui-noto"
+description = "Bundled Noto Sans and Noto Sans Mono font assets for pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The Rust crate wrapper is dual-licensed under MIT OR Apache-2.0; the bundled
+# Noto Sans and Noto Sans Mono font assets are redistributed under SIL OFL 1.1.
+license = "(MIT OR Apache-2.0) AND OFL-1.1"
+repository.workspace = true
+documentation = "https://docs.rs/pert-ui-noto"
+readme = "README.md"
+keywords = ["gui", "fonts", "noto", "typography"]
+categories = ["gui"]
+include = ["/src/**", "/assets/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[lints]
+workspace = true

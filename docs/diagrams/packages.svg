@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="1230" viewBox="0 0 960 1230" role="img" aria-labelledby="title desc">
   <title id="title">pert-ui packages and their dependencies</title>
-  <desc id="desc">Applications may add pert-ui-extras, which depends on the public facade. The facade depends on pert-ui-widgets, pert-ui-runtime and, through optional dependencies, on the pert-ui-wgpu and pert-ui-cpu renderers. pert-ui-widgets depends on pert-ui-runtime. Both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.</desc>
+  <desc id="desc">Applications may add pert-ui-extras, which depends on the public facade. The facade depends on pert-ui-widgets, pert-ui-runtime and, through optional dependencies, on the pert-ui-wgpu and pert-ui-cpu renderers. pert-ui-widgets depends on pert-ui-runtime. Both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core and pert-ui-noto.</desc>
   <style>
     .bg { fill: #f8fafc; }
     .text { fill: #0f172a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -19,12 +19,14 @@
     .runtime { fill: #f0fdfa; stroke: #14b8a6; }
     .scene { fill: #fdf4ff; stroke: #c026d3; }
     .core { fill: #fffbeb; stroke: #f59e0b; }
+    .noto { fill: #f7fee7; stroke: #84cc16; }
     .renderer { fill: #f5f3ff; stroke: #8b5cf6; }
     .accent-facade { fill: #4338ca; }
     .accent-widgets { fill: #0e7490; }
     .accent-runtime { fill: #0f766e; }
     .accent-scene { fill: #a21caf; }
     .accent-core { fill: #b45309; }
+    .accent-noto { fill: #4d7c0f; }
     .accent-renderer { fill: #6d28d9; }
     .chip { fill: #ffffff; stroke: #c7d2fe; }
     .chip-text { fill: #3730a3; }
@@ -43,12 +45,14 @@
       .runtime { fill: #042f2e; stroke: #2dd4bf; }
       .scene { fill: #4a044e; stroke: #e879f9; }
       .core { fill: #2a1a05; stroke: #fbbf24; }
+      .noto { fill: #1a2e05; stroke: #a3e635; }
       .renderer { fill: #2e1065; stroke: #a78bfa; }
       .accent-facade { fill: #a5b4fc; }
       .accent-widgets { fill: #67e8f9; }
       .accent-runtime { fill: #5eead4; }
       .accent-scene { fill: #f0abfc; }
       .accent-core { fill: #fcd34d; }
+      .accent-noto { fill: #bef264; }
       .accent-renderer { fill: #c4b5fd; }
       .chip { fill: #111827; stroke: #4f46e5; }
       .chip-text { fill: #c7d2fe; }
@@ -190,9 +194,10 @@
   <text class="text muted small mono" x="235" y="766">parley · skrifa · swash · icu_properties</text>
   <text class="text muted small mono" x="235" y="786">unicode-segmentation · serde (optional)</text>
 
-  <!-- Runtime -> Scene and Runtime -> Core -->
+  <!-- Runtime -> Scene, Runtime -> Core and Runtime -> Noto -->
   <path class="edge" d="M400 810 V842" marker-end="url(#arrow)"/>
-  <path class="edge" d="M620 810 V986" marker-end="url(#arrow)"/>
+  <path class="edge" d="M540 810 V986" marker-end="url(#arrow)"/>
+  <path class="edge" d="M700 810 V986" marker-end="url(#arrow)"/>
 
   <!-- Scene -->
   <rect class="scene" x="217" y="844" width="526" height="104" rx="12"/>
@@ -201,12 +206,18 @@
   <text class="text muted body" x="235" y="912">gradients, vector scenes, resources, FrameImage PNG encoding &amp; CaptureHost.</text>
   <text class="text muted small mono" x="235" y="934">miniz_oxide · serde (optional)</text>
 
-  <!-- Core -->
-  <rect class="core" x="40" y="988" width="880" height="96" rx="12"/>
-  <text class="text" x="60" y="1016"><tspan class="name mono accent-core">pert-ui-core</tspan><tspan class="muted body" dx="12">testable without a window, GPU, audio device or operating-system services</tspan></text>
-  <text class="text muted body" x="60" y="1040">Normalized values and identities, ParameterSpec and edit transitions, choice options,</text>
-  <text class="text muted body" x="60" y="1057">and the bounded live-data protocols (series bridge and wake flag) checked with loom models.</text>
+  <!-- Core and Noto -->
+  <rect class="core" x="40" y="988" width="600" height="96" rx="12"/>
+  <text class="text" x="60" y="1016"><tspan class="name mono accent-core">pert-ui-core</tspan><tspan class="muted body" dx="12">no window, GPU, audio device or OS-service dependencies</tspan></text>
+  <text class="text muted body" x="60" y="1040">Normalized values and identities, ParameterSpec, edit transitions,</text>
+  <text class="text muted body" x="60" y="1057">choice options, and bounded live-data protocols (checked with loom).</text>
   <text class="text muted small mono" x="60" y="1076">serde (optional)</text>
+
+  <rect class="noto" x="660" y="988" width="260" height="96" rx="12"/>
+  <text class="text name mono accent-noto" x="678" y="1016">pert-ui-noto</text>
+  <text class="text muted body" x="678" y="1040">Unmodified Noto Sans &amp;</text>
+  <text class="text muted body" x="678" y="1057">Noto Sans Mono font bytes.</text>
+  <text class="text muted small" x="678" y="1076">No dependencies · SIL OFL 1.1</text>
 
   <!-- Legend -->
   <path class="edge" d="M600 1110 H640" marker-end="url(#arrow)"/>

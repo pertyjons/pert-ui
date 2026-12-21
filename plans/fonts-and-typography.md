@@ -1,9 +1,8 @@
 # Plan: optional fonts, icon packs and typography
 
-Status: Draft (2026-12-20, revised after independent Codex review; combines and
-replaces the earlier optional-fonts-and-icons draft with text styling and
-decoration support; nothing here is implemented and code blocks are sketches,
-not available API).
+Status: Active (2026-12-21; F1 extracted `pert-ui-noto`; remaining slices
+F2a–F5, T1–T4 and I1–I2 are not yet implemented and code blocks below are
+sketches, not available API).
 
 ## Goal
 

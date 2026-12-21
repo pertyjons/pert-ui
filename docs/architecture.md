@@ -31,6 +31,7 @@ still needs execution evidence.
 | Package | Responsibility |
 |---|---|
 | `pert-ui-core` | Validated values and identities, parameter specifications, edit transitions and bounded live-data primitives. |
+| `pert-ui-noto` | Standalone asset crate exporting the unmodified Noto Sans and Noto Sans Mono variable font bytes and SIL OFL 1.1 notices. It has no dependencies; `pert-ui-runtime` currently depends on it for its default text fonts. |
 | `pert-ui-scene` | Backend-independent retained `DisplayList`, validated geometry, colors, analytic shapes, strokes, shadows, gradients, vector scenes, resources and `FrameImage` encoding. |
 | `pert-ui-runtime` | UI-local state, retained component lifecycle, layout, input, scheduling, text, `Painter`, inspection, capture and testing driver. It has no window or GPU dependency. |
 | `pert-ui-widgets` | Built-in desktop widgets, layout containers and controllers, implemented on the public `pert-ui-runtime` component contract. |
@@ -58,7 +59,7 @@ extension points.
 ![The pert-ui packages: applications can add pert-ui-extras alongside the pert-ui facade, which depends
 on pert-ui-widgets, pert-ui-runtime and, through optional features, on the pert-ui-wgpu and
 pert-ui-cpu renderers; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime
-depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.](diagrams/packages.svg)
+depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core and pert-ui-noto.](diagrams/packages.svg)
 
 The diagrams in this document are hand-written SVG in [diagrams/](diagrams/).
 Update them in the same change as the boundaries or flows they show.

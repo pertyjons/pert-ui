@@ -71,6 +71,7 @@ Rust 1.100.0, edition 2024, is pinned in `rust-toolchain.toml` and is the declar
 minimum supported version. The workspace packages are:
 
 - `pert-ui-core`: parameter specs of every family, IDs and the synchronous edit protocol.
+- `pert-ui-noto`: standalone asset crate exporting the unmodified Noto Sans and Noto Sans Mono font bytes and SIL OFL 1.1 notices.
 - `pert-ui-runtime`: backend-independent state, scheduling, input, inspection and drawing.
 - `pert-ui-cpu`: software rendering of public drawing commands and captures.
 - `pert-ui-wgpu`: hardware GPU adapter consuming the public drawing commands.

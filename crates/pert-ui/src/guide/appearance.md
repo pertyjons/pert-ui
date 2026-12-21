@@ -389,9 +389,9 @@ let _scene = ui.paint()?;
 # Fonts, rich labels and icons
 
 Body/heading text defaults to bundled Noto Sans, monospace to Noto Sans Mono, and
-icons to Material Icons Outlined. The text fonts retain their SIL OFL 1.1 licenses;
-the icon font and codepoint catalog retain Apache 2.0. The runtime package includes
-all asset licenses and provenance. Distributing applications must retain applicable
+icons to Material Icons Outlined. The text fonts retain their SIL OFL 1.1 licenses
+(shipped with `pert-ui-noto`); the icon font and codepoint catalog retain Apache 2.0
+(shipped with `pert-ui-runtime`). Distributing applications must retain applicable
 font notices. No installation, network request or system font discovery is needed.
 
 A runtime owns registrations. [`FontData::from_static`] borrows embedded bytes;

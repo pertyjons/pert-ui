@@ -1,9 +1,7 @@
 //! Font sources and stable local identities; registration remains in the text service.
 use std::{fmt, rc::Rc, sync::Arc};
 
-// Each bundled file is embedded once; registration and `FontData::bundled` share it.
-static NOTO_SANS: &[u8] = include_bytes!("../../assets/NotoSans.ttf");
-static NOTO_SANS_MONO: &[u8] = include_bytes!("../../assets/NotoSansMono.ttf");
+// Material Icons is embedded here; Noto Sans and Noto Sans Mono come from `pert-ui-noto`.
 static MATERIAL_ICONS: &[u8] = include_bytes!("../../assets/MaterialIconsOutlined-Regular.otf");
 
 /// A font every runtime registers before any custom font.
@@ -23,8 +21,8 @@ crate::tables::variant_list! {
 impl BundledFont {
     pub(crate) fn bytes(self) -> &'static [u8] {
         match self {
-            Self::Body => NOTO_SANS,
-            Self::Monospace => NOTO_SANS_MONO,
+            Self::Body => pert_ui_noto::SANS,
+            Self::Monospace => pert_ui_noto::SANS_MONO,
             Self::Icons => MATERIAL_ICONS,
         }
     }

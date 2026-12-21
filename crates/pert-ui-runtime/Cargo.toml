@@ -20,6 +20,7 @@ serde = ["dep:serde", "pert-ui-core/serde", "pert-ui-scene/serde"]
 
 [dependencies]
 pert-ui-core.workspace = true
+pert-ui-noto.workspace = true
 pert-ui-scene.workspace = true
 thiserror.workspace = true
 serde = { workspace = true, optional = true }
