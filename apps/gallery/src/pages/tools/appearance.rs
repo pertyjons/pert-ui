@@ -1,8 +1,10 @@
 //! Palette, density, typography and icon editors.
+mod diagrams;
 use super::desk::{Edit, Follow, ThemeDesk, built_in, cell, own_color};
 use super::paint_widgets::{Face, Tile};
 use crate::card::Beside;
 use crate::gallery::{label, panel, wide_page};
+use diagrams::Diagram;
 use pert_ui::{
     AppError, Density, FontId, FontRole, OpaqueColor, Palette, ThemeMetrics, component::*,
     prelude::*,
@@ -303,20 +305,27 @@ pub(crate) fn palette(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
     ]))
 }
 
-const METRIC_SECTIONS: &[(&str, &[MetricRole])] = {
+const METRIC_SECTIONS: &[(&str, Diagram, &[MetricRole])] = {
     use MetricRole::*;
     &[
-        ("Corners & lines", &[CornerRadius, BorderWidth, FocusWidth]),
+        (
+            "Corners & lines",
+            Diagram::Corners,
+            &[CornerRadius, BorderWidth, FocusWidth],
+        ),
         (
             "Text sizes",
+            Diagram::Text,
             &[BodySize, HeadingSize, CaptionSize, MicroSize, MonospaceSize],
         ),
         (
             "Spacing",
+            Diagram::Spacing,
             &[ItemGap, SectionGap, GroupPadding, ContentMargin, IconGap],
         ),
         (
             "Buttons & fields",
+            Diagram::Controls,
             &[
                 ControlHeight,
                 ControlWidth,
@@ -325,14 +334,24 @@ const METRIC_SECTIONS: &[(&str, &[MetricRole])] = {
                 IconSize,
             ],
         ),
-        ("Tabs & dividers", &[TabHeight, TabGap, ResizeWidth]),
-        ("Tooltips", &[TooltipPadding, TooltipGap, TooltipMaxWidth]),
+        (
+            "Tabs & dividers",
+            Diagram::Tabs,
+            &[TabHeight, TabGap, ResizeWidth],
+        ),
+        (
+            "Tooltips",
+            Diagram::Tooltip,
+            &[TooltipPadding, TooltipGap, TooltipMaxWidth],
+        ),
         (
             "Scrollbars",
+            Diagram::Scrollbar,
             &[ScrollbarLane, ScrollbarThumb, ScrollbarMinimumThumb],
         ),
         (
             "Meters & pickers",
+            Diagram::Meters,
             &[
                 MeterThickness,
                 ProgressHeight,
@@ -349,17 +368,20 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
     let current = theme.metrics(theme.density()?)?;
     let listed: Vec<_> = METRIC_SECTIONS
         .iter()
-        .flat_map(|(_, roles)| *roles)
+        .flat_map(|(_, _, roles)| *roles)
         .collect();
     let rest: Vec<_> = MetricRole::ALL
         .iter()
         .copied()
         .filter(|role| !listed.contains(&role))
         .collect();
-    let others = (!rest.is_empty()).then_some(("Other", &rest[..]));
+    let others = (!rest.is_empty()).then_some(("Other", None, &rest[..]));
     let mut values = Vec::new();
     let mut sections = Vec::new();
-    for (title, roles) in METRIC_SECTIONS.iter().copied().chain(others) {
+    let groups = METRIC_SECTIONS
+        .iter()
+        .map(|&(title, diagram, roles)| (title, Some(diagram), roles));
+    for (title, diagram, roles) in groups.chain(others) {
         let mut rows = Vec::new();
         for &role in roles {
             let value = ui.signal(f64::from(current.metric(role)));
@@ -432,7 +454,10 @@ pub(crate) fn metrics(ui: &Runtime, desk: &ThemeDesk) -> Result<Element, AppErro
         sections.push(panel(
             title,
             title,
-            [Column::new(rows).align(Align::Stretch).key("measurements")],
+            diagram
+                .into_iter()
+                .map(|sample| sample.key("diagram"))
+                .chain([Column::new(rows).align(Align::Stretch).key("measurements")]),
         ));
     }
     let density = ui.signal(theme.density()?);
@@ -720,6 +745,63 @@ mod tests {
     use super::*;
 
     #[test]
+    fn each_measurement_repaints_its_own_diagram() {
+        for &(_, diagram, roles) in METRIC_SECTIONS {
+            let mut ui = Runtime::new();
+            ui.set_viewport(pert_ui::Viewport::new(360., 120., 1.).unwrap())
+                .unwrap();
+            ui.mount_tree(diagram.key("diagram")).unwrap();
+            let theme = ui.theme();
+            let density = theme.density().unwrap();
+            let defaults = theme.metrics(density).unwrap();
+            let render = |ui: &mut Runtime| {
+                ui.flush(ui.now()).unwrap();
+                pert_ui::cpu::CpuRenderer::new()
+                    .render(&ui.paint().unwrap())
+                    .unwrap()
+            };
+            let baseline = render(&mut ui);
+            for &role in roles {
+                let changed = defaults
+                    .with_metric(role, Length::new(defaults.metric(role) + 3.).unwrap())
+                    .unwrap();
+                theme.set_metrics(density, changed).unwrap();
+                assert!(render(&mut ui).pixels() != baseline.pixels(), "{role:?}");
+                theme.set_metrics(density, defaults).unwrap();
+                assert!(render(&mut ui).pixels() == baseline.pixels(), "{role:?}");
+            }
+            assert!(ui.next_deadline().is_none());
+        }
+    }
+
+    #[test]
+    fn metric_diagrams_paint_at_the_editor_limits() {
+        for &(_, diagram, roles) in METRIC_SECTIONS {
+            let mut ui = Runtime::new();
+            ui.set_viewport(pert_ui::Viewport::new(204., 120., 1.25).unwrap())
+                .unwrap();
+            ui.mount_tree(diagram.key("diagram")).unwrap();
+            let theme = ui.theme();
+            for density in [Density::Compact, Density::Standard, Density::Comfortable] {
+                theme.set_density(density).unwrap();
+                ui.flush(ui.now()).unwrap();
+                ui.paint().unwrap();
+            }
+            let density = theme.density().unwrap();
+            let defaults = theme.metrics(density).unwrap();
+            for &role in roles {
+                for px in [0., 1., 512.] {
+                    if let Ok(changed) = defaults.with_metric(role, Length::new(px).unwrap()) {
+                        theme.set_metrics(density, changed).unwrap();
+                        ui.flush(ui.now()).unwrap();
+                        ui.paint().unwrap();
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn every_role_is_listed_once() {
         for &role in ColorRole::ALL {
             let count = COLOR_SECTIONS
@@ -732,7 +814,7 @@ mod tests {
         for &role in MetricRole::ALL {
             let count = METRIC_SECTIONS
                 .iter()
-                .flat_map(|(_, roles)| *roles)
+                .flat_map(|(_, _, roles)| *roles)
                 .filter(|listed| **listed == role)
                 .count();
             assert_eq!(count, 1, "{role:?}");

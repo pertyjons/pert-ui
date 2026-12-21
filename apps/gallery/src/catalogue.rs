@@ -631,7 +631,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Shape & measurements",
                 purpose: "Change sizes, gaps and corner radii for each density.",
                 components: "ThemeMetrics MetricRole Density",
-                help: "Change a measurement in place. Each density keeps its own values.",
+                help: "Change a value and watch the diagram above it. Switch density to compare your settings.",
             },
             Entry {
                 page: Page::TypeEditor,

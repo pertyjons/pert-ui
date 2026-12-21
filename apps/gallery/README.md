@@ -164,7 +164,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Theme editor › Presets | `theme-presets` | Press a theme to try it, or make one from a color of your own. |
 | Theme editor › Palette | `theme-palette` | Choose a color on the left and change it on the right. The gallery changes as you edit. |
 | Theme editor › Surfaces & gradients | `theme-editor` | Choose a surface, then pick a look or drag the handles. The gallery changes as you edit. |
-| Theme editor › Shape & measurements | `theme-metrics` | Change a measurement in place. Each density keeps its own values. |
+| Theme editor › Shape & measurements | `theme-metrics` | Change a value and watch the diagram above it. Switch density to compare your settings. |
 | Theme editor › Typeface & glyphs | `theme-type` | Assign a typeface or change the glyph for an icon role. |
 
 For a custom in-place editor, see the public
@@ -346,6 +346,11 @@ on** copies the fill to another family, or to every surface, where it replaces t
 states' own fills. The live sample has working controls to hover and press.
 
 **Shape & measurements** edits each measurement in place for the active density.
+Each diagram follows the values below it. Try increasing Corner radius, then
+compare the border and focus outlines. In Spacing, the distance between the
+two groups follows Section gap and the space between lines follows Item gap.
+The picker is drawn at one third of its size. Large values can extend past
+the preview edges without changing the saved measurement.
 **Typeface & glyphs** assigns bundled fonts to text roles and Material glyphs to
 icon roles; these two have their own restore actions and are not part of undo.
 
