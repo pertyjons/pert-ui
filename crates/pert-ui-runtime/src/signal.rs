@@ -894,18 +894,20 @@ impl<T: Clone + 'static> ReadSignal<T> {
     /// Timing class: [evaluation](https://github.com/pertyjons/pert-ui/blob/main/docs/contracts/callback-timing.md#evaluation).
     ///
     /// The pure UI-thread function runs once here, then at most once per batch of
-    /// input writes (or an earlier explicit read). Equal results do not invalidate
-    /// downstream widgets. No callback runs from `Signal::set`; the runtime settles
-    /// derived values before component updates. Do not mutate state or perform I/O
-    /// in the function. Dropping the last result releases its subscriptions.
+    /// input writes. Equal results do not invalidate downstream widgets.
+    /// No callback runs from `Signal::set`. The runtime settles
+    /// derived values before component updates or sooner on a read or paint.
+    /// Do not mutate state or perform I/O in the function. Dropping the last
+    /// result releases its subscriptions.
     /// [`Self::combine`] derives from several bindings at once.
     ///
     /// The function runs in the evaluation phase, so a write it attempts is
     /// refused: the write returns `WriteDuringUpdate` to the function and
     /// changes nothing, here and at every later evaluation. A later
-    /// evaluation's error, such as a failed read of the input, is returned by
-    /// the read that settles the result: an explicit [`Self::get`], or the flush
-    /// that settles derived values before component updates.
+    /// evaluation error, such as a failed input read, reaches the operation
+    /// that settles the result. For example, [`Self::get`] and
+    /// [`crate::Runtime::flush`] return the runtime error directly, while
+    /// [`crate::Runtime::paint`] wraps it in [`crate::DrawError::Runtime`].
     ///
     /// # Errors
     /// `Closed` after the runtime shut down; `WriteDuringLayout`,
@@ -1204,8 +1206,8 @@ impl<T: Clone + PartialEq + 'static> ReadSignal<T> {
     /// order, and then at most once per batch of input writes however many
     /// inputs changed: the result is one derived binding with one
     /// subscription per input, so writes mark it stale and run nothing, and
-    /// the runtime evaluates it before component updates, or at an earlier
-    /// explicit read. Do not mutate state or perform I/O in the function. An
+    /// the runtime evaluates it before component updates or sooner on a read
+    /// or paint. Do not mutate state or perform I/O in the function. An
     /// equal result advances no revision and updates no component that reads
     /// it; a binding derived from the result was marked stale with it and
     /// still evaluates again, its own equal result stopping there.
@@ -1219,9 +1221,10 @@ impl<T: Clone + PartialEq + 'static> ReadSignal<T> {
     /// The function runs in the evaluation phase, so a write it attempts is
     /// refused: the write returns `WriteDuringUpdate` to the function and
     /// changes nothing, here and at every later evaluation. A later
-    /// evaluation's error, such as a failed read of an input, is returned by
-    /// the read that settles the result: an explicit [`Self::get`], or the
-    /// flush that settles derived values before component updates.
+    /// evaluation error, such as a failed input read, reaches the operation
+    /// that settles the result. For example, [`Self::get`] and
+    /// [`crate::Runtime::flush`] return the runtime error directly, while
+    /// [`crate::Runtime::paint`] wraps it in [`crate::DrawError::Runtime`].
     ///
     /// # Errors
     /// In this order: `ForeignRuntime` when an input belongs to another

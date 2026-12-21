@@ -500,6 +500,10 @@ reported monitor refresh rate is a scheduling ceiling,
 not a promise that every frame is delivered. Static content can retain its
 layout, text and drawing beside a changing source.
 
+Before composing cached drawing, `Runtime::paint` settles derived bindings.
+If their results change and leave readers in the selected window waiting for
+an update, paint returns `DrawError::PendingUpdates` until the host flushes.
+
 Worker computation may deliver results through the UI mailbox. It does not run
 component callbacks on a background thread. The GPU is never used from a
 time-critical producer callback. Selective parallel preparation and stable visual layer identities are

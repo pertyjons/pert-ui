@@ -130,6 +130,13 @@ execution evidence. Every other matrix platform has **no native evidence**;
 headless CI does not change that status. A later run should record its OS patch,
 adapter and driver rather than infer missing details.
 
+On 2026-12-21, the injected native drag check passed on Fedora 45 Workstation,
+GNOME/Wayland, kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770,
+Mesa 26.3.2-2. The window scale was 1. The check verified opaque preview
+placement at scales 1 and 1.25, cursor changes, release outside the window
+and tab detachment into a second native window. Input was injected through
+the adapter.
+
 On 2026-12-20, outside the target matrix, Fedora 45 Workstation on Wayland
 (kernel 7.3.9-300.fc45.x86_64, Intel UHD Graphics 770, Vulkan,
 mesa-vulkan-drivers-26.3.2-2.fc45.x86_64) passed the selected

@@ -8,6 +8,9 @@ impl Runtime {
     /// commands but never re-runs unchanged components' paint callbacks. The desktop
     /// adapter calls this after flushing updates. No timers or GPU work occur here.
     ///
+    /// Queued derived bindings are evaluated before checking for pending
+    /// updates. An unchanged result leaves the drawing cache reusable.
+    ///
     /// The scene carries what can produce pixels. A component whose effective clip
     /// has no area, such as an item scrolled out of a list, contributes no command
     /// and no coverage resource, and neither does an individual command that its
@@ -18,7 +21,7 @@ impl Runtime {
     ///
     /// # Errors
     /// Returns [`DrawError::Runtime`](crate::DrawError::Runtime) holding a
-    /// runtime phase error (see [`Runtime`]);
+    /// runtime phase or binding evaluation error (see [`Runtime`]);
     /// [`DrawError::PendingUpdates`](crate::DrawError::PendingUpdates) while
     /// updates, layout or queued requests wait for a flush; and a component's
     /// own drawing error as it returned it. Failed or panicking callbacks keep
@@ -46,6 +49,8 @@ impl Runtime {
         self.shared.writable()?;
         // A new paint describes its own failure, if any.
         self.shared.reset_failure();
+        // Only a changed derived value queues its readers for update.
+        self.shared.settle_computations()?;
         if !self.shared.command_requests.borrow().is_empty()
             || !self.window.focus_errors.is_empty()
             || self.window.restore_focus

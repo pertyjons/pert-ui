@@ -315,6 +315,9 @@ instead of being skipped, and the controller keeps the receipt.
 
 ## Drag and drop
 
+An armed tool window stripe button starts a permitted drag when the
+pointer distance reaches `DRAG_THRESHOLD`, including equality.
+
 Drag and drop is a runtime session between components in one window. A source
 publishes an application-typed payload and allowed operations. The runtime finds
 the target while the source holds capture; both sides receive a terminal

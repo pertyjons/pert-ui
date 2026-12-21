@@ -63,6 +63,11 @@ last accepted value on screen if it fits. The area is empty if even that
 value no longer fits. A later layout retries the binding. This policy
 does not discard a local draft on resize or apply to single-line fields.
 
+In a wrapped `Document`, a caret in hanging spaces to the left of a
+right-to-left line draws at the paragraph's left edge before scrolling.
+This keeps the revealed caret aligned with its IME anchor, including beside
+line numbers. Text offsets and hit testing retain the original geometry.
+
 ## Draft policy
 
 These rules bind the built-in editors: `TextField`, `TextArea`,

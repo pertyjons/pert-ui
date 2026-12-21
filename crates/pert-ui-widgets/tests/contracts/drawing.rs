@@ -80,6 +80,34 @@ impl Component for Rectangle {
 }
 
 #[test]
+fn paint_settles_mapped_values_before_checking_for_pending_updates() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(100., 40., 1.)?)?;
+    let value = ui.signal(0);
+    let paints = Rc::new(Cell::new(0));
+    ui.mount_tree(Element::new(
+        "mapped",
+        Rectangle {
+            value: value.map(|n| n % 2)?,
+            paints: paints.clone(),
+            writer: value.clone(),
+            fail: Rc::new(Cell::new(false)),
+        },
+    ))?;
+    ui.flush(ui.now())?;
+    let initial = ui.paint()?;
+    value.set(2)?;
+    assert_eq!(ui.paint()?, initial);
+    assert_eq!(paints.get(), 1);
+    value.set(3)?;
+    assert_eq!(ui.paint(), Err(DrawError::PendingUpdates));
+    ui.flush(ui.now())?;
+    ui.paint()?;
+    assert_eq!(paints.get(), 2);
+    Ok(())
+}
+
+#[test]
 fn unchanged_components_keep_drawing_across_other_updates_and_exposure() -> TestResult {
     let mut ui = Runtime::new();
     ui.set_viewport(Viewport::new(960.0, 640.0, 1.5)?)?;

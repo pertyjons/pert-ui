@@ -382,6 +382,21 @@ fn moving_an_expanded_tool_window_collapses_the_one_in_its_new_group() -> TestRe
 }
 
 #[test]
+fn stripe_drag_starts_at_the_threshold() -> TestResult {
+    let mut ui = ui();
+    let root = ui.mount_tree(Element::new("frame", layout()))?;
+    flush(&mut ui);
+    let (x, y) = button_at(&ui, &root, "stripe-left", 0);
+    support::pointer(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    support::pointer(&mut ui, x + DRAG_THRESHOLD - 0.5, y, PointerKind::Move);
+    assert!(ui.inspect().drag.is_none());
+    support::pointer(&mut ui, x + DRAG_THRESHOLD, y, PointerKind::Move);
+    assert!(ui.inspect().drag.is_some());
+    press(&mut ui, KeyCode::Escape);
+    Ok(())
+}
+
+#[test]
 fn dragging_a_stripe_button_moves_and_reorders() -> TestResult {
     let mut ui = ui();
     let log = Log::default();

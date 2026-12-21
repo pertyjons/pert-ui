@@ -1265,7 +1265,7 @@ impl Component for Stripe {
                 else {
                     return Ok(InputOutcome::Ignored);
                 };
-                if self.may_drag(&key) && event.position().distance(at) > DRAG_THRESHOLD {
+                if self.may_drag(&key) && event.position().distance(at) >= DRAG_THRESHOLD {
                     let (layout, title) = {
                         let model = self.link.model();
                         let borrowed = model.borrow();

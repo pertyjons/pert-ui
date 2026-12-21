@@ -47,6 +47,12 @@ history (this file at commit f5fde76).
   `FontManager::MAX_CUSTOM_FONTS` was replaced by
   `FontManager::MAX_CUSTOM_FAMILIES` and `FontManager::MAX_CUSTOM_FACES`.
 
+- `Runtime::paint` now reports pending updates when a derived binding
+  invalidates a reader before a flush. Unchanged results reuse cached drawing.
+- Wrapped right-to-left text in `Document` keeps the caret visible in
+  spaces hanging past the left edge. Tool window stripe buttons now start
+  dragging at the same threshold as other drag sources.
+
 - Added `FontSource` (`FontSource::fixed`, `FontSource::none`, `Default`),
   `Runtime::with_fonts`, `App::fonts` and `TextError::NoFont` for configuring a
   runtime's font source before initialization and handling unavailable text

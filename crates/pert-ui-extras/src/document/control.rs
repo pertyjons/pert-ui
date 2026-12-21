@@ -725,7 +725,12 @@ impl Control {
                     Some(s) => s,
                     None => layout.selection(byte, byte)?,
                 };
-                v.caret = Some(shifted(layout.caret(caret)?, v.origin_x(), y)?);
+                // Hanging spaces on a wrapped RTL line can extend left of
+                // the paragraph. Pin before scrolling so an ordinary scroll
+                // can still move the caret out of view.
+                let [x, top, w, h] = layout.caret(caret)?.values();
+                let x = if self.wrap { x.max(0.) } else { x };
+                v.caret = Some(Rect::new(v.origin_x() + x, y + top, w, h)?);
             }
             let number = if v.gutter > 0. {
                 Some(cx.paragraph(
@@ -1834,6 +1839,8 @@ impl Document {
         self
     }
     /// Wraps at the viewport by default. False keeps natural line widths.
+    /// In wrapped right-to-left text, spaces hanging past the left edge
+    /// share a displayed caret at that edge while keeping distinct offsets.
     pub fn wrap(mut self, wrap: bool) -> Self {
         self.0.wrap = wrap;
         self

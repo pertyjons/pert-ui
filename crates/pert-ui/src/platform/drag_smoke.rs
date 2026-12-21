@@ -66,6 +66,7 @@ impl Component for Source {
                         DragPayload::new(Item),
                         DropOperations::MOVE | DropOperations::COPY | DropOperations::LINK,
                         DragPreview::element(Element::new("chip", Chip))
+                            .opacity(Opacity::OPAQUE)
                             .hot_spot(Point::new(HOT_SPOT[0], HOT_SPOT[1])?),
                     )?;
                 }

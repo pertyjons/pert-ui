@@ -33,35 +33,6 @@ without instruction.
 
 ## Open on the development platform
 
-- [ ] 2026-12-15 `crates/pert-ui-runtime/src/runtime/compose.rs`
-  `Runtime::paint_scene` — the documented pending-update check misses queued
-  derived computations. A write through a mapped binding can compose stale
-  drawing before a flush. Settle computations before checking pending readers
-  and test both changed and unchanged mapped results.
-- [ ] 2026-12-16 `crates/pert-ui-extras/src/document/control.rs`
-  `Control::arrange` — State and interaction contracts: a caret inside the
-  spaces hanging past the left edge of a wrapped right-to-left line gets a
-  negative x (-178 for byte 60 of two words with 80 spaces between them at
-  300 px). The reveal clamps the horizontal offset to zero, so the caret is
-  clipped while the IME rectangle is clamped into view. Clamp the drawn caret
-  as the IME rectangle is, and test it.
-
-- [ ] 2026-12-18 `crates/pert-ui-widgets/src/tool_windows/stripe.rs` — The
-  armed stripe starts dragging only above `DRAG_THRESHOLD`. Other sources
-  and `DragTracker` start at equality. Test the exact boundary and align the
-  comparison so the same motion gives the same result across sources.
-- [ ] 2026-12-18 `crates/pert-ui/tests/foundation/component_module.rs`
-  `every_name` — The promised import coverage omits existing component
-  exports including `ClickCounter`, `Easing` and `Transition`. Check the
-  list against the public module so removing an export fails the test.
-- [ ] 2026-12-18 `crates/pert-ui/src/platform/drag_smoke.rs`
-  `check_preview` — The native verification check expects opaque magenta,
-  but the source leaves the preview at `DragPreview::DEFAULT_OPACITY`
-  (0.85). On Fedora 45 Wayland the interior pixel was [241, 48, 241, 255],
-  stopping the check before later cursor assertions. Set
-  `.opacity(Opacity::OPAQUE)` on this placement fixture and rerun the native
-  drag check.
-
 ## Needs another platform
 
 Native evidence that cannot be produced on the development machine. Each

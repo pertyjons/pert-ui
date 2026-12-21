@@ -48,6 +48,34 @@ fn window(width: f32) -> Result<Runtime> {
 }
 
 #[test]
+fn wrapped_rtl_spaces_keep_the_drawn_caret_at_the_ime_anchor() -> Result {
+    for numbered in [false, true] {
+        let mut ui = window(300.)?;
+        let text = ui.signal(TextDocument::new(&format!("שלום{}שלום", " ".repeat(80)))?);
+        let controller = DocumentController::new(&ui);
+        let id = ui.mount_tree(Element::new(
+            "editor",
+            Document::edit(text.clone())
+                .line_numbers(numbered)
+                .controller(&controller),
+        ))?;
+        frame(&mut ui);
+        ui.focus(&id)?;
+        assert!(controller.select(&text.get()?.revision(), 60, 60)?);
+        ui.flush(ui.now())?;
+        let scene = ui.paint()?;
+        let anchor = ui.text_input_state().unwrap().1.caret;
+        assert!(
+            scene.commands().iter().any(|command| matches!(command,
+                DrawCommand::FillRect { rect, .. } if *rect == anchor
+            )),
+            "expected a caret at {anchor:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn offscreen_range_is_revealed_without_focus_or_history() -> Result {
     let mut ui = window(300.)?;
     let text = ui.signal(TextDocument::new(
