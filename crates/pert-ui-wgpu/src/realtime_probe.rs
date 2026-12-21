@@ -268,7 +268,7 @@ impl Renderer {
             scene.len(),
             self.encoded.bytes.len(),
             self.encoded.strokes.segments.len() + self.encoded.strokes.strokes.len(),
-            self.batches.len(),
+            self.encoded.batches.len(),
             scene.masks().len(),
             scene.images().len(),
             summary(update),

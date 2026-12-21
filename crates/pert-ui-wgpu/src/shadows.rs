@@ -20,28 +20,10 @@
 //! | 5, 6 | stationary inner receiver edges and corner sizes |
 //! | 7 (`u32`) | packed corner kinds (2 bits each: 1 round, 2 cut), receiver kinds, inner flag, 0 |
 use super::*;
-use pert_ui_scene::{Boundary, CornerKind, FrameMapping, PreparedShadow, Rect, Shadow, Shape};
+use pert_ui_scene::{FrameMapping, PreparedShadow, Rect, Shadow, Shape};
 
 /// Size of one shadow record in the storage buffer.
 pub(super) const RECORD_BYTES: usize = 128;
-
-fn kinds(boundary: &Boundary) -> Result<u32, RenderError> {
-    let mut packed = 0u32;
-    for (index, corner) in boundary.corners().iter().enumerate() {
-        let kind = match corner.kind() {
-            CornerKind::Square => 0,
-            CornerKind::Round => 1,
-            CornerKind::Cut => 2,
-            _ => {
-                return Err(RenderError::UnsupportedGraphics(
-                    "unknown corner kind".into(),
-                ));
-            }
-        };
-        packed |= kind << (2 * index);
-    }
-    Ok(packed)
-}
 
 /// Appends the records of one shadow command for a frame to `records` and
 /// returns how many were appended, plus an optional [`shapes::SolidBox`] for
@@ -81,11 +63,11 @@ pub(super) fn append(
     groups[2] = premul;
     groups[3] = boundary.edges();
     groups[4] = boundary.corners().map(|corner| corner.size());
-    let mut meta = [kinds(&boundary)?, 0u32, 0u32, 0u32];
+    let mut meta = [pack_corner_kinds(&boundary)?, 0u32, 0u32, 0u32];
     if let Some(receiver) = prepared.receiver() {
         groups[5] = receiver.edges();
         groups[6] = receiver.corners().map(|corner| corner.size());
-        meta[1] = kinds(&receiver)?;
+        meta[1] = pack_corner_kinds(&receiver)?;
         meta[2] = 1;
     }
 

@@ -1,9 +1,7 @@
 //! Depth-stratified, content-tight, non-PoT sRGB layer atlases and composite
 //! pipeline for [`DrawCommand::PushLayer`] / [`DrawCommand::PopLayer`].
 use super::*;
-use pert_ui_scene::{
-    Boundary, CornerKind, FrameMapping, Opacity, PreparedShape, Rect, SceneError, ShapeParameters,
-};
+use pert_ui_scene::{FrameMapping, Opacity, PreparedShape, Rect, SceneError, ShapeParameters};
 
 /// Size of one `LayerRecord` in bytes (6 × `vec4`, matching `layer_composite.wgsl`).
 pub(super) const RECORD_BYTES: usize = 96;
@@ -162,24 +160,6 @@ fn rect_span(
     let y0 = (y * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
     let y1 = ((y + h) * sy - 0.5).ceil().clamp(0.0, f64::from(height)) as u32;
     (x1 > x0 && y1 > y0).then_some([x0, y0, x1, y1])
-}
-
-fn kinds(boundary: &Boundary) -> Result<u32, RenderError> {
-    let mut packed = 0u32;
-    for (index, corner) in boundary.corners().iter().enumerate() {
-        let kind = match corner.kind() {
-            CornerKind::Square => 0,
-            CornerKind::Round => 1,
-            CornerKind::Cut => 2,
-            _ => {
-                return Err(RenderError::UnsupportedGraphics(
-                    "unknown corner kind".into(),
-                ));
-            }
-        };
-        packed |= kind << (2 * index);
-    }
-    Ok(packed)
 }
 
 fn round_up_64(value: u32, cap: u32) -> u32 {
@@ -524,7 +504,7 @@ pub(super) fn plan(
                     1.0f32,
                     outer.edges(),
                     outer.corners().map(|c| c.size()),
-                    kinds(&outer)?,
+                    pack_corner_kinds(&outer)?,
                 )
             }
             None => ([0.0, 0.0], 0.0f32, [0.0; 4], [0.0; 4], 0u32),

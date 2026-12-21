@@ -717,8 +717,9 @@ impl Renderer {
                 if let Some(vertices) = &self.vertices {
                     pass.set_vertex_buffer(0, vertices.slice(..));
                 }
-                for batch in &self.batches {
-                    self.draw_batch(&mut pass, batch, 0)?;
+                let mut state = PassState::default();
+                for batch in &self.encoded.batches {
+                    self.draw_batch(&mut pass, &mut state, batch, 0)?;
                 }
             }
             encoder
@@ -825,6 +826,7 @@ impl Renderer {
             .as_ref()
             .ok_or_else(|| RenderError::Graphics("damage probe has no vertex buffer".into()))?;
         let batch = self
+            .encoded
             .batches
             .last()
             .ok_or_else(|| RenderError::Graphics("damage probe has no trace batch".into()))?;
@@ -1495,7 +1497,7 @@ impl ApplicationHandler<Notice> for Harness {
                         let expected = light.background();
                         renderer.scene = Some(light);
                         renderer.vertices = None;
-                        renderer.batches.clear();
+                        renderer.encoded.batches.clear();
                         renderer.verify_center_pixel(expected)?;
                         struct CutTab;
                         impl Component for CutTab {

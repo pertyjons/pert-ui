@@ -116,16 +116,7 @@ impl RetainedGeometry {
         let mut fresh = Vec::new();
         let mut fresh_shadows = Vec::new();
         let mut batches = Vec::with_capacity(2);
-        let push_batch = |list: &mut Vec<Batch>, batch: Batch| {
-            if let Some(last) = list.last_mut()
-                && last.source == batch.source
-                && last.range.end == batch.range.start
-            {
-                last.range.end = batch.range.end;
-            } else {
-                list.push(batch);
-            }
-        };
+        let same_frame = self.viewport == next.viewport && self.mapping == next.mapping;
         for (index, command) in scene.commands().iter().enumerate() {
             crate::validate_command_gradients(scene, command)?;
             let cmd_target = if plan.has_layers() {
@@ -191,8 +182,7 @@ impl RetainedGeometry {
                 next.records.len(),
                 next.shadow_records.len(),
             );
-            let chunk = if self.viewport == next.viewport
-                && self.mapping == next.mapping
+            let chunk = if same_frame
                 && self.commands.get(index) == Some(command)
                 && self.vectors.get(index).map(Option::as_ref) == Some(vector)
                 && self

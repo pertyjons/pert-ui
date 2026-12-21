@@ -582,29 +582,17 @@ impl Atlas {
             ),
         ]
         .map(|(slot, before, after, label)| {
-            let mut upload = changed_bytes(before, after);
-            let required = after.len() as u64;
-            let replace = slot.as_ref().is_none_or(|buffer| buffer.size() < required);
-            if replace {
-                let capacity = required
-                    .checked_next_power_of_two()
-                    .unwrap_or(required)
-                    .min(limit)
-                    .max(required);
-                upload = 0..after.len();
-                *slot = Some(device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some(label),
-                    size: capacity,
-                    usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                    mapped_at_creation: false,
-                }));
-            }
-            if let Some(buffer) = slot.as_ref()
-                && !upload.is_empty()
-            {
-                queue.write_buffer(buffer, upload.start as u64, &after[upload]);
-            }
-            replace
+            upload_retained_buffer(
+                device,
+                queue,
+                slot,
+                label,
+                wgpu::BufferUsages::STORAGE,
+                before,
+                after,
+                limit,
+            )
+            .0
         });
         if (replaced[0] || replaced[1] || self.records.is_none())
             && let (Some(segments), Some(strokes)) = (&self.segments, &self.strokes)

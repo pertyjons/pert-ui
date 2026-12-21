@@ -18,33 +18,21 @@ impl Storage {
         bytes: Vec<u8>,
         max: u64,
     ) -> bool {
-        let size = bytes.len() as u64;
-        let allocate = self
-            .buffer
-            .as_ref()
-            .is_none_or(|buffer| buffer.size() < size);
-        if allocate {
-            self.buffer = Some(device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("gradient storage"),
-                size: size.next_power_of_two().min(max),
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            }));
-        }
-        let upload = if allocate {
-            0..bytes.len()
-        } else {
-            changed_bytes(&self.previous, &bytes)
-        };
+        let (allocate, uploaded) = upload_retained_buffer(
+            device,
+            queue,
+            &mut self.buffer,
+            "gradient storage",
+            wgpu::BufferUsages::STORAGE,
+            &self.previous,
+            &bytes,
+            max,
+        );
         #[cfg(test)]
         {
-            self.uploaded = upload.len();
+            self.uploaded = uploaded;
         }
-        if let Some(buffer) = &self.buffer
-            && !upload.is_empty()
-        {
-            queue.write_buffer(buffer, upload.start as u64, &bytes[upload.clone()]);
-        }
+        let _ = uploaded;
         self.previous = bytes;
         allocate
     }
@@ -262,7 +250,7 @@ impl Table {
             layer_shifts
         };
         let offsets_reallocated = self.write_shifts(device, queue, shifts);
-        if (paints_changed || ramps_changed || offsets_reallocated)
+        if (paints_changed || ramps_changed || offsets_reallocated || self.binding.is_none())
             && let (Some(paints), Some(ramps), Some(offsets)) =
                 (&self.paints.buffer, &self.ramps.buffer, &self.offsets)
         {

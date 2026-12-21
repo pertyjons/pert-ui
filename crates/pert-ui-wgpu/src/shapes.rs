@@ -30,8 +30,7 @@
 //! | 8 (`u32`) | 0; inner (0 no border, 1 all border, 2 inner area); corner kinds, two bits each (1 round, 2 cut); 0 | 1; 1 for a full circle; 0; 0 | 2; 0; 0; 0 |
 use super::*;
 use pert_ui_scene::{
-    Border, Boundary, CornerKind, FrameMapping, Inner, Paint, PreparedShape, Rect, ShapeGeometry,
-    ShapeParameters,
+    Border, FrameMapping, Inner, Paint, PreparedShape, Rect, ShapeGeometry, ShapeParameters,
 };
 
 /// The size of one record in the storage buffer.
@@ -60,24 +59,6 @@ fn solid(paint: Option<pert_ui_scene::RecordedPaint>) -> Result<[f32; 4], Render
         Some(Paint::Gradient(id)) => Ok([id.index() as f32, 0., 0., -1.]),
         Some(_) => Err(RenderError::UnsupportedGraphics("unknown paint".into())),
     }
-}
-
-fn kinds(boundary: &Boundary) -> Result<u32, RenderError> {
-    let mut packed = 0;
-    for (index, corner) in boundary.corners().iter().enumerate() {
-        let kind = match corner.kind() {
-            CornerKind::Square => 0,
-            CornerKind::Round => 1,
-            CornerKind::Cut => 2,
-            _ => {
-                return Err(RenderError::UnsupportedGraphics(
-                    "unknown corner kind".into(),
-                ));
-            }
-        };
-        packed |= kind << (2 * index);
-    }
-    Ok(packed)
 }
 
 /// A rectangle's solid box: whole frame pixels of one coverage, painted in
@@ -140,7 +121,7 @@ pub(super) fn append(
         ShapeParameters::Rect { outer, inner } => {
             groups[4] = outer.edges();
             groups[5] = outer.corners().map(|corner| corner.size());
-            meta[2] = kinds(&outer)?;
+            meta[2] = pack_corner_kinds(&outer)?;
             match inner {
                 Inner::NoBorder => {}
                 Inner::Filled => meta[1] = 1,

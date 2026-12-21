@@ -189,18 +189,19 @@ impl Renderer {
             if let Some(vertices) = &self.vertices {
                 pass.set_vertex_buffer(0, vertices.slice(..));
             }
+            let mut state = PassState::default();
             if selection == Selection::Grouped {
                 for kind in Kind::ALL {
-                    for batch in &self.batches {
+                    for batch in &self.encoded.batches {
                         if Kind::of(batch.source) == kind {
-                            self.draw_batch(&mut pass, batch, 0)?;
+                            self.draw_batch(&mut pass, &mut state, batch, 0)?;
                         }
                     }
                 }
             } else {
-                for batch in &self.batches {
+                for batch in &self.encoded.batches {
                     if selection.draws(Kind::of(batch.source)) {
-                        self.draw_batch(&mut pass, batch, 0)?;
+                        self.draw_batch(&mut pass, &mut state, batch, 0)?;
                     }
                 }
             }
@@ -309,7 +310,12 @@ impl Renderer {
             self.prepare_scene(ui.paint()?)?;
             let kinds: Vec<Kind> = Kind::ALL
                 .into_iter()
-                .filter(|kind| self.batches.iter().any(|b| Kind::of(b.source) == *kind))
+                .filter(|kind| {
+                    self.encoded
+                        .batches
+                        .iter()
+                        .any(|b| Kind::of(b.source) == *kind)
+                })
                 .collect();
             let mut selections = vec![Selection::All, Selection::None, Selection::Grouped];
             for kind in &kinds {
@@ -336,16 +342,21 @@ impl Renderer {
             let (all, none) = (of(Selection::All)?, of(Selection::None)?);
             let grouped = of(Selection::Grouped)?;
             let changes = self
+                .encoded
                 .batches
                 .windows(2)
                 .filter(|pair| Kind::of(pair[0].source) != Kind::of(pair[1].source))
                 .count();
             println!(
                 "Pass timing at view scale {scale}: {} batches, {changes} changes of kind; whole pass {all:.4} ms, grouped by kind {grouped:.4} ms, empty pass {none:.4} ms",
-                self.batches.len()
+                self.encoded.batches.len()
             );
             for kind in kinds {
-                let batches = self.batches.iter().filter(|b| Kind::of(b.source) == kind);
+                let batches = self
+                    .encoded
+                    .batches
+                    .iter()
+                    .filter(|b| Kind::of(b.source) == kind);
                 let draws: u64 = batches
                     .clone()
                     .map(|b| u64::from(b.range.end - b.range.start))

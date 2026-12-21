@@ -113,6 +113,137 @@ fn unpack_readback(
     }
     rgba
 }
+// Tracks the active pipeline and dynamic gradient offset within one render
+// pass so consecutive batches skip redundant state calls.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ActivePipeline {
+    Fill,
+    Shape,
+    GradientShape,
+    Shadow,
+    Layer,
+    Stroke,
+    GradientStroke,
+    Mask,
+    GradientMask,
+    SquaredMask,
+    GradientSquaredMask,
+    TextMask,
+    GradientTextMask,
+    Image,
+}
+
+#[derive(Default)]
+struct PassState {
+    pipeline: Option<ActivePipeline>,
+    gradient_offset: Option<u32>,
+}
+
+impl PassState {
+    fn set_pipeline<'a>(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'a>,
+        kind: ActivePipeline,
+        pipeline: &'a wgpu::RenderPipeline,
+    ) {
+        if self.pipeline != Some(kind) {
+            pass.set_pipeline(pipeline);
+            self.pipeline = Some(kind);
+            // Changing pipeline may change group 0's layout or overwrite
+            // group 1, so re-bind group 1 on the next gradient draw.
+            self.gradient_offset = None;
+        }
+    }
+
+    fn set_gradients<'a>(
+        &mut self,
+        pass: &mut wgpu::RenderPass<'a>,
+        binding: &'a wgpu::BindGroup,
+        offset: u32,
+    ) {
+        if self.gradient_offset != Some(offset) {
+            pass.set_bind_group(1, binding, &[offset]);
+            self.gradient_offset = Some(offset);
+        }
+    }
+}
+
+/// Packs the four corner kinds of `boundary` into two bits each (0 square,
+/// 1 round, 2 cut), clockwise from top-left, matching `shaders/sdf.wgsl`.
+fn pack_corner_kinds(boundary: &pert_ui_scene::Boundary) -> Result<u32, RenderError> {
+    let mut packed = 0u32;
+    for (index, corner) in boundary.corners().iter().enumerate() {
+        let kind = match corner.kind() {
+            pert_ui_scene::CornerKind::Square => 0,
+            pert_ui_scene::CornerKind::Round => 1,
+            pert_ui_scene::CornerKind::Cut => 2,
+            _ => {
+                return Err(RenderError::UnsupportedGraphics(
+                    "unknown corner kind".into(),
+                ));
+            }
+        };
+        packed |= kind << (2 * index);
+    }
+    Ok(packed)
+}
+
+/// Appends `batch` to `batches`, merging it with the previous batch when both
+/// share the same source and contiguous range.
+fn push_batch(batches: &mut Vec<Batch>, batch: Batch) {
+    if let Some(last) = batches.last_mut()
+        && last.source == batch.source
+        && last.range.end == batch.range.start
+    {
+        last.range.end = batch.range.end;
+    } else {
+        batches.push(batch);
+    }
+}
+
+/// Uploads the changed byte range of `after` relative to `before` into `slot`,
+/// growing the GPU buffer geometrically up to `max` when needed. Returns
+/// `(replaced, uploaded_bytes)`.
+#[allow(clippy::too_many_arguments)]
+fn upload_retained_buffer(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    slot: &mut Option<wgpu::Buffer>,
+    label: &str,
+    usage: wgpu::BufferUsages,
+    before: &[u8],
+    after: &[u8],
+    max: u64,
+) -> (bool, usize) {
+    if after.is_empty() {
+        return (false, 0);
+    }
+    let mut upload = changed_bytes(before, after);
+    let required = after.len() as u64;
+    let replaced = slot.as_ref().is_none_or(|buffer| buffer.size() < required);
+    if replaced {
+        let capacity = required
+            .checked_next_power_of_two()
+            .unwrap_or(required)
+            .min(max)
+            .max(required);
+        upload = 0..after.len();
+        *slot = Some(device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: capacity,
+            usage: usage | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        }));
+    }
+    let uploaded = upload.len();
+    if let Some(buffer) = slot.as_ref()
+        && !upload.is_empty()
+    {
+        queue.write_buffer(buffer, upload.start as u64, &after[upload]);
+    }
+    (replaced, uploaded)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 struct Batch {
     range: std::ops::Range<u32>,
@@ -365,7 +496,6 @@ pub struct Renderer {
     gradients: gradients::Table,
     atlas: strokes::Atlas,
     layer_atlas: layers::Atlas,
-    batches: Vec<Batch>,
     scene: Option<DisplayList>,
     // The frame mapping `scene` was prepared for.
     mapping: Option<pert_ui_scene::FrameMapping>,
@@ -607,7 +737,6 @@ impl Renderer {
             atlas: Default::default(),
             layer_atlas: Default::default(),
             mapping: None,
-            batches: Vec::new(),
             scene: None,
             rasterizer: Default::default(),
             encoded: Default::default(),
@@ -724,6 +853,7 @@ impl Renderer {
                 if let Some(vertices) = &self.vertices {
                     pass.set_vertex_buffer(0, vertices.slice(..));
                 }
+                let mut state = PassState::default();
                 for layer in self
                     .encoded
                     .layer_passes
@@ -736,7 +866,7 @@ impl Renderer {
                         .gradient_slot
                         .saturating_mul(self.gradients.offset_stride());
                     for batch in &layer.batches {
-                        self.draw_batch(&mut pass, batch, grad_offset)?;
+                        self.draw_batch(&mut pass, &mut state, batch, grad_offset)?;
                     }
                 }
             }
@@ -763,17 +893,19 @@ impl Renderer {
             if let Some(vertices) = &self.vertices {
                 pass.set_vertex_buffer(0, vertices.slice(..));
             }
-            for batch in &self.batches {
-                self.draw_batch(&mut pass, batch, 0)?;
+            let mut state = PassState::default();
+            for batch in &self.encoded.batches {
+                self.draw_batch(&mut pass, &mut state, batch, 0)?;
             }
         }
         Ok(encoder)
     }
 
     /// Draws one batch of the prepared scene into a render pass.
-    fn draw_batch(
-        &self,
-        pass: &mut wgpu::RenderPass<'_>,
+    fn draw_batch<'a>(
+        &'a self,
+        pass: &mut wgpu::RenderPass<'a>,
+        state: &mut PassState,
         batch: &Batch,
         gradient_offset: u32,
     ) -> Result<(), RenderError> {
@@ -785,10 +917,14 @@ impl Renderer {
                     .as_ref()
                     .ok_or_else(|| RenderError::Graphics("shape records are missing".into()))?;
                 if batch.source == Source::GradientShape {
-                    pass.set_pipeline(&pipelines.shapes.gradient_pipeline);
-                    pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
+                    state.set_pipeline(
+                        pass,
+                        ActivePipeline::GradientShape,
+                        &pipelines.shapes.gradient_pipeline,
+                    );
+                    state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
                 } else {
-                    pass.set_pipeline(&pipelines.shapes.pipeline);
+                    state.set_pipeline(pass, ActivePipeline::Shape, &pipelines.shapes.pipeline);
                 }
                 pass.set_bind_group(0, records, &[]);
                 // One triangle-strip quad per record, in the batch's record range.
@@ -800,7 +936,7 @@ impl Renderer {
                     .shadow_records
                     .as_ref()
                     .ok_or_else(|| RenderError::Graphics("shadow records are missing".into()))?;
-                pass.set_pipeline(&pipelines.shadows.pipeline);
+                state.set_pipeline(pass, ActivePipeline::Shadow, &pipelines.shadows.pipeline);
                 pass.set_bind_group(0, records, &[]);
                 pass.draw(0..4, batch.range.clone());
                 return Ok(());
@@ -810,52 +946,71 @@ impl Renderer {
                     .layer_records
                     .as_ref()
                     .ok_or_else(|| RenderError::Graphics("layer records are missing".into()))?;
-                pass.set_pipeline(&pipelines.layers.pipeline);
+                state.set_pipeline(pass, ActivePipeline::Layer, &pipelines.layers.pipeline);
                 pass.set_bind_group(0, records, &[]);
                 pass.set_bind_group(1, self.layer_atlas.page_binding(page_id)?, &[]);
+                state.gradient_offset = None;
                 pass.draw(0..4, batch.range.clone());
                 return Ok(());
             }
             Source::Stroke(page) => {
-                pass.set_pipeline(&pipelines.strokes.composite);
+                state.set_pipeline(pass, ActivePipeline::Stroke, &pipelines.strokes.composite);
                 pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
             }
             Source::GradientStroke(page) => {
-                pass.set_pipeline(&pipelines.strokes.gradient_composite);
+                state.set_pipeline(
+                    pass,
+                    ActivePipeline::GradientStroke,
+                    &pipelines.strokes.gradient_composite,
+                );
                 pass.set_bind_group(0, self.atlas.page(page as usize)?, &[]);
-                pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
+                state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
             }
-            Source::Fill => pass.set_pipeline(&pipelines.fill),
+            Source::Fill => {
+                state.set_pipeline(pass, ActivePipeline::Fill, &pipelines.fill);
+            }
             Source::Mask(index) => {
-                pass.set_pipeline(&pipelines.masks.pipeline);
+                state.set_pipeline(pass, ActivePipeline::Mask, &pipelines.masks.pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
             }
             Source::GradientMask(index) => {
                 let pipeline = pipelines.masks.gradient_pipeline.as_ref().ok_or_else(|| {
                     RenderError::Graphics("missing gradient mask pipeline".into())
                 })?;
-                pass.set_pipeline(pipeline);
+                state.set_pipeline(pass, ActivePipeline::GradientMask, pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
+                state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
             }
             Source::SquaredMask(index) | Source::GradientSquaredMask(index) => {
-                let pipeline = if matches!(batch.source, Source::GradientSquaredMask(_)) {
-                    pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
-                    &pipelines.masks.gradient_squared_pipeline
-                } else {
-                    &pipelines.masks.squared_pipeline
-                };
-                pass.set_pipeline(pipeline.as_ref().ok_or_else(|| {
-                    RenderError::Graphics("missing squared mask pipeline".into())
-                })?);
+                let (kind, pipeline, has_grad) =
+                    if matches!(batch.source, Source::GradientSquaredMask(_)) {
+                        (
+                            ActivePipeline::GradientSquaredMask,
+                            &pipelines.masks.gradient_squared_pipeline,
+                            true,
+                        )
+                    } else {
+                        (
+                            ActivePipeline::SquaredMask,
+                            &pipelines.masks.squared_pipeline,
+                            false,
+                        )
+                    };
+                let pipeline = pipeline
+                    .as_ref()
+                    .ok_or_else(|| RenderError::Graphics("missing squared mask pipeline".into()))?;
+                state.set_pipeline(pass, kind, pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
+                if has_grad {
+                    state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
+                }
             }
             Source::TextMask(index) => {
                 let pipeline =
                     pipelines.masks.text_pipeline.as_ref().ok_or_else(|| {
                         RenderError::Graphics("missing text mask pipeline".into())
                     })?;
-                pass.set_pipeline(pipeline);
+                state.set_pipeline(pass, ActivePipeline::TextMask, pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
             }
             Source::GradientTextMask(index) => {
@@ -867,12 +1022,12 @@ impl Renderer {
                         .ok_or_else(|| {
                             RenderError::Graphics("missing gradient text mask pipeline".into())
                         })?;
-                pass.set_pipeline(pipeline);
+                state.set_pipeline(pass, ActivePipeline::GradientTextMask, pipeline);
                 pass.set_bind_group(0, pipelines.masks.bind(index, 0)?, &[]);
-                pass.set_bind_group(1, self.gradients.binding()?, &[gradient_offset]);
+                state.set_gradients(pass, self.gradients.binding()?, gradient_offset);
             }
             Source::Image { index, filter } => {
-                pass.set_pipeline(&pipelines.images.pipeline);
+                state.set_pipeline(pass, ActivePipeline::Image, &pipelines.images.pipeline);
                 pass.set_bind_group(0, pipelines.images.bind(index, filter)?, &[]);
             }
         }
@@ -1124,46 +1279,55 @@ impl Renderer {
                 }
                 .into());
             }
-            let mut upload = changed_bytes(&self.encoded.bytes, bytes);
             self.pipelines
                 .masks
                 .prepare(&self.device, &self.queue, scene.masks())?;
             self.pipelines
                 .images
                 .prepare(&self.device, &self.queue, scene.images())?;
-            if !bytes.is_empty() {
-                let required = bytes.len() as u64;
-                if self
-                    .vertices
-                    .as_ref()
-                    .is_none_or(|buffer| buffer.size() < required)
-                {
-                    let capacity = required
-                        .checked_next_power_of_two()
-                        .unwrap_or(required)
-                        .min(max);
-                    upload = 0..bytes.len();
-                    self.vertices = Some(self.device.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some("pert-ui retained vertices"),
-                        size: capacity,
-                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-                        mapped_at_creation: false,
-                    }));
-                }
-                if let Some(buffer) = &self.vertices
-                    && !upload.is_empty()
-                {
-                    self.queue
-                        .write_buffer(buffer, upload.start as u64, &bytes[upload]);
-                }
-            }
-            // Nothing after this point fails, so the records the buffer
-            // holds and `self.encoded`, which the next upload is compared
-            // with, change together.
-            self.batches = encoded.batches.clone();
-            self.upload_records(&encoded.records, record_budget);
-            self.upload_shadow_records(&encoded.shadow_records, record_budget);
-            self.upload_layer_records(&encoded.layer_records, record_budget);
+            // Nothing after this point fails, so the GPU buffers and
+            // `self.encoded`, which the next upload is compared with, change
+            // together.
+            upload_retained_buffer(
+                &self.device,
+                &self.queue,
+                &mut self.vertices,
+                "pert-ui retained vertices",
+                wgpu::BufferUsages::VERTEX,
+                &self.encoded.bytes,
+                bytes,
+                max,
+            );
+            upload_storage_binding(
+                &self.device,
+                &self.queue,
+                &mut self.records,
+                "pert-ui shape records",
+                &self.encoded.records,
+                &encoded.records,
+                record_budget,
+                |device, buffer| self.pipelines.shapes.bind(device, buffer),
+            );
+            upload_storage_binding(
+                &self.device,
+                &self.queue,
+                &mut self.shadow_records,
+                "pert-ui shadow records",
+                &self.encoded.shadow_records,
+                &encoded.shadow_records,
+                record_budget,
+                |device, buffer| self.pipelines.shadows.bind(device, buffer),
+            );
+            upload_storage_binding(
+                &self.device,
+                &self.queue,
+                &mut self.layer_records,
+                "pert-ui layer records",
+                &self.encoded.layer_records,
+                &encoded.layer_records,
+                record_budget,
+                |device, buffer| self.pipelines.layers.bind_records(device, buffer),
+            );
             self.layer_atlas.prepare(
                 &self.device,
                 &self.pipelines.layers,
@@ -1184,107 +1348,44 @@ impl Renderer {
         }
         Ok(())
     }
-    // Uploads the changed part of the frame's shape records, growing the
-    // storage buffer geometrically and rebinding it when it is replaced.
-    // Preparation has already checked the records against the binding limit.
-    fn upload_records(&mut self, records: &[u8], record_budget: u64) {
-        if records.is_empty() {
-            return;
-        }
-        let mut upload = changed_bytes(&self.encoded.records, records);
-        let required = records.len() as u64;
-        if self
-            .records
-            .as_ref()
-            .is_none_or(|(buffer, _)| buffer.size() < required)
-        {
-            let capacity = required
-                .checked_next_power_of_two()
-                .unwrap_or(required)
-                .min(record_budget)
-                .max(required);
-            upload = 0..records.len();
-            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("pert-ui shape records"),
-                size: capacity,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            let binding = self.pipelines.shapes.bind(&self.device, &buffer);
-            self.records = Some((buffer, binding));
-        }
-        if let Some((buffer, _)) = &self.records
-            && !upload.is_empty()
-        {
-            self.queue
-                .write_buffer(buffer, upload.start as u64, &records[upload]);
-        }
+}
+
+/// Uploads the changed part of a storage record buffer, growing it
+/// geometrically and rebuilding its bind group whenever replaced.
+#[allow(clippy::too_many_arguments)]
+fn upload_storage_binding(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    slot: &mut Option<(wgpu::Buffer, wgpu::BindGroup)>,
+    label: &str,
+    before: &[u8],
+    after: &[u8],
+    budget: u64,
+    bind: impl FnOnce(&wgpu::Device, &wgpu::Buffer) -> wgpu::BindGroup,
+) {
+    if after.is_empty() {
+        return;
     }
-    fn upload_shadow_records(&mut self, records: &[u8], record_budget: u64) {
-        if records.is_empty() {
-            return;
-        }
-        let mut upload = changed_bytes(&self.encoded.shadow_records, records);
-        let required = records.len() as u64;
-        if self
-            .shadow_records
-            .as_ref()
-            .is_none_or(|(buffer, _)| buffer.size() < required)
-        {
-            let capacity = required
-                .checked_next_power_of_two()
-                .unwrap_or(required)
-                .min(record_budget)
-                .max(required);
-            upload = 0..records.len();
-            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("pert-ui shadow records"),
-                size: capacity,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            let binding = self.pipelines.shadows.bind(&self.device, &buffer);
-            self.shadow_records = Some((buffer, binding));
-        }
-        if let Some((buffer, _)) = &self.shadow_records
-            && !upload.is_empty()
-        {
-            self.queue
-                .write_buffer(buffer, upload.start as u64, &records[upload]);
-        }
-    }
-    fn upload_layer_records(&mut self, records: &[u8], record_budget: u64) {
-        if records.is_empty() {
-            return;
-        }
-        let mut upload = changed_bytes(&self.encoded.layer_records, records);
-        let required = records.len() as u64;
-        if self
-            .layer_records
-            .as_ref()
-            .is_none_or(|(buffer, _)| buffer.size() < required)
-        {
-            let capacity = required
-                .checked_next_power_of_two()
-                .unwrap_or(required)
-                .min(record_budget)
-                .max(required);
-            upload = 0..records.len();
-            let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("pert-ui layer records"),
-                size: capacity,
-                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            let binding = self.pipelines.layers.bind_records(&self.device, &buffer);
-            self.layer_records = Some((buffer, binding));
-        }
-        if let Some((buffer, _)) = &self.layer_records
-            && !upload.is_empty()
-        {
-            self.queue
-                .write_buffer(buffer, upload.start as u64, &records[upload]);
-        }
+    let (mut buf, binding) = match slot.take() {
+        Some((buf, binding)) => (Some(buf), Some(binding)),
+        None => (None, None),
+    };
+    let (replaced, _) = upload_retained_buffer(
+        device,
+        queue,
+        &mut buf,
+        label,
+        wgpu::BufferUsages::STORAGE,
+        before,
+        after,
+        budget,
+    );
+    if let Some(buf) = buf {
+        let binding = match binding {
+            Some(bg) if !replaced => bg,
+            _ => bind(device, &buf),
+        };
+        *slot = Some((buf, binding));
     }
 }
 
@@ -1404,6 +1505,30 @@ fn validate_command_gradients(
     Ok(())
 }
 
+fn push_solid_box(
+    solid_box: shapes::SolidBox,
+    bytes: &mut Vec<u8>,
+    batches: &mut Vec<Batch>,
+) -> Result<(), LimitError> {
+    let [l, t, r, b] = solid_box.ndc;
+    let [red, green, blue, alpha] = solid_box.straight();
+    let start = u32::try_from(bytes.len() / 32).map_err(|_| LimitError::VertexCount)?;
+    let end = start.checked_add(6).ok_or(LimitError::VertexCount)?;
+    push_quad(
+        bytes,
+        [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
+            .map(|[x, y]| [x, y, red, green, blue, alpha, 0.0, 0.0]),
+    );
+    push_batch(
+        batches,
+        Batch {
+            range: start..end,
+            source: Source::Fill,
+        },
+    );
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn geometry_commands(
     scene: &DisplayList,
@@ -1452,40 +1577,18 @@ fn geometry_commands(
             };
             if count > 0 {
                 let end = start.checked_add(count).ok_or(LimitError::VertexCount)?;
-                if let Some(last) = batches.last_mut()
-                    && last.source == source
-                {
-                    last.range.end = end;
-                } else {
-                    batches.push(Batch {
+                push_batch(
+                    batches,
+                    Batch {
                         range: start..end,
                         source,
-                    });
-                }
+                    },
+                );
             }
             // A rectangle's solid box, one color, through the fill pipeline:
             // after its strips, which it does not overlap.
             if let Some(solid_box) = solid_box {
-                let [l, t, r, b] = solid_box.ndc;
-                let straight = solid_box.straight();
-                let start = u32::try_from(bytes.len() / 32).map_err(|_| LimitError::VertexCount)?;
-                let end = start.checked_add(6).ok_or(LimitError::VertexCount)?;
-                let [red, green, blue, alpha] = straight;
-                push_quad(
-                    bytes,
-                    [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
-                        .map(|[x, y]| [x, y, red, green, blue, alpha, 0.0, 0.0]),
-                );
-                if let Some(last) = batches.last_mut()
-                    && last.source == Source::Fill
-                {
-                    last.range.end = end;
-                } else {
-                    batches.push(Batch {
-                        range: start..end,
-                        source: Source::Fill,
-                    });
-                }
+                push_solid_box(solid_box, bytes, batches)?;
             }
             continue;
         }
@@ -1522,38 +1625,16 @@ fn geometry_commands(
             };
             if count > 0 {
                 let end = start.checked_add(count).ok_or(LimitError::VertexCount)?;
-                if let Some(last) = batches.last_mut()
-                    && last.source == Source::Shadow
-                {
-                    last.range.end = end;
-                } else {
-                    batches.push(Batch {
+                push_batch(
+                    batches,
+                    Batch {
                         range: start..end,
                         source: Source::Shadow,
-                    });
-                }
+                    },
+                );
             }
             if let Some(solid_box) = solid_box {
-                let [l, t, r, b] = solid_box.ndc;
-                let straight = solid_box.straight();
-                let start = u32::try_from(bytes.len() / 32).map_err(|_| LimitError::VertexCount)?;
-                let end = start.checked_add(6).ok_or(LimitError::VertexCount)?;
-                let [red, green, blue, alpha] = straight;
-                push_quad(
-                    bytes,
-                    [[l, t], [l, b], [r, t], [r, t], [l, b], [r, b]]
-                        .map(|[x, y]| [x, y, red, green, blue, alpha, 0.0, 0.0]),
-                );
-                if let Some(last) = batches.last_mut()
-                    && last.source == Source::Fill
-                {
-                    last.range.end = end;
-                } else {
-                    batches.push(Batch {
-                        range: start..end,
-                        source: Source::Fill,
-                    });
-                }
+                push_solid_box(solid_box, bytes, batches)?;
             }
             continue;
         }
@@ -1716,16 +1797,13 @@ fn geometry_commands(
                 return Err(RenderError::UnsupportedGraphics("unknown paint".into()));
             }
         }
-        if let Some(last) = batches.last_mut()
-            && last.source == source
-        {
-            last.range.end = end;
-        } else {
-            batches.push(Batch {
+        push_batch(
+            batches,
+            Batch {
                 range: start..end,
                 source,
-            });
-        }
+            },
+        );
     }
     Ok(())
 }
@@ -2096,7 +2174,7 @@ fn create_pipelines(
             buffers: &[Some(wgpu::VertexBufferLayout {
                 array_stride: 32,
                 step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x2],
+                attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4],
             })],
         },
         fragment: Some(wgpu::FragmentState {
@@ -2197,7 +2275,6 @@ impl Renderer {
             atlas: Default::default(),
             layer_atlas: Default::default(),
             mapping: None,
-            batches: Vec::new(),
             scene: None,
             rasterizer: Default::default(),
             encoded: Default::default(),
