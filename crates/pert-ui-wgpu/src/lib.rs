@@ -791,8 +791,8 @@ impl Renderer {
                     pass.set_pipeline(&pipelines.shapes.pipeline);
                 }
                 pass.set_bind_group(0, records, &[]);
-                // One quad per record, in the batch's record range.
-                pass.draw(0..6, batch.range.clone());
+                // One triangle-strip quad per record, in the batch's record range.
+                pass.draw(0..4, batch.range.clone());
                 return Ok(());
             }
             Source::Shadow => {
@@ -802,7 +802,7 @@ impl Renderer {
                     .ok_or_else(|| RenderError::Graphics("shadow records are missing".into()))?;
                 pass.set_pipeline(&pipelines.shadows.pipeline);
                 pass.set_bind_group(0, records, &[]);
-                pass.draw(0..6, batch.range.clone());
+                pass.draw(0..4, batch.range.clone());
                 return Ok(());
             }
             Source::Layer(page_id) => {
@@ -813,7 +813,7 @@ impl Renderer {
                 pass.set_pipeline(&pipelines.layers.pipeline);
                 pass.set_bind_group(0, records, &[]);
                 pass.set_bind_group(1, self.layer_atlas.page_binding(page_id)?, &[]);
-                pass.draw(0..6, batch.range.clone());
+                pass.draw(0..4, batch.range.clone());
                 return Ok(());
             }
             Source::Stroke(page) => {

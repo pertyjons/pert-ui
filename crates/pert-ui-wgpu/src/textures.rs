@@ -369,7 +369,7 @@ impl<T: Pixels> Textures<T> {
             .then(|| build("squared-coverage", "vertex", "squared"));
         let text_pipeline = kind
             .has_text_variant
-            .then(|| build("text-coverage", "vertex", "text_fragment"));
+            .then(|| build("text-coverage", "text_vertex", "text_fragment"));
         let (gradient_pipeline, gradient_text_pipeline, gradient_squared_pipeline) =
             match (gradient_layout, kind.gradient_shader) {
                 (Some(gradients), Some(wgsl)) => {

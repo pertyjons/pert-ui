@@ -25,7 +25,7 @@ struct LayerRecord {
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
-    @location(0) @interpolate(flat) record: u32,
+    @location(0) @interpolate(flat, either) record: u32,
 };
 
 @vertex fn vertex(
@@ -33,8 +33,9 @@ struct VertexOutput {
     @builtin(instance_index) record: u32,
 ) -> VertexOutput {
     let ndc = layer_records[record].ndc;
-    let right = vertex == 2u || vertex == 3u || vertex == 5u;
-    let bottom = vertex == 1u || vertex == 4u || vertex == 5u;
+    // Triangle strip: (l,t) (l,b) (r,t) (r,b).
+    let right = (vertex & 2u) != 0u;
+    let bottom = (vertex & 1u) != 0u;
     var output: VertexOutput;
     output.position = vec4<f32>(
         select(ndc.x, ndc.z, right),
@@ -55,6 +56,9 @@ struct VertexOutput {
         dims,
     );
     let src = textureLoad(atlas_page, texel, 0);
+    if src.a <= 0.0 {
+        return vec4<f32>(0.0);
+    }
     var factor = rec.origin_opacity.z;
     if rec.origin_opacity.w > 0.5 {
         let p = input.position.xy - rec.origin_opacity.xy;

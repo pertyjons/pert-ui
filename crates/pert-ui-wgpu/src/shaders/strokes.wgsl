@@ -1,7 +1,7 @@
 // Stroke coverage: one instance per segment record of a prepared stroke,
 // drawn into the stroke's region of a coverage page with a maximum blend.
 // The fragment stage evaluates, in f32 and in the same order, the candidates
-// of `pert_ui_runtime::StrokeSegment::distance`, which is the reference. The
+// of `pert_ui_scene::StrokeSegment::distance`, which is the reference. The
 // maximum of the segments' coverage is the coverage of their smallest
 // distance, so a page holds `PreparedStroke::coverage` up to a half float's
 // precision.
@@ -45,12 +45,12 @@ const PAD: f32 = 0.015625;
 // the fragment stage reads no buffer.
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
-    @location(0) @interpolate(flat) g0: vec4<f32>,
-    @location(1) @interpolate(flat) g1: vec4<f32>,
-    @location(2) @interpolate(flat) g2: vec4<f32>,
-    @location(3) @interpolate(flat) start_m: vec2<f32>,
-    @location(4) @interpolate(flat) place: vec4<f32>,
-    @location(5) @interpolate(flat) flags: u32,
+    @location(0) @interpolate(flat, either) g0: vec4<f32>,
+    @location(1) @interpolate(flat, either) g1: vec4<f32>,
+    @location(2) @interpolate(flat, either) g2: vec4<f32>,
+    @location(3) @interpolate(flat, either) start_m: vec2<f32>,
+    @location(4) @interpolate(flat, either) place: vec4<f32>,
+    @location(5) @interpolate(flat, either) flags: u32,
 };
 
 // Triangle strips. Vertices 0-3 are a quad along the segment that holds
@@ -101,23 +101,23 @@ struct VertexOutput {
 fn distance_at(input: VertexOutput, h: f32, p: vec2<f32>) -> f32 {
     let f = input.flags;
     let cap = (f >> 9u) & 3u;
-    let rx = p.x - input.g0.x;
-    let ry = p.y - input.g0.y;
+    let r = p - input.g0.xy;
     if (f & POINT) != 0u {
         if cap == CAP_SQUARE {
-            return max(abs(rx), abs(ry)) - h;
+            return max(abs(r.x), abs(r.y)) - h;
         }
-        return span(rx, ry) - h;
+        return span(r.x, r.y) - h;
     }
-    let wx = p.x - input.g0.z;
-    let wy = p.y - input.g0.w;
-    let u = rx * input.g1.x + ry * input.g1.y;
-    let v = wx * input.g1.x + wy * input.g1.y;
+    let w = p - input.g0.zw;
+    let d = input.g1.xy;
+    let n = input.g1.zw;
+    let u = dot(r, d);
+    let v = dot(w, d);
     let start = f & 3u;
     let end = (f >> 3u) & 3u;
     var best = INFINITY;
     if (start != JOINED || u >= 0.0) && (end != JOINED || v <= 0.0) {
-        let across = input.g1.x * ry - input.g1.y * rx;
+        let across = d.x * r.y - d.y * r.x;
         var distance = abs(across) - h;
         if start == CAPPED {
             let beyond = -u;
@@ -127,36 +127,34 @@ fn distance_at(input: VertexOutput, h: f32, p: vec2<f32>) -> f32 {
             distance = max(distance, select(v, v - h, cap == CAP_SQUARE));
         }
         if (f & START_BEVEL) != 0u {
-            distance = max(distance, rx * input.start_m.x + ry * input.start_m.y - input.g2.w);
+            distance = max(distance, dot(r, input.start_m) - input.g2.w);
         }
         if (f & END_BEVEL) != 0u {
-            distance = max(distance, wx * input.g2.x + wy * input.g2.y - input.g2.z);
+            distance = max(distance, dot(w, input.g2.xy) - input.g2.z);
         }
         best = distance;
     }
     let join = (f >> 6u) & 3u;
-    if join != 0u && v > 0.0 && wx * input.g1.z + wy * input.g1.w < 0.0 {
+    if join != 0u && v > 0.0 && dot(w, n) < 0.0 {
         var candidate: f32;
         if join == 1u {
-            candidate = span(wx, wy) - h;
+            candidate = span(w.x, w.y) - h;
         } else if join == 2u {
-            candidate = max(span(wx, wy) - h, wx * input.g2.x + wy * input.g2.y - input.g2.z);
+            candidate = max(span(w.x, w.y) - h, dot(w, input.g2.xy) - input.g2.z);
         } else {
             let side = select(1.0, -1.0, (f & SIDE_NEGATIVE) != 0u);
-            let fx = -input.g1.y * side;
-            let fy = input.g1.x * side;
-            let gx = -input.g1.w * side;
-            let gy = input.g1.z * side;
-            candidate = max(wx * fx + wy * fy, wx * gx + wy * gy) - h;
+            let d_side = (w.y * d.x - w.x * d.y) * side;
+            let n_side = (w.y * n.x - w.x * n.y) * side;
+            candidate = max(d_side, n_side) - h;
         }
         best = min(best, candidate);
     }
     if cap == CAP_ROUND {
         if start == CAPPED {
-            best = min(best, span(rx, ry) - h);
+            best = min(best, span(r.x, r.y) - h);
         }
         if end == CAPPED {
-            best = min(best, span(wx, wy) - h);
+            best = min(best, span(w.x, w.y) - h);
         }
     }
     return best;
@@ -165,6 +163,6 @@ fn distance_at(input: VertexOutput, h: f32, p: vec2<f32>) -> f32 {
 // A fragment without coverage writes zero, which the maximum blend ignores.
 @fragment fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
     let p = input.position.xy - input.place.zw;
-    let coverage = clamp(0.5 - distance_at(input, input.place.x, p), 0.0, 1.0) * input.place.y;
+    let coverage = ramp(distance_at(input, input.place.x, p)) * input.place.y;
     return vec4<f32>(coverage, 0.0, 0.0, 0.0);
 }

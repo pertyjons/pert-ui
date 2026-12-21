@@ -21,7 +21,7 @@ struct Shadow {
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
-    @location(0) @interpolate(flat) record: u32,
+    @location(0) @interpolate(flat, either) record: u32,
 };
 
 @vertex fn vertex(
@@ -29,8 +29,9 @@ struct VertexOutput {
     @builtin(instance_index) record: u32,
 ) -> VertexOutput {
     let ndc = shadows[record].ndc;
-    let right = vertex == 2u || vertex == 3u || vertex == 5u;
-    let bottom = vertex == 1u || vertex == 4u || vertex == 5u;
+    // Triangle strip: (l,t) (l,b) (r,t) (r,b).
+    let right = (vertex & 2u) != 0u;
+    let bottom = (vertex & 1u) != 0u;
     var output: VertexOutput;
     output.position = vec4<f32>(
         select(ndc.x, ndc.z, right),
@@ -45,7 +46,7 @@ struct VertexOutput {
 const FRAC_1_SQRT_2: f32 = 0.7071067811865476;
 const INV_SQRT_2PI: f32 = 0.3989423;
 
-var<private> GL8_X: array<f32, 8> = array<f32, 8>(
+const GL8_X: array<f32, 8> = array<f32, 8>(
     -0.96028986,
     -0.7966665,
     -0.5255324,
@@ -56,7 +57,7 @@ var<private> GL8_X: array<f32, 8> = array<f32, 8>(
     0.96028986,
 );
 
-var<private> GL8_W: array<f32, 8> = array<f32, 8>(
+const GL8_W: array<f32, 8> = array<f32, 8>(
     0.10122854,
     0.22238103,
     0.31370664,
@@ -135,28 +136,35 @@ fn integrate_band(
         let xl = edges.x + il;
         let xr = edges.z - ir;
         let dy = (p.y - y) * inv_sigma;
-        let gy = exp(-0.5 * dy * dy) * (INV_SQRT_2PI * inv_sigma);
-        let w = GL8_W[i] * gy;
+        let w = GL8_W[i] * exp(-0.5 * dy * dy);
         weight += w;
         if xr > xl {
             acc += w * gauss_interval(p.x, xl, xr, inv_s2);
         }
     }
-    // Normalize the hole's weights as in BandNodes::new.
-    if inner && weight > 0.0 {
-        return acc * (gauss_interval(p.y, a, b, inv_s2) / weight);
+    // Normalize the hole's weights as in BandNodes::new; the constant Gaussian
+    // scale `INV_SQRT_2PI * inv_sigma` cancels in the ratio and only applies
+    // to unnormalized outer shadows.
+    if inner {
+        if weight > 0.0 {
+            return acc * (gauss_interval(p.y, a, b, inv_s2) / weight);
+        }
+        return 0.0;
     }
-    return acc * half;
+    return acc * (half * INV_SQRT_2PI * inv_sigma);
 }
 
 @fragment fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
     let s = shadows[input.record];
     let p = input.position.xy - s.origin_sigma.xy;
-    let coverage = box_coverage(s, p);
     if s.flags.z == 0u {
-        return s.color * coverage;
+        return s.color * box_coverage(s, p);
     }
     let receiver = ramp(boundary(p, s.receiver_edges, s.receiver_corners, s.flags.y));
+    if receiver <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let coverage = box_coverage(s, p);
     let rim = select(receiver * (1.0 - coverage), max(0.0, receiver - coverage), s.origin_sigma.z == 0.0);
     return s.color * rim;
 }
@@ -168,7 +176,6 @@ fn box_coverage(s: Shadow, p: vec2<f32>) -> f32 {
     }
     let inv_sigma = 1.0 / sigma;
     let inv_s2 = inv_sigma * FRAC_1_SQRT_2;
-    let gx = gauss_interval(p.x, s.edges.x, s.edges.z, inv_s2);
     let r_top = max(s.corners.x, s.corners.y);
     let r_bot = max(s.corners.z, s.corners.w);
     let mid_lo = s.edges.y + r_top;
@@ -176,6 +183,7 @@ fn box_coverage(s: Shadow, p: vec2<f32>) -> f32 {
     let m = 4.0 * sigma;
     var cov = 0.0;
     if mid_lo < mid_hi {
+        let gx = gauss_interval(p.x, s.edges.x, s.edges.z, inv_s2);
         cov = gauss_interval(p.y, mid_lo, mid_hi, inv_s2) * gx;
         if r_top > 0.0 {
             let a = max(s.edges.y, p.y - m);
@@ -214,9 +222,10 @@ fn box_coverage(s: Shadow, p: vec2<f32>) -> f32 {
             if need_x {
                 cov = integrate_band(p, s.edges, s.corners, s.flags.x, a, b, 2u, inv_sigma, inv_s2, s.flags.z != 0u);
             } else {
+                let gx = gauss_interval(p.x, s.edges.x, s.edges.z, inv_s2);
                 cov = gauss_interval(p.y, a, b, inv_s2) * gx;
             }
         }
     }
-    return clamp(cov, 0.0, 1.0);
+    return saturate(cov);
 }

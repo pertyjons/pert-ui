@@ -1,9 +1,9 @@
 // Analytic shapes: records of prepared shapes, read from a storage buffer by
 // instance index; each strip around a rectangle's large solid box has one
 // record, and the box itself is drawn by the fill pipeline. The fragment
-// stage evaluates, in f32 and in the same
-// order, the formulas of `pert_ui_runtime::PreparedShape::coverage`, which is
-// the reference; `shapes.rs` documents the record.
+// stage evaluates, in f32 and in the same order, the formulas of
+// `pert_ui_scene::PreparedShape::coverage`, which is the reference;
+// `shapes.rs` documents the record.
 struct Shape {
     // The drawn part of the span, its corners in normalized device
     // coordinates: left, top, right, bottom.
@@ -31,67 +31,75 @@ struct Shape {
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
-    @location(0) @interpolate(flat) record: u32,
+    @location(0) @interpolate(flat, either) record: u32,
 };
 
 @vertex fn vertex(@builtin(vertex_index) vertex: u32, @builtin(instance_index) record: u32) -> VertexOutput {
     let ndc = shapes[record].ndc;
-    // Two triangles: (l,t) (l,b) (r,t) (r,t) (l,b) (r,b).
-    let right = vertex == 2u || vertex == 3u || vertex == 5u;
-    let bottom = vertex == 1u || vertex == 4u || vertex == 5u;
+    // Triangle strip: (l,t) (l,b) (r,t) (r,b).
+    let right = (vertex & 2u) != 0u;
+    let bottom = (vertex & 1u) != 0u;
     var output: VertexOutput;
     output.position = vec4<f32>(select(ndc.x, ndc.z, right), select(ndc.y, ndc.w, bottom), 0.0, 1.0);
     output.record = record;
     return output;
 }
 
-@fragment fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
-    return shade(shapes[input.record],input);
-}
-fn shade(shape:Shape,input:VertexOutput)->vec4f {
-    // The pixel center, relative to the span's origin.
-    let p = input.position.xy - shape.origin.xy;
+// Returns `(outer_coverage, border_band_coverage)` at span-relative pixel `p`.
+fn shape_coverage(shape: Shape, p: vec2<f32>) -> vec2<f32> {
     if shape.flags.x == 0u {
         let outer = ramp(boundary(p, shape.a, shape.b, shape.flags.z));
+        if outer <= 0.0 {
+            return vec2<f32>(0.0);
+        }
         var inside = outer;
         if shape.flags.y == 1u {
             inside = 0.0;
         } else if shape.flags.y == 2u {
             inside = min(ramp(boundary(p, shape.c, shape.d, shape.flags.z)), outer);
         }
-        let band = outer - inside;
-        return shape.border * band + shape.fill * (outer - shape.border.a * band);
+        return vec2<f32>(outer, outer - inside);
     }
     if shape.flags.x == 1u {
-        let dx = p.x - shape.a.x;
-        let dy = p.y - shape.a.y;
+        let d = p - shape.a.xy;
         let radius = shape.a.z;
         let half_width = shape.a.w;
         var distance: f32;
         if shape.flags.y == 1u {
-            distance = abs(span(dx, dy) - radius) - half_width;
+            distance = abs(span(d.x, d.y) - radius);
         } else {
             // Rotate so the sweep's middle lies on +x, and fold.
-            let px = dx * shape.b.x + dy * shape.b.y;
-            let py = abs(dy * shape.b.x - dx * shape.b.y);
+            let px = d.x * shape.b.x + d.y * shape.b.y;
+            let py = abs(d.y * shape.b.x - d.x * shape.b.y);
             if py * shape.b.z <= px * shape.b.w {
-                distance = abs(span(px, py) - radius) - half_width;
+                distance = abs(span(px, py) - radius);
             } else {
-                distance = span(px - radius * shape.b.z, py - radius * shape.b.w) - half_width;
+                distance = span(px - radius * shape.b.z, py - radius * shape.b.w);
             }
         }
-        return shape.fill * (ramp(distance) * shape.origin.z);
+        return vec2<f32>(ramp(distance - half_width) * shape.origin.z, 0.0);
     }
     let vertices = array<vec2<f32>, 3>(shape.a.xy, shape.a.zw, shape.b.xy);
-    var nearest = 3.0e38;
+    var nearest_sq = 3.0e38;
     var inside = true;
     for (var index = 0u; index < 3u; index += 1u) {
         let start = vertices[index];
         let edge = vertices[(index + 1u) % 3u] - start;
         let offset = p - start;
-        let along = clamp((offset.x * edge.x + offset.y * edge.y) / (edge.x * edge.x + edge.y * edge.y), 0.0, 1.0);
-        nearest = min(nearest, span(offset.x - edge.x * along, offset.y - edge.y * along));
+        let along = saturate(dot(offset, edge) / dot(edge, edge));
+        let delta = offset - edge * along;
+        nearest_sq = min(nearest_sq, dot(delta, delta));
         inside = inside && shape.b.z * (edge.x * offset.y - edge.y * offset.x) >= 0.0;
     }
-    return shape.fill * ramp(select(nearest, -nearest, inside));
+    let nearest = sqrt(nearest_sq);
+    return vec2<f32>(ramp(select(nearest, -nearest, inside)), 0.0);
+}
+
+@fragment fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
+    let shape = shapes[input.record];
+    let cov = shape_coverage(shape, input.position.xy - shape.origin.xy);
+    if cov.x <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    return shape.border * cov.y + shape.fill * (cov.x - shape.border.a * cov.y);
 }
