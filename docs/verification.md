@@ -97,6 +97,51 @@ Explicit CJK line-break policy and lower-level line breaking need a demonstrated
 consumer requirement. Parley's grapheme, shaping and line-break fixes apply
 through the existing text service; no new application API is required.
 
+### System font discovery (F4) and upstream backend disposition
+
+- **OS-free runtime boundary:** `pert-ui-runtime` keeps `parley/system` and
+  `fontique/system` disabled in its manifest (`cargo tree -p pert-ui-runtime`
+  shows no OS font-service dependencies). Operating-system discovery lives in
+  `pert-ui-system-fonts` (wired into `pert-ui` via the `system-fonts` feature,
+  implied by `native`, while `--no-default-features` and bare `cpu` stay
+  OS-service-free). `scripts/consistency-guard.sh` structurally enforces that
+  `pert-ui-runtime`, `pert-ui-wgpu` and `pert-ui-cpu` never construct a default
+  or system-enabled `parley::FontContext` / `fontique::Collection`.
+- **Reference-test tripwire (`PERT_UI_FORBID_SYSTEM_FONTS`):** Setting
+  `PERT_UI_FORBID_SYSTEM_FONTS=1` causes `pert-ui-system-fonts`'s session
+  factory to fail with `FontDiscoveryError::Unavailable` before touching OS
+  font APIs. `crates/pert-ui/tests/features/system_fonts.rs` runs both a
+  fixed-font reference subprocess (proving isolation under Cargo feature
+  unification) and a positive-control subprocess (proving the tripwire fires).
+- **Session stability vs. upstream enumeration/metadata `mmap`:** Admitted faces
+  (including `.ttc`/`.otc` faces extracted by `pert-ui-system-fonts`) are
+  pinned in memory via bounded file reads, so shaping and rasterization of
+  admitted faces retain no path-backed files and never reload from disk.
+  Upstream `fontique 0.14.0` still performs short-lived `mmap` calls both
+  during initial catalog enumeration and during lazy family metadata lookups
+  (`font.rs:33–38`, `backend/fontconfig.rs:729–825`, `backend/dwrite.rs:86–130`,
+  `scan.rs:167`); that remains an explicit upstream limitation.
+- **Upstream `fontique 0.14.0` unwrap disposition (no blanket `catch_unwind`):**
+  - `backend/dwrite.rs:54` (`DWriteSystemFonts::new(false).unwrap()`) — fallible
+    DirectWrite initialization; track/report upstream and prioritize before F5.
+  - `backend/coretext.rs:181` (`CFDictionary::new(...).unwrap()`) and
+    `backend/fontconfig.rs:678` (`Pattern::new().unwrap()`) — allocation-failure
+    unwraps; record explicitly without masking panics via `catch_unwind`.
+- **Pending F5 checkpoint evidence:** Deterministic unit tests in
+  `pert-ui-runtime` and `pert-ui-system-fonts` cover lazy role resolution,
+  role-error latching, resumable fallback past the 32-candidate window,
+  multi-weight static family ordering, covered-blank repair reuse across
+  subsequent strings/paragraphs/evictions, `.ttc`/`.otc` extraction, and I/O
+  error propagation. On Linux Fedora 45, integration tests verify
+  feature-unification isolation, empty `FONTCONFIG_FILE` -> `TextError::NoFont`,
+  distinct bold vs. regular and monospace CPU rendering, and headless/CPU smoke
+  coverage across mixed scripts. Confirming per-script non-Latin/emoji glyph
+  coverage across installed host catalogs, missing `libfontconfig.so.1`
+  dynamic-load failure (distinct from empty `FONTCONFIG_FILE`), Windows 11 25H2
+  (DirectWrite, `msyh.ttc` sizing) and macOS Tahoe 26 (CoreText, `Menlo`
+  preference, `PingFang.ttc` sizing) remain **unverified** and must be checked
+  before F5 switches the default source.
+
 ## Semantic completeness
 
 The gallery test `every_interactive_gallery_component_has_complete_semantics`

@@ -350,6 +350,24 @@ impl GlyphRasterizer {
             scratch: &mut self.scratch,
         })
     }
+
+    /// Returns `true` when `glyph_id` in `(data, index)` produces no drawable
+    /// outline commands in this rasterizer (including fonts without outlines or
+    /// glyphs whose `glyf`/`CFF` contour list is empty).
+    pub(super) fn is_glyph_outline_empty(
+        &mut self,
+        data: &Blob<u8>,
+        index: u32,
+        size: f32,
+        normalized_coords: &[i16],
+        skew_degrees: f32,
+        glyph_id: u16,
+    ) -> bool {
+        let Some(mut run) = self.run(data, index, size, normalized_coords, skew_degrees) else {
+            return true;
+        };
+        !run.extract_outline(glyph_id) || run.pen.commands.is_empty()
+    }
 }
 
 /// Per-run rasterizer holding the resolved scaler and scratch memory.

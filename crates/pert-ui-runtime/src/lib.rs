@@ -78,7 +78,8 @@ mod text_input;
 mod text_selection;
 pub use runtime::fonts::{FontManager, IconManager};
 pub use text::{
-    FittedText, FontData, FontError, FontFamilyId, FontId, FontRole, FontSource, FontStyle,
+    DiscoveredFamily, FallbackDiscovery, FittedText, FontData, FontDiscovery, FontDiscoveryError,
+    FontDiscoveryRequest, FontError, FontFamilyId, FontId, FontRole, FontSource, FontStyle,
     FontWeight, HighlightError, Icon, IconGlyph, IconSource, ParagraphDirection, ParagraphLayout,
     RichText, TextColor, TextError, TextFormat, TextLayout, TextLimit, TextOverflow, TextSpan,
     TextStyle,

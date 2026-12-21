@@ -44,6 +44,8 @@ pub mod svg_images;
 // a feature module holds its loaders, rasterizers and their errors.
 #[cfg(all(feature = "native", any(feature = "gpu", feature = "desktop-cpu")))]
 pub use app::{App, AppError, AppShutdownError, ErrorAction, NativeCloseAction};
+#[cfg(feature = "system-fonts")]
+pub use pert_ui_system_fonts::system_fonts;
 #[cfg(feature = "svg")]
 pub use svg_images::component::Svg;
 
@@ -633,8 +635,10 @@ pub mod host {
     #[doc(no_inline)]
     pub use pert_ui_runtime::host::{
         CaptureError, CaptureJob, Clipboard, ClipboardError, CommandKey, CommandKeyInput,
-        CursorIcon, DisplayList, DrawError, FlushReport, FrameImage, Invalidation, KeyAction,
-        KeyCode, KeyDispatch, KeyboardState, LimitError, Magnification, Modifiers, NativeWindowId,
+        CursorIcon, DiscoveredFamily, DisplayList, DrawError, FallbackDiscovery, FlushReport,
+        FontData, FontDiscovery, FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole,
+        FontSource, FontStyle, FontWeight, FrameImage, Invalidation, KeyAction, KeyCode,
+        KeyDispatch, KeyboardState, LimitError, Magnification, Modifiers, NativeWindowId,
         NativeWindowOptions, PhysicalExtent, Point, PointerButton, PointerEvent, PointerKind,
         PreparedDetach, PresentationAction, PresentationRate, PresentationRequest,
         PresentationStatus, Runtime, RuntimeError, SceneError, TextInputState, TextPreedit,

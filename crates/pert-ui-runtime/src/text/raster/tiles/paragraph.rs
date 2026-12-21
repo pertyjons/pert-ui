@@ -28,6 +28,7 @@ struct ShapeKey {
     scale: u64,
     width: Option<u32>,
     direction: ParagraphDirection,
+    fallback_generation: u64,
     text: Arc<str>,
 }
 
@@ -147,16 +148,18 @@ impl TextService {
         }
         let role = request.format.style().font_role();
         request.reads.set(request.reads.get() | role.mask());
-        let cache_key = ShapeKey {
-            font: self
-                .registry
-                .default_family_index(role)
-                .ok_or(TextError::NoFont)?,
+        let font = self
+            .registry
+            .default_family_index(&mut self.fonts, role)?
+            .ok_or(TextError::NoFont)?;
+        let mut cache_key = ShapeKey {
+            font,
             format: request.format,
             size: request.font_size.to_bits(),
             scale: scale.to_bits(),
             width: request.width.map(f32::to_bits),
             direction,
+            fallback_generation: self.registry.fallback_generation(),
             text: text.into(),
         };
         if let Some(hit) = self.paragraphs.layouts.get(&cache_key) {
@@ -167,15 +170,19 @@ impl TextService {
             resolved,
             width: request.width,
             scale,
+            fallback_generation: self.registry.fallback_generation(),
         };
-        let layout = self.build_directed(
+        let mut budget = crate::text::fallback::FallbackBudget::new();
+        let (layout, cacheable) = self.build_directed(
             &key,
             match direction {
                 ParagraphDirection::Auto => parley::BaseDirection::Auto,
                 ParagraphDirection::LeftToRight => parley::BaseDirection::Ltr,
                 ParagraphDirection::RightToLeft => parley::BaseDirection::Rtl,
             },
+            &mut budget,
         )?;
+        cache_key.fallback_generation = self.registry.fallback_generation();
         let size = Size::new(layout.full_width() / px, layout.height() / px)?;
         let mut ink = Ink {
             cells: Default::default(),
@@ -338,9 +345,11 @@ impl TextService {
             ink: Arc::new(ink),
             decorations,
         };
-        self.paragraphs
-            .layouts
-            .insert(cache_key, layout.clone(), bytes);
+        if cacheable {
+            self.paragraphs
+                .layouts
+                .insert(cache_key, layout.clone(), bytes);
+        }
         Ok(layout)
     }
 }

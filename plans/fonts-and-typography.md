@@ -155,6 +155,7 @@ isolation with Cargo feature unification across multiple workspace consumers.
 
 ```rust
 App::new("Editor", build)                       // system fonts (after F5)
+App::new("Editor", build).fonts(pert_ui::system_fonts()) // opt-in system fonts (F4)
 App::new("Editor", build).fonts(FontSource::fixed(
     FontData::from_static(pert_ui_noto::SANS),
     FontData::from_static(pert_ui_noto::SANS_MONO),
@@ -165,20 +166,26 @@ App::new("Editor", build).fonts(FontSource::fixed(
   (Prior to F2a, `App::new` constructed `Runtime::new()` eagerly in
   `crates/pert-ui/src/app.rs`; F2a deferred runtime construction so
   `.fonts(...)` configures the source before the text service is created.)
-- `FontSource::system()` stays infallible at `Runtime::new()` and discovers
-  system fonts lazily when text preparation or a text-role query first needs
-  them — **never** on icon-only preparation or icon-pack registration.
+- `pert_ui::system_fonts()` (from `pert-ui-system-fonts`, built on
+  `pert_ui_runtime::FontSource::with_discovery`) stays infallible at
+  construction and discovers system fonts lazily per runtime when text
+  preparation or an unoverridden text-role query first needs them — **never**
+  on icon-only preparation, icon-pack registration, or when all roles are
+  overridden with custom fonts.
 - `FontSource::fixed(body, monospace)` validates all supplied font data up front
   and disables system discovery explicitly via `fontique::CollectionOptions`,
-  even when system support is compiled in.
+  even when system support is compiled in via Cargo feature unification.
 - **No Cargo feature selects the default font source.** Cargo unifies features
   across a workspace, so a dependency must never silently switch an
   application's fonts.
 - **OS font installation/removal semantics:** Installing or removing OS fonts
-  takes effect in the next runtime. Within a running session, loaded system
-  font data is pinned (or tracked by an explicit fallback generation with cache
-  invalidation) so Parley `SourceCache` pruning and mid-session file deletion or
-  replacement cannot cause stale cache hits or sudden failures.
+  takes effect in the next runtime. Within a running session, admitted system
+  font bytes are pinned in memory via bounded reads (with `.ttc`/`.otc` faces
+  extracted into standalone SFNT blobs and registered atomically under private
+  synthetic family names), so no path-backed font data is retained and no path
+  reload or `mmap` happens during shaping or rasterization. Transient `mmap`
+  inside upstream `fontique` during initial OS catalog enumeration remains a
+  documented upstream backend limitation.
 
 #### Family identity vs. exact-face identity
 
@@ -494,38 +501,49 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
    tile-seam fix in `tiles.rs`, and neutral-luminance pixel agreement in
    `turned_label_shadow_follows_the_turned_text`).
 
-#### F4. Opt-in `FontSource::system` (after C1 architecture decision)
+#### F4. Opt-in `pert_ui::system_fonts()` (after C1 architecture decision)
 
-1. Implement the approved C1 boundary (platform adapter vs. documented runtime
-   exception) and enable Parley's `system` feature with `fontique`'s
+1. Implement the approved C1 boundary: add an OS-free `host::FontDiscovery`
+   contract and `FontSource::with_discovery` in `pert-ui-runtime`, and add a
+   new `pert-ui-system-fonts` crate (wired into `pert-ui`'s `system-fonts`
+   feature, implied by `native`, while leaving `--no-default-features` and
+   headless `cpu` OS-service-free) using `fontique/system` with
    `fontconfig-dlopen` on Linux, keeping system scanning off for
-   `FontSource::fixed`.
-2. Implement and verify the **drawable-glyph fallback algorithm** at cluster
-   boundaries for color-only emoji fonts, mixed outline/color fonts, multi-face
-   collections and mixed scripts across both `TextLayout` and `ParagraphLayout`
-   (including editing/selection geometry, ZWJ sequences, variation selectors,
-   combining marks, spaces and tabs).
-3. Implement session-stable system font pinning (or fallback generation
-   invalidation), `FontSource::system`, `TextError::NoFont`, post-initializer
-   startup checks in `App::run` / `App::headless`, a guard failing if reference
-   tests trigger system discovery, and a gallery font-source switch (fixing
-   labels that hardcode "Noto").
+   `FontSource::fixed` and `FontSource::none`.
+2. Implement pure-Rust seek-based SFNT face extraction for `.ttc`/`.otc`
+   collections (splitting Fontconfig `FC_INDEX` bits, omitting `DSIG`,
+   recomputing `head.checkSumAdjustment`, bounded reads before allocation) and
+   atomic synthetic-family admission, plus the **drawable-glyph cluster
+   fallback algorithm** (`.notdef` + covered-blank range overrides across both
+   `TextLayout` and `ParagraphLayout`, excluding `sbix`/`CBDT`/`CBLC` at
+   admission while allowing `COLR`+`glyf`, preserving selection/editing
+   geometry, ligatures, ZWJ sequences, variation selectors, combining marks,
+   spaces and tabs).
+3. Implement session-stable memory pinning, explicit custom vs. system budgets,
+   `fallback_generation` cache keying, `pert_ui::system_fonts()`, post-initializer
+   startup checks in `App::run` / `App::headless`, structural + subprocess
+   reference-test guards (with positive control), and a gallery `--fonts
+   noto|system` switch (fixing labels that hardcode "Noto").
 4. **Joint evaluation checkpoint before F5** on Linux, Windows and macOS:
-   - Fixed-source isolation with `system` compiled in (including Cargo feature
-     unification across consumers),
-   - Missing Fontconfig, empty font collections and partial role availability,
-   - Windows and macOS startup, mixed-script drawing, multi-index/large files,
-   - True bold/italic matching and synthetic slant (for whichever T slices have
-     landed), CPU/GPU parity and editable text,
-   - Explicit disposition of the `fontique` unwraps in `backend/dwrite.rs:54`
-     and `backend/coretext.rs:181`.
+   - Fixed-source isolation with `system-fonts` compiled in (including Cargo
+     feature unification across consumers),
+   - Empty Fontconfig, missing Fontconfig library (where dynamically testable)
+     and partial role availability,
+   - Windows and macOS startup, mixed-script drawing, multi-index/large files
+     (including measuring `PingFang.ttc` and `msyh.ttc`),
+   - True bold/italic matching and synthetic slant, CPU/GPU parity, editable
+     text and visible-ink evidence,
+   - Explicit disposition of the `fontique` unwraps in `backend/dwrite.rs:54`,
+     `backend/coretext.rs:181` and `backend/fontconfig.rs:678`.
    - Keep the deferred Linux IME composition check tracked separately.
 
 #### F5. System fonts as the default
 
-1. Switch the default `FontSource` to `FontSource::system()`, remove
-   `FontData::bundled`, and move `pert-ui-noto` to `dev-dependencies` of
-   `pert-ui-runtime`.
+1. Switch `App::new()` (including `.headless()`) to default to
+   `pert_ui::system_fonts()`, remove `Runtime::new()`, `Default for Runtime`,
+   `Default for FontSource` and `FontData::bundled` (leaving explicit
+   `Runtime::with_fonts(...)` so `pert-ui-runtime` stays OS-service-free under
+   C1), and move `pert-ui-noto` to `dev-dependencies` of `pert-ui-runtime`.
 2. Update [docs/architecture.md](../docs/architecture.md),
    [docs/rendering-platform.md](../docs/rendering-platform.md), the guide and
    package READMEs.
@@ -661,10 +679,10 @@ Verify T1–T3 across focused fixtures covering:
 
 | Question | Suggestion |
 |---|---|
-| Where does OS font discovery live (C1)? | **Settled (2026-12-21):** platform/facade adapter keeping `pert-ui-runtime` OS-service-free. |
+| Where does OS font discovery live (C1)? | **Settled (2026-12-21):** dedicated `pert-ui-system-fonts` adapter crate (re-exported as `pert_ui::system_fonts()` via `system-fonts` / `native`) over an OS-free `pert_ui_runtime::host::FontDiscovery` contract, keeping `pert-ui-runtime` OS-service-free. |
 | Startup availability when only `Body` is found and `Monospace` is absent (C3) | **Settled (2026-12-21):** require both `Body` and `Monospace`. |
 | `TextFormat::with_style(...)` behavior on existing overrides (M6) | **Settled (2026-12-21):** replace base `TextStyle` while keeping explicit overrides (weight, and future slant/decorations). |
 | Should `TextLayout::paint_shadow` cast shadows from underline and strikethrough? | **Settled (2026-12-21):** glyphs and inline icons only; underline and strikethrough decorations do not cast shadows. |
 | Should `pert-ui-noto` include `NotoSans-Italic.ttf`? | Yes as an optional constant (`SANS_ITALIC`) once Noto is out of the runtime, so reference/fixed-font apps can opt into true italic without inflating other binaries. |
-| Should `Runtime::new()` use system fonts too after F5? | Yes, one rule everywhere; reference tests, captures and font-dependent doctests select `pert-ui-noto` explicitly. |
+| Should `Runtime::new()` use system fonts too after F5? | **Amended (2026-12-21, three-agent consensus):** No — under C1 `pert-ui-runtime` stays OS-service-free. In F5, `App::new()` (including `.headless()`) defaults to `pert_ui::system_fonts()`, while `Runtime::new()`, `Default for Runtime` and `Default for FontSource` are removed in favor of explicit `Runtime::with_fonts(...)` (`FontSource::none()`, `FontSource::fixed(...)`, or `pert_ui::system_fonts()`). |
 | Icon pack lookups as strings or typed constants? | Strings (as in `material_icon`) to avoid ~4,300 generated public items. |

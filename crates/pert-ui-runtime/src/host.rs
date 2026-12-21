@@ -60,7 +60,9 @@ use std::time::Duration;
 #[doc(no_inline)]
 pub use crate::{
     CaptureError, CaptureJob, Clipboard, ClipboardError, CommandKey, CommandKeyInput, CursorIcon,
-    DisplayList, DrawError, FlushReport, FrameImage, Invalidation, KeyAction, KeyCode, KeyDispatch,
+    DiscoveredFamily, DisplayList, DrawError, FallbackDiscovery, FlushReport, FontData,
+    FontDiscovery, FontDiscoveryError, FontDiscoveryRequest, FontError, FontRole, FontSource,
+    FontStyle, FontWeight, FrameImage, Invalidation, KeyAction, KeyCode, KeyDispatch,
     KeyboardState, LimitError, Magnification, Modifiers, NativeWindowId, NativeWindowOptions,
     PhysicalExtent, Point, PointerButton, PointerEvent, PointerKind, PreparedDetach,
     PresentationAction, PresentationRate, PresentationRequest, PresentationStatus, Runtime,

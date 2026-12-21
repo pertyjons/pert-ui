@@ -1,5 +1,6 @@
 pub mod pert_ui
 pub use pert_ui::<<pert_ui_widgets::*>>
+pub use pert_ui::system_fonts
 pub mod pert_ui::commands
 pub use pert_ui::commands::<<pert_ui_widgets::commands::*>>
 pub mod pert_ui::component
@@ -23,9 +24,20 @@ pub use pert_ui::host::ClipboardError
 pub use pert_ui::host::CommandKey
 pub use pert_ui::host::CommandKeyInput
 pub use pert_ui::host::CursorIcon
+pub use pert_ui::host::DiscoveredFamily
 pub use pert_ui::host::DisplayList
 pub use pert_ui::host::DrawError
+pub use pert_ui::host::FallbackDiscovery
 pub use pert_ui::host::FlushReport
+pub use pert_ui::host::FontData
+pub use pert_ui::host::FontDiscovery
+pub use pert_ui::host::FontDiscoveryError
+pub use pert_ui::host::FontDiscoveryRequest
+pub use pert_ui::host::FontError
+pub use pert_ui::host::FontRole
+pub use pert_ui::host::FontSource
+pub use pert_ui::host::FontStyle
+pub use pert_ui::host::FontWeight
 pub use pert_ui::host::FrameImage
 pub use pert_ui::host::HostIntegration
 pub use pert_ui::host::Invalidation

@@ -60,6 +60,7 @@ fn key_hash(
     strikethrough: Option<TextColor>,
     width: Option<f32>,
     scale: f64,
+    fallback_generation: u64,
 ) -> u64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -71,6 +72,7 @@ fn key_hash(
     strikethrough.hash(&mut hasher);
     width.map(float_bits).hash(&mut hasher);
     double_bits(scale).hash(&mut hasher);
+    fallback_generation.hash(&mut hasher);
     hasher.finish()
 }
 
@@ -102,6 +104,7 @@ fn entry_key_hash(key: &Key) -> u64 {
         r.default_strikethrough,
         key.width,
         key.scale,
+        key.fallback_generation,
     )
 }
 
@@ -178,15 +181,26 @@ impl PreparedCache {
         font_size: f32,
         weight: FontWeight,
         font_style: FontStyle,
+        fallback_generation: u64,
     ) -> Option<&CachedText> {
         let hash = key_hash(
-            text, font, font_size, weight, font_style, None, None, width, scale,
+            text,
+            font,
+            font_size,
+            weight,
+            font_style,
+            None,
+            None,
+            width,
+            scale,
+            fallback_generation,
         );
         self.find(Index::Key, hash, |entry| {
             let key = &entry.key;
             let r = &key.resolved;
             key.width == width
                 && key.scale == scale
+                && key.fallback_generation == fallback_generation
                 && r.text == text
                 && r.default_font == font
                 && r.default_size == font_size

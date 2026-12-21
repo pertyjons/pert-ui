@@ -659,8 +659,8 @@ pub(crate) fn typography(
             face,
             [
                 Choice::new(Typeface::Default, "Theme default"),
-                Choice::new(Typeface::Sans, "Noto Sans"),
-                Choice::new(Typeface::Mono, "Noto Sans Mono"),
+                Choice::new(Typeface::Sans, "Body default"),
+                Choice::new(Typeface::Mono, "Monospace default"),
                 // What another page chose.
                 Choice::new(Typeface::Other, "Another font").disabled(),
             ],

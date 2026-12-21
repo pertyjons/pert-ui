@@ -105,6 +105,7 @@ run_listings() {
     listing pert-ui-scene serde --features serde
     listing pert-ui-runtime default
     listing pert-ui-runtime serde --features serde
+    listing pert-ui-system-fonts default
     listing pert-ui-material-icons default
     listing pert-ui-material-symbols default
     listing pert-ui-widgets default
@@ -126,6 +127,8 @@ run_listings() {
     listing pert-ui no-default-serde --no-default-features --features serde
     listing pert-ui cpu --features cpu
     listing pert-ui no-default-cpu --no-default-features --features cpu
+    listing pert-ui no-default-system-fonts --no-default-features --features system-fonts
+    listing pert-ui no-default-cpu-system-fonts --no-default-features --features cpu,system-fonts
     listing pert-ui desktop-cpu --features desktop-cpu
     listing pert-ui no-default-desktop-cpu --no-default-features --features desktop-cpu
 }

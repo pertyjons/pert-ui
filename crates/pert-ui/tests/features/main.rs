@@ -25,5 +25,7 @@ mod serialization;
 mod shape_joins;
 #[cfg(feature = "svg")]
 mod svg;
+#[cfg(feature = "system-fonts")]
+mod system_fonts;
 #[cfg(feature = "native")]
 mod window_close;

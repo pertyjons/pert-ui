@@ -187,7 +187,16 @@ run_feature_matrix() {
     cargo test --locked -p pert-ui-runtime --features serde
     section_end
 
-    section_start "pert-ui (cpu, desktop-cpu)"
+    section_start "pert-ui (cpu, desktop-cpu, system-fonts)"
+    cargo clippy --locked -p pert-ui-system-fonts --all-targets -- -D warnings
+    cargo test --locked -p pert-ui-system-fonts
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui-system-fonts --no-deps
+    cargo clippy --locked -p pert-ui --no-default-features --features system-fonts --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --features system-fonts --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --features system-fonts --no-deps
+    cargo clippy --locked -p pert-ui --no-default-features --features cpu,system-fonts --all-targets -- -D warnings
+    cargo test --locked -p pert-ui --no-default-features --features cpu,system-fonts --lib --test features
+    RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --no-default-features --features cpu,system-fonts --no-deps
     cargo clippy --locked -p pert-ui --features cpu --all-targets -- -D warnings
     cargo test --locked -p pert-ui --features cpu --lib --test features
     RUSTDOCFLAGS="$rustdocflags" cargo doc --locked -p pert-ui --features cpu --no-deps

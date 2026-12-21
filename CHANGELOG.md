@@ -7,6 +7,21 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added opt-in operating-system font discovery through a new standalone
+  `pert-ui-system-fonts` crate (`pert_ui_system_fonts::system_fonts()`,
+  re-exported by `pert-ui` as `pert_ui::system_fonts()` under the new
+  `system-fonts` feature, implied by `native` while keeping
+  `pert-ui --no-default-features`, headless `cpu` and `pert-ui-runtime` free of
+  OS font-service dependencies). Added the OS-free `pert_ui_runtime::host`
+  discovery contract (`FontDiscovery`, `DiscoveredFamily`, `FallbackDiscovery`,
+  `FontDiscoveryRequest`, `FontDiscoveryError`, `FontError::Discovery`,
+  `FontSource::with_discovery`, `FontData::as_bytes`, and
+  `FontSource::MAX_DISCOVERED_*` limits), seek-based `.ttc`/`.otc` SFNT face
+  extraction with in-memory pinning, cluster-level drawable-glyph fallback
+  (`.notdef` and covered-blank overrides across `TextLayout` and
+  `ParagraphLayout`), and `--fonts noto|system` in `apps/gallery`. Bundled Noto
+  remains the default source until F5.
+
 - The gallery now shares a soundtrack selection between a list and a table
   sortable by game or composer. Other examples feature Amiga and C64 games,
   music and programming. Tracker pattern shows four channels of note data

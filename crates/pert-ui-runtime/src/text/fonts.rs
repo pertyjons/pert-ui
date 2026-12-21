@@ -1,4 +1,5 @@
 //! Font sources and stable local identities; registration remains in the text service.
+use super::discovery::{DiscoveryFactory, FontDiscovery, FontDiscoveryError};
 use std::{collections::HashSet, fmt, rc::Rc, sync::Arc};
 
 // Built-in standard icon roles subset; Noto text fonts come from `pert-ui-noto`,
@@ -20,11 +21,17 @@ impl PartialEq for FaceAttributes {
     }
 }
 
-/// Validates that `data` is a single-face outline font within [`FontData::MAX_BYTES`]
-/// whose outline collection the rasterizer can open.
-pub(crate) fn validate_single_face(data: &FontData) -> Result<(), FontError> {
+/// Validates that `data` is a single-face outline font within `max_bytes`
+/// whose outline collection the rasterizer can open. When `reject_bitmap_color`
+/// is set (for discovered faces), fonts carrying `sbix`, `CBDT` or `CBLC`
+/// bitmap tables are rejected so color-only emoji fonts are skipped.
+pub(crate) fn validate_single_face_with_limit(
+    data: &FontData,
+    max_bytes: usize,
+    reject_bitmap_color: bool,
+) -> Result<(), FontError> {
     let bytes = data.bytes();
-    if bytes.len() > FontData::MAX_BYTES {
+    if bytes.len() > max_bytes {
         return Err(FontError::TooLarge);
     }
     // A collection needs an explicit face-selection API; never silently select one.
@@ -39,11 +46,70 @@ pub(crate) fn validate_single_face(data: &FontData) -> Result<(), FontError> {
     {
         return Err(FontError::InvalidData);
     }
+    if reject_bitmap_color
+        && [b"sbix", b"CBDT", b"CBLC"]
+            .iter()
+            .any(|tag| face.table_by_tag(u32::from_be_bytes(**tag)).is_some())
+    {
+        return Err(FontError::InvalidData);
+    }
     let skrifa_font = skrifa::Font::new(data.0.clone(), 0).ok_or(FontError::InvalidData)?;
     if skrifa_font.outline_glyphs().source().is_none() {
         return Err(FontError::InvalidData);
     }
     Ok(())
+}
+
+/// Validates that `data` is a single-face outline font within [`FontData::MAX_BYTES`]
+/// whose outline collection the rasterizer can open.
+pub(crate) fn validate_single_face(data: &FontData) -> Result<(), FontError> {
+    validate_single_face_with_limit(data, FontData::MAX_BYTES, false)
+}
+
+/// Validates every face of a discovered family (up to
+/// [`FontSource::MAX_DISCOVERED_FACE_BYTES`], rejecting bitmap-color tables),
+/// keeping only valid drawable faces and deterministically keeping the first
+/// face for each distinct `(weight, width, style)` attribute triple. Does not
+/// touch any live runtime collection.
+pub(crate) fn validate_discovered_family_faces(faces: &[FontData]) -> Vec<FontData> {
+    if faces.is_empty() {
+        return Vec::new();
+    }
+    let mut collection = parley::fontique::Collection::new(parley::fontique::CollectionOptions {
+        shared: false,
+        system_fonts: false,
+    });
+    let mut seen = Vec::new();
+    let mut accepted = Vec::with_capacity(faces.len());
+    for (index, data) in faces.iter().enumerate() {
+        if validate_single_face_with_limit(data, FontSource::MAX_DISCOVERED_FACE_BYTES, true)
+            .is_err()
+        {
+            continue;
+        }
+        let temp_name = format!("pert-ui-validate-{index}");
+        let registered = collection.register_fonts(
+            parley::fontique::Blob::new(data.0.clone()),
+            Some(parley::fontique::FontInfoOverride {
+                family_name: Some(&temp_name),
+                ..Default::default()
+            }),
+        );
+        if registered.len() != 1 || registered[0].1.len() != 1 {
+            continue;
+        }
+        let info = &registered[0].1[0];
+        let attrs = FaceAttributes {
+            weight: info.weight(),
+            width: info.width(),
+            style: info.style(),
+        };
+        if !seen.contains(&attrs) {
+            seen.push(attrs);
+            accepted.push(data.clone());
+        }
+    }
+    accepted
 }
 
 /// Validates that every face in `faces` is a readable single-face outline font
@@ -116,16 +182,50 @@ pub(crate) fn validate_family_faces(faces: &[FontData]) -> Result<(), FontError>
 #[must_use]
 pub struct FontSource(pub(crate) FontSourceKind);
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) enum FontSourceKind {
     Fixed {
         body: Vec<FontData>,
         monospace: Vec<FontData>,
     },
     Empty,
+    Discovery(DiscoveryFactory),
+}
+
+impl fmt::Debug for FontSourceKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fixed { body, monospace } => f
+                .debug_struct("Fixed")
+                .field("body", body)
+                .field("monospace", monospace)
+                .finish(),
+            Self::Empty => f.write_str("Empty"),
+            Self::Discovery(_) => f.write_str("Discovery(..)"),
+        }
+    }
 }
 
 impl FontSource {
+    /// Maximum size of a single discovered font face (or extracted collection
+    /// face) admitted through [`Self::with_discovery`]: 64 MiB.
+    ///
+    /// Separate from [`FontData::MAX_BYTES`] (16 MiB, which applies to custom
+    /// registrations and [`Self::fixed`]) so large CJK outline faces can be
+    /// admitted while bounding memory use.
+    pub const MAX_DISCOVERED_FACE_BYTES: usize = 64 * 1024 * 1024;
+    /// Maximum total unique pinned bytes admitted through [`Self::with_discovery`]
+    /// in one runtime: 256 MiB. Separate from
+    /// [`FontManager::MAX_TOTAL_BYTES`](crate::FontManager::MAX_TOTAL_BYTES).
+    pub const MAX_DISCOVERED_TOTAL_BYTES: usize = 256 * 1024 * 1024;
+    /// Maximum discovered fallback families admitted through
+    /// [`Self::with_discovery`] in one runtime: 128. Source role families
+    /// (`Body` and `Monospace`) do not count against this fallback cap.
+    pub const MAX_DISCOVERED_FAMILIES: usize = 128;
+    /// Maximum total discovered faces admitted through [`Self::with_discovery`]
+    /// in one runtime: 512.
+    pub const MAX_DISCOVERED_FACES: usize = 512;
+
     /// Uses explicit single-face `body` and `monospace` fonts for default text
     /// roles and text fallback, with system font discovery disabled.
     ///
@@ -214,6 +314,25 @@ impl FontSource {
     pub fn none() -> Self {
         Self(FontSourceKind::Empty)
     }
+
+    /// Creates a font source backed by a lazy per-runtime [`FontDiscovery`]
+    /// session factory.
+    ///
+    /// Calling this constructor or [`Runtime::with_fonts`](crate::Runtime::with_fonts)
+    /// does not invoke `factory`. Each runtime created from this `FontSource`
+    /// (including clones) invokes `factory` lazily on its own thread the first
+    /// time an unoverridden default text role or non-icon text fallback is
+    /// needed, so cloned sources never share mutable discovery state.
+    ///
+    /// Operating-system adapters such as `pert-ui-system-fonts` (re-exported by
+    /// the facade as `pert_ui::system_fonts`) build their source through this
+    /// constructor.
+    pub fn with_discovery<F>(factory: F) -> Self
+    where
+        F: Fn() -> Result<Box<dyn FontDiscovery>, FontDiscoveryError> + Send + Sync + 'static,
+    {
+        Self(FontSourceKind::Discovery(Arc::new(factory)))
+    }
 }
 
 impl Default for FontSource {
@@ -227,10 +346,14 @@ impl Default for FontSource {
 }
 
 /// Immutable font bytes. Static sources are borrowed; owned sources share their allocation.
-/// Registration accepts single-face OpenType/TrueType fonts, including variable fonts
-/// (whose `wght` axis responds to [`FontWeight`](crate::FontWeight); other variation
-/// axes remain at their defaults). Collections, web fonts and color-only glyphs are
-/// unsupported. The application owns file I/O and permission to redistribute its custom fonts.
+/// Public custom registration accepts single-face OpenType/TrueType fonts up to
+/// [`FontData::MAX_BYTES`] (including variable fonts whose `wght` axis responds
+/// to [`FontWeight`](crate::FontWeight); other variation axes remain at their
+/// defaults). Discovered faces returned through
+/// [`FontDiscovery`](crate::FontDiscovery) may be up to
+/// [`FontSource::MAX_DISCOVERED_FACE_BYTES`]. Collections, web fonts and
+/// bitmap/color-only glyphs are unsupported. The application owns file I/O and
+/// permission to redistribute its custom fonts.
 #[derive(Clone)]
 #[must_use]
 pub struct FontData(pub(super) Arc<dyn AsRef<[u8]> + Send + Sync>);
@@ -260,8 +383,13 @@ impl FontData {
     pub fn from_owned(bytes: Vec<u8>) -> Self {
         Self(Arc::new(bytes))
     }
-    pub(crate) fn bytes(&self) -> &[u8] {
+    /// Returns the immutable raw font bytes held by this handle.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
         self.0.as_ref().as_ref()
+    }
+    pub(crate) fn bytes(&self) -> &[u8] {
+        self.as_bytes()
     }
     /// Stable identity of the underlying byte buffer while retained by a registry.
     /// Cloned `FontData` values and repeated `FontData::from_static` calls over
@@ -434,10 +562,12 @@ pub enum FontError {
     /// [`FontManager::MAX_CUSTOM_FAMILIES`](crate::FontManager::MAX_CUSTOM_FAMILIES)
     /// custom families,
     /// [`FontManager::MAX_CUSTOM_FACES`](crate::FontManager::MAX_CUSTOM_FACES) custom
-    /// faces, or a single family passed to [`FontSource::fixed_families`] with more
+    /// faces, a single family passed to [`FontSource::fixed_families`] with more
     /// than [`FontManager::MAX_CUSTOM_FACES`](crate::FontManager::MAX_CUSTOM_FACES)
     /// faces (an independent per-family input cap; initial source faces do not count
-    /// against the runtime's custom-registration family and face budgets).
+    /// against the runtime's custom-registration family and face budgets), or a
+    /// [`DiscoveredFamily`](crate::DiscoveredFamily) with more than
+    /// [`FontSource::MAX_DISCOVERED_FACES`] faces.
     #[error("font registration exceeds its resource limit")]
     TooLarge,
     /// The font, family or glyph belongs to another runtime.
@@ -453,6 +583,10 @@ pub enum FontError {
     /// A replacement set lists the same semantic icon more than once.
     #[error("duplicate icon override")]
     DuplicateIcon,
+    /// Initializing or querying a [`FontDiscovery`](crate::FontDiscovery)
+    /// session failed.
+    #[error(transparent)]
+    Discovery(#[from] FontDiscoveryError),
 }
 
 /// A validated character in one exact font, with no fallback to another font.

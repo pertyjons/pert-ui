@@ -1,0 +1,28 @@
+[package]
+name = "pert-ui-system-fonts"
+description = "Operating-system font discovery adapter for pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/pert-ui-system-fonts"
+readme = "README.md"
+keywords = ["gui", "fonts", "system-fonts", "typography"]
+categories = ["gui"]
+include = ["/src/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[dependencies]
+pert-ui-runtime.workspace = true
+fontique = { workspace = true, features = ["system"] }
+skrifa.workspace = true
+swash.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { workspace = true, features = ["system", "fontconfig-dlopen"] }
+
+[dev-dependencies]
+pert-ui-noto.workspace = true
+
+[lints]
+workspace = true

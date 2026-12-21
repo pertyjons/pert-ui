@@ -509,7 +509,7 @@ impl pert_ui::component::Component for StyleSize {
 /// Every text style, largest first, with its name, its size and a sample.
 fn specimen_ladder() -> Result<Element, RuntimeError> {
     let styles = [
-        ("Heading", TextStyle::Heading, "Heading — Noto Sans"),
+        ("Heading", TextStyle::Heading, "Heading — Body family"),
         (
             "Body",
             TextStyle::Body,

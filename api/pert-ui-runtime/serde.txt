@@ -1988,6 +1988,8 @@ impl core::convert::From<pert_ui_runtime::ClipboardError> for pert_ui_runtime::R
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::ClipboardError) -> Self
 impl core::convert::From<pert_ui_runtime::DeliveryError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::DeliveryError) -> Self
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::RuntimeError
+pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontDiscoveryError) -> Self
 impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontError) -> Self
 impl core::convert::From<pert_ui_runtime::LayoutError> for pert_ui_runtime::RuntimeError
@@ -4428,6 +4430,124 @@ impl core::marker::Unpin for pert_ui_runtime::DrawError
 impl core::marker::UnsafeUnpin for pert_ui_runtime::DrawError
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DrawError
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DrawError
+#[non_exhaustive] pub enum pert_ui_runtime::host::FontDiscoveryError
+pub pert_ui_runtime::host::FontDiscoveryError::Backend(alloc::string::String)
+pub pert_ui_runtime::host::FontDiscoveryError::Io
+pub pert_ui_runtime::host::FontDiscoveryError::Io::kind: core::io::error::ErrorKind
+pub pert_ui_runtime::host::FontDiscoveryError::Io::message: alloc::string::String
+pub pert_ui_runtime::host::FontDiscoveryError::Io::path: std::path::PathBuf
+pub pert_ui_runtime::host::FontDiscoveryError::Unavailable(alloc::string::String)
+impl pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::io(impl core::convert::Into<std::path::PathBuf>, &core::io::error::Error) -> Self
+impl core::clone::Clone for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontDiscoveryError
+impl core::cmp::PartialEq for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::from(pert_ui_runtime::FontDiscoveryError) -> Self
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::RuntimeError
+pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontDiscoveryError) -> Self
+impl core::error::Error for pert_ui_runtime::FontDiscoveryError
+impl core::fmt::Debug for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Freeze for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Send for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Sync for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Unpin for pert_ui_runtime::FontDiscoveryError
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontDiscoveryError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontDiscoveryError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontDiscoveryError
+#[non_exhaustive] pub enum pert_ui_runtime::host::FontError
+pub pert_ui_runtime::host::FontError::Discovery(pert_ui_runtime::FontDiscoveryError)
+pub pert_ui_runtime::host::FontError::DuplicateFace
+pub pert_ui_runtime::host::FontError::DuplicateFace::first: usize
+pub pert_ui_runtime::host::FontError::DuplicateFace::second: usize
+pub pert_ui_runtime::host::FontError::DuplicateIcon
+pub pert_ui_runtime::host::FontError::EmptyFamily
+pub pert_ui_runtime::host::FontError::ForeignFont
+pub pert_ui_runtime::host::FontError::InvalidData
+pub pert_ui_runtime::host::FontError::MissingGlyph(char)
+pub pert_ui_runtime::host::FontError::TooLarge
+pub pert_ui_runtime::host::FontError::UnknownIcon(alloc::string::String)
+impl core::clone::Clone for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontError
+impl core::cmp::PartialEq for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::from(pert_ui_runtime::FontDiscoveryError) -> Self
+impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::DrawError
+pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::FontError) -> Self
+impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::RuntimeError
+pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontError) -> Self
+impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::WindowError
+pub fn pert_ui_runtime::WindowError::from(pert_ui_runtime::FontError) -> Self
+impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::WorkspaceError
+pub fn pert_ui_runtime::WorkspaceError::from(pert_ui_runtime::FontError) -> Self
+impl core::error::Error for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Debug for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontError
+impl core::marker::Freeze for pert_ui_runtime::FontError
+impl core::marker::Send for pert_ui_runtime::FontError
+impl core::marker::Sync for pert_ui_runtime::FontError
+impl core::marker::Unpin for pert_ui_runtime::FontError
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontError
+pub enum pert_ui_runtime::host::FontRole
+pub pert_ui_runtime::host::FontRole::Body
+pub pert_ui_runtime::host::FontRole::Heading
+pub pert_ui_runtime::host::FontRole::Monospace
+impl core::clone::Clone for pert_ui_runtime::FontRole
+pub fn pert_ui_runtime::FontRole::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontRole
+impl core::cmp::PartialEq for pert_ui_runtime::FontRole
+pub fn pert_ui_runtime::FontRole::eq(&self, &Self) -> bool
+impl core::fmt::Debug for pert_ui_runtime::FontRole
+pub fn pert_ui_runtime::FontRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontRole
+pub fn pert_ui_runtime::FontRole::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::FontRole
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontRole
+impl core::marker::Freeze for pert_ui_runtime::FontRole
+impl core::marker::Send for pert_ui_runtime::FontRole
+impl core::marker::Sync for pert_ui_runtime::FontRole
+impl core::marker::Unpin for pert_ui_runtime::FontRole
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontRole
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontRole
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontRole
+pub enum pert_ui_runtime::host::FontStyle
+pub pert_ui_runtime::host::FontStyle::Italic
+pub pert_ui_runtime::host::FontStyle::Normal
+pub pert_ui_runtime::host::FontStyle::Oblique
+impl core::clone::Clone for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontStyle
+impl core::cmp::PartialEq for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::eq(&self, &Self) -> bool
+impl core::default::Default for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontStyle
+pub fn pert_ui_runtime::FontStyle::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for pert_ui_runtime::FontStyle
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontStyle
+impl core::marker::Freeze for pert_ui_runtime::FontStyle
+impl core::marker::Send for pert_ui_runtime::FontStyle
+impl core::marker::Sync for pert_ui_runtime::FontStyle
+impl core::marker::Unpin for pert_ui_runtime::FontStyle
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontStyle
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontStyle
 pub enum pert_ui_runtime::host::Invalidation
 pub pert_ui_runtime::host::Invalidation::Layout
 pub pert_ui_runtime::host::Invalidation::Paint
@@ -4778,6 +4898,8 @@ impl core::convert::From<pert_ui_runtime::ClipboardError> for pert_ui_runtime::R
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::ClipboardError) -> Self
 impl core::convert::From<pert_ui_runtime::DeliveryError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::DeliveryError) -> Self
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::RuntimeError
+pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontDiscoveryError) -> Self
 impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontError) -> Self
 impl core::convert::From<pert_ui_runtime::LayoutError> for pert_ui_runtime::RuntimeError
@@ -4935,6 +5057,42 @@ impl core::marker::Unpin for pert_ui_runtime::CommandKeyInput
 impl core::marker::UnsafeUnpin for pert_ui_runtime::CommandKeyInput
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::CommandKeyInput
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::CommandKeyInput
+pub struct pert_ui_runtime::host::DiscoveredFamily
+impl pert_ui_runtime::DiscoveredFamily
+pub fn pert_ui_runtime::DiscoveredFamily::faces(&self) -> &[pert_ui_runtime::FontData]
+pub const fn pert_ui_runtime::DiscoveredFamily::id(&self) -> u64
+pub fn pert_ui_runtime::DiscoveredFamily::new(u64, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<Self, pert_ui_runtime::FontError>
+impl core::clone::Clone for pert_ui_runtime::DiscoveredFamily
+pub fn pert_ui_runtime::DiscoveredFamily::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_runtime::DiscoveredFamily
+pub fn pert_ui_runtime::DiscoveredFamily::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::DiscoveredFamily
+impl core::marker::Send for pert_ui_runtime::DiscoveredFamily
+impl core::marker::Sync for pert_ui_runtime::DiscoveredFamily
+impl core::marker::Unpin for pert_ui_runtime::DiscoveredFamily
+impl core::marker::UnsafeUnpin for pert_ui_runtime::DiscoveredFamily
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DiscoveredFamily
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DiscoveredFamily
+pub struct pert_ui_runtime::host::FallbackDiscovery
+impl pert_ui_runtime::FallbackDiscovery
+pub const fn pert_ui_runtime::FallbackDiscovery::budget_exhausted(usize) -> Self
+pub const fn pert_ui_runtime::FallbackDiscovery::candidates_checked(&self) -> usize
+pub fn pert_ui_runtime::FallbackDiscovery::family(&self) -> core::option::Option<&pert_ui_runtime::DiscoveredFamily>
+pub fn pert_ui_runtime::FallbackDiscovery::found(pert_ui_runtime::DiscoveredFamily, usize) -> Self
+pub fn pert_ui_runtime::FallbackDiscovery::into_family(self) -> core::option::Option<pert_ui_runtime::DiscoveredFamily>
+pub const fn pert_ui_runtime::FallbackDiscovery::is_budget_exhausted(&self) -> bool
+pub const fn pert_ui_runtime::FallbackDiscovery::not_found(usize) -> Self
+impl core::clone::Clone for pert_ui_runtime::FallbackDiscovery
+pub fn pert_ui_runtime::FallbackDiscovery::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_runtime::FallbackDiscovery
+pub fn pert_ui_runtime::FallbackDiscovery::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::FallbackDiscovery
+impl core::marker::Send for pert_ui_runtime::FallbackDiscovery
+impl core::marker::Sync for pert_ui_runtime::FallbackDiscovery
+impl core::marker::Unpin for pert_ui_runtime::FallbackDiscovery
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FallbackDiscovery
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FallbackDiscovery
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FallbackDiscovery
 pub struct pert_ui_runtime::host::FlushReport
 pub pert_ui_runtime::host::FlushReport::components_updated: usize
 pub pert_ui_runtime::host::FlushReport::next_deadline: core::option::Option<core::time::Duration>
@@ -4954,6 +5112,113 @@ impl core::marker::Unpin for pert_ui_runtime::FlushReport
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FlushReport
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FlushReport
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FlushReport
+pub struct pert_ui_runtime::host::FontData(_)
+impl pert_ui_runtime::FontData
+pub const pert_ui_runtime::FontData::MAX_BYTES: usize
+pub fn pert_ui_runtime::FontData::as_bytes(&self) -> &[u8]
+pub fn pert_ui_runtime::FontData::bundled(pert_ui_runtime::FontRole) -> Self
+pub fn pert_ui_runtime::FontData::from_owned(alloc::vec::Vec<u8>) -> Self
+pub fn pert_ui_runtime::FontData::from_static(&'static [u8]) -> Self
+impl core::clone::Clone for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::clone(&self) -> Self
+impl core::convert::From<&'static [u8]> for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::from(&'static [u8]) -> Self
+impl core::convert::From<alloc::vec::Vec<u8>> for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::from(alloc::vec::Vec<u8>) -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::FontData
+impl core::marker::Send for pert_ui_runtime::FontData
+impl core::marker::Sync for pert_ui_runtime::FontData
+impl core::marker::Unpin for pert_ui_runtime::FontData
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontData
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontData
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontData
+pub struct pert_ui_runtime::host::FontDiscoveryRequest<'a>
+impl<'a> pert_ui_runtime::FontDiscoveryRequest<'a>
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::candidate_budget(&self) -> usize
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::rejected_families(&self) -> &'a [u64]
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::style(&self) -> pert_ui_runtime::FontStyle
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::text(&self) -> &'a str
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::weight(&self) -> pert_ui_runtime::FontWeight
+impl<'a> core::clone::Clone for pert_ui_runtime::FontDiscoveryRequest<'a>
+pub fn pert_ui_runtime::FontDiscoveryRequest<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for pert_ui_runtime::FontDiscoveryRequest<'a>
+pub fn pert_ui_runtime::FontDiscoveryRequest<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Freeze for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::Send for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::Sync for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::Unpin for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::UnsafeUnpin for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontDiscoveryRequest<'a>
+pub struct pert_ui_runtime::host::FontSource(_)
+impl pert_ui_runtime::FontSource
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FACES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FACE_BYTES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FAMILIES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_TOTAL_BYTES: usize
+pub fn pert_ui_runtime::FontSource::fixed(pert_ui_runtime::FontData, pert_ui_runtime::FontData) -> core::result::Result<Self, pert_ui_runtime::FontError>
+pub fn pert_ui_runtime::FontSource::fixed_families(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<Self, pert_ui_runtime::FontError>
+pub fn pert_ui_runtime::FontSource::none() -> Self
+pub fn pert_ui_runtime::FontSource::with_discovery<F>(F) -> Self where F: core::ops::function::Fn() -> core::result::Result<alloc::boxed::Box<dyn pert_ui_runtime::FontDiscovery>, pert_ui_runtime::FontDiscoveryError> + core::marker::Send + core::marker::Sync + 'static
+impl core::clone::Clone for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::clone(&self) -> Self
+impl core::default::Default for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::FontSource
+impl core::marker::Send for pert_ui_runtime::FontSource
+impl core::marker::Sync for pert_ui_runtime::FontSource
+impl core::marker::Unpin for pert_ui_runtime::FontSource
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontSource
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontSource
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontSource
+pub struct pert_ui_runtime::host::FontWeight(_)
+impl pert_ui_runtime::FontWeight
+pub const pert_ui_runtime::FontWeight::BLACK: Self
+pub const pert_ui_runtime::FontWeight::BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_BOLD: Self
+pub const pert_ui_runtime::FontWeight::EXTRA_LIGHT: Self
+pub const pert_ui_runtime::FontWeight::LIGHT: Self
+pub const pert_ui_runtime::FontWeight::MAX: Self
+pub const pert_ui_runtime::FontWeight::MEDIUM: Self
+pub const pert_ui_runtime::FontWeight::MIN: Self
+pub const pert_ui_runtime::FontWeight::NORMAL: Self
+pub const pert_ui_runtime::FontWeight::SEMIBOLD: Self
+pub const pert_ui_runtime::FontWeight::THIN: Self
+pub const fn pert_ui_runtime::FontWeight::get(self) -> f32
+pub const fn pert_ui_runtime::FontWeight::new(f32) -> core::result::Result<Self, pert_ui_runtime::TextError>
+impl core::clone::Clone for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontWeight
+impl core::cmp::Ord for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::cmp(&self, &Self) -> core::cmp::Ordering
+impl core::cmp::PartialEq for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::eq(&self, &Self) -> bool
+impl core::cmp::PartialOrd for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+impl core::convert::From<pert_ui_runtime::FontWeight> for f32
+pub fn f32::from(pert_ui_runtime::FontWeight) -> Self
+impl core::convert::TryFrom<f32> for pert_ui_runtime::FontWeight
+pub type pert_ui_runtime::FontWeight::Error = pert_ui_runtime::TextError
+pub fn pert_ui_runtime::FontWeight::try_from(f32) -> core::result::Result<Self, Self::Error>
+impl core::default::Default for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for pert_ui_runtime::FontWeight
+pub fn pert_ui_runtime::FontWeight::hash<H: core::hash::Hasher>(&self, &mut H)
+impl core::marker::Copy for pert_ui_runtime::FontWeight
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontWeight
+impl core::marker::Freeze for pert_ui_runtime::FontWeight
+impl core::marker::Send for pert_ui_runtime::FontWeight
+impl core::marker::Sync for pert_ui_runtime::FontWeight
+impl core::marker::Unpin for pert_ui_runtime::FontWeight
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontWeight
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontWeight
 pub struct pert_ui_runtime::host::KeyDispatch
 pub pert_ui_runtime::host::KeyDispatch::deliver_text: bool
 pub pert_ui_runtime::host::KeyDispatch::event: pert_ui_runtime::KeyEvent
@@ -5447,6 +5712,9 @@ impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::WidgetId
 pub trait pert_ui_runtime::host::Clipboard
 pub fn pert_ui_runtime::host::Clipboard::read_text(&mut self) -> core::result::Result<alloc::string::String, pert_ui_runtime::ClipboardError>
 pub fn pert_ui_runtime::host::Clipboard::write_text(&mut self, &str) -> core::result::Result<(), pert_ui_runtime::ClipboardError>
+pub trait pert_ui_runtime::host::FontDiscovery: core::fmt::Debug
+pub fn pert_ui_runtime::host::FontDiscovery::fallback(&mut self, &pert_ui_runtime::FontDiscoveryRequest<'_>) -> core::result::Result<pert_ui_runtime::FallbackDiscovery, pert_ui_runtime::FontDiscoveryError>
+pub fn pert_ui_runtime::host::FontDiscovery::role(&mut self, pert_ui_runtime::FontRole) -> core::result::Result<core::option::Option<pert_ui_runtime::DiscoveredFamily>, pert_ui_runtime::FontDiscoveryError>
 pub trait pert_ui_runtime::host::HostIntegration: pert_ui_runtime::host::sealed::HostIntegrationSeal
 pub fn pert_ui_runtime::host::HostIntegration::application_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::host::HostIntegration::cancel_input(&mut self) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
@@ -8763,6 +9031,8 @@ impl core::convert::From<pert_ui_runtime::ClipboardError> for pert_ui_runtime::R
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::ClipboardError) -> Self
 impl core::convert::From<pert_ui_runtime::DeliveryError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::DeliveryError) -> Self
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::RuntimeError
+pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontDiscoveryError) -> Self
 impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontError) -> Self
 impl core::convert::From<pert_ui_runtime::LayoutError> for pert_ui_runtime::RuntimeError
@@ -12932,7 +13202,39 @@ impl core::marker::Unpin for pert_ui_runtime::FocusDirection
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FocusDirection
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FocusDirection
+#[non_exhaustive] pub enum pert_ui_runtime::FontDiscoveryError
+pub pert_ui_runtime::FontDiscoveryError::Backend(alloc::string::String)
+pub pert_ui_runtime::FontDiscoveryError::Io
+pub pert_ui_runtime::FontDiscoveryError::Io::kind: core::io::error::ErrorKind
+pub pert_ui_runtime::FontDiscoveryError::Io::message: alloc::string::String
+pub pert_ui_runtime::FontDiscoveryError::Io::path: std::path::PathBuf
+pub pert_ui_runtime::FontDiscoveryError::Unavailable(alloc::string::String)
+impl pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::io(impl core::convert::Into<std::path::PathBuf>, &core::io::error::Error) -> Self
+impl core::clone::Clone for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::clone(&self) -> Self
+impl core::cmp::Eq for pert_ui_runtime::FontDiscoveryError
+impl core::cmp::PartialEq for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::from(pert_ui_runtime::FontDiscoveryError) -> Self
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::RuntimeError
+pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontDiscoveryError) -> Self
+impl core::error::Error for pert_ui_runtime::FontDiscoveryError
+impl core::fmt::Debug for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for pert_ui_runtime::FontDiscoveryError
+pub fn pert_ui_runtime::FontDiscoveryError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Freeze for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Send for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Sync for pert_ui_runtime::FontDiscoveryError
+impl core::marker::Unpin for pert_ui_runtime::FontDiscoveryError
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontDiscoveryError
+impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontDiscoveryError
+impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontDiscoveryError
 #[non_exhaustive] pub enum pert_ui_runtime::FontError
+pub pert_ui_runtime::FontError::Discovery(pert_ui_runtime::FontDiscoveryError)
 pub pert_ui_runtime::FontError::DuplicateFace
 pub pert_ui_runtime::FontError::DuplicateFace::first: usize
 pub pert_ui_runtime::FontError::DuplicateFace::second: usize
@@ -12948,6 +13250,8 @@ pub fn pert_ui_runtime::FontError::clone(&self) -> Self
 impl core::cmp::Eq for pert_ui_runtime::FontError
 impl core::cmp::PartialEq for pert_ui_runtime::FontError
 pub fn pert_ui_runtime::FontError::eq(&self, &Self) -> bool
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::from(pert_ui_runtime::FontDiscoveryError) -> Self
 impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::DrawError
 pub fn pert_ui_runtime::DrawError::from(pert_ui_runtime::FontError) -> Self
 impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::RuntimeError
@@ -12957,6 +13261,7 @@ pub fn pert_ui_runtime::WindowError::from(pert_ui_runtime::FontError) -> Self
 impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::WorkspaceError
 pub fn pert_ui_runtime::WorkspaceError::from(pert_ui_runtime::FontError) -> Self
 impl core::error::Error for pert_ui_runtime::FontError
+pub fn pert_ui_runtime::FontError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Debug for pert_ui_runtime::FontError
 pub fn pert_ui_runtime::FontError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::fmt::Display for pert_ui_runtime::FontError
@@ -14212,6 +14517,8 @@ impl core::convert::From<pert_ui_runtime::ClipboardError> for pert_ui_runtime::R
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::ClipboardError) -> Self
 impl core::convert::From<pert_ui_runtime::DeliveryError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::DeliveryError) -> Self
+impl core::convert::From<pert_ui_runtime::FontDiscoveryError> for pert_ui_runtime::RuntimeError
+pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontDiscoveryError) -> Self
 impl core::convert::From<pert_ui_runtime::FontError> for pert_ui_runtime::RuntimeError
 pub fn pert_ui_runtime::RuntimeError::from(pert_ui_runtime::FontError) -> Self
 impl core::convert::From<pert_ui_runtime::LayoutError> for pert_ui_runtime::RuntimeError
@@ -16263,6 +16570,22 @@ impl<'a> core::marker::Unpin for pert_ui_runtime::DescribeContext<'a>
 impl<'a> core::marker::UnsafeUnpin for pert_ui_runtime::DescribeContext<'a>
 impl<'a> !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DescribeContext<'a>
 impl<'a> !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DescribeContext<'a>
+pub struct pert_ui_runtime::DiscoveredFamily
+impl pert_ui_runtime::DiscoveredFamily
+pub fn pert_ui_runtime::DiscoveredFamily::faces(&self) -> &[pert_ui_runtime::FontData]
+pub const fn pert_ui_runtime::DiscoveredFamily::id(&self) -> u64
+pub fn pert_ui_runtime::DiscoveredFamily::new(u64, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<Self, pert_ui_runtime::FontError>
+impl core::clone::Clone for pert_ui_runtime::DiscoveredFamily
+pub fn pert_ui_runtime::DiscoveredFamily::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_runtime::DiscoveredFamily
+pub fn pert_ui_runtime::DiscoveredFamily::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::DiscoveredFamily
+impl core::marker::Send for pert_ui_runtime::DiscoveredFamily
+impl core::marker::Sync for pert_ui_runtime::DiscoveredFamily
+impl core::marker::Unpin for pert_ui_runtime::DiscoveredFamily
+impl core::marker::UnsafeUnpin for pert_ui_runtime::DiscoveredFamily
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::DiscoveredFamily
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::DiscoveredFamily
 pub struct pert_ui_runtime::DragEvent<'a>
 impl pert_ui_runtime::DragEvent<'_>
 pub const fn pert_ui_runtime::DragEvent<'_>::payload(&self) -> &pert_ui_runtime::DragPayload
@@ -16652,6 +16975,26 @@ impl core::marker::Unpin for pert_ui_runtime::FailureSite
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FailureSite
 impl core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FailureSite
 impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FailureSite
+pub struct pert_ui_runtime::FallbackDiscovery
+impl pert_ui_runtime::FallbackDiscovery
+pub const fn pert_ui_runtime::FallbackDiscovery::budget_exhausted(usize) -> Self
+pub const fn pert_ui_runtime::FallbackDiscovery::candidates_checked(&self) -> usize
+pub fn pert_ui_runtime::FallbackDiscovery::family(&self) -> core::option::Option<&pert_ui_runtime::DiscoveredFamily>
+pub fn pert_ui_runtime::FallbackDiscovery::found(pert_ui_runtime::DiscoveredFamily, usize) -> Self
+pub fn pert_ui_runtime::FallbackDiscovery::into_family(self) -> core::option::Option<pert_ui_runtime::DiscoveredFamily>
+pub const fn pert_ui_runtime::FallbackDiscovery::is_budget_exhausted(&self) -> bool
+pub const fn pert_ui_runtime::FallbackDiscovery::not_found(usize) -> Self
+impl core::clone::Clone for pert_ui_runtime::FallbackDiscovery
+pub fn pert_ui_runtime::FallbackDiscovery::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_runtime::FallbackDiscovery
+pub fn pert_ui_runtime::FallbackDiscovery::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::FallbackDiscovery
+impl core::marker::Send for pert_ui_runtime::FallbackDiscovery
+impl core::marker::Sync for pert_ui_runtime::FallbackDiscovery
+impl core::marker::Unpin for pert_ui_runtime::FallbackDiscovery
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FallbackDiscovery
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FallbackDiscovery
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FallbackDiscovery
 pub struct pert_ui_runtime::FittedText
 impl pert_ui_runtime::FittedText
 pub fn pert_ui_runtime::FittedText::into_layout(self) -> pert_ui_runtime::TextLayout
@@ -16691,6 +17034,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FlushReport
 pub struct pert_ui_runtime::FontData(_)
 impl pert_ui_runtime::FontData
 pub const pert_ui_runtime::FontData::MAX_BYTES: usize
+pub fn pert_ui_runtime::FontData::as_bytes(&self) -> &[u8]
 pub fn pert_ui_runtime::FontData::bundled(pert_ui_runtime::FontRole) -> Self
 pub fn pert_ui_runtime::FontData::from_owned(alloc::vec::Vec<u8>) -> Self
 pub fn pert_ui_runtime::FontData::from_static(&'static [u8]) -> Self
@@ -16709,6 +17053,24 @@ impl core::marker::Unpin for pert_ui_runtime::FontData
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FontData
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontData
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontData
+pub struct pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> pert_ui_runtime::FontDiscoveryRequest<'a>
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::candidate_budget(&self) -> usize
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::rejected_families(&self) -> &'a [u64]
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::style(&self) -> pert_ui_runtime::FontStyle
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::text(&self) -> &'a str
+pub const fn pert_ui_runtime::FontDiscoveryRequest<'a>::weight(&self) -> pert_ui_runtime::FontWeight
+impl<'a> core::clone::Clone for pert_ui_runtime::FontDiscoveryRequest<'a>
+pub fn pert_ui_runtime::FontDiscoveryRequest<'a>::clone(&self) -> Self
+impl<'a> core::fmt::Debug for pert_ui_runtime::FontDiscoveryRequest<'a>
+pub fn pert_ui_runtime::FontDiscoveryRequest<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Freeze for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::Send for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::Sync for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::Unpin for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::marker::UnsafeUnpin for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontDiscoveryRequest<'a>
+impl<'a> core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontDiscoveryRequest<'a>
 pub struct pert_ui_runtime::FontFamilyId
 impl core::clone::Clone for pert_ui_runtime::FontFamilyId
 pub fn pert_ui_runtime::FontFamilyId::clone(&self) -> Self
@@ -16772,9 +17134,14 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontManager
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontManager
 pub struct pert_ui_runtime::FontSource(_)
 impl pert_ui_runtime::FontSource
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FACES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FACE_BYTES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FAMILIES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_TOTAL_BYTES: usize
 pub fn pert_ui_runtime::FontSource::fixed(pert_ui_runtime::FontData, pert_ui_runtime::FontData) -> core::result::Result<Self, pert_ui_runtime::FontError>
 pub fn pert_ui_runtime::FontSource::fixed_families(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<Self, pert_ui_runtime::FontError>
 pub fn pert_ui_runtime::FontSource::none() -> Self
+pub fn pert_ui_runtime::FontSource::with_discovery<F>(F) -> Self where F: core::ops::function::Fn() -> core::result::Result<alloc::boxed::Box<dyn pert_ui_runtime::FontDiscovery>, pert_ui_runtime::FontDiscoveryError> + core::marker::Send + core::marker::Sync + 'static
 impl core::clone::Clone for pert_ui_runtime::FontSource
 pub fn pert_ui_runtime::FontSource::clone(&self) -> Self
 impl core::default::Default for pert_ui_runtime::FontSource
@@ -19588,6 +19955,9 @@ pub fn pert_ui_runtime::ContentRows::text(&self, usize) -> core::option::Option<
 pub trait pert_ui_runtime::EachItem: pert_ui_runtime::layout::each_sealed::EachItemSeal
 impl pert_ui_runtime::EachItem for pert_ui_runtime::Element
 impl<C: pert_ui_runtime::Component + 'static> pert_ui_runtime::EachItem for C
+pub trait pert_ui_runtime::FontDiscovery: core::fmt::Debug
+pub fn pert_ui_runtime::FontDiscovery::fallback(&mut self, &pert_ui_runtime::FontDiscoveryRequest<'_>) -> core::result::Result<pert_ui_runtime::FallbackDiscovery, pert_ui_runtime::FontDiscoveryError>
+pub fn pert_ui_runtime::FontDiscovery::role(&mut self, pert_ui_runtime::FontRole) -> core::result::Result<core::option::Option<pert_ui_runtime::DiscoveredFamily>, pert_ui_runtime::FontDiscoveryError>
 pub trait pert_ui_runtime::IntoElement: pert_ui_runtime::Component + core::marker::Sized + 'static
 pub fn pert_ui_runtime::IntoElement::key(self, impl core::convert::Into<alloc::string::String>) -> pert_ui_runtime::Element
 impl<C: pert_ui_runtime::Component + 'static> pert_ui_runtime::IntoElement for C

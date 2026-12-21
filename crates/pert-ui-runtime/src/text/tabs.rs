@@ -463,7 +463,7 @@ mod tests {
         overhang
     }
     /// The text a rich content is shaped as, icons included.
-    fn shaped_text(service: &TextService, content: &RichText) -> String {
+    fn shaped_text(service: &mut TextService, content: &RichText) -> String {
         service
             .resolve(
                 content,
@@ -1476,7 +1476,7 @@ mod tests {
                 contents.iter().map(|c| (c.clone(), c.clone())).collect();
             cases.push((fixture_text(&font), fixture_text(&reference_font)));
             for (content, reference_content) in &cases {
-                let text = shaped_text(&fixed, content);
+                let text = shaped_text(&mut fixed, content);
                 for width in [None, Some(38.0), Some(12.0)] {
                     for style_size in [14.0, 26.0] {
                         let prepare = |service: &mut TextService, content: &RichText| {
@@ -1654,7 +1654,7 @@ mod tests {
                                 .inline(size, 0.0),
                         )
                         .unwrap();
-                    let text = shaped_text(&service, &RichText::new().icon(*icon));
+                    let text = shaped_text(&mut service, &RichText::new().icon(*icon));
                     let placed = expected_placements(&layout, &text, true);
                     let positioned = glyphs(&layout).len();
                     assert!(positioned > 0);
@@ -1740,7 +1740,7 @@ mod tests {
         for scale in [1.0, 1.25, 2.0] {
             let (mut fixed, mut reference) = services();
             for (index, content) in contents.iter().enumerate() {
-                let text = shaped_text(&fixed, content);
+                let text = shaped_text(&mut fixed, content);
                 for width in [None, Some(70.0)] {
                     let actual = rich(&mut fixed, content, width, scale);
                     let expected = rich(&mut reference, content, width, scale);
@@ -1976,7 +1976,7 @@ mod tests {
         for scale in [1.0, 1.25] {
             let (mut fixed, mut reference) = services();
             let (font, reference_font) = (fixture(&mut fixed), fixture(&mut reference));
-            let text = shaped_text(&fixed, &mixed_fonts(&font));
+            let text = shaped_text(&mut fixed, &mixed_fonts(&font));
             let bytes: Vec<usize> = text.match_indices('\t').map(|(index, _)| index).collect();
             assert_eq!(bytes, tabs.map(|tab| tab.0));
             // The font data each service shapes Body, Monospace and the

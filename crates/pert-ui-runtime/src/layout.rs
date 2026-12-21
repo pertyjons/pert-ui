@@ -1266,8 +1266,10 @@ impl MeasureContext<'_> {
     /// # Errors
     /// Returns [`RuntimeError::Text`] with [`TextError::NoFont`](crate::TextError::NoFont)
     /// when no font is available for `style`'s role (or [`TextError::Font`](crate::TextError::Font)
-    /// when initial fonts cannot be read), and `BorrowConflict` when called
-    /// while text is being prepared.
+    /// when initial fonts cannot be read), [`RuntimeError::Font`] with
+    /// [`FontError::Discovery`](crate::FontError::Discovery) if a lazy
+    /// [`FontDiscovery`](crate::FontDiscovery) session fails while resolving `style`'s
+    /// role, and `BorrowConflict` when called while text is being prepared.
     pub fn font(&self, style: crate::TextStyle) -> Result<crate::FontFamilyId, RuntimeError> {
         let role = style.font_role();
         self.runtime.track_fonts(self.node);

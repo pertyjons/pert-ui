@@ -141,6 +141,8 @@ impl FontManager {
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down,
+    /// [`RuntimeError::Font`] with [`FontError::Discovery`](crate::FontError::Discovery)
+    /// if a lazy [`FontDiscovery`](crate::FontDiscovery) session failed,
     /// and [`RuntimeError::Text`] with [`TextError::NoFont`] when no font is
     /// available for `role`.
     pub fn default_font(&self, role: FontRole) -> Result<FontFamilyId, RuntimeError> {
@@ -148,7 +150,7 @@ impl FontManager {
         shared.readable()?;
         shared.text.with_service(|s| {
             s.registry
-                .default_family_id(role)
+                .default_family_id(&mut s.fonts, role)?
                 .ok_or_else(|| TextError::NoFont.into())
         })
     }
@@ -178,7 +180,10 @@ impl FontManager {
     /// ```
     ///
     /// # Errors
-    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down.
+    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down,
+    /// or [`RuntimeError::Font`] with [`FontError::Discovery`](crate::FontError::Discovery)
+    /// if a lazy [`FontDiscovery`](crate::FontDiscovery) session failed while
+    /// resolving `role`.
     pub fn default_font_binding(
         &self,
         role: FontRole,
@@ -187,7 +192,7 @@ impl FontManager {
         shared.readable()?;
         let current = shared
             .text
-            .with_service(|s| Ok(s.registry.default_family_id(role)))?;
+            .with_service(|s| Ok(s.registry.default_family_id(&mut s.fonts, role)?))?;
         Ok(shared
             .settings_signals
             .default_font(role)
@@ -214,9 +219,13 @@ impl FontManager {
     /// Restores the source's Body/Monospace default or Heading's inheritance from Body.
     ///
     /// # Errors
-    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down, and
+    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down,
     /// `WriteDuringUpdate`, `WriteDuringLayout`, `WriteDuringPaint`,
-    /// `WriteDuringInspection` or `WriteDuringDelivery` when called from inside that phase.
+    /// `WriteDuringInspection` or `WriteDuringDelivery` when called from inside
+    /// that phase, or [`RuntimeError::Font`] with
+    /// [`FontError::Discovery`](crate::FontError::Discovery) if resetting back to
+    /// an unresolved [`FontDiscovery`](crate::FontDiscovery) source role fails
+    /// (in which case the previous default override is preserved).
     pub fn reset_default(&self, role: FontRole) -> Result<(), RuntimeError> {
         self.change_default(role, None)
     }
@@ -235,7 +244,7 @@ impl FontManager {
         }
         let (changed, resolved) = shared
             .text
-            .with_service(|s| Ok(s.registry.set_default(role, font.as_ref())?))?;
+            .with_service(|s| Ok(s.registry.set_default(&mut s.fonts, role, font.as_ref())?))?;
         shared.font_subscribers.borrow_mut().notify(changed);
         for (affected, value) in crate::text::FONT_ROLES.into_iter().zip(resolved) {
             if changed & affected.mask() != 0 {
@@ -359,7 +368,7 @@ impl Runtime {
     ) -> Result<FontFamilyId, RuntimeError> {
         self.text.with_service(|s| {
             s.registry
-                .default_family_id(role)
+                .default_family_id(&mut s.fonts, role)?
                 .ok_or_else(|| TextError::NoFont.into())
         })
     }

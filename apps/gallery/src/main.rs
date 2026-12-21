@@ -44,6 +44,9 @@ Without a mode, opens the native component gallery. Modes:
                                    rendering: frames are drawn on the CPU and
                                    no GPU device is created; also combines
                                    with --interaction-check
+  --fonts noto|system              select the font source for the native
+                                   gallery (default: noto; headless checks
+                                   and screenshots always use fixed Noto)
   --page KEY                       open the native gallery on a page, e.g. gradients
   --headless                       check the parameter, key and inspection
                                    contracts without a window
@@ -66,12 +69,20 @@ Without a mode, opens the native component gallery. Modes:
                                    region:X,Y,W,H, path:A/B or key:KEY
   --help                           print this help";
 
+/// Font source selected for the native gallery.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum FontChoice {
+    #[default]
+    Noto,
+    System,
+}
+
 /// What one run of the program does.
 #[derive(Debug, PartialEq)]
 enum Mode {
-    Gallery,
-    SoftwareGallery,
-    Page(String, bool),
+    Gallery(FontChoice),
+    SoftwareGallery(FontChoice),
+    Page(String, bool, FontChoice),
     Headless,
     MultiWindow,
     LiveBenchmark,
@@ -96,6 +107,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
     let mut arguments = arguments.into_iter();
     let mut chosen: Option<Mode> = None;
     let mut software = false;
+    let mut fonts: Option<FontChoice> = None;
     while let Some(argument) = arguments.next() {
         let Some(flag) = argument.to_str() else {
             return Err(format!("unexpected argument {argument:?}"));
@@ -109,7 +121,23 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                     .filter(|v| !v.is_empty() && !v.starts_with("--"))
                     .ok_or("--page requires a page key")?,
                 false,
+                FontChoice::Noto,
             ),
+            "--fonts" => {
+                if fonts.is_some() {
+                    return Err("--fonts given twice".into());
+                }
+                let value = arguments
+                    .next()
+                    .and_then(|v| v.into_string().ok())
+                    .ok_or("--fonts requires `noto` or `system`")?;
+                fonts = Some(match value.as_str() {
+                    "noto" => FontChoice::Noto,
+                    "system" => FontChoice::System,
+                    _ => return Err("--fonts accepts `noto` or `system`".into()),
+                });
+                continue;
+            }
             "--headless" => Mode::Headless,
             "--multi-window" => Mode::MultiWindow,
             "--live-benchmark" => Mode::LiveBenchmark,
@@ -189,13 +217,26 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
             return Err("choose at most one mode".into());
         }
     }
-    match (chosen.unwrap_or(Mode::Gallery), software) {
-        (mode, false) => Ok(mode),
-        (Mode::Page(key, _), true) => Ok(Mode::Page(key, true)),
-        (Mode::Gallery, true) => Ok(Mode::SoftwareGallery),
-        (Mode::InteractionCheck, true) => Ok(Mode::SoftwareInteractionCheck),
-        (_, true) => Err("--cpu applies to the native gallery and --interaction-check".into()),
+    let font_choice = fonts.unwrap_or(FontChoice::Noto);
+    let selected = match (chosen.unwrap_or(Mode::Gallery(font_choice)), software) {
+        (Mode::Gallery(_), false) => Mode::Gallery(font_choice),
+        (Mode::Gallery(_), true) => Mode::SoftwareGallery(font_choice),
+        (Mode::Page(key, _, _), sw) => Mode::Page(key, sw, font_choice),
+        (Mode::InteractionCheck, true) => Mode::SoftwareInteractionCheck,
+        (other, false) => other,
+        (_, true) => {
+            return Err("--cpu applies to the native gallery and --interaction-check".into());
+        }
+    };
+    if fonts.is_some()
+        && !matches!(
+            selected,
+            Mode::Gallery(_) | Mode::SoftwareGallery(_) | Mode::Page(_, _, _)
+        )
+    {
+        return Err("--fonts applies only to the native gallery and --page".into());
     }
+    Ok(selected)
 }
 
 struct Readout {
@@ -368,13 +409,22 @@ fn live_smoke() -> Result<(), Box<dyn Error>> {
     joined(result.map_err(Into::into), &producer)
 }
 
-fn native_gallery(software: bool, page: Option<String>) -> Result<(), Box<dyn Error>> {
+fn native_gallery(
+    software: bool,
+    page: Option<String>,
+    fonts: FontChoice,
+) -> Result<(), Box<dyn Error>> {
     let gallery = gallery::Gallery::new()?;
     let producer = gallery.producer();
-    let title = if software {
-        "pert-ui — Component gallery (CPU rendering)"
-    } else {
-        "pert-ui — Component gallery"
+    let title = match (software, fonts) {
+        (false, FontChoice::Noto) => "pert-ui — Component gallery",
+        (false, FontChoice::System) => "pert-ui — Component gallery (system fonts)",
+        (true, FontChoice::Noto) => "pert-ui — Component gallery (CPU rendering)",
+        (true, FontChoice::System) => "pert-ui — Component gallery (CPU rendering, system fonts)",
+    };
+    let font_source = match fonts {
+        FontChoice::Noto => noto_fonts(),
+        FontChoice::System => pert_ui::system_fonts(),
     };
     let app = pert_ui::App::new(title, move |ui| {
         let root = gallery.mount(ui)?;
@@ -394,6 +444,7 @@ fn native_gallery(software: bool, page: Option<String>) -> Result<(), Box<dyn Er
         }
         Ok(())
     })
+    .fonts(font_source)
     .size(pert_ui::Size::new(
         screenshot::WINDOW.0,
         screenshot::WINDOW.1,
@@ -409,9 +460,9 @@ fn native_gallery(software: bool, page: Option<String>) -> Result<(), Box<dyn Er
 
 fn run(mode: Mode) -> Result<(), Box<dyn Error>> {
     match mode {
-        Mode::Gallery => native_gallery(false, None),
-        Mode::Page(key, software) => native_gallery(software, Some(key)),
-        Mode::SoftwareGallery => native_gallery(true, None),
+        Mode::Gallery(fonts) => native_gallery(false, None, fonts),
+        Mode::Page(key, software, fonts) => native_gallery(software, Some(key), fonts),
+        Mode::SoftwareGallery(fonts) => native_gallery(true, None, fonts),
         Mode::Headless => {
             let summary = headless()?;
             writeln!(std::io::stdout().lock(), "{summary}")?;
@@ -470,7 +521,23 @@ mod cli {
 
     #[test]
     fn each_mode_parses_and_none_opens_the_gallery() {
-        assert_eq!(parse(&[]), Ok(Mode::Gallery));
+        assert_eq!(parse(&[]), Ok(Mode::Gallery(FontChoice::Noto)));
+        assert_eq!(
+            parse(&["--fonts", "system"]),
+            Ok(Mode::Gallery(FontChoice::System))
+        );
+        assert_eq!(
+            parse(&["--cpu", "--fonts", "system"]),
+            Ok(Mode::SoftwareGallery(FontChoice::System))
+        );
+        assert_eq!(
+            parse(&["--page", "fonts-and-icons", "--fonts", "system"]),
+            Ok(Mode::Page(
+                "fonts-and-icons".to_owned(),
+                false,
+                FontChoice::System
+            ))
+        );
         assert_eq!(parse(&["--headless"]), Ok(Mode::Headless));
         assert_eq!(parse(&["--multi-window"]), Ok(Mode::MultiWindow));
         assert_eq!(parse(&["--live-benchmark"]), Ok(Mode::LiveBenchmark));
@@ -502,6 +569,10 @@ mod cli {
             &["--workspace-check-save", "a.txt", "b.txt"],
             &["--cpu", "--headless"],
             &["--cpu", "--cpu"],
+            &["--fonts"],
+            &["--fonts", "invalid"],
+            &["--fonts", "system", "--fonts", "noto"],
+            &["--fonts", "system", "--headless"],
         ] {
             assert!(parse(arguments).is_err(), "{arguments:?} was accepted");
         }
@@ -509,7 +580,10 @@ mod cli {
 
     #[test]
     fn cpu_selects_software_rendering_for_the_native_windows() {
-        assert_eq!(parse(&["--cpu"]), Ok(Mode::SoftwareGallery));
+        assert_eq!(
+            parse(&["--cpu"]),
+            Ok(Mode::SoftwareGallery(FontChoice::Noto))
+        );
         assert_eq!(
             parse(&["--interaction-check", "--cpu"]),
             Ok(Mode::SoftwareInteractionCheck)

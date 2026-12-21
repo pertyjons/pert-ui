@@ -516,6 +516,12 @@ impl From<crate::DeliveryError> for RuntimeError {
         Self::Binding(error.into())
     }
 }
+impl From<crate::FontDiscoveryError> for RuntimeError {
+    /// The font form, [`RuntimeError::Font`] holding [`FontError::Discovery`](crate::FontError::Discovery).
+    fn from(error: crate::FontDiscoveryError) -> Self {
+        Self::Font(error.into())
+    }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Phase {
