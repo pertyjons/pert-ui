@@ -349,6 +349,7 @@ fn a_single_gallery_view_detaches_through_its_command_and_redocks() {
         text(&ui, "status"),
         ["Detach refused: view is not detachable".to_owned()]
     );
+    assert_eq!(text(&ui, "detach-status"), text(&ui, "status"));
     // The command ran and reported the refusal itself; it did not fail.
     assert_eq!(
         text(&ui, "command-status"),
@@ -588,6 +589,7 @@ fn the_navigation_page_reveals_selects_by_key_and_jumps_across_pages() {
     );
     click_in(&mut ui, &demo, "reveal-output");
     assert_eq!(reveal_readout(&ui), ["Revealed".to_owned()]);
+    assert_eq!(text(&ui, "reveal-destination"), ["Mixer › Output level"]);
     assert_eq!(
         text(&ui, "selection-log"),
         ["Strip selection: mixer, by a reveal".to_owned()]

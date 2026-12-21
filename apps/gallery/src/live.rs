@@ -430,7 +430,7 @@ impl Workload {
                     ), ScrollArea::new(Element::new(
                         "widgets-row",
                         Row::new([
-                            Element::new("widgets-scope", PlotBackground).children([Element::new(
+                            Element::new("widgets-scope", PlotBackground::Themed).children([Element::new(
                                 "widgets-trace",
                                 Trace::new(self.trace.clone(), signal.clone())
                                     .running_signal(running.clone()),
@@ -472,7 +472,7 @@ impl Workload {
             "live-visuals",
             Column::new([
                 Element::new("scope-title", Label::new("Synthetic waveform and level")),
-                Element::new("scope-background", PlotBackground)
+                Element::new("scope-background", PlotBackground::Instrument)
                     .children([Element::new(
                         "live-trace",
                         LiveVisual::new(
@@ -570,7 +570,10 @@ fn scope_colors() -> (Color, Color, Color, Color) {
 
 // The default child arrangement overlays the trace on a separately retained
 // background. Trace drains cannot invalidate these axes or their text siblings.
-struct PlotBackground;
+enum PlotBackground {
+    Themed,
+    Instrument,
+}
 impl Component for PlotBackground {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
@@ -585,34 +588,42 @@ impl Component for PlotBackground {
         if w < 1. || h < 1. {
             return Ok(());
         }
-        // A small fixed ramp avoids shading the entire plot pixel by pixel
-        // in software. All of these strips belong to the retained background.
-        let left = face.mix(violet, 0.075)?;
-        let right = face.mix(mint, 0.055)?;
-        let strips = 96;
-        for i in 0..strips {
-            let t = (i as f32 + 0.5) / strips as f32;
-            let color = if t < 0.5 {
-                left.mix(face, 2. * t)?
-            } else {
-                face.mix(right, 2. * t - 1.)?
-            };
-            painter.fill_rect(
-                Rect::new(w * i as f32 / strips as f32, 0., w / strips as f32, h)?,
-                color,
-            );
-        }
-        let grid = cyan.with_alpha(0.10)?;
+        let (grid, center) = match self {
+            Self::Themed => {
+                painter.fill_rect(Rect::from_size(size), painter.color(ColorRole::Surface));
+                let outline = painter.color(ColorRole::Outline);
+                (outline, outline)
+            }
+            Self::Instrument => {
+                // A small fixed ramp avoids shading the entire plot pixel by pixel
+                // in software. All of these strips belong to the retained background.
+                let left = face.mix(violet, 0.075)?;
+                let right = face.mix(mint, 0.055)?;
+                let strips = 96;
+                for i in 0..strips {
+                    let t = (i as f32 + 0.5) / strips as f32;
+                    let color = if t < 0.5 {
+                        left.mix(face, 2. * t)?
+                    } else {
+                        face.mix(right, 2. * t - 1.)?
+                    };
+                    painter.fill_rect(
+                        Rect::new(w * i as f32 / strips as f32, 0., w / strips as f32, h)?,
+                        color,
+                    );
+                }
+                (cyan.with_alpha(0.10)?, cyan.with_alpha(0.32)?)
+            }
+        };
         for line in 1..8 {
             painter.fill_line(Rect::new(w * line as f32 / 8., 0., 1., h)?, grid);
         }
         for line in 1..4 {
-            let ink = if line == 2 {
-                cyan.with_alpha(0.32)?
-            } else {
-                grid
-            };
+            let ink = if line == 2 { center } else { grid };
             painter.fill_line(Rect::new(0., h * line as f32 / 4., w, 1.)?, ink);
+        }
+        if matches!(self, Self::Themed) {
+            return Ok(());
         }
         // A soft inset shadow only covers the edges.
         for (i, alpha) in [106, 72, 46, 26, 12].into_iter().enumerate() {

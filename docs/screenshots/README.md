@@ -44,7 +44,7 @@ Each view is the whole window on the page with the given key.
 | [Vector shapes](vector-shapes.png) | Text, graphics & appearance › Vector shapes (`shapes`) | Named fill rules, caps, joins and outlines drawn through the public `Painter` API, followed by analytic box shadows. |
 | [Themes](themes.png) | Text, graphics & appearance › Themes (`theme`) | The palette's color roles, each accent above its container, then framed and frameless groups. |
 | [Typography](typography.png) | Text, graphics & appearance › Typography & drawing (`text`) | A workbench for label styles, colors and overflow, above every text style with its size in the bundled Noto Sans and Noto Sans Mono. |
-| [Fonts & icons](fonts-icons.png) | Text, graphics & appearance › Fonts & icons (`fonts`) | Labels cut at the end or in the middle, mixed fonts and colors, and icons inside running text. |
+| [Fonts & icons](fonts-icons.png) | Text, graphics & appearance › Fonts & icons (`fonts`) | Compare body and monospaced text, mix fonts and colors, and try label truncation. |
 | [Gradients](gradients.png) | Text, graphics & appearance › Gradients (`gradients`) | The Horizon scene composed from gradients, then linear, radial and sweep gradients over shared stops. |
 | [Color controls](color-controls.png) | Controls & forms › Color controls (`colors`) | Translucent swatches over a checkerboard, hexadecimal entry and a color picker with alpha. |
 | [Chips](chips.png) | Controls & forms › Chips & multiple choice (`chips`) | Static and removable chips, the same tags as a list, and the start of the multi-select examples. |

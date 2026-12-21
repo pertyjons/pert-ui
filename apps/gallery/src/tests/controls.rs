@@ -817,6 +817,13 @@ fn help_follows_the_side_where_the_pointer_rests() {
     wait(&mut ui);
     let se = popup(&ui);
     assert!(se.x() > x + w && se.y() > y + h);
+    // Leaving cancels help even when the last coordinates are inside.
+    pointer_at(&mut ui, x + w - 4., y + h - 4., PointerKind::Leave);
+    wait(&mut ui);
+    assert!(ui.children(&target).unwrap().is_empty());
+    pointer_at(&mut ui, x + w - 4., y + h - 4., PointerKind::Move);
+    wait(&mut ui);
+    assert_eq!(popup(&ui), se);
     // A click hides it.
     pointer_at(
         &mut ui,

@@ -14,6 +14,33 @@ use pert_ui::{
 use std::time::Duration;
 
 #[test]
+fn narrow_status_bar_keeps_the_zoom_controls_visible() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(320., 640., 1.).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    let check = |ui: &Runtime| {
+        let footer = find(ui, &root, "status-area");
+        for key in ["zoom-out", "zoom-in", "zoom-reset", "zoom-value"] {
+            let bounds = ui.bounds(&find(ui, &footer, key)).unwrap().unwrap();
+            assert!(
+                bounds.width() > 0. && bounds.x() >= 0. && bounds.x() + bounds.width() <= 320.,
+                "{key}: {bounds:?}"
+            );
+        }
+    };
+    check(&ui);
+    open(&mut ui, &root, "breadcrumbs");
+    let folder = find(
+        &ui,
+        &find(&ui, &root, "wide-location"),
+        "/home/user/projects/album",
+    );
+    click(&mut ui, &folder);
+    check(&ui);
+}
+
+#[test]
 fn every_gallery_page_paints_at_desktop_and_narrow_fractional_scale() {
     let (mut ui, root) = mounted();
     // Every page the gallery mounts, so a new page is covered without an edit.

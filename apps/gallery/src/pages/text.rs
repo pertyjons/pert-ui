@@ -886,11 +886,17 @@ pub(crate) fn fonts_and_icons(ui: &Runtime) -> Result<Element, AppError> {
     let icon_manager = ui.icons();
     let reset_icons = ui.icons();
     Ok(page([
-        truncation_example()?,
         section(
             "rich-labels",
             "Mixed fonts and colors",
             [
+                label("body-sample", "Body    ·    Mix 01   12:48   −6.0 dB"),
+                Label::new(
+                    RichText::new()
+                        .text("Fixed    ·    ")
+                        .span(TextSpan::new("Mix 01   12:48   −6.0 dB").font(alternate.clone())),
+                )
+                .key("mono-sample"),
                 Element::new("mixed", Label::new(rich.clone())),
                 Element::new("rich-button", Button::new(rich, |_| Ok(()))),
                 Element::new(
@@ -898,7 +904,7 @@ pub(crate) fn fonts_and_icons(ui: &Runtime) -> Result<Element, AppError> {
                     Wrap::new([
                         Element::new(
                             "alternate-font",
-                            Button::new("Use alternate font", move |_| {
+                            Button::new("Use monospace for body text", move |_| {
                                 font_manager.set_default(FontRole::Body, alternate.clone())
                             })
                             .leading_icon(Icon::Settings),
@@ -914,6 +920,7 @@ pub(crate) fn fonts_and_icons(ui: &Runtime) -> Result<Element, AppError> {
                 ),
             ],
         ),
+        truncation_example()?,
         section(
             "inline-icon-examples",
             "Icons within text",

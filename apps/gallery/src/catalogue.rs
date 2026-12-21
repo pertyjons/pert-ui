@@ -703,6 +703,7 @@ pub(crate) fn related(page: Page) -> &'static [(&'static str, Page, Option<&'sta
             ("Popups & help", Popups, None),
         ],
         Matrix => &[
+            ("Field status", Fields, Some("every-status")),
             ("Choices & toggles", Controls, None),
             ("Themes", Theme, None),
         ],

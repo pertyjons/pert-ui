@@ -397,27 +397,25 @@ pub(crate) fn navigation(
     let receipt = ui.signal(None::<RevealReceipt>);
     let selection = ui.signal(String::from("Strip selection: general, initially"));
     let record_selection = selection.clone();
-    let reveal = |text: &str, target: &'static str, focus: bool| {
-        let (targets, receipt) = (targets.clone(), receipt.clone());
-        Link::new(text, move |cx| {
-            let target = targets.get(target)?;
-            let started = if focus {
-                cx.request_reveal_and_focus(&target)?
-            } else {
-                cx.request_reveal(&target)?
-            };
-            receipt.set(Some(started))
-        })
-    };
-    let rich_reveal = |content: RichText, target: &'static str| {
-        let (targets, receipt) = (targets.clone(), receipt.clone());
-        Link::new(content, move |cx| {
-            let started = cx.request_reveal_and_focus(&targets.get(target)?)?;
-            receipt.set(Some(started))
-        })
-    };
-    let link = |key: &str, text: &str, target: &'static str, focus: bool| {
-        Element::new(key, reveal(text, target, focus))
+    let destination = ui.signal(String::new());
+    let output = (NavigationTargets::OUTPUT, "Mixer › Output level");
+    let reveal =
+        |text: pert_ui::TextSource, (key, place): (&'static str, &'static str), focus: bool| {
+            let (targets, receipt, destination) =
+                (targets.clone(), receipt.clone(), destination.clone());
+            Link::new(text, move |cx| {
+                let target = targets.get(key)?;
+                let started = if focus {
+                    cx.request_reveal_and_focus(&target)?
+                } else {
+                    cx.request_reveal(&target)?
+                };
+                destination.set(place.to_owned())?;
+                receipt.set(Some(started))
+            })
+        };
+    let link = |key: &str, text: &str, target, focus| {
+        Element::new(key, reveal(text.into(), target, focus))
     };
     let mut rows: Vec<Element> = (1..=24)
         .map(|index| label(&format!("channel-{index}"), format!("Channel {index}")))
@@ -437,28 +435,26 @@ pub(crate) fn navigation(
                 Element::new(
                     "actions",
                     Wrap::new([
-                        link(
-                            "reveal-output",
-                            "Reveal Output level",
-                            NavigationTargets::OUTPUT,
-                            false,
-                        ),
+                        link("reveal-output", "Reveal Output level", output, false),
                         link(
                             "focus-output",
                             "Reveal and focus Output level",
-                            NavigationTargets::OUTPUT,
+                            output,
                             true,
                         ),
                         link(
                             "reveal-expert",
                             "Reveal the advanced option",
-                            NavigationTargets::EXPERT,
+                            (NavigationTargets::EXPERT, "Advanced › Expert option"),
                             true,
                         ),
                         link(
                             "reveal-buried",
                             "Reveal the buried option",
-                            NavigationTargets::BURIED,
+                            (
+                                NavigationTargets::BURIED,
+                                "General › More options › Buried option",
+                            ),
                             true,
                         ),
                         Element::new(
@@ -473,15 +469,22 @@ pub(crate) fn navigation(
                         ),
                     ]),
                 ),
-                Element::new(
-                    "reveal-status",
-                    ReceiptReadout::new(
-                        receipt.read_only(),
-                        RevealReceipt::status_binding,
-                        describe,
-                        "Nothing revealed yet.",
+                Wrap::new([
+                    Label::new(destination.read_only())
+                        .color_role(ColorRole::Primary)
+                        .key("reveal-destination"),
+                    Element::new(
+                        "reveal-status",
+                        ReceiptReadout::new(
+                            receipt.read_only(),
+                            RevealReceipt::status_binding,
+                            describe,
+                            "Nothing revealed yet.",
+                        ),
                     ),
-                ),
+                ])
+                .gap(MetricRole::ItemGap)
+                .key("reveal-result"),
                 Element::new("selection-log", Label::new(selection.read_only())),
                 Element::new(
                     "nav-stage",
@@ -555,8 +558,11 @@ pub(crate) fn navigation(
                         Element::new(
                             "jump-collections",
                             reveal(
-                                "Go to Lists, tables & files › Collections",
-                                NavigationTargets::COLLECTIONS,
+                                "Go to Lists, tables & files › Collections".into(),
+                                (
+                                    NavigationTargets::COLLECTIONS,
+                                    "Lists, tables & files › Collections",
+                                ),
                                 true,
                             )
                             .trailing_icon(Icon::ChevronRight)
@@ -564,15 +570,17 @@ pub(crate) fn navigation(
                         ),
                         Element::new(
                             "jump-rich",
-                            rich_reveal(
+                            reveal(
                                 RichText::new()
                                     .icon(Icon::Tune)
                                     .gap()
                                     .text("Reveal the mixer's ")
                                     .span(
                                         TextSpan::new("Output level").font_role(FontRole::Heading),
-                                    ),
-                                NavigationTargets::OUTPUT,
+                                    )
+                                    .into(),
+                                output,
+                                true,
                             ),
                         ),
                         Element::new(

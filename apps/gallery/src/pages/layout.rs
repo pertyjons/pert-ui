@@ -456,6 +456,7 @@ pub(crate) fn state(
     ui: &Runtime,
     commands: [&CommandId; 2],
     receipt: ReadSignal<Option<PresentationReceipt>>,
+    note: ReadSignal<String>,
 ) -> Result<Element, RuntimeError> {
     let shown = ui.signal(true);
     let running = ui.signal(false);
@@ -508,47 +509,59 @@ pub(crate) fn state(
                     "detach-help",
                     "The first view moves to a window of its own, and its counter keeps counting there. Any mounted view can, not only a tab; closing the window docks it again. The second View sets Element::with_detachable(false), so the identical request is refused.",
                 ),
-                Element::new(
-                    "detach-action",
-                    Button::new("Open this view in a window (Primary+D)", move |cx| {
-                        let receipt =
-                            cx.invoke_command(&detach, cx.command_context(CommandSource::Button))?;
-                        invocation.set(Some(receipt))
-                    }),
-                ),
-                Element::new(
-                    "detach-status",
-                    ReceiptReadout::new(
-                        receipt,
-                        PresentationReceipt::status_binding,
-                        |status| format!("Window operation: {status:?}"),
-                        "No window operation requested yet.",
+                Wrap::new([
+                    Element::new(
+                        "detach-action",
+                        Button::new("Open this view in a window (Primary+D)", move |cx| {
+                            let receipt = cx.invoke_command(
+                                &detach,
+                                cx.command_context(CommandSource::Button),
+                            )?;
+                            invocation.set(Some(receipt))
+                        }),
                     ),
-                ),
-                Element::new(
-                    "guarded-action",
-                    Button::new("Try the protected view", move |cx| {
-                        let receipt =
-                            cx.invoke_command(&guarded, cx.command_context(CommandSource::Button))?;
-                        guarded_invocation.set(Some(receipt))
-                    }),
-                ),
-                Element::new(
-                    "command-status",
-                    ReceiptReadout::new(
-                        command_status,
-                        CommandReceipt::status_binding,
-                        |status| match status {
-                            CommandStatus::Pending => "Button command: pending".to_owned(),
-                            CommandStatus::Finished(Ok(_)) => "Button command: done".to_owned(),
-                            CommandStatus::Finished(Err(error)) => {
-                                format!("Button command failed: {error}")
-                            }
-                            CommandStatus::Cancelled => "Button command: cancelled".to_owned(),
-                        },
-                        "No button command invoked yet.",
+                    Element::new(
+                        "guarded-action",
+                        Button::new("Try the protected view", move |cx| {
+                            let receipt = cx.invoke_command(
+                                &guarded,
+                                cx.command_context(CommandSource::Button),
+                            )?;
+                            guarded_invocation.set(Some(receipt))
+                        }),
                     ),
-                ),
+                ])
+                .gap(MetricRole::ItemGap)
+                .key("window-actions"),
+                Wrap::new([
+                    Element::new(
+                        "detach-status",
+                        ReceiptReadout::new(
+                            receipt,
+                            PresentationReceipt::status_binding,
+                            |status| format!("Window operation: {status:?}"),
+                            note,
+                        ),
+                    ),
+                    Element::new(
+                        "command-status",
+                        ReceiptReadout::new(
+                            command_status,
+                            CommandReceipt::status_binding,
+                            |status| match status {
+                                CommandStatus::Pending => "Button command: pending".to_owned(),
+                                CommandStatus::Finished(Ok(_)) => "Button command: done".to_owned(),
+                                CommandStatus::Finished(Err(error)) => {
+                                    format!("Button command failed: {error}")
+                                }
+                                CommandStatus::Cancelled => "Button command: cancelled".to_owned(),
+                            },
+                            "No button command invoked yet.",
+                        ),
+                    ),
+                ])
+                .gap(MetricRole::SectionGap)
+                .key("window-outcome"),
                 Element::new(
                     "detachable-view",
                     View::new(Element::new(

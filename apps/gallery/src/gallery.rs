@@ -120,21 +120,33 @@ impl Gallery {
         // Detaching is not limited to tabs: any mounted view can move to its own
         // native window. The command needs the identity, which exists after mount.
         let detach_receipt = ui.signal(None::<PresentationReceipt>);
+        let detach_note = ui.signal("Choose a view to open in a separate window.".to_owned());
+        // A refusal produces no receipt. Replace the previous window result
+        // locally as well as reporting it in the gallery status bar.
+        let report_detach = {
+            let (receipt, note, footer) =
+                (detach_receipt.clone(), detach_note.clone(), status.clone());
+            move |message: String| {
+                receipt.set(None)?;
+                note.set(message.clone())?;
+                footer.set(message)
+            }
+        };
         let detached_view = Rc::new(RefCell::new(None::<WidgetId>));
         let guarded_view = Rc::new(RefCell::new(None::<WidgetId>));
         let command_view = detached_view.clone();
         let command_receipt = detach_receipt.clone();
-        let command_status = status.clone();
+        let command_status = report_detach.clone();
         let detach_command = ui.register_command(
             "Open the retained view in its own window",
             CommandScope::Application,
             vec![KeyChord::primary('d')],
             move |ui, _| {
                 let Some(view) = command_view.borrow().clone() else {
-                    return command_status.set("The view to detach is not mounted yet.".to_owned());
+                    return command_status("The view to detach is not mounted yet.".to_owned());
                 };
                 if ui.window_of(&view)? != ui.primary_window() {
-                    return command_status.set("That view already has its own window.".to_owned());
+                    return command_status("That view already has its own window.".to_owned());
                 }
                 let receipt =
                     ui.request_detach(&view, NativeWindowOptions::new("Detached view")?)?;
@@ -143,17 +155,17 @@ impl Gallery {
         )?;
         // The same request refuses a view whose description forbids its own window.
         let guarded_target = guarded_view.clone();
-        let guarded_status = status.clone();
+        let guarded_status = report_detach;
         let guarded_command = ui.register_command(
             "Try to open the protected view in its own window",
             CommandScope::Application,
             Vec::new(),
             move |ui, _| {
                 let Some(view) = guarded_target.borrow().clone() else {
-                    return guarded_status.set("The protected view is not mounted yet.".to_owned());
+                    return guarded_status("The protected view is not mounted yet.".to_owned());
                 };
                 let result = ui.request_detach(&view, NativeWindowOptions::new("Protected")?);
-                guarded_status.set(match result {
+                guarded_status(match result {
                     Ok(_) => "The protected view was detached after all.".to_owned(),
                     Err(error) => format!("Detach refused: {error}"),
                 })
@@ -276,6 +288,7 @@ impl Gallery {
                         ui,
                         [&detach_command, &guarded_command],
                         detach_receipt.read_only(),
+                        detach_note.read_only(),
                     )?,
                     Page::Navigation => navigation(ui, &navigation_targets, &select_by_key)?,
                     Page::Breadcrumbs => {
@@ -388,7 +401,7 @@ impl Gallery {
                     "status-text",
                     [Element::new("status", Label::new(status.read_only()))],
                 )
-                .essential(),
+                .collapse_first(),
                 ToolGroup::spacer("status-spacer"),
                 ToolGroup::new("zoom", zoom_controls(ui)?).essential(),
             ],

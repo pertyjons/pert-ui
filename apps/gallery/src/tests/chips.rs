@@ -79,6 +79,7 @@ fn breadcrumbs_navigate_and_the_narrow_one_collapses_its_middle() {
     let user = find(&ui, &wide, "/home/user");
     click(&mut ui, &user);
     assert_eq!(text(&ui, "status"), ["Navigated to /home/user"]);
+    assert_eq!(text(&ui, "current-folder"), ["Current folder: /home/user"]);
     for location in [&wide, &narrow] {
         let gone = ui.find_descendant(location, "/home/user/projects").unwrap();
         assert!(gone.is_none());
@@ -86,6 +87,10 @@ fn breadcrumbs_navigate_and_the_narrow_one_collapses_its_middle() {
     let reset = find(&ui, &root, "open-deepest");
     click(&mut ui, &reset);
     let mixes = "/home/user/projects/album/mixes";
+    assert_eq!(
+        text(&ui, "current-folder"),
+        [format!("Current folder: {mixes}")]
+    );
     assert!(ui.find_descendant(&narrow, mixes).unwrap().is_some());
     assert!(collapsed(&ui, "narrow-crumbs") > 0.0);
 }

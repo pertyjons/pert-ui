@@ -876,14 +876,31 @@ impl Component for CodeView {
     }
     fn measure(&self, cx: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
         let width = space.width().unwrap_or(400.);
-        let line = cx.text("0", None, TextStyle::MonospaceCaption)?.size();
-        let rows = self
-            .shown
-            .as_ref()
-            .map_or("", |(code, _)| code.as_str())
-            .split('\n')
-            .count();
-        Ok(Size::new(width, (rows as f32 * line.height()).min(420.))?)
+        let style = TextStyle::MonospaceCaption;
+        let digit = cx.text("0", None, style)?.size();
+        let limit = space.height().unwrap_or(420.).min(420.);
+        let code = self.shown.as_ref().map_or("", |(code, _)| code.as_str());
+        let rows = code.split('\n').count();
+        if rows as f32 * digit.height() >= limit {
+            return Ok(Size::new(width, limit)?);
+        }
+        // Estimate the number column for short listings. Document owns exact
+        // glyph metrics, wrapping and scrolling, including at tiny widths.
+        let available = (width - cx.metric(MetricRole::ScrollbarLane)).max(0.);
+        let gutter = (3. * (digit.width() + cx.metric(MetricRole::ItemGap))).min(available * 0.5);
+        let wrap = (available - gutter).max(1.);
+        let mut height = 0.;
+        for line in code.split('\n') {
+            height += cx
+                .text(line, Some(wrap), style)?
+                .size()
+                .height()
+                .max(digit.height());
+            if height >= limit {
+                break;
+            }
+        }
+        Ok(Size::new(width, height.min(limit))?)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut details = ComponentDetails::default();

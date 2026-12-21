@@ -1,5 +1,5 @@
 //! Small consumer-authored components using the same public contract as built-ins.
-use pert_ui::{Gradient, component::*};
+use pert_ui::{Gradient, TextSource, component::*};
 use std::{cell::RefCell, time::Duration};
 
 /// Status text in body typography, drawn by the components below.
@@ -457,7 +457,7 @@ pub(super) struct ReceiptReadout<R, S> {
     source: ReadSignal<Option<R>>,
     status: fn(&R) -> ReadSignal<S>,
     format: fn(&S) -> String,
-    idle: String,
+    idle: TextSource,
     text: Text,
 }
 impl<R, S> ReceiptReadout<R, S> {
@@ -467,7 +467,7 @@ impl<R, S> ReceiptReadout<R, S> {
         source: ReadSignal<Option<R>>,
         status: fn(&R) -> ReadSignal<S>,
         format: fn(&S) -> String,
-        idle: impl Into<String>,
+        idle: impl Into<TextSource>,
     ) -> Self {
         Self {
             source,
@@ -482,7 +482,7 @@ impl<R: Clone + 'static, S: Clone + 'static> Component for ReceiptReadout<R, S> 
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         self.text.value = match cx.read(&self.source)? {
             Some(receipt) => (self.format)(&cx.read(&(self.status)(&receipt))?),
-            None => self.idle.clone(),
+            None => self.idle.read(cx)?.plain_text(),
         };
         Ok(())
     }

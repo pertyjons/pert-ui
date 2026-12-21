@@ -61,11 +61,6 @@ without instruction.
   stopping the check before later cursor assertions. Set
   `.opacity(Opacity::OPAQUE)` on this placement fixture and rerun the native
   drag check.
-- [ ] 2026-12-21 `apps/gallery/src/gallery.rs` `Gallery::mount` — The status
-  bar marks both the hint and zoom controls as essential. At 320 × 640 the
-  initial hint pushes Reset zoom and the percentage outside the visible
-  strip in both themes. Let the hint collapse first so zoom stays usable.
-  Check all zoom controls at that width with the initial and longer hints.
 
 ## Needs another platform
 

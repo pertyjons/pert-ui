@@ -11,8 +11,8 @@ is already decided. It is not a design: decisions that hold stay in
 or the plan that made them. Verified deviations from AGENTS.md or the
 design notes belong in [TODO.md](../TODO.md), not here.
 
-For active work see [application authors](app-author-improvements.md)
-and [gallery presentation](gallery-presentation.md#progress). Historical
+For active work see [application authors](app-author-improvements.md).
+The [gallery presentation review](archive/gallery-presentation.md#progress) is complete. Historical
 plans retired on 2026-11-05 are available at `f5fde76`. For the plans
 retired on 2026-12-15 use `git show 321c58c:plans/<filename>`.
 The [rendering study](rendering/phase0-report.md) and

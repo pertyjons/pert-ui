@@ -1634,7 +1634,12 @@ impl Component for HelpCompass {
         event: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         if matches!(event.kind(), PointerKind::Move | PointerKind::Press(_)) {
-            self.anchor = cx.size().map(Rect::from_size);
+            // Layout refreshes deliver a move even for a stationary pointer.
+            let anchor = cx.size().map(Rect::from_size);
+            if self.anchor != anchor {
+                self.anchor = anchor;
+                self.help.point(cx, None);
+            }
             let tile = cx
                 .to_local(event.position())
                 .zip(self.anchor)
@@ -1660,8 +1665,14 @@ impl Component for HelpCompass {
             if matches!(event.kind(), PointerKind::Press(_)) {
                 self.help.dismiss(cx);
             }
+        } else if matches!(event.kind(), PointerKind::Leave | PointerKind::Scroll(_)) {
+            self.help.point(cx, None);
         }
         Ok(InputOutcome::Ignored)
+    }
+
+    fn cancel_input(&mut self, cx: &mut EventContext) {
+        self.help.point(cx, None);
     }
 
     fn hover_changed(&mut self, cx: &mut EventContext, inside: bool) {

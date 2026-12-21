@@ -134,7 +134,18 @@ pub(crate) fn breadcrumb_section(
             location("wide-location", "wide-crumbs"),
             Element::new(
                 "narrow-frame",
-                Container::new(location("narrow-location", "narrow-crumbs")).size_limits(narrow),
+                Container::new(location("narrow-location", "narrow-crumbs"))
+                    .size_limits(narrow)
+                    .padding(MetricRole::ItemGap)
+                    .background_role(ColorRole::SurfaceContainer)
+                    .border_role(ColorRole::PanelBorder),
+            ),
+            Element::new(
+                "current-folder",
+                Label::new(
+                    path.read_only()
+                        .map(|path| format!("Current folder: {path}"))?,
+                ),
             ),
             Element::new(
                 "open-deepest",

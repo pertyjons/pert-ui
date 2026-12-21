@@ -1,10 +1,10 @@
 # Gallery presentation review
 
-Status: Active (slices 1–7 done; slice 8 open).
+Status: Done (2026-12-21).
 
-See [Progress](#progress) for the 0.3.183 inventory and proposed order of work.
+See [Progress](#progress) for the 0.3.183 inventory and final decisions.
 The original review below describes 0.3.167 on 2026-12-12. For current navigation,
-lessons and workbenches see the [gallery guide](../apps/gallery/README.md).
+lessons and workbenches see the [gallery guide](../../apps/gallery/README.md).
 This plan covers presentation in the gallery app. Record any required
 library changes separately.
 
@@ -213,7 +213,7 @@ a Try it and a margin.
 
 ## Delivery
 
-Each slice is a reviewable change with its own version bump.
+The original delivery proposal called for a version bump per slice. The final gallery changes share the current workspace version.
 
 1. **Defects.** The list above.
 2. **Shared helpers.** Frame `stage` and let it fill the card, strengthen
@@ -235,7 +235,7 @@ reviewing the compiled workbench recipes with
 `GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes` when a
 workbench's code changes, and CPU captures of the affected pages in the dark
 and light themes at 1280 × 800 and below 720 pixels wide. Refresh the
-[screenshots](../docs/screenshots/README.md) whose pages changed, update the
+[screenshots](../../docs/screenshots/README.md) whose pages changed, update the
 gallery README where a Try it or page order changes, and run the native
 interaction check after slices 2 and 4.
 
@@ -252,16 +252,50 @@ Taken when implementation started on 2026-12-12:
 
 ## Progress
 
+### Completion on 2026-12-21
+
+Slice 8 closes the presentation review. Navigation keeps the destination and
+outcome visible after a reveal. Breadcrumbs identifies the current folder
+even in its narrow frame. A refused window request replaces the previous
+receipt. The status hint yields space to the zoom controls at 320 × 640.
+
+Fonts & icons starts with matching body and fixed-width samples. Control
+matrix uses real hover and keyboard focus and links to the validation
+examples on Field status. Transforms keeps the shared ZoomView grid because
+its color is set by the library. Level & trace stays empty until the
+producer sends data. Static & live demonstrates the synthetic waveform
+with a gradient and segmented meter.
+
+Agy reviewed the branch diff. Level & trace keeps a themed background
+under the theme-colored Trace. Only the synthetic instrument uses the
+dark backdrop. Short code views account for wrapping and available height.
+Compass help resets on anchor changes, leave, scrolling or cancellation.
+Line backgrounds use the same minimum row height as layout.
+
+The gallery and extras tests and the headless session passed. The release
+live benchmark reported no dropped or rejected samples and no scheduled
+work during the 30-second idle check. This measures headless composition,
+with no GPU execution timing.
+Reviewed the changed pages in dark and light at desktop and narrow widths.
+Updated the Fonts & icons and Control matrix captures and both tours.
+
+On Fedora 45 Wayland, the native gallery interaction check passed on GPU
+(debug and release) and CPU (release and debug). Two earlier CPU debug runs failed
+at different steps, opening About and accepting a command palette result.
+The debug rerun with Wayland keyboard focus logging passed all steps.
+The cause of the earlier failures remains unconfirmed. The check injects
+input at runtime entry points and does not verify OS input translation.
+
 ### Inventory on 2026-12-21
 
 Reviewed `0cca6d00` (0.3.183). Slices 1–7 shipped in 0.3.168–0.3.173.
-Slice 8 is partly complete. Use this inventory to choose new work. The
+Slice 8 was partly complete at inventory time. The
 [page changes](#page-changes) above record the original proposals.
 
-**Evidence.** Captured every page in the [catalogue](../apps/gallery/src/catalogue.rs)
-with the [CPU screenshot mode](../apps/gallery/README.md) at scale 1 in
+**Evidence.** Captured every page in the [catalogue](../../apps/gallery/src/catalogue.rs)
+with the [CPU screenshot mode](../../apps/gallery/README.md) at scale 1 in
 dark and light, at 1280 × 800 and 680 × 800. For the narrow run only,
-a temporary build changed the [screenshot viewport](../apps/gallery/src/screenshot.rs)
+a temporary build changed the [screenshot viewport](../../apps/gallery/src/screenshot.rs)
 from 1280 to 680 logical pixels wide. This exercised the actual narrow
 layout. Reviewed the first views as contact sheets and checked individual
 captures and source for specific findings. The captures are local review
@@ -270,15 +304,15 @@ or verify every state below the fold.
 
 ### Visual direction for slice 8
 
-The first visual studies are complete. The [Welcome cards](../docs/screenshots/welcome.png)
+The first visual studies are complete. The [Welcome cards](../../docs/screenshots/welcome.png)
 use gradient illustrations and theme shadows. The landscape shares the
-Horizon drawing. The signal card uses the same [drawing function](../apps/gallery/src/pages/wave.rs)
-as the [interactive waveform](../docs/screenshots/waveform.png). The link
+Horizon drawing. The signal card uses the same [drawing function](../../apps/gallery/src/pages/wave.rs)
+as the [interactive waveform](../../docs/screenshots/waveform.png). The link
 under Signals and controls opens Vector graphics on that still frame.
 Consider using illustration or depth selectively on lesson results and the
 property preview where it clarifies what the visitor is editing.
 
-The [gallery player](../apps/gallery/src/pages/animation.rs) owns playback,
+The [gallery player](../../apps/gallery/src/pages/animation.rs) owns playback,
 steering and effect selection. It uses `UpdateContext::animate` for live
 frames. Keep these controls local. Revisit a shared clock if another
 application needs the same pause, resume and elapsed-time behavior.
@@ -286,22 +320,14 @@ application needs the same pause, resume and elapsed-time behavior.
 
 Reviewed CPU captures of Welcome and Vector graphics in both themes and
 widths from the inventory. The Gradients capture matched its dark 1280 × 800
-baseline byte for byte. The [headless test](../apps/gallery/src/tests/animation.rs)
+baseline byte for byte. The [headless test](../../apps/gallery/src/tests/animation.rs)
 checks the link, paused start, amplitude and palette changes, reset, effect
 switching, reduced motion and idling after leaving the preview. Only one
-component updated in the sampled playing frame. Native review remains open.
+component updated in the sampled playing frame.
 
-For [Level & trace](../apps/gallery/src/live.rs), try a restrained accent on
-the latest sample or a translucent range band behind a curve. Check that
-peaks, missing samples, axes and reference lines remain legible. Never
-invent readings for a stopped producer. Keep decorative motion in the
-synthetic demonstration.
+### Slice 8 delivery order
 
-### Recommended order for slice 8
-
-The priority rows are complete. Review the lower-priority items below before closing the slice.
-
-[Source listings](../apps/gallery/src/code.rs) now use read-only `Document`
+[Source listings](../../apps/gallery/src/code.rs) now use read-only `Document`
 views with line numbers, syntax colors and selectable text. Compose shades
 new statements and marks them in the gutter. Copy takes the current source,
 including lines outside the viewport. The Tool windows sample also uses
@@ -311,22 +337,15 @@ Page keys work with `--page`.
 
 | Order | Pages | Current evidence and proposed check |
 |---|---|---|
-| 1 | Gallery shell, `tool-windows` | Done. The [status hint](../apps/gallery/src/gallery.rs) points to the page-list button at either width. [Tool windows](../apps/gallery/src/pages/layout/tool_windows.rs) wraps its switches below the workspace when stacked. At 680 × 800, Search and its instructions are visible together. |
-| 2 | `welcome`, `compose`, `remember`, `build` | Done for the inventory scope. Illustrated Welcome cards lead to the [lessons](../apps/gallery/src/pages/start.rs). Compose and Build frame the result next to or above the source. Build annotates the selected part while preserving the rating. The state guide stacks API names above their use cases when space is tight. |
-| 3 | `layout`, `splits`, `scroll`, `keyboard` | Done. The [guides](../apps/gallery/src/pages/layout/guides.rs) measure gaps, spare space and pane limits. Edge fades track clipped content. The [keyboard](../apps/gallery/src/samples.rs) highlights held keys, counts repeats and shows releases. Focus loss clears the display and reduced motion skips the flash. |
-| 4 | `properties`, `toolbar`, `matrix` | Done. The [inspector](../apps/gallery/src/pages/properties.rs) edits a channel preview that moves above it at narrow widths. Narrow preview exercises More on the same [toolbar](../apps/gallery/src/pages/controls.rs). The [matrix](../apps/gallery/src/pages/matrix.rs) shows matching values across states, including changes to gain. |
-| 5 | `chips`, `editing`, `input`, `buttons`, `controls` | Done. The [choosers](../apps/gallery/src/pages/chips.rs) compare commit modes and stack at narrow widths. [Text input](../apps/gallery/src/pages/text.rs) separates submission, normalization, multiline editing, selection and refused writes. The tall-field check moved to Control matrix. Larger knobs and a [live diagram](../apps/gallery/src/pages/controls.rs) show the three parameter readings. Button examples share a counter and the remaining switch and choice examples demonstrate shared bindings on one card. |
-| 6 | `menus`, `popups`, `surfaces`, `windows` | Done. The View menu changes the grid and zoom on a [landscape](../apps/gallery/src/pages/surfaces.rs). A [compass](../apps/gallery/src/pages/controls.rs) marks nine tooltip zones above labelled actions. The view dialog blocks the document title while the paper tint remains available. Floating windows share a card with a source listing and retain their saved layout paths. |
-| 7 | `collections`, `virtual`, `files`, `file-dialog` | Done for the gallery. The [sample table and list](../apps/gallery/src/pages/data.rs) start with bass.wav selected. The virtual list counts actual mounts, including retained focus, and shows picks beside the list or below it. The [browser](../apps/gallery/src/pages/data/files.rs) uses the available width and separates help by topic. The picker has a static multi-file preview. FileBrowser owns the entry filter above both panes and the initial equal split. Aligning that filter with the list and changing the initial split remain library work. |
-| 8 | `theme-metrics`, `theme-type`, `images`, `shadow-editor` | Done. Each Shape & measurements group has a [live diagram](../apps/gallery/src/pages/tools/appearance/diagrams.rs) driven by the active density. The [glyph editor](../apps/gallery/src/pages/tools/appearance.rs) now pairs selectable role tiles with a searchable virtual list of bundled Material icons. The [Images page](../apps/gallery/src/pages/data.rs) compares fits in wide, square and tall frames, shows a larger SVG dial beside theme-tinted marks and groups background decoding with its result. The [shadow editor](../apps/gallery/src/pages/shadow_editor.rs) marks the matching preset or shows Custom after edits. Its readouts use the same steps as the preview. |
-| 9 | `workspace`, `profiling`, `live` | Done. [Workspace and Profiler](../apps/gallery/src/pages/tools.rs) show the first capture in an editable, numbered Document and compare snapshot timings in a grid with relative self-time bars. [Static & live](../apps/gallery/src/live.rs) samples trace, meter and checkbox paint counts on request so the readout adds no per-frame work. |
-
-**Lower priority.** Revisit reveal feedback on `navigation`, the narrow
-`breadcrumbs` sample, the `state` outcome, font comparisons on `fonts`,
-and hover, focus and error comparisons on `matrix`. The current `transforms`
-grid comes from the library canvas. Check the scope before changing it.
-The stopped `meters` view has no live samples by design. Decide whether
-a labelled example frame would teach more before adding simulated readings.
+| 1 | Gallery shell, `tool-windows` | Done. The [status hint](../../apps/gallery/src/gallery.rs) points to the page-list button at either width. [Tool windows](../../apps/gallery/src/pages/layout/tool_windows.rs) wraps its switches below the workspace when stacked. At 680 × 800, Search and its instructions are visible together. |
+| 2 | `welcome`, `compose`, `remember`, `build` | Done for the inventory scope. Illustrated Welcome cards lead to the [lessons](../../apps/gallery/src/pages/start.rs). Compose and Build frame the result next to or above the source. Build annotates the selected part while preserving the rating. The state guide stacks API names above their use cases when space is tight. |
+| 3 | `layout`, `splits`, `scroll`, `keyboard` | Done. The [guides](../../apps/gallery/src/pages/layout/guides.rs) measure gaps, spare space and pane limits. Edge fades track clipped content. The [keyboard](../../apps/gallery/src/samples.rs) highlights held keys, counts repeats and shows releases. Focus loss clears the display and reduced motion skips the flash. |
+| 4 | `properties`, `toolbar`, `matrix` | Done. The [inspector](../../apps/gallery/src/pages/properties.rs) edits a channel preview that moves above it at narrow widths. Narrow preview exercises More on the same [toolbar](../../apps/gallery/src/pages/controls.rs). The [matrix](../../apps/gallery/src/pages/matrix.rs) shows matching values across states, including changes to gain. |
+| 5 | `chips`, `editing`, `input`, `buttons`, `controls` | Done. The [choosers](../../apps/gallery/src/pages/chips.rs) compare commit modes and stack at narrow widths. [Text input](../../apps/gallery/src/pages/text.rs) separates submission, normalization, multiline editing, selection and refused writes. The tall-field check moved to Control matrix. Larger knobs and a [live diagram](../../apps/gallery/src/pages/controls.rs) show the three parameter readings. Button examples share a counter and the remaining switch and choice examples demonstrate shared bindings on one card. |
+| 6 | `menus`, `popups`, `surfaces`, `windows` | Done. The View menu changes the grid and zoom on a [landscape](../../apps/gallery/src/pages/surfaces.rs). A [compass](../../apps/gallery/src/pages/controls.rs) marks nine tooltip zones above labelled actions. The view dialog blocks the document title while the paper tint remains available. Floating windows share a card with a source listing and retain their saved layout paths. |
+| 7 | `collections`, `virtual`, `files`, `file-dialog` | Done for the gallery. The [sample table and list](../../apps/gallery/src/pages/data.rs) start with bass.wav selected. The virtual list counts actual mounts, including retained focus, and shows picks beside the list or below it. The [browser](../../apps/gallery/src/pages/data/files.rs) uses the available width and separates help by topic. The picker has a static multi-file preview. FileBrowser owns the entry filter above both panes and the initial equal split. Aligning that filter with the list and changing the initial split remain library work. |
+| 8 | `theme-metrics`, `theme-type`, `images`, `shadow-editor` | Done. Each Shape & measurements group has a [live diagram](../../apps/gallery/src/pages/tools/appearance/diagrams.rs) driven by the active density. The [glyph editor](../../apps/gallery/src/pages/tools/appearance.rs) now pairs selectable role tiles with a searchable virtual list of bundled Material icons. The [Images page](../../apps/gallery/src/pages/data.rs) compares fits in wide, square and tall frames, shows a larger SVG dial beside theme-tinted marks and groups background decoding with its result. The [shadow editor](../../apps/gallery/src/pages/shadow_editor.rs) marks the matching preset or shows Custom after edits. Its readouts use the same steps as the preview. |
+| 9 | `workspace`, `profiling`, `live` | Done. [Workspace and Profiler](../../apps/gallery/src/pages/tools.rs) show the first capture in an editable, numbered Document and compare snapshot timings in a grid with relative self-time bars. [Static & live](../../apps/gallery/src/live.rs) samples trace, meter and checkbox paint counts on request so the readout adds no per-frame work. |
 
 ### Already covered
 
@@ -334,17 +353,17 @@ a labelled example frame would teach more before adding simulated readings.
   region locks, two columns of progress statuses and named copy modifiers.
 - Scrolling starts with the vertical example and State starts with tabs.
   Field statuses already reflow and parameter undo appears above the cards.
-- The [shadow editor](../apps/gallery/src/pages/shadow_editor.rs) already
+- The [shadow editor](../../apps/gallery/src/pages/shadow_editor.rs) already
   pairs options with the preview. Images compares fit modes. Gradients opens
   on Horizon. The theme editor includes glyph tiles and a live sample.
-- The [tool stripe](../crates/pert-ui-widgets/src/tool_windows/stripe.rs)
+- The [tool stripe](../../crates/pert-ui-widgets/src/tool_windows/stripe.rs)
   supplies delayed help for unnamed buttons. The Debug overlay page already
   has its own mode selector and changes the explanation with the sample.
 
 ### Earlier verification
 
 Both native interaction checks subsequently passed on Fedora GNOME/Wayland
-on 2026-12-13 (see [native evidence](../docs/verification.md#native-evidence)).
+on 2026-12-13 (see [native evidence](../../docs/verification.md#native-evidence)).
 The whole-window captures and both tours were refreshed on 2026-12-15
 with the Animation category visible.
 

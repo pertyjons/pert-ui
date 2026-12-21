@@ -295,7 +295,9 @@ workspace document. **Help › About** opens a dialog with the version, license
 and repository, and **Help** also opens
 dialogs on keyboard shortcuts and on using the gallery. F10 reaches the bar from
 focused content. Zoom controls (−, +, reset to 100%, and the current percentage)
-sit at the right end of the status bar; zoom ranges from 75 to 200%. The Themes
+sit at the right end of the status bar. Zoom ranges from 75 to 200%. When
+space is tight, the status hint moves into the overflow menu so the zoom
+controls stay visible. The Themes
 example displays semantic accent roles. In Theme editor › Presets you can
 apply a theme or seed both palettes. Switching mode preserves overrides separately
 for each mode.

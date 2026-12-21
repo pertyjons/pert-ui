@@ -237,7 +237,7 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
         [
             intro(
                 "matrix-states-help",
-                "Read-only controls keep full contrast and accept focus. Disabled controls skip focus. Try Tab to compare them.",
+                "Hover over a control, then press Tab to compare focus rings. Read-only controls accept focus. Disabled controls skip it. Compare validation errors on Field status.",
             ),
             ScrollArea::new(grid)
                 .axes(ScrollAxes::Horizontal)

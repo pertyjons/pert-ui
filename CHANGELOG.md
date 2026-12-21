@@ -31,6 +31,9 @@ history (this file at commit f5fde76).
   interactive waveform. Keys 1 and 2 still select the wireframe and rubber
   mesh, and 3 returns to the waveform. In narrow windows the gallery points
   to the page-list button and wraps Tool windows settings to keep Search in view.
+  Zoom stays visible when the status hint moves into the overflow menu.
+  Navigation and window examples show the latest outcome beside the controls.
+  Fonts & icons compares the same text in body and monospaced fonts.
   Source listings use numbered, selectable `Document` views. The introductory
   lessons mark changed lines, compare state APIs and explain the live rating.
   Layout examples mark gaps, spare space, pane limits and clipped edges.

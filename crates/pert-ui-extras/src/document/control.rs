@@ -810,7 +810,7 @@ impl Control {
         if let Some(marks) = marks {
             for row in &v.rows {
                 if let Some(role) = marks.line_background(row.index) {
-                    let band = Rect::new(0., row.y, right, row.layout.size().height())?
+                    let band = Rect::new(0., row.y, right, row.layout.size().height().max(1.))?
                         .intersection(line_area);
                     if !band.is_empty() {
                         p.fill_rect(band, p.color(role));
