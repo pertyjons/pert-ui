@@ -467,11 +467,12 @@ unsubscribes, so nothing is drained; hiding the visuals or the tab does the same
 and returning discards what arrived unseen and continues from current items,
 reporting the loss. The checkbox states are preserved throughout.
 
-A retained background draws the scope grid separately. The trace copies the
-retained window, at most 512 items, and drawing reduces it to at most 512
-physical-width columns with min/max preservation, connecting neighboring columns
-except across a reported break. No audio input is involved: the producer is a
-synthetic clock on an ordinary thread.
+The scope retains the grid, shaded backdrop and inset edges separately.
+The trace draws up to 512 samples in one gradient stroke. Each reported
+gap starts a new subpath, and a lone reading appears as a dot. The meter
+lights segments on a fixed color scale and fills the last segment to the
+measured level. Both displays use a dark background in either theme.
+A synthetic clock on an ordinary thread supplies the samples.
 
 ```sh
 cargo run --release -p pert-ui-gallery -- --live-benchmark

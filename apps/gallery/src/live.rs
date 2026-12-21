@@ -13,7 +13,7 @@ use pert_ui::host::HostIntegration;
 use pert_ui::live::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
-use pert_ui::{ProfileOperation, ProfileSnapshot};
+use pert_ui::{Gradient, ProfileOperation, ProfileSnapshot};
 use std::{
     cell::RefCell,
     io::Write,
@@ -558,6 +558,16 @@ impl Workload {
     }
 }
 
+// A dark instrument face keeps the signal colors consistent across themes.
+fn scope_colors() -> (Color, Color, Color, Color) {
+    (
+        Color::from_srgb8(12, 21, 43, 255),
+        Color::from_srgb8(184, 142, 255, 255),
+        Color::from_srgb8(66, 207, 255, 255),
+        Color::from_srgb8(79, 248, 182, 255),
+    )
+}
+
 // The default child arrangement overlays the trace on a separately retained
 // background. Trace drains cannot invalidate these axes or their text siblings.
 struct PlotBackground;
@@ -569,19 +579,50 @@ impl Component for PlotBackground {
         Ok(Size::from([480, 120]))
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let (face, violet, cyan, mint) = scope_colors();
         let size = painter.size();
-        painter.fill_rect(Rect::from_size(size), painter.color(ColorRole::Surface));
-        for line in 1..4 {
+        let (w, h) = (size.width(), size.height());
+        if w < 1. || h < 1. {
+            return Ok(());
+        }
+        // A small fixed ramp avoids shading the entire plot pixel by pixel
+        // in software. All of these strips belong to the retained background.
+        let left = face.mix(violet, 0.075)?;
+        let right = face.mix(mint, 0.055)?;
+        let strips = 96;
+        for i in 0..strips {
+            let t = (i as f32 + 0.5) / strips as f32;
+            let color = if t < 0.5 {
+                left.mix(face, 2. * t)?
+            } else {
+                face.mix(right, 2. * t - 1.)?
+            };
             painter.fill_rect(
-                Rect::new(0.0, size.height() * line as f32 / 4.0, size.width(), 1.0)?,
-                painter.color(ColorRole::Outline),
+                Rect::new(w * i as f32 / strips as f32, 0., w / strips as f32, h)?,
+                color,
             );
         }
+        let grid = cyan.with_alpha(0.10)?;
         for line in 1..8 {
-            painter.fill_rect(
-                Rect::new(size.width() * line as f32 / 8.0, 0.0, 1.0, size.height())?,
-                painter.color(ColorRole::Outline),
-            );
+            painter.fill_line(Rect::new(w * line as f32 / 8., 0., 1., h)?, grid);
+        }
+        for line in 1..4 {
+            let ink = if line == 2 {
+                cyan.with_alpha(0.32)?
+            } else {
+                grid
+            };
+            painter.fill_line(Rect::new(0., h * line as f32 / 4., w, 1.)?, ink);
+        }
+        // A soft inset shadow only covers the edges.
+        for (i, alpha) in [106, 72, 46, 26, 12].into_iter().enumerate() {
+            let y = i as f32;
+            if 2. * (y + 1.) > h {
+                break;
+            }
+            let shade = Color::from_srgb8(0, 0, 18, alpha);
+            painter.fill_rect(Rect::new(0., y, w, 1.)?, shade);
+            painter.fill_rect(Rect::new(0., h - y - 1., w, 1.)?, shade);
         }
         Ok(())
     }
@@ -687,61 +728,73 @@ impl Component for LiveVisual {
         })
     }
     fn paint(&self, painter: &mut Painter) -> Result<(), DrawError> {
+        let (face, violet, cyan, mint) = scope_colors();
         let size = painter.size();
         if size.width() == 0.0 || size.height() == 0.0 {
             return Ok(());
         }
         match self.kind {
             VisualKind::Meter(_) => {
-                painter.fill_rect(
-                    Rect::from_size(size),
-                    painter.color(ColorRole::SurfaceHover),
-                );
-                painter.fill_rect(
-                    Rect::new(0.0, 0.0, size.width() * self.level, size.height())?,
-                    painter.color(ColorRole::Secondary),
-                );
+                let (w, h) = (size.width(), size.height());
+                let end = w * self.level;
+                painter.fill_rect(Rect::from_size(size), face);
+                // Fix colors to the scale. Only the last lit segment can be partial.
+                let marks = (w / 18.).clamp(1., 48.) as usize;
+                let step = w / marks as f32;
+                let rail = face.mix(cyan, 0.04)?;
+                for i in 0..marks {
+                    let x = i as f32 * step;
+                    let width = (step - 2.).max(step * 0.5);
+                    let bar = Rect::new(x, 0., width, h)?;
+                    if x + width > end {
+                        painter.fill_rect(bar, rail);
+                    }
+                    if x < end {
+                        let t = i as f32 / marks as f32;
+                        let ink = if t < 0.4 {
+                            violet.mix(cyan, t / 0.4)?
+                        } else if t < 0.7 {
+                            cyan.mix(mint, (t - 0.4) / 0.3)?
+                        } else {
+                            mint.mix(Color::from_srgb8(255, 157, 60, 255), (t - 0.7) / 0.3)?
+                        };
+                        painter.fill_rect(Rect::new(x, 0., width.min(end - x), h)?, ink);
+                    }
+                }
+                painter.fill_rect(Rect::new(0., 0., w, h.min(3.))?, face.with_alpha(0.35)?);
             }
             VisualKind::Trace(_) => {
-                // At most 512 columns and 1,023 sample reads per paint. Each
-                // column preserves min/max and includes its preceding sample
-                // to connect adjacent columns, except across a reported break.
-                let count = self.samples.len();
-                if count == 0 {
+                // One stroke for at most SAMPLE_COUNT samples. Keep every peak
+                // and start a fresh subpath at each gap in the stream.
+                if self.samples.is_empty() {
                     return Ok(());
                 }
-                let columns = ((f64::from(size.width()) * painter.viewport().scale()).ceil()
-                    as usize)
-                    .clamp(1, count);
-                let width = size.width() / columns as f32;
-                for column in 0..columns {
-                    let first = column * count / columns;
-                    let end = (column + 1) * count / columns;
-                    let start = if self.samples[first].1 {
-                        first
+                let width = size.width();
+                let step = width / self.samples.len().saturating_sub(1).max(1) as f32;
+                let mut path = PathBuilder::new();
+                for (i, &(value, gap)) in self.samples.iter().enumerate() {
+                    let point = Point::new(i as f32 * step, (1. - value) * size.height() * 0.5)?;
+                    path = if i != 0 && !gap {
+                        path.line_to(point)
+                    } else if self.samples.get(i + 1).is_none_or(|next| next.1) {
+                        // A lone reading still needs a segment to paint its round cap.
+                        let x = point.x();
+                        path.move_to(Point::new((x - 0.5).max(0.), point.y())?)
+                            .line_to(Point::new((x + 0.5).min(width), point.y())?)
                     } else {
-                        first.saturating_sub(1)
+                        path.move_to(point)
                     };
-                    let (low, high) = self.samples[start..end]
-                        .iter()
-                        .fold((1.0_f32, -1.0_f32), |(low, high), &(sample, _)| {
-                            (low.min(sample), high.max(sample))
-                        });
-                    if low > high {
-                        continue;
-                    }
-                    let top = (1.0 - high) * size.height() * 0.5;
-                    let bottom = (1.0 - low) * size.height() * 0.5;
-                    painter.fill_rect(
-                        Rect::new(
-                            column as f32 * width,
-                            top,
-                            width,
-                            (bottom - top).max(1.0).min(size.height() - top),
-                        )?,
-                        painter.color(ColorRole::Primary),
-                    );
                 }
+                let ink = Gradient::linear(
+                    Point::default(),
+                    Point::new(width, 0.)?,
+                    [(0., violet), (0.5, cyan), (1., mint)],
+                )?;
+                painter.stroke_path(
+                    &path.build()?,
+                    StrokeStyle::new(Length::new(2.5)?).with_cap(LineCap::Round),
+                    ink,
+                )?;
             }
         }
         Ok(())
@@ -1068,6 +1121,32 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn trace_keeps_isolated_readings_without_joining_across_gaps()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut ui = Runtime::new();
+        let (workload, _producer) = Workload::new(&ui, false)?;
+        ui.set_viewport(Viewport::new(120., 60., 1.)?)?;
+        let mut trace = LiveVisual::new(
+            workload.running.read_only(),
+            VisualKind::Trace(workload.trace),
+        );
+        trace.samples = vec![(0.5, false), (-0.5, true)];
+        ui.mount_tree(trace.key("trace"))?;
+        ui.flush(Duration::ZERO)?;
+        let scene = ui.paint()?;
+        assert_eq!(scene.vectors().len(), 1);
+        let frame = pert_ui::cpu::CpuRenderer::new().render(&scene)?;
+        let pixel = |x, y| {
+            let at = (y * 120 + x) * 4;
+            &frame.pixels()[at..at + 4]
+        };
+        assert_ne!(pixel(0usize, 15usize), pixel(0, 0));
+        assert_ne!(pixel(119, 45), pixel(0, 0));
+        assert_eq!(pixel(60, 30), pixel(0, 0));
+        Ok(())
+    }
+
     #[test]
     fn three_hundred_live_frames_reuse_static_controls_axes_layout_and_text() {
         let (mut ui, workload, mut producer, _) = mounted();

@@ -53,7 +53,8 @@ history (this file at commit f5fde76).
   presets and rounds the readouts to match the preview and generated code.
   Workspace opens with the full layout in a numbered editor. Profiler
   compares self times in a table. Static & live shows paint counts for the
-  waveform, meter and checkboxes on request.
+  waveform, meter and checkboxes on request. The scope pairs a smooth
+  gradient trace with a segmented level meter.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.
