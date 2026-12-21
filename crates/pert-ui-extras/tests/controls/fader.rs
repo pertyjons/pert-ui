@@ -466,3 +466,26 @@ fn narrow_effective_mark_stays_visible_and_follows_permission() {
         }));
     }
 }
+
+#[test]
+fn stepped_fader_monitor_refuses_edits_while_focusable() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(100., 140., 1.)?)?;
+    let (p, _host) = ui.parameter(
+        ParameterId::new(1, 1, "count")?,
+        ParameterSpec::stepped("Count", 0, 10, 5)?,
+    )?;
+    let id = ui.mount_tree(Element::new(
+        "f",
+        Fader::new(p.clone()).editable(true).read_only(),
+    ))?;
+    settle(&mut ui);
+    pointer(&mut ui, 20., 60., PRESS);
+    pointer(&mut ui, 20., 20., PointerKind::Move);
+    assert_eq!(p.snapshot().get()?.preview, None);
+    pointer(&mut ui, 20., 20., RELEASE);
+    assert_eq!(ui.focused(), Some(id));
+    Driver::new(&mut ui).key(KeyCode::End)?;
+    assert_eq!(p.snapshot().get()?.base, 5);
+    Ok(())
+}

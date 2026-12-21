@@ -2071,3 +2071,65 @@ fn the_entry_predicate_hides_entries_and_a_replacement_filters_again() {
         "unfiltered rows share the listing"
     );
 }
+
+#[test]
+fn browser_sizing_changes_preserve_user_and_restored_splits_until_rule_changes()
+-> Result<(), Box<dyn std::error::Error>> {
+    for filter in [false, true] {
+        let mut ui = Runtime::new();
+        ui.set_viewport(Viewport::new(800., 500., 1.)?)?;
+        let controller = FileBrowserController::new(
+            &ui,
+            ListSelection::new(&ui, SelectionMode::Single),
+            ["/r"],
+            |_| {},
+        )?;
+        let describe = |width: u16, offered: bool| -> Result<Element, GeometryError> {
+            let browser =
+                FileBrowser::new(&controller, 24.)?.sizing(SplitSizing::first(Length::from(width)));
+            Ok(Element::new(
+                "browser",
+                if filter {
+                    browser.folder_filter(offered)
+                } else {
+                    browser
+                },
+            ))
+        };
+        let root = ui.mount_tree(Element::new("root", Container::new(describe(200, true)?)))?;
+        settle(&mut ui);
+        let folders = widget(&ui, &root, "folders");
+        let panes = widget(&ui, &root, "panes");
+        let width = |ui: &Runtime| ui.bounds(&folders).unwrap().unwrap().width();
+        assert_eq!(width(&ui), 200.);
+        ui.focus(&panes)?;
+        support::key(&mut ui, KeyCode::ArrowRight);
+        settle(&mut ui);
+        let moved = width(&ui);
+        assert!(moved > 200.);
+        let saved = ui.capture_workspace()?;
+        ui.reconcile_children(&root, vec![describe(200, false)?])?;
+        settle(&mut ui);
+        assert_eq!(width(&ui), moved);
+        let bounds = ui.bounds(&folders)?.unwrap();
+        let divider = Point::new(bounds.x() + moved + 4., bounds.center().y())?;
+        let dragged = divider.offset(30., 0.)?;
+        support::pointer_at(&mut ui, divider, PointerKind::Press(PointerButton::Primary));
+        support::pointer_at(&mut ui, dragged, PointerKind::Move);
+        assert!(width(&ui) > moved);
+        ui.reconcile_children(&root, vec![describe(250, true)?])?;
+        settle(&mut ui);
+        assert_eq!(width(&ui), 250.);
+        support::pointer_at(
+            &mut ui,
+            dragged,
+            PointerKind::Release(PointerButton::Primary),
+        );
+        assert_eq!(width(&ui), 250.);
+        assert!(ui.restore_workspace(&saved)?.is_complete());
+        ui.reconcile_children(&root, vec![describe(250, false)?])?;
+        settle(&mut ui);
+        assert_eq!(width(&ui), moved);
+    }
+    Ok(())
+}

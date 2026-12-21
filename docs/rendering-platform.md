@@ -357,6 +357,10 @@ The implemented tools cover distinct needs without changing that invariant:
 | Turn a text mask or image sideways | `QuarterTurn`, preserving axis-aligned destination bounds. |
 | Map independent data axes to pixels | One `AxisMapping` per axis, in the component; text and stroke widths remain undistorted. |
 
+`ZoomView::grid_opacity` multiplies each grid line's theme outline alpha
+without changing the focus ring or other views. The default factor is one.
+Zero omits grid drawing. Lines remain one physical pixel wide.
+
 A pan repositions retained child drawing without changing text measurement.
 A settled zoom prepares descendants at the shown scale. During consecutive
 scale changes within 150 ms, the runtime stretches prepared drawing and

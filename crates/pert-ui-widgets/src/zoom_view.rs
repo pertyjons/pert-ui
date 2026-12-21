@@ -301,7 +301,8 @@ struct Pan {
 ///     (at(20.0, 20.0)?, Element::new("oscillator", Button::new("Oscillator", |_| Ok(())))),
 ///     (at(220.0, 120.0)?, Element::new("filter", Button::new("Filter", |_| Ok(())))),
 /// ])
-/// .grid(Length::new(40.0)?);
+/// .grid(Length::new(40.0)?)
+/// .grid_opacity(pert_ui::Opacity::new(0.5)?);
 /// let root = ui.mount_tree(Element::new("canvas", canvas))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// let filter = ui.children(&root)?[1].clone();
@@ -322,6 +323,7 @@ pub struct ZoomView {
     limits: ScaleLimits,
     wheel: WheelGesture,
     grid: Option<Length>,
+    grid_opacity: Opacity,
     viewport: Cell<Size>,
     content: Cell<Option<[f64; 4]>>,
     pan: Option<Pan>,
@@ -351,6 +353,7 @@ impl ZoomView {
             limits: ScaleLimits::DEFAULT,
             wheel: WheelGesture::Pan,
             grid: None,
+            grid_opacity: Opacity::OPAQUE,
             viewport: Cell::new(Size::ZERO),
             content: Cell::new(None),
             pan: None,
@@ -374,6 +377,14 @@ impl ZoomView {
     /// default; a zero spacing draws nothing.
     pub fn grid(mut self, spacing: Length) -> Self {
         self.grid = Some(spacing);
+        self
+    }
+    /// Multiplies the theme outline alpha of each grid line by this factor
+    /// (0 to 1, default 1). Zero skips the grid. Does not enable the grid
+    /// or change the focus outline. Replacing this setting alone repaints
+    /// without changing layout or the current view transform.
+    pub fn grid_opacity(mut self, opacity: Opacity) -> Self {
+        self.grid_opacity = opacity;
         self
     }
     /// Shares the view with application code; see [`ZoomController`]. The view
@@ -439,6 +450,8 @@ impl Component for ZoomView {
         self.limits = next.limits;
         self.wheel = next.wheel;
         self.grid = next.grid;
+        let opacity_changed = self.grid_opacity != next.grid_opacity;
+        self.grid_opacity = next.grid_opacity;
         let same_controller = match (&self.controller, &next.controller) {
             (Some(a), Some(b)) => a.view.read_only().same_source(&b.view.read_only()),
             (None, None) => true,
@@ -461,7 +474,9 @@ impl Component for ZoomView {
             self.seen = None;
             changed = true;
         }
-        changed.then_some(Invalidation::Layout)
+        changed
+            .then_some(Invalidation::Layout)
+            .or_else(|| opacity_changed.then_some(Invalidation::Paint))
     }
     fn workspace_state(&self) -> Result<Option<ViewState>, WorkspaceError> {
         let offset = self.view.offset();
@@ -729,6 +744,9 @@ impl Component for ZoomView {
         let (Some(spacing), size) = (self.grid, painter.size()) else {
             return Ok(());
         };
+        if self.grid_opacity.is_transparent() {
+            return Ok(());
+        }
         // The view draws in its own space, so it maps the content grid itself.
         let step = f64::from(spacing.get()) * f64::from(self.view.scale().get());
         if !step.is_finite() || step < f64::from(MIN_GRID_STEP) {
@@ -745,7 +763,9 @@ impl Component for ZoomView {
         if visible.is_empty() {
             return Ok(());
         }
-        let line = painter.color(ColorRole::Outline);
+        let line = painter
+            .color(ColorRole::Outline)
+            .scale_alpha(self.grid_opacity.get())?;
         let [vx, vy, vw, vh] = visible.values().map(f64::from);
         let thickness = f64::from(width);
         fn draw_axis(

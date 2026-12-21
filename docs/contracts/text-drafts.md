@@ -385,6 +385,10 @@ index while visible and omits suggestion text.
 
 ## Document decorations
 
+`Document::fixed_decorations` accepts a batch directly and
+`Document::decorations` follows a signal. Both replace the same property.
+A fixed batch needs no subscription and follows the same visibility rules.
+
 The optional editor and its custom layout draw the host's latest batch only
 on the exact snapshot used to validate it. Equal text from a new document
 has a different revision. Undo can restore the old identity. No decoration

@@ -138,6 +138,10 @@ to keep more candidates and `Document::completion_visible_rows` to cap the
 popup height in rows. Both take a `std::num::NonZeroU8`. Up and Down reach
 all retained suggestions even when only one row fits.
 
+For an immutable code listing, pass its validated batch directly to
+`Document::view(snapshot).fixed_decorations(marks)`. Replace the snapshot
+and marks together when describing the view again.
+
 Use `Document::decorations` to color ranges, underline diagnostics and mark
 numbered paragraphs. Add `DocumentDecoration::LineBackground(0, ColorRole::PrimaryContainer)`
 to shade the first paragraph across all its wrapped rows, even with line

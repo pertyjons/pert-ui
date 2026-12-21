@@ -869,7 +869,7 @@ impl Component for CodeView {
         let view = Document::view(doc)
             .style(TextStyle::MonospaceCaption)
             .line_numbers(true)
-            .decorations(cx.signal(Some(decorations)).read_only());
+            .fixed_decorations(decorations);
         cx.request_children(vec![view.key("source-document").with_label("Source code")]);
         self.shown = Some((code, previous));
         Ok(())

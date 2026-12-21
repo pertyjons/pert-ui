@@ -386,6 +386,7 @@ pub(crate) fn transforms(ui: &Runtime) -> Result<Element, RuntimeError> {
                             "canvas",
                             ZoomView::new(cards)
                                 .grid(Length::new(40.0)?)
+                                .grid_opacity(Opacity::new(0.5)?)
                                 .controller(&zoom),
                         ))
                         .background_role(ColorRole::SurfaceContainer),

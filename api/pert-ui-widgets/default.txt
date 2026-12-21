@@ -433,8 +433,10 @@ impl<F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<f32, F>
 pub fn pert_ui_widgets::DragControl<f32, F>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<T, F>
 pub fn pert_ui_widgets::DragControl<T, F>::disabled(self) -> Self
+pub fn pert_ui_widgets::DragControl<T, F>::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::new(pert_ui_runtime::parameter_binding::Parameter<T>, F) -> Self
+pub fn pert_ui_widgets::DragControl<T, F>::read_only(self) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<T, F>
 pub fn pert_ui_widgets::DragControl<T, F>::format(self, pert_ui_widgets::NumberFormat<T>) -> Self
@@ -499,8 +501,10 @@ impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::disabled(self) -> Self
+pub fn pert_ui_widgets::InlineSlider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineSlider::new(pert_ui_runtime::parameter_binding::Parameter<f32>) -> Self
+pub fn pert_ui_widgets::InlineSlider::read_only(self) -> Self
 pub fn pert_ui_widgets::InlineSlider::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::format(self, pert_ui_widgets::NumberFormat<f32>) -> Self
@@ -541,8 +545,10 @@ impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::disabled(self) -> Self
+pub fn pert_ui_widgets::Slider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::Slider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::Slider::new(pert_ui_runtime::parameter_binding::Parameter<f32>) -> Self
+pub fn pert_ui_widgets::Slider::read_only(self) -> Self
 pub fn pert_ui_widgets::Slider::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::format(self, pert_ui_widgets::NumberFormat<f32>) -> Self
@@ -2494,6 +2500,7 @@ pub struct pert_ui_widgets::prelude::FileBrowser
 impl pert_ui_widgets::FileBrowser
 pub fn pert_ui_widgets::FileBrowser::folder_filter(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::FileBrowser::new(&pert_ui_widgets::FileBrowserController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::FileBrowser::sizing(self, pert_ui_widgets::SplitSizing) -> Self
 impl core::fmt::Debug for pert_ui_widgets::FileBrowser
 pub fn pert_ui_widgets::FileBrowser::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::FileBrowser
@@ -3547,6 +3554,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Link
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Link
 pub struct pert_ui_widgets::prelude::ListController
 impl pert_ui_widgets::ListController
+pub fn pert_ui_widgets::ListController::mounted_count(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<usize>>
 pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
@@ -5249,6 +5257,7 @@ pub struct pert_ui_widgets::prelude::ZoomView
 impl pert_ui_widgets::ZoomView
 pub fn pert_ui_widgets::ZoomView::controller(self, &pert_ui_widgets::ZoomController) -> Self
 pub fn pert_ui_widgets::ZoomView::grid(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_widgets::ZoomView::grid_opacity(self, pert_ui_scene::layers::Opacity) -> Self
 pub fn pert_ui_widgets::ZoomView::new(impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_scene::primitives::Point, pert_ui_runtime::layout::Element)>) -> Self
 pub fn pert_ui_widgets::ZoomView::scale_limits(self, pert_ui_widgets::ScaleLimits) -> Self
 pub fn pert_ui_widgets::ZoomView::wheel(self, pert_ui_widgets::WheelGesture) -> Self
@@ -8303,8 +8312,10 @@ impl<F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<f32, F>
 pub fn pert_ui_widgets::DragControl<f32, F>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<T, F>
 pub fn pert_ui_widgets::DragControl<T, F>::disabled(self) -> Self
+pub fn pert_ui_widgets::DragControl<T, F>::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::new(pert_ui_runtime::parameter_binding::Parameter<T>, F) -> Self
+pub fn pert_ui_widgets::DragControl<T, F>::read_only(self) -> Self
 pub fn pert_ui_widgets::DragControl<T, F>::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl<T: pert_ui_widgets::DragValue, F: pert_ui_widgets::DragFace> pert_ui_widgets::DragControl<T, F>
 pub fn pert_ui_widgets::DragControl<T, F>::format(self, pert_ui_widgets::NumberFormat<T>) -> Self
@@ -8558,6 +8569,7 @@ pub struct pert_ui_widgets::FileBrowser
 impl pert_ui_widgets::FileBrowser
 pub fn pert_ui_widgets::FileBrowser::folder_filter(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::FileBrowser::new(&pert_ui_widgets::FileBrowserController, impl core::convert::Into<pert_ui_widgets::RowHeight>) -> core::result::Result<Self, pert_ui_scene::primitives::GeometryError>
+pub fn pert_ui_widgets::FileBrowser::sizing(self, pert_ui_widgets::SplitSizing) -> Self
 impl core::fmt::Debug for pert_ui_widgets::FileBrowser
 pub fn pert_ui_widgets::FileBrowser::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl pert_ui_runtime::runtime::Component for pert_ui_widgets::FileBrowser
@@ -9433,8 +9445,10 @@ impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::disabled(self) -> Self
+pub fn pert_ui_widgets::InlineSlider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineSlider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::InlineSlider::new(pert_ui_runtime::parameter_binding::Parameter<f32>) -> Self
+pub fn pert_ui_widgets::InlineSlider::read_only(self) -> Self
 pub fn pert_ui_widgets::InlineSlider::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl pert_ui_widgets::InlineSlider
 pub fn pert_ui_widgets::InlineSlider::format(self, pert_ui_widgets::NumberFormat<f32>) -> Self
@@ -9730,6 +9744,7 @@ impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_widgets::Link
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_widgets::Link
 pub struct pert_ui_widgets::ListController
 impl pert_ui_widgets::ListController
+pub fn pert_ui_widgets::ListController::mounted_count(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<usize>>
 pub fn pert_ui_widgets::ListController::new(&impl pert_ui_runtime::signal::StateOwner) -> Self
 pub fn pert_ui_widgets::ListController::reveal(&self, impl core::convert::Into<alloc::string::String>) -> core::result::Result<pert_ui_runtime::runtime::reveal::ListRevealReceipt, pert_ui_runtime::runtime::RuntimeError>
 pub fn pert_ui_widgets::ListController::scroll_position(&self) -> pert_ui_runtime::signal::ReadSignal<core::option::Option<pert_ui_widgets::ListScroll>>
@@ -10802,8 +10817,10 @@ impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::disabled(self) -> Self
+pub fn pert_ui_widgets::Slider::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::Slider::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_widgets::Slider::new(pert_ui_runtime::parameter_binding::Parameter<f32>) -> Self
+pub fn pert_ui_widgets::Slider::read_only(self) -> Self
 pub fn pert_ui_widgets::Slider::unit(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl pert_ui_widgets::Slider
 pub fn pert_ui_widgets::Slider::format(self, pert_ui_widgets::NumberFormat<f32>) -> Self
@@ -12011,6 +12028,7 @@ pub struct pert_ui_widgets::ZoomView
 impl pert_ui_widgets::ZoomView
 pub fn pert_ui_widgets::ZoomView::controller(self, &pert_ui_widgets::ZoomController) -> Self
 pub fn pert_ui_widgets::ZoomView::grid(self, pert_ui_scene::primitives::Length) -> Self
+pub fn pert_ui_widgets::ZoomView::grid_opacity(self, pert_ui_scene::layers::Opacity) -> Self
 pub fn pert_ui_widgets::ZoomView::new(impl core::iter::traits::collect::IntoIterator<Item = (pert_ui_scene::primitives::Point, pert_ui_runtime::layout::Element)>) -> Self
 pub fn pert_ui_widgets::ZoomView::scale_limits(self, pert_ui_widgets::ScaleLimits) -> Self
 pub fn pert_ui_widgets::ZoomView::wheel(self, pert_ui_widgets::WheelGesture) -> Self

@@ -879,7 +879,7 @@ fn the_collections_table_moves_a_middle_column_but_not_the_first() {
 fn narrow_file_browser_names_keep_the_link_suffix_and_mark_cut_errors() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "files");
-    ui.set_viewport(Viewport::new(1010.0, 800.0, 1.0).unwrap())
+    ui.set_viewport(Viewport::new(850.0, 800.0, 1.0).unwrap())
         .unwrap();
     settle(&mut ui);
     let snapshot = ui.inspect();

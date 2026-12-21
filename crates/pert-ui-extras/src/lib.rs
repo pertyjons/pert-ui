@@ -51,6 +51,19 @@ macro_rules! drag_widget {
             pub fn unit(self, unit: impl Into<String>) -> Self {
                 Self(self.0.unit(unit))
             }
+            /// Denies edits from this view while retaining focus and full text
+            /// contrast when available. Equivalent to `editable(false)`.
+            pub fn read_only(self) -> Self {
+                Self(self.0.read_only())
+            }
+            /// Restricts local editing as in [`DragControl::editable`]. Allowed
+            /// by default. Calls combine with AND and cannot grant authority.
+            /// Redescription replaces the permission. Revocation cancels this
+            /// view's gesture without committing. A foreign binding fails update
+            /// with [`RuntimeError::ForeignRuntime`].
+            pub fn editable(self, permission: impl Into<Permission>) -> Self {
+                Self(self.0.editable(permission))
+            }
             /// Denies user interaction and focus, cancelling any current gesture.
             pub fn disabled(self) -> Self {
                 Self(self.0.disabled())

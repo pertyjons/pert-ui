@@ -165,6 +165,7 @@ fn a_foreign_permission_fails_the_update() -> TestResult {
     let foreign = other.signal(true);
     for build in [
         |p: Parameter<f32>, f: ReadSignal<bool>| Element::new("c", Slider::new(p).enabled(f)),
+        |p: Parameter<f32>, f: ReadSignal<bool>| Element::new("c", Slider::new(p).editable(f)),
         |_: Parameter<f32>, f: ReadSignal<bool>| {
             Element::new(
                 "c",

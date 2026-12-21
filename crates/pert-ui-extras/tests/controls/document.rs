@@ -1595,3 +1595,88 @@ fn completions_trigger_precedence_ime_and_read_only_requests() -> Result {
     assert_eq!(*calls.borrow(), [CompletionTrigger::Character('_')]);
     Ok(())
 }
+
+#[test]
+fn fixed_decorations_replace_a_binding_and_follow_the_exact_revision() -> Result {
+    let mut ui = crate::noto_runtime();
+    ui.set_clipboard(Memory::default())?;
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let original = TextDocument::new("hello")?;
+    let batch = DocumentDecorations::new(
+        &original,
+        [DocumentDecoration::LineBackground(0, ColorRole::Error)],
+    )?;
+    let live = ui.signal(None);
+    let view = || Document::view(original.clone());
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Container::new(Element::new(
+            "code",
+            view()
+                .fixed_decorations(batch.clone())
+                .decorations(live.read_only()),
+        )),
+    ))?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    live.set(Some(batch.clone()))?;
+    let expected = diagnostic_rects(&mut ui);
+    assert_eq!(expected.len(), 1);
+    ui.reconcile_children(
+        &root,
+        vec![Element::new(
+            "code",
+            view()
+                .decorations(live.read_only())
+                .fixed_decorations(batch.clone()),
+        )],
+    )?;
+    assert_eq!(diagnostic_rects(&mut ui), expected);
+    live.set(None)?;
+    assert_eq!(ui.flush(ui.now())?.components_updated, 0);
+    assert_eq!(diagnostic_rects(&mut ui), expected);
+    let id = ui.children(&root)?[0].clone();
+    ui.focus(&id)?;
+    ui.text_command(&id, TextCommand::SelectAll)?;
+    ui.text_command(&id, TextCommand::Copy)?;
+    assert_eq!(ui.clipboard_text()?, "hello");
+    ui.reconcile_children(&root, vec![Element::new("code", view())])?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    ui.reconcile_children(
+        &root,
+        vec![Element::new(
+            "code",
+            Document::view(TextDocument::new("hello")?).fixed_decorations(batch),
+        )],
+    )?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    Ok(())
+}
+
+#[test]
+fn fixed_decorations_hide_during_composition_and_return_on_undo() -> Result {
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(300., 140., 1.)?)?;
+    let original = TextDocument::new("hello")?;
+    let batch = DocumentDecorations::new(
+        &original,
+        [DocumentDecoration::LineBackground(0, ColorRole::Error)],
+    )?;
+    let doc = ui.signal(original);
+    let id = ui.mount_tree(Element::new(
+        "editor",
+        Document::edit(doc).fixed_decorations(batch),
+    ))?;
+    frame(&mut ui);
+    ui.focus(&id)?;
+    let marks = diagnostic_rects(&mut ui);
+    assert_eq!(marks.len(), 1);
+    ui.text_preedit(&TextPreedit::new("x", Some(1..1))?)?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    ui.text_preedit(&TextPreedit::new("", None)?)?;
+    assert_eq!(diagnostic_rects(&mut ui), marks);
+    ui.text_input("x")?;
+    assert!(diagnostic_rects(&mut ui).is_empty());
+    chord(&mut ui, KeyCode::KeyZ);
+    assert_eq!(diagnostic_rects(&mut ui), marks);
+    Ok(())
+}

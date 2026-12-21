@@ -1120,11 +1120,24 @@ fn matrix_edits_follow_across_all_three_states() {
     press(&mut ui, KeyCode::ArrowRight);
     let gain = parameter_base(&mut ui, "matrix_gain");
     assert_ne!(gain, initial);
-    assert_eq!(parameter_base(&mut ui, "matrix_gain_ro"), gain);
+    let AnyValue::Continuous(value) = gain else {
+        panic!("continuous gain")
+    };
+    for key in ["m-sld-ro", "m-knb-ro", "m-sld-dis", "m-knb-dis"] {
+        let item = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == key)
+            .unwrap();
+        assert_eq!(
+            item.details.properties["value"],
+            InspectValue::Number(value.into())
+        );
+    }
     let ro = find(&ui, &root, "m-sld-ro");
     ui.focus(&ro).unwrap();
     press(&mut ui, KeyCode::ArrowLeft);
-    assert_eq!(parameter_base(&mut ui, "matrix_gain_ro"), gain);
     assert_eq!(parameter_base(&mut ui, "matrix_gain"), gain);
 }
 

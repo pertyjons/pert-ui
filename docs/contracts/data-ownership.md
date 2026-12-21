@@ -227,6 +227,12 @@ removed before delivery reports nothing. Removing a callback discards
 its pending payloads but retains request positions, so reinstalling one cannot
 move newer changes ahead of another component's notifications.
 
+`ListController::mounted_count` publishes the adopted row count after layout,
+including overscan and rows pinned by focus, capture or `keep_mounted`.
+A released row can change this count without changing `scroll_position`.
+Intermediate layouts coalesce. The first successful report replaces `None`
+even for zero rows. The last report remains available while hidden or detached.
+
 ### Delivery order and hidden windows
 
 Ready requests follow global FIFO order across visible presentation windows.

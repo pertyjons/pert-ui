@@ -424,8 +424,10 @@ impl pert_ui_extras::Fader<f32>
 pub fn pert_ui_extras::Fader<f32>::decimal_places(self, u8) -> core::result::Result<Self, pert_ui_runtime::error::NumberInputError>
 impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Fader<T>
 pub fn pert_ui_extras::Fader<T>::disabled(self) -> Self
+pub fn pert_ui_extras::Fader<T>::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::Fader<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::Fader<T>::format(self, pert_ui_widgets::number_format::NumberFormat<T>) -> Self
+pub fn pert_ui_extras::Fader<T>::read_only(self) -> Self
 pub fn pert_ui_extras::Fader<T>::show_effective(self, bool) -> Self
 pub fn pert_ui_extras::Fader<T>::show_value(self, bool) -> Self
 pub fn pert_ui_extras::Fader<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self
@@ -498,8 +500,10 @@ pub fn pert_ui_extras::Knob<T>::variant(self, pert_ui_extras::KnobVariant) -> Se
 pub fn pert_ui_extras::Knob<T>::working_range(self, pert_ui_core::normalized::NormalizedValue, pert_ui_core::normalized::NormalizedValue) -> core::result::Result<Self, pert_ui_core::parameter::ParameterError>
 impl<T: pert_ui_widgets::numeric_controls::DragValue> pert_ui_extras::Knob<T>
 pub fn pert_ui_extras::Knob<T>::disabled(self) -> Self
+pub fn pert_ui_extras::Knob<T>::editable(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::Knob<T>::enabled(self, impl core::convert::Into<pert_ui_runtime::permission::Permission>) -> Self
 pub fn pert_ui_extras::Knob<T>::format(self, pert_ui_widgets::number_format::NumberFormat<T>) -> Self
+pub fn pert_ui_extras::Knob<T>::read_only(self) -> Self
 pub fn pert_ui_extras::Knob<T>::show_effective(self, bool) -> Self
 pub fn pert_ui_extras::Knob<T>::show_value(self, bool) -> Self
 pub fn pert_ui_extras::Knob<T>::style(self, pert_ui_runtime::text::TextStyle) -> Self

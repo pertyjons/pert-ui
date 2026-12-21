@@ -551,6 +551,13 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
         Ok(())
     }
     pub(crate) fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        self.paint_with_hover(p, true)
+    }
+    pub(crate) fn paint_with_hover(
+        &self,
+        p: &mut Painter,
+        show_hover: bool,
+    ) -> Result<(), DrawError> {
         let size = p.size();
         let outer = Rect::from_size(size);
         field_frame(
@@ -558,7 +565,7 @@ impl<T: Copy + PartialEq + 'static> InlineField<T> {
             outer,
             self.focused,
             self.error.is_some(),
-            self.hovered && self.editor.enabled,
+            show_hover && self.hovered && self.editor.enabled,
         )?;
         if let Some(area) = self.label_area.get() {
             let text = p.rich_text(&self.caption.display(), None, TextStyle::Caption)?;

@@ -247,6 +247,8 @@ struct NumericControl<T: DragValue = f32, F: DragFace = Linear> {
     /// The application's restriction of edits and focus; `enabled` holds its
     /// last read value.
     enablement: Permission,
+    edit_permission: Permission,
+    edit_allowed: bool,
     enabled: bool,
     focused: bool,
     hovered: bool,
@@ -286,6 +288,8 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             faulted: false,
             authority_blocked: false,
             enablement: Permission::allowed(),
+            edit_permission: Permission::allowed(),
+            edit_allowed: true,
             enabled: true,
             focused: false,
             hovered: false,
@@ -495,22 +499,20 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         }
         Ok(())
     }
-    fn editable(&self) -> bool {
+    fn reachable(&self) -> bool {
         self.enabled
             && self.available
             && !self.faulted
             && !self.authority_blocked
+            && self.spec.is_some()
+    }
+    fn editable(&self) -> bool {
+        self.reachable()
+            && self.edit_allowed
             && self.spec.as_ref().is_some_and(ParameterSpec::is_editable)
     }
-    /// Enabled and showing a reachable parameter whose specification is
-    /// read-only: the value is presented at full contrast and takes focus,
-    /// and no edit begins.
     fn shows_read_only(&self) -> bool {
-        self.enabled
-            && self.available
-            && !self.faulted
-            && !self.authority_blocked
-            && self.spec.as_ref().is_some_and(|spec| !spec.is_editable())
+        self.reachable() && !self.editable()
     }
     /// The role of the filled track, the thumb and the relative control: the
     /// accent only while the value can be edited.
@@ -819,6 +821,8 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             field,
             parameter,
             enablement,
+            edit_permission,
+            edit_allowed: _,
             enabled,
             orientation,
             show_value,
@@ -866,6 +870,18 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             self.parameter = parameter;
             self.spec = None;
             invalidation = Some(Invalidation::Layout);
+        }
+        if !self.edit_permission.same_as(&edit_permission) {
+            self.edit_permission = edit_permission;
+            if let Some(allowed) = self.edit_permission.fixed() {
+                if !allowed {
+                    self.cancel_pending |= self.busy();
+                    self.abandon();
+                    self.clicks.reset();
+                }
+                self.edit_allowed = allowed;
+            }
+            invalidation = invalidation.max(Some(Invalidation::Paint));
         }
         if !self.enablement.same_as(&enablement) {
             self.enablement = enablement;
@@ -936,17 +952,23 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
     }
     fn focusable(&self) -> bool {
         // In text mode focus belongs to the row's child editor.
-        (self.editable() || self.shows_read_only()) && !self.field.drafting()
+        self.reachable() && !self.field.drafting()
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let enabled = self.enablement.read_paint(cx)?;
-        if std::mem::take(&mut self.cancel_pending) || (self.enabled && !enabled && self.busy()) {
+        let edit_allowed = self.edit_permission.read_paint(cx)?;
+        if self.edit_allowed && !edit_allowed {
+            self.clicks.reset();
+        }
+        if std::mem::take(&mut self.cancel_pending) || ((!enabled || !edit_allowed) && self.busy())
+        {
             // Revocation or reconciliation rebind/denial ends any gesture, held
             // key or pointer capture without committing.
             self.input_reset();
             cx.cancel_input();
         }
         self.enabled = enabled;
+        self.edit_allowed = edit_allowed;
         let snapshot = cx.read_paint(&self.parameter.snapshot())?;
         self.faulted = cx.read_paint(&self.parameter.delivery_status())? == DeliveryStatus::Faulted;
         let authority = self
@@ -994,8 +1016,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             }
             // A read-only value keeps the text's contrast; the control gates
             // every gesture on editability itself.
-            self.field
-                .enabled(self.editable() || self.shows_read_only());
+            self.field.enabled(self.reachable());
             if !self.editable() && self.field.pressed() {
                 // A press armed before the parameter stopped being editable.
                 self.input_reset();
@@ -1169,10 +1190,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         e: PointerEvent,
     ) -> Result<InputOutcome, RuntimeError> {
         if matches!(e.kind(), PointerKind::Move | PointerKind::Leave) {
-            let over = e.kind() == PointerKind::Move
-                && !e.is_outside()
-                && cx.pointer_inside()
-                && self.editable();
+            let over = e.kind() == PointerKind::Move && !e.is_outside() && cx.pointer_inside();
             let track = over && self.hit_control(cx, e.position());
             if self.hovered != track {
                 self.hovered = track;
@@ -1462,10 +1480,11 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
         let size = p.size();
-        if self.field.inline {
-            self.field.paint(p)?;
-        }
         let enabled = self.editable();
+        if self.field.inline {
+            // Permission can change without another pointer event.
+            self.field.paint_with_hover(p, enabled)?;
+        }
         let active = p.color(self.accent());
         let neutral = p.color(ColorRole::Outline);
         let n = self.position();
@@ -1571,10 +1590,8 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         }
         d.properties
             .insert("editing".into(), InspectValue::Bool(self.edit.is_some()));
-        d.properties.insert(
-            "enabled".into(),
-            InspectValue::Bool(self.editable() || self.shows_read_only()),
-        );
+        d.properties
+            .insert("enabled".into(), InspectValue::Bool(self.reachable()));
         d.properties
             .insert("editable".into(), InspectValue::Bool(self.editable()));
         d.properties.insert(
@@ -1617,7 +1634,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
                         || matches!(self.outcome, Some(EditOutcome::Rejected(_))),
                 )
                 .read_only(self.shows_read_only())
-                .disabled(!self.editable() && !self.shows_read_only())
+                .disabled(!self.reachable())
                 .actions(self.editable().then_some(()).into_iter().flat_map(|()| {
                     [
                         SemanticAction::SetValue,
@@ -1689,6 +1706,26 @@ macro_rules! numeric_widget {
                 let unit = unit.into();
                 self.0.field.unit = unit.clone();
                 self.0.unit = unit;
+                self
+            }
+            /// Keeps a reachable control focusable at full text contrast but
+            /// denies edits by this view. Equivalent to [`Self::editable`] with
+            /// `false`. Other views can still edit the shared parameter.
+            pub fn read_only(self) -> Self {
+                self.editable(false)
+            }
+            /// Restricts editing by this view, allowed by default. Calls combine
+            /// with AND and cannot grant authority or override a read-only
+            /// specification. Disabled or unavailable controls still skip focus.
+            /// Same-key redescription replaces this permission. Fixed denial
+            /// cancels this view's gesture or draft immediately, bound denial
+            /// at update, without committing. A foreign binding fails update
+            /// with [`RuntimeError::ForeignRuntime`].
+            pub fn editable(mut self, permission: impl Into<Permission>) -> Self {
+                self.0.edit_permission = self.0.edit_permission.and(permission);
+                if let Some(allowed) = self.0.edit_permission.fixed() {
+                    self.0.edit_allowed = allowed;
+                }
                 self
             }
             /// Disables user editing and automatic focus; incoming values still
@@ -1973,7 +2010,22 @@ numeric_widget!(
     f32,
     false,
     None,
-    "A linear parameter slider, horizontal by default. Primary press sets a position; Shift-drag makes relative fine adjustments. The track and slim thumb use the button theme's corner radius; the thumb spans 65% of IconSize across its travel, within the full control hit area. An editable track shows SurfaceHover under the pointer without changing its size."
+    r#"A linear parameter slider, horizontal by default. Primary press sets a position; Shift-drag makes relative fine adjustments. The track and slim thumb use the button theme's corner radius; the thumb spans 65% of IconSize across its travel, within the full control hit area. An editable track shows SurfaceHover under the pointer without changing its size.
+
+```
+use pert_ui_widgets::{Column, Element, ParameterId, ParameterSpec, Runtime, Slider, Viewport};
+let mut ui = Runtime::new();
+ui.set_viewport(Viewport::new(360., 120., 1.)?)?;
+let (gain, _host) = ui.parameter(ParameterId::new(1, 1, "gain")?,
+    ParameterSpec::new("Gain", 0., 1., 0.5)?)?;
+let allowed = ui.signal(true);
+ui.mount_tree(Element::new("pair", Column::new([
+    Element::new("editor", Slider::new(gain.clone()).editable(allowed.read_only())),
+    Element::new("monitor", Slider::new(gain).read_only()),
+])))?;
+ui.flush(ui.now())?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```"#
 );
 numeric_widget!(
     InlineSlider,

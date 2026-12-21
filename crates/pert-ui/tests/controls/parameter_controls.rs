@@ -1116,3 +1116,224 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
     assert_eq!(gain.snapshot().get()?.base, 0.25);
     Ok(())
 }
+
+#[test]
+fn numeric_monitor_denial_cancels_only_its_own_gesture() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(480., 200., 1.)?)?;
+    let (gain, host) = ui.parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0., 1., 0.5)?,
+    )?;
+    let allowed = ui.signal(true);
+    let describe = |monitor: Slider| {
+        vec![
+            Element::new("edit", Slider::new(gain.clone())),
+            Element::new("monitor", monitor),
+        ]
+    };
+    let peer = || Slider::new(gain.clone()).editable(allowed.read_only());
+    let root = ui.mount_tree(Element::new("root", Column::new(describe(peer()))))?;
+    frame(&mut ui);
+    let ids = ui.children(&root)?;
+    ui.focus(&ids[0])?;
+    ui.key_input(KeyCode::End, KeyAction::Press)?;
+    allowed.set(false)?;
+    frame(&mut ui);
+    assert_eq!(gain.snapshot().get()?.preview, Some(1.));
+    let state = semantics(&ui, "monitor")?;
+    assert!(state.read_only && !state.disabled && state.actions.is_empty());
+    assert_eq!(
+        ui.inspect()
+            .components
+            .iter()
+            .find(|c| c.key == "monitor")
+            .unwrap()
+            .details
+            .properties["value"],
+        InspectValue::Number(1.)
+    );
+    key(&mut ui, KeyCode::Escape);
+    ui.key_input(KeyCode::End, KeyAction::Release)?;
+    assert_eq!(gain.snapshot().get()?.preview, None);
+    ui.focus(&ids[1])?;
+    key(&mut ui, KeyCode::End);
+    assert_eq!(gain.snapshot().get()?.base, 0.5);
+    allowed.set(true)?;
+    frame(&mut ui);
+    ui.key_input(KeyCode::End, KeyAction::Press)?;
+    assert_eq!(gain.snapshot().get()?.preview, Some(1.));
+    ui.reconcile_children(&root, describe(peer().read_only().editable(true)))?;
+    assert_eq!(gain.snapshot().get()?.preview, None);
+    frame(&mut ui);
+    assert!(semantics(&ui, "monitor")?.read_only);
+    assert_eq!(ui.focused(), Some(ids[1].clone()));
+    ui.reconcile_children(&root, describe(peer()))?;
+    ui.key_input(KeyCode::End, KeyAction::Release)?;
+    assert_eq!(gain.snapshot().get()?.base, 0.5);
+    key(&mut ui, KeyCode::End);
+    assert_eq!(gain.snapshot().get()?.base, 1.);
+    host.replace_spec(ParameterSpec::new("Gain", 0., 1., 0.5)?.read_only())?;
+    frame(&mut ui);
+    assert!(semantics(&ui, "monitor")?.read_only);
+    Ok(())
+}
+
+#[test]
+fn numeric_monitor_revocation_discards_inline_composition_and_hover() -> TestResult {
+    let mut ui = Runtime::new();
+    let (gain, _host) = ui.parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0., 1., 0.5)?,
+    )?;
+    let allowed = ui.signal(true);
+    let id = mount(
+        &mut ui,
+        InlineSlider::new(gain.clone()).editable(allowed.read_only()),
+    )?;
+    ui.focus(&id)?;
+    key(&mut ui, KeyCode::F2);
+    frame(&mut ui);
+    ui.text_preedit(&TextPreedit::new("1", Some(1..1))?)?;
+    allowed.set(false)?;
+    frame(&mut ui);
+    assert!(semantics(&ui, "control")?.read_only);
+    assert_eq!(gain.snapshot().get()?.base, 0.5);
+    assert!(gain.snapshot().get()?.preview.is_none());
+    assert!(ui.text_input_state().is_none());
+    assert_eq!(ui.focused(), Some(id.clone()));
+    assert_eq!(
+        ui.text_command(&id, TextCommand::BeginEdit)?,
+        TextCommandOutcome::Unavailable
+    );
+    ui.clear_focus();
+    frame(&mut ui);
+    let rest = ui.paint()?;
+    allowed.set(true)?;
+    frame(&mut ui);
+    let point = ui.bounds(&id)?.unwrap().center();
+    let idle = ui.paint()?;
+    Driver::new(&mut ui).pointer(point, PointerKind::Move)?;
+    let hovered = ui.paint()?;
+    assert!(hovered != idle);
+    allowed.set(false)?;
+    frame(&mut ui);
+    assert_eq!(ui.paint()?, rest);
+    allowed.set(true)?;
+    frame(&mut ui);
+    assert!(
+        ui.paint()? == hovered,
+        "hover returns without pointer motion"
+    );
+    Ok(())
+}
+
+#[test]
+fn numeric_monitor_revocation_releases_drag_and_disabled_wins() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(480., 200., 1.)?)?;
+    let (gain, _host) = ui.parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0., 1., 0.5)?,
+    )?;
+    let allowed = ui.signal(true);
+    let describe = |control: Slider| {
+        vec![
+            Element::new("control", control),
+            Element::new("peer", Slider::new(gain.clone())),
+        ]
+    };
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new(describe(
+            Slider::new(gain.clone()).editable(allowed.read_only()),
+        )),
+    ))?;
+    frame(&mut ui);
+    let ids = ui.children(&root)?;
+    let center = ui.bounds(&ids[0])?.unwrap().center();
+    let end = center.offset(64., 0.)?;
+    Driver::new(&mut ui).pointer(center, PointerKind::Press(PointerButton::Primary))?;
+    Driver::new(&mut ui).pointer(end, PointerKind::Move)?;
+    assert!(gain.snapshot().get()?.preview.is_some());
+    allowed.set(false)?;
+    frame(&mut ui);
+    assert_eq!(gain.snapshot().get()?.preview, None);
+    assert_eq!(gain.snapshot().get()?.base, 0.5);
+    let peer = ui.bounds(&ids[1])?.unwrap().center().offset(80., 0.)?;
+    Driver::new(&mut ui).click_at(peer)?;
+    assert_eq!(ui.focused(), Some(ids[1].clone()));
+    assert!(gain.snapshot().get()?.base > 0.5);
+    ui.reconcile_children(
+        &root,
+        describe(Slider::new(gain.clone()).disabled().read_only()),
+    )?;
+    frame(&mut ui);
+    let state = semantics(&ui, "control")?;
+    assert!(state.disabled && !state.read_only && state.actions.is_empty());
+    Driver::new(&mut ui).click_at(center)?;
+    assert_ne!(ui.focused(), Some(ids[0].clone()));
+    Ok(())
+}
+
+#[test]
+fn numeric_monitor_fixed_denial_closes_draft_and_unavailable_wins() -> TestResult {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(480., 200., 1.)?)?;
+    let (gain, host) = ui.parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0., 1., 0.5)?,
+    )?;
+    let describe = |slider| {
+        vec![
+            Element::new("control", slider),
+            Element::new("drag", support::drag(gain.clone()).read_only()),
+        ]
+    };
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Column::new(describe(InlineSlider::new(gain.clone()))),
+    ))?;
+    frame(&mut ui);
+    let ids = ui.children(&root)?;
+    ui.focus(&ids[1])?;
+    key(&mut ui, KeyCode::End);
+    assert!(semantics(&ui, "drag")?.read_only);
+    assert_eq!(gain.snapshot().get()?.base, 0.5);
+    ui.focus(&ids[0])?;
+    key(&mut ui, KeyCode::F2);
+    frame(&mut ui);
+    ui.text_input("1")?;
+    ui.reconcile_children(&root, describe(InlineSlider::new(gain.clone()).read_only()))?;
+    frame(&mut ui);
+    assert_eq!(ui.focused(), Some(ids[0].clone()));
+    assert!(ui.text_input_state().is_none());
+    assert_eq!(gain.snapshot().get()?.base, 0.5);
+    assert_eq!(
+        ui.text_command(&ids[0], TextCommand::BeginEdit)?,
+        TextCommandOutcome::Unavailable
+    );
+    drop(host);
+    frame(&mut ui);
+    for name in ["control", "drag"] {
+        let state = semantics(&ui, name)?;
+        assert!(state.disabled && !state.read_only);
+    }
+    Ok(())
+}
+
+#[test]
+fn numeric_monitor_cannot_override_disconnected_authority() -> TestResult {
+    let mut ui = Runtime::new();
+    let (gain, host) = ui.remote_parameter(
+        ParameterId::new(1, 1, "gain")?,
+        ParameterSpec::new("Gain", 0., 1., 0.5)?,
+    )?;
+    mount(&mut ui, Slider::new(gain).read_only())?;
+    assert!(semantics(&ui, "control")?.read_only);
+    host.disconnect()?;
+    frame(&mut ui);
+    let state = semantics(&ui, "control")?;
+    assert!(state.disabled && !state.read_only && state.actions.is_empty());
+    Ok(())
+}

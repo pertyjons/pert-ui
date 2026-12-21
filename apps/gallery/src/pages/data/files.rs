@@ -296,7 +296,9 @@ pub(crate) fn file_browser(ui: &mut Runtime) -> Result<Element, AppError> {
                 360,
                 Element::new(
                     "library",
-                    FileBrowser::new(&controller, 24.0)?.folder_filter(true),
+                    FileBrowser::new(&controller, 24.0)?
+                        .folder_filter(true)
+                        .sizing(pert_ui::SplitSizing::ratio(0.35)?),
                 ),
             ),
             Element::new("opened", Label::new(opened.read_only())),

@@ -39,6 +39,11 @@ selected-value binding. Collections whose rows are content (`VirtualList`,
 `ToolWindowLayout`) are outside it, and name their constructors by content or
 sizing.
 
+`FileBrowser::sizing` follows the split pane's sizing rules. The folder
+pane is first and equal shares are the default. A changed rule reaches the
+retained split at the browser's next update. An unchanged rule preserves a
+dragged or restored preference, independently of the folder filter offer.
+
 ## Element trees and identity
 
 Applications build an owned tree of `Element`s and mount it with `Runtime` or
@@ -410,6 +415,14 @@ make the control unavailable instead: muted, not focusable and `disabled`.
 Checkbox, Toggle, InlineToggle, RadioGroup, SegmentedControl, InlineChoice,
 Select, InlineSelect, Slider, DragControl, Knob, Fader and InlineSlider follow this, and report
 `enabled` and `read_only` properties as editors do.
+
+Slider, InlineSlider, DragControl, Knob and Fader also accept an
+`editable` permission, with `read_only()` as the fixed denial. A monitor
+can share an editable parameter, including previews and cancellations,
+without another parameter or synchronization callback. Denial cancels
+only this control's gesture or typed draft. A fixed denial applies during
+redescription and a bound denial at update. Neither overrides availability,
+the parameter specification or host authority.
 
 The choice controls (Checkbox, Toggle, InlineToggle, RadioGroup,
 SegmentedControl, InlineChoice, Select and InlineSelect) also take an

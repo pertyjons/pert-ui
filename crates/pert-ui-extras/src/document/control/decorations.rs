@@ -163,7 +163,30 @@ impl Document {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn decorations(mut self, marks: ReadSignal<Option<DocumentDecorations>>) -> Self {
-        self.0.decoration_source = Some(marks);
+        self.0.decoration_source = Some(DecorationSource::Bound(marks));
+        self
+    }
+
+    /// Replaces any fixed or bound marks with a shared immutable batch.
+    /// No signal is needed. By default there are no marks. As with
+    /// [`Self::decorations`], only the matching revision displays them,
+    /// outside IME projection. Redescription replaces the batch with the
+    /// document and releases any previous decoration subscription on update.
+    ///
+    /// ```
+    /// use pert_ui::{ColorRole, Element, Runtime};
+    /// use pert_ui_extras::document::{Document, DocumentDecoration, DocumentDecorations, TextDocument};
+    /// let mut ui = Runtime::new();
+    /// let doc = TextDocument::new("Updated")?;
+    /// let marks = DocumentDecorations::new(&doc, [
+    ///     DocumentDecoration::LineBackground(0, ColorRole::SurfaceContainer),
+    /// ])?;
+    /// ui.mount_tree(Element::new("code", Document::view(doc).fixed_decorations(marks)))?;
+    /// ui.flush(ui.now())?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn fixed_decorations(mut self, marks: DocumentDecorations) -> Self {
+        self.0.decoration_source = Some(DecorationSource::Fixed(marks));
         self
     }
 }

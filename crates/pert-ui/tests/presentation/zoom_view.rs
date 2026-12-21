@@ -868,3 +868,79 @@ fn unmounting_the_view_or_replacing_its_controller_forgets_the_arrangement() {
     settle(&mut ui);
     assert!(other.fit().unwrap(), "the controller serves a later view");
 }
+
+#[test]
+fn grid_opacity_scales_only_grid_lines_and_survives_view_changes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = ui();
+    ui.set_viewport(Viewport::new(400., 300., 1.25)?)?;
+    let zoom = ZoomController::new(&ui);
+    let describe = |opacity| {
+        Element::new(
+            "view",
+            ZoomView::new([])
+                .controller(&zoom)
+                .grid(Length::from(40))
+                .grid_opacity(opacity),
+        )
+    };
+    let root = ui.mount_tree(Element::new(
+        "root",
+        Container::new(describe(Opacity::OPAQUE)),
+    ))?;
+    settle(&mut ui);
+    let id = ui.children(&root)?[0].clone();
+    ui.focus(&id)?;
+    ui.set_profiling(true)?;
+    for (mode, palette) in [
+        (ThemeMode::Dark, Palette::dark()),
+        (ThemeMode::Light, Palette::light()),
+    ] {
+        ui.theme().set_mode(mode)?;
+        let transform = view(1.5, 12., 15.);
+        zoom.set(transform)?;
+        settle(&mut ui);
+        for alpha in [1., 0.5, 0.] {
+            ui.clear_profile()?;
+            ui.reconcile_children(&root, vec![describe(Opacity::new(alpha)?)])?;
+            settle(&mut ui);
+            assert_eq!(zoom.view().get()?, transform);
+            let scene = ui.paint()?;
+            assert!(ui.profile().stats.iter().all(|stat| stat.key != "view"
+                || !matches!(
+                    stat.operation,
+                    ProfileOperation::Measure | ProfileOperation::Arrange
+                )));
+            let lines = scene
+                .commands()
+                .iter()
+                .filter_map(|command| match command {
+                    DrawCommand::FillRect { rect, color } => Some((rect, color)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(lines.is_empty(), alpha == 0.);
+            for (rect, color) in lines {
+                assert_eq!(
+                    *color,
+                    palette.color(ColorRole::Outline).scale_alpha(alpha)?
+                );
+                assert!((rect.width().min(rect.height()) - 0.8).abs() < 0.001);
+            }
+        }
+    }
+    let without_grid = |opacity| {
+        Element::new(
+            "view",
+            ZoomView::new([]).controller(&zoom).grid_opacity(opacity),
+        )
+    };
+    let focused = ui.paint()?;
+    for opacity in [Opacity::OPAQUE, Opacity::TRANSPARENT] {
+        ui.reconcile_children(&root, vec![without_grid(opacity)])?;
+        settle(&mut ui);
+        assert_eq!(ui.focused(), Some(id.clone()));
+        assert_eq!(ui.paint()?, focused);
+    }
+    Ok(())
+}

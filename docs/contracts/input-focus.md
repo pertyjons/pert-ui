@@ -315,6 +315,9 @@ instead of being skipped, and the controller keeps the receipt.
 
 ## Drag and drop
 
+Pointer focus on a tool stripe preserves the enclosing scroll offset
+during a button press. Explicit keyboard focus still reveals its target.
+
 An armed tool window stripe button starts a permitted drag when the
 pointer distance reaches `DRAG_THRESHOLD`, including equality.
 

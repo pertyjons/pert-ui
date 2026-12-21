@@ -22,6 +22,15 @@ history (this file at commit f5fde76).
   **Breaking** for exhaustive matches on `DocumentDecoration`: add a
   `Strikethrough(range, role)` arm.
 
+- Added `editable` and `read_only` to `Slider`, `InlineSlider`, `DragControl`,
+  `Knob` and `Fader` for focusable monitors sharing an editable parameter.
+- Added `ListController::mounted_count` for observing retained rows,
+  `FileBrowser::sizing` for the preferred folder split,
+  `ZoomView::grid_opacity` for local grid contrast and
+  `Document::fixed_decorations` for immutable marks without a signal.
+- Clicking a tool stripe button inside a scrolled container now keeps the
+  button under the pointer until release.
+
 - Added `FontWeight`, `TextFormat` and `TextError::InvalidWeight` for validated
   font weights (`1.0..=1000.0`, variable `wght` axes and multi-face static
   families; no synthetic faux bold) and whole-text typography formatting across

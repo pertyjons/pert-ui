@@ -244,6 +244,10 @@ struct Projection {
     range: Range<usize>,
     hide: bool,
 }
+enum DecorationSource {
+    Fixed(DocumentDecorations),
+    Bound(ReadSignal<Option<DocumentDecorations>>),
+}
 struct Control {
     provider: Option<completion::Provider>,
     completion_limit: Option<NonZeroU8>,
@@ -252,7 +256,7 @@ struct Control {
     menu: TextClipboardMenu,
     source: DocumentSource,
     writer: Option<Signal<TextDocument>>,
-    decoration_source: Option<ReadSignal<Option<DocumentDecorations>>>,
+    decoration_source: Option<DecorationSource>,
     decorations: Option<DocumentDecorations>,
     style: TextStyle,
     wrap: bool,
@@ -388,7 +392,8 @@ impl Control {
             DocumentSource::Bound(s) => cx.read(s)?,
         };
         self.decorations = match &self.decoration_source {
-            Some(marks) => cx.read_paint(marks)?,
+            Some(DecorationSource::Fixed(marks)) => Some(marks.clone()),
+            Some(DecorationSource::Bound(marks)) => cx.read_paint(marks)?,
             None => None,
         };
         let enabled = self.enable.read(cx)?;

@@ -1106,3 +1106,63 @@ fn working_range_is_paint_only_and_keeps_the_full_domain() {
     driver.key(KeyCode::End).unwrap();
     assert_eq!(s.parameter.snapshot().get().unwrap().base, 120.);
 }
+
+#[test]
+fn knob_monitor_rejects_drag_wheel_and_keys_but_tracks_host_changes() {
+    let mut s = setup(|p| Knob::new(p).read_only().editable(true));
+    s.ui.focus(&s.knob).unwrap();
+    pointer(
+        &mut s.ui,
+        s.center,
+        PointerKind::Press(PointerButton::Primary),
+    );
+    let end = s.center.offset(0., -30.).unwrap();
+    pointer(&mut s.ui, end, PointerKind::Move);
+    assert_eq!(s.parameter.snapshot().get().unwrap().preview, None);
+    pointer(&mut s.ui, end, PointerKind::Release(PointerButton::Primary));
+    pointer(
+        &mut s.ui,
+        s.center,
+        PointerKind::Scroll(Point::new(0., -1.).unwrap()),
+    );
+    for action in [KeyAction::Press, KeyAction::Release] {
+        s.ui.key_input(KeyCode::End, action).unwrap();
+    }
+    assert_eq!(base(&s.parameter), 0.);
+    s.host.write_base(42.).unwrap();
+    s.ui.flush(s.ui.now()).unwrap();
+    let details =
+        s.ui.inspect()
+            .components
+            .into_iter()
+            .find(|item| item.key == "knob")
+            .unwrap()
+            .details;
+    assert_eq!(details.properties["value"], InspectValue::Number(42.));
+    assert!(details.semantics.unwrap().read_only);
+}
+
+#[test]
+fn knob_monitor_revocation_breaks_a_double_click_pair() -> Result<(), Box<dyn std::error::Error>> {
+    let mut s = setup(Knob::new);
+    let allowed = s.ui.signal(true);
+    s.ui.reconcile_children(
+        &s.root,
+        vec![Element::new(
+            "knob",
+            Knob::new(s.parameter.clone()).editable(&allowed),
+        )],
+    )?;
+    s.host.write_base(60.)?;
+    s.ui.flush(s.ui.now())?;
+    Driver::new(&mut s.ui).click_at(s.center)?;
+    for permission in [false, true] {
+        allowed.set(permission)?;
+        s.ui.flush(s.ui.now())?;
+    }
+    Driver::new(&mut s.ui).click_at(s.center)?;
+    assert_eq!(base(&s.parameter), 60.);
+    Driver::new(&mut s.ui).click_at(s.center)?;
+    assert_eq!(base(&s.parameter), 0.);
+    Ok(())
+}

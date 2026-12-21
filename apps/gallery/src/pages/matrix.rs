@@ -1,36 +1,9 @@
 //! Side-by-side control matrix across states, densities and narrow widths.
 use crate::gallery::{intro, label, page, section, setting_segments};
+use pert_ui::Density;
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
-use pert_ui::{Density, component::*};
 use pert_ui_extras::Knob;
-
-// Read-only access is a parameter specification. Mirror the current gain
-// into the separate read-only parameter during the writable event phase.
-struct GainComparison {
-    grid: Option<Element>,
-    source: ReadSignal<f32>,
-    target: ParameterHost<f32>,
-    mirrored: f32,
-}
-
-impl Component for GainComparison {
-    fn take_children(&mut self) -> Vec<Element> {
-        self.grid.take().into_iter().collect()
-    }
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if cx.read_paint(&self.source)? != self.mirrored {
-            cx.notifier().request();
-        }
-        Ok(())
-    }
-    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
-        let value = self.source.get()?;
-        self.target.write_base(value)?;
-        self.mirrored = value;
-        Ok(())
-    }
-}
 
 pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
     let theme = ui.theme();
@@ -111,12 +84,7 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
         ParameterId::new(11, 1, "matrix_gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?,
     )?;
-    let (p_ro, h_ro) = ui.parameter(
-        ParameterId::new(11, 2, "matrix_gain_ro")?,
-        ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?.read_only(),
-    )?;
     ui.keep_alive(h_rw);
-    let gain = p_rw.snapshot().map(|value| value.effective)?;
     let selection = ui.signal(0_u8);
     let tags = ui.signal(vec![0_u8]);
     let text = ui.signal(String::from("Channel 1"));
@@ -212,25 +180,17 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
                 .with_label("Disabled segmented control"),
             caption("r-sld", "Slider"),
             Slider::new(p_rw.clone()).key("m-sld-def"),
-            Slider::new(p_ro.clone()).key("m-sld-ro"),
+            Slider::new(p_rw.clone()).read_only().key("m-sld-ro"),
             Slider::new(p_rw.clone()).disabled().key("m-sld-dis"),
             caption("r-knb", "Knob"),
             Knob::new(p_rw.clone()).key("m-knb-def"),
-            Knob::new(p_ro).key("m-knb-ro"),
+            Knob::new(p_rw.clone()).read_only().key("m-knb-ro"),
             Knob::new(p_rw).disabled().key("m-knb-dis"),
         ],
     )?
     .gap(MetricRole::ItemGap)
     .key("matrix-state-grid");
 
-    let grid = GainComparison {
-        grid: Some(grid),
-        mirrored: gain.get()?,
-        source: gain,
-        target: h_ro,
-    }
-    .key("gain-comparison")
-    .structural();
     let states = section(
         "matrix-states",
         "State matrix",

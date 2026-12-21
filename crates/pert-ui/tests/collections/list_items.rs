@@ -34,6 +34,18 @@ struct Faults {
 /// A row that fills its slot and fails to arrange while its faults say so.
 struct Probe(Rc<Faults>);
 impl Component for Probe {
+    fn pointer_input(
+        &mut self,
+        cx: &mut EventContext,
+        e: PointerEvent,
+    ) -> Result<InputOutcome, RuntimeError> {
+        match e.kind() {
+            PointerKind::Press(PointerButton::Primary) => cx.capture_pointer()?,
+            PointerKind::Release(PointerButton::Primary) => cx.release_pointer(),
+            _ => return Ok(InputOutcome::Ignored),
+        }
+        Ok(InputOutcome::Handled)
+    }
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
         Ok(())
     }
@@ -124,7 +136,13 @@ impl Fx {
         count: usize,
         list: impl FnOnce(ReadSignal<ListSource>) -> Result<VirtualList, Box<dyn std::error::Error>>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        Self::with_runtime(Runtime::new(), count, list)
+    }
+    fn with_runtime(
+        mut ui: Runtime,
+        count: usize,
+        list: impl FnOnce(ReadSignal<ListSource>) -> Result<VirtualList, Box<dyn std::error::Error>>,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         ui.set_viewport(Viewport::new(300.0, 3.0 * ROW, 1.0)?)?;
         let faults = Rc::new(Faults::default());
         let items = ui.signal(ListSource::new(Keys {
@@ -385,11 +403,20 @@ fn rejected_rows_keep_surviving_rectangles_and_the_list_retries_without_a_new_so
 {
     // Half a row down, every row stays and the fourth enters; its row is
     // built but rejected when the runtime admits it.
-    let mut fx = Fx::new(10, 0)?;
+    let ui = Runtime::new();
+    let controller = ListController::new(&ui);
+    let count = controller.mounted_count();
+    let mut fx = Fx::with_runtime(ui, 10, |items| {
+        Ok(VirtualList::new(items, ROW)?
+            .overscan(0)
+            .controller(controller)
+            .report_items(SemanticRole::ListBox))
+    })?;
     let before: Vec<_> = ["r0", "r1", "r2"].map(|key| fx.row(key)).into();
     reject(&fx, "r3");
     let failed = fx.wheel(ROW / 2.0);
     assert!(failed.is_err(), "{failed:?}");
+    assert_eq!(count.get()?, Some(3));
     // Inspected right after the failure: the surviving rows keep their
     // rectangles, which are their rows' committed boxes, and the rejected
     // row has none.
@@ -405,6 +432,7 @@ fn rejected_rows_keep_surviving_rectangles_and_the_list_retries_without_a_new_so
     fx.faults.rejected.borrow_mut().clear();
     fx.ui.flush(fx.ui.now())?;
     assert!(fx.row("r3").is_some(), "requested again and admitted");
+    assert_eq!(count.get()?, Some(4));
     assert!(fx.bounds("r3").is_some());
     assert_eq!(fx.bounds("r3"), fx.row_bounds("r3"));
     let after: Vec<_> = ["r0", "r1", "r2"].map(|key| fx.row(key)).into();
@@ -798,5 +826,32 @@ fn an_unmounted_row_with_text_gives_an_item_hit_and_a_row_hit() -> TestResult {
     assert_eq!(row.text, "r40 text");
     assert_eq!(row.role, None);
     assert!(!row.visible);
+    Ok(())
+}
+
+#[test]
+fn mounted_count_tracks_pointer_capture_without_row_focus() -> TestResult {
+    let ui = Runtime::new();
+    let controller = ListController::new(&ui);
+    let count = controller.mounted_count();
+    let mut fx = Fx::with_runtime(ui, 30, |items| {
+        Ok(VirtualList::new(items, ROW)?
+            .overscan(0)
+            .controller(controller.clone()))
+    })?;
+    let first = fx.ui.children(&fx.list)?[0].clone();
+    let p = fx.ui.bounds(&first)?.unwrap().center();
+    Driver::new(&mut fx.ui).pointer(p, PointerKind::Press(PointerButton::Primary))?;
+    assert_ne!(fx.ui.focused(), Some(first.clone()));
+    let _receipt = controller.reveal("r20")?;
+    fx.ui.flush(fx.ui.now())?;
+    assert!(fx.ui.children(&fx.list)?.contains(&first));
+    assert_eq!(count.get()?, Some(4));
+    Driver::new(&mut fx.ui).pointer(p, PointerKind::Release(PointerButton::Primary))?;
+    // Capture pins the row until the next list update after release.
+    let _receipt = controller.reveal("r21")?;
+    fx.ui.flush(fx.ui.now())?;
+    assert!(!fx.ui.children(&fx.list)?.contains(&first));
+    assert_eq!(count.get()?, Some(3));
     Ok(())
 }

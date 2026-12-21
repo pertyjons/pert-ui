@@ -1207,7 +1207,8 @@ impl Component for Stripe {
                 }
                 cx.capture_pointer()?;
                 if self.is_allowed(&key) {
-                    cx.request_focus();
+                    // Pointer dispatch already focused the stripe. Explicit
+                    // focus would scroll its entire bounds into view.
                     self.active = Some(key.clone());
                 }
                 let can_toggle = self.is_allowed(&key);

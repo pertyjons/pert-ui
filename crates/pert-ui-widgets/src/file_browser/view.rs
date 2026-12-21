@@ -9,7 +9,8 @@ use crate::{
     Constraints, Element, EventContext, Icon, InputOutcome, InspectValue, Invalidation, KeyCode,
     KeyEvent, KeyTransition, KeyboardState, Label, MeasureContext, PointerButton, PointerEvent,
     PointerKind, Rect, RegionLayout, RuntimeError, SearchField, SemanticRole, SemanticValue,
-    Semantics, Size, SizeLimits, SplitAxis, SplitPane, TextStyle, Tree, UpdateContext, VirtualList,
+    Semantics, Size, SizeLimits, SplitAxis, SplitPane, SplitSizing, TextStyle, Tree, UpdateContext,
+    VirtualList,
 };
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -96,6 +97,7 @@ pub struct FileBrowser {
     controller: FileBrowserController,
     row_height: crate::RowHeight,
     folder_filter: Option<crate::Permission>,
+    sizing: SplitSizing,
     current: String,
     /// The string table the parts were last described with.
     strings: crate::UiStrings,
@@ -127,12 +129,33 @@ impl FileBrowser {
             controller: controller.clone(),
             row_height,
             folder_filter: None,
+            sizing: SplitSizing::EQUAL,
             current: String::new(),
             strings: crate::UiStrings::english(),
             redescribed: false,
             parts_error: None,
         })
     }
+    /// Sets the split between folders (first) and entries (second).
+    /// Defaults to equal shares. The last call wins. A changed rule reaches
+    /// the [`SplitPane`] on the next update and replaces its preference.
+    /// Reusing the same rule preserves a dragged or restored divider.
+    ///
+    /// ```
+    /// use pert_ui_widgets::{FileBrowser, FileBrowserController, Length, ListSelection,
+    ///     Runtime, SelectionMode, SplitSizing};
+    /// let ui = Runtime::new();
+    /// let files = FileBrowserController::new(&ui,
+    ///     ListSelection::new(&ui, SelectionMode::Single), ["/"], |_| {})?;
+    /// let _browser = FileBrowser::new(&files, 24.0)?
+    ///     .sizing(SplitSizing::first(Length::from(200)));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn sizing(mut self, sizing: SplitSizing) -> Self {
+        self.sizing = sizing;
+        self
+    }
+
     /// Offers a filter field above the folder tree, as a constant or a
     /// binding; not offered by default. The field edits
     /// [`FileBrowserController::folder_filter`] and shows the folders whose
@@ -190,7 +213,8 @@ impl FileBrowser {
                 .with_grow(1),
         ])
         .align(crate::Align::Stretch);
-        let panes = SplitPane::new(SplitAxis::LeftRight, folders, Element::new("files", files));
+        let panes = SplitPane::new(SplitAxis::LeftRight, folders, Element::new("files", files))
+            .sizing(self.sizing);
         let layout = RegionLayout::new()
             .fixed()
             .top(Element::new("bar", bar))
@@ -235,12 +259,18 @@ impl Component for FileBrowser {
         // The controller and row height stay, and so does whether the parts
         // hold the folder filter field. Where they do, its offer follows the
         // description, and a description without one denies it.
-        let mine = self.folder_filter.as_ref()?;
-        let offered = next.folder_filter.unwrap_or_else(crate::Permission::denied);
-        if mine.same_as(&offered) {
+        let mut changed = self.sizing != next.sizing;
+        self.sizing = next.sizing;
+        if let Some(mine) = &mut self.folder_filter {
+            let offered = next.folder_filter.unwrap_or_else(crate::Permission::denied);
+            if !mine.same_as(&offered) {
+                *mine = offered;
+                changed = true;
+            }
+        }
+        if !changed {
             return None;
         }
-        self.folder_filter = Some(offered);
         self.redescribed = true;
         Some(Invalidation::Paint)
     }

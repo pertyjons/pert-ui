@@ -15,63 +15,8 @@ use std::{
     rc::Rc,
 };
 
-/// Count actual row lifetimes, including overscan and retained focus.
-/// Building a new description for an existing row is not a mount.
-#[derive(Default)]
-struct MountCount {
-    rows: Cell<usize>,
-    ready: RefCell<Option<Notifier>>,
-}
-
-impl MountCount {
-    fn changed(&self, rows: usize) {
-        self.rows.set(rows);
-        // One notification covers every change until layout settles.
-        if let Some(notifier) = self.ready.take() {
-            notifier.request();
-        }
-    }
-}
-
-struct CountedRow(Rc<MountCount>);
-impl Component for CountedRow {
-    fn mounted(&mut self) {
-        self.0.changed(self.0.rows.get() + 1);
-    }
-    fn unmounted(&mut self) {
-        self.0.changed(self.0.rows.get() - 1);
-    }
-    fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-}
-
-struct MountReport {
-    tally: Rc<MountCount>,
-    published: Signal<usize>,
-}
-impl Component for MountReport {
-    fn unmounted(&mut self) {
-        self.tally.ready.take();
-    }
-    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
-        if self.tally.ready.borrow().is_none() {
-            cx.notifier().request();
-        }
-        Ok(())
-    }
-    fn deliver_notifications(&mut self, cx: &mut EventContext) -> Result<(), RuntimeError> {
-        if self.published.get()? != self.tally.rows.get() {
-            self.published.set(self.tally.rows.get())?;
-        }
-        self.tally.ready.replace(Some(cx.notifier()));
-        Ok(())
-    }
-}
-
 /// A growing catalog, of which only the ones near the viewport exist.
 struct Catalog {
-    tally: Rc<MountCount>,
     count: usize,
     status: Signal<String>,
 }
@@ -89,9 +34,7 @@ impl ListItems for Catalog {
         let status = self.status.clone();
         Some(
             Row::new([
-                Element::new("counted", CountedRow(self.tally.clone()))
-                    .structural()
-                    .children([label("name", format!("Entry {}", index + 1))]),
+                label("name", format!("Entry {}", index + 1)),
                 Element::new(
                     "pick",
                     Button::new("Pick", move |_| {
@@ -126,25 +69,25 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
     // Pick reports beside the list rather than in the window's status bar.
     let picked = ui.signal("No entry picked yet.".to_owned());
     let count = ui.signal(ROWS);
-    let tally = Rc::new(MountCount::default());
-    let rows = tally.clone();
-    let published = ui.signal(0_usize);
-    let summary = ReadSignal::combine((&published, &count), |(mounted, total)| {
-        format!(
-            "Mounted {mounted} of {},{:03} rows",
-            total / 1000,
-            total % 1000
-        )
-    })?;
+    let controller = ListController::new(ui);
+    let summary =
+        ReadSignal::combine((&controller.mounted_count(), &count), |(mounted, total)| {
+            let Some(mounted) = mounted else {
+                return "Waiting for layout".to_owned();
+            };
+            format!(
+                "Mounted {mounted} of {},{:03} rows",
+                total / 1000,
+                total % 1000
+            )
+        })?;
     let status = picked.clone();
     let catalog = count.read_only().map(move |count| {
         ListSource::new(Catalog {
-            tally: rows.clone(),
             count: *count,
             status: status.clone(),
         })
     })?;
-    let controller = ListController::new(ui);
     let follow = controller.clone();
     let stop = controller.clone();
     let position = controller
@@ -211,11 +154,9 @@ pub(crate) fn virtual_list(ui: &Runtime) -> Result<Element, RuntimeError> {
                 ),
                 310.,
                 Column::new([
-                    Element::new("report", MountReport { tally, published }).children([
-                        Label::new(summary)
-                            .style(TextStyle::Heading)
-                            .key("mounted-rows"),
-                    ]),
+                    Label::new(summary)
+                        .style(TextStyle::Heading)
+                        .key("mounted-rows"),
                     label("picked", picked.read_only()),
                     label("catalog-position", position),
                 ])

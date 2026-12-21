@@ -415,6 +415,8 @@ fn a_kept_item_stays_mounted_out_of_range_until_released() -> TestResult {
     let items = ui.signal(rows(100));
     let kept = ui.signal(Some("row-0".to_owned()));
     let controller = ListController::new(&ui);
+    let count = controller.mounted_count();
+    assert_eq!(count.get()?, None);
     let list = ui.mount_tree(Element::new(
         "list",
         VirtualList::new(items.read_only(), ROW)?
@@ -426,9 +428,12 @@ fn a_kept_item_stays_mounted_out_of_range_until_released() -> TestResult {
     ui.flush(ui.now())?;
     assert!(ui.find_descendant(&list, "row-0")?.is_some(), "kept");
     assert!(ui.find_descendant(&list, "row-1")?.is_none(), "not kept");
+    let pinned = ui.children(&list)?.len();
+    assert_eq!(count.get()?, Some(pinned));
     kept.set(None)?;
     ui.flush(ui.now())?;
     assert!(ui.find_descendant(&list, "row-0")?.is_none(), "released");
+    assert_eq!(count.get()?, Some(pinned - 1));
     // A key the source does not hold keeps nothing.
     kept.set(Some("row-500".to_owned()))?;
     ui.flush(ui.now())?;
@@ -533,7 +538,8 @@ fn an_empty_following_list_tracks_the_first_batch_and_viewport_size() -> TestRes
     let position = controller.scroll_position();
     controller.set_follow_end(true)?;
     let items = ui.signal(rows(0));
-    ui.mount_tree(Element::new(
+    let count = controller.mounted_count();
+    let grid = ui.mount_tree(Element::new(
         "grid",
         VirtualList::new(items.read_only(), 160.)?
             .orientation(Orientation::Horizontal)
@@ -546,6 +552,7 @@ fn an_empty_following_list_tracks_the_first_batch_and_viewport_size() -> TestRes
     items.set(rows(21))?;
     ui.flush(ui.now())?;
     assert_eq!(position.get()?.unwrap().offset, 1560.);
+    assert_eq!(count.get()?, Some(ui.children(&grid)?.len()));
     ui.set_viewport(Viewport::new(180., 120., 1.)?)?;
     ui.flush(ui.now())?;
     assert_eq!(position.get()?.unwrap().offset, 1580.);
@@ -663,6 +670,7 @@ fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
                 .selection(selection.clone()),
         ))?;
         ui.flush(ui.now())?;
+        let before = controller.mounted_count().get()?;
         items.set(ListSource::new(Broken(Rows {
             count: 100,
             generation: 0,
@@ -670,6 +678,7 @@ fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
         let receipt = controller.reveal("row-50")?;
         assert!(ui.flush(ui.now()).is_err());
         assert_eq!(receipt.status(), ListRevealStatus::Pending);
+        assert_eq!(controller.mounted_count().get()?, before);
         items.set(rows(100))?;
         if follow {
             controller.set_follow_end(true)?;
@@ -699,5 +708,57 @@ fn keyboard_navigation_pauses_and_resumes_following() -> TestResult {
         let p = f.controller.scroll_position().get()?.unwrap();
         assert_eq!((p.follow, p.origin), (follow, ChangeOrigin::User));
     }
+    Ok(())
+}
+
+#[test]
+fn mounted_count_tracks_adopted_rows_even_without_scroll_changes() -> TestResult {
+    let mut f = fixture(1000, 200.)?;
+    let count = f.controller.mounted_count();
+    let check = |f: &Fixture| -> TestResult {
+        let mounted = f.ui.children(&f.list)?.len();
+        assert_eq!(count.get()?, Some(mounted));
+        assert_eq!(property(&f.ui, "list", "mounted"), mounted as f64);
+        Ok(())
+    };
+    check(&f)?;
+    let first = f.ui.children(&f.list)?[0].clone();
+    for visible in [false, true] {
+        f.ui.set_visible(&first, visible)?;
+        f.ui.flush(f.ui.now())?;
+        check(&f)?;
+    }
+    let third = f.ui.children(&f.list)?[2].clone();
+    f.ui.focus(&third)?;
+    wheel(&mut f.ui, 400. * ROW)?;
+    check(&f)?;
+    let pinned = count.get()?.unwrap();
+    let position = f.controller.scroll_position();
+    let revision = position.revision();
+    f.ui.focus(&f.list)?;
+    f.ui.flush(f.ui.now())?;
+    check(&f)?;
+    assert_eq!(count.get()?, Some(pinned - 1));
+    assert_eq!(position.revision(), revision);
+    f.ui.set_viewport(Viewport::new(300., 400., 1.)?)?;
+    f.ui.flush(f.ui.now())?;
+    check(&f)?;
+    let last = count.get()?;
+    f.ui.set_visible(&f.list, false)?;
+    f.items.set(rows(0))?;
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(count.get()?, last);
+    f.ui.set_visible(&f.list, true)?;
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(count.get()?, Some(0));
+    f.ui.unmount(&f.list)?;
+    assert_eq!(count.get()?, Some(0));
+    f.items.set(rows(2))?;
+    f.ui.mount_tree(Element::new(
+        "again",
+        VirtualList::new(f.items.read_only(), ROW)?.controller(f.controller),
+    ))?;
+    f.ui.flush(f.ui.now())?;
+    assert_eq!(count.get()?, Some(2));
     Ok(())
 }

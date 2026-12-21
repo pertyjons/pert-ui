@@ -331,3 +331,61 @@ fn a_drag_resting_near_an_edge_scrolls_the_stripe() {
     ui.flush(ui.now()).unwrap();
     assert_eq!(controller.placement("a").unwrap().1, StripeGroup::End);
 }
+
+#[test]
+fn pressing_an_end_button_preserves_the_outer_scroll_offset()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = Runtime::new();
+    ui.set_viewport(Viewport::new(640., 480., 1.25)?)?;
+    let ctrl = ToolWindowController::new();
+    let mut layout = ToolWindowLayout::new(Element::new("main", Label::new("main")))
+        .controller(&ctrl)
+        .edge(ToolEdge::Left, EdgeMode::Stripe)
+        .show_names(false);
+    for (key, group) in [("a", StripeGroup::Start), ("b", StripeGroup::End)] {
+        layout = layout.window(
+            ToolWindow::new(
+                key,
+                key,
+                Element::new(format!("body-{key}"), Label::new(key)),
+            )
+            .edge(ToolEdge::Left)
+            .group(group),
+        );
+    }
+    let root = ui.mount_tree(Element::new(
+        "outer",
+        ScrollArea::new(Element::new(
+            "tall",
+            Container::new(Element::new("tools", layout))
+                .size_limits(SizeLimits::at_least(Size::from([400, 900]))),
+        )),
+    ))?;
+    ui.flush(ui.now())?;
+    let id = stripe(&ui, &root, ToolEdge::Left);
+    wheel(&mut ui, Point::new(200., 120.)?, 10000.);
+    let before = ui.bounds(&id)?.unwrap();
+    let p = Point::new(
+        before.x() + before.width() / 2.,
+        before.y() + before.height() - 16.,
+    )?;
+    assert!(before.y() < 0.);
+    support::pointer_at(&mut ui, p, PointerKind::Press(PointerButton::Primary));
+    assert_eq!(ui.focused(), Some(id.clone()));
+    assert_eq!(ui.bounds(&id)?, Some(before));
+    support::pointer_at(&mut ui, p, PointerKind::Release(PointerButton::Primary));
+    assert!(ctrl.is_expanded("b")?);
+    ui.flush(ui.now())?;
+    // Expansion moves focus into the panel and may reveal it. Return to
+    // the same offset before pressing the end button to collapse it.
+    wheel(&mut ui, Point::new(390., 120.)?, 10000.);
+    assert_eq!(ui.bounds(&id)?, Some(before));
+    support::click_at(&mut ui, p);
+    assert!(!ctrl.is_expanded("b")?);
+    assert_eq!(ui.bounds(&id)?, Some(before));
+    pert_ui::testing::Driver::new(&mut ui).clear_focus()?;
+    ui.focus(&id)?;
+    ui.flush(ui.now())?;
+    assert!(ui.bounds(&id)?.unwrap().y() > before.y());
+    Ok(())
+}

@@ -314,6 +314,7 @@ impl ListScroll {
 enum Notice {
     Selection(Option<crate::ListSelectionChange>),
     Scroll,
+    MountedCount,
 }
 
 #[derive(Default)]
@@ -323,6 +324,8 @@ struct ScrollState {
     follow: Cell<ListFollow>,
     origin: Cell<Option<ChangeOrigin>>,
     last: Cell<Option<ListScroll>>,
+    mounted: Cell<Option<usize>>,
+    count_pending: Cell<bool>,
     pending: Cell<bool>,
 }
 
@@ -373,6 +376,8 @@ struct ScrollState {
 /// ))?;
 /// ui.flush(Duration::ZERO)?;
 ///
+/// let mounted = controller.mounted_count().get()?.expect("list laid out");
+/// assert!(mounted > 0 && mounted < 1000);
 /// let receipt = controller.reveal("row-900")?;
 /// ui.flush(Duration::ZERO)?;
 /// let ListRevealStatus::Mounted(row) = receipt.status() else { panic!("row not mounted") };
@@ -388,6 +393,7 @@ pub struct ListController {
     reveal: Signal<Option<RevealRequest>>,
     follow: Signal<(u64, bool)>,
     position: Signal<Option<ListScroll>>,
+    mounted: Signal<Option<usize>>,
     markers: Signal<Rc<HashMap<String, ColorRole>>>,
 }
 
@@ -427,6 +433,7 @@ impl ListController {
             reveal: ui.signal(None),
             follow: ui.signal((0, false)),
             position: ui.signal(None),
+            mounted: ui.signal(None),
             markers: ui.signal(Rc::default()),
         }
     }
@@ -488,6 +495,18 @@ impl ListController {
     #[must_use]
     pub fn scroll_position(&self) -> ReadSignal<Option<ListScroll>> {
         self.position.read_only()
+    }
+
+    /// Observes the number of row children after successful layout, including
+    /// overscan and rows retained for focus, capture or [`VirtualList::keep_mounted`].
+    /// Each row counts once, including in a multi-lane list. Initially `None`,
+    /// an empty list reports `Some(0)`. Changes coalesce until notification
+    /// delivery on the UI thread, independently of scroll position.
+    /// Like [`Self::scroll_position`], this retains its last report while hidden
+    /// or detached. Attach the controller to only one list at a time.
+    #[must_use]
+    pub fn mounted_count(&self) -> ReadSignal<Option<usize>> {
+        self.mounted.read_only()
     }
 
     /// Starts or resumes following the displayed end, or stops without moving.
@@ -2152,10 +2171,15 @@ impl VirtualList {
         changed
     }
 
-    fn observe_scroll(&self) {
+    fn observe_layout(&self, count: usize) {
         let (Some(state), Some(notifier)) = (&self.scroll_state, &self.notifier) else {
             return;
         };
+        // Focus or capture can release a retained row without any scrolling.
+        if state.mounted.replace(Some(count)) != Some(count) && !state.count_pending.replace(true) {
+            self.notices.borrow_mut().push_back(Notice::MountedCount);
+            notifier.request();
+        }
         let old = state.last.get();
         let position = ListScroll {
             offset: self.offset.get(),
@@ -2514,6 +2538,12 @@ impl Component for VirtualList {
             Some(Notice::Selection(Some(change))) => {
                 if let Some(handler) = &mut self.on_selection {
                     handler(cx, &change)?;
+                }
+            }
+            Some(Notice::MountedCount) => {
+                if let (Some(state), Some(controller)) = (&self.scroll_state, &self.controller) {
+                    state.count_pending.set(false);
+                    controller.mounted.set_changed(state.mounted.get())?;
                 }
             }
             Some(Notice::Scroll) => {
@@ -2943,7 +2973,8 @@ impl Component for VirtualList {
         }
         *self.placed.borrow_mut() = placed;
         if adopted {
-            self.observe_scroll();
+            // Hidden rows stay mounted but are absent from the layout context.
+            self.observe_layout(self.mounted.len());
         }
         let wanted = self.wanted();
         if wanted != self.range {
