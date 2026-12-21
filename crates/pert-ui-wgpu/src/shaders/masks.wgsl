@@ -7,8 +7,10 @@ struct VertexOutput {
 struct TextVertexOutput {
     @builtin(position) position: vec4<f32>,
     @location(0) @interpolate(flat, either) color: vec4<f32>,
-    @location(1) uv: vec2<f32>,
-    @location(2) @interpolate(flat, either) contrast_k: f32,
+    // Pack constant contrast factor `k` with `uv` to keep two output
+    // locations (matching `VertexOutput` and avoiding URB-size transitions
+    // between pipelines on Intel GPUs).
+    @location(1) uv_k: vec3<f32>,
 };
 
 @group(0) @binding(0) var coverage: texture_2d<f32>;
@@ -43,8 +45,7 @@ struct TextVertexOutput {
     var output: TextVertexOutput;
     output.position = vec4<f32>(position, 0.0, 1.0);
     output.color = color;
-    output.uv = uv;
-    output.contrast_k = k;
+    output.uv_k = vec3<f32>(uv, k);
     return output;
 }
 
@@ -59,7 +60,7 @@ struct TextVertexOutput {
 }
 
 @fragment fn text_fragment(input: TextVertexOutput) -> @location(0) vec4<f32> {
-    let alpha = saturate(textureSample(coverage, coverage_sampler, input.uv).r);
-    let adjusted = saturate(alpha + alpha * (1.0 - alpha) * input.contrast_k);
+    let alpha = saturate(textureSample(coverage, coverage_sampler, input.uv_k.xy).r);
+    let adjusted = saturate(alpha + alpha * (1.0 - alpha) * input.uv_k.z);
     return vec4<f32>(input.color.rgb, input.color.a * adjusted);
 }
