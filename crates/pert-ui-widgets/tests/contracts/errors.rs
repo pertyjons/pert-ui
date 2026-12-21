@@ -187,7 +187,7 @@ fn rejected_keys_and_values_are_named_in_the_message() {
         ),
         (
             Box::new(FontError::UnknownIcon("folder_opne".into())),
-            "no Material icon is named `folder_opne`",
+            "no icon is named `folder_opne`",
         ),
         (
             Box::new(TextEditError::InvalidComposition {

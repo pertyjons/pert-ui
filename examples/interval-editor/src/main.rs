@@ -18,6 +18,7 @@ use grid::{Host, IntervalGrid};
 use levels::Levels;
 use model::{History, Interval, IntervalId, RowId, Sheet, Snapshot, Target, View};
 use pert_ui::{windowing::*, *};
+use pert_ui_material_icons::MaterialIcons;
 use std::{
     cell::{OnceCell, RefCell},
     collections::BTreeSet,
@@ -58,6 +59,7 @@ struct Editor {
     can_undo: Signal<bool>,
     can_redo: Signal<bool>,
     message: Signal<String>,
+    material_icons: MaterialIcons,
     root: OnceCell<WidgetId>,
 }
 
@@ -346,9 +348,9 @@ impl Editor {
     }
 
     /// What is open, and the settings of the view below.
-    fn pattern_bar(self: &Rc<Self>, ui: &Runtime) -> Result<Container> {
+    fn pattern_bar(self: &Rc<Self>) -> Result<Container> {
         let material =
-            |name| Ok::<IconSource, RuntimeError>(ui.fonts().material_icon(name)?.into());
+            |name| Ok::<IconSource, RuntimeError>(self.material_icons.icon(name)?.into());
         let timeline = &self.pattern;
         let button = |key: &str, icon, name, run: fn(&Timeline, Duration) -> Result| {
             let timeline = timeline.clone();
@@ -401,9 +403,9 @@ impl Editor {
         Ok(Container::new(Element::new("row", row)).background_role(ColorRole::Surface))
     }
 
-    fn pattern_view(self: &Rc<Self>, ui: &Runtime) -> Result<Column> {
+    fn pattern_view(self: &Rc<Self>, _ui: &Runtime) -> Result<Column> {
         Ok(Column::new([
-            Element::new("pattern-bar", self.pattern_bar(ui)?),
+            Element::new("pattern-bar", self.pattern_bar()?),
             Element::new(
                 "pattern-ruler",
                 Ruler::new(self.pattern.clone(), &self.pitches, &self.selected_pitches)?,
@@ -714,6 +716,7 @@ fn build(ui: &mut Runtime) -> std::result::Result<Rc<Editor>, AppError> {
         message: ui.signal(
             "Double-click a pattern to open it. Drag an interval, or an edge of it.".to_owned(),
         ),
+        material_icons: MaterialIcons::register(&ui.fonts())?,
         root: OnceCell::new(),
     });
     app.refresh()?;

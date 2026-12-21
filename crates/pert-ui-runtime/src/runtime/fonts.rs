@@ -247,31 +247,6 @@ impl FontManager {
         }
         Ok(())
     }
-    /// Resolves an upstream snake_case name from the complete bundled Material
-    /// Icons Outlined catalog, such as `folder_open`.
-    /// The result uses the bundled font exactly; use `Icon` roles for live overrides.
-    ///
-    /// # Errors
-    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down, and
-    /// [`RuntimeError::Font`] with
-    /// [`FontError::UnknownIcon`](crate::FontError::UnknownIcon) for a name the catalog
-    /// lacks.
-    pub fn material_icon(&self, name: &str) -> Result<IconGlyph, RuntimeError> {
-        let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
-        shared.readable()?;
-        let character = include_str!("../../assets/MaterialIconsOutlined-Regular.codepoints")
-            .lines()
-            .find_map(|line| {
-                let (key, code) = line.split_once(' ')?;
-                (key == name)
-                    .then(|| u32::from_str_radix(code, 16).ok().and_then(char::from_u32))
-                    .flatten()
-            })
-            .ok_or_else(|| crate::FontError::UnknownIcon(name.to_owned()))?;
-        shared
-            .text
-            .with_service(|s| Ok(s.registry.material_glyph(character)?))
-    }
     /// Validates one Unicode scalar in an exact registered font face.
     /// No fallback is attempted.
     ///

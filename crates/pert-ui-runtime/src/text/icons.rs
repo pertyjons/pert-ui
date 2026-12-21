@@ -283,7 +283,7 @@ mod tests {
     /// so a new role cannot silently draw nothing.
     #[test]
     fn every_role_has_a_bundled_glyph() {
-        let bytes = include_bytes!("../../assets/MaterialIconsOutlined-Regular.otf");
+        let bytes = include_bytes!("../../assets/MaterialIconsOutlined-Builtin.otf");
         let font = swash::FontRef::from_index(bytes, 0).expect("bundled icon font");
         for icon in Icon::ALL {
             assert_ne!(

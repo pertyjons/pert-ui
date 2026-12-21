@@ -7,6 +7,21 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added standalone optional icon packs `pert-ui-material-symbols`
+  (`MaterialSymbols::{register, icon, font, names, codepoint}`, static
+  subsetted Material Symbols Outlined at `opsz=24`, `wght=400`, `GRAD=0`,
+  `FILL=0`, 778 KB) and `pert-ui-material-icons`
+  (`MaterialIcons::{register, icon, font, names, codepoint}`, complete
+  unmodified Material Icons Outlined, 339 KB), both depending only on
+  `pert-ui-runtime`. Subsetted `pert-ui-runtime`'s built-in icon font to only
+  the glyphs of standard `Icon` roles (6,080 bytes instead of 378 KB) with
+  byte-for-byte identical measured size, bounds and raster coverage for every
+  role, and updated `FontError::UnknownIcon`'s display text to
+  ``no icon is named `{name}` ``.
+  **Breaking:** removed `FontManager::material_icon`; register
+  `pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?` once at
+  startup and call `icons.icon(name)?` on the retained handle.
+
 - Added `FontStyle` (`Normal`, `Italic`, `Oblique`) and underline /
   strikethrough text decorations across `TextFormat`, `TextSpan`, `Label`,
   `SelectableText`, `TextLayout` and `ParagraphLayout`. True italic and

@@ -1,9 +1,10 @@
 # Plan: optional fonts, icon packs and typography
 
 Status: Active (2026-12-21; Phase 1 complete — F1, F2a, F2b and F3 implemented;
-Phase 2 typography slices T1, T2 and T3 implemented; remaining Phase 2 slices
-C1/F4–F5, T4 (optional) and I1–I2 are not yet implemented and code blocks below
-are sketches, not available API).
+Phase 2 typography slices T1, T2 and T3 and icon-pack slices I1 and I2
+implemented; remaining Phase 2 slices F4–F5 and optional T4 are not yet
+implemented and code blocks below for unimplemented slices are sketches, not
+available API).
 
 ## Goal
 
@@ -601,35 +602,42 @@ Take up only for demonstrated consumer needs:
 
 ---
 
-### Track I: Icon packs (independent)
+### Track I: Icon packs (Done, 2026-12-21)
 
-#### I1. `pert-ui-material-symbols`
+#### I1. `pert-ui-material-symbols` (Done, 2026-12-21)
 
-1. Build a static subsetted font from a pinned upstream commit: Outlined,
-   `opsz` 24, `wght` 400, `GRAD` 0, `FILL` 0 (~0.78 MB vs. 10.7 MB upstream in a
-   historical trial).
-2. Check in the font, catalog, Apache 2.0 license, generator script and asset
-   README (commit, hashes, tool versions, modification notice); no build runs
-   the script.
-3. Test full catalog resolution, unknown names, closed-runtime refusal on
-   lookup, foreign-runtime refusal on glyph use, zero duplicate registration on
-   lookup, register-once lifecycle enforcement and coexistence with built-in
+1. Built the static subsetted font from pinned upstream commit
+   `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7`: Outlined, `opsz` 24, `wght` 400,
+   `GRAD` 0, `FILL` 0 (778,292 bytes vs. 10,744,832 bytes upstream, generated
+   with `hb-subset` 15.0.0).
+2. Checked in the font, unmodified codepoints catalog, Apache 2.0 license,
+   `generate.sh` script and asset README (commit, hashes, tool version and
+   Apache 2.0 section 4(b) modification notice); no build runs the script.
+3. Added `MaterialSymbols::{register, icon, font, names, codepoint}` with full
+   catalog resolution, unknown-name rejection, closed-runtime refusal,
+   foreign-runtime refusal, zero duplicate registration on lookup,
+   register-once lifecycle enforcement and coexistence tests with built-in
    icons and custom fonts.
-4. Visually inspect alongside built-in icons at 100, 125, 150 and 200% scale in
-   dark and light themes (the text editor already uses `Icon::MatchCase` and
-   `Icon::WholeWord`, so I1 exercises the pack in tests and the gallery).
+4. Added Material Symbols alongside built-in roles on the gallery's Fonts &
+   icons page and verified rendered output at 100, 125, 150 and 200% scale in
+   dark and light themes.
 
-#### I2. Smaller built-in icon font and `pert-ui-material-icons`
+#### I2. Smaller built-in icon font and `pert-ui-material-icons` (Done, 2026-12-21)
 
-1. Subset the runtime's built-in icon font to only the glyphs of the `Icon`
-   roles (~5 KB in a historical trial); advance, bounds and rendered output must
-   remain unchanged for every role.
-2. Move the full Material Icons Outlined font and `FontManager::material_icon`
-   into `pert-ui-material-icons` with the same register-once handle pattern as
-   I1, updating callers (interval editor, gallery, native font check, tests) to
-   register at initialization and retain the handle.
-3. Test both icon packs together in one runtime and verify absence of the full
-   Material Icons asset in an external minimal binary (with F5).
+1. Subsetted `pert-ui-runtime`'s built-in icon font to
+   `MaterialIconsOutlined-Builtin.otf` containing only `Icon::ALL` glyphs
+   (6,080 bytes vs. 339,168 + 38,739 bytes previously), with a reproducible
+   `generate-builtin.sh` script and byte-for-byte parity tests verifying
+   identical measured size, draw bounds and rendered mask pixels for every
+   `Icon` role across scales 1.0–2.0.
+2. Moved the unmodified full Material Icons Outlined font and catalog into
+   `pert-ui-material-icons` (`MaterialIcons::{register, icon, font, names, codepoint}`),
+   removed `FontManager::material_icon`, generalized `FontError::UnknownIcon`,
+   and migrated the interval editor, gallery, native font smoke check, guide
+   and integration tests.
+3. Verified both icon packs coexisting in one runtime and verified that the
+   facade `pert-ui` carries no runtime dependency on either icon pack (full
+   external minimal binary verification remains paired with F5).
 
 ## Typography regression matrix
 

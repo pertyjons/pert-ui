@@ -33,7 +33,9 @@ still needs execution evidence.
 | `pert-ui-core` | Validated values and identities, parameter specifications, edit transitions and bounded live-data primitives. |
 | `pert-ui-noto` | Standalone asset crate exporting the unmodified Noto Sans and Noto Sans Mono variable font bytes and SIL OFL 1.1 notices. It has no dependencies; `pert-ui-runtime` currently depends on it for its default text fonts. |
 | `pert-ui-scene` | Backend-independent retained `DisplayList`, validated geometry, colors, analytic shapes, strokes, shadows, gradients, vector scenes, resources and `FrameImage` encoding. |
-| `pert-ui-runtime` | UI-local state, retained component lifecycle, layout, input, scheduling, text, `Painter`, inspection, capture and testing driver. It has no window or GPU dependency. |
+| `pert-ui-runtime` | UI-local state, retained component lifecycle, layout, input, scheduling, text, `Painter`, inspection, capture and testing driver. It has no window or GPU dependency, and bundles only a minimal built-in subset of icon glyphs for standard `Icon` roles. |
+| `pert-ui-material-icons` | Optional standalone icon pack providing the complete unmodified Material Icons Outlined font and snake_case catalog on top of `pert-ui-runtime`'s `FontManager`. |
+| `pert-ui-material-symbols` | Optional standalone icon pack providing a static subsetted Material Symbols Outlined font (`opsz=24`, `wght=400`, `GRAD=0`, `FILL=0`) and snake_case catalog on top of `pert-ui-runtime`'s `FontManager`. |
 | `pert-ui-widgets` | Built-in desktop widgets, layout containers and controllers, implemented on the public `pert-ui-runtime` component contract. |
 | `pert-ui-wgpu` | GPU interpretation of `pert-ui-scene`'s public display list and an explicit backend interop boundary. |
 | `pert-ui-cpu` | CPU interpretation of `pert-ui-scene`'s public display list into `FrameImage` pixels, for rendering and serving captures without a window or GPU. The facade's optional `cpu` feature exposes it headlessly; the `desktop-cpu` feature adds native window presentation through softbuffer (`App::software_rendering` when `desktop` is also enabled, or building `App` without wgpu when `default-features = false`). |
@@ -56,10 +58,7 @@ pert-ui-owned types except the renderer crate's explicit interop boundary.
 The gallery consumes both the facade and extras and includes a custom widget to exercise public
 extension points.
 
-![The pert-ui packages: applications can add pert-ui-extras alongside the pert-ui facade, which depends
-on pert-ui-widgets, pert-ui-runtime and, through optional features, on the pert-ui-wgpu and
-pert-ui-cpu renderers; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime
-depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core and pert-ui-noto.](diagrams/packages.svg)
+![The pert-ui packages: applications can add pert-ui-extras alongside the pert-ui facade and optional icon packs (pert-ui-material-icons, pert-ui-material-symbols) on top of pert-ui-runtime; the facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on the pert-ui-wgpu and pert-ui-cpu renderers; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core and pert-ui-noto.](diagrams/packages.svg)
 
 The diagrams in this document are hand-written SVG in [diagrams/](diagrams/).
 Update them in the same change as the boundaries or flows they show.

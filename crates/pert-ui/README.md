@@ -88,7 +88,9 @@ Requires Rust 1.100.0 or later, edition 2024. Licensed under either the MIT
 license or the Apache License 2.0, at your option; both texts are included in
 this package. The bundled fonts keep their own licenses: SIL OFL 1.1 for Noto
 Sans and Noto Sans Mono (shipped with the `pert-ui-noto` package) and Apache 2.0
-for Material Icons (shipped with the `pert-ui-runtime` package).
+for the minimal built-in Material Icons subset (shipped with the
+`pert-ui-runtime` package; optional full icon packs are provided by
+`pert-ui-material-icons` and `pert-ui-material-symbols`).
 
 [serde-snapshot]: https://docs.rs/pert-ui/latest/pert_ui/struct.InspectionSnapshot.html
 [serde-profile]: https://docs.rs/pert-ui/latest/pert_ui/struct.ProfileSnapshot.html

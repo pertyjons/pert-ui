@@ -1,0 +1,19 @@
+pub mod pert_ui_material_icons
+pub struct pert_ui_material_icons::MaterialIcons
+impl pert_ui_material_icons::MaterialIcons
+pub fn pert_ui_material_icons::MaterialIcons::codepoint(&str) -> core::option::Option<char>
+pub fn pert_ui_material_icons::MaterialIcons::font(&self) -> pert_ui_runtime::text::fonts::FontId
+pub fn pert_ui_material_icons::MaterialIcons::icon(&self, &str) -> core::result::Result<pert_ui_runtime::text::fonts::IconGlyph, pert_ui_runtime::runtime::RuntimeError>
+pub fn pert_ui_material_icons::MaterialIcons::names() -> impl core::iter::traits::iterator::Iterator<Item = &'static str>
+pub fn pert_ui_material_icons::MaterialIcons::register(&pert_ui_runtime::runtime::fonts::FontManager) -> core::result::Result<Self, pert_ui_runtime::runtime::RuntimeError>
+impl core::clone::Clone for pert_ui_material_icons::MaterialIcons
+pub fn pert_ui_material_icons::MaterialIcons::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_material_icons::MaterialIcons
+pub fn pert_ui_material_icons::MaterialIcons::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_material_icons::MaterialIcons
+impl !core::marker::Send for pert_ui_material_icons::MaterialIcons
+impl !core::marker::Sync for pert_ui_material_icons::MaterialIcons
+impl core::marker::Unpin for pert_ui_material_icons::MaterialIcons
+impl core::marker::UnsafeUnpin for pert_ui_material_icons::MaterialIcons
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_material_icons::MaterialIcons
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_material_icons::MaterialIcons

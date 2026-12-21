@@ -3173,12 +3173,14 @@ mod rich_tests {
         }
     }
     #[test]
-    fn all_catalog_entries_exist_and_custom_font_names_do_not_alias() {
+    fn all_builtin_icon_roles_exist_and_custom_font_names_do_not_alias() {
         let mut service = TextService::new().unwrap();
-        for line in include_str!("../assets/MaterialIconsOutlined-Regular.codepoints").lines() {
-            let (_, hex) = line.split_once(' ').unwrap();
-            let ch = char::from_u32(u32::from_str_radix(hex, 16).unwrap()).unwrap();
-            let _ = service.registry.material_glyph(ch).unwrap();
+        let icon_face = service.registry.icon_face_id();
+        for &role in crate::Icon::ALL {
+            let _ = service
+                .registry
+                .glyph(&icon_face, role.character())
+                .unwrap();
         }
         let first = service
             .registry

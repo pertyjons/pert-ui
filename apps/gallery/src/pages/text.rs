@@ -847,10 +847,38 @@ fn truncation_example() -> Result<Element, GeometryError> {
     ))
 }
 
-pub(crate) fn fonts_and_icons(ui: &Runtime) -> Result<Element, AppError> {
+pub(crate) fn fonts_and_icons(
+    ui: &Runtime,
+    material_icons: &pert_ui_material_icons::MaterialIcons,
+    material_symbols: &pert_ui_material_symbols::MaterialSymbols,
+) -> Result<Element, AppError> {
     let fonts = ui.fonts();
     let alternate = fonts.register(FontData::bundled(FontRole::Monospace))?;
-    let alternate_icon = fonts.material_icon("expand_circle_down")?;
+    let alternate_icon = material_icons.icon("expand_circle_down")?;
+    let symbol_samples = [
+        (
+            "Match case",
+            Icon::MatchCase,
+            material_symbols.icon("match_case")?,
+        ),
+        (
+            "Match word",
+            Icon::WholeWord,
+            material_symbols.icon("match_word")?,
+        ),
+        (
+            "Settings",
+            Icon::Settings,
+            material_symbols.icon("settings")?,
+        ),
+        ("Search", Icon::Search, material_symbols.icon("search")?),
+        ("Save", Icon::Save, material_symbols.icon("save")?),
+        (
+            "Folder",
+            Icon::Folder,
+            material_symbols.icon("folder_open")?,
+        ),
+    ];
     let status = ui.signal("Ready".to_owned());
     let rich = RichText::new()
         .icon(Icon::Settings)
@@ -1060,6 +1088,26 @@ pub(crate) fn fonts_and_icons(ui: &Runtime) -> Result<Element, AppError> {
                     ]),
                 ),
             ],
+        ),
+        section(
+            "icon-packs",
+            "Built-in roles alongside Material Symbols",
+            [Element::new(
+                "symbol-comparison",
+                Wrap::new(symbol_samples.into_iter().map(|(title, builtin, symbol)| {
+                    Element::new(
+                        title,
+                        Label::new(
+                            RichText::new()
+                                .icon(builtin)
+                                .gap()
+                                .icon(symbol)
+                                .gap()
+                                .text(title),
+                        ),
+                    )
+                })),
+            )],
         ),
         section(
             "icon-catalog",

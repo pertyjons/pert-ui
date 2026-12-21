@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 pert-ui = { workspace = true, features = ["desktop"] }
+pert-ui-material-icons.workspace = true
 pert-ui-noto.workspace = true
 
 [lints]

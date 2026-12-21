@@ -16755,7 +16755,6 @@ pub const pert_ui_runtime::FontManager::MAX_TOTAL_BYTES: usize
 pub fn pert_ui_runtime::FontManager::default_font(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::FontFamilyId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::default_font_binding(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::ReadSignal<core::option::Option<pert_ui_runtime::FontFamilyId>>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::icon_glyph(&self, pert_ui_runtime::FontId, char) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::FontManager::material_icon(&self, &str) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::register(&self, pert_ui_runtime::FontData) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::register_family(&self, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<pert_ui_runtime::FontFamilyId, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::reset_default(&self, pert_ui_runtime::FontRole) -> core::result::Result<(), pert_ui_runtime::RuntimeError>

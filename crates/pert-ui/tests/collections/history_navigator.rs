@@ -445,10 +445,11 @@ fn callback_only_redescription_keeps_generated_parts_without_updates() {
 }
 
 #[test]
-fn the_history_icons_have_glyphs_in_the_bundled_font() {
+fn the_history_icons_have_glyphs_in_the_material_icons_pack() {
     let ui = Runtime::new();
+    let icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts()).unwrap();
     for name in ["arrow_back", "arrow_forward", "history"] {
-        assert!(ui.fonts().material_icon(name).is_ok(), "{name}");
+        assert!(icons.icon(name).is_ok(), "{name}");
     }
 }
 

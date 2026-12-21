@@ -550,16 +550,20 @@ ui.mount_tree(Element::new("close", Tooltip::new(
 
 An icon font swap needs a codepoint mapping because different fonts use different
 characters for the same symbol. `icon_glyph` validates a character in one exact
-registered font; no icon fallback occurs. `material_icon` resolves any snake_case
-name in the bundled catalog through a setup-time linear lookup. `set_overrides`
-atomically replaces all role overrides; omitted roles use their bundled glyphs.
-Duplicate roles and foreign fonts reject the entire change.
+registered font; no icon fallback occurs. For the complete Material Icons Outlined
+or Material Symbols Outlined catalogs, register the optional
+`pert-ui-material-icons` or `pert-ui-material-symbols` icon pack once during
+startup and keep the handle for read-only lookups. `set_overrides` atomically
+replaces all role overrides; omitted roles use the built-in subset for standard
+`Icon` roles. Duplicate roles and foreign fonts reject the entire change.
 
 ```rust
 use pert_ui::{Icon, Runtime};
+use pert_ui_material_icons::MaterialIcons;
 
 let ui = Runtime::new();
-let alternate = ui.fonts().material_icon("expand_circle_down")?;
+let pack = MaterialIcons::register(&ui.fonts())?;
+let alternate = pack.icon("expand_circle_down")?;
 ui.icons().set(Icon::ChevronDown, alternate)?;
 // Existing selects and custom uses of ChevronDown follow this mapping.
 ui.icons().set_overrides([])?;

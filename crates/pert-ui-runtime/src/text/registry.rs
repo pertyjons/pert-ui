@@ -246,16 +246,6 @@ impl Registry {
         }
         families
     }
-    pub(crate) fn material_glyph(&self, character: char) -> Result<IconGlyph, FontError> {
-        self.glyph(
-            &FontId {
-                owner: self.owner.clone(),
-                index: self.icon_face,
-                family: self.icon_family,
-            },
-            character,
-        )
-    }
     #[cfg(test)]
     pub(crate) fn icon_face_id(&self) -> FontId {
         FontId {

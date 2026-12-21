@@ -105,6 +105,8 @@ run_listings() {
     listing pert-ui-scene serde --features serde
     listing pert-ui-runtime default
     listing pert-ui-runtime serde --features serde
+    listing pert-ui-material-icons default
+    listing pert-ui-material-symbols default
     listing pert-ui-widgets default
     listing pert-ui-cpu default
     listing pert-ui-wgpu default

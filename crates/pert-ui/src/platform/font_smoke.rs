@@ -22,7 +22,7 @@ impl FontSmoke {
         let font = ui
             .fonts()
             .register(FontData::bundled(FontRole::Monospace))?;
-        let glyph = ui.fonts().material_icon("expand_circle_down")?;
+        let glyph = ui.fonts().icon_glyph(font.clone(), 'V')?;
         let root = ui.mount_tree(Element::new(
             "font-smoke",
             Column::new([

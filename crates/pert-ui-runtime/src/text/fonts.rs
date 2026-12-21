@@ -1,9 +1,10 @@
 //! Font sources and stable local identities; registration remains in the text service.
 use std::{collections::HashSet, fmt, rc::Rc, sync::Arc};
 
-// Material Icons is embedded here; Noto Sans and Noto Sans Mono come from `pert-ui-noto`.
+// Built-in standard icon roles subset; Noto text fonts come from `pert-ui-noto`,
+// and full icon packs live in `pert-ui-material-icons` / `pert-ui-material-symbols`.
 pub(crate) static MATERIAL_ICONS: &[u8] =
-    include_bytes!("../../assets/MaterialIconsOutlined-Regular.otf");
+    include_bytes!("../../assets/MaterialIconsOutlined-Builtin.otf");
 
 /// Matching attributes extracted from one face by `fontique`.
 #[derive(Clone, Copy, Debug)]
@@ -446,8 +447,8 @@ pub enum FontError {
     /// character.
     #[error("icon character {0:?} is missing from its font")]
     MissingGlyph(char),
-    /// No bundled Material Icons Outlined entry has the name held here.
-    #[error("no Material icon is named `{0}`")]
+    /// No entry in the icon catalog has the name held here.
+    #[error("no icon is named `{0}`")]
     UnknownIcon(String),
     /// A replacement set lists the same semantic icon more than once.
     #[error("duplicate icon override")]

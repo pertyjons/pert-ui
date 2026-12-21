@@ -1,0 +1,25 @@
+[package]
+name = "pert-ui-material-icons"
+description = "Optional full Material Icons Outlined icon pack for pert-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The Rust crate wrapper is dual-licensed under MIT OR Apache-2.0; the bundled
+# Material Icons Outlined font asset is redistributed under Apache-2.0.
+license = "(MIT OR Apache-2.0) AND Apache-2.0"
+repository.workspace = true
+documentation = "https://docs.rs/pert-ui-material-icons"
+readme = "README.md"
+keywords = ["gui", "icons", "material-icons", "fonts"]
+categories = ["gui"]
+include = ["/src/**", "/assets/**", "/README.md", "/LICENSE-MIT", "/LICENSE-APACHE"]
+
+[dependencies]
+pert-ui-runtime.workspace = true
+
+[dev-dependencies]
+pert-ui-material-symbols.workspace = true
+pert-ui-noto.workspace = true
+
+[lints]
+workspace = true

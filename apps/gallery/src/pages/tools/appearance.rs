@@ -572,24 +572,23 @@ impl Component for FollowFonts {
     }
 }
 
-/// Use only names from the bundled upstream catalog. FontManager resolves
-/// each visible row against the bundled font, independently of role overrides.
+/// Names from the optional Material Icons Outlined pack catalog.
 fn material_names() -> impl Iterator<Item = &'static str> {
-    include_str!(
-        "../../../../../crates/pert-ui-runtime/assets/MaterialIconsOutlined-Regular.codepoints"
-    )
-    .lines()
-    .filter_map(|line| line.split_once(' ').map(|(name, _)| name))
+    pert_ui_material_icons::MaterialIcons::names()
 }
 
-fn material_browser(ui: &Runtime, draft: &Signal<String>) -> Result<Element, RuntimeError> {
-    let fonts = ui.fonts();
+fn material_browser(
+    ui: &Runtime,
+    material_icons: &pert_ui_material_icons::MaterialIcons,
+    draft: &Signal<String>,
+) -> Result<Element, RuntimeError> {
+    let material_icons = material_icons.clone();
     let source = DataSource::new(material_names().collect::<Vec<_>>())
         .search_text(|name| name.to_string())
         .list_rows(
             |name| name.to_string(),
             move |name| {
-                let text = match fonts.material_icon(name) {
+                let text = match material_icons.icon(name) {
                     Ok(glyph) => RichText::new().icon(glyph).gap().text(*name),
                     Err(error) => RichText::from(format!("{name} · {error}")),
                 };
@@ -632,7 +631,11 @@ fn material_browser(ui: &Runtime, draft: &Signal<String>) -> Result<Element, Run
     .key("material-browser"))
 }
 
-pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Element, AppError> {
+pub(crate) fn typography(
+    ui: &Runtime,
+    status: &Signal<String>,
+    material_icons: &pert_ui_material_icons::MaterialIcons,
+) -> Result<Element, AppError> {
     let fonts = ui.fonts();
     let sans = fonts.default_font(FontRole::Body)?;
     let mono = fonts.default_font(FontRole::Monospace)?;
@@ -704,18 +707,18 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
             .key(format!("choose-{role:?}")),
         );
     }
-    let browser = material_browser(ui, &name)?;
+    let browser = material_browser(ui, material_icons, &name)?;
     let apply = {
-        let (icon, name, status, icons, fonts) = (
+        let (icon, name, status, icons, material_icons) = (
             icon.clone(),
             name.clone(),
             status.clone(),
             ui.icons(),
-            fonts.clone(),
+            material_icons.clone(),
         );
         Button::new("Use this glyph", move |_| {
             let role = icon.get()?;
-            match fonts.material_icon(name.get()?.trim()) {
+            match material_icons.icon(name.get()?.trim()) {
                 Ok(glyph) => {
                     icons.set(role, glyph)?;
                     status.set(format!("Updated {role:?}."))
@@ -734,8 +737,8 @@ pub(crate) fn typography(ui: &Runtime, status: &Signal<String>) -> Result<Elemen
         })
         .leading_icon(Icon::Refresh)
     };
-    let fonts_known = fonts.clone();
-    let preview = name.map(move |name| match fonts_known.material_icon(name.trim()) {
+    let preview_icons = material_icons.clone();
+    let preview = name.map(move |name| match preview_icons.icon(name.trim()) {
         Ok(glyph) => RichText::new().icon(glyph).gap().text("Preview"),
         Err(_) => RichText::from("No Material icon has this name.".to_owned()),
     })?;
@@ -863,13 +866,13 @@ mod tests {
     }
 
     #[test]
-    fn material_names_are_unique_and_resolve_in_the_bundled_font() {
+    fn material_names_are_unique_and_resolve_in_the_icon_pack() {
         let ui = Runtime::new();
-        let fonts = ui.fonts();
+        let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts()).unwrap();
         let mut keys = std::collections::BTreeSet::new();
         for name in material_names() {
             assert!(keys.insert(name), "{name}");
-            assert!(fonts.material_icon(name).is_ok(), "{name}");
+            assert!(material_icons.icon(name).is_ok(), "{name}");
         }
         assert!(keys.contains("folder_open"));
     }

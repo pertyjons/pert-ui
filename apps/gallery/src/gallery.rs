@@ -267,6 +267,8 @@ impl Gallery {
             .spawn(producer, None)
             .map_err(ApplicationError::new)?;
         let desk = crate::pages::tools::desk::ThemeDesk::new(ui, &status)?;
+        let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts())?;
+        let material_symbols = pert_ui_material_symbols::MaterialSymbols::register(&ui.fonts())?;
         let mut categories = Vec::new();
         for category in crate::catalogue::CATEGORIES {
             let mut pages = Vec::new();
@@ -324,7 +326,7 @@ impl Gallery {
                     Page::Dragdrop => drag_and_drop(ui)?,
                     Page::Virtual => virtual_list(ui)?,
                     Page::Text => typography(ui)?,
-                    Page::Fonts => fonts_and_icons(ui)?,
+                    Page::Fonts => fonts_and_icons(ui, &material_icons, &material_symbols)?,
                     Page::Theme => themes()?,
                     Page::SurfaceEditor => {
                         wide_page([crate::pages::tools::gradient_editor::editor(ui, &desk)?])
@@ -336,7 +338,9 @@ impl Gallery {
                     ]),
                     Page::PaletteEditor => crate::pages::tools::appearance::palette(ui, &desk)?,
                     Page::MetricEditor => crate::pages::tools::appearance::metrics(ui, &desk)?,
-                    Page::TypeEditor => crate::pages::tools::appearance::typography(ui, &status)?,
+                    Page::TypeEditor => {
+                        crate::pages::tools::appearance::typography(ui, &status, &material_icons)?
+                    }
 
                     Page::Images => images(ui)?,
                     Page::Shapes => vector_shapes()?,
