@@ -8,48 +8,59 @@ use crate::history::GalleryHistory;
 use pert_ui::component::*;
 use pert_ui::prelude::*;
 
+mod artwork;
+use artwork::Illustration;
+
 const SOURCE: &str = include_str!("start.rs");
 const FIRST_WINDOW: &str = include_str!("../../../../crates/pert-ui/examples/getting_started.rs");
 
 /// What a visitor may want to build, and the pages that show how.
-const GOALS: &[(&str, &str, &[Page])] = &[
+const GOALS: &[(Illustration, &str, &str, &[Page])] = &[
     (
+        Illustration::Settings,
         "A form or settings",
         "Fields with labels, checks and errors.",
         &[Page::Fields, Page::Controls, Page::SignIn],
     ),
     (
+        Illustration::Window,
         "An application window",
         "Menus, a toolbar and panels around the work.",
         &[Page::Shells, Page::Toolbar, Page::ToolWindows],
     ),
     (
+        Illustration::Table,
         "Lists and tables",
         "From a few rows to a hundred thousand.",
         &[Page::Collections, Page::Dragdrop, Page::Files],
     ),
     (
-        "Questions and messages",
+        Illustration::Messages,
+        "Dialogs and messages",
         "Dialogs, notifications and help.",
         &[Page::Surfaces, Page::Popups, Page::Progress],
     ),
     (
-        "Values to turn and watch",
-        "Knobs, sliders, meters and signals.",
-        &[Page::Input, Page::Numbers, Page::Meters],
+        Illustration::Signal,
+        "Signals and controls",
+        "Knobs, meters and waves.",
+        &[Page::Input, Page::Numbers, Page::Meters, Page::Vectors],
     ),
     (
+        Illustration::Landscape,
         "Drawing",
         "Shapes, gradients, images and zoom.",
         &[Page::Shapes, Page::Gradients, Page::Transforms],
     ),
     (
+        Illustration::Palette,
         "A look of its own",
         "Colors, fills, sizes and typefaces.",
         &[Page::Presets, Page::PaletteEditor, Page::SurfaceEditor],
     ),
     (
-        "A component of your own",
+        Illustration::Component,
+        "Custom components",
         "Measure, paint and respond.",
         &[Page::Build, Page::Text, Page::Keyboard],
     ),
@@ -57,7 +68,7 @@ const GOALS: &[(&str, &str, &[Page])] = &[
 
 pub(crate) fn welcome(places: &GalleryHistory) -> Result<Element, RuntimeError> {
     let mut cards = Vec::new();
-    for (title, about, pages) in GOALS {
+    for &(art, title, about, pages) in GOALS {
         let links = pages.iter().filter_map(|&target| {
             let (_, entry) = crate::catalogue::destination(target)?;
             let places = places.clone();
@@ -69,23 +80,28 @@ pub(crate) fn welcome(places: &GalleryHistory) -> Result<Element, RuntimeError> 
             Some(link.key(entry.key))
         });
         let rows = Column::new([
-            Label::new(*title)
+            art.key("illustration"),
+            Label::new(title)
                 .style(TextStyle::Heading)
                 .key("goal-title"),
-            Label::new(*about)
+            Label::new(about)
                 .color_role(ColorRole::Muted)
                 .key("goal-about"),
-            Column::new(links).gap(4).key("links"),
+            Column::new(links).gap(2).key("links"),
         ]);
         cards.push(
             Container::new(rows.key("goal"))
                 .padding(MetricRole::GroupPadding)
                 .size_limits(SizeLimits::new(
-                    Size::from([234, 206]),
+                    Size::from([234, 258]),
                     Constraints::new(Some(234.0), None)?,
                 )?)
                 .background_role(ColorRole::SurfaceContainer)
                 .border_role(ColorRole::PanelBorder)
+                .shadow_role(
+                    Shadow::new(Length::from(4)).with_offset(Point::new(0., 2.)?),
+                    ColorRole::Shadow,
+                )
                 .key(format!("goal {title}")),
         );
     }
@@ -99,7 +115,7 @@ pub(crate) fn welcome(places: &GalleryHistory) -> Result<Element, RuntimeError> 
         (
             "find",
             Icon::Search,
-            "Find: type a component's name in the field at the left, such as Slider or MultiSelect.",
+            "Find: open the page list and search for a component such as Slider or MultiSelect.",
         ),
         (
             "try",

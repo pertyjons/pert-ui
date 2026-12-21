@@ -270,27 +270,26 @@ or verify every state below the fold.
 
 ### Visual direction for slice 8
 
-Start with two small visual studies. Use the gallery's public drawing APIs
-and theme colors. Compare before and after at both inventory widths in
-dark and light themes before applying a treatment to more pages.
+The first visual studies are complete. The [Welcome cards](../docs/screenshots/welcome.png)
+use gradient illustrations and theme shadows. The landscape shares the
+Horizon drawing. The signal card uses the same [drawing function](../apps/gallery/src/pages/wave.rs)
+as the [interactive waveform](../docs/screenshots/waveform.png). The link
+under Signals and controls opens Vector graphics on that still frame.
+Consider using illustration or depth selectively on lesson results and the
+property preview where it clarifies what the visitor is editing.
 
-**Welcome cards.** Give the [goal cards](../apps/gallery/src/pages/start.rs)
-a shared shape, a soft shadow and a gradient accent behind a small drawing.
-Let the subject distinguish each card. Try a miniature window with overlapping
-panels for “An application window”, a layered gradient landscape for “Drawing”
-and a waveform for “Values to turn and watch”. Keep the heading, description
-and links on a quiet background. Preserve wrapping, link targets and focus
-rings. Check that shadows have room between cards and stay inside the page.
-Use the same treatment selectively for lesson results and the property
-preview where it helps distinguish the example from its controls.
+The [gallery player](../apps/gallery/src/pages/animation.rs) owns playback,
+steering and effect selection. It uses `UpdateContext::animate` for live
+frames. Keep these controls local. Revisit a shared clock if another
+application needs the same pause, resume and elapsed-time behavior.
+`Transition` already covers finite changes between scalar targets.
 
-**Curves in motion.** Try a bright moving tip, a fading trail and a subtle
-gradient under a synthetic waveform in the [animation examples](../apps/gallery/src/pages/animation.rs).
-Let the visitor change the speed or amplitude and pause on a frame that
-shows how the layers combine. A still from the same drawing could connect
-the Welcome card to the full demonstration. Keep the existing paused start
-and reduced-motion behavior. Verify that pausing or leaving the page stops
-animation work and that moving the curve leaves surrounding controls idle.
+Reviewed CPU captures of Welcome and Vector graphics in both themes and
+widths from the inventory. The Gradients capture matched its dark 1280 × 800
+baseline byte for byte. The [headless test](../apps/gallery/src/tests/animation.rs)
+checks the link, paused start, amplitude and palette changes, reset, effect
+switching, reduced motion and idling after leaving the preview. Only one
+component updated in the sampled playing frame. Native review remains open.
 
 For [Level & trace](../apps/gallery/src/live.rs), try a restrained accent on
 the latest sample or a translucent range band behind a curve. Check that
@@ -300,9 +299,8 @@ synthetic demonstration.
 
 ### Recommended order for slice 8
 
-Begin with the Welcome cards and one animated curve above. Then use the
-following order for the remaining page changes. Page keys work with
-`--page`.
+The next change concerns the narrow gallery shell and Tool windows.
+Page keys work with `--page`.
 
 | Order | Pages | Current evidence and proposed check |
 |---|---|---|

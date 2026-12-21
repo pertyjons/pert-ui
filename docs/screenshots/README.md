@@ -28,7 +28,8 @@ Each view is the whole window on the page with the given key.
 | Screenshot | Gallery page (key) | What it shows |
 |---|---|---|
 | [Amiga scrollers](amiga-scrollers.png) | Animation › Scrollers (`scrollers`) | A sine scroller with a bitmap greeting, copper bars and a checkerboard ball. |
-| [Welcome](welcome.png) | Start here › Welcome (`welcome`) | What to build and the pages that show it, beside the searchable page list. |
+| [Welcome](welcome.png) | Start here › Welcome (`welcome`) | Illustrated goal cards beside the searchable page list. |
+| [Waveform](waveform.png) | Animation › Vector graphics (`vectors`) | The paused vector waveform with its gradient fill and travelling highlight. |
 | [Build your own](build-your-own.png) | Start here › 3. Build your own (`build`) | A lesson that builds a rating component one method at a time, with its source. |
 | [Toolbar](toolbar.png) | Controls & forms › Toolbar (`toolbar`) | The dark Violet palette, grouped actions and readouts, an editable name and compact numeric controls. |
 | [Tool windows](tool-windows.png) | Menus, windows & feedback › Tool windows (`tool-windows`) | A workspace with tool stripes on three edges, a docked file tree beside the editor, and the switches for what its user may rearrange. |

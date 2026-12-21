@@ -233,22 +233,28 @@ impl Component for Landscape {
         Ok(Size::new(space.width().unwrap_or(680.), 165.)?)
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        p.with_clip(Rect::from_size(p.size()), |p| self.paint_scene(p))
+        p.with_clip(Rect::from_size(p.size()), |p| {
+            self.sky.paint_scene(p, self.sun)
+        })
     }
 }
 
-impl Landscape {
-    fn paint_scene(&self, p: &mut Painter) -> Result<(), DrawError> {
+pub(super) fn welcome_scene(p: &mut Painter) -> Result<(), DrawError> {
+    Sky::Afterglow.paint_scene(p, 0.68)
+}
+
+impl Sky {
+    fn paint_scene(self, p: &mut Painter, position: f32) -> Result<(), DrawError> {
         let size = p.size();
         let (w, h) = (size.width(), size.height());
         if w <= 0. || h <= 0. {
             return Ok(());
         }
-        let c = self.sky.colors();
+        let c = self.colors();
         let horizon = h * 0.69;
         let sun = Point::new(
-            w * (0.12 + 0.76 * self.sun),
-            h * (0.46 - 0.23 * (std::f32::consts::PI * self.sun).sin()),
+            w * (0.12 + 0.76 * position),
+            h * (0.46 - 0.23 * (std::f32::consts::PI * position).sin()),
         )?;
         let sky = Gradient::linear(
             Point::default(),

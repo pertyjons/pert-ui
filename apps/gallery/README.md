@@ -81,7 +81,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 
 | Category › page | Launch key for `--page` | What to try |
 |---|---|---|
-| Start here › Welcome | `welcome` | Choose what you want to build below, or type a component's name in the field at the left. |
+| Start here › Welcome | `welcome` | Choose what you want to build, or open Vector graphics under Signals and controls to play the waveform. |
 | Start here › 1. Compose a view | `compose` | Choose a step and see which line of code adds which part. |
 | Start here › 2. Give it state | `remember` | Type a name and press Add. The list, the count and the button follow the same two signals. |
 | Start here › 3. Build your own | `build` | Hover over a star and slide to another for help. Click to rate, or focus the rating and press the arrow keys. Then step through how it is made. |
@@ -131,7 +131,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare linear, radial and sweep gradients below it. |
 | Text, graphics & appearance › Level & trace | `meters` | Start the producer. Compare the latest samples on the gauge with the held peak on the meter. Scroll to Linked measurements to compare the same time across plots and inspect a logarithmic frequency response. |
 | Animation › Pixel effects | `pixels` | Click the plasma and press Space to cycle palettes, then press 2 to fly through the tunnel. |
-| Animation › Vector graphics | `vectors` | Drag to rotate, then press 2 to twist the mesh into rubber. |
+| Animation › Vector graphics | `vectors` | Click the wave and drag up to increase its amplitude. Press Space to change colors. |
 | Animation › Scrollers | `scrollers` | Edit the greeting, then click the preview and hold Up to deepen the wave. |
 | Animation › Particles | `particles` | Click the stars and hold Space for warp speed, then press 2 and Space for a ripple. |
 | Tools & runtime › Workspace | `workspace` | Capture an arrangement, change the divider and restore. The saved layout returns. |
@@ -178,8 +178,14 @@ controls. With the preview focused, 1 and 2 switch effects, P toggles
 playback, R resets the effect, F changes the preview height and Escape
 restores the smaller size. The greeting on **Scrollers** is editable.
 
-These original effects borrow from the Amiga demoscene. **Vector graphics**
-projects a mesh into `Painter` strokes. The other previews generate complete
+**Vector graphics** opens on the waveform from the Welcome card. Drag
+horizontally to change speed or vertically to change amplitude. The arrow
+keys do the same. Space cycles palettes. Open **Waveform drawing code** for
+the sampled paths, gradient fill and moving highlight. Press 1 to rotate a
+wireframe, 2 to twist it or 3 to return to the wave.
+
+These original effects borrow from the Amiga demoscene. The vector previews
+use `Painter` directly. The other previews generate complete
 320 × 256 RGBA frames and scale them with nearest-neighbour sampling.
 Open **Code** to see how the preview requests frames with `animate()`.
 

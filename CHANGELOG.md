@@ -23,6 +23,10 @@ history (this file at commit f5fde76).
   with their SIL OFL 1.1 notices). `pert-ui-runtime` now depends on
   `pert-ui-noto` for its default text fonts without changing runtime behavior.
 
+- The gallery opens with illustrated cards. Vector graphics starts with an
+  interactive waveform. Keys 1 and 2 still select the wireframe and rubber
+  mesh, and 3 returns to the waveform.
+
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.
 

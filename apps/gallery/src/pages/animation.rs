@@ -7,6 +7,7 @@ use std::{collections::HashMap, f32::consts::TAU, rc::Rc, time::Duration};
 enum Effect {
     Plasma,
     Tunnel,
+    Wave,
     Wireframe,
     Rubber,
     Sine,
@@ -20,6 +21,7 @@ impl Effect {
         match self {
             Self::Plasma => "Plasma",
             Self::Tunnel => "Tunnel",
+            Self::Wave => "Waveform",
             Self::Wireframe => "Wireframe",
             Self::Rubber => "Rubber vectors",
             Self::Sine => "Sine scroll",
@@ -36,6 +38,9 @@ impl Effect {
             }
             Self::Tunnel => {
                 "Arrows steer and accelerate   ·   Shift boosts   ·   Hold Space to warp"
+            }
+            Self::Wave => {
+                "Left/right adjust speed   ·   Up/down adjust amplitude   ·   Space changes palette"
             }
             Self::Wireframe | Self::Rubber => {
                 "Arrows rotate   ·   Shift + arrows roll and zoom   ·   Space changes shape"
@@ -92,8 +97,10 @@ pub(crate) fn particles(ui: &Runtime) -> Result<Element, RuntimeError> {
 }
 
 fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, RuntimeError> {
+    // Keep the existing 1 and 2 shortcuts for the two mesh demos.
+    let waves = first == Effect::Wireframe;
     let playback = ui.signal(Playback {
-        effect: first,
+        effect: if waves { Effect::Wave } else { first },
         paused: true,
         enlarged: false,
         reset: 0,
@@ -111,41 +118,45 @@ fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, R
         })
         .key(key)
     };
-    let controls = Wrap::new([
-        select("first", 1, first),
-        select("second", 2, second),
-        action(
-            "pause",
-            playback
-                .read_only()
-                .map(|s| {
-                    if s.paused {
-                        "Play".to_owned()
-                    } else {
-                        "Pause".to_owned()
-                    }
-                })?
-                .into(),
-            |s| s.paused = !s.paused,
-        ),
-        action("reset", "Reset".into(), |s| {
-            s.reset = s.reset.wrapping_add(1)
-        }),
-        action(
-            "enlarge",
-            playback
-                .read_only()
-                .map(|s| {
-                    if s.enlarged {
-                        "Shrink".to_owned()
-                    } else {
-                        "Enlarge".to_owned()
-                    }
-                })?
-                .into(),
-            |s| s.enlarged = !s.enlarged,
-        ),
-    ])
+    let mut effects = vec![select("first", 1, first), select("second", 2, second)];
+    if waves {
+        effects.push(select("wave", 3, Effect::Wave));
+    }
+    let controls = Wrap::new(
+        effects.into_iter().chain([
+            action(
+                "pause",
+                playback
+                    .read_only()
+                    .map(|s| {
+                        if s.paused {
+                            "Play".to_owned()
+                        } else {
+                            "Pause".to_owned()
+                        }
+                    })?
+                    .into(),
+                |s| s.paused = !s.paused,
+            ),
+            action("reset", "Reset".into(), |s| {
+                s.reset = s.reset.wrapping_add(1)
+            }),
+            action(
+                "enlarge",
+                playback
+                    .read_only()
+                    .map(|s| {
+                        if s.enlarged {
+                            "Shrink".to_owned()
+                        } else {
+                            "Enlarge".to_owned()
+                        }
+                    })?
+                    .into(),
+                |s| s.enlarged = !s.enlarged,
+            ),
+        ]),
+    )
     .key("transport");
     let hint = ReadSignal::combine((&playback, &motion), |(s, m)| {
         let mode = if *m == MotionPreference::Reduced {
@@ -193,6 +204,18 @@ fn player(ui: &Runtime, first: Effect, second: Effect) -> Result<Vec<Element>, R
         "shortcuts",
         "Click to play or drag to steer. With preview focus, P plays or pauses, R resets, F enlarges and Esc shrinks.",
     ));
+    if waves {
+        items.push(
+            Collapsible::new(
+                "Waveform drawing code",
+                crate::code::CodePanel::new(|| include_str!("wave.rs").to_owned())
+                    .key("wave-source"),
+            )
+            .persist(false)
+            .key("wave-code")
+            .with_searchable(false),
+        );
+    }
     Ok(items)
 }
 
@@ -322,6 +345,9 @@ impl Component for Screen {
             match code {
                 Digit1 => self.playback.update(|s| s.effect = self.first)?,
                 Digit2 => self.playback.update(|s| s.effect = self.second)?,
+                Digit3 if self.first == Effect::Wireframe => {
+                    self.playback.update(|s| s.effect = Effect::Wave)?
+                }
                 KeyP => self.playback.update(|s| s.paused = !s.paused)?,
                 KeyR => self
                     .playback
@@ -392,7 +418,12 @@ impl Component for Screen {
         let rect = Rect::from_size(size);
         p.fill_rect(rect, Color::from_srgb8(6, 5, 23, 255));
         let effect = self.current.effect;
-        if matches!(effect, Effect::Wireframe | Effect::Rubber) {
+        if effect == Effect::Wave {
+            let size = Size::new(w, h)?;
+            p.with_clip(Rect::from_size(size), |p| {
+                super::wave::draw(p, size, self.scene.travel, self.scene.y, self.scene.variant)
+            })?;
+        } else if matches!(effect, Effect::Wireframe | Effect::Rubber) {
             p.with_clip(Rect::new(0., 0., w, h)?, |p| {
                 self.scene.vectors(p, w, h, effect == Effect::Rubber)
             })?;
@@ -488,6 +519,10 @@ impl Scene {
             Wireframe | Rubber => {
                 self.x = (self.x + dx * 2.).rem_euclid(TAU);
                 self.y = (self.y + dy * 2.).rem_euclid(TAU);
+            }
+            Wave => {
+                self.speed = (self.speed + dx * 2.).clamp(0.1, 4.);
+                self.y = (self.y + dy).clamp(-1., 1.);
             }
             Sine | Spiral => {
                 self.speed = (self.speed + dx * 2.).clamp(-4., 4.);
@@ -643,7 +678,9 @@ impl Scene {
                     }
                 }
             }
-            Effect::Wireframe | Effect::Rubber => unreachable!("vectors go directly to Painter"),
+            Effect::Wave | Effect::Wireframe | Effect::Rubber => {
+                unreachable!("vectors go directly to Painter")
+            }
         }
         frame.0
     }

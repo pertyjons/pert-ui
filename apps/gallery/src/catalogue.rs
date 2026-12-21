@@ -95,7 +95,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Welcome",
                 purpose: "Find the component you need and the code that builds it.",
                 components: "App Runtime Element",
-                help: "Choose what you want to build below, or type a component's name in the field at the left.",
+                help: "Choose what you want to build, or open Vector graphics under Signals and controls to play the waveform.",
             },
             Entry {
                 page: Page::Compose,
@@ -529,9 +529,9 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 page: Page::Vectors,
                 key: "vectors",
                 title: "Vector graphics",
-                purpose: "Project a 3D wireframe into scalable strokes.",
-                components: "Painter StrokeStyle rubber wireframe",
-                help: "Drag to rotate, then press 2 to twist the mesh into rubber.",
+                purpose: "Layer gradients along a wave or rotate a 3D mesh.",
+                components: "Painter StrokeStyle waveform rubber wireframe",
+                help: "Click the wave and drag up to increase its amplitude. Press Space to change colors.",
             },
             Entry {
                 page: Page::Scrollers,

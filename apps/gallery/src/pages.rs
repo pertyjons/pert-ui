@@ -15,3 +15,4 @@ pub(crate) mod start;
 pub(crate) mod surfaces;
 pub(crate) mod text;
 pub(crate) mod tools;
+mod wave;

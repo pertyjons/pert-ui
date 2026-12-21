@@ -63,6 +63,7 @@ fn animation_effects_switch_and_repeat_does_not_cycle_the_palette() {
             press(&mut ui, KeyCode::Digit2);
             assert!(changed != pixels(&mut ui));
         } else {
+            press(&mut ui, KeyCode::Digit1);
             let before = ui.paint().unwrap().commands().len();
             press(&mut ui, KeyCode::Digit2);
             assert!(ui.paint().unwrap().commands().len() > before);
@@ -191,4 +192,55 @@ fn two_physical_left_arrows_share_one_direction_until_both_are_released() {
     let one = run(None);
     assert!(one == run(Some(KeyCode::ArrowLeft)));
     assert!(one == run(Some(KeyCode::Native(42))));
+}
+
+#[test]
+fn welcome_link_opens_a_still_wave_and_only_the_playing_preview_ticks() {
+    let (mut ui, root) = mounted();
+    let welcome = page(&ui, &root, "welcome");
+    let link = find(&ui, &welcome, "vectors");
+    assert!(ui.reveal(&link).unwrap().is_revealed());
+    settle(&mut ui);
+    assert!(ui.next_deadline().is_none());
+    click(&mut ui, &link);
+    settle(&mut ui);
+    let view = page(&ui, &root, "vectors");
+    let screen = find(&ui, &view, "amiga-screen");
+    ui.focus(&screen).unwrap();
+    settle(&mut ui);
+    assert!(ui.next_deadline().is_none());
+    assert!(
+        text(&ui, "instructions")
+            .iter()
+            .any(|s| s.contains("Waveform"))
+    );
+    let still = ui.paint().unwrap().vectors().to_vec();
+    press(&mut ui, KeyCode::ArrowUp);
+    assert!(still != ui.paint().unwrap().vectors());
+    let palette = ui.paint().unwrap().gradients().to_vec();
+    press(&mut ui, KeyCode::Space);
+    assert!(palette != ui.paint().unwrap().gradients());
+    press(&mut ui, KeyCode::KeyR);
+    assert!(still == ui.paint().unwrap().vectors());
+    press(&mut ui, KeyCode::KeyP);
+    let frame = ui.flush(ui.now() + Duration::from_millis(50)).unwrap();
+    assert_eq!(frame.components_updated, 1);
+    assert!(still != ui.paint().unwrap().vectors());
+    press(&mut ui, KeyCode::KeyP);
+    assert!(ui.next_deadline().is_none());
+    press(&mut ui, KeyCode::Digit1);
+    assert!(
+        text(&ui, "instructions")
+            .iter()
+            .any(|s| s.contains("Wireframe"))
+    );
+    press(&mut ui, KeyCode::Digit3);
+    assert!(still == ui.paint().unwrap().vectors());
+    press(&mut ui, KeyCode::KeyP);
+    choose_setting(&mut ui, 2, 1);
+    assert!(ui.next_deadline().is_none());
+    choose_setting(&mut ui, 2, 0);
+    assert!(ui.next_deadline().is_some());
+    open(&mut ui, &root, "welcome");
+    assert!(ui.next_deadline().is_none());
 }
