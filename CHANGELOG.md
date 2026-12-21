@@ -35,6 +35,9 @@ history (this file at commit f5fde76).
   lessons mark changed lines, compare state APIs and explain the live rating.
   Layout examples mark gaps, spare space, pane limits and clipped edges.
   Physical keys highlights held keys and reports repeats and releases.
+  Property grid edits a live channel preview. Toolbar can demonstrate
+  overflow at any window width. Control matrix shows the same values
+  across editable, read-only and disabled controls.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.

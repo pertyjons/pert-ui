@@ -16,7 +16,10 @@ For examples of `DataSource`, compare [Collections](src/pages/data.rs)
 (filtered and sorted options) and [Tool windows](src/pages/layout/tool_windows.rs)
 (a tree built from parent keys).
 
-In **Property grid**, change the name to light the left corner dot by Check.
+In **Property grid**, change the channel settings and watch the synthetic
+waveforms. Press Enter or leave the field to apply Voices and Offset. Drag
+the divider between a label and its editor to resize both grids.
+Change the name to light the left corner dot by Check.
 Clear the field to light the right one too. The button stays in place.
 
 In **Knobs & sliders**, type 110 in **Working range**. The dial moves
@@ -121,10 +124,10 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Controls & forms › Field status | `fields` | Leave the name empty and press Check. The editor receives focus and displays the reason. |
 | Controls & forms › Adaptive forms | `forms` | Drag the divider while editing a field. The columns reflow and the draft survives. |
 | Controls & forms › Sign-in form | `sign-in` | Enter a short user name and submit it. Revert clears the refused draft. |
-| Controls & forms › Property grid | `properties` | Resize the label column in either section. Both grids stay aligned. |
+| Controls & forms › Property grid | `properties` | Change the interpolation mode, voice count or color and watch the channel preview. |
 | Controls & forms › Color controls | `colors` | Edit the hex value or drag in the picker. Both views show the saved color. |
-| Controls & forms › Toolbar | `toolbar` | Narrow the toolbar to move groups into More. The actions and their values remain available. |
-| Controls & forms › Control matrix | `matrix` | Switch density or Light mode and compare heights, contrast and read-only states across the matrix. |
+| Controls & forms › Toolbar | `toolbar` | Turn on Narrow preview and open More. Change the session name, then restore the full width. |
+| Controls & forms › Control matrix | `matrix` | Edit the Default column in State matrix and compare the same values across all three states. |
 | Menus, windows & feedback › Menu bar | `menus` | Activate New sketch in File and observe Save become available. F10 focuses the menu bar. |
 | Menus, windows & feedback › Popups & help | `popups` | Open the popover, then press Escape. Focus returns to its opener. Rest the pointer on different parts of the large area to move its help. |
 | Menus, windows & feedback › Dialogs & notifications | `surfaces` | Open the nested confirmation and cancel it. The parent form remains open. |

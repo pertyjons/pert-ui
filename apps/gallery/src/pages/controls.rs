@@ -5,9 +5,37 @@ use crate::samples::{Canvas, KeyPad};
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::windowing::*;
-use pert_ui::{IntervalTimer, MotionPreference};
+use pert_ui::{IntervalTimer, MotionPreference, component::*};
 use pert_ui_extras::{ArcOrigin, Fader, FaderOrigin, Knob, KnobVariant};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
+
+/// Constrain the same mounted toolbar so popovers and edits keep their identity.
+struct ToolbarPreview {
+    toolbar: Option<Element>,
+    narrow: ReadSignal<bool>,
+    compact: bool,
+}
+impl Component for ToolbarPreview {
+    fn take_children(&mut self) -> Vec<Element> {
+        self.toolbar.take().into_iter().collect()
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.compact = cx.read(&self.narrow)?;
+        Ok(())
+    }
+    fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
+        cx.limits(0)
+    }
+    fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
+        let width = if self.compact {
+            let least = cx.measurement().limits(0)?.minimum().width();
+            size.width().min(least.max(360.))
+        } else {
+            size.width()
+        };
+        cx.place(0, Rect::new(0., 0., width, size.height())?)
+    }
+}
 
 fn inline_section(ui: &mut Runtime, id: ParameterId) -> Result<Element, AppError> {
     let count = ui.signal(8_i64);
@@ -307,6 +335,7 @@ pub(crate) fn toolbar_page(
         ],
     )?
     .attached_below();
+    let narrow = ui.signal(false);
     let strip = channel_strip(ui, strip_ids)?;
     let bump_load = load.clone();
     let bump_position = position.clone();
@@ -317,9 +346,16 @@ pub(crate) fn toolbar_page(
             [
                 intro(
                     "toolbar-help",
-                    "A global toolbar: icon actions, latched toggles, a stepped tempo, a snap select, an icon choice with a contextual group that appears only for the erase tool, an editable name and read-only readouts. Compare the smaller muted captions with the full-size values, units and action text. Narrow the window and groups move behind the More button; widen it and they return. Change density above: the strip scales with every other control.",
+                    "More holds groups that no longer fit. Double-click the session name or press F2 to edit it. Select the eraser to reveal its extra options.",
                 ),
-                Element::new("global-toolbar", toolbar),
+                Checkbox::new(narrow.clone(), "Narrow preview").key("narrow-toolbar"),
+                ToolbarPreview {
+                    toolbar: Some(toolbar.key("global-toolbar")),
+                    narrow: narrow.read_only(),
+                    compact: false,
+                }
+                .key("toolbar-preview")
+                .structural(),
                 Element::new(
                     "toolbar-mirror",
                     Wrap::new([

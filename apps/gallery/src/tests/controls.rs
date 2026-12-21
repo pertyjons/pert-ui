@@ -242,6 +242,21 @@ fn toolbar_page_collapses_when_narrow_and_drives_real_bindings() {
     press(&mut ui, KeyCode::ArrowLeft);
     assert_eq!(text(&ui, "tool-mirror"), vec!["Tool: select"]);
     assert_eq!(hidden(&ui), 1.0);
+    // Resize the mounted toolbar, then edit the session inside More.
+    let narrow = find(&ui, &root, "narrow-toolbar");
+    click(&mut ui, &narrow);
+    assert!(collapsed(&ui) >= 1.);
+    let more = find(&ui, &find(&ui, &toolbar, "more"), "button");
+    click(&mut ui, &more);
+    let session = find(&ui, &toolbar, "name");
+    ui.focus(&session).unwrap();
+    press(&mut ui, KeyCode::F2);
+    ui.text_input("Keys").unwrap();
+    press(&mut ui, KeyCode::Enter);
+    press(&mut ui, KeyCode::Escape);
+    click(&mut ui, &narrow);
+    assert_eq!(collapsed(&ui), 0.);
+    assert_eq!(text(&ui, "name-mirror"), ["Name: Keys"]);
     // Narrowing the window moves groups into the overflow surface; widening
     // restores them and the moved controls keep their bound values.
     ui.set_viewport(Viewport::new(420.0, 640.0, 1.0).unwrap())
@@ -257,7 +272,7 @@ fn toolbar_page_collapses_when_narrow_and_drives_real_bindings() {
         .unwrap();
     settle(&mut ui);
     assert_eq!(collapsed(&ui), 0.0);
-    assert_eq!(text(&ui, "name-mirror"), vec!["Name: Bass"]);
+    assert_eq!(text(&ui, "name-mirror"), vec!["Name: Keys"]);
     ui.clear_focus();
     settle(&mut ui);
     assert!(ui.next_deadline().is_none());
@@ -505,6 +520,7 @@ fn the_property_grid_page_aligns_sections_and_checks_its_name() {
     click(&mut ui, &reset);
     assert_eq!(width(&ui, "general-grid"), InspectValue::Number(140.0));
 
+    assert_eq!(text(&ui, "preview-name"), ["Channel 1"]);
     // An empty name fails the gallery's rule; focus moves to its editor.
     let name = find(&ui, &root, "name-input");
     ui.focus(&name).unwrap();
@@ -515,6 +531,7 @@ fn the_property_grid_page_aligns_sections_and_checks_its_name() {
     }
     let check = find(&ui, &root, "property-check");
     click(&mut ui, &check);
+    assert_eq!(text(&ui, "preview-name"), ["Unnamed channel"]);
     assert_eq!(text(&ui, "property-outcome")[0], "1 error(s)");
     assert_eq!(ui.focused(), Some(name));
     assert!(ui.validation_report().issues.is_empty());
@@ -1044,4 +1061,61 @@ fn the_slider_follows_only_a_confirmed_range_extension() {
     driver.type_text("10").unwrap();
     driver.key(KeyCode::Enter).unwrap();
     assert_eq!(reading(driver.runtime()), Some((10., Some(10.))));
+}
+
+#[test]
+fn the_channel_overview_tracks_the_inspector_and_stacks_when_narrow() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "properties");
+    let page = page(&ui, &root, "properties");
+    let bounds = |ui: &Runtime, key| ui.bounds(&find(ui, &page, key)).unwrap().unwrap();
+    let preview = bounds(&ui, "channel-preview");
+    assert!(preview.x() + preview.width() <= bounds(&ui, "inspector").x());
+    assert!(bounds(&ui, "color-input").width() <= 96.);
+    let enabled = find(&ui, &page, "enabled-input");
+    let before = ui.paint().unwrap().gradients().to_vec();
+    click(&mut ui, &enabled);
+    assert_eq!(text(&ui, "preview-summary"), ["Audio processing off"]);
+    assert_ne!(before, ui.paint().unwrap().gradients());
+    click(&mut ui, &enabled);
+    let voices = find(&ui, &page, "voices-input");
+    ui.focus(&voices).unwrap();
+    press(&mut ui, KeyCode::ArrowUp);
+    assert!(text(&ui, "preview-summary")[0].contains("4 voices"));
+    press(&mut ui, KeyCode::Enter);
+    assert!(text(&ui, "preview-summary")[0].contains("5 voices"));
+    ui.set_viewport(Viewport::new(680., 800., 1.).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    let preview = bounds(&ui, "channel-preview");
+    assert!(preview.y() + preview.height() <= bounds(&ui, "inspector").y());
+    assert!(text(&ui, "preview-summary")[0].contains("5 voices"));
+}
+
+#[test]
+fn matrix_edits_follow_across_all_three_states() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "matrix");
+    let check = find(&ui, &root, "m-chk-def");
+    click(&mut ui, &check);
+    for key in ["m-chk-def", "m-chk-ro", "m-chk-dis"] {
+        let snapshot = ui.inspect();
+        let item = snapshot.components.iter().find(|c| c.key == key).unwrap();
+        assert_eq!(
+            item.details.properties["checked"],
+            InspectValue::Bool(false)
+        );
+    }
+    let initial = parameter_base(&mut ui, "matrix_gain");
+    let slider = find(&ui, &root, "m-sld-def");
+    ui.focus(&slider).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    let gain = parameter_base(&mut ui, "matrix_gain");
+    assert_ne!(gain, initial);
+    assert_eq!(parameter_base(&mut ui, "matrix_gain_ro"), gain);
+    let ro = find(&ui, &root, "m-sld-ro");
+    ui.focus(&ro).unwrap();
+    press(&mut ui, KeyCode::ArrowLeft);
+    assert_eq!(parameter_base(&mut ui, "matrix_gain_ro"), gain);
+    assert_eq!(parameter_base(&mut ui, "matrix_gain"), gain);
 }

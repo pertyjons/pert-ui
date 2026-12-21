@@ -1,9 +1,36 @@
 //! Side-by-side control matrix across states, densities and narrow widths.
-use crate::gallery::{intro, section, setting_segments, wide_page};
-use pert_ui::Density;
+use crate::gallery::{intro, page, section, setting_segments};
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
+use pert_ui::{Density, component::*};
 use pert_ui_extras::Knob;
+
+// Read-only access is a parameter specification. Mirror the current gain
+// into the separate read-only parameter during the writable event phase.
+struct GainComparison {
+    grid: Option<Element>,
+    source: ReadSignal<f32>,
+    target: ParameterHost<f32>,
+    mirrored: f32,
+}
+
+impl Component for GainComparison {
+    fn take_children(&mut self) -> Vec<Element> {
+        self.grid.take().into_iter().collect()
+    }
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        if cx.read_paint(&self.source)? != self.mirrored {
+            cx.notifier().request();
+        }
+        Ok(())
+    }
+    fn deliver_notifications(&mut self, _: &mut EventContext) -> Result<(), RuntimeError> {
+        let value = self.source.get()?;
+        self.target.write_base(value)?;
+        self.mirrored = value;
+        Ok(())
+    }
+}
 
 pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
     let theme = ui.theme();
@@ -89,12 +116,20 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
         ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?.read_only(),
     )?;
     ui.keep_alive(h_rw);
-    ui.keep_alive(h_ro);
+    let gain = p_rw.snapshot().map(|value| value.effective)?;
+    let selection = ui.signal(0_u8);
+    let tags = ui.signal(vec![0_u8]);
+    let text = ui.signal(String::from("Channel 1"));
+    let checked = ui.signal(true);
+    let toggled = ui.signal(true);
+    let segment = ui.signal(0_u8);
     let caption = |key: &str, text: &str| {
-        Label::new(text)
+        Row::new([Label::new(text)
             .style(TextStyle::Caption)
             .color_role(ColorRole::Muted)
-            .key(key)
+            .key("caption")])
+        .align(Align::Center)
+        .key(key)
     };
     let grid = Grid::new(
         [
@@ -113,68 +148,65 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
             Label::new("—").color_role(ColorRole::Muted).key("m-btn-ro"),
             Button::new("Save", |_| Ok(())).disabled().key("m-btn-dis"),
             caption("r-sel", "Select"),
-            Select::new(ui, ui.signal(0_u8), choices())?
+            Select::new(ui, selection.clone(), choices())?
                 .key("m-sel-def")
                 .with_label("Default select"),
-            Select::new(ui, ui.signal(0_u8), choices())?
+            Select::new(ui, selection.clone(), choices())?
                 .read_only()
                 .key("m-sel-ro")
                 .with_label("Read-only select"),
-            Select::new(ui, ui.signal(0_u8), choices())?
+            Select::new(ui, selection, choices())?
                 .disabled()
                 .key("m-sel-dis")
                 .with_label("Disabled select"),
             caption("r-multi", "MultiSelect"),
-            MultiSelect::new(ui, ui.signal(Vec::new()), choices())?
+            MultiSelect::new(ui, tags.clone(), choices())?
                 .placeholder("Tags")
                 .key("m-multi-def")
                 .with_label("Default multi-select"),
-            MultiSelect::new(ui, ui.signal(vec![0_u8]), choices())?
+            MultiSelect::new(ui, tags.clone(), choices())?
+                .placeholder("Tags")
                 .read_only()
                 .key("m-multi-ro")
                 .with_label("Read-only multi-select"),
-            MultiSelect::new(ui, ui.signal(Vec::new()), choices())?
+            MultiSelect::new(ui, tags, choices())?
                 .placeholder("Tags")
                 .disabled()
                 .key("m-multi-dis")
                 .with_label("Disabled multi-select"),
             caption("r-field", "TextField"),
-            TextField::new(ui.signal(String::from("Editable")))
+            TextField::new(text.clone())
                 .key("m-field-def")
                 .with_label("Default text field"),
-            TextField::new(ui.signal(String::from("Read-only")))
+            TextField::new(text.clone())
                 .read_only()
                 .key("m-field-ro")
                 .with_label("Read-only text field"),
-            TextField::new(ui.signal(String::from("Disabled")))
+            TextField::new(text)
                 .disabled()
                 .key("m-field-dis")
                 .with_label("Disabled text field"),
             caption("r-chk", "Checkbox"),
-            Checkbox::new(ui.signal(true), "Active").key("m-chk-def"),
-            Checkbox::new(ui.signal(true), "Active")
+            Checkbox::new(checked.clone(), "Active").key("m-chk-def"),
+            Checkbox::new(checked.clone(), "Active")
                 .read_only()
                 .key("m-chk-ro"),
-            Checkbox::new(ui.signal(true), "Active")
-                .disabled()
-                .key("m-chk-dis"),
+            Checkbox::new(checked, "Active").disabled().key("m-chk-dis"),
             caption("r-tog", "Toggle"),
-            Toggle::new(ui.signal(true), "Active").key("m-tog-def"),
-            Toggle::new(ui.signal(true), "Active")
+            Toggle::new(toggled.clone(), "Active").key("m-tog-def"),
+            Toggle::new(toggled.clone(), "Active")
                 .read_only()
                 .key("m-tog-ro"),
-            Toggle::new(ui.signal(true), "Active")
-                .disabled()
-                .key("m-tog-dis"),
+            Toggle::new(toggled, "Active").disabled().key("m-tog-dis"),
             caption("r-seg", "Segmented"),
-            SegmentedControl::new(ui.signal(0_u8), choices())?
+            SegmentedControl::new(segment.clone(), choices())?
                 .key("m-seg-def")
                 .with_label("Default segmented control"),
-            SegmentedControl::new(ui.signal(0_u8), choices())?
+            SegmentedControl::new(segment.clone(), choices())?
                 .read_only()
                 .key("m-seg-ro")
                 .with_label("Read-only segmented control"),
-            SegmentedControl::new(ui.signal(0_u8), choices())?
+            SegmentedControl::new(segment, choices())?
                 .disabled()
                 .key("m-seg-dis")
                 .with_label("Disabled segmented control"),
@@ -191,13 +223,21 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
     .gap(MetricRole::ItemGap)
     .key("matrix-state-grid");
 
+    let grid = GainComparison {
+        grid: Some(grid),
+        mirrored: gain.get()?,
+        source: gain,
+        target: h_ro,
+    }
+    .key("gain-comparison")
+    .structural();
     let states = section(
         "matrix-states",
         "State matrix",
         [
             intro(
                 "matrix-states-help",
-                "Default, read-only and disabled presentations side by side. Read-only controls keep full contrast and focus without editing.",
+                "Read-only controls keep full contrast and accept focus. Disabled controls skip focus. Try Tab to compare them.",
             ),
             ScrollArea::new(grid)
                 .axes(ScrollAxes::Horizontal)
@@ -255,5 +295,5 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
         ],
     );
 
-    Ok(wide_page([one_row, states, narrow]))
+    Ok(page([one_row, states, narrow]))
 }
