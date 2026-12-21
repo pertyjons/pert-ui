@@ -1695,7 +1695,7 @@ impl Component for Tabs {
                     // where the strip's clip ends it: its sides come down to
                     // the baseline and nothing closes it underneath.
                     // Far enough that neither its corners, its border nor the
-                    // focus ring's bands reach back up into the strip.
+                    // focus outline and its clearance reach back up into the strip.
                     let below = radius
                         + border
                         + painter.metric(MetricRole::FocusWidth)

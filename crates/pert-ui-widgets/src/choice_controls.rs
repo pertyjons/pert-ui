@@ -1924,7 +1924,18 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
                     ),
                 )?;
                 if self.input.focused() && self.active.as_ref() == Some(&choice.value) {
-                    p.focus_ring(group, shape)?;
+                    let mut outline = shape;
+                    if index > 0 {
+                        outline = outline
+                            .with_corner(crate::CornerPosition::TopLeft, crate::Corner::SQUARE)
+                            .with_corner(crate::CornerPosition::BottomLeft, crate::Corner::SQUARE);
+                    }
+                    if index + 1 < segments.len() {
+                        outline = outline
+                            .with_corner(crate::CornerPosition::TopRight, crate::Corner::SQUARE)
+                            .with_corner(crate::CornerPosition::BottomRight, crate::Corner::SQUARE);
+                    }
+                    p.focus_ring(rect, outline)?;
                 }
                 Ok(())
             })?;

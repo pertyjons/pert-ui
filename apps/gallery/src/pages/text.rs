@@ -812,7 +812,7 @@ fn truncation_example() -> Result<Element, GeometryError> {
     let column = |key: &str, width: f32| -> Result<Element, GeometryError> {
         Ok(Element::new(
             key.to_owned(),
-            Container::new(Element::new(
+            Container::control(Element::new(
                 "labels",
                 Column::new([
                     Element::new(
@@ -826,7 +826,6 @@ fn truncation_example() -> Result<Element, GeometryError> {
                 ]),
             ))
             .border_role(ColorRole::PanelBorder)
-            .padding(MetricRole::ControlPaddingX)
             .limits(Size::new(0.0, 0.0)?, Some(Size::new(width, f32::MAX)?))?,
         ))
     };

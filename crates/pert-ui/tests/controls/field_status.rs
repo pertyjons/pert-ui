@@ -29,6 +29,52 @@ fn property(ui: &Runtime, key: &str, name: &str) -> InspectValue {
 }
 
 #[test]
+fn focused_fields_keep_the_message_and_leave_the_outline_to_the_control() {
+    for (status, color) in [
+        (FieldStatus::error("Required"), ColorRole::Error),
+        (FieldStatus::warning("Check name"), ColorRole::Warning),
+    ] {
+        let mut ui = ui();
+        let root = ui
+            .mount_tree(
+                Column::new([
+                    Field::new(TextField::new(ui.signal(String::new())).key("name"))
+                        .status(status)
+                        .key("field"),
+                    Button::new("Next", |_| Ok(())).key("next"),
+                ])
+                .key("root"),
+            )
+            .unwrap();
+        draw(&mut ui);
+        let id = find(&ui, &root, "name").unwrap();
+        let bounds = ui.bounds(&id).unwrap().unwrap();
+        ui.focus(&id).unwrap();
+        let scene = draw(&mut ui);
+        let message = colored(&scene, role(&ui, color));
+        assert!(!message.is_empty());
+        assert!(
+            message
+                .iter()
+                .all(|rect| rect.y() >= bounds.y() + bounds.height())
+        );
+        assert!(!colored(&scene, role(&ui, ColorRole::FocusRing)).is_empty());
+        assert_eq!(
+            property(&ui, "field", "outlined"),
+            InspectValue::Bool(false)
+        );
+        ui.focus(&find(&ui, &root, "next").unwrap()).unwrap();
+        let scene = draw(&mut ui);
+        assert!(
+            colored(&scene, role(&ui, color))
+                .iter()
+                .any(|rect| rect.y() < bounds.y() + bounds.height())
+        );
+        assert_eq!(ui.bounds(&id).unwrap(), Some(bounds));
+    }
+}
+
+#[test]
 fn a_field_presents_label_help_and_status_around_any_control() {
     let mut ui = ui();
     let text = ui.signal(String::new());

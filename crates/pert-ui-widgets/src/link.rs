@@ -32,9 +32,11 @@ pub enum LinkUnderline {
 /// [`EventContext::request_reveal`].
 ///
 /// Only the presentation differs from a button. A link is text-sized, in body
-/// typography by default, with no button fill, padding or minimum width: its
-/// size is the text's extent plus [`MetricRole::FocusWidth`] on every side,
-/// which keeps the focus ring off the glyphs. The text uses
+/// typography by default, with no resting fill or minimum width. Each side
+/// reserves [`MetricRole::FocusWidth`] plus twice [`Painter::FOCUS_CONTRAST_WIDTH`]
+/// for the single outline and clear space. Zero focus width removes this inset.
+/// Narrow allocations clip the caption and underline inside this inset.
+/// The text uses
 /// [`ColorRole::Link`] and is underlined while hovered, or always with
 /// [`LinkUnderline::Always`]. A press shows a [`ColorRole::SurfaceHover`]
 /// fill, keyboard focus the usual [`ColorRole::FocusRing`] ring, and an enabled
@@ -222,11 +224,7 @@ impl Component for Link {
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.display_content(), None, self.style)?;
-        let inset = 2.0 * cx.metric(MetricRole::FocusWidth);
-        Ok(Size::new(
-            text.size().width() + inset,
-            text.size().height() + inset,
-        )?)
+        link_size(cx, text.size())
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, _: Size) -> Result<(), RuntimeError> {
         if !cx.is_empty() {
@@ -325,6 +323,12 @@ pub(crate) fn link_semantics(text: &str, enabled: bool) -> Semantics {
     }
 }
 
+/// The minimum allocation that keeps a complete caption inside the focus outline.
+pub(crate) fn link_size(cx: &MeasureContext<'_>, text: Size) -> Result<Size, RuntimeError> {
+    let pad = 2.0 * crate::support::text_focus_inset(cx);
+    Ok(Size::new(text.width() + pad, text.height() + pad)?)
+}
+
 /// How [`paint_link`] presents a link-like control.
 #[derive(Clone, Copy)]
 pub(crate) enum LinkPaint {
@@ -356,7 +360,7 @@ pub(crate) fn paint_link(
         pressed, focused, ..
     } = state
     {
-        // The pressed fill and the focus ring's outer band are one silhouette.
+        // The pressed fill and the focus outline are one silhouette.
         let ring = Length::new(painter.metric(MetricRole::FocusWidth))?;
         let ring_color = painter.color(ColorRole::FocusRing);
         let fill = painter.color(ColorRole::SurfaceHover);
@@ -369,35 +373,39 @@ pub(crate) fn paint_link(
         if let Some(style) = style {
             painter.draw_shape(rect, shape, style)?;
         }
-        if focused {
-            painter.focus_contrast(rect, shape)?;
-        }
     }
     let color = painter.color(match state {
         LinkPaint::Enabled { .. } => ColorRole::Link,
         LinkPaint::Disabled => ColorRole::Muted,
         LinkPaint::Plain => ColorRole::OnSurface,
     });
-    let x = crate::support::centered(size.width(), text.size().width());
-    let y = crate::support::centered(size.height(), text.size().height());
-    text.paint(painter, crate::Point::new(x, y)?, color)?;
-    if let LinkPaint::Enabled {
-        underline: true, ..
-    } = state
-    {
-        let thickness = painter.metric(MetricRole::BorderWidth);
-        // One stroke width below the baseline, kept inside the allocation.
-        let below = text
-            .first_baseline()
-            .map_or(text.size().height(), |baseline| baseline + thickness);
-        let line = Rect::new(
-            x,
-            (y + below).min(size.height() - thickness).max(0.0),
-            text.size().width(),
-            thickness,
-        )
-        .map_err(DrawError::from)?;
-        painter.fill_line(line, color);
-    }
-    Ok(())
+    let area = if matches!(state, LinkPaint::Plain) {
+        rect
+    } else {
+        rect.inset(Length::new(crate::support::text_focus_inset(painter))?)
+    };
+    let x = area.x() + crate::support::centered(area.width(), text.size().width());
+    let y = area.y() + crate::support::centered(area.height(), text.size().height());
+    painter.with_clip(area, |painter| {
+        text.paint(painter, crate::Point::new(x, y)?, color)?;
+        if let LinkPaint::Enabled {
+            underline: true, ..
+        } = state
+        {
+            let thickness = painter.metric(MetricRole::BorderWidth);
+            // One stroke width below the baseline, kept inside the allocation.
+            let below = text
+                .first_baseline()
+                .map_or(text.size().height(), |baseline| baseline + thickness);
+            let line = Rect::new(
+                x,
+                (y + below).min(size.height() - thickness).max(0.0),
+                text.size().width(),
+                thickness,
+            )
+            .map_err(DrawError::from)?;
+            painter.fill_line(line, color);
+        }
+        Ok(())
+    })
 }

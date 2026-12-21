@@ -20,9 +20,8 @@ color until it is overridden itself, and [`Palette::with_default_color`] makes i
 follow again. Following copies a color; overrides never generate other colors.
 Keyboard focus has its own roles, so overriding `Primary` recolors the accent and
 pressed controls without changing the focus ring. The focus ring is drawn
-inward as a `FocusRing` band at `FocusWidth` with a thinner `FocusRingContrast`
-band inside it, which keeps the ring visible on a fill close to `FocusRing`,
-such as a pressed button. A custom component draws the same ring with
+inward as one `FocusRing` stroke at `FocusWidth` on all fills. Choose a focus
+color distinct from both the surrounding surface and pressed controls. A custom component draws the same ring with
 `Painter::focus_ring` and the focused element's bounds and shape.
 
 A modal `Dialog` or quick pick dims the content it blocks with `Scrim`, a

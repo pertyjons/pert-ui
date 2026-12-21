@@ -73,12 +73,7 @@ impl DragFace for TrackFace {
 
     fn paint(&self, p: &mut Painter, state: DragFaceState) -> Result<(), DrawError> {
         let [x, y, w, h] = state.bounds.values();
-        let focus = p.metric(MetricRole::FocusWidth);
-        let inset = if focus > 0.0 {
-            focus + Painter::FOCUS_CONTRAST_WIDTH
-        } else {
-            0.0
-        };
+        let inset = crate::focus_clearance(p);
         let width = w - 2.0 * inset;
         let height = h - 2.0 * inset;
         if width <= 0.0 || height <= 0.0 {

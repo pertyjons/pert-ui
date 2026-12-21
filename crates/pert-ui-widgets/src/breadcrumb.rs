@@ -97,6 +97,9 @@ impl BreadcrumbSegment {
 /// A horizontal path of keyed segments, such as a folder path or a location in
 /// a document outline. Activating a segment reports its key to the owner.
 ///
+/// Each segment reserves at least the space of a focused link, including
+/// the current segment so that moving along the path preserves its size.
+///
 /// Segments are in path order, outermost first. The last segment is the
 /// current location: it is shown in the surface text color and is neither a
 /// Tab stop nor activatable. Every other segment is a link with its own Tab
@@ -493,7 +496,12 @@ impl Component for Breadcrumb {
 /// measurement and the breadcrumb's collapse decision.
 fn crumb_size(cx: &MeasureContext<'_>, content: &RichText) -> Result<Size, RuntimeError> {
     let text = cx.rich_text(content, None, TextStyle::Body)?;
-    Ok(crate::ControlBox::new(cx, crate::ControlBoxKind::Inline).size(text.size())?)
+    let inline = crate::ControlBox::new(cx, crate::ControlBoxKind::Inline).size(text.size())?;
+    let link = crate::link::link_size(cx, text.size())?;
+    Ok(Size::new(
+        inline.width().max(link.width()),
+        inline.height().max(link.height()),
+    )?)
 }
 
 /// One segment of a breadcrumb: a link-like activatable label, or the current

@@ -531,7 +531,7 @@ fn narrow_legend_pages_and_rebuild_cancels_pending_click() -> Result {
 }
 
 #[test]
-fn legend_swatch_clears_both_focus_bands_when_hidden_and_visible() -> Result {
+fn legend_swatch_clears_focus_outline_when_hidden_and_visible() -> Result {
     let mut ui = runtime()?;
     let axis = PlotAxis::linear(0., 10.)?;
     let a = PlotSeries::line(PlotSeriesId::new(), [(1., 2.)])?;

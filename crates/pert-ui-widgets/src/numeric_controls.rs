@@ -719,13 +719,7 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
         Ok(())
     }
     /// Paints the selected face, its readout and interaction outlines.
-    fn paint_face(
-        &self,
-        p: &mut Painter,
-        size: Size,
-        control: Rect,
-        enabled: bool,
-    ) -> Result<(), DrawError> {
+    fn paint_face(&self, p: &mut Painter, control: Rect, enabled: bool) -> Result<(), DrawError> {
         if let Some(face) = &self.face
             && !control.is_empty()
         {
@@ -749,16 +743,26 @@ impl<T: DragValue, F: DragFace> NumericControl<T, F> {
             )?;
         }
         self.paint_value(p, enabled || self.shows_read_only())?;
-        if self.focused && !control.is_empty() {
-            focus_ring(p, control)?;
+        self.paint_outline(p, control)
+    }
+
+    fn paint_outline(&self, p: &mut Painter, rect: Rect) -> Result<(), DrawError> {
+        if rect.is_empty() {
+            return Ok(());
         }
         if self.error.is_some() || matches!(self.outcome, Some(EditOutcome::Rejected(_))) {
             p.stroke_shape(
-                Rect::from_size(size),
+                rect,
                 rounded(p.metric(MetricRole::CornerRadius))?,
-                Length::new(p.metric(MetricRole::FocusWidth))?,
+                Length::new(p.metric(if self.focused {
+                    MetricRole::FocusWidth
+                } else {
+                    MetricRole::BorderWidth
+                }))?,
                 p.color(ColorRole::Error),
             )?;
+        } else if self.focused {
+            focus_ring(p, rect)?;
         }
         Ok(())
     }
@@ -1492,7 +1496,7 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
             return Ok(());
         };
         if self.face.is_some() {
-            return self.paint_face(p, size, control, enabled);
+            return self.paint_face(p, control, enabled);
         }
         let [x, y, width, height] = control.values();
         let vertical = !self.field.inline && self.orientation == Orientation::Vertical;
@@ -1542,36 +1546,40 @@ impl<T: DragValue, F: DragFace> Component for NumericControl<T, F> {
         };
         p.fill_shape(fill, shape, active)?;
         let breadth = diameter * 0.65;
+        // Keep the full drag span and the same thumb center at both endpoints.
+        // Reserve the outline even at rest. Tiny tracks keep half the thumb.
+        let focus = p.metric(MetricRole::FocusWidth);
+        let clearance = if focus > 0.0 {
+            focus + Painter::FOCUS_CONTRAST_WIDTH
+        } else {
+            0.0
+        };
+        let radius = (inset - clearance).max(inset * 0.5);
         let thumb = if vertical {
             Rect::new(
                 x + (short - breadth) / 2.0,
-                y + pos - inset,
+                y + pos - radius,
                 breadth,
-                diameter,
+                2.0 * radius,
             )?
         } else {
             Rect::new(
-                x + pos - inset,
+                x + pos - radius,
                 y + (short - breadth) / 2.0,
-                diameter,
+                2.0 * radius,
                 breadth,
             )?
         };
         p.fill_shape(thumb, shape, active)?;
         self.paint_value(p, enabled || self.shows_read_only())?;
-        let rect = Rect::from_size(size);
-        if self.focused {
-            focus_ring(p, rect)?;
-        }
-        if self.error.is_some() || matches!(self.outcome, Some(EditOutcome::Rejected(_))) {
-            p.stroke_shape(
-                rect,
-                rounded(p.metric(MetricRole::CornerRadius))?,
-                Length::new(p.metric(MetricRole::FocusWidth))?,
-                p.color(ColorRole::Error),
-            )?;
-        }
-        Ok(())
+        // A separate readout is outside the slider's pointer target. Keep
+        // both focus and validation strokes off its text, as for drag faces.
+        let rect = if self.field.inline {
+            Rect::from_size(size)
+        } else {
+            control
+        };
+        self.paint_outline(p, rect)
     }
     fn inspect(&self) -> ComponentDetails {
         let mut d = ComponentDetails::default();
@@ -1951,7 +1959,8 @@ macro_rules! readout_api {
             /// the slot edge. Decimal alignment depends on the font.
             /// Metadata, format or theme changes may resize it.
             /// Constrained allocations clip text without wrapping it or overlapping
-            /// the control. Slider readouts do not start gestures.
+            /// the control. Separate readouts stay outside the focus outline.
+            /// Slider readouts do not start gestures.
             pub fn show_value(mut self, visible: bool) -> Self {
                 self.0.show_value = visible;
                 self

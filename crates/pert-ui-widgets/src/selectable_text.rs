@@ -17,8 +17,11 @@ const MENU: [(TextCommand, &str, StringRole); 2] = [
 /// Read-only text that a reader can select with the pointer or the keyboard
 /// and copy, such as a log message, an error's details or an identifier.
 ///
-/// It looks and measures like a multiline [`Label`]: no frame, the height of
-/// all its lines when [wrapped](Self::wrap) and no scrolling of its own, so
+/// Like a multiline [`Label`], it has no resting frame or scrolling.
+/// Each side reserves [`MetricRole::FocusWidth`] plus twice
+/// [`Painter::FOCUS_CONTRAST_WIDTH`] for the single outline and clear space even at rest.
+/// Zero focus width removes this inset. [Wrapping](Self::wrap) and selection
+/// use the inner text area. The measured height includes every line, so
 /// long text goes in a [`ScrollArea`]. Unlike a label it takes focus (one Tab
 /// stop; empty text is none) and shows a focus ring while focused.
 ///
@@ -122,7 +125,7 @@ pub struct SelectableText {
     shown: RefCell<Option<Shown>>,
     /// Why the latest arrangement refused the current text.
     refusal: RefCell<Option<String>>,
-    arranged: Cell<Option<Size>>,
+    arranged: Cell<Option<Rect>>,
     /// The caption's text as of the latest update, to notice a replacement.
     seen: Option<String>,
     /// A redescription brought another source, read by the next update.
@@ -234,6 +237,12 @@ impl SelectableText {
             return Err(TextEditError::TooLarge.into());
         }
         cx.text(text, if self.wrap { width } else { None }, self.format)
+    }
+    fn text_point(&self, point: Point) -> Result<Point, RuntimeError> {
+        match self.arranged.get() {
+            Some(inner) => Ok(point.offset(-inner.x(), -inner.y())?),
+            None => Ok(point),
+        }
     }
     fn has_shown_text(&self) -> bool {
         self.shown
@@ -408,19 +417,25 @@ impl Component for SelectableText {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        match self.prepare(cx, available.width()) {
-            Ok(layout) => Ok(layout.size()),
-            Err(error) if refused(&error) => Ok(self
-                .shown
-                .borrow()
-                .as_ref()
-                .map_or(Size::ZERO, |shown| shown.layout.size())),
-            Err(error) => Err(error),
-        }
+        let pad = 2. * crate::support::text_focus_inset(cx);
+        let width = available.width().map(|w| (w - pad).max(0.));
+        let size = match self.prepare(cx, width) {
+            Ok(layout) => layout.size(),
+            Err(error) if refused(&error) => {
+                let Some(layout) = self.layout() else {
+                    return Ok(Size::ZERO);
+                };
+                layout.size()
+            }
+            Err(error) => return Err(error),
+        };
+        Ok(Size::new(size.width() + pad, size.height() + pad)?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, size: Size) -> Result<(), RuntimeError> {
-        self.arranged.set(Some(size));
-        match self.prepare(cx.measurement(), Some(size.width())) {
+        let inset = Length::new(crate::support::text_focus_inset(cx.measurement()))?;
+        let inner = Rect::from_size(size).inset(inset);
+        self.arranged.set(Some(inner));
+        match self.prepare(cx.measurement(), Some(inner.width())) {
             Ok(layout) => {
                 let text = self.caption.text();
                 let old = self.selection.get();
@@ -457,20 +472,22 @@ impl Component for SelectableText {
         place_menu(cx, size, self.menu.as_ref())
     }
     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
-        let (Some(layout), Some(size)) = (self.layout(), self.arranged.get()) else {
+        let (Some(layout), Some(bounds)) = (self.layout(), self.arranged.get()) else {
             return Ok(());
         };
-        let bounds = Rect::from_size(size);
+        let origin = Point::new(bounds.x(), bounds.y())?;
         p.with_clip(bounds, |p| -> Result<(), DrawError> {
             let rectangles = self.selection.get().rectangles(&layout)?;
-            let selected: Vec<Rect> = rectangles
-                .into_iter()
-                .map(|r| r.intersection(bounds))
-                .filter(|r| !r.is_empty())
-                .collect();
+            let mut selected = Vec::with_capacity(rectangles.len());
+            for r in rectangles {
+                let r = r.offset(origin.x(), origin.y())?.intersection(bounds);
+                if !r.is_empty() {
+                    selected.push(r);
+                }
+            }
             let unselected_color = p.color(ColorRole::OnSurface);
             if selected.is_empty() {
-                return layout.paint(p, crate::Point::ZERO, unselected_color);
+                return layout.paint(p, origin, unselected_color);
             }
             let bg = p.color(ColorRole::TextSelection);
             for r in &selected {
@@ -506,7 +523,7 @@ impl Component for SelectableText {
                 }
                 if spans.is_empty() {
                     p.with_clip(Rect::new(left, top, right - left, bottom - top)?, |p| {
-                        layout.paint(p, crate::Point::ZERO, unselected_color)
+                        layout.paint(p, origin, unselected_color)
                     })?;
                     continue;
                 }
@@ -525,26 +542,26 @@ impl Component for SelectableText {
                 for &(s0, s1) in &merged {
                     if s0 > cursor {
                         p.with_clip(Rect::new(cursor, top, s0 - cursor, bottom - top)?, |p| {
-                            layout.paint(p, crate::Point::ZERO, unselected_color)
+                            layout.paint(p, origin, unselected_color)
                         })?;
                     }
                     if s1 > s0 {
                         p.with_clip(Rect::new(s0, top, s1 - s0, bottom - top)?, |p| {
-                            layout.paint(p, crate::Point::ZERO, selected_color)
+                            layout.paint(p, origin, selected_color)
                         })?;
                     }
                     cursor = cursor.max(s1);
                 }
                 if right > cursor {
                     p.with_clip(Rect::new(cursor, top, right - cursor, bottom - top)?, |p| {
-                        layout.paint(p, crate::Point::ZERO, unselected_color)
+                        layout.paint(p, origin, unselected_color)
                     })?;
                 }
             }
             Ok(())
         })?;
         if self.focused {
-            crate::choice_controls::focus_ring(p, bounds)?;
+            crate::choice_controls::focus_ring(p, Rect::from_size(p.size()))?;
         }
         Ok(())
     }
@@ -584,7 +601,7 @@ impl Component for SelectableText {
                 let Some(layout) = self.layout() else {
                     return Ok(InputOutcome::Ignored);
                 };
-                let point = cx.to_local(e.position()).unwrap_or(e.position());
+                let point = self.text_point(cx.to_local(e.position()).unwrap_or(e.position()))?;
                 let consecutive =
                     self.click_series
                         .press(cx.now(), e.position(), PointerButton::Primary)
@@ -612,7 +629,8 @@ impl Component for SelectableText {
                 if self.clicks != 3
                     && let Some(layout) = self.layout()
                 {
-                    let point = cx.to_local(e.position()).unwrap_or(e.position());
+                    let point =
+                        self.text_point(cx.to_local(e.position()).unwrap_or(e.position()))?;
                     self.select(
                         cx,
                         self.selection.get().at_point(

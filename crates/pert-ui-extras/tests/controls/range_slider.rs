@@ -191,6 +191,7 @@ fn themed_thumbs_hover_and_pointer_travel_follow_density() {
     driver.pointer(at(10.), PointerKind::Move).unwrap();
     assert!(shows_hover(&mut ui));
     let scene = ui.paint().unwrap();
+    let clearance = metrics.metric(MetricRole::FocusWidth) + Painter::FOCUS_CONTRAST_WIDTH;
     let thumbs = scene
         .commands()
         .iter()
@@ -198,7 +199,7 @@ fn themed_thumbs_hover_and_pointer_travel_follow_density() {
             matches!(
                 c,
                 DrawCommand::DrawShape { geometry: ShapeGeometry::Rect { rect, shape: s }, .. }
-                    if rect.width() == icon && rect.height() == icon * 0.65 && *s == shape
+                    if rect.width() == icon - 2. * clearance && rect.height() == icon * 0.65 && *s == shape
             )
         })
         .count();
@@ -562,4 +563,41 @@ fn formatting_never_reopens_a_dismissed_or_cancelled_preview() {
         pointer(&mut ui, 124., PointerKind::Release(PointerButton::Primary));
     }
     assert_eq!(value.get().unwrap(), prices(10, 50));
+}
+
+#[test]
+fn shared_control_height_tracks_a_button_in_every_density() -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut ui = crate::noto_runtime();
+    ui.set_viewport(Viewport::new(560., 100., 1.25)?)?;
+    let slider = RangeSlider::new(&ui, ui.signal(prices(20, 60)), "Prices")?;
+    let root = ui.mount_tree(
+        Row::new([
+            slider.key("range"),
+            Button::new("Apply", |_| Ok(())).key("apply"),
+        ])
+        .key("filters"),
+    )?;
+    for density in [Density::Compact, Density::Standard, Density::Comfortable] {
+        let theme = ui.theme();
+        theme.set_density(density)?;
+        let defaults = theme.metrics(density)?;
+        for height in [defaults.metric(MetricRole::ControlHeight), 52.] {
+            theme.set_metrics(
+                density,
+                defaults.with_metric(MetricRole::ControlHeight, Length::new(height)?)?,
+            )?;
+            ui.flush(ui.now())?;
+            for key in ["range", "apply"] {
+                assert_eq!(
+                    ui.bounds(&ui.find(&root, &[key])?.unwrap())?
+                        .unwrap()
+                        .height(),
+                    height,
+                    "{key} {density:?}"
+                );
+            }
+        }
+    }
+    Ok(())
 }

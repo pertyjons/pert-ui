@@ -912,3 +912,40 @@ fn bundled_monospace_keeps_the_decimal_and_unit_at_the_same_pixels() {
         }
     }
 }
+
+#[test]
+fn slider_focus_stays_outside_the_readout() -> Result<(), Box<dyn std::error::Error>> {
+    for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+        let mut ui = support::noto_runtime();
+        ui.set_viewport(Viewport::new(360., 300., 0.75)?)?;
+        ui.theme().set_density(Density::Compact)?;
+        let (level, _host) = ui.parameter(
+            ParameterId::new(1, 1, "level")?,
+            ParameterSpec::new("Level", 0., 100., 40.)?,
+        )?;
+        let root = ui.mount_tree(
+            Column::new([Slider::new(level)
+                .orientation(orientation)
+                .show_value(true)
+                .unit("%")
+                .key("slider")])
+            .key("form"),
+        )?;
+        ui.flush(ui.now())?;
+        let before = readout_rects(&ui.paint()?);
+        assert!(!before.is_empty());
+        ui.focus(&ui.find(&root, &["slider"])?.unwrap())?;
+        ui.flush(ui.now())?;
+        let scene = ui.paint()?;
+        assert_eq!(before, readout_rects(&scene));
+        let rings = support::colored(&scene, Palette::dark().color(ColorRole::FocusRing));
+        assert_eq!(rings.len(), 1);
+        for (ink, clip) in before {
+            assert!(
+                !rings[0].intersects(ink.intersection(clip.unwrap())),
+                "{orientation:?}"
+            );
+        }
+    }
+    Ok(())
+}

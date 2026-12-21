@@ -615,7 +615,7 @@ fn wrapped_and_mixed_direction_selections_paint_every_region() {
     let range = selection(&ui, &text);
     let (anchor, focus) = range.split_once("..").unwrap();
     let (anchor, focus): (usize, usize) = (anchor.parse().unwrap(), focus.parse().unwrap());
-    let bounds = ui.bounds(&text).unwrap().unwrap();
+    let bounds = ui.bounds(&text).unwrap().unwrap().inset(4.into());
     let expected: Vec<[f32; 4]> = ui
         .event(&text, |cx| -> Result<Vec<[f32; 4]>, RuntimeError> {
             let layout = cx.text(mixed, Some(bounds.width()), TextStyle::Body)?;

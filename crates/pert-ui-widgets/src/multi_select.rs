@@ -1228,16 +1228,29 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
                 .size()
         };
         let natural = (content.width() + lead + trail).max(cx.metric(MetricRole::ControlWidth));
+        // A removable chip already reserves focus clearance on both sides.
+        // Count that padding only once and always fit the complete wrap.
+        let frame = crate::ControlBox::new(cx, crate::ControlBoxKind::Framed);
+        let height = if chips {
+            let removable = self.chips.as_ref().is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|item| matches!(item.state, ChipState::Removable))
+            });
+            let inset = if removable {
+                vertical.max(crate::support::text_focus_inset(cx))
+            } else {
+                vertical
+            };
+            frame
+                .height((content.height() - 2. * inset).max(0.))
+                .max(content.height())
+        } else {
+            frame.height(content.height())
+        };
         Ok(Size::new(
             a.width().map_or(natural, |width| natural.min(width)),
-            // Chips keep half the control's vertical padding per side, so
-            // one row of them is the control height; the placeholder is
-            // text in a framed control.
-            crate::ControlBox::new(cx, crate::ControlBoxKind::Framed).height(if chips {
-                (content.height() - 2.0 * vertical).max(0.0)
-            } else {
-                content.height()
-            }),
+            height,
         )?)
     }
     fn arrange(&self, cx: &mut ArrangeContext<'_>, s: Size) -> Result<(), RuntimeError> {

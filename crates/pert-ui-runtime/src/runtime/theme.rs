@@ -532,19 +532,15 @@ pub enum ColorRole {
     Outline,
     /// Keyboard focus indicator, independent of the `Primary` accent.
     ///
-    /// The built-in focus ring is drawn inward from the focused element's
-    /// bounds: a band of this color at [`MetricRole::FocusWidth`] and a
-    /// thinner `FocusRingContrast` band directly inside it. A custom
-    /// component draws the same ring with
-    /// [`Painter::focus_ring`](crate::Painter::focus_ring) on its bounds and
-    /// shape. Thin focusable marks such as split dividers take this color
-    /// alone, also while they are dragged. Built-in palettes match their
-    /// `Primary`, but overriding `Primary` does not change it.
+    /// Built-in controls draw a single inward outline with this color and
+    /// [`MetricRole::FocusWidth`]. Custom components use
+    /// [`Painter::focus_ring`](crate::Painter::focus_ring). Thin dividers also
+    /// use this color during dragging. Built-in palettes distinguish the
+    /// outline from the pressed fill, even when both use the same accent hue.
     FocusRing,
-    /// Inner band of the built-in focus ring, which keeps the ring visible
-    /// on a fill that resembles `FocusRing`, such as a pressed or `Primary`
-    /// fill. Built-in palettes keep it at 4.5:1 against `FocusRing` and match
-    /// their `OnPrimary`, but overriding `OnPrimary` does not change it.
+    /// Optional inner stroke color for custom artwork drawn with
+    /// [`Painter::focus_contrast`](crate::Painter::focus_contrast). Built-in
+    /// focus outlines do not read this role.
     FocusRingContrast,
     /// Resting enabled action-control fill. Disabled framed `Button`s
     /// and dropdowns use `Surface` with an `Outline` border instead.
@@ -827,7 +823,7 @@ const COLOR_DEFAULTS: [(ColorRole, Source); COLOR_ROLE_COUNT] = [
     (ColorRole::SurfaceHover,         own(Color::SURFACE_HOVER,   c(0.71, 0.76, 0.84))),
     (ColorRole::Muted,                own(c(0.57, 0.61, 0.68),    c(0.10, 0.13, 0.17))),
     (ColorRole::Outline,              own(Color::MUTED,           c(0.24, 0.28, 0.34))),
-    (ColorRole::FocusRing,            own(Color::ACCENT,          c(0.025, 0.16, 0.55))),
+    (ColorRole::FocusRing,            own(c(0.20, 0.54, 1.0),     c(0.01, 0.075, 0.36))),
     (ColorRole::FocusRingContrast,    own(Color::BACKGROUND,      c(1.0, 1.0, 1.0))),
     (ColorRole::Button,               own(Color::BUTTON,          c(0.46, 0.58, 0.77))),
     (ColorRole::ButtonHover,          own(Color::BUTTON_HOVER,    c(0.36, 0.48, 0.68))),

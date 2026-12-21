@@ -9,6 +9,7 @@ struct Prepared {
     label: TextLayout,
     label_clip: Rect,
     close: Option<(TextLayout, Rect)>,
+    remove_hit: Option<Rect>,
 }
 
 /// A compact, pill-shaped label for a tag, a filter or a chosen item, with an
@@ -38,7 +39,9 @@ struct Prepared {
 /// [`Component::focus_siblings_on_removal`]).
 ///
 /// Colors are the secondary container roles; size follows body text with the
-/// themed control padding, smaller than `ControlHeight`. Inspection reports
+/// themed chip padding. Removable chips reserve room for the focus outline and clearance
+/// above and below the caption and at the rounded end of the remove target,
+/// even while unfocused. Inspection reports
 /// `text` and `removable`, and a removable, enabled chip lists
 /// [`SemanticAction::Dismiss`]. A constrained allocation reserves the trailing
 /// removal target before clipping label ink, including its leading icon. Tiny
@@ -166,37 +169,35 @@ impl Chip {
     fn can_remove(&self) -> bool {
         self.remove.is_some() && self.enabled
     }
-    fn padding(&self, metric: impl Fn(MetricRole) -> f32) -> (f32, f32) {
-        (
-            metric(MetricRole::ControlPaddingX),
-            metric(MetricRole::ControlPaddingY) / 2.0,
-        )
-    }
-    /// Width of the trailing remove button area, including its leading gap.
-    fn remove_width(&self, metric: impl Fn(MetricRole) -> f32) -> f32 {
+    fn leading_padding(&self, cx: &MeasureContext<'_>) -> f32 {
+        let pad = cx.metric(MetricRole::ControlPaddingX);
         if self.can_remove() {
-            metric(MetricRole::IconGap) + metric(MetricRole::IconSize)
+            pad.max(2. * crate::support::text_focus_inset(cx))
         } else {
-            0.0
+            pad
         }
     }
+    // Keep the square target inside the curved end of the pill.
+    fn trailing_padding(cx: &MeasureContext<'_>) -> f32 {
+        (cx.metric(MetricRole::ControlPaddingX) / 2.).max(2. * crate::support::text_focus_inset(cx))
+    }
     /// The remove button's square at the trailing end of a chip of `size`.
-    fn remove_rect(&self, size: Size, metric: impl Fn(MetricRole) -> f32) -> Option<Rect> {
+    fn remove_rect(&self, size: Size, cx: &MeasureContext<'_>) -> Option<Rect> {
         if !self.can_remove() {
             return None;
         }
-        let icon = metric(MetricRole::IconSize)
+        let icon = cx
+            .metric(MetricRole::IconSize)
             .min(size.height())
             .min(size.width());
-        let (pad_x, _) = self.padding(&metric);
-        let right = (size.width() - pad_x / 2.0).max(icon);
+        let right = (size.width() - Self::trailing_padding(cx)).max(icon);
         Rect::new(right - icon, centered(size.height(), icon), icon, icon).ok()
     }
     fn remove_area(&self) -> Option<Rect> {
         self.prepared
             .borrow()
             .as_ref()
-            .and_then(|prepared| prepared.close.as_ref().map(|(_, rect)| *rect))
+            .and_then(|prepared| prepared.remove_hit)
     }
     fn remove_label(&self) -> String {
         match &self.remove_name {
@@ -282,13 +283,26 @@ impl Component for Chip {
     }
     fn measure(&self, cx: &MeasureContext<'_>, _: Constraints) -> Result<Size, RuntimeError> {
         let text = cx.rich_text(&self.display_content(), None, TextStyle::Body)?;
-        let metric = |role| cx.metric(role);
-        let (pad_x, _) = self.padding(metric);
-        let height =
-            crate::ControlBox::new(cx, crate::ControlBoxKind::Chip).height(text.size().height());
+        let frame = ControlBox::new(cx, ControlBoxKind::Chip);
+        if !self.can_remove() {
+            return Ok(frame.size(text.size())?);
+        }
+        let icon = cx.metric(MetricRole::IconSize);
+        let pad_y = frame.padding_y().max(crate::support::text_focus_inset(cx));
+        let content = text.size().height().max(icon);
+        // Share the framed control's allowance for single-line pixel rounding
+        // when the focus outline and clearance fit within its padding.
+        let framed = ControlBox::new(cx, ControlBoxKind::Framed);
+        let mut height = content + 2. * pad_y;
+        if pad_y <= framed.padding_y() {
+            height = height.min(framed.height(content));
+        }
         Ok(Size::new(
-            text.size().width() + 2.0 * pad_x + self.remove_width(metric)
-                - if self.can_remove() { pad_x / 2.0 } else { 0.0 },
+            self.leading_padding(cx)
+                + text.size().width()
+                + cx.metric(MetricRole::IconGap)
+                + icon
+                + Self::trailing_padding(cx),
             height,
         )?)
     }
@@ -298,14 +312,23 @@ impl Component for Chip {
         }
         let m = cx.measurement();
         let label = m.rich_text(&self.display_content(), None, TextStyle::Body)?;
-        let close = match self.remove_rect(size, |role| m.metric(role)) {
+        let close = match self.remove_rect(size, m) {
             Some(rect) => Some((
                 m.rich_text(&RichText::new().icon(Icon::Close), None, TextStyle::Body)?,
                 rect,
             )),
             None => None,
         };
-        let left = m.metric(MetricRole::ControlPaddingX).min(size.width());
+        // Keep the original trailing click area when focus clearance moves the icon inward.
+        let remove_hit = close
+            .as_ref()
+            .map(|(_, icon)| {
+                let right = (size.width() - m.metric(MetricRole::ControlPaddingX) / 2.)
+                    .max(icon.x() + icon.width());
+                Rect::new(icon.x(), icon.y(), right - icon.x(), icon.height())
+            })
+            .transpose()?;
+        let left = self.leading_padding(m).min(size.width());
         let right = close
             .as_ref()
             .map_or(size.width() - left, |(_, rect)| {
@@ -317,6 +340,7 @@ impl Component for Chip {
         *self.prepared.borrow_mut() = Some(Prepared {
             label,
             label_clip,
+            remove_hit,
             close,
         });
         Ok(())
@@ -397,19 +421,17 @@ impl Component for Chip {
         let size = painter.size();
         let rect = Rect::from_size(size);
         let shape = Shape::rounded(Length::new(size.height() / 2.0)?);
-        let mut style = ShapeStyle::fill(painter.color(ColorRole::SecondaryContainer));
+        let fill = painter.color(ColorRole::SecondaryContainer);
+        let mut style = ShapeStyle::fill(fill);
         let ring = self.focused && self.can_remove();
         if ring {
-            // The focus ring's outer band, as one silhouette with the fill.
+            // The focus outline, as one silhouette with the fill.
             style = style.with_border(
                 Length::new(painter.metric(MetricRole::FocusWidth))?,
                 painter.color(ColorRole::FocusRing),
             );
         }
         painter.draw_shape(rect, shape, style)?;
-        if ring {
-            painter.focus_contrast(rect, shape)?;
-        }
         let foreground = if self.remove.is_some() && !self.enabled {
             painter.color(ColorRole::Muted)
         } else {

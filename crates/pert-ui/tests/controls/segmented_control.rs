@@ -205,3 +205,42 @@ fn segments_carry_no_underline_or_baseline() {
         "three segments have two internal edges and no horizontal rule"
     );
 }
+
+#[test]
+fn the_middle_segment_owns_all_four_focus_edges() -> Result<(), Box<dyn std::error::Error>> {
+    let mut ui = runtime();
+    let id = ui.mount_tree(
+        SegmentedControl::new(
+            ui.signal(1),
+            [
+                Choice::new(0, "A"),
+                Choice::new(1, "B"),
+                Choice::new(2, "C"),
+            ],
+        )?
+        .key("group"),
+    )?;
+    ui.flush(ui.now())?;
+    ui.focus(&id)?;
+    ui.flush(ui.now())?;
+    let palette = ui.theme().palette(ui.theme().mode()?)?;
+    let scene = ui.paint()?;
+    let ring = scene
+        .commands()
+        .iter()
+        .find_map(|command| match command {
+            DrawCommand::DrawShape {
+                geometry: ShapeGeometry::Rect { rect, shape },
+                border: Some(b),
+                ..
+            } if b.paint() == Paint::Solid(palette.color(ColorRole::FocusRing)) => {
+                Some((*rect, *shape))
+            }
+            _ => None,
+        })
+        .ok_or("missing segment focus")?;
+    assert_eq!(ring.1, Shape::RECTANGLE);
+    assert_eq!(ring.0.x(), 100.);
+    assert_eq!(ring.0.width(), 100.);
+    Ok(())
+}

@@ -166,3 +166,13 @@ pub use range_slider::{RangeSlider, SliderRange};
 
 #[cfg(feature = "document")]
 pub mod document;
+
+/// Unpainted clearance for control artwork, including at rest.
+fn focus_clearance(p: &pert_ui::Painter) -> f32 {
+    let focus = p.metric(pert_ui::MetricRole::FocusWidth);
+    if focus > 0.0 {
+        focus + pert_ui::Painter::FOCUS_CONTRAST_WIDTH
+    } else {
+        0.0
+    }
+}

@@ -20,6 +20,54 @@ content; the others serve the need their last column names.
 | Advanced: [`Runtime::reconcile_children`] | code holding the runtime replaces a parent's children itself |
 | Advanced: [`UpdateContext::request_children`] | a custom component describes its own children ([custom widgets](crate::guide::custom_widgets)) |
 
+# Page margins and alignment
+
+Use [`Container::page`] once around the content of a page or tab. It follows
+[`MetricRole::ContentMargin`] when the theme changes. A [`Column`] already
+separates a toolbar or row from the next child. Put an editor or table
+directly in a tab when it should reach the edges.
+
+```
+use pert_ui::{Button, Column, Container, Grid, IntoElement, Label, Runtime, Track};
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
+let actions = Grid::new([Track::fixed(120.into()), Track::fixed(160.into())], [
+    Label::new("Storage").key("title"),
+    Button::new("Choose folder", |_| Ok(())).key("choose"),
+])?;
+let page = Container::page(Column::new([
+    actions.key("actions"),
+    Label::new("Changes apply immediately.").key("hint"),
+]).key("settings"));
+ui.mount_tree(page.key("page"))?;
+ui.flush(ui.now())?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Buttons, fields and groups already inset their content. A plain
+[`Container::new`] stays flush, so wrapping a control to add a background
+or clip does not add a second inset. For a custom row of bare content,
+[`Container::control`] follows the theme's horizontal and vertical control
+padding. Override a single axis only when the layout calls for it.
+
+```
+use pert_ui::{Container, Group, IntoElement, Label};
+
+let row = Container::control(Label::new("Reading room").key("title")).key("note");
+// The row supplies the side insets. Keep the group's vertical padding.
+let panel = Group::new(row).padding_x(0).key("notes");
+```
+
+[`Container::padding`] and [`Group::padding`] replace both axes. Later
+`padding_x` and `padding_y` calls replace just their own axis. Zero removes
+that inset and fixed logical lengths stay fixed across density changes.
+
+[`Grid`] centers shorter children vertically like [`Row`]. To preserve the
+previous full-height allocations, set `.align(Align::Stretch)` on the grid.
+Use `.align(Align::Start)` to line up the tops of longer descriptions.
+
 # Views, groups and region layouts
 
 [`RegionLayout`] supplies optional full-width top/bottom regions, middle-band left/right

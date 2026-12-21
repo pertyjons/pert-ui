@@ -1350,8 +1350,7 @@ impl Component for TableRow {
             return Ok(());
         }
         if self.selected {
-            // On the selection fill the two-band ring would read as a dark
-            // frame; one band in the row's text color marks the cell.
+            // The active cell uses the selection foreground on a selected row.
             let width = crate::Length::new(painter.metric(crate::MetricRole::FocusWidth))?;
             painter.stroke_shape(
                 cell,

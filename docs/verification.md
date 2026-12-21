@@ -249,7 +249,7 @@ The machine was shared and GPU clocks were uncontrolled. The scenes differ
 after zoom, so the numbers cannot isolate the cost of a gesture. A visual
 check at scale 1 of the focused Intervals entry in the frequency example showed
 a continuous ring after hiding and restoring the bars. CPU regression tests
-sample both focus bands in the visible and hidden states at scales 1, 1.25
+sample the focus outline and clearance in the visible and hidden states at scales 1, 1.25
 and 2. The gallery test exercises runtime input routing and page changes.
 Native OS gesture translation and other GPUs remain unverified here.
 
@@ -780,9 +780,32 @@ tests only when a repeated check warrants them. `scripts/consistency-guard.sh`
 (invoked via `scripts/gate.sh consistency` and CI's `hygiene` job) runs the
 structural allowlist checks (`ControlBox` padding rules, `Painter::focus_ring`,
 paired `ColorRole::OnButton`, and shared `Shadow` presets) against
-`crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src` and
-`crates/pert-ui-widgets/src`. It requires `ast-grep` and fails if it is absent;
+`crates/pert-ui-scene/src`, `crates/pert-ui-runtime/src`,
+`crates/pert-ui-widgets/src` and `crates/pert-ui-extras/src`. It requires `ast-grep` and fails if it is absent;
 an ad-hoc `rg` fallback does not satisfy the consistency gate.
+
+## Default layout reference
+
+Run `cargo test --locked -p pert-ui-gallery every_gallery_focus_target -- --ignored --nocapture`
+for the extended focus sweep. It visits each page in both palettes and
+checks the frame after focusing each available target from the mounted
+tree. The snapshot bounds the work for dynamically generated lists.
+The consistency gate also rejects explicit inner focus strokes in widgets,
+extras, the gallery and examples.
+
+Run `cargo test --locked -p pert-ui --no-default-features --features cpu,png --test features layout_reference`
+on x86_64 Linux. The workspace tests also exercise this configuration.
+The CPU reference uses bundled Noto at Standard density, dark palette and
+unit scale. Repeated renders matched exactly, so compare decoded RGBA bytes
+with zero tolerance. On failure inspect the printed temporary directory for
+geometry and before/after PNGs. For equal dimensions, the difference PNG
+marks changed pixels in red. Review both images at actual size, check theme
+and density tests and explain any intentional difference in the change.
+Only after visual review copy the accepted after image to
+`crates/pert-ui/tests/fixtures/default-layout.png` and rerun the test.
+For the broader comparison run `bash plans/design-system/run.sh` then
+`bash plans/design-system/review.sh` with ImageMagick and open
+`target/design-audit/review.html`.
 
 ## Package and consumer checks
 

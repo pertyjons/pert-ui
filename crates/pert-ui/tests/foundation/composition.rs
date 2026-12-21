@@ -556,7 +556,8 @@ fn grid_tracks_share_columns_and_weighted_spare_space() {
             tile("d", 40.0, 10.0),
         ],
     )
-    .unwrap();
+    .unwrap()
+    .align(Align::Stretch);
     let root = ui.mount_tree(Element::new("grid", grid)).unwrap();
     ui.flush(ui.now()).unwrap();
     let ids = ui.children(&root).unwrap();

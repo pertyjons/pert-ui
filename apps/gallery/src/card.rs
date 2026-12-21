@@ -265,16 +265,12 @@ pub(crate) fn panel(
 
 /// A page as wide as its window, for tools that use the room.
 pub(crate) fn wide_page(children: impl IntoIterator<Item = Element>) -> Element {
-    Container::new(Sheet::new(children).full().key("sections"))
-        .padding(MetricRole::ContentMargin)
-        .key("page")
+    Container::page(Sheet::new(children).full().key("sections")).key("page")
 }
 
 /// A page's cards below each other.
 pub(crate) fn page(children: impl IntoIterator<Item = Element>) -> Element {
-    Container::new(Sheet::new(children).key("sections"))
-        .padding(MetricRole::ContentMargin)
-        .key("page")
+    Container::page(Sheet::new(children).key("sections")).key("page")
 }
 
 /// The title of a disclosure the gallery adds beside an example, small and

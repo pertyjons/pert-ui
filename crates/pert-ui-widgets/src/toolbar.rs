@@ -69,7 +69,9 @@ impl ToolGroup {
         }
     }
     /// Creates a vertical separator. It follows the group before it into the
-    /// overflow surface, where it becomes a horizontal divider.
+    /// overflow surface, where it becomes a horizontal divider. It is hidden
+    /// when no visible group follows it on the same surface. Leading and
+    /// repeated separators take no space.
     pub fn separator(key: impl Into<String>) -> Self {
         Self {
             key: key.into(),
@@ -187,11 +189,6 @@ impl Shared {
     fn index(&self, key: &str) -> Option<usize> {
         self.items.iter().position(|item| item.key == key)
     }
-    fn preceding_group(&self, index: usize) -> Option<usize> {
-        (0..index)
-            .rev()
-            .find(|i| self.items[*i].kind == ItemKind::Group)
-    }
     /// Reads every group's presence binding for the current update.
     fn read_shown(&self, cx: &mut UpdateContext) -> Result<Vec<bool>, RuntimeError> {
         self.items
@@ -199,44 +196,31 @@ impl Shared {
             .map(|item| item.shown.as_ref().map_or(Ok(true), |shown| cx.read(shown)))
             .collect()
     }
-    /// Whether contextual state removes this item from both presentations.
-    fn absent(&self, shown: &[bool], index: usize) -> bool {
+    /// A separator belongs to the preceding group. On either surface it
+    /// needs another group after it. Spacers never count as groups.
+    fn visible_on(&self, collapsed: &[bool], shown: &[bool], index: usize, overflow: bool) -> bool {
+        let group_on_surface = |i: usize| {
+            self.items[i].kind == ItemKind::Group && shown[i] && collapsed[i] == overflow
+        };
         match self.items[index].kind {
-            ItemKind::Group => !shown[index],
-            ItemKind::Separator => self
-                .preceding_group(index)
-                .is_some_and(|group| !shown[group]),
-            ItemKind::Spacer => false,
-        }
-    }
-    /// Whether the strip hides this item under a collapse set.
-    fn hidden(&self, collapsed: &[bool], shown: &[bool], index: usize) -> bool {
-        if self.absent(shown, index) {
-            return true;
-        }
-        match self.items[index].kind {
-            ItemKind::Group => collapsed[index],
-            ItemKind::Separator => self
-                .preceding_group(index)
-                .is_some_and(|group| collapsed[group]),
-            ItemKind::Spacer => false,
-        }
-    }
-    /// Whether the overflow surface shows this item under a collapse set.
-    fn overflowed(&self, collapsed: &[bool], shown: &[bool], index: usize) -> bool {
-        if self.absent(shown, index) {
-            return false;
-        }
-        match self.items[index].kind {
-            ItemKind::Group => collapsed[index],
+            ItemKind::Group => group_on_surface(index),
+            ItemKind::Spacer => !overflow,
             ItemKind::Separator => {
-                self.preceding_group(index)
-                    .is_some_and(|group| collapsed[group])
-                    && (index + 1..self.items.len())
-                        .any(|i| self.items[i].kind == ItemKind::Group && collapsed[i] && shown[i])
+                (0..index)
+                    .rev()
+                    .find(|&i| self.items[i].kind != ItemKind::Spacer)
+                    .is_some_and(group_on_surface)
+                    && (index + 1..self.items.len()).any(group_on_surface)
             }
-            ItemKind::Spacer => false,
         }
+    }
+
+    fn hidden(&self, collapsed: &[bool], shown: &[bool], index: usize) -> bool {
+        !self.visible_on(collapsed, shown, index, false)
+    }
+
+    fn overflowed(&self, collapsed: &[bool], shown: &[bool], index: usize) -> bool {
+        self.visible_on(collapsed, shown, index, true)
     }
 }
 

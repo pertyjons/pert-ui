@@ -58,8 +58,9 @@ pub struct Container {
     pending_background: std::cell::Cell<Option<crate::Paint>>,
     painted_background: std::cell::RefCell<Option<crate::Paint>>,
     painted_border: std::cell::Cell<Option<(f32, Color)>>,
-    padding: Option<Spacing>,
-    resolved_padding: std::cell::Cell<Option<f32>>,
+    padding_x: Option<Spacing>,
+    padding_y: Option<Spacing>,
+    resolved_padding: std::cell::Cell<Option<(f32, f32)>>,
     preferred: Option<Size>,
     limits: crate::SizeLimits,
     cursor: Option<crate::CursorIcon>,
@@ -137,6 +138,46 @@ impl Container {
             children: vec![child],
             ..Self::default()
         }
+    }
+    /// Wraps custom content with the theme's control padding on both axes.
+    ///
+    /// Uses [`MetricRole::ControlPaddingX`] on the left and right and
+    /// [`MetricRole::ControlPaddingY`] above and below. Both follow live theme
+    /// changes. This transparent box adds no interaction or minimum control
+    /// height. Built-in buttons and fields already supply their own padding.
+    /// Use [`Self::padding_x`] or [`Self::padding_y`] to override one axis.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Container, IntoElement, Label};
+    /// let row = Container::control(Label::new("Recent notes").key("title"));
+    /// let compact = row.padding_y(0).key("recent");
+    /// ```
+    pub fn control(child: Element) -> Self {
+        Self::new(child)
+            .padding_x(MetricRole::ControlPaddingX)
+            .padding_y(MetricRole::ControlPaddingY)
+    }
+    /// Gives a page one live [`MetricRole::ContentMargin`] on each side.
+    ///
+    /// Use at the root of a form or tab body. Inside a scroll area the
+    /// margin scrolls with the content. [`Self::padding`] replaces it.
+    /// Use [`Self::new`] for a flush surface such as an editor or table.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Container, IntoElement, Label, Runtime, Tab, Tabs};
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    ///     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    ///     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// )?);
+    /// let page = Container::page(Label::new("Recent notes").key("title"));
+    /// ui.mount_tree(Tabs::new([Tab::new("notes", "Notes", page.key("page"))]).key("tabs"))?;
+    /// ui.flush(ui.now())?;
+    /// # Ok::<(), pert_ui::RuntimeError>(())
+    /// ```
+    pub fn page(child: Element) -> Self {
+        Self::new(child).padding(MetricRole::ContentMargin)
     }
     /// Wraps `child` in the shared transient surface frame used by built-in
     /// menus, popovers and dropdowns:
@@ -397,15 +438,30 @@ impl Container {
     /// [`Length`], or a [`MetricRole`] resolved from the theme at each layout,
     /// as [`Spacing`] describes. The default is none; no margin is implicit, and
     /// `MetricRole::ContentMargin` suits an outer content boundary. Each call
-    /// replaces the earlier padding.
-    pub fn padding(mut self, padding: impl Into<Spacing>) -> Self {
-        self.padding = Some(padding.into());
+    /// replaces earlier padding on both axes.
+    pub fn padding(self, padding: impl Into<Spacing>) -> Self {
+        let padding = padding.into();
+        self.padding_x(padding).padding_y(padding)
+    }
+    /// Sets left and right padding, keeping the current top and bottom padding.
+    /// Accepts a theme role or a fixed logical length, including zero, like
+    /// [`Self::padding`]. The last setting for each axis wins.
+    pub fn padding_x(mut self, padding: impl Into<Spacing>) -> Self {
+        self.padding_x = Some(padding.into());
         self
     }
-    fn inset(&self, cx: &MeasureContext<'_>) -> f32 {
-        let value = self.padding.map_or(0.0, |padding| padding.resolve(cx));
-        self.resolved_padding.set(Some(value));
-        value
+    /// Sets top and bottom padding, keeping the current left and right padding.
+    /// Accepts a theme role or a fixed logical length, including zero, like
+    /// [`Self::padding`]. The last setting for each axis wins.
+    pub fn padding_y(mut self, padding: impl Into<Spacing>) -> Self {
+        self.padding_y = Some(padding.into());
+        self
+    }
+    fn insets(&self, cx: &MeasureContext<'_>) -> (f32, f32) {
+        let x = self.padding_x.map_or(0.0, |padding| padding.resolve(cx));
+        let y = self.padding_y.map_or(0.0, |padding| padding.resolve(cx));
+        self.resolved_padding.set(Some((x, y)));
+        (x, y)
     }
     /// Sets a preferred outer size. Parent allocation can differ from this preference.
     pub fn preferred_size(mut self, size: Size) -> Self {
@@ -440,7 +496,8 @@ impl Container {
 }
 impl Component for Container {
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
-        let layout = self.padding != next.padding
+        let layout = self.padding_x != next.padding_x
+            || self.padding_y != next.padding_y
             || self.preferred != next.preferred
             || self.limits != next.limits;
         let rebound =
@@ -474,7 +531,8 @@ impl Component for Container {
             self.bound_opacity = next.opacity;
         }
         self.shadow = next.shadow;
-        self.padding = next.padding;
+        self.padding_x = next.padding_x;
+        self.padding_y = next.padding_y;
         self.preferred = next.preferred;
         self.limits = next.limits;
         self.cursor = next.cursor;
@@ -495,17 +553,17 @@ impl Component for Container {
         } else {
             cx.limits(0)?.minimum()
         };
-        let inset = 2.0 * f64::from(self.inset(cx));
+        let (x, y) = self.insets(cx);
         let own = self.limits.minimum();
         let maximum = self.limits.maximum();
-        let axis = |child: f32, own: f32, maximum: Option<f32>| {
-            (f64::from(child) + inset)
+        let axis = |child: f32, own: f32, maximum: Option<f32>, padding: f32| {
+            (f64::from(child) + 2.0 * f64::from(padding))
                 .max(f64::from(own))
                 .min(maximum.map_or(f64::INFINITY, f64::from)) as f32
         };
         let minimum = Size::new(
-            axis(child.width(), own.width(), maximum.width()),
-            axis(child.height(), own.height(), maximum.height()),
+            axis(child.width(), own.width(), maximum.width(), x),
+            axis(child.height(), own.height(), maximum.height(), y),
         )?;
         Ok(crate::SizeLimits::new(minimum, maximum)?)
     }
@@ -546,14 +604,14 @@ impl Component for Container {
         cx: &MeasureContext<'_>,
         available: Constraints,
     ) -> Result<Size, RuntimeError> {
-        let inset = 2.0 * f64::from(self.inset(cx));
+        let (x, y) = self.insets(cx);
         let available = Constraints::new(
             available
                 .width()
-                .map(|v| (f64::from(v) - inset).max(0.0) as f32),
+                .map(|v| (f64::from(v) - 2.0 * f64::from(x)).max(0.0) as f32),
             available
                 .height()
-                .map(|v| (f64::from(v) - inset).max(0.0) as f32),
+                .map(|v| (f64::from(v) - 2.0 * f64::from(y)).max(0.0) as f32),
         )?;
         let child = if cx.is_empty() {
             Size::ZERO
@@ -565,12 +623,13 @@ impl Component for Container {
             preferred
         } else {
             let maximum = limits.maximum();
-            let axis = |child: f32, maximum: Option<f32>| {
-                (f64::from(child) + inset).min(maximum.map_or(f64::INFINITY, f64::from)) as f32
+            let axis = |child: f32, maximum: Option<f32>, padding: f32| {
+                (f64::from(child) + 2.0 * f64::from(padding))
+                    .min(maximum.map_or(f64::INFINITY, f64::from)) as f32
             };
             Size::new(
-                axis(child.width(), maximum.width()),
-                axis(child.height(), maximum.height()),
+                axis(child.width(), maximum.width(), x),
+                axis(child.height(), maximum.height(), y),
             )?
         };
         Ok(limits.constrain(preferred))
@@ -580,9 +639,9 @@ impl Component for Container {
             return Err(LayoutError::InvalidChild.into());
         }
         if !cx.is_empty() {
-            let p = self.inset(cx.measurement());
-            let px = p.min(size.width() / 2.0);
-            let py = p.min(size.height() / 2.0);
+            let (x, y) = self.insets(cx.measurement());
+            let px = x.min(size.width() / 2.0);
+            let py = y.min(size.height() / 2.0);
             let available = Size::new(
                 (size.width() - 2.0 * px).max(0.0),
                 (size.height() - 2.0 * py).max(0.0),
@@ -600,7 +659,7 @@ impl Component for Container {
     }
     fn inspect(&self) -> crate::ComponentDetails {
         let mut details = crate::ComponentDetails::default();
-        details.box_model.padding = self.resolved_padding.get().map(|value| [value; 4]);
+        details.box_model.padding = self.resolved_padding.get().map(|(x, y)| [y, x, y, x]);
         details.box_model.background = self.painted_background.borrow().as_ref().map(Into::into);
         details.box_model.border =
             self.painted_border
@@ -646,7 +705,7 @@ pub enum Justify {
     SpaceBetween,
 }
 
-/// Where a [`Row`] or [`Column`] places each child across its main axis.
+/// Cross-axis placement for flows and vertical placement within [`Grid`] rows.
 ///
 /// A column aligns children within its width. A row aligns them within the
 /// height of its tallest child, except that `Stretch` fills the height the row
@@ -663,7 +722,7 @@ pub enum Justify {
 pub enum Align {
     /// At the leading edge: left in a column, top in a row. A column's default.
     Start,
-    /// Centered: a row's default.
+    /// Centered within the row, the default for rows and grids.
     Center,
     /// At the trailing edge: right in a column, bottom in a row.
     End,
@@ -1486,7 +1545,8 @@ impl From<MetricRole> for ColumnMinimum {
 
 /// A row-major grid with explicit column tracks and theme item gaps (8 logical pixels at Standard).
 ///
-/// Rows use their tallest child; empty trailing cells consume no content. Columns
+/// Rows use their tallest child and center shorter cells vertically by default.
+/// [`Self::align`] changes placement without changing row heights. Columns
 /// preserve declared hard minimum widths; fixed/weighted tracks constrain wrapping.
 /// The grid reports the sum of its fixed extents, the intrinsic widths of its
 /// content columns, hard child minimums and gaps as its own hard minimum, so a
@@ -1537,10 +1597,11 @@ impl From<MetricRole> for ColumnMinimum {
 /// line up, and lets a child span several columns with
 /// [`Element::with_column_span`].
 ///
-/// Re-describing the grid under the same key applies its gaps and columns;
+/// Re-describing the grid under the same key applies its alignment, gaps and columns;
 /// its children reconcile by key.
 #[must_use]
 pub struct Grid {
+    align: Align,
     row_gap: Option<Spacing>,
     column_gap: Option<Spacing>,
     columns: Columns,
@@ -1577,6 +1638,7 @@ impl Grid {
         let children: Vec<Element> = children.into_iter().collect();
         check_spans(&children, NonZeroU16::MIN)?;
         Ok(Self {
+            align: Align::Center,
             row_gap: None,
             column_gap: None,
             columns: Columns::Tracks(tracks),
@@ -1654,6 +1716,7 @@ impl Grid {
         let children: Vec<Element> = children.into_iter().collect();
         check_spans(&children, columns)?;
         Ok(Self {
+            align: Align::Center,
             row_gap: None,
             column_gap: None,
             columns: Columns::Equal {
@@ -1662,6 +1725,26 @@ impl Grid {
             },
             children,
         })
+    }
+    /// Places children vertically within each row. Replaces any earlier choice.
+    ///
+    /// The default [`Align::Center`] keeps shorter controls at their measured
+    /// height. Use [`Align::Start`] for top-aligned descriptions, [`Align::End`]
+    /// for bottom alignment or [`Align::Stretch`] for full-height surfaces.
+    /// A child with zero measured height fills the row in every alignment.
+    /// Widths, column spans and the height of the row stay unchanged.
+    ///
+    /// ```
+    /// # use pert_ui_widgets as pert_ui;
+    /// use pert_ui::{Align, Grid, IntoElement, Label, Track};
+    /// let grid = Grid::new([Track::fixed(100.into()), Track::fixed(100.into())], [
+    ///     Label::new("Name").key("name"), Label::new("Notes").key("value"),
+    /// ])?.align(Align::Start);
+    /// # Ok::<(), pert_ui::LayoutError>(())
+    /// ```
+    pub fn align(mut self, align: Align) -> Self {
+        self.align = align;
+        self
     }
     /// Sets both the row and the column gap to a fixed length or live theme
     /// role, replacing either set before. Default is `MetricRole::ItemGap`.
@@ -1734,11 +1817,11 @@ impl Grid {
         }
         match &self.columns {
             Columns::Tracks(tracks) => {
-                Self::track_placements(tracks, self.resolved_gaps(cx), cx, available)
+                Self::track_placements(tracks, self.resolved_gaps(cx), cx, available, self.align)
             }
             Columns::Equal { count, minimum } => {
                 let cells = EqualCells::new(*count, *minimum, self.resolved_gaps(cx), cx)?;
-                cells.placements(cx, available)
+                cells.placements(cx, available, self.align)
             }
         }
     }
@@ -1761,6 +1844,7 @@ impl Grid {
         gaps: Gaps,
         cx: &MeasureContext<'_>,
         available: Constraints,
+        align: Align,
     ) -> Result<(Size, Vec<Rect>), RuntimeError> {
         let columns = tracks.len();
         let mut widths = vec![0.0f32; columns];
@@ -1828,7 +1912,14 @@ impl Grid {
             let mut x = 0.0;
             for (column, width) in widths.iter().enumerate() {
                 if row * columns + column < cx.len() {
-                    out.push(rect(x, y, *width, *height)?);
+                    out.push(grid_cell(
+                        x,
+                        y,
+                        *width,
+                        *height,
+                        sizes[row * columns + column].height(),
+                        align,
+                    )?);
                 }
                 x += width + gaps.column;
             }
@@ -1981,6 +2072,7 @@ impl EqualCells {
         &self,
         cx: &MeasureContext<'_>,
         available: Constraints,
+        align: Align,
     ) -> Result<(Size, Vec<Rect>), RuntimeError> {
         let column = match available.width() {
             Some(width) => Self::per_column(width, self.count, self.gaps.column),
@@ -1995,13 +2087,13 @@ impl EqualCells {
         }
         .max(self.floor);
         let mut heights = vec![0.0f32; self.rows];
-        let mut widths = Vec::with_capacity(cx.len());
+        let mut sizes = Vec::with_capacity(cx.len());
         for (index, span) in self.spans.iter().enumerate() {
             let width = self.extent(column, *span);
             let size = cx.measure(index, Constraints::new(Some(width), None)?)?;
             let row = self.cells[index].0;
             heights[row] = heights[row].max(size.height());
-            widths.push(width);
+            sizes.push((width, size.height()));
         }
         // Gaps only between rows, and the bottom of the last row as the
         // height, so a large gap cannot round a row's height away.
@@ -2020,22 +2112,55 @@ impl EqualCells {
             // Multiplied separately, so the first column is at 0 even when a
             // column and a gap together overflow.
             let x = first * column + first * self.gaps.column;
-            out.push(rect(x, tops[*row], widths[index], heights[*row])?);
+            let (width, height) = sizes[index];
+            out.push(grid_cell(
+                x,
+                tops[*row],
+                width,
+                heights[*row],
+                height,
+                align,
+            )?);
         }
         Ok((Size::new(self.extent(column, self.count), y)?, out))
     }
 }
 
+fn grid_cell(
+    x: f32,
+    top: f32,
+    width: f32,
+    row: f32,
+    height: f32,
+    align: Align,
+) -> Result<Rect, RuntimeError> {
+    // A surface without an intrinsic height relies on the cell allocation.
+    if height == 0. || align == Align::Stretch {
+        return rect(x, top, width, row);
+    }
+    let extra = row - height;
+    let offset = match align {
+        Align::Start | Align::Stretch => 0.,
+        Align::Center => extra / 2.,
+        Align::End => extra,
+    };
+    rect(x, top + offset, width, height)
+}
+
 impl Component for Grid {
     fn reconcile(&mut self, next: Self) -> Option<crate::Invalidation> {
         let Self {
+            align,
             row_gap,
             column_gap,
             columns,
             children: _,
         } = next;
-        let changed =
-            self.row_gap != row_gap || self.column_gap != column_gap || self.columns != columns;
+        let changed = self.align != align
+            || self.row_gap != row_gap
+            || self.column_gap != column_gap
+            || self.columns != columns;
+        self.align = align;
         self.row_gap = row_gap;
         self.column_gap = column_gap;
         self.columns = columns;

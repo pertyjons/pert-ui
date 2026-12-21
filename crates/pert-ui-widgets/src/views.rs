@@ -137,7 +137,6 @@ impl Component for View {
 pub struct Group {
     title: crate::support::Caption,
     inner: Container,
-    padding: Spacing,
     framed: bool,
 }
 description_debug!(Group);
@@ -146,7 +145,6 @@ impl Group {
     pub fn new(content: Element) -> Self {
         Self {
             title: crate::support::Caption::new(TextSource::default()),
-            padding: Spacing::Theme(MetricRole::GroupPadding),
             framed: true,
             inner: Container::new(content)
                 .background_paint_role(PaintRole::PanelBackground)
@@ -160,8 +158,21 @@ impl Group {
     /// inward border occupies this padding; zero permits content up to the
     /// edge. Each call replaces the earlier padding.
     pub fn padding(mut self, padding: impl Into<Spacing>) -> Self {
-        self.padding = padding.into();
-        self.inner = self.inner.padding(self.padding);
+        self.inner = self.inner.padding(padding);
+        self
+    }
+    /// Replaces only the left and right group padding, initially
+    /// [`MetricRole::GroupPadding`]. Accepts a live theme role or fixed logical
+    /// length, including zero. A later [`Self::padding`] resets both axes.
+    pub fn padding_x(mut self, padding: impl Into<Spacing>) -> Self {
+        self.inner = self.inner.padding_x(padding);
+        self
+    }
+    /// Replaces only the top and bottom group padding, initially
+    /// [`MetricRole::GroupPadding`]. Accepts a live theme role or fixed logical
+    /// length, including zero. A later [`Self::padding`] resets both axes.
+    pub fn padding_y(mut self, padding: impl Into<Spacing>) -> Self {
+        self.inner = self.inner.padding_y(padding);
         self
     }
     /// Removes the outline, retaining the surface and themed padding.
@@ -199,7 +210,6 @@ impl Component for Group {
         let Self {
             title,
             inner,
-            padding,
             framed,
         } = next;
         // The heading label is a descendant and reconciles itself; the title
@@ -208,28 +218,16 @@ impl Component for Group {
         // subscribed.
         let title_changed = self.title.reconcile(title);
         let inner = self.inner.reconcile(inner);
-        let layout = self.padding != padding;
         let paint = self.framed != framed;
-        self.padding = padding;
         self.framed = framed;
-        if layout {
-            Some(Invalidation::Layout)
-        } else if paint || title_changed {
+        if paint || title_changed {
             inner.max(Some(Invalidation::Paint))
         } else {
             inner
         }
     }
     fn measure_limits(&self, cx: &MeasureContext<'_>) -> Result<SizeLimits, RuntimeError> {
-        let minimum = if cx.is_empty() {
-            Size::ZERO
-        } else {
-            cx.limits(0)?.minimum()
-        };
-        Ok(SizeLimits::at_least(Size::new(
-            minimum.width() + 2.0 * self.padding.resolve(cx),
-            minimum.height() + 2.0 * self.padding.resolve(cx),
-        )?))
+        self.inner.measure_limits(cx)
     }
     fn clips_children(&self) -> bool {
         false

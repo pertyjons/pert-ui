@@ -545,8 +545,9 @@ struct Prepared {
 /// implementing them. The label uses body text in OnSurface. The line below uses
 /// caption text: the help text in Muted, replaced while the status is a warning
 /// or an error by its message in the Warning or Error role. A warning or error
-/// also outlines the control at BorderWidth in that role, above the control's own
-/// drawing; the control's focus indication stays visible beneath it. Blocks are
+/// also outlines the control at BorderWidth in that role while focus is outside
+/// the field. During focus the message remains visible and the control owns
+/// its outline. Blocks are
 /// separated by half the theme ItemGap. A block with no text takes no space, so
 /// a field with help text does not reflow when a one-line message replaces it.
 ///
@@ -986,7 +987,11 @@ impl Component for Field {
         Ok(())
     }
     fn paint_foreground(&self, painter: &mut Painter) -> Result<(), DrawError> {
-        let outlined = self.status.role().zip(self.prepared.borrow().control);
+        let outlined = self
+            .status
+            .role()
+            .zip(self.prepared.borrow().control)
+            .filter(|_| !painter.focus_within());
         self.painted.set(outlined.is_some());
         if let Some((role, control)) = outlined
             && !control.is_empty()

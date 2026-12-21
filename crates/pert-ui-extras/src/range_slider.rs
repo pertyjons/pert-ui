@@ -711,9 +711,11 @@ impl Component for RangeSlider {
         }
         for part in [self.active.other(), self.active] {
             let x = if part == Part::Start { a } else { b };
+            // The picking radius and travel stay fixed as focus changes.
             let r = t.diameter / 2.;
+            let thumb = (r - crate::focus_clearance(p)).max(r * 0.5);
             p.fill_shape(
-                Rect::new(x - r, y - breadth / 2., t.diameter, breadth)?,
+                Rect::new(x - thumb, y - breadth / 2., 2. * thumb, breadth)?,
                 shape,
                 ink,
             )?;

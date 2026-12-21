@@ -77,7 +77,8 @@ impl DragFace for Dial {
             Length::get,
         );
         let [x, y, side, _] = [control.x(), control.y(), control.width(), control.height()];
-        let radius = side * 0.5 - p.metric(MetricRole::FocusWidth);
+        let clearance = crate::focus_clearance(p);
+        let radius = side * 0.5 - clearance;
         let stroke = weight.min(radius * 0.22);
         if stroke > 0.0 {
             let center = Point::new(x + side * 0.5, y + side * 0.5)?;

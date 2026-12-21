@@ -525,7 +525,7 @@ fn a_narrow_right_to_left_text_area_keeps_its_hanging_tab_in_the_extent_of_a_spa
 fn right_to_left_selectable_text_selects_at_fixed_points_after_the_origin_moved() {
     let value = "\u{627}\u{628}\u{62c}\u{62f}\t\u{647}\u{648}\u{632}\u{62d}\t\u{637}\u{64a}";
     let mut ui = crate::support::noto_runtime();
-    ui.set_viewport(Viewport::new(38.0, 200.0, 1.0).unwrap())
+    ui.set_viewport(Viewport::new(46.0, 200.0, 1.0).unwrap())
         .unwrap();
     let signal = ui.signal(value.to_owned());
     let root = ui
@@ -543,7 +543,8 @@ fn right_to_left_selectable_text_selects_at_fixed_points_after_the_origin_moved(
     // allocation, where its mark measured 40. A hanging space, whose empty
     // raster once measured 42, now measures the same.
     let bounds = ui.bounds(&id).unwrap().unwrap();
-    assert_eq!(bounds.values(), [0.0, 0.0, 37.0, 60.0]);
+    // The text area has four logical pixels of focus clearance on each side.
+    assert_eq!(bounds.inset(4.into()).values(), [4.0, 4.0, 37.0, 60.0]);
     let space = value.replace('\t', " ");
     let twin = ui
         .event(&id, |cx| cx.text(&space, Some(38.0), TextStyle::Monospace))
@@ -581,7 +582,8 @@ fn right_to_left_selectable_text_selects_at_fixed_points_after_the_origin_moved(
             (end, PointerKind::Move),
             (end, PointerKind::Release(PointerButton::Primary)),
         ] {
-            ui.pointer_input(PointerEvent::new(point, kind)).unwrap();
+            ui.pointer_input(PointerEvent::new(point.offset(4., 4.).unwrap(), kind))
+                .unwrap();
         }
         frame(&mut ui);
         assert_eq!(selection(&ui), text(expected), "drag to {x}");
@@ -597,7 +599,7 @@ fn right_to_left_selectable_text_selects_at_fixed_points_after_the_origin_moved(
             )),
             text(expected)
         );
-        support::click_at(&mut ui, start);
+        support::click_at(&mut ui, start.offset(4., 4.).unwrap());
         ui.flush(ui.now() + std::time::Duration::from_secs(2))
             .unwrap();
     }

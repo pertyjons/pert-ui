@@ -295,8 +295,7 @@ contract:
   with an invalid limit. The next valid reading is shown again.
 - **The focus ring** is the built-in one: [`Painter::focus_ring`] on the
   control's bounds while [`Painter::focus_within`] holds, which draws the
-  [`ColorRole::FocusRing`] band at [`MetricRole::FocusWidth`] and the
-  [`ColorRole::FocusRingContrast`] band inside it.
+  single [`ColorRole::FocusRing`] stroke at [`MetricRole::FocusWidth`].
 - **The size** of a control with a caption comes from [`ControlBox`], which
   the built-in controls use: it adds the themed padding to the content and
   keeps the control at [`MetricRole::ControlHeight`] while one line fits, at

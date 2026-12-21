@@ -19,9 +19,10 @@ fi
 scene_src="crates/pert-ui-scene/src"
 runtime_src="crates/pert-ui-runtime/src"
 widgets_src="crates/pert-ui-widgets/src"
+extras_src="crates/pert-ui-extras/src"
+srcs=("$scene_src" "$runtime_src" "$widgets_src" "$extras_src")
 wgpu_src="crates/pert-ui-wgpu/src"
 cpu_src="crates/pert-ui-cpu/src"
-srcs=("$scene_src" "$runtime_src" "$widgets_src")
 no_sys_font_srcs=("$runtime_src" "$wgpu_src" "$cpu_src")
 status=0
 err_file="$(mktemp)"
@@ -116,6 +117,19 @@ check_allowlist \
     "$widgets_src/tool_windows/divider.rs" \
     "$widgets_src/property_grid.rs" \
     "$runtime_src/runtime/theme.rs"
+
+# Inner contrast strokes are opt-in artwork. Shared controls and examples
+# must never add one, even when the background resembles the focus color.
+check_focus_outline() {
+    local srcs=("$widgets_src" "$extras_src" "apps/gallery/src" "examples")
+    check_allowlist "single-focus-outline" \
+        '$P.focus_contrast($$$)' '$P.focus_contrast_on($$$)' \
+        --
+    srcs=("$widgets_src" "$extras_src")
+    check_allowlist "no-inner-focus-color" \
+        'ColorRole::FocusRingContrast' 'crate::ColorRole::FocusRingContrast' --
+}
+check_focus_outline
 
 # 3. No new OnButton references outside button/trigger/hover-button controls,
 #    ControlState and the theme table.

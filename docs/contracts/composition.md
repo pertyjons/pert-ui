@@ -163,7 +163,32 @@ titles, collapsible headers, tool stripe buttons) take `ControlPaddingX` and
 with `TabHeight` as the minimum. Inline controls (the `Inline*` family and
 breadcrumb segments) take half the horizontal padding and the same height.
 A chip takes half the vertical padding and has no control-height minimum, so
-one row of chips fits a framed control. Link stays the size of its text.
+one row of ordinary chips fits a framed control. A removable chip reserves
+extra clearance at the rounded ends and above and below the caption. Its
+remove target still includes the original trailing click area. MultiSelect
+counts the chip padding once when sizing a row.
+Link and SelectableText reserve FocusWidth plus two logical pixels
+of unpainted clearance per edge. Zero FocusWidth
+removes this inset. Breadcrumb segments take the larger of the inline and
+link sizes when measuring and deciding which segments collapse. Wrap, clip and hit test relative to the same content
+origin. Focus and selection alone must never reflow content.
+
+While focus is inside a `Field`, the control owns the outline. The wrapper
+keeps its warning or error message and restores its status border on blur.
+
+Slider and drag-face outlines keep separate readouts clear on either axis.
+A control reporting its own error keeps a single error-colored border on
+fields, sliders and drag faces. Its width changes from `BorderWidth` at rest
+to `FocusWidth` on focus. Slider and range slider thumbs reserve focus
+clearance along their travel even at rest,
+keeping the same centers, drag span and picking geometry. Constrained
+tracks retain at least half the thumb length. A segmented control outlines
+the active segment, rounding only the corners on the outside of the group.
+
+Toolbar separators appear once between visible groups on the same
+surface and follow their preceding group. Menu check and radio marks
+share a column. A leading icon is part of the row's rich label.
+
 An icon-only `Button` is the exception inside the framed variant: with no
 caption to pad it measures a `ControlHeight` square, and takes the horizontal
 padding again when a leading or trailing icon is added to it.
@@ -183,7 +208,7 @@ public primitives:
   pressed, focused and invalid flags to themed frame and foreground roles
   (`button_paint_role`, `button_foreground`, `surface_foreground`).
   `Painter::control_frame` paints the shared framed-control silhouette
-  (including disabled outline and two-band focus ring) and
+  (including the disabled outline and single focus outline) and
   `Painter::field_frame` paints the shared editable-field frame.
 - `ActivationState` (in `pert_ui::component`) implements the built-in
   press/release, `Enter`/`Space`, `Escape` cancellation and OS-repeat gesture
@@ -625,6 +650,29 @@ stretch fills what a parent gives (for example a column that grows the row)
 without asking for more; children keep their maximum and minimum heights.
 Without a weight or a justify choice, a row or column keeps its natural size.
 Wrap and Grid do not grow children.
+
+Place `Container::page` at a page boundary for one live `ContentMargin`.
+Keep raw tabs and root surfaces flush for full-width views. A toolbar or
+row in a column gets its separation from the parent’s `ItemGap`. A resizable
+region already has a divider. Use `SectionGap` between distinct sections and
+`GroupPadding` inside a group. Avoid adding child margins to those gaps.
+
+A transparent `Container::new` leaves child geometry unchanged. Controls
+own their internal padding. For custom content `Container::control` uses
+`ControlPaddingX` on both sides and `ControlPaddingY` above and below.
+It adds no minimum height or input behavior. On Container and Group,
+`padding` replaces both axes and `padding_x` and `padding_y` replace one.
+Each axis independently follows a theme role or keeps a fixed logical
+length. Inspection reports the resolved settings in top, right, bottom,
+left order. Arrangement caps each inset at half its allocated axis.
+Child minimums and the existing clipping policy still apply.
+
+Grid centers shorter children vertically within each row by default.
+Use `Grid::align(Align::Stretch)` for full-height backgrounds and hit areas,
+`Align::Start` for descriptions and `Align::End` for bottom alignment.
+Zero-height children fill the row. Labels keep their own text origin.
+Form keeps fields top-aligned so differing message heights preserve input
+alignment. Multiline editors and documents keep the reading origin at the top.
 
 A grid has a row gap and a column gap, both `MetricRole::ItemGap` by
 default; `Grid::gap` sets both, and `Grid::row_gap` and `Grid::column_gap`

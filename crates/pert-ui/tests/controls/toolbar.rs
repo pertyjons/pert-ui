@@ -362,10 +362,8 @@ fn contextual_groups_take_no_space_and_never_overflow() {
     );
     let collapsed = collapsed_keys(&ui);
     assert!(collapsed.contains(&"edit".to_string()), "{collapsed:?}");
-    // The separator follows the shown group: in the strip while that group
-    // stays, hidden once the group itself collapses.
-    let options_collapsed = collapsed.contains(&"erase-options".to_string());
-    assert_eq!(visible(&ui, "divider")[0], !options_collapsed);
+    // No following group remains on the strip to separate.
+    assert!(!visible(&ui, "divider")[0]);
     options.set(false).unwrap();
     frame(&mut ui);
     assert_eq!(
@@ -993,4 +991,65 @@ fn command_icon_buttons_follow_the_command_and_show_its_shortcut_as_help() {
     can_undo.set(false).unwrap();
     frame(&mut ui);
     assert!(semantics(&ui, "undo").disabled);
+}
+
+#[test]
+fn an_open_overflow_only_shows_separators_between_its_own_groups() {
+    for (order, expected) in [
+        (["transport", "divider", "name", "edit"], false),
+        (["transport", "name", "divider", "edit"], true),
+        (["transport", "name", "edit", "divider"], false),
+    ] {
+        let mut ui = crate::support::noto_runtime();
+        ui.set_viewport(Viewport::new(160., 400., 1.).unwrap())
+            .unwrap();
+        let name = ui.signal(String::from("Lead"));
+        let root = ui
+            .mount_tree(Column::new([with_field(&ui, &name, &order).key("toolbar")]).key("root"))
+            .unwrap();
+        frame(&mut ui);
+        assert_eq!(collapsed_keys(&ui), ["name", "edit"]);
+        assert_eq!(visible(&ui, "divider"), [false, false]);
+        let more = find(&ui, &root, "more").unwrap();
+        ui.focus(&find(&ui, &more, "button").unwrap()).unwrap();
+        key(&mut ui, KeyCode::Enter);
+        frame(&mut ui);
+        assert_eq!(
+            property(&ui, "toolbar", "overflow_open"),
+            InspectValue::Bool(true)
+        );
+        assert_eq!(
+            visible(&ui, "divider").into_iter().filter(|v| *v).count(),
+            usize::from(expected),
+            "{order:?}"
+        );
+    }
+}
+
+#[test]
+fn the_strip_omits_leading_repeated_and_trailing_separators() {
+    let mut ui = crate::support::noto_runtime();
+    ui.set_viewport(Viewport::new(400., 100., 1.).unwrap())
+        .unwrap();
+    let bar = Toolbar::new(
+        &ui,
+        [
+            ToolGroup::separator("leading"),
+            ToolGroup::new("one", [button("play", Icon::PlayArrow)]),
+            ToolGroup::separator("divider"),
+            ToolGroup::separator("repeat"),
+            ToolGroup::new("two", [button("undo", Icon::Undo)]),
+            ToolGroup::separator("trailing"),
+        ],
+    )
+    .unwrap();
+    ui.mount_tree(bar.key("toolbar")).unwrap();
+    frame(&mut ui);
+    for key in ["leading", "repeat", "trailing"] {
+        assert_eq!(visible(&ui, key), [false, false]);
+    }
+    assert_eq!(
+        visible(&ui, "divider").into_iter().filter(|v| *v).count(),
+        1
+    );
 }

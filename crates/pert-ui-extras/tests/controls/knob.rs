@@ -780,7 +780,7 @@ fn each_face_uses_live_theme_roles_for_hover_focus_conflict_and_disabled_state()
             root,
             knob,
             center,
-        } = setup(|p| Knob::new(p).variant(variant));
+        } = setup(|p| Knob::new(p).variant(variant).show_value(true));
         let palette = Palette::dark()
             .with_color(ColorRole::Primary, Color::from_srgb8(10, 240, 44, 255))
             .with_color(
@@ -824,7 +824,34 @@ fn each_face_uses_live_theme_roles_for_hover_focus_conflict_and_disabled_state()
         );
         host.write_base(17.0).unwrap();
         ui.flush(ui.now()).unwrap();
-        assert!(uses(&ui.paint().unwrap(), ColorRole::Error));
+        let rejected = ui.paint().unwrap();
+        assert!(uses(&rejected, ColorRole::Error));
+        assert!(!uses(&rejected, ColorRole::FocusRing));
+        let bounds = ui.bounds(&knob).unwrap().unwrap();
+        assert!(bounds.height() > bounds.width());
+        let error_border = |scene: &DisplayList| {
+            scene
+                .commands()
+                .iter()
+                .find_map(|c| match c {
+                    DrawCommand::DrawShape {
+                        geometry: ShapeGeometry::Rect { rect, .. },
+                        border: Some(b),
+                        ..
+                    } if b.paint() == Paint::Solid(palette.color(ColorRole::Error)) => {
+                        Some((*rect, b.width().get()))
+                    }
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (face, width) = error_border(&rejected);
+        assert_eq!(face.height(), face.width());
+        assert!(face.height() < bounds.height());
+        Driver::new(&mut ui).clear_focus().unwrap();
+        let (rest, thin) = error_border(&ui.paint().unwrap());
+        assert_eq!(face, rest);
+        assert!(thin < width);
         ui.reconcile_children(
             &root,
             vec![Element::new(

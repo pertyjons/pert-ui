@@ -15,14 +15,15 @@ composition rather than silently rounding application coordinates.
 Positive `Painter::stroke_shape` outlines have a minimum rendered width of one
 physical pixel. This keeps straight sides of thin control borders visible when
 zoom falls below 100%, without moving layout or snapping the whole interface.
-Built-in focus rings are two bands, drawn by the public `Painter::focus_ring`:
-`FocusRing` at `FocusWidth` and, inside it, `FocusRingContrast` one logical
-pixel wide. The inner band is an inset shape (`ShapeStyle::inset`,
-`ShapeGeometry::InsetRect`): shape preparation snaps the inset by the border
-width's rule after snapping the edges, so the bands meet exactly and each is
-at least one physical pixel wide on every side at any zoom, in both
-renderers. An earlier inner band was inset in logical units, snapped on its
-own and could appear on only some sides at fractional zoom.
+Built-in controls draw a single inward focus stroke in `FocusRing` at
+`FocusWidth`. This applies to pressed, selected and gradient-filled controls
+as well. The frame can include the stroke in its own border or use
+`Painter::focus_ring`. The built-in palettes distinguish focus from the
+pressed fill. Custom themes should preserve this distinction.
+`Painter::focus_contrast` and `Painter::focus_contrast_on` are explicit
+drawing tools for custom artwork only. Space previously occupied by an
+inner stroke remains clear so focus, text and hit bounds stay stable.
+
 `Painter::fill_line` gives a thin straight line the same guarantee: the
 thinner side is rounded to whole physical pixels, at least one, about the
 line's center, so a separator shows and has one thickness wherever it lies.

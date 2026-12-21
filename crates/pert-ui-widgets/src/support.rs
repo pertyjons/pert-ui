@@ -9,6 +9,17 @@ pub(crate) fn rect(x: f32, y: f32, w: f32, h: f32) -> Result<Rect, RuntimeError>
     Ok(Rect::new(x, y, w, h)?)
 }
 
+/// Text-only targets keep the full clearance even with a single outline.
+/// This keeps glyphs, wrapping and pointer targets stable across focus states.
+pub(crate) fn text_focus_inset(cx: &impl crate::MetricSource) -> f32 {
+    let width = cx.metric(crate::MetricRole::FocusWidth);
+    if width > 0. {
+        width + 2. * crate::Painter::FOCUS_CONTRAST_WIDTH
+    } else {
+        0.
+    }
+}
+
 /// Centers an inner extent inside an outer extent, clamped at zero.
 pub(crate) fn centered(outer: f32, inner: f32) -> f32 {
     ((outer - inner) / 2.0).max(0.0)

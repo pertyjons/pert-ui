@@ -7,6 +7,28 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `Container::control` for custom content with themed control padding.
+  `Container` and `Group` gain `padding_x` and `padding_y` for independent
+  axis overrides. Existing constructors keep their spacing.
+
+- Built-in controls and `Painter::focus_ring` use a single focus outline,
+  including on pressed and selected controls. Default focus colors now
+  differ from pressed fills. Slider outlines leave numeric readouts clear.
+  Focused fields retain validation messages without a second outline.
+  Invalid `Painter::field_frame` and numeric controls use `BorderWidth` at
+  rest and `FocusWidth` on focus for their error stroke.
+  Segments show all four focus edges. Slider handles and dial marks leave
+  room for focus. Drag errors keep readouts clear. Toolbars show separators
+  only between visible groups on the same surface.
+  Added `Painter::focus_contrast_on` for custom
+  artwork that explicitly requests an adaptive inner stroke.
+
+- **Breaking layout change.** Grid centers shorter children vertically.
+  Use the new `Grid::align(Align::Stretch)` for the previous full-height cells.
+- Added `Container::page` for themed page margins. Selectable text, links
+  and removable chips reserve focus clearance even at rest. In tight layouts
+  this can change wrapping or the width needed for a row.
+
 - Switched `App::new()` (including `.headless()`) and the default native
   `pert-ui-gallery` session to use `pert_ui::system_fonts()`, moved
   `pert-ui-noto` from `pert-ui-runtime`'s runtime dependencies to
@@ -38,8 +60,7 @@ history (this file at commit f5fde76).
   `FontSource::MAX_DISCOVERED_*` limits), seek-based `.ttc`/`.otc` SFNT face
   extraction with in-memory pinning, cluster-level drawable-glyph fallback
   (`.notdef` and covered-blank overrides across `TextLayout` and
-  `ParagraphLayout`), and `--fonts noto|system` in `apps/gallery`. Bundled Noto
-  remains the default source until F5.
+  `ParagraphLayout`), and `--fonts noto|system` in `apps/gallery`.
 
 - The gallery now shares a soundtrack selection between a list and a table
   sortable by game or composer. Other examples feature Amiga and C64 games,

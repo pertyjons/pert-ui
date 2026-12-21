@@ -36,12 +36,12 @@ fn pressed_focused_button(
 use support::uses;
 
 /// The rendered pixels across each edge of a focused, pressed button: the
-/// ring's two bands and the pressed fill, each sampled at the middle of its
+/// single border and the pressed fill, sampled across the former inner band and its
 /// logical extent on the button's center line, at whole and fractional
 /// scales.
 #[cfg(feature = "cpu")]
 #[test]
-fn the_rendered_ring_has_both_bands_on_every_side_of_a_pressed_fill() -> Result {
+fn the_pressed_fill_meets_the_single_focus_outline_on_every_side() -> Result {
     use pert_ui::cpu::CpuRenderer;
     // Distinct opaque values for the identity check, then both built-in
     // palettes for the visibility check.
@@ -76,7 +76,7 @@ fn the_rendered_ring_has_both_bands_on_every_side_of_a_pressed_fill() -> Result 
         let ring = metrics.metric(MetricRole::FocusWidth);
         let scene = ui.paint()?;
         if tagged_case {
-            assert!(uses(&scene, Color::from_srgb8(20, 230, 20, 255)));
+            assert!(!uses(&scene, Color::from_srgb8(20, 230, 20, 255)));
         }
         let image = CpuRenderer::new().render(&scene)?;
         let pixel = |logical_x: f32, logical_y: f32| {
@@ -92,7 +92,7 @@ fn the_rendered_ring_has_both_bands_on_every_side_of_a_pressed_fill() -> Result 
         let inner = Painter::FOCUS_CONTRAST_WIDTH;
         for (offset, role) in [
             (ring / 2.0, ColorRole::FocusRing),
-            (ring + inner / 2.0, ColorRole::FocusRingContrast),
+            (ring + inner / 2.0, ColorRole::ButtonPressed),
             (ring + inner + 2.0, ColorRole::ButtonPressed),
         ] {
             let expected = palette.color(role).to_srgb8();
@@ -130,6 +130,11 @@ fn a_focused_pressed_button_shows_its_ring_in_both_built_in_palettes() -> Result
             assert!(uses(&scene, color(role)), "{mode:?} {role:?} is drawn");
         }
         let ring = opaque(ColorRole::FocusRing)?;
+        assert_ne!(
+            ring,
+            opaque(ColorRole::ButtonPressed)?,
+            "{mode:?} pressed focus"
+        );
         let around = opaque(ColorRole::Background)?;
         let ratio = ring.contrast_ratio(around);
         assert!(ratio >= 3.0, "{mode:?} ring on background: {ratio:.2}");
@@ -254,5 +259,45 @@ fn a_focused_divider_keeps_the_focus_color_while_dragged() -> Result {
         "a dragged focused divider stays FocusRing"
     );
     assert!(uses(&scene, focus));
+    Ok(())
+}
+
+#[test]
+fn fields_and_buttons_keep_one_focus_outline_even_when_the_fill_matches() -> Result {
+    for mode in [ThemeMode::Dark, ThemeMode::Light] {
+        let mut ui = runtime(1.)?;
+        let theme = ui.theme();
+        theme.set_mode(mode)?;
+        let palette = theme.palette(mode)?;
+        let focus = palette.color(ColorRole::FocusRing);
+        let contrast = palette.color(ColorRole::FocusRingContrast);
+        let root = ui.mount_tree(
+            Column::new([
+                TextField::new(ui.signal("Name".to_owned())).key("field"),
+                Button::new("Apply", |_| Ok(())).key("button"),
+            ])
+            .key("form"),
+        )?;
+        ui.flush(ui.now())?;
+        for (key, role) in [("field", ColorRole::Surface), ("button", ColorRole::Button)] {
+            let id = ui.find(&root, &[key])?.unwrap();
+            ui.focus(&id)?;
+            let bounds = ui.bounds(&id)?;
+            for fill in [palette.color(role), focus, palette.color(role)] {
+                theme.set_color(mode, role, fill)?;
+                ui.flush(ui.now())?;
+                let scene = ui.paint()?;
+                let has_border = |color| {
+                    scene.commands().iter().any(|cmd| {
+                        matches!(cmd, DrawCommand::DrawShape { border: Some(border), .. }
+                        if border.paint() == Paint::Solid(color))
+                    })
+                };
+                assert!(has_border(focus));
+                assert!(!has_border(contrast), "{key} {mode:?}");
+                assert_eq!(ui.bounds(&id)?, bounds);
+            }
+        }
+    }
     Ok(())
 }

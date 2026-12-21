@@ -526,10 +526,10 @@ fn the_brand_mark_leads_the_menu_bar_follows_the_theme_and_opens_about() {
     settle(&mut ui);
     let contrast = Color::from_srgb8(20, 230, 20, 255);
     ui.theme()
-        .set_color(ThemeMode::Light, ColorRole::FocusRingContrast, contrast)
+        .set_color(ThemeMode::Light, ColorRole::FocusRing, contrast)
         .unwrap();
     settle(&mut ui);
-    // The focused mark draws the library's ring, inner band included.
+    // The focused mark uses the shared focus color.
     assert!(
         ui.paint()
             .unwrap()
@@ -1169,4 +1169,56 @@ fn a_restore_and_a_reveal_before_a_stack_was_shown_are_both_reported() {
         settle(&mut ui);
     }
     assert_eq!(*log.borrow(), [Some("b".to_owned()), Some("c".to_owned())]);
+}
+
+/// Visit the mounted tree on each page. Snapshot before focusing so that
+/// scrolling a virtual list cannot keep generating new targets.
+#[test]
+#[ignore = "full gallery keyboard focus sweep"]
+fn every_gallery_focus_target_omits_the_inner_focus_stroke() {
+    let (mut ui, root) = mounted();
+    let marker = Color::from_srgb8(13, 253, 71, 255);
+    let mut total = 0;
+    for mode in [ThemeMode::Light, ThemeMode::Dark] {
+        ui.theme().set_mode(mode).unwrap();
+        ui.theme()
+            .set_color(mode, ColorRole::FocusRingContrast, marker)
+            .unwrap();
+        for key in page_keys(&ui, &root) {
+            open(&mut ui, &root, &key);
+            let mut queue = vec![root.clone()];
+            let mut targets = Vec::new();
+            while let Some(id) = queue.pop() {
+                if !id.is_visible() {
+                    continue;
+                }
+                queue.extend(ui.children(&id).unwrap());
+                if ui.can_focus(&id).unwrap() {
+                    targets.push(id);
+                }
+            }
+            let mut checked = 0;
+            for id in targets {
+                if !ui.can_focus(&id).unwrap() {
+                    continue;
+                }
+                ui.reveal(&id).unwrap();
+                ui.flush(ui.now()).unwrap();
+                if !ui.can_focus(&id).unwrap() {
+                    continue;
+                }
+                ui.focus(&id).unwrap();
+                ui.flush(ui.now()).unwrap();
+                let scene = ui.paint().unwrap();
+                assert!(!scene.commands().iter().any(|cmd| matches!(cmd,
+                    DrawCommand::DrawShape {border:Some(b), ..} if b.paint()==pert_ui::Paint::Solid(marker)
+                )), "{mode:?} {key} {:?}", ui.key(&id));
+                checked += 1;
+            }
+            assert!(checked > 0, "{mode:?} {key}");
+            total += checked;
+            eprintln!("{mode:?} {key} checked {checked} targets");
+        }
+    }
+    eprintln!("Checked {total} focus targets");
 }

@@ -278,7 +278,7 @@ impl Plot {
                 if self.focused && self.legend_focus.as_ref() == Some(s.id()) {
                     p.focus_ring(rect, Shape::RECTANGLE)?;
                 }
-                // Both focus bands are drawn inward. Keep the same content
+                // Focus is drawn inward with extra clearance. Keep the same content
                 // bounds on focus changes and leave the full entry clickable.
                 let inset = p.metric(MetricRole::FocusWidth) + Painter::FOCUS_CONTRAST_WIDTH;
                 let content = rect.inset(Length::new(inset)?);

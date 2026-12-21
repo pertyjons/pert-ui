@@ -60,3 +60,15 @@ before changing a component family:
 - Run `scripts/gate.sh consistency` after widget drawing, `ControlBox`,
   `Painter::focus_ring`, `ColorRole::OnButton` or `Shadow` changes (verified
   across scene, runtime and widgets).
+
+## Layout review for new components
+
+- Compare a peer in a row and grid at every density, including fractional
+  display scale. Use shared control geometry and document local dimensions.
+- Identify who owns each edge, gap and inset. Exercise a tight allocation,
+  long content, a live metric change and restoration of the default theme.
+- Compare rest, focus, selection and disabled states. Check ink, clipping,
+  hit areas and keyboard focus together. Keep paint-only changes stable.
+- Test geometry with distinct metric values and follow the
+  [reference review](../../docs/verification.md#default-layout-reference)
+  when changing shared defaults.

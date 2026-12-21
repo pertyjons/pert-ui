@@ -584,8 +584,8 @@ impl ShapeStyle {
     /// offsets, so the silhouette meets the inner edge of a border of that
     /// width drawn on the same rectangle and shape exactly at every scale.
     /// Insetting the rectangle by hand does not: its edges would snap on
-    /// their own. Use it to draw a band inside another band, as the built-in
-    /// focus ring does. A rectangle too small to keep an inner area draws
+    /// their own. Use it to draw adjoining strokes on custom shapes.
+    /// A rectangle too small to keep an inner area draws
     /// nothing.
     ///
     /// ```

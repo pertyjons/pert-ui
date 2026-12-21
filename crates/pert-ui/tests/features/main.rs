@@ -19,6 +19,13 @@ mod capture_features;
 mod image_decoding;
 #[cfg(feature = "png")]
 mod images_bomb;
+#[cfg(all(
+    feature = "cpu",
+    feature = "png",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+mod layout_reference;
 #[cfg(feature = "serde")]
 mod serialization;
 #[cfg(feature = "cpu")]
