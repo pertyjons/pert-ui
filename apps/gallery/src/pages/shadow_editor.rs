@@ -50,19 +50,19 @@ const EFFECTS: [Effect; 5] = [
     Effect {
         key: "drop",
         name: "Drop shadow",
-        blur: 6.0,
-        x: 3.0,
-        y: 4.0,
+        blur: 4.0,
+        x: 4.0,
+        y: 5.0,
         spread: 0.0,
         color: "black",
-        opacity: 0.5,
+        opacity: 0.9,
     },
     Effect {
         key: "hard",
         name: "Hard shadow",
         blur: 0.0,
-        x: 3.0,
-        y: 3.0,
+        x: 4.0,
+        y: 4.0,
         spread: 0.0,
         color: "secondary",
         opacity: 1.0,
@@ -90,12 +90,12 @@ const EFFECTS: [Effect; 5] = [
     Effect {
         key: "lifted",
         name: "Lifted",
-        blur: 20.0,
+        blur: 11.0,
         x: 0.0,
-        y: 12.0,
-        spread: -4.0,
+        y: 16.0,
+        spread: 3.0,
         color: "black",
-        opacity: 0.45,
+        opacity: 0.9,
     },
 ];
 
@@ -230,7 +230,7 @@ impl ShadowSettings {
                 let (figure, draw) = if self.caster == "inner" {
                     (
                         "let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;\n    let shape = Shape::rounded(Length::from(16));",
-                        "p.fill_shape(rect, shape, p.color(ColorRole::Surface))?;\n    p.inner_shadow_shape(rect, shape, shadow, color);\n    Ok(())",
+                        "p.fill_shape(rect, shape, p.color(ColorRole::Surface).mix(Color::WHITE, 0.19)?)?;\n    p.inner_shadow_shape(rect, shape, shadow, color);\n    Ok(())",
                     )
                 } else if self.caster == "stroke" {
                     (
@@ -240,7 +240,7 @@ impl ShadowSettings {
                 } else {
                     (
                         "let star = (0..10)\n        .map(|i| {\n            let angle = std::f32::consts::PI * (i as f32 / 5.0 - 0.5);\n            let radius = if i % 2 == 0 { 48.0 } else { 20.0 };\n            Point::new(140.0 + radius * angle.cos(), 60.0 + radius * angle.sin())\n        })\n        .collect::<Result<Vec<_>, _>>()?;\n    let figure = Path::polygon(star)?;",
-                        "p.shadow_path(&figure, VectorStyle::Fill(FillRule::NonZero), shadow, color)?;\n    p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::Primary))",
+                        "p.shadow_path(&figure, VectorStyle::Fill(FillRule::NonZero), shadow, color)?;\n    p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::OnSurface))",
                     )
                 };
                 let color = match self.role_code() {
@@ -336,7 +336,11 @@ impl Component for Figure {
         if self.kind == FigureKind::Well {
             let rect = Rect::new(60.0, 12.0, 160.0, 96.0)?;
             let shape = Shape::rounded(Length::from(16));
-            p.fill_shape(rect, shape, p.color(ColorRole::Surface))?;
+            p.fill_shape(
+                rect,
+                shape,
+                p.color(ColorRole::Surface).mix(Color::WHITE, 0.19)?,
+            )?;
             p.inner_shadow_shape(rect, shape, self.shadow, color);
             Ok(())
         } else if self.kind == FigureKind::Star {
@@ -354,7 +358,7 @@ impl Component for Figure {
                 self.shadow,
                 color,
             )?;
-            p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::Primary))
+            p.fill_path(&figure, FillRule::NonZero, p.color(ColorRole::OnSurface))
         } else {
             let trace = (0..=64)
                 .map(|i| {
@@ -389,6 +393,15 @@ impl Stage {
     const HEIGHT: f32 = 240.0;
 }
 impl Component for Stage {
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        // Keep a steady backdrop between the black shadows and light ink
+        // in dark mode, even when switching presets.
+        let backdrop = p
+            .color(ColorRole::SurfaceContainer)
+            .mix(Color::WHITE, 0.10)?;
+        p.fill_rect(Rect::from_size(p.size()), backdrop);
+        Ok(())
+    }
     fn take_children(&mut self) -> Vec<Element> {
         std::mem::take(&mut self.0)
     }
@@ -536,7 +549,6 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
     .structural();
     let stage = Container::new(Stage(vec![preview]).key("shadow-stage"))
         .background_role(ColorRole::SurfaceContainer)
-        .padding(MetricRole::GroupPadding)
         .border_role(ColorRole::PanelBorder)
         .key("shadow-frame");
     let code = CodePanel::bound(settings.map(ShadowSettings::code)?)
@@ -601,6 +613,58 @@ mod tests {
             !code.contains("with_offset") && !code.contains("with_spread"),
             "{code}"
         );
+    }
+
+    #[test]
+    fn presets_leave_a_visible_shadow_on_every_caster() -> Result<(), Box<dyn std::error::Error>> {
+        use pert_ui::{ThemeMode, Viewport, cpu::CpuRenderer};
+
+        let render = |mode, settings: &ShadowSettings| -> Result<_, Box<dyn std::error::Error>> {
+            let mut ui = Runtime::new();
+            ui.theme().set_mode(mode)?;
+            ui.set_viewport(Viewport::new(320., Stage::HEIGHT, 1.)?)?;
+            let sample = Column::new([settings.show()?]).key("caster");
+            ui.mount_tree(Stage(vec![sample]).key("stage"))?;
+            ui.flush(ui.now())?;
+            Ok(CpuRenderer::new().render(&ui.paint()?)?)
+        };
+        for mode in [ThemeMode::Dark, ThemeMode::Light] {
+            for (caster, _) in CASTERS {
+                let mut sample = settings(caster, "black");
+                sample.opacity = 0.;
+                let plain = render(mode, &sample)?;
+                for effect in &EFFECTS {
+                    let shaded = render(
+                        mode,
+                        &ShadowSettings {
+                            blur: effect.blur,
+                            x: effect.x,
+                            y: effect.y,
+                            spread: effect.spread,
+                            color: effect.color,
+                            opacity: effect.opacity,
+                            ..sample.clone()
+                        },
+                    )?;
+                    // Require a patch of changed pixels, not just faint blur
+                    // tails or a few antialiased edges.
+                    let changed = shaded
+                        .pixels()
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .zip(plain.pixels().as_chunks::<4>().0)
+                        .filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) >= 24))
+                        .count();
+                    assert!(
+                        changed >= 80,
+                        "{mode:?} {caster} {}: {changed}",
+                        effect.name
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     #[test]

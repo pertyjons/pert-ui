@@ -548,9 +548,10 @@ cargo run --locked -p pert-ui-gallery -- --page shadow-editor
 ```
 
 Choose **Box** for an outer shadow or **Inner** to shade the inside of a
-rounded box. Try **Glow** for an even rim, then increase the vertical offset
-to darken the top with a black tint. The text, line and star options cast
-outer shadows.
+rounded box. Try **Glow** for an even rim or **Lifted** for a soft shadow
+below the text, line or star. The preview lightens the backdrop and the
+inside of the rounded box so black shadows stay visible in dark mode.
+
 The marked preset matches the current color and all slider values, including
 opacity. The comparison uses the same half-pixel and five-percent steps as
 the preview and code. Change the caster or text to try the same preset on

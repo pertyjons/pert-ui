@@ -1358,7 +1358,7 @@ fn the_shadow_editor_applies_effects_and_casters_to_its_preview_and_code() {
     let shown = cast(&mut ui);
     assert!(
         matches!(shown.as_slice(), [(ShadowCaster::Mask { .. }, shadow)]
-            if shadow.blur_radius().get() == 6.0 && shadow.offset().y() == 4.0),
+            if shadow.blur_radius().get() == 4.0 && shadow.offset().y() == 5.0),
         "{shown:?}"
     );
     // A glow: blurred and spread, in the primary role, in both places.
@@ -1410,7 +1410,7 @@ fn the_shadow_editor_applies_effects_and_casters_to_its_preview_and_code() {
     click(&mut ui, &hard);
     assert!(
         matches!(cast(&mut ui).as_slice(),[(ShadowCaster::InnerShape { .. }, shadow)]
-        if shadow.blur_radius().get()==0. && shadow.offset().y()==3.)
+        if shadow.blur_radius().get()==0. && shadow.offset().y()==4.)
     );
     assert!(code(&ui).contains("ColorRole::Secondary"));
     ui.focus(&casters).unwrap();
