@@ -1,7 +1,7 @@
 //! The Controls › Chips & multiple choice page.
 use super::support::*;
 use pert_ui::prelude::*;
-use pert_ui::{InspectValue, KeyAction};
+use pert_ui::{InspectValue, KeyAction, testing::Viewport};
 
 #[test]
 fn removable_chips_report_removal_and_focus_moves_along_the_row() {
@@ -110,4 +110,25 @@ fn the_tag_list_follows_the_tags_and_shows_its_note_when_none_is_left() {
     click(&mut ui, &reset);
     assert_eq!(rows(&ui), 5);
     assert!(text(&ui, "note").is_empty());
+}
+
+#[test]
+fn commit_modes_align_on_desktop_and_stack_without_losing_the_selection() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "chips");
+    let bounds = |ui: &Runtime, key| ui.bounds(&find(ui, &root, key)).unwrap().unwrap();
+    let each = bounds(&ui, "instruments");
+    let close = bounds(&ui, "ensemble");
+    assert_eq!(each.y(), close.y());
+    assert!(each.x() + each.width() <= close.x());
+    ui.set_viewport(Viewport::new(680., 800., 1.).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    let each = bounds(&ui, "instruments");
+    let close = bounds(&ui, "ensemble");
+    assert!(each.y() + each.height() <= close.y());
+    assert_eq!(
+        text(&ui, "instruments-value"),
+        ["Bound value: [piano, violin]"]
+    );
 }

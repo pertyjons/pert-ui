@@ -1,5 +1,6 @@
 //! Controls, parameter bindings, toolbar and form examples.
 mod wheel;
+use crate::card::{Beside, Sheet};
 use crate::gallery::{counter, frame, intro, label, page, section, stage};
 use crate::samples::{Canvas, KeyPad};
 use pert_ui::parameter::*;
@@ -633,7 +634,7 @@ pub(crate) fn buttons(ui: &Runtime, status: &Signal<String>) -> Result<Element, 
             [
                 intro(
                     "help",
-                    "Click or use Tab and Enter/Space. Press then drag outside, or press Escape, to cancel. Disabled buttons are skipped.",
+                    "Press Standard action, then drag outside or press Escape to cancel. Only a completed press changes its count.",
                 ),
                 Element::new(
                     "actions",
@@ -642,7 +643,6 @@ pub(crate) fn buttons(ui: &Runtime, status: &Signal<String>) -> Result<Element, 
                         Label::new(pressed)
                             .color_role(ColorRole::Muted)
                             .key("standard-count"),
-                        Element::new("disabled", Button::new("Disabled", |_| Ok(())).disabled()),
                         Element::new(
                             "change",
                             Button::new("Change bound text", {
@@ -791,7 +791,110 @@ fn family_page(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, Run
     Ok(page(rows))
 }
 
-const KEY_PAD_HELP: &str = "The keys show physical positions on a US keyboard. Hold A and S, wait for repeats, then release one. Other keys appear in the readout.";
+/// One lane in the shared parameter diagram. A missing preview has no
+/// marker. The amount's default anchors the fill on every lane.
+struct AmountLane {
+    source: ReadSignal<Option<f32>>,
+    spec: ParameterSpec<f32>,
+    role: ColorRole,
+    position: Option<f32>,
+    origin: f32,
+}
+
+impl Component for AmountLane {
+    fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
+        self.position = cx
+            .read_paint(&self.source)?
+            .map(|v| self.spec.normalize(&v).map(NormalizedValue::get))
+            .transpose()?;
+        Ok(())
+    }
+    fn measure(&self, _: &MeasureContext<'_>, space: Constraints) -> Result<Size, RuntimeError> {
+        Ok(Size::new(space.width().unwrap_or(180.), 20.)?)
+    }
+    fn paint(&self, p: &mut Painter) -> Result<(), DrawError> {
+        let w = p.size().width();
+        if w <= 12. {
+            return Ok(());
+        }
+        let x = |v: f32| 6. + v * (w - 12.);
+        let y = p.size().height() / 2.;
+        let muted = p.color(ColorRole::Muted);
+        p.fill_rect(
+            Rect::new(6., y - 2., w - 12., 4.)?,
+            muted.scale_alpha(0.18)?,
+        );
+        let start = x(self.origin);
+        p.fill_rect(Rect::new(start - 0.5, y - 7., 1., 14.)?, muted);
+        if let Some(position) = self.position {
+            let end = x(position);
+            let ink = p.color(self.role);
+            if (end - start).abs() >= 1. {
+                let ramp = pert_ui::Gradient::linear(
+                    Point::new(start, y)?,
+                    Point::new(end, y)?,
+                    [(0., ink.scale_alpha(0.32)?), (1., ink)],
+                )?;
+                p.fill_rect(
+                    Rect::new(start.min(end), y - 3., (end - start).abs(), 6.)?,
+                    ramp,
+                );
+            }
+            p.fill_ellipse(Rect::new(end - 5., y - 5., 10., 10.)?, ink)?;
+        }
+        Ok(())
+    }
+}
+
+fn amount_diagram(parameter: &Parameter<f32>) -> Result<Element, AppError> {
+    let spec = parameter.spec()?;
+    let origin = spec.normalize(&spec.default_value())?.get();
+    let snapshot = parameter.snapshot();
+    let mut cells = Vec::new();
+    for (name, role, source) in [
+        ("Base", ColorRole::Primary, snapshot.map(|v| Some(v.base))?),
+        ("Preview", ColorRole::Warning, snapshot.map(|v| v.preview)?),
+        (
+            "Effective",
+            ColorRole::Success,
+            snapshot.map(|v| Some(v.effective))?,
+        ),
+    ] {
+        let key = name.to_ascii_lowercase();
+        let value = source.map(|v| v.map_or_else(|| "—".to_owned(), |v| format!("{v:.1}%")))?;
+        cells.push(
+            Label::new(name)
+                .style(TextStyle::Caption)
+                .key(format!("amount-{key}-label")),
+        );
+        cells.push(
+            AmountLane {
+                source,
+                spec: spec.clone(),
+                role,
+                position: None,
+                origin,
+            }
+            .key(format!("amount-{key}-track")),
+        );
+        cells.push(
+            Label::new(value)
+                .style(TextStyle::MonospaceCaption)
+                .key(format!("amount-{key}-value")),
+        );
+    }
+    Ok(Grid::new(
+        [
+            Track::CONTENT,
+            Track::weighted(1.)?,
+            Track::fixed(72.into()),
+        ],
+        cells,
+    )?
+    .gap(MetricRole::ItemGap)
+    .key("amount-diagram"))
+}
+
 pub(crate) fn input(
     ui: &mut Runtime,
     id: ParameterId,
@@ -865,9 +968,9 @@ pub(crate) fn input(
     let overlay_writer = overlay.clone();
     let overlay_host = host.clone();
     let overlay_status = status.clone();
-    editors.push(Element::new(
+    let overlay_button = Element::new(
         "toggle-effective",
-        Button::new("Toggle effective overlay at 25", move |_| {
+        Button::new("Toggle overlay at 25%", move |_| {
             let next = !overlay_writer.get()?;
             let result = overlay_host.set_effective(next.then_some(25.0));
             if result.is_ok() {
@@ -875,20 +978,14 @@ pub(crate) fn input(
             }
             overlay_status.set(format!("Effective overlay: {result:?}"))
         }),
-    ));
-    editors.push(Element::new(
-        "effective-status",
-        Label::new(overlay.map(|value| {
-            format!(
-                "Effective overlay: {}",
-                if *value {
-                    "25 (base stays independent)"
-                } else {
-                    "off"
-                }
-            )
-        })?),
-    ));
+    );
+    let overlay_label =
+        Element::new(
+            "effective-status",
+            Label::new(overlay.map(|value| {
+                format!("Effective overlay: {}", if *value { "25%" } else { "off" })
+            })?),
+        );
     let readonly_writer = readonly.clone();
     let readonly_host = host.clone();
     let readonly_status = status.clone();
@@ -926,16 +1023,20 @@ pub(crate) fn input(
     };
     let knobs = Element::new(
         "knobs",
-        Row::new([
+        Wrap::new([
             dial(
                 "Bakelite",
                 "knob",
-                Knob::new(parameter.clone()).show_value(true).unit("%"),
+                Knob::new(parameter.clone())
+                    .diameter(Length::from(86))
+                    .show_value(true)
+                    .unit("%"),
             ),
             dial(
                 "Orbit",
                 "knob-centered",
                 Knob::new(parameter.clone())
+                    .diameter(Length::from(86))
                     .variant(KnobVariant::Orbit)
                     .show_effective(true)
                     .markers([
@@ -952,6 +1053,7 @@ pub(crate) fn input(
                 "Diode",
                 "knob-formatted",
                 Knob::new(parameter.clone())
+                    .diameter(Length::from(86))
                     .variant(KnobVariant::Diode)
                     .style(TextStyle::MonospaceCaption)
                     .show_value(true)
@@ -968,8 +1070,20 @@ pub(crate) fn input(
                         .unit(|_| "%".into()),
                     ),
             ),
+            Column::new([
+                Label::new("Vertical")
+                    .style(TextStyle::Micro)
+                    .key("vertical-label"),
+                Slider::new(parameter.clone())
+                    .orientation(Orientation::Vertical)
+                    .show_value(true)
+                    .unit("%")
+                    .key("vertical-slider"),
+            ])
+            .key("vertical"),
         ]),
     );
+
     let faders = fader_row(ui, parameter.clone())?;
     let stepped = stepped_knobs(ui, status)?;
     let reset_status = status.clone();
@@ -984,17 +1098,16 @@ pub(crate) fn input(
         crate::pages::bench::dial(ui)?,
         section(
             "parameter-controls",
-            "Knob (pert-ui-extras) and Slider",
+            "One parameter, three readings",
             [
-                label("try-knobs", "Drag a knob up. The ticks on Orbit mark zero and 50%. Both sliders and the other knobs follow. Double-click a knob to restore the default."),
-                knobs,
-                label("slider-label", "Horizontal"),
-                Element::new("slider", Slider::new(parameter.clone()).show_value(true).unit("%")),
-                label("vertical-label", "Vertical"),
-                Element::new("vertical-slider", Slider::new(parameter)
-                    .orientation(Orientation::Vertical).show_value(true).unit("%")),
+                intro("try-knobs", "Drag a knob or slider. Base is the saved value. Preview follows the drag until you release or press Escape. Turn on the overlay to hold Effective at 25% while you edit."),
+                Beside::new(knobs, 380., Sheet::new([
+                    Slider::new(parameter.clone()).show_value(true).unit("%").key("slider"),
+                    amount_diagram(&parameter)?,
+                    Wrap::new([overlay_button, overlay_label]).key("overlay"),
+                ]).gap(MetricRole::ItemGap).key("readings"), 350.).key("amount-view"),
                 Element::new("knob-help", Collapsible::new("How these controls differ",
-                    label("details", "Orbit fills its arc from the default. Diode uses a signed percentage and a larger readout. Focus a control and use the arrows to step, hold Shift for finer movement, press Escape during a drag to cancel, or press Backspace to reset."))),
+                    label("details", "Orbit fills its arc from the default and marks zero and 50%. Diode shows a signed percentage. Focus a control and use the arrows to step, hold Shift for finer movement, press Escape during a drag to cancel, or press Backspace to reset."))),
             ],
         ),
         section("faders", "Vertical faders", [
@@ -1009,7 +1122,7 @@ pub(crate) fn input(
         section(
             "parameters",
             "One parameter, multiple editing views",
-            std::iter::once(intro("help", "Increase one editor and watch both base values. Toggle the effective overlay. Orbit shows a dot and fader A shows a side mark at 25 while you edit a different value.")).chain(editors),
+            std::iter::once(intro("help", "Increase one editor and watch the other follow. Compare cancelling a preview, denying edits and resetting the value from the host.")).chain(editors),
         ),
     ]))
 }
@@ -1225,6 +1338,7 @@ fn stepped_knobs(ui: &mut Runtime, status: &Signal<String>) -> Result<Element, A
     ))
 }
 
+const KEY_PAD_HELP: &str = "The keys show physical positions on a US keyboard. Hold A and S, wait for repeats, then release one. Other keys appear in the readout.";
 pub(crate) fn keyboard() -> Element {
     page([section(
         "keyboard",
@@ -1248,24 +1362,30 @@ pub(crate) fn controls(ui: &Runtime) -> Result<Element, RuntimeError> {
         crate::pages::bench::on_off(ui)?,
         crate::pages::bench::choice(ui)?,
         section(
-            "boolean",
-            "Checkbox and toggle share one value",
+            "shared-controls",
+            "One value, different controls",
             [
-                Element::new("checkbox", Checkbox::new(enabled.clone(), "Enabled")),
-                Element::new("toggle", Toggle::new(enabled.clone(), "Enabled")),
-                Element::new(
-                    "disabled",
-                    Checkbox::new(enabled, "Disabled presentation").disabled(),
+                intro(
+                    "shared-help",
+                    "Change either switch or choose a mode. The other control follows the same binding, even when disabled.",
                 ),
-            ],
-        ),
-        section(
-            "radio",
-            "Radio group and select share one choice",
-            [
-                Element::new("radio", RadioGroup::new(mode.clone(), options.clone())?)
-                    .with_label("Mode"),
-                Element::new("dropdown", Select::new(ui, mode, options)?).with_label("Mode"),
+                Wrap::new([
+                    Checkbox::new(enabled.clone(), "Enabled").key("checkbox"),
+                    Toggle::new(enabled.clone(), "Enabled").key("toggle"),
+                    Checkbox::new(enabled, "Disabled mirror")
+                        .disabled()
+                        .key("disabled"),
+                ])
+                .key("boolean"),
+                Wrap::new([
+                    RadioGroup::new(mode.clone(), options.clone())?
+                        .key("radio")
+                        .with_label("Mode"),
+                    Select::new(ui, mode, options)?
+                        .key("dropdown")
+                        .with_label("Mode"),
+                ])
+                .key("shared-mode"),
             ],
         ),
         proposal_example(ui)?,

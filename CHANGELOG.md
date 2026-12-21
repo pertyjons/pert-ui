@@ -37,7 +37,10 @@ history (this file at commit f5fde76).
   Physical keys highlights held keys and reports repeats and releases.
   Property grid edits a live channel preview. Toolbar can demonstrate
   overflow at any window width. Control matrix shows the same values
-  across editable, read-only and disabled controls.
+  across editable, read-only and disabled controls. The gallery compares
+  multi-select commit modes, button styles and shared choices. Text input
+  groups examples by task. Knobs & sliders shows base, preview and
+  effective values on a common scale.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.

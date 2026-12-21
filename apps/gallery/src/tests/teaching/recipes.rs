@@ -441,10 +441,10 @@ Ok(element)
 fn text_0(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -452,12 +452,12 @@ Ok(element)
 fn text_1(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .max_length(Some(20))
     .counter(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -465,11 +465,11 @@ Ok(element)
 fn text_2(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .clearable(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -477,13 +477,13 @@ Ok(element)
 fn text_3(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .clearable(true)
     .max_length(Some(20))
     .counter(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -491,11 +491,11 @@ Ok(element)
 fn text_4(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -503,13 +503,13 @@ Ok(element)
 fn text_5(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .max_length(Some(20))
     .counter(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -517,12 +517,12 @@ Ok(element)
 fn text_6(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .clearable(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -530,14 +530,14 @@ Ok(element)
 fn text_7(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .clearable(true)
     .max_length(Some(20))
     .counter(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -545,11 +545,11 @@ Ok(element)
 fn text_8(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -557,13 +557,13 @@ Ok(element)
 fn text_9(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .max_length(Some(20))
     .counter(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -571,12 +571,12 @@ Ok(element)
 fn text_10(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .clearable(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -584,14 +584,14 @@ Ok(element)
 fn text_11(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .clearable(true)
     .max_length(Some(20))
     .counter(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -599,10 +599,10 @@ Ok(element)
 fn text_12(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextArea::new(&text)
+let editor = TextArea::new(&text)
     .placeholder("Write something")
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -610,12 +610,12 @@ Ok(element)
 fn text_13(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextArea::new(&text)
+let editor = TextArea::new(&text)
     .placeholder("Write something")
     .max_length(Some(20))
     .counter(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -623,11 +623,11 @@ Ok(element)
 fn text_14(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextArea::new(&text)
+let editor = TextArea::new(&text)
     .placeholder("Write something")
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -635,13 +635,13 @@ Ok(element)
 fn text_15(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextArea::new(&text)
+let editor = TextArea::new(&text)
     .placeholder("Write something")
     .max_length(Some(20))
     .counter(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -649,11 +649,11 @@ Ok(element)
 fn text_16(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextArea::new(&text)
+let editor = TextArea::new(&text)
     .placeholder("Write something")
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -661,13 +661,13 @@ Ok(element)
 fn text_17(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextArea::new(&text)
+let editor = TextArea::new(&text)
     .placeholder("Write something")
     .max_length(Some(20))
     .counter(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -675,12 +675,12 @@ Ok(element)
 fn text_18(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -688,14 +688,14 @@ Ok(element)
 fn text_19(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .max_length(Some(20))
     .counter(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -703,13 +703,13 @@ Ok(element)
 fn text_20(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .clearable(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -717,15 +717,15 @@ Ok(element)
 fn text_21(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .clearable(true)
     .max_length(Some(20))
     .counter(true)
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -733,13 +733,13 @@ Ok(element)
 fn text_22(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -747,15 +747,15 @@ Ok(element)
 fn text_23(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .max_length(Some(20))
     .counter(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -763,14 +763,14 @@ Ok(element)
 fn text_24(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .clearable(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -778,7 +778,7 @@ Ok(element)
 fn text_25(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
@@ -786,8 +786,8 @@ TextField::new(&text)
     .max_length(Some(20))
     .counter(true)
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -795,13 +795,13 @@ Ok(element)
 fn text_26(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -809,15 +809,15 @@ Ok(element)
 fn text_27(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .max_length(Some(20))
     .counter(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -825,14 +825,14 @@ Ok(element)
 fn text_28(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
     .clearable(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -840,7 +840,7 @@ Ok(element)
 fn text_29(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-TextField::new(&text)
+let editor = TextField::new(&text)
     .placeholder("Write something")
     .concealed(true)
     .revealable(true)
@@ -848,8 +848,8 @@ TextField::new(&text)
     .max_length(Some(20))
     .counter(true)
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -857,10 +857,10 @@ Ok(element)
 fn text_30(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-SearchField::new(&text)
+let editor = SearchField::new(&text)
     .placeholder("Write something")
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -868,11 +868,11 @@ Ok(element)
 fn text_31(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-SearchField::new(&text)
+let editor = SearchField::new(&text)
     .placeholder("Write something")
     .read_only()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -880,11 +880,11 @@ Ok(element)
 fn text_32(ui: &mut Runtime) -> Result<Element, AppError> {
 let element = {
 let text = ui.signal(String::new());
-SearchField::new(&text)
+let editor = SearchField::new(&text)
     .placeholder("Write something")
     .disabled()
-    .key("text")
-    .with_label("Text")
+    .key("text");
+Field::new(editor).label("Text").key("field")
 };
 Ok(element)
 }
@@ -1237,6 +1237,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .key("level");
 // The application keeps the host for as long as the control is used.
 (control, host)
@@ -1253,6 +1254,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .disabled()
     .key("level");
 // The application keeps the host for as long as the control is used.
@@ -1270,6 +1272,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .unit("%")
     .key("level");
 // The application keeps the host for as long as the control is used.
@@ -1287,6 +1290,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .unit("%")
     .disabled()
     .key("level");
@@ -1305,6 +1309,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .show_value(true)
     .key("level");
 // The application keeps the host for as long as the control is used.
@@ -1322,6 +1327,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .show_value(true)
     .disabled()
     .key("level");
@@ -1340,6 +1346,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .show_value(true)
     .unit("%")
     .key("level");
@@ -1358,6 +1365,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .show_value(true)
     .unit("%")
     .disabled()
@@ -1377,6 +1385,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .key("level");
 // The application keeps the host for as long as the control is used.
@@ -1394,6 +1403,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .disabled()
     .key("level");
@@ -1412,6 +1422,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .unit("%")
     .key("level");
@@ -1430,6 +1441,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .unit("%")
     .disabled()
@@ -1449,6 +1461,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .show_value(true)
     .key("level");
@@ -1467,6 +1480,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .show_value(true)
     .disabled()
@@ -1486,6 +1500,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .show_value(true)
     .unit("%")
@@ -1505,6 +1520,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Orbit)
     .show_value(true)
     .unit("%")
@@ -1525,6 +1541,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .key("level");
 // The application keeps the host for as long as the control is used.
@@ -1542,6 +1559,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .disabled()
     .key("level");
@@ -1560,6 +1578,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .unit("%")
     .key("level");
@@ -1578,6 +1597,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .unit("%")
     .disabled()
@@ -1597,6 +1617,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .show_value(true)
     .key("level");
@@ -1615,6 +1636,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .show_value(true)
     .disabled()
@@ -1634,6 +1656,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .show_value(true)
     .unit("%")
@@ -1653,6 +1676,7 @@ let (level, host) = ui.parameter(
     ParameterSpec::new("Level", 0.0, 100.0, 50.0)?,
 )?;
 let control = Knob::new(level)
+    .diameter(Length::from(112))
     .variant(KnobVariant::Diode)
     .show_value(true)
     .unit("%")

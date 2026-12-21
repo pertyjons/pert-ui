@@ -1,4 +1,5 @@
 //! Text editing, number entry, fonts and icon examples.
+use crate::card::Beside;
 use crate::gallery::{intro, label, page, section, setting_segments, stage};
 use pert_ui::prelude::*;
 use pert_ui::{FontData, FontRole, GeometryError, RegionLayout, TextRenderingMode};
@@ -260,120 +261,129 @@ pub(crate) fn text_editing(ui: &Runtime) -> Result<Element, RuntimeError> {
     let reset_notes = notes.clone();
     Ok(page([
         crate::pages::bench::text(ui)?,
-        section("text-editing-page", "Text fields and areas", [Element::new(
-                    "text-fields",
-                    Column::new([
-                        intro(
-                            "editing-help",
-                            "Tab changes focus. Shift extends selection. Ctrl/Cmd+A/C/X/V/Z selects, copies, cuts, pastes and undoes.",
-                        ),
-                        label("name-label", "Single-line — body font"),
-                        Element::new(
-                            "name-field",
-                            TextField::new(name.clone()).on_submit(move |_, text| {
-                                submit_result.set(format!("Submitted: {text}"))
+        section(
+            "text-editing-page",
+            "Submit a name",
+            [
+                intro(
+                    "editing-help",
+                    "Type in Name to update the disabled field, then press Enter to submit. Replace bound text changes both the name and the notes below.",
+                ),
+                label("name-label", "Name"),
+                Element::new(
+                    "name-field",
+                    TextField::new(name.clone())
+                        .on_submit(move |_, text| submit_result.set(format!("Submitted: {text}"))),
+                )
+                .with_label("Name"),
+                Element::new("submitted-name", Label::new(submitted.read_only())),
+                label("disabled-label", "Disabled mirror"),
+                TextField::new(name)
+                    .disabled()
+                    .key("disabled-field")
+                    .with_label("Disabled field"),
+                Element::new(
+                    "reset-text",
+                    Button::new("Replace bound text", move |_| {
+                        reset_name.set("External name".to_owned())?;
+                        reset_notes
+                            .set("External update\nEditing follows the new binding.".to_owned())?;
+                        Ok(())
+                    }),
+                ),
+            ],
+        ),
+        section(
+            "tag-normalization",
+            "Normalize a tag",
+            [
+                intro(
+                    "tag-label",
+                    "Press Enter or leave the field to trim spaces and convert the tag to lowercase. An empty tag is refused.",
+                ),
+                Element::new(
+                    "tag-field",
+                    Field::new(Element::new(
+                        "tag-input",
+                        TextField::new(tag.clone())
+                            .normalize(|text| {
+                                let text = text.trim().to_lowercase();
+                                if text.is_empty() {
+                                    Err(InputRejection::new("Enter a tag"))
+                                } else {
+                                    Ok(text)
+                                }
+                            })
+                            .on_rejection(move |_, rejection| {
+                                let next = rejection.map_or(FieldStatus::Normal, |r| {
+                                    FieldStatus::error(r.message())
+                                });
+                                tag_status.set(next)
                             }),
-                        )
-                        .with_label("Name"),
-                        label(
-                            "tall-field-label",
-                            "Tall single-line field and button: compare their text height and center.",
+                    ))
+                    .label("Tag")
+                    .status_signal(tag_status_view),
+                ),
+                Label::new(tag.map(|tag| format!("Saved tag: {tag}"))?).key("tag-saved"),
+            ],
+        ),
+        section(
+            "multiline",
+            "Edit and copy notes",
+            [
+                intro(
+                    "notes-help",
+                    "Edit the notes and watch the read-only copy follow. Both support selection and copying.",
+                ),
+                Beside::new(
+                    Field::new(TextArea::new(notes.clone()).key("notes-field"))
+                        .label("Notes")
+                        .key("notes-editor"),
+                    330.,
+                    Field::new(TextArea::new(notes).read_only().key("notes-mirror"))
+                        .label("Read-only copy")
+                        .key("notes-copy"),
+                    330.,
+                )
+                .key("note-views"),
+                label("proportional-label", "Body typography instead of monospace"),
+                Element::new(
+                    "body-area",
+                    TextArea::new(
+                        ui.signal(
+                            "Multiline can also use proportional body typography.".to_owned(),
                         ),
-                        Element::new(
-                            "tall-field-row",
-                            Wrap::new([
-                                Element::new(
-                                    "tall-field-box",
-                                    Container::new(
-                                        Element::new(
-                                            "tall-field",
-                                            TextField::new(ui.signal("Centered text".to_owned())),
-                                        )
-                                        .with_label("Tall field"),
-                                    )
-                                    .preferred_size(Size::from([240, 64])),
-                                ),
-                                Element::new(
-                                    "tall-button-box",
-                                    Container::new(Element::new(
-                                        "tall-button",
-                                        Button::new("Compare", |_| Ok(())),
-                                    ))
-                                    .preferred_size(Size::from([120, 64])),
-                                ),
-                            ])
-                            .gap(MetricRole::ItemGap),
-                        ),
-                        Element::new("submitted-name", Label::new(submitted.read_only())),
-                        label(
-                            "tag-label",
-                            "Normalized: trimmed and lower-cased on Enter or focus loss; an empty tag is refused",
-                        ),
-                        Element::new(
-                            "tag-field",
-                            Field::new(Element::new(
-                                "tag-input",
-                                TextField::new(tag.clone())
-                                    .normalize(|text| {
-                                        let text = text.trim().to_lowercase();
-                                        if text.is_empty() {
-                                            Err(InputRejection::new("Enter a tag"))
-                                        } else {
-                                            Ok(text)
-                                        }
-                                    })
-                                    .on_rejection(move |_, rejection| {
-                                        let next = rejection.map_or(FieldStatus::Normal, |r| {
-                                            FieldStatus::error(r.message())
-                                        });
-                                        tag_status.set(next)
-                                    }),
-                            ))
-                            .label("Tag")
-                            .status_signal(tag_status_view),
-                        ),
-                        Element::new("tag-saved", Label::new(tag.read_only())),
-                        label("notes-label", "Multiline — monospace by default"),
-                        Element::new("notes-field", TextArea::new(notes.clone()))
-                            .with_label("Notes"),
-                        label(
-                            "readonly-label",
-                            "Read-only mirror — selection and copy remain available",
-                        ),
-                        Element::new("notes-mirror", TextArea::new(notes).read_only())
-                            .with_label("Notes mirror"),
-                        label(
-                            "selectable-label",
-                            "Selectable display text — drag, double-click or Shift+arrows select; Ctrl/Cmd+C or the context menu copies",
-                        ),
-                        SelectableText::new(
-                            "12:00:03.412 WARN http request timeout after 30 s (retry 2 of 3), id=48211",
-                        )
-                        .key("selectable-text"),
-                        label("proportional-label", "Explicit body typography override"),
-                        Element::new(
-                            "body-area",
-                            TextArea::new(ui.signal(
-                                "Multiline can also use proportional body typography.".to_owned(),
-                            ))
-                            .style(TextStyle::Body),
-                        )
-                        .with_label("Body text"),
-                        Element::new("disabled-field", TextField::new(name).disabled())
-                            .with_label("Disabled field"),
-                        Element::new(
-                            "reset-text",
-                            Button::new("Replace bound text", move |_| {
-                                reset_name.set("External name".to_owned())?;
-                                reset_notes.set(
-                                    "External update\nEditing follows the new binding.".to_owned(),
-                                )?;
-                                Ok(())
-                            }),
-                        ),
-                        refused_binding(ui),
-                    ]),
-                )]),
+                    )
+                    .style(TextStyle::Body),
+                )
+                .with_label("Body text"),
+            ],
+        ),
+        section(
+            "selectable",
+            "Select display text",
+            [
+                intro(
+                    "selectable-label",
+                    "Drag, double-click or use Shift and the arrows to select. Copy with Ctrl/Cmd+C or the context menu.",
+                ),
+                SelectableText::new(
+                    "12:00:03.412 WARN http request timeout after 30 s (retry 2 of 3), id=48211",
+                )
+                .key("selectable-text"),
+            ],
+        ),
+        section(
+            "binding-check",
+            "When an external update is refused",
+            [
+                intro(
+                    "refusal-help",
+                    "A single-line field keeps the last valid text when the application writes a line break. Try both buttons.",
+                ),
+                refused_binding(ui),
+            ],
+        ),
         search_example(ui)?,
         field_examples(ui),
     ]))
@@ -1151,8 +1161,14 @@ pub(crate) fn button_adornments(status: &Signal<String>) -> Element {
     }
     section(
         "trailing-icon-buttons",
-        "Buttons with icons on the right",
-        [Element::new("colored-actions", Wrap::new(trailing_buttons))],
+        "Color the icon, keep the label neutral",
+        [
+            intro(
+                "tint-help",
+                "The trailing icons use theme colors for success, warnings and errors. The labels keep the standard button text color.",
+            ),
+            Element::new("colored-actions", Wrap::new(trailing_buttons)),
+        ],
     )
 }
 

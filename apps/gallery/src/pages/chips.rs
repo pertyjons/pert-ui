@@ -1,5 +1,6 @@
 //! The Controls › Chips & multiple choice page: static and removable chips owned
 //! by application data, and breadcrumbs over a sample folder path.
+use crate::card::Beside;
 use crate::gallery::{intro, label, page, section};
 use pert_ui::prelude::*;
 
@@ -61,11 +62,7 @@ fn chips_section(ui: &Runtime, status: &Signal<String>) -> Result<Element, Runti
                 "reset-tags",
                 Button::new("Reset tags", move |_| reset.set(all_tags())),
             ),
-            intro(
-                "tag-list-help",
-                "The same tags as a list: Each keeps one row per tag by its key, and \
-                 Show adds a note only while no tag is left.",
-            ),
+            intro("tag-list-help", "Remove a chip to update the list below."),
             Each::new(&tags, Clone::clone, |_, tag| Label::new(format!("• {tag}")))
                 .within(|rows| Column::new(rows).key("rows"))
                 .key("tag-list"),
@@ -213,24 +210,41 @@ fn multi_select_section(ui: &Runtime) -> Result<Element, RuntimeError> {
         [
             intro(
                 "multi-select-help",
-                "Open a chooser with Enter, Down or a click. Type to filter; Up and Down move \
-                 the highlight while focus stays in the search field, Enter or a click toggles. \
-                 Escape clears the query, then closes. Organ is disabled. Remove a chosen \
-                 instrument with its chip's × button, Delete or Backspace.",
+                "Open either chooser, toggle an instrument and watch the bound value. Press Escape to compare the results. If you typed a filter, the first Escape clears it.",
             ),
+            Beside::new(
+                Column::new([
+                    Label::new("On each toggle")
+                        .style(TextStyle::Heading)
+                        .key("each-title"),
+                    each,
+                    each_value,
+                    intro(
+                        "each-help",
+                        "Each change is saved immediately, even if you close with Escape.",
+                    ),
+                ])
+                .key("each-toggle"),
+                330.,
+                Column::new([
+                    Label::new("On close")
+                        .style(TextStyle::Heading)
+                        .key("close-title"),
+                    close,
+                    close_value,
+                    intro(
+                        "close-help",
+                        "Tab out or click outside to save. Escape discards the changes.",
+                    ),
+                ])
+                .key("on-close"),
+                330.,
+            )
+            .key("commit-modes"),
             intro(
-                "each-help",
-                "Writes every toggle at once (MultiSelectCommit::EachToggle):",
+                "chooser-keys",
+                "Type to filter, move with the arrows and press Enter to toggle. Organ is disabled. Remove a chip with ×, Delete or Backspace.",
             ),
-            each,
-            each_value,
-            intro(
-                "close-help",
-                "Writes when the popup closes by a click outside or Tab; Escape discards \
-                 (MultiSelectCommit::OnClose):",
-            ),
-            close,
-            close_value,
         ],
     ))
 }
@@ -240,7 +254,7 @@ pub(crate) fn chips_and_choices(
     status: &Signal<String>,
 ) -> Result<Element, RuntimeError> {
     Ok(page([
-        chips_section(ui, status)?,
         multi_select_section(ui)?,
+        chips_section(ui, status)?,
     ]))
 }

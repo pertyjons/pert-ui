@@ -88,7 +88,7 @@ fn a_listing_is_cut_only_when_it_is_unfolded_and_schedules_nothing() {
 fn a_listing_holds_the_values_and_helpers_the_example_uses() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "controls");
-    let card = find(&ui, &page(&ui, &root, "controls"), "boolean");
+    let card = find(&ui, &page(&ui, &root, "controls"), "shared-controls");
     let listing = find(&ui, &card, "listing");
     assert!(ui.reveal(&listing).unwrap().is_revealed());
     settle(&mut ui);
@@ -101,8 +101,9 @@ fn a_listing_holds_the_values_and_helpers_the_example_uses() {
         shown.contains("Toggle::new(enabled.clone(), \"Enabled\")"),
         "{shown}"
     );
+    assert!(shown.contains("RadioGroup::new(mode.clone()"), "{shown}");
     assert!(
-        !shown.contains("RadioGroup"),
+        !shown.contains("proposal_example"),
         "another example's code: {shown}"
     );
     open(&mut ui, &root, "chips");
@@ -132,7 +133,11 @@ fn a_workbench_changes_the_preview_and_the_code_together() {
     let enabled = find(&ui, &bench, "bench-enabled");
     let save = find(&ui, &bench, "save");
     click(&mut ui, &save);
-    assert_eq!(text(&ui, "bench-result")[0], "Pressed 1 times.");
+    assert_eq!(text(&ui, "bench-result")[0], "Pressed once.");
+    let strip = find(&ui, &bench, "button-variants");
+    let frameless = find(&ui, &find(&ui, &strip, "frameless"), "example");
+    click(&mut ui, &frameless);
+    assert_eq!(text(&ui, "bench-result")[0], "Pressed 2 times.");
     click(&mut ui, &enabled);
     settle(&mut ui);
     assert!(button(&ui).details.semantics.unwrap().disabled);

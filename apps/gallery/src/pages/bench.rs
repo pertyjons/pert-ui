@@ -138,20 +138,63 @@ pub(crate) fn button(ui: &Runtime) -> Result<Element, RuntimeError> {
             enabled: *enabled,
         },
     )?;
+    // Keep the examples mounted as the workbench changes. The backing
+    // tint marks the current presentation, even for the disabled example.
+    let count = presses.clone();
+    let press = move |_: &mut EventContext| count.update(|n| *n += 1);
+    let mut variants = Vec::new();
+    for (key, button) in [
+        ("framed", Button::new("Framed", press.clone())),
+        (
+            "frameless",
+            Button::new("Frameless", press.clone()).frameless(),
+        ),
+        (
+            "disabled",
+            Button::new("Disabled", press.clone()).disabled(),
+        ),
+        ("icon", Button::icon(Icon::Save, "Icon only", press)),
+    ] {
+        let tint = state.map(move |options| {
+            let selected = if !options.enabled {
+                "disabled"
+            } else if options.icon == "only" {
+                "icon"
+            } else if options.frame {
+                "framed"
+            } else {
+                "frameless"
+            };
+            if selected == key {
+                ColorRole::PrimaryContainer
+            } else {
+                ColorRole::Surface
+            }
+        })?;
+        variants.push(
+            Container::new(button.key("example"))
+                .padding(5)
+                .background_role_signal(tint)
+                .key(key),
+        );
+    }
     Bench {
         key: "bench-button",
         title: "Build a button",
-        about: "A button has a text or an icon and the action it runs. Press it to see the action write its signal.",
+        about: "Change the options to highlight the matching example. The preview and the examples share a press count.",
         options: vec![
             choose("Text", TextField::new(&caption).key("control")),
             pick(ui, "Icon", &icon, ICON_PLACES)?,
             switch("Frame", &frame),
             switch("Enabled", &enabled),
         ],
-        result: Some(label(
-            "bench-result",
-            presses.map(|count| format!("Pressed {count} times."))?,
-        )),
+        result: Some(Column::new([
+            Wrap::new(variants).key("button-variants"),
+            label("bench-result", presses.map(|count| match count {
+                1 => "Pressed once.".to_owned(),
+                _ => format!("Pressed {count} times."),
+            })?),
+        ]).key("comparison")),
         fill: false,
     }
     .show(
@@ -381,7 +424,7 @@ impl TextOptions {
             _ => "TextField",
         };
         Source::new(format!(
-            "let text = ui.signal(String::new());\n{component}::new(&text)"
+            "let text = ui.signal(String::new());\nlet editor = {component}::new(&text)"
         ))
         .when(true, "    .placeholder(\"Write something\")")
         .when(self.kind == "password", "    .concealed(true)")
@@ -392,7 +435,7 @@ impl TextOptions {
         .when(self.access == "read", "    .read_only()")
         .when(self.access == "off", "    .disabled()")
         .end("text")
-            + "\n    .with_label(\"Text\")"
+            + ";\nField::new(editor).label(\"Text\").key(\"field\")"
     }
     fn show(&self, text: &Signal<String>) -> Element {
         macro_rules! finish {
@@ -403,7 +446,7 @@ impl TextOptions {
                     "off" => field = field.disabled(),
                     _ => {}
                 }
-                field.key("text").with_label("Text")
+                Field::new(field.key("text")).label("Text").key("field")
             }};
         }
         macro_rules! limited {
@@ -473,7 +516,7 @@ pub(crate) fn text(ui: &Runtime) -> Result<Element, RuntimeError> {
     Bench {
         key: "bench-text",
         title: "Build a text field",
-        about: "A field edits a signal of text and writes it as you type. Wrap it in a Field to give it a label, help and an error.",
+        about: "The editor updates the text as you type. Field adds the visible label above it.",
         options: vec![
             pick(ui, "Kind", &kind, TEXT_KINDS)?,
             pick(ui, "Access", &access, ACCESS)?,
@@ -639,6 +682,7 @@ impl DialOptions {
 )?;
 let control = {component}::new(level)"
         ))
+        .when(!self.slider(), "    .diameter(Length::from(112))")
         .when(!variant.is_empty(), variant)
         .when(self.value, "    .show_value(true)")
         .when(self.unit, "    .unit(\"%\")")
@@ -668,9 +712,17 @@ let control = {component}::new(level)"
         match self.control {
             "Horizontal" => finish!(Slider::new(level)),
             "Vertical" => finish!(Slider::new(level).orientation(Orientation::Vertical)),
-            "Orbit" => finish!(Knob::new(level).variant(KnobVariant::Orbit)),
-            "Diode" => finish!(Knob::new(level).variant(KnobVariant::Diode)),
-            _ => finish!(Knob::new(level)),
+            "Orbit" => finish!(
+                Knob::new(level)
+                    .diameter(Length::from(112))
+                    .variant(KnobVariant::Orbit)
+            ),
+            "Diode" => finish!(
+                Knob::new(level)
+                    .diameter(Length::from(112))
+                    .variant(KnobVariant::Diode)
+            ),
+            _ => finish!(Knob::new(level).diameter(Length::from(112))),
         }
     }
     #[cfg(test)]

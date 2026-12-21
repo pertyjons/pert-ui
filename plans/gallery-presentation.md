@@ -299,7 +299,7 @@ synthetic demonstration.
 
 ### Recommended order for slice 8
 
-Next are commit modes, text editing, parameter values and the static control examples.
+Next are menus, popups, dialogs and floating windows.
 
 [Source listings](../apps/gallery/src/code.rs) now use read-only `Document`
 views with line numbers, syntax colors and selectable text. Compose shades
@@ -315,7 +315,7 @@ Page keys work with `--page`.
 | 2 | `welcome`, `compose`, `remember`, `build` | Done for the inventory scope. Illustrated Welcome cards lead to the [lessons](../apps/gallery/src/pages/start.rs). Compose and Build frame the result next to or above the source. Build annotates the selected part while preserving the rating. The state guide stacks API names above their use cases when space is tight. |
 | 3 | `layout`, `splits`, `scroll`, `keyboard` | Done. The [guides](../apps/gallery/src/pages/layout/guides.rs) measure gaps, spare space and pane limits. Edge fades track clipped content. The [keyboard](../apps/gallery/src/samples.rs) highlights held keys, counts repeats and shows releases. Focus loss clears the display and reduced motion skips the flash. |
 | 4 | `properties`, `toolbar`, `matrix` | Done. The [inspector](../apps/gallery/src/pages/properties.rs) edits a channel preview that moves above it at narrow widths. Narrow preview exercises More on the same [toolbar](../apps/gallery/src/pages/controls.rs). The [matrix](../apps/gallery/src/pages/matrix.rs) shows matching values across states, including changes to gain. |
-| 5 | `chips`, `editing`, `input`, `buttons`, `controls` | Compare the two commit modes side by side where space permits. Break up the long text editor card, make the small knob easier to inspect and illustrate base, preview and effective values. Check which static variants still teach something beyond the workbenches. |
+| 5 | `chips`, `editing`, `input`, `buttons`, `controls` | Done. The [choosers](../apps/gallery/src/pages/chips.rs) compare commit modes and stack at narrow widths. [Text input](../apps/gallery/src/pages/text.rs) separates submission, normalization, multiline editing, selection and refused writes. The tall-field check moved to Control matrix. Larger knobs and a [live diagram](../apps/gallery/src/pages/controls.rs) show the three parameter readings. Button examples share a counter and the remaining switch and choice examples demonstrate shared bindings on one card. |
 | 6 | `menus`, `popups`, `surfaces`, `windows` | Grid and zoom are [text readouts](../apps/gallery/src/pages/surfaces.rs). Let them change a sample drawing. Mark tooltip positions and show what a modal blocks. Check the floating window example for the same card and code access as other pages. |
 | 7 | `collections`, `virtual`, `files`, `file-dialog` | The tree and generated list lead the [collections page](../apps/gallery/src/pages/data.rs). Surface a selected table row earlier. The virtual list reports jumps and picks but does not show the current mounted count. Check file names at narrow widths and illustrate the picker before opening it. |
 | 8 | `theme-metrics`, `theme-type`, `images`, `shadow-editor` | Add a diagram per metric group. The [glyph editor](../apps/gallery/src/pages/tools/appearance.rs) previews a typed Material name but offers no name browser. The SVG dial is 48 px. Enlarge it and shorten the worker example. Mark the current shadow preset when settings match. |

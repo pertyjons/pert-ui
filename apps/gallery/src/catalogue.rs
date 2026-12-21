@@ -227,7 +227,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Buttons",
                 purpose: "Run an action when the user asks for it.",
                 components: "Button",
-                help: "Change the text and the icon and watch the code follow. Then press the button.",
+                help: "Turn off Frame, then press the preview and the Frameless example. Both update the same count.",
             },
             Entry {
                 page: Page::Controls,
@@ -235,7 +235,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Choices & toggles",
                 purpose: "Turn something on or off, or choose one of a few options.",
                 components: "Checkbox Toggle RadioGroup Select SortDirection",
-                help: "Switch controls for the same value. In A changing option list, toggle Sort sources Z to A and reopen the dropdown. The saved source stays selected.",
+                help: "Under One value, different controls, change the dropdown and watch the radio group follow.",
             },
             Entry {
                 page: Page::Chips,
@@ -243,7 +243,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Chips & multiple choice",
                 purpose: "Show tags and let the user choose several options.",
                 components: "Chip MultiSelect",
-                help: "Remove a tag or compare when the two instrument choosers commit their selections.",
+                help: "Choose an instrument in each popup and close with Escape. Which changes are saved?",
             },
             Entry {
                 page: Page::Editing,
@@ -275,7 +275,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Knobs & sliders",
                 purpose: "Set a value by hand and see it change while dragging.",
                 components: "RangeSlider SliderRange Knob Fader FaderOrigin Slider KnobVariant DragValue ArcOrigin",
-                help: "Drag fader A past the reference marks at zero and 50%. Watch the Orbit dial follow.",
+                help: "Under One parameter, three readings, turn on the overlay and drag a knob. Press Escape before releasing.",
             },
             Entry {
                 page: Page::Families,

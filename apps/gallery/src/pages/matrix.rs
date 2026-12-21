@@ -1,5 +1,5 @@
 //! Side-by-side control matrix across states, densities and narrow widths.
-use crate::gallery::{intro, page, section, setting_segments};
+use crate::gallery::{intro, label, page, section, setting_segments};
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
 use pert_ui::{Density, component::*};
@@ -295,5 +295,40 @@ pub(crate) fn control_matrix(ui: &mut Runtime) -> Result<Element, AppError> {
         ],
     );
 
-    Ok(page([one_row, states, narrow]))
+    let tall = section(
+        "tall-controls",
+        "Text alignment in tall controls",
+        [
+            label(
+                "tall-field-label",
+                "Tall single-line field and button: compare their text height and center.",
+            ),
+            Element::new(
+                "tall-field-row",
+                Wrap::new([
+                    Element::new(
+                        "tall-field-box",
+                        Container::new(
+                            Element::new(
+                                "tall-field",
+                                TextField::new(ui.signal("Centered text".to_owned())),
+                            )
+                            .with_label("Tall field"),
+                        )
+                        .preferred_size(Size::from([240, 64])),
+                    ),
+                    Element::new(
+                        "tall-button-box",
+                        Container::new(Element::new(
+                            "tall-button",
+                            Button::new("Compare", |_| Ok(())),
+                        ))
+                        .preferred_size(Size::from([120, 64])),
+                    ),
+                ])
+                .gap(MetricRole::ItemGap),
+            ),
+        ],
+    );
+    Ok(page([one_row, states, narrow, tall]))
 }

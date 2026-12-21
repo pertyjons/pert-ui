@@ -22,6 +22,11 @@ the divider between a label and its editor to resize both grids.
 Change the name to light the left corner dot by Check.
 Clear the field to light the right one too. The button stays in place.
 
+In **Knobs & sliders**, drag the horizontal slider under **One parameter,
+three readings**. Preview follows the pointer while Base stays put until
+release. Effective follows the preview unless the host holds it at 25%.
+Drag fader A to see the same parameter on the Orbit dial.
+
 In **Knobs & sliders**, type 110 in **Working range**. The dial moves
 beyond the inner arc. A value of 121 is outside the parameter.
 
@@ -113,13 +118,13 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Layout & navigation › Navigation | `navigation` | Follow a link to a hidden control, then use the history arrows to revisit a page. |
 | Layout & navigation › Breadcrumbs | `breadcrumbs` | Open a parent folder in either breadcrumb. Both paths follow the same location. |
 | Layout & navigation › Physical keys | `keyboard` | Focus the key area and hold two keys together. Moving focus away clears the held keys. |
-| Controls & forms › Buttons | `buttons` | Change the text and the icon and watch the code follow. Then press the button. |
-| Controls & forms › Choices & toggles | `controls` | Switch controls for the same value. In A changing option list, toggle Sort sources Z to A and reopen the dropdown. The saved source stays selected. |
-| Controls & forms › Chips & multiple choice | `chips` | Remove a tag or compare when the two instrument choosers commit their selections. |
+| Controls & forms › Buttons | `buttons` | Turn off Frame, then press the preview and the Frameless example. Both update the same count. |
+| Controls & forms › Choices & toggles | `controls` | Under One value, different controls, change the dropdown and watch the radio group follow. |
+| Controls & forms › Chips & multiple choice | `chips` | Choose an instrument in each popup and close with Escape. Which changes are saved? |
 | Controls & forms › Text input | `editing` | Choose Password, write something and show it. Then limit the length and write past the limit. |
 | Controls & forms › Large documents | `documents` | Type in the editor and watch the preview. Select across paragraphs, copy and undo. |
 | Controls & forms › Number entry | `numbers` | Type 11 and press Enter: it is outside the range and refused. Press Escape to get the saved value back. |
-| Controls & forms › Knobs & sliders | `input` | Drag fader A past the reference marks at zero and 50%. Watch the Orbit dial follow. |
+| Controls & forms › Knobs & sliders | `input` | Under One parameter, three readings, turn on the overlay and drag a knob. Press Escape before releasing. |
 | Controls & forms › Parameter families | `families` | Edit a value and use Undo. The host records committed changes across control types. |
 | Controls & forms › Field status | `fields` | Leave the name empty and press Check. The editor receives focus and displays the reason. |
 | Controls & forms › Adaptive forms | `forms` | Drag the divider while editing a field. The columns reflow and the draft survives. |
@@ -174,7 +179,7 @@ counts below the table. Scroll right to edit **Note** and check that the
 If fewer than 40 logical pixels would remain, Sample scrolls with the other columns.
 Resize the window
 and post an actionable notification on **Menus, windows & feedback › Dialogs & notifications** to
-see its buttons stack in a narrow viewport. On **Controls & forms › Text input**, compare
+see its buttons stack in a narrow viewport. On **Controls & forms › Control matrix**, compare
 the tall field with the button beside it. On **Controls & forms › Toolbar**, compare
 inline captions, values and units before and during value editing. Hover a
 movable tab in the nested strip on **Layout & navigation › State & tabs** to compare its title

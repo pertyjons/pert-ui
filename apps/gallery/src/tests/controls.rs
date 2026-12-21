@@ -1119,3 +1119,37 @@ fn matrix_edits_follow_across_all_three_states() {
     assert_eq!(parameter_base(&mut ui, "matrix_gain_ro"), gain);
     assert_eq!(parameter_base(&mut ui, "matrix_gain"), gain);
 }
+
+#[test]
+fn the_amount_diagram_tracks_a_drag_and_cancellation_under_an_overlay() {
+    let (mut ui, root) = mounted();
+    open(&mut ui, &root, "input");
+    let overlay = find(&ui, &root, "toggle-effective");
+    click(&mut ui, &overlay);
+    let knob = find(&ui, &root, "knob");
+    ui.reveal(&knob).unwrap();
+    settle(&mut ui);
+    let (x, y) = center_of(&ui, &knob);
+    pointer_at(&mut ui, x, y, PointerKind::Move);
+    pointer_at(&mut ui, x, y, PointerKind::Press(PointerButton::Primary));
+    pointer_at(&mut ui, x, y - 32., PointerKind::Move);
+    let preview = first_parameter(&mut ui).preview.unwrap();
+    assert!(preview > 0.);
+    assert_eq!(text(&ui, "amount-base-value"), ["0.0%"]);
+    assert_eq!(
+        text(&ui, "amount-preview-value"),
+        [format!("{preview:.1}%")]
+    );
+    assert_eq!(text(&ui, "amount-effective-value"), ["25.0%"]);
+    press(&mut ui, KeyCode::Escape);
+    pointer_at(
+        &mut ui,
+        x,
+        y - 32.,
+        PointerKind::Release(PointerButton::Primary),
+    );
+    assert_eq!(text(&ui, "amount-preview-value"), ["—"]);
+    assert_eq!(text(&ui, "amount-base-value"), ["0.0%"]);
+    click(&mut ui, &overlay);
+    assert_eq!(text(&ui, "amount-effective-value"), ["0.0%"]);
+}
