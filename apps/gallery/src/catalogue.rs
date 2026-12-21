@@ -493,7 +493,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Shadow editor",
                 purpose: "Try one shadow, glow or outline on text, a box or a path.",
                 components: "Shadow Label Container Painter",
-                help: "Start from an effect, then move the sliders and change what casts the shadow.",
+                help: "Choose Glow and set Blur radius to zero. The preset switches to Outline.",
             },
             Entry {
                 page: Page::Gradients,

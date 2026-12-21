@@ -1261,6 +1261,68 @@ fn synthetic_library_lists_nested_folders_built_with_platform_join() {
 }
 
 #[test]
+fn shadow_presets_follow_manual_edits_without_moving_the_buttons() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(1208., 1400., 1.).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "shadow-editor");
+    let editor = page(&ui, &root, "shadow-editor");
+    let preset = |ui: &Runtime, name: &str| {
+        let group = ui
+            .inspect()
+            .components
+            .into_iter()
+            .find(|c| c.key == "bench-start-from")
+            .unwrap();
+        assert_eq!(
+            group.details.properties["label"],
+            InspectValue::Text(format!("Preset · {name}"))
+        );
+    };
+    preset(&ui, "Drop shadow");
+    let glow = find(&ui, &editor, "effect-glow");
+    let bounds = ui.bounds(&glow).unwrap();
+    for (key, name) in [
+        ("lifted", "Lifted"),
+        ("hard", "Hard shadow"),
+        ("outline", "Outline"),
+        ("drop", "Drop shadow"),
+        ("glow", "Glow"),
+    ] {
+        let button = find(&ui, &editor, &format!("effect-{key}"));
+        click(&mut ui, &button);
+        preset(&ui, name);
+        assert_eq!(ui.bounds(&glow).unwrap(), bounds);
+    }
+    let control = |ui: &Runtime, key| find(ui, &find(ui, &editor, key), "control");
+    let caster = control(&ui, "bench-cast-by");
+    ui.focus(&caster).unwrap();
+    press(&mut ui, KeyCode::ArrowRight);
+    preset(&ui, "Glow");
+    let blur = control(&ui, "bench-blur-radius");
+    ui.focus(&blur).unwrap();
+    press(&mut ui, KeyCode::Home);
+    preset(&ui, "Outline");
+    press(&mut ui, KeyCode::End);
+    preset(&ui, "Custom");
+    press(&mut ui, KeyCode::Home);
+    preset(&ui, "Outline");
+    let opacity = control(&ui, "bench-opacity");
+    ui.focus(&opacity).unwrap();
+    press(&mut ui, KeyCode::Home);
+    preset(&ui, "Custom");
+    press(&mut ui, KeyCode::End);
+    preset(&ui, "Outline");
+    let color = control(&ui, "bench-color");
+    let anchor = ui.find_exposed_part(&color, "control").unwrap().unwrap();
+    click(&mut ui, &anchor);
+    press(&mut ui, KeyCode::Home);
+    press(&mut ui, KeyCode::Enter);
+    preset(&ui, "Custom");
+    assert!(ui.next_deadline().is_none());
+}
+
+#[test]
 fn the_shadow_editor_applies_effects_and_casters_to_its_preview_and_code() {
     use pert_ui::{Shadow, ShadowCaster};
     let (mut ui, root) = mounted();

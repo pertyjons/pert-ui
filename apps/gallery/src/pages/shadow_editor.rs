@@ -29,6 +29,7 @@ const COLORS: Choices = &[
 const TEXT_SIZE: f32 = 44.0;
 
 /// A starting point: the parameters of one kind of effect.
+#[derive(PartialEq)]
 struct Effect {
     key: &'static str,
     name: &'static str,
@@ -39,6 +40,12 @@ struct Effect {
     color: &'static str,
     opacity: f32,
 }
+impl Effect {
+    fn values(&self) -> [f32; 5] {
+        [self.blur, self.x, self.y, self.spread, self.opacity]
+    }
+}
+
 const EFFECTS: [Effect; 5] = [
     Effect {
         key: "drop",
@@ -92,13 +99,29 @@ const EFFECTS: [Effect; 5] = [
     },
 ];
 
-/// The ranges of the sliders: blur, offset x and y, spread and opacity.
-const RANGES: [(&str, f32, f32); 5] = [
-    ("Blur radius", 0.0, 32.0),
-    ("Offset x", -24.0, 24.0),
-    ("Offset y", -24.0, 24.0),
-    ("Spread", -8.0, 16.0),
-    ("Opacity", 0.0, 1.0),
+/// Keep the readout, preset match, preview and code on the same steps.
+#[derive(Clone, Copy)]
+enum Precision {
+    HalfPixel,
+    FivePercent,
+}
+impl Precision {
+    fn round(self, value: f32) -> f32 {
+        let scale = match self {
+            Self::HalfPixel => 2.,
+            Self::FivePercent => 20.,
+        };
+        let rounded = (value * scale).round() / scale;
+        if rounded == 0. { 0. } else { rounded }
+    }
+}
+
+const RANGES: [(&str, f32, f32, Precision); 5] = [
+    ("Blur radius", 0.0, 32.0, Precision::HalfPixel),
+    ("Offset x", -24.0, 24.0, Precision::HalfPixel),
+    ("Offset y", -24.0, 24.0, Precision::HalfPixel),
+    ("Spread", -8.0, 16.0, Precision::HalfPixel),
+    ("Opacity", 0.0, 1.0, Precision::FivePercent),
 ];
 
 /// What the editor shows, with the slider values rounded to the steps the
@@ -122,17 +145,21 @@ enum Tint {
     Literal(Color),
 }
 
-/// To the nearest half pixel.
-fn half(value: f32) -> f32 {
-    (value * 2.0).round() / 2.0
-}
-
 /// A number as Rust source, always with a decimal point.
 fn number(value: f32) -> String {
     format!("{value:?}")
 }
 
 impl ShadowSettings {
+    /// Compare the rounded editor values. Presets leave the caster and its
+    /// text alone, but set every slider, even opacity for a theme color.
+    fn preset(&self) -> Option<&'static Effect> {
+        let values = [self.blur, self.x, self.y, self.spread, self.opacity];
+        EFFECTS
+            .iter()
+            .find(|effect| effect.color == self.color && effect.values() == values)
+    }
+
     fn shadow(&self) -> Result<Shadow, AppError> {
         let mut shadow = Shadow::new(Length::new(self.blur)?);
         if self.x != 0.0 || self.y != 0.0 {
@@ -386,10 +413,10 @@ impl Component for Stage {
 /// The Shadow editor page.
 pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
     let first = &EFFECTS[0];
-    let starts = [first.blur, first.x, first.y, first.spread, first.opacity];
+    let starts = first.values();
     let mut parameters = Vec::new();
     let mut hosts = Vec::new();
-    for (index, ((name, low, high), start)) in RANGES.into_iter().zip(starts).enumerate() {
+    for (index, ((name, low, high, _), start)) in RANGES.into_iter().zip(starts).enumerate() {
         let id = ParameterId::new(2, 10 + index as u128, name.to_lowercase().replace(' ', "-"))?;
         let (parameter, host) = ui.parameter(id, ParameterSpec::new(name, low, high, start)?)?;
         parameters.push(parameter);
@@ -400,50 +427,69 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
     let color = ui.signal(first.color);
     let text = ui.signal(String::from("Shadow"));
     let value = |index: usize| -> Result<ReadSignal<f32>, RuntimeError> {
+        let (_, _, _, precision) = RANGES[index];
         parameters[index]
             .snapshot()
-            .map(|snapshot| snapshot.effective)
+            .map(move |snapshot| precision.round(snapshot.effective))
     };
     let (blur, x, y, spread, opacity) = (value(0)?, value(1)?, value(2)?, value(3)?, value(4)?);
     let settings = ReadSignal::combine(
         (&caster, &blur, &x, &y, &spread, &color, &opacity, &text),
         |(caster, blur, x, y, spread, color, opacity, text)| ShadowSettings {
             caster,
-            blur: half(*blur),
-            x: half(*x),
-            y: half(*y),
-            spread: half(*spread),
+            blur: *blur,
+            x: *x,
+            y: *y,
+            spread: *spread,
             color,
-            opacity: (opacity * 20.0).round() / 20.0,
+            opacity: *opacity,
             text: text.clone(),
         },
     )?;
 
-    let effects = EFFECTS.iter().map(|effect| {
+    let preset = settings.map(ShadowSettings::preset)?;
+    let title = preset.map(|matched| {
+        format!(
+            "Preset · {}",
+            matched.map_or("Custom", |effect| effect.name)
+        )
+    })?;
+    let mut effects = Vec::new();
+    for effect in &EFFECTS {
         let (hosts, color) = (hosts.clone(), color.clone());
-        let values = [
-            effect.blur,
-            effect.x,
-            effect.y,
-            effect.spread,
-            effect.opacity,
-        ];
-        let tint = effect.color;
-        Button::new(effect.name, move |_| {
-            for (host, value) in hosts.iter().zip(values) {
-                host.write_base(value)?;
-            }
-            color.set(tint)
-        })
-        .key(format!("effect-{}", effect.key))
-    });
+        // Both markers occupy the same icon slot so a change never reflows
+        // the buttons under a pointer or a keyboard gesture.
+        let caption = preset.map(move |matched| {
+            let mark = if *matched == Some(effect) {
+                Icon::RadioChecked
+            } else {
+                Icon::RadioUnchecked
+            };
+            RichText::new().icon(mark).gap().text(effect.name)
+        })?;
+        effects.push(
+            Button::new(caption, move |_| {
+                for (host, value) in hosts.iter().zip(effect.values()) {
+                    host.write_base(value)?;
+                }
+                color.set(effect.color)
+            })
+            .key(format!("effect-{}", effect.key)),
+        );
+    }
     let sliders = parameters
         .iter()
         .zip(RANGES)
-        .map(|(parameter, (name, ..))| {
+        .map(|(parameter, (name, _, _, precision))| {
+            let format = NumberFormat::new(
+                "-24.00",
+                move |value| format!("{:.2}", precision.round(value)),
+                |text| text.parse().map_err(|_| NumberInputError::InvalidNumber),
+            );
             choose(
                 name,
                 Slider::new(parameter.clone())
+                    .format(format)
                     .show_value(true)
                     .key("control"),
             )
@@ -460,7 +506,9 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
                 )?
                 .key("control"),
             ),
-            choose("Start from", Wrap::new(effects).key("effects")),
+            Field::new(Wrap::new(effects).key("effects"))
+                .label(title)
+                .key("bench-start-from"),
         ]
         .into_iter()
         .chain(sliders)
@@ -473,6 +521,7 @@ pub(crate) fn shadow_editor(ui: &mut Runtime) -> Result<Element, AppError> {
             choose("Text", TextField::new(&text).key("control")),
         ]),
     )
+    .align(Align::Stretch)
     .key("shadow-options");
 
     // Each caster is another kind of component, so it is keyed apart, in a
@@ -557,14 +606,9 @@ mod tests {
     #[test]
     fn every_effect_is_within_the_slider_ranges() {
         for effect in &EFFECTS {
-            let values = [
-                effect.blur,
-                effect.x,
-                effect.y,
-                effect.spread,
-                effect.opacity,
-            ];
-            for ((name, low, high), value) in RANGES.into_iter().zip(values) {
+            let values = effect.values();
+            for ((name, low, high, precision), value) in RANGES.into_iter().zip(values) {
+                assert_eq!(precision.round(value), value);
                 assert!((low..=high).contains(&value), "{} {name}", effect.name);
             }
             assert!(COLORS.iter().any(|(key, _)| *key == effect.color));
