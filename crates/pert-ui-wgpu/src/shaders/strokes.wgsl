@@ -98,17 +98,6 @@ struct VertexOutput {
     return output;
 }
 
-// The length of (x, y), without a square root on an axis.
-fn magnitude(x: f32, y: f32) -> f32 {
-    if x == 0.0 {
-        return abs(y);
-    }
-    if y == 0.0 {
-        return abs(x);
-    }
-    return sqrt(x * x + y * y);
-}
-
 fn distance_at(input: VertexOutput, h: f32, p: vec2<f32>) -> f32 {
     let f = input.flags;
     let cap = (f >> 9u) & 3u;
@@ -118,7 +107,7 @@ fn distance_at(input: VertexOutput, h: f32, p: vec2<f32>) -> f32 {
         if cap == CAP_SQUARE {
             return max(abs(rx), abs(ry)) - h;
         }
-        return magnitude(rx, ry) - h;
+        return span(rx, ry) - h;
     }
     let wx = p.x - input.g0.z;
     let wy = p.y - input.g0.w;
@@ -149,9 +138,9 @@ fn distance_at(input: VertexOutput, h: f32, p: vec2<f32>) -> f32 {
     if join != 0u && v > 0.0 && wx * input.g1.z + wy * input.g1.w < 0.0 {
         var candidate: f32;
         if join == 1u {
-            candidate = magnitude(wx, wy) - h;
+            candidate = span(wx, wy) - h;
         } else if join == 2u {
-            candidate = max(magnitude(wx, wy) - h, wx * input.g2.x + wy * input.g2.y - input.g2.z);
+            candidate = max(span(wx, wy) - h, wx * input.g2.x + wy * input.g2.y - input.g2.z);
         } else {
             let side = select(1.0, -1.0, (f & SIDE_NEGATIVE) != 0u);
             let fx = -input.g1.y * side;
@@ -164,10 +153,10 @@ fn distance_at(input: VertexOutput, h: f32, p: vec2<f32>) -> f32 {
     }
     if cap == CAP_ROUND {
         if start == CAPPED {
-            best = min(best, magnitude(rx, ry) - h);
+            best = min(best, span(rx, ry) - h);
         }
         if end == CAPPED {
-            best = min(best, magnitude(wx, wy) - h);
+            best = min(best, span(wx, wy) - h);
         }
     }
     return best;

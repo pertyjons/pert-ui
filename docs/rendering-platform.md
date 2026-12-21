@@ -104,8 +104,8 @@ CPU). Unlike ordinary commands, `DrawShadow` clips against the recording
 component's inherited ancestor clip rather than its own allocated bounds so
 outer shadows extend into surrounding space while staying clipped by enclosing
 containers, scroll areas, explicit `Painter::with_clip` and the viewport. The
-wgpu renderer uses a dedicated storage buffer and pipeline (`shadows.wgsl`),
-leaving `shapes.wgsl` unchanged and reporting `LimitError::ShadowRecords` if
+wgpu renderer uses a dedicated storage buffer and pipeline (`shaders/shadows.wgsl`),
+leaving `shaders/shapes.wgsl` unchanged and reporting `LimitError::ShadowRecords` if
 records exceed the binding limit. Built-in elevated surfaces (popovers, menus,
 selects, dialogs, toasts, decorated floating windows and floating tool-window
 frames) draw shadows in `ColorRole::Shadow`; setting that role to a
@@ -456,7 +456,7 @@ Parley's shared font data, without copying it, and keeps the autohinter's
 per-font data for every size; sizes cached at one variation location share
 that location's data. Text and icon masks record `MaskBlend::Text`, applying
 foreground-luminance contrast compensation (`MaskBlend::adjust_coverage`)
-identically in `pert-ui-wgpu` (`text_masks.wgsl`) and `pert-ui-cpu` so
+identically in `pert-ui-wgpu` (`shaders/masks.wgsl`) and `pert-ui-cpu` so
 light-on-dark text avoids linear-blending halos and dark-on-light text retains
 crisp weight on sRGB surfaces; vector fills, SVGs and `Painter::draw_mask` keep
 `MaskBlend::Linear`. A mode change repaints text without changing layout, caret

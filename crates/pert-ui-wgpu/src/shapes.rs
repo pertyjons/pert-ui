@@ -258,9 +258,11 @@ impl Pipeline {
             label: Some("pert-ui shapes"),
             source: wgpu::ShaderSource::Wgsl(
                 concat!(
-                    include_str!("shapes.wgsl"),
+                    include_str!("shaders/sdf.wgsl"),
                     "\n",
-                    include_str!("gradients.wgsl"),
+                    include_str!("shaders/shapes.wgsl"),
+                    "\n",
+                    include_str!("shaders/gradients.wgsl"),
                     "\n",
                     "@fragment fn gradient_fragment(input: VertexOutput) -> @location(0) vec4<f32> {\n",
                     "    var shape = shapes[input.record];\n",

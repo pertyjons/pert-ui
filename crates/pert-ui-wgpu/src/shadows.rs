@@ -151,7 +151,14 @@ impl Pipeline {
     pub(super) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("pert-ui shadows"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shadows.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(
+                    include_str!("shaders/sdf.wgsl"),
+                    "\n",
+                    include_str!("shaders/shadows.wgsl"),
+                )
+                .into(),
+            ),
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("pert-ui shadow records"),

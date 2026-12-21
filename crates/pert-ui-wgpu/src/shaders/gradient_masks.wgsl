@@ -25,3 +25,17 @@ struct VertexOutput {
     let alpha = textureSample(coverage, coverage_sampler, input.uv).r;
     return gradient_color(input.gradient_index, input.position.xy) * (alpha * alpha);
 }
+
+@fragment fn text_fragment(input: VertexOutput) -> @location(0) vec4<f32> {
+    let alpha = clamp(textureSample(coverage, coverage_sampler, input.uv).r, 0.0, 1.0);
+    let c = gradient_color(input.gradient_index, input.position.xy);
+    if c.a <= 0.0 {
+        return vec4<f32>(0.0);
+    }
+    let rgb = clamp(c.rgb / c.a, vec3<f32>(0.0), vec3<f32>(1.0));
+    let y = clamp(0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b, 0.0, 1.0);
+    let l = select(1.055 * pow(max(y, 0.0031308), 1.0 / 2.4) - 0.055, 12.92 * y, y <= 0.0031308);
+    let k = 0.45 * (1.0 - 2.0 * l);
+    let adjusted = clamp(alpha + alpha * (1.0 - alpha) * k, 0.0, 1.0);
+    return c * adjusted;
+}

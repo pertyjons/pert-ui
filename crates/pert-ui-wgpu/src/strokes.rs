@@ -355,7 +355,14 @@ impl Pipelines {
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("pert-ui stroke coverage"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("strokes.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(
+                concat!(
+                    include_str!("shaders/sdf.wgsl"),
+                    "\n",
+                    include_str!("shaders/strokes.wgsl"),
+                )
+                .into(),
+            ),
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("pert-ui stroke coverage"),
@@ -401,7 +408,7 @@ impl Pipelines {
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("pert-ui stroke composite"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("stroke_composite.wgsl").into()),
+            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/stroke_composite.wgsl").into()),
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("pert-ui stroke composite"),
@@ -442,9 +449,9 @@ impl Pipelines {
             label: Some("pert-ui gradient stroke composite"),
             source: wgpu::ShaderSource::Wgsl(
                 concat!(
-                    include_str!("gradients.wgsl"),
+                    include_str!("shaders/gradients.wgsl"),
                     "\n",
-                    include_str!("gradient_stroke_composite.wgsl"),
+                    include_str!("shaders/gradient_stroke_composite.wgsl"),
                 )
                 .into(),
             ),

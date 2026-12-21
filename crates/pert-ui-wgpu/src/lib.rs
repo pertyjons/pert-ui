@@ -2084,7 +2084,7 @@ fn create_pipelines(
     let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("pert-ui rectangles"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("rectangles.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(include_str!("shaders/rectangles.wgsl").into()),
     });
     let fill = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some("pert-ui solid fills"),
@@ -2213,14 +2213,23 @@ mod text_mask_tests {
 
     #[test]
     fn text_mask_shader_matches_runtime_contrast_constant() {
-        let shader = include_str!("text_masks.wgsl");
-        // Verify the WGSL shader carries the same contrast constant as
-        // `MaskBlend::Text::contrast_factor` (for pure black, l = 0 -> k = 0.45).
+        // Verify both solid and gradient text shaders carry the same contrast
+        // constant as `MaskBlend::Text::contrast_factor` (for pure black,
+        // l = 0 -> k = 0.45).
         let expected_k = MaskBlend::Text.contrast_factor(Color::from_srgb8(0, 0, 0, 255));
         let expected_literal = format!("{expected_k:.2}");
-        assert!(
-            shader.contains(&format!("let k = {expected_literal} * (1.0 - 2.0 * l);")),
-            "text_masks.wgsl contrast constant drifted from MaskBlend::Text ({expected_k})"
-        );
+        let expected_expr = format!("let k = {expected_literal} * (1.0 - 2.0 * l);");
+        for (name, shader) in [
+            ("shaders/masks.wgsl", include_str!("shaders/masks.wgsl")),
+            (
+                "shaders/gradient_masks.wgsl",
+                include_str!("shaders/gradient_masks.wgsl"),
+            ),
+        ] {
+            assert!(
+                shader.contains(&expected_expr),
+                "{name} contrast constant drifted from MaskBlend::Text ({expected_k})"
+            );
+        }
     }
 }

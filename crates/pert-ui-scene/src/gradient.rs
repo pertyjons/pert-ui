@@ -765,7 +765,7 @@ impl Gradient {
 const SIDE_TIE: f32 = 4.;
 
 /// Shared deterministic `f32` `atan(z)` on `[0, 1]` (max error ~1.1e-7),
-/// mirrored verbatim in `pert-ui-wgpu/src/gradients.wgsl` so CPU and GPU
+/// mirrored verbatim in `pert-ui-wgpu/src/shaders/gradients.wgsl` so CPU and GPU
 /// avoid cross-driver `atan2` variance.
 fn atan_unit(z: f32) -> f32 {
     let z2 = z * z;

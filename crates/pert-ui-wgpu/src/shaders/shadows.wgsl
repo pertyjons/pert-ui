@@ -42,7 +42,6 @@ struct VertexOutput {
     return output;
 }
 
-const SQRT_2: f32 = 1.4142135623730951;
 const FRAC_1_SQRT_2: f32 = 0.7071067811865476;
 const INV_SQRT_2PI: f32 = 0.3989423;
 
@@ -67,45 +66,6 @@ var<private> GL8_W: array<f32, 8> = array<f32, 8>(
     0.22238103,
     0.10122854,
 );
-
-fn ramp(distance: f32) -> f32 {
-    return clamp(0.5 - distance, 0.0, 1.0);
-}
-
-fn span_len(x: f32, y: f32) -> f32 {
-    if x == 0.0 {
-        return abs(y);
-    }
-    if y == 0.0 {
-        return abs(x);
-    }
-    return sqrt(x * x + y * y);
-}
-
-fn boundary_distance(p: vec2<f32>, edges: vec4<f32>, sizes: vec4<f32>, kinds: u32) -> f32 {
-    let qx = max(edges.x - p.x, p.x - edges.z);
-    let qy = max(edges.y - p.y, p.y - edges.w);
-    var distance = min(max(qx, qy), 0.0) + span_len(max(qx, 0.0), max(qy, 0.0));
-    for (var corner = 0u; corner < 4u; corner += 1u) {
-        let size = sizes[corner];
-        if size <= 0.0 {
-            continue;
-        }
-        let east = corner == 1u || corner == 2u;
-        let south = corner >= 2u;
-        let ix = select(p.x - edges.x, -(p.x - edges.z), east);
-        let iy = select(p.y - edges.y, -(p.y - edges.w), south);
-        let kind = (kinds >> (2u * corner)) & 3u;
-        if kind == 1u {
-            if ix < size && iy < size {
-                distance = max(distance, span_len(ix - size, iy - size) - size);
-            }
-        } else if kind == 2u {
-            distance = max(distance, (size - ix - iy) / SQRT_2);
-        }
-    }
-    return distance;
-}
 
 // Abramowitz & Stegun 7.1.26 approximation to erf(x).
 fn erf_f32(x: f32) -> f32 {
@@ -196,7 +156,7 @@ fn integrate_band(
     if s.flags.z == 0u {
         return s.color * coverage;
     }
-    let receiver = ramp(boundary_distance(p, s.receiver_edges, s.receiver_corners, s.flags.y));
+    let receiver = ramp(boundary(p, s.receiver_edges, s.receiver_corners, s.flags.y));
     let rim = select(receiver * (1.0 - coverage), max(0.0, receiver - coverage), s.origin_sigma.z == 0.0);
     return s.color * rim;
 }
@@ -204,7 +164,7 @@ fn integrate_band(
 fn box_coverage(s: Shadow, p: vec2<f32>) -> f32 {
     let sigma = s.origin_sigma.z;
     if sigma == 0.0 {
-        return ramp(boundary_distance(p, s.edges, s.corners, s.flags.x));
+        return ramp(boundary(p, s.edges, s.corners, s.flags.x));
     }
     let inv_sigma = 1.0 / sigma;
     let inv_s2 = inv_sigma * FRAC_1_SQRT_2;

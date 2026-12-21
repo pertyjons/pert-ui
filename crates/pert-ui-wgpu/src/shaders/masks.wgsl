@@ -13,6 +13,16 @@ struct VertexOutput {
     return output;
 }
 @fragment fn fragment(input: VertexOutput) -> @location(0) vec4<f32> {
+    let alpha = textureSample(coverage, coverage_sampler, input.uv).r;
+    return vec4<f32>(input.color.rgb, input.color.a * alpha);
+}
+
+@fragment fn squared(input: VertexOutput) -> @location(0) vec4<f32> {
+    let alpha = textureSample(coverage, coverage_sampler, input.uv).r;
+    return vec4<f32>(input.color.rgb, input.color.a * (alpha * alpha));
+}
+
+@fragment fn text_fragment(input: VertexOutput) -> @location(0) vec4<f32> {
     let alpha = clamp(textureSample(coverage, coverage_sampler, input.uv).r, 0.0, 1.0);
     let y = clamp(0.2126 * input.color.r + 0.7152 * input.color.g + 0.0722 * input.color.b, 0.0, 1.0);
     let l = select(1.055 * pow(max(y, 0.0031308), 1.0 / 2.4) - 0.055, 12.92 * y, y <= 0.0031308);
