@@ -2,34 +2,134 @@
 use std::{fmt, rc::Rc, sync::Arc};
 
 // Material Icons is embedded here; Noto Sans and Noto Sans Mono come from `pert-ui-noto`.
-static MATERIAL_ICONS: &[u8] = include_bytes!("../../assets/MaterialIconsOutlined-Regular.otf");
+pub(crate) static MATERIAL_ICONS: &[u8] =
+    include_bytes!("../../assets/MaterialIconsOutlined-Regular.otf");
 
-/// A font every runtime registers before any custom font.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum BundledFont {
-    /// Noto Sans: the Body and Heading default and the first text fallback.
-    Body,
-    /// Noto Sans Mono: the Monospace default and the second text fallback.
-    Monospace,
-    /// Material Icons Outlined: the standard icon glyphs.
-    Icons,
-}
-crate::tables::variant_list! {
-    /// Bundled fonts in registration order.
-    pub(crate) const BUNDLED_FONTS: BundledFont = [Body, Monospace, Icons];
-}
-impl BundledFont {
-    pub(crate) fn bytes(self) -> &'static [u8] {
-        match self {
-            Self::Body => pert_ui_noto::SANS,
-            Self::Monospace => pert_ui_noto::SANS_MONO,
-            Self::Icons => MATERIAL_ICONS,
-        }
+/// Validates that `data` is a single-face outline font within [`FontData::MAX_BYTES`].
+pub(crate) fn validate_single_face(data: &FontData) -> Result<(), FontError> {
+    let bytes = data.0.as_ref().as_ref();
+    if bytes.len() > FontData::MAX_BYTES {
+        return Err(FontError::TooLarge);
     }
-    /// This font's registry index: bundled fonts are registered first, in
-    /// [`BUNDLED_FONTS`] order, which `variant_list!` ties to the discriminant.
-    pub(crate) const fn index(self) -> usize {
-        self as usize
+    // A collection needs an explicit face-selection API; never silently select one.
+    if bytes.starts_with(b"ttcf") {
+        return Err(FontError::InvalidData);
+    }
+    use swash::TableProvider;
+    let face = swash::FontRef::from_index(bytes, 0).ok_or(FontError::InvalidData)?;
+    if ![b"glyf", b"CFF ", b"CFF2"]
+        .iter()
+        .any(|tag| face.table_by_tag(u32::from_be_bytes(**tag)).is_some())
+    {
+        return Err(FontError::InvalidData);
+    }
+    Ok(())
+}
+
+/// Validates that `fontique` accepts `data` as one family with one face.
+fn validate_fontique_face(data: &FontData) -> Result<(), FontError> {
+    let mut collection = parley::fontique::Collection::new(parley::fontique::CollectionOptions {
+        shared: false,
+        system_fonts: false,
+    });
+    let registered = collection.register_fonts(
+        parley::fontique::Blob::new(data.0.clone()),
+        Some(parley::fontique::FontInfoOverride {
+            family_name: Some("pert-ui-validate"),
+            ..Default::default()
+        }),
+    );
+    if registered.len() != 1 || registered[0].1.len() != 1 {
+        return Err(FontError::InvalidData);
+    }
+    Ok(())
+}
+
+/// Font source selected once for the lifetime of a [`Runtime`](crate::Runtime) or `App`.
+///
+/// The choice is fixed when the runtime starts: pass it to
+/// [`Runtime::with_fonts`](crate::Runtime::with_fonts) or `App::fonts`.
+/// [`FontSource::default`] currently supplies the bundled Noto Sans and Noto Sans
+/// Mono variable fonts from `pert-ui-noto`.
+///
+/// Use [`Self::fixed`] to supply explicit body and monospace fonts with system
+/// discovery disabled, or [`Self::none`] when the application registers its own
+/// fonts during initialization or renders only icons and explicit-font spans.
+///
+/// ```
+/// # use pert_ui_runtime as pert_ui;
+/// use pert_ui::{FontData, FontRole, FontSource, Runtime};
+/// let source = FontSource::fixed(
+///     FontData::bundled(FontRole::Body),
+///     FontData::bundled(FontRole::Monospace),
+/// )?;
+/// let ui = Runtime::with_fonts(source);
+/// assert!(ui.fonts().default_font(FontRole::Body).is_ok());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug)]
+#[must_use]
+pub struct FontSource(pub(crate) FontSourceKind);
+
+#[derive(Clone, Debug)]
+pub(crate) enum FontSourceKind {
+    Fixed { body: FontData, monospace: FontData },
+    Empty,
+}
+
+impl FontSource {
+    /// Uses explicit `body` and `monospace` fonts for default text roles and
+    /// text fallback, with system font discovery disabled.
+    ///
+    /// Both fonts are validated up front as single-face outline OpenType or
+    /// TrueType fonts within [`FontData::MAX_BYTES`] each and within
+    /// [`FontManager::MAX_TOTAL_BYTES`](crate::FontManager::MAX_TOTAL_BYTES)
+    /// alongside the built-in icon font. [`FontRole::Heading`] inherits `body`
+    /// unless overridden through [`FontManager::set_default`](crate::FontManager::set_default).
+    ///
+    /// # Errors
+    /// Returns [`FontError::InvalidData`] if either argument is not a readable
+    /// single-face outline font, or [`FontError::TooLarge`] if either exceeds
+    /// [`FontData::MAX_BYTES`] or their combined size with the built-in icon
+    /// font exceeds [`FontManager::MAX_TOTAL_BYTES`](crate::FontManager::MAX_TOTAL_BYTES).
+    pub fn fixed(body: FontData, monospace: FontData) -> Result<Self, FontError> {
+        validate_single_face(&body)?;
+        validate_single_face(&monospace)?;
+        let total = MATERIAL_ICONS
+            .len()
+            .checked_add(body.0.as_ref().as_ref().len())
+            .and_then(|n| n.checked_add(monospace.0.as_ref().as_ref().len()));
+        if total.is_none_or(|n| n > crate::FontManager::MAX_TOTAL_BYTES) {
+            return Err(FontError::TooLarge);
+        }
+        validate_fontique_face(&body)?;
+        validate_fontique_face(&monospace)?;
+        Ok(Self(FontSourceKind::Fixed { body, monospace }))
+    }
+
+    /// Starts with no default text fonts (only the built-in icon font) and
+    /// system font discovery disabled.
+    ///
+    /// Icon-only [`RichText`](crate::RichText), [`Painter::icon`](crate::Painter::icon)
+    /// and spans with an explicit [`FontId`] work without default text roles.
+    /// Preparing text that depends on an unset role returns
+    /// [`TextError::NoFont`](crate::TextError::NoFont) until the application
+    /// registers a font and assigns defaults through
+    /// [`FontManager::set_default`](crate::FontManager::set_default).
+    /// `App::run` and `App::headless` require both [`FontRole::Body`] and
+    /// [`FontRole::Monospace`] to be available after the initializer returns.
+    pub fn none() -> Self {
+        Self(FontSourceKind::Empty)
+    }
+}
+
+impl Default for FontSource {
+    /// The bundled Noto Sans and Noto Sans Mono variable fonts from `pert-ui-noto`.
+    fn default() -> Self {
+        Self(FontSourceKind::Fixed {
+            body: FontData::from_static(pert_ui_noto::SANS),
+            monospace: FontData::from_static(pert_ui_noto::SANS_MONO),
+        })
     }
 }
 
@@ -45,7 +145,8 @@ impl FontData {
     /// [`FontManager::register`](crate::FontManager::register) admits: 16 MiB.
     /// Larger data is rejected with [`FontError::TooLarge`] before it is parsed.
     pub const MAX_BYTES: usize = 16 * 1024 * 1024;
-    /// Borrows embedded bytes without copying them. Validation happens on registration.
+    /// Borrows embedded bytes without copying them. Validation happens on
+    /// registration or in [`FontSource::fixed`].
     pub fn from_static(bytes: &'static [u8]) -> Self {
         Self(Arc::new(bytes))
     }
@@ -54,11 +155,12 @@ impl FontData {
     /// These unmodified fonts retain their bundled SIL OFL notices.
     pub fn bundled(role: FontRole) -> Self {
         Self::from_static(match role {
-            FontRole::Body | FontRole::Heading => BundledFont::Body.bytes(),
-            FontRole::Monospace => BundledFont::Monospace.bytes(),
+            FontRole::Body | FontRole::Heading => pert_ui_noto::SANS,
+            FontRole::Monospace => pert_ui_noto::SANS_MONO,
         })
     }
-    /// Takes ownership of font bytes. Validation happens on registration.
+    /// Takes ownership of font bytes. Validation happens on registration or in
+    /// [`FontSource::fixed`].
     pub fn from_owned(bytes: Vec<u8>) -> Self {
         Self(Arc::new(bytes))
     }

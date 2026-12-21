@@ -669,7 +669,8 @@ impl ApplicationHandler<UserEvent> for Driver {
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn injected_pointer_drives_a_drag_session_through_the_native_adapter() -> Result<(), AppError> {
-    let mut app = App::new("pert-ui drag smoke", |_| Ok(()));
+    let app = App::new("pert-ui drag smoke", |_| Ok(()));
+    let mut running = Running::from(app.start()?);
     let outcomes = Rc::new(RefCell::new(Vec::new()));
     let tab = |key: &str| {
         Tab::new(
@@ -680,7 +681,7 @@ fn injected_pointer_drives_a_drag_session_through_the_native_adapter() -> Result
         .into_element()
     };
     let zone = |key: &str, answer| Element::new(key, Zone(answer));
-    let root = app.host.runtime.mount_tree(Element::new(
+    let root = running.host.runtime.mount_tree(Element::new(
         "page",
         Column::new([
             Element::new("tabs", Tabs::new([]).detachable(true))
@@ -703,12 +704,12 @@ fn injected_pointer_drives_a_drag_session_through_the_native_adapter() -> Result
             ),
         ]),
     ))?;
-    let tabs = app
+    let tabs = running
         .host
         .runtime
         .find_descendant(&root, "tabs")?
         .ok_or(RuntimeError::Unmounted)?;
-    let tab = app
+    let tab = running
         .host
         .runtime
         .children(&tabs)?
@@ -716,7 +717,7 @@ fn injected_pointer_drives_a_drag_session_through_the_native_adapter() -> Result
         .next()
         .ok_or(RuntimeError::Unmounted)?;
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), &event_loop);
+    let runner = Runner::new(running, &event_loop);
     let mut driver = Driver {
         runner,
         outcomes,

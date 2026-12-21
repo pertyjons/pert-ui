@@ -1194,8 +1194,9 @@ fn window_resize_and_idle(software: bool) -> Result<(), AppError> {
             failures.seen.set(failures.calls);
             crate::ErrorAction::Retry
         });
-    app.host.software = software;
-    let original_root = app.host.runtime.mount_tree(crate::Element::new(
+    app.software = software;
+    let mut running = Running::from(app.start()?);
+    let original_root = running.host.runtime.mount_tree(crate::Element::new(
         "flow",
         crate::Wrap::new((0..4).map(|index| {
             crate::Element::new(format!("tile-{index}"), Rectangle(widget_paints.clone()))
@@ -1204,7 +1205,7 @@ fn window_resize_and_idle(software: bool) -> Result<(), AppError> {
     let event_loop = native_test_event_loop()?;
     let progress = Arc::new(AtomicU8::new(0));
     let report = StageReport::start(progress.clone());
-    let mut runner = Runner::new(app.start()?.into(), &event_loop);
+    let mut runner = Runner::new(running, &event_loop);
     runner.smoke = Some(Smoke {
         original_root,
         controls: None,

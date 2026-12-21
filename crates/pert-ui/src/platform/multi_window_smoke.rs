@@ -294,25 +294,31 @@ fn three_surfaces(software: bool) -> Result<(), AppError> {
     // The state `on_window_error` records each window failure in.
     let window_errors = Rc::new(std::cell::RefCell::new(Vec::new()));
     let reported = window_errors.clone();
-    let mut app = App::new("pert-ui multi-window smoke", move |_| Ok(reported))
-        .on_window_error(|_, reported, error| reported.borrow_mut().push(error.clone()));
-    app.host.software = software;
-    let close_decision = app.host.runtime.signal(None);
-    let decision = close_decision.read_only();
-    app = app.on_close(move |ui, _, window| {
+    let close_slot = Rc::new(std::cell::RefCell::new(None));
+    let close_fill = close_slot.clone();
+    let mut app = App::new("pert-ui multi-window smoke", move |ui| {
+        let close_decision = ui.signal(None);
+        *close_fill.borrow_mut() = Some(close_decision.clone());
+        Ok((reported, close_decision))
+    })
+    .on_window_error(|_, (reported, _), error| reported.borrow_mut().push(error.clone()))
+    .on_close(|ui, (_, close_decision), window| {
         Ok(if *window == ui.primary_window() {
-            NativeCloseAction::Defer(decision.clone())
+            NativeCloseAction::Defer(close_decision.read_only())
         } else {
             NativeCloseAction::Close
         })
     });
-    let running = app.host.runtime.signal(true);
+    app.software = software;
+    let mut running_app = Running::from(app.start()?);
+    let close_decision = close_slot.borrow().clone().unwrap();
+    let running = running_app.host.runtime.signal(true);
     let mut updates = Vec::new();
     let mut receipts = Vec::new();
     let state = running.clone();
     let toggles = Rc::new(Cell::new(0));
     let counted = toggles.clone();
-    app.host.runtime.register_command(
+    running_app.host.runtime.register_command(
         "Play",
         CommandScope::Application,
         vec![KeyChord::new(
@@ -337,11 +343,11 @@ fn three_surfaces(software: bool) -> Result<(), AppError> {
             },
         ));
     }
-    let root = app
+    let root = running_app
         .host
         .runtime
         .mount_tree(Element::new("layout", Column::new(elements)))?;
-    for (index, view) in app
+    for (index, view) in running_app
         .host
         .runtime
         .children(&root)?
@@ -349,13 +355,13 @@ fn three_surfaces(software: bool) -> Result<(), AppError> {
         .enumerate()
         .skip(1)
     {
-        receipts.push(app.host.runtime.request_detach(
+        receipts.push(running_app.host.runtime.request_detach(
             &view,
             NativeWindowOptions::new(format!("pert-ui smoke {index}"))?,
         )?);
     }
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), &event_loop);
+    let runner = Runner::new(running_app, &event_loop);
     let mut driver = Driver {
         runner,
         running,
@@ -475,19 +481,25 @@ fn a_native_close_request_saves_the_focused_draft_before_the_policy() -> Result<
     // The state the policy records the text it saw in.
     let seen = Rc::new(std::cell::RefCell::new(None));
     let recorded = seen.clone();
-    let mut app = App::new("pert-ui close request smoke", move |_| Ok(recorded));
-    let text = app.host.runtime.signal(String::new());
-    let field = app.host.runtime.mount_tree(Element::new(
-        "field",
-        TextField::new(text.clone()).max_length(Some(100)),
-    ))?;
-    let read = text.clone();
-    app = app.on_close(move |_, seen, _| {
-        *seen.borrow_mut() = Some(read.get()?);
+    let parts = Rc::new(std::cell::RefCell::new(None));
+    let fill_parts = parts.clone();
+    let app = App::new("pert-ui close request smoke", move |ui| {
+        let text = ui.signal(String::new());
+        let field = ui.mount_tree(Element::new(
+            "field",
+            TextField::new(text.clone()).max_length(Some(100)),
+        ))?;
+        *fill_parts.borrow_mut() = Some((field, text.clone()));
+        Ok((recorded, text))
+    })
+    .on_close(|_, (seen, text), _| {
+        *seen.borrow_mut() = Some(text.get()?);
         Ok(NativeCloseAction::KeepOpen)
     });
+    let running = Running::from(app.start()?);
+    let (field, text) = parts.borrow_mut().take().unwrap();
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), &event_loop);
+    let runner = Runner::new(running, &event_loop);
     let mut driver = CloseRequestDriver {
         runner,
         field,

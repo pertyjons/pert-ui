@@ -147,7 +147,7 @@ impl TextService {
         let role = request.style.font_role();
         request.reads.set(request.reads.get() | role.mask());
         let cache_key = ShapeKey {
-            font: self.registry.default_index(role),
+            font: self.registry.default_index(role).ok_or(TextError::NoFont)?,
             style: request.style,
             size: request.font_size.to_bits(),
             scale: scale.to_bits(),

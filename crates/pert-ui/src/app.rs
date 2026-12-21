@@ -374,14 +374,16 @@ type Initialize<S> = Box<dyn FnOnce(&mut Runtime) -> Result<S, AppError>>;
 /// ```
 #[must_use = "call run to open the application, or headless in a test"]
 pub struct App<S = ()> {
-    pub(crate) host: Host,
+    pub(crate) title: String,
+    pub(crate) window: MainWindow,
+    pub(crate) fonts: crate::FontSource,
+    pub(crate) software: bool,
     initialize: Initialize<S>,
     handlers: Handlers<S>,
 }
 
-/// What every form of an application shares: before it starts ([`App`]),
-/// while the native runner owns it ([`Running`]) and in a test
-/// ([`HeadlessApp`]).
+/// What every form of an application shares once started: while the native
+/// runner owns it ([`Running`]) and in a test ([`HeadlessApp`]).
 pub(crate) struct Host {
     pub(crate) title: String,
     pub(crate) window: MainWindow,
@@ -396,6 +398,14 @@ pub(crate) struct Host {
 struct Starting<S> {
     host: Host,
     handlers: Handlers<S>,
+}
+
+/// An application after its initializer succeeded, while startup checks run:
+/// the host is declared before the bound state and callbacks so dropping it
+/// always shuts down and drops the runtime before the state.
+struct Started<S> {
+    host: Host,
+    bound: Bound<S>,
 }
 
 /// The lifecycle callbacks an application installed, typed in its state.
@@ -550,14 +560,15 @@ impl Running {
     }
 }
 
-/// Shows the title, the main window's geometry and whether presentation is
-/// software, not the runtime, the callbacks or the state.
+/// Shows the title, the main window's geometry, the font source and whether
+/// presentation is software, not the callbacks.
 impl<S> std::fmt::Debug for App<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("App")
-            .field("title", &self.host.title)
-            .field("window", &self.host.window)
-            .field("software", &self.host.software)
+            .field("title", &self.title)
+            .field("window", &self.window)
+            .field("fonts", &self.fonts)
+            .field("software", &self.software)
             .finish_non_exhaustive()
     }
 }
@@ -625,12 +636,10 @@ impl<S: 'static> App<S> {
         initialize: impl FnOnce(&mut Runtime) -> Result<S, AppError> + 'static,
     ) -> Self {
         Self {
-            host: Host {
-                title: title.into(),
-                window: MainWindow::default(),
-                runtime: Runtime::new(),
-                software: false,
-            },
+            title: title.into(),
+            window: MainWindow::default(),
+            fonts: crate::FontSource::default(),
+            software: false,
             initialize: Box::new(initialize),
             handlers: Handlers {
                 error: None,
@@ -640,27 +649,90 @@ impl<S: 'static> App<S> {
         }
     }
 
-    /// Runs the initializer and binds the callbacks to the state it returns.
-    /// On its failure the runtime is shut down, and that failure is returned,
-    /// inside [`AppError::Shutdown`] when cleanup failed too; the callbacks'
-    /// captured values are dropped after that shutdown.
-    pub(crate) fn start(self) -> Result<(Host, Bound<S>), AppError> {
+    /// Selects the runtime's [`FontSource`](crate::FontSource) before the
+    /// initializer runs. Calling this more than once replaces the earlier
+    /// selection (the last call wins).
+    ///
+    /// Both [`FontRole::Body`](crate::FontRole::Body) and
+    /// [`FontRole::Monospace`](crate::FontRole::Monospace) must be available
+    /// after the initializer returns (either from `fonts` or assigned during
+    /// initialization through [`FontManager::set_default`](crate::FontManager::set_default));
+    /// otherwise [`Self::run`] and [`Self::headless`] shut the runtime down and
+    /// return [`AppError::Runtime`] holding
+    /// [`RuntimeError::Text`](crate::RuntimeError::Text) with
+    /// [`TextError::NoFont`](crate::TextError::NoFont).
+    ///
+    /// ```
+    /// use pert_ui::{App, AppError, Element, FontData, FontRole, FontSource, Label};
+    /// # fn main() -> Result<(), AppError> {
+    /// let fonts = FontSource::fixed(
+    ///     FontData::bundled(FontRole::Body),
+    ///     FontData::bundled(FontRole::Monospace),
+    /// )?;
+    /// let app = App::new("Fixed", |ui| {
+    ///     ui.mount_tree(Element::new("label", Label::new("Ready")))?;
+    ///     Ok(())
+    /// })
+    /// .fonts(fonts)
+    /// .headless()?;
+    /// app.shutdown()?;
+    /// # Ok(()) }
+    /// ```
+    pub fn fonts(mut self, fonts: crate::FontSource) -> Self {
+        self.fonts = fonts;
+        self
+    }
+
+    /// Builds the runtime with the configured font source, runs `prepare`,
+    /// runs the initializer, and checks that both `Body` and `Monospace`
+    /// default fonts are available. On any failure the runtime is shut down
+    /// first, and any returned state and callbacks are dropped after shutdown.
+    pub(crate) fn start_with(
+        self,
+        prepare: impl FnOnce(&mut Runtime) -> Result<(), AppError>,
+    ) -> Result<(Host, Bound<S>), AppError> {
         let Self {
-            host,
+            title,
+            window,
+            fonts,
+            software,
             initialize,
             handlers,
         } = self;
+        let host = Host {
+            title,
+            window,
+            runtime: Runtime::with_fonts(fonts),
+            software,
+        };
         // One owner, the host first, across every call that can panic, so
         // unwinding drops the runtime before the callbacks' captured values,
         // as a normal return does.
         let mut starting = Starting { host, handlers };
-        match initialize(&mut starting.host.runtime) {
-            Ok(state) => {
-                let Starting { host, handlers } = starting;
-                Ok((host, Bound { state, handlers }))
-            }
-            Err(error) => crate::platform::finish_runtime(&mut starting.host.runtime, Err(error)),
+        if let Err(error) = prepare(&mut starting.host.runtime) {
+            return crate::platform::finish_runtime(&mut starting.host.runtime, Err(error));
         }
+        let state = match initialize(&mut starting.host.runtime) {
+            Ok(state) => state,
+            Err(error) => {
+                return crate::platform::finish_runtime(&mut starting.host.runtime, Err(error));
+            }
+        };
+        let Starting { host, handlers } = starting;
+        let mut started = Started {
+            host,
+            bound: Bound { state, handlers },
+        };
+        if let Err(error) = check_startup_fonts(&started.host.runtime) {
+            return crate::platform::finish_runtime(&mut started.host.runtime, Err(error));
+        }
+        Ok((started.host, started.bound))
+    }
+
+    /// Runs the initializer and binds the callbacks to the state it returns.
+    #[cfg(test)]
+    pub(crate) fn start(self) -> Result<(Host, Bound<S>), AppError> {
+        self.start_with(|_| Ok(()))
     }
     /// Sets the main window's initial logical size, before user zoom and native
     /// DPI scaling. Defaults to 960 × 640. Placement remains operating-system
@@ -685,7 +757,7 @@ impl<S: 'static> App<S> {
     /// }
     /// ```
     pub fn size(mut self, size: crate::Size) -> Result<Self, RuntimeError> {
-        self.host.window.size = nonzero(size)?;
+        self.window.size = nonzero(size)?;
         Ok(self)
     }
     /// Sets the smallest logical size the user can resize the main window to.
@@ -698,8 +770,8 @@ impl<S: 'static> App<S> {
     /// for a dimension larger than a maximum set with [`Self::max_size`].
     pub fn min_size(mut self, size: crate::Size) -> Result<Self, RuntimeError> {
         let size = nonzero(size)?;
-        ordered(Some(size), self.host.window.max)?;
-        self.host.window.min = Some(size);
+        ordered(Some(size), self.window.max)?;
+        self.window.min = Some(size);
         Ok(self)
     }
     /// Sets the largest logical size the user can resize the main window to.
@@ -712,15 +784,15 @@ impl<S: 'static> App<S> {
     /// for a dimension smaller than a minimum set with [`Self::min_size`].
     pub fn max_size(mut self, size: crate::Size) -> Result<Self, RuntimeError> {
         let size = nonzero(size)?;
-        ordered(self.host.window.min, Some(size))?;
-        self.host.window.max = Some(size);
+        ordered(self.window.min, Some(size))?;
+        self.window.max = Some(size);
         Ok(self)
     }
     /// Sets whether the user can resize the main window. Defaults to true. The
     /// content still receives size changes the window system makes, such as a
     /// scale change after moving to another monitor.
     pub fn resizable(mut self, resizable: bool) -> Self {
-        self.host.window.resizable = resizable;
+        self.window.resizable = resizable;
         self
     }
 
@@ -757,7 +829,7 @@ impl<S: 'static> App<S> {
     /// ```
     #[cfg(feature = "desktop-cpu")]
     pub fn software_rendering(mut self) -> Self {
-        self.host.software = true;
+        self.software = true;
         self
     }
 
@@ -974,8 +1046,13 @@ impl<S: 'static> App<S> {
     /// event loop cannot be created, which includes any call after the first in
     /// one process: the platform allows one event loop per process, even after
     /// the first has returned, and the initialization closure does not run.
-    /// Otherwise initialization, native startup, rendering and unrecovered
-    /// component failures. Closing during backoff returns its pending error.
+    /// Otherwise initialization, post-initializer font availability
+    /// ([`AppError::Runtime`] holding
+    /// [`TextError::NoFont`](crate::TextError::NoFont) when either
+    /// [`FontRole::Body`](crate::FontRole::Body) or
+    /// [`FontRole::Monospace`](crate::FontRole::Monospace) is absent), native
+    /// startup, rendering and unrecovered component failures. Closing during
+    /// backoff returns its pending error.
     /// [`AppError::Shutdown`] retains every queued runtime cleanup failure and
     /// the error that would otherwise have been returned, including initialization
     /// failure after content was built. Terminal cleanup is not retried through
@@ -1048,6 +1125,13 @@ impl Default for MainWindow {
         }
     }
 }
+fn check_startup_fonts(runtime: &Runtime) -> Result<(), AppError> {
+    let fonts = runtime.fonts();
+    let _ = fonts.default_font(crate::FontRole::Body)?;
+    let _ = fonts.default_font(crate::FontRole::Monospace)?;
+    Ok(())
+}
+
 fn nonzero(size: crate::Size) -> Result<crate::Size, RuntimeError> {
     if size.width() <= 0.0 || size.height() <= 0.0 {
         return Err(crate::GeometryError::Empty.into());
@@ -1180,13 +1264,17 @@ mod tests {
 
     /// Records, when dropped, whether its signal's runtime had shut down.
     struct Observed {
-        signal: crate::Signal<i32>,
+        signal: std::rc::Rc<std::cell::RefCell<Option<crate::Signal<i32>>>>,
         closed: std::rc::Rc<std::cell::Cell<Option<bool>>>,
     }
     impl Drop for Observed {
         fn drop(&mut self) {
-            self.closed
-                .set(Some(matches!(self.signal.get(), Err(RuntimeError::Closed))));
+            let result = self
+                .signal
+                .borrow()
+                .as_ref()
+                .map(|signal| matches!(signal.get(), Err(RuntimeError::Closed)));
+            self.closed.set(result);
         }
     }
 
@@ -1199,15 +1287,18 @@ mod tests {
     fn the_erased_native_owner_drops_the_state_after_the_runtime() -> Result<(), AppError> {
         let state = std::rc::Rc::new(std::cell::Cell::new(None));
         let captured = std::rc::Rc::new(std::cell::Cell::new(None));
+        let captured_signal = std::rc::Rc::new(std::cell::RefCell::new(None));
         let records = state.clone();
+        let fill_captured = captured_signal.clone();
         let app = App::new("drop", move |ui| {
+            *fill_captured.borrow_mut() = Some(ui.signal(0));
             Ok(Observed {
-                signal: ui.signal(0),
+                signal: std::rc::Rc::new(std::cell::RefCell::new(Some(ui.signal(0)))),
                 closed: records,
             })
         });
         let kept = Observed {
-            signal: app.host.runtime.signal(0),
+            signal: captured_signal,
             closed: captured.clone(),
         };
         let app = app.on_error(move |_, _, _| {
@@ -1223,7 +1314,7 @@ mod tests {
 
     #[test]
     fn main_window_geometry_defaults_and_validates() {
-        assert_eq!(app().host.window, MainWindow::default());
+        assert_eq!(app().window, MainWindow::default());
         assert!(empty(app().size(Size::from([0, 480]))));
         assert!(empty(app().min_size(Size::from([640, 0]))));
         let bounded = app()
@@ -1232,10 +1323,10 @@ mod tests {
             .and_then(|app| app.max_size(Size::from([1920, 1200])))
             .unwrap()
             .resizable(false);
-        assert_eq!(bounded.host.window.size, Size::from([1280, 800]));
-        assert_eq!(bounded.host.window.min, Some(Size::from([640, 400])));
-        assert_eq!(bounded.host.window.max, Some(Size::from([1920, 1200])));
-        assert!(!bounded.host.window.resizable);
+        assert_eq!(bounded.window.size, Size::from([1280, 800]));
+        assert_eq!(bounded.window.min, Some(Size::from([640, 400])));
+        assert_eq!(bounded.window.max, Some(Size::from([1920, 1200])));
+        assert!(!bounded.window.resizable);
         // A minimum above the maximum is refused in either order.
         assert!(inverted(
             app()
@@ -1247,5 +1338,203 @@ mod tests {
                 .min_size(Size::from([640, 700]))
                 .and_then(|app| app.max_size(Size::from([800, 600])))
         ));
+    }
+
+    #[test]
+    fn app_fonts_last_call_wins() -> Result<(), AppError> {
+        let swapped = crate::FontSource::fixed(
+            crate::FontData::bundled(crate::FontRole::Monospace),
+            crate::FontData::bundled(crate::FontRole::Body),
+        )?;
+        let label_width = |runtime: &Runtime| {
+            runtime
+                .inspect()
+                .components
+                .iter()
+                .find(|c| c.key == "label")
+                .and_then(|c| c.details.box_model.border_box)
+                .expect("label laid out")[2]
+        };
+        // A later fixed source overrides an earlier empty source.
+        let app = App::new("fonts-fixed", |ui| {
+            ui.mount_tree(crate::Element::new(
+                "row",
+                crate::Row::new([crate::Element::new("label", crate::Label::new("iiiii"))]),
+            ))?;
+            Ok(())
+        })
+        .fonts(crate::FontSource::none())
+        .fonts(swapped.clone())
+        .headless()?;
+        let swapped_width = label_width(app.runtime());
+        app.shutdown()?;
+
+        let default_app = App::new("fonts-default", |ui| {
+            ui.mount_tree(crate::Element::new(
+                "row",
+                crate::Row::new([crate::Element::new("label", crate::Label::new("iiiii"))]),
+            ))?;
+            Ok(())
+        })
+        .headless()?;
+        let default_width = label_width(default_app.runtime());
+        default_app.shutdown()?;
+        // Narrow 'i' glyphs are wider in monospace than in proportional sans.
+        assert!(swapped_width > default_width);
+
+        // Conversely, a later empty source overrides an earlier fixed source.
+        let missing = App::new("fonts-none", |_| Ok(()))
+            .fonts(swapped)
+            .fonts(crate::FontSource::none())
+            .headless();
+        assert!(matches!(
+            missing,
+            Err(AppError::Runtime(RuntimeError::Text(
+                crate::TextError::NoFont
+            )))
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn startup_requires_both_body_and_monospace_and_preserves_shutdown_order()
+    -> Result<(), AppError> {
+        // Neither role set fails with NoFont and shuts down the runtime before
+        // dropping the returned state and callback captures.
+        let state_closed = std::rc::Rc::new(std::cell::Cell::new(None));
+        let captured_closed = std::rc::Rc::new(std::cell::Cell::new(None));
+        let captured_signal = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let record_state = state_closed.clone();
+        let fill_captured = captured_signal.clone();
+        let kept = Observed {
+            signal: captured_signal,
+            closed: captured_closed.clone(),
+        };
+        let result = App::new("missing-both", move |ui| {
+            *fill_captured.borrow_mut() = Some(ui.signal(0));
+            Ok(Observed {
+                signal: std::rc::Rc::new(std::cell::RefCell::new(Some(ui.signal(0)))),
+                closed: record_state,
+            })
+        })
+        .fonts(crate::FontSource::none())
+        .on_error(move |_, _, _| {
+            let _kept = &kept;
+            ErrorAction::Exit
+        })
+        .headless();
+        assert!(matches!(
+            result,
+            Err(AppError::Runtime(RuntimeError::Text(
+                crate::TextError::NoFont
+            )))
+        ));
+        assert_eq!(
+            (state_closed.get(), captured_closed.get()),
+            (Some(true), Some(true))
+        );
+
+        // Setting only Body (leaving Monospace absent) still fails startup.
+        let body_only = App::new("body-only", |ui| {
+            let sans = ui
+                .fonts()
+                .register(crate::FontData::bundled(crate::FontRole::Body))?;
+            ui.fonts().set_default(crate::FontRole::Body, sans)?;
+            Ok(())
+        })
+        .fonts(crate::FontSource::none())
+        .headless();
+        assert!(matches!(
+            body_only,
+            Err(AppError::Runtime(RuntimeError::Text(
+                crate::TextError::NoFont
+            )))
+        ));
+
+        // Setting only Monospace (leaving Body absent) still fails startup.
+        let mono_only = App::new("mono-only", |ui| {
+            let mono = ui
+                .fonts()
+                .register(crate::FontData::bundled(crate::FontRole::Monospace))?;
+            ui.fonts().set_default(crate::FontRole::Monospace, mono)?;
+            Ok(())
+        })
+        .fonts(crate::FontSource::none())
+        .headless();
+        assert!(matches!(
+            mono_only,
+            Err(AppError::Runtime(RuntimeError::Text(
+                crate::TextError::NoFont
+            )))
+        ));
+
+        // Setting both Body and Monospace during initialization succeeds.
+        let both = App::new("both-set", |ui| {
+            let sans = ui
+                .fonts()
+                .register(crate::FontData::bundled(crate::FontRole::Body))?;
+            let mono = ui
+                .fonts()
+                .register(crate::FontData::bundled(crate::FontRole::Monospace))?;
+            ui.fonts().set_default(crate::FontRole::Body, sans)?;
+            ui.fonts().set_default(crate::FontRole::Monospace, mono)?;
+            ui.mount_tree(crate::Element::new("label", crate::Label::new("Ready")))?;
+            Ok(())
+        })
+        .fonts(crate::FontSource::none())
+        .headless()?;
+        both.shutdown()?;
+
+        // A cleanup failure during startup NoFont shutdown wraps both causes in
+        // AppError::Shutdown with NoFont as the preceding failure.
+        struct FailingDragEnd;
+        impl crate::Component for FailingDragEnd {
+            fn update(&mut self, _: &mut crate::UpdateContext) -> Result<(), RuntimeError> {
+                Ok(())
+            }
+            fn measure(
+                &self,
+                _: &crate::MeasureContext<'_>,
+                _: crate::Constraints,
+            ) -> Result<Size, RuntimeError> {
+                Ok(Size::new(20.0, 20.0)?)
+            }
+            fn drag_finished(
+                &mut self,
+                _: &mut crate::EventContext,
+                _: crate::DragOutcome,
+            ) -> Result<(), RuntimeError> {
+                Err(crate::ApplicationError::from("cleanup").into())
+            }
+        }
+        let shutdown_result = App::new("missing-with-cleanup-error", |ui| {
+            let id = ui.mount_tree(crate::Element::new("failing", FailingDragEnd))?;
+            ui.flush(std::time::Duration::ZERO)?;
+            ui.pointer_input(crate::PointerEvent::new(
+                crate::Point::new(5.0, 5.0)?,
+                crate::PointerKind::Press(crate::PointerButton::Primary),
+            ))?;
+            ui.event(&id, |cx| {
+                cx.start_drag(
+                    crate::DragPayload::new("item"),
+                    crate::DropOperations::MOVE,
+                    crate::DragPreview::none(),
+                )
+            })??;
+            Ok(())
+        })
+        .fonts(crate::FontSource::none())
+        .headless();
+        let Err(AppError::Shutdown(shutdown)) = shutdown_result else {
+            panic!("expected AppError::Shutdown");
+        };
+        assert!(matches!(
+            shutdown.failure(),
+            Some(AppError::Runtime(RuntimeError::Text(
+                crate::TextError::NoFont
+            )))
+        ));
+        assert_eq!(shutdown.errors().len(), 1);
+        Ok(())
     }
 }

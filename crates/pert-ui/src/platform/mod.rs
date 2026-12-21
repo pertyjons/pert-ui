@@ -61,8 +61,8 @@ enum UserEvent {
     Wake,
 }
 
-pub(crate) fn run<S: 'static>(mut app: App<S>) -> Result<(), AppError> {
-    if app.host.title.trim().is_empty() {
+pub(crate) fn run<S: 'static>(app: App<S>) -> Result<(), AppError> {
+    if app.title.trim().is_empty() {
         return Err(AppError::InvalidTitle);
     }
     // Before initialization, so a call that cannot run (a second loop in this
@@ -70,11 +70,11 @@ pub(crate) fn run<S: 'static>(mut app: App<S>) -> Result<(), AppError> {
     let event_loop = EventLoop::<UserEvent>::with_user_event()
         .build()
         .map_err(|e| AppError::EventLoop(e.to_string()))?;
-    app.host
-        .runtime
-        .set_clipboard(clipboard::NativeClipboard::new())?;
     // The state type ends here: everything after this point is compiled once.
-    let app = Running::from(app.start()?);
+    let app = Running::from(app.start_with(|runtime| {
+        runtime.set_clipboard(clipboard::NativeClipboard::new())?;
+        Ok(())
+    })?);
     drive(event_loop, app)
 }
 

@@ -675,19 +675,25 @@ mod scheduling_tests {
     /// retained error instead of the new one on `Exit`.
     #[test]
     fn custom_error_policy_can_repair_state_or_exit_with_original_error() -> Result<(), AppError> {
-        let app = App::new("repair", |_| Ok(()));
-        let repair = app.host.runtime.signal(0);
+        let slot = Rc::new(std::cell::RefCell::new(None));
+        let fill = slot.clone();
         let action = Rc::new(Cell::new(crate::ErrorAction::Retry));
-        let (repaired, decided) = (repair.clone(), action.clone());
-        let app = app.on_error(move |_, _, error| {
+        let (repaired, decided) = (slot.clone(), action.clone());
+        let app = App::new("repair", move |ui| {
+            let signal = ui.signal(0);
+            *fill.borrow_mut() = Some(signal.clone());
+            Ok(signal)
+        })
+        .on_error(move |_, _, error| {
             assert!(matches!(
                 error,
                 AppError::Runtime(RuntimeError::BorrowConflict | RuntimeError::Exhausted)
             ));
-            repaired.set(1).unwrap();
+            repaired.borrow().as_ref().unwrap().set(1).unwrap();
             decided.get()
         });
         let mut app = Running::from(app.start()?);
+        let repair = slot.borrow().clone().unwrap();
         let mut recovery = ComponentRecovery::default();
         recovery.handle(
             &mut app,

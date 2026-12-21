@@ -88,6 +88,15 @@ impl<T: Clone + PartialEq + 'static> Observed<T> {
         });
         signal.read_only()
     }
+    /// Checks that any live observer signal can be borrowed mutably before
+    /// committing a state change alongside publication.
+    pub(crate) fn check_writable(&self) -> Result<(), RuntimeError> {
+        let signal = self.0.borrow().upgrade();
+        if let Some(signal) = signal {
+            signal.check_writable()?;
+        }
+        Ok(())
+    }
     /// Publishes a changed value to its observers, if any.
     pub(crate) fn publish_cloned(&self, value: T) -> Result<(), RuntimeError> {
         let signal = self.0.borrow().upgrade();
@@ -110,12 +119,12 @@ pub(crate) struct SettingsSignals {
     pub(crate) text_rendering: Observed<TextRenderingMode>,
     pub(crate) debug_overlay: Observed<crate::DebugOverlay>,
     pub(crate) strings: Observed<crate::UiStrings>,
-    pub(crate) body_font: Observed<crate::FontId>,
-    pub(crate) heading_font: Observed<crate::FontId>,
-    pub(crate) monospace_font: Observed<crate::FontId>,
+    pub(crate) body_font: Observed<Option<crate::FontId>>,
+    pub(crate) heading_font: Observed<Option<crate::FontId>>,
+    pub(crate) monospace_font: Observed<Option<crate::FontId>>,
 }
 impl SettingsSignals {
-    pub(crate) fn default_font(&self, role: crate::FontRole) -> &Observed<crate::FontId> {
+    pub(crate) fn default_font(&self, role: crate::FontRole) -> &Observed<Option<crate::FontId>> {
         match role {
             crate::FontRole::Body => &self.body_font,
             crate::FontRole::Heading => &self.heading_font,

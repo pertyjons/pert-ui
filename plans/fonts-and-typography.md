@@ -1,8 +1,8 @@
 # Plan: optional fonts, icon packs and typography
 
-Status: Active (2026-12-21; F1 extracted `pert-ui-noto`; remaining slices
-F2a–F5, T1–T4 and I1–I2 are not yet implemented and code blocks below are
-sketches, not available API).
+Status: Active (2026-12-21; F1 and F2a implemented; remaining slices F2b–F5,
+T1–T4 and I1–I2 are not yet implemented and code blocks below are sketches,
+not available API).
 
 ## Goal
 
@@ -233,13 +233,11 @@ exposed publicly in F4) so `FontManager` never enters a half-updated state:
   text font exists. Empty text still checks whether a required text role is
   available (or follows one documented rule). Explicit-font spans work even if
   default roles are absent.
-- **Partial availability & startup check:** Define whether startup requires both
-  `Body` and `Monospace` or `Body` alone (recommended: `Body` required, with
-  `Monospace` falling back to `Body` only if explicitly specified, or both
-  required — decide in F2a). `App::run` and `App::headless` run the availability
-  check **after** the initializer (so the initializer can register a font and
-  set defaults) and on failure run `finish_runtime`, preserving the existing
-  runtime-shutdown and state-drop order.
+- **Partial availability & startup check:** Startup requires **both `Body` and
+  `Monospace`** (decision C3, settled 2026-12-21). `App::run` and `App::headless`
+  run the availability check **after** the initializer (so the initializer can
+  register a font and set defaults) and on failure run `finish_runtime`,
+  preserving the existing runtime-shutdown and state-drop order.
 
 #### `pert-ui-noto`
 
@@ -645,7 +643,7 @@ Verify T1–T3 across focused fixtures covering:
 | Question | Suggestion |
 |---|---|
 | Where does OS font discovery live (C1)? | Decide before F4: platform/facade adapter keeping `pert-ui-runtime` OS-service-free, vs. a narrowly documented runtime exception. |
-| Startup availability when only `Body` is found and `Monospace` is absent (C3) | Decide in F2a: require `Body` (with documented `Monospace` fallback) or require both `Body` and `Monospace`. |
+| Startup availability when only `Body` is found and `Monospace` is absent (C3) | **Settled (2026-12-21):** require both `Body` and `Monospace`. |
 | `TextFormat::style(...)` behavior on existing overrides (M6) | Decide in T1: replace base typography role/size while keeping explicit weight/slant/decorations, or reset all fields. |
 | Should `TextLayout::paint_shadow` cast shadows from underline and strikethrough? | Decide before T2: glyphs-only (simplest) or composited into the shadow mask so shadows cover decorated phrases uniformly. |
 | Should `pert-ui-noto` include `NotoSans-Italic.ttf`? | Yes as an optional constant (`SANS_ITALIC`) once Noto is out of the runtime, so reference/fixed-font apps can opt into true italic without inflating other binaries. |

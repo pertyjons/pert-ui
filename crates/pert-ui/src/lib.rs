@@ -112,8 +112,9 @@ pub use svg_images::component::Svg;
 ///   Asset-loading errors such as `svg_images::SvgError` stay in their
 ///   feature modules.
 /// - Services: [`NumberFormat`]'s localized constructors take a
-///   [`NumberLocale`], and [`TextSpan::font`] and [`TextSpan::font_role`] take
-///   a [`FontId`] and a [`FontRole`]; they are at the crate root.
+///   [`NumberLocale`], `App::fonts` and [`Runtime::with_fonts`] take a
+///   [`FontSource`], and [`TextSpan::font`] and [`TextSpan::font_role`] take a
+///   [`FontId`] and a [`FontRole`]; they are at the crate root.
 /// - [`ProgressStatus::of`] builds progress from counts and
 ///   [`ProgressStatus::fraction`] carries a running task's fraction into
 ///   `Failed` or `Cancelled`; a fraction written as a number is a

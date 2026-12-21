@@ -675,3 +675,190 @@ fn reading_a_styles_font_subscribes_the_layout_to_its_role() -> Result {
     assert_eq!(seen.take(), [mono]);
     Ok(())
 }
+
+#[test]
+fn role_changes_and_resets_with_live_default_font_bindings_under_none_source() -> Result {
+    let ui = Runtime::with_fonts(FontSource::none());
+    let fonts = ui.fonts();
+    let body_binding = fonts.default_font_binding(FontRole::Body)?;
+    let heading_binding = fonts.default_font_binding(FontRole::Heading)?;
+    let mono_binding = fonts.default_font_binding(FontRole::Monospace)?;
+    assert_eq!(body_binding.get()?, None);
+    assert_eq!(heading_binding.get()?, None);
+    assert_eq!(mono_binding.get()?, None);
+    for role in [FontRole::Body, FontRole::Heading, FontRole::Monospace] {
+        assert_eq!(
+            fonts.default_font(role),
+            Err(RuntimeError::Text(TextError::NoFont))
+        );
+    }
+
+    let sans = fonts.register(FontData::bundled(FontRole::Body))?;
+    let mono = fonts.register(FontData::bundled(FontRole::Monospace))?;
+
+    // Setting Body updates both Body and inherited Heading bindings atomically.
+    fonts.set_default(FontRole::Body, sans.clone())?;
+    assert_eq!(fonts.default_font(FontRole::Body)?, sans);
+    assert_eq!(fonts.default_font(FontRole::Heading)?, sans);
+    assert_eq!(body_binding.get()?, Some(sans.clone()));
+    assert_eq!(heading_binding.get()?, Some(sans.clone()));
+    assert_eq!(mono_binding.get()?, None);
+
+    // Overriding Heading leaves Body unchanged; resetting Heading restores inheritance.
+    fonts.set_default(FontRole::Heading, mono.clone())?;
+    assert_eq!(heading_binding.get()?, Some(mono.clone()));
+    assert_eq!(body_binding.get()?, Some(sans.clone()));
+    fonts.reset_default(FontRole::Heading)?;
+    assert_eq!(heading_binding.get()?, Some(sans.clone()));
+
+    // A foreign font error leaves both registry and live bindings untouched.
+    let foreign_ui = Runtime::new();
+    let foreign = foreign_ui.fonts().default_font(FontRole::Body)?;
+    assert_eq!(
+        fonts.set_default(FontRole::Body, foreign),
+        Err(RuntimeError::Font(FontError::ForeignFont))
+    );
+    assert_eq!(fonts.default_font(FontRole::Body)?, sans);
+    assert_eq!(body_binding.get()?, Some(sans.clone()));
+    assert_eq!(heading_binding.get()?, Some(sans));
+
+    // Resetting Body under an empty source returns both Body and Heading to None.
+    fonts.reset_default(FontRole::Body)?;
+    assert_eq!(body_binding.get()?, None);
+    assert_eq!(heading_binding.get()?, None);
+    assert_eq!(
+        fonts.default_font(FontRole::Body),
+        Err(RuntimeError::Text(TextError::NoFont))
+    );
+    assert_eq!(
+        fonts.default_font(FontRole::Heading),
+        Err(RuntimeError::Text(TextError::NoFont))
+    );
+    Ok(())
+}
+
+#[test]
+fn icon_only_content_and_painter_icon_draw_without_text_roles() -> Result {
+    struct IconCanvas;
+    impl Component for IconCanvas {
+        fn update(&mut self, _: &mut UpdateContext) -> std::result::Result<(), RuntimeError> {
+            Ok(())
+        }
+        fn measure(
+            &self,
+            _: &MeasureContext<'_>,
+            _: Constraints,
+        ) -> std::result::Result<Size, RuntimeError> {
+            Ok(Size::new(32.0, 32.0)?)
+        }
+        fn paint(&self, painter: &mut Painter) -> std::result::Result<(), DrawError> {
+            painter.icon(
+                Icon::Check,
+                Rect::new(4.0, 4.0, 24.0, 24.0)?,
+                painter.color(ColorRole::Primary),
+            )
+        }
+    }
+
+    let mut ui = Runtime::with_fonts(FontSource::none());
+    ui.set_viewport(Viewport::new(320.0, 120.0, 1.0)?)?;
+    ui.mount_tree(Element::new(
+        "root",
+        Row::new([
+            Element::new("painter_icon", IconCanvas),
+            Element::new("rich_icon", Label::new(RichText::new().icon(Icon::Search))),
+        ]),
+    ))?;
+    let scene = draw(&mut ui);
+    assert!(
+        scene
+            .commands()
+            .iter()
+            .filter(|cmd| matches!(cmd, DrawCommand::DrawMask { .. }))
+            .count()
+            >= 2
+    );
+    Ok(())
+}
+
+#[test]
+fn two_runtimes_with_different_font_sources_and_multiple_windows() -> Result {
+    let normal_source = FontSource::fixed(
+        FontData::bundled(FontRole::Body),
+        FontData::bundled(FontRole::Monospace),
+    )?;
+    let swapped_source = FontSource::fixed(
+        FontData::bundled(FontRole::Monospace),
+        FontData::bundled(FontRole::Body),
+    )?;
+
+    let width_of = |runtime: &Runtime, key: &str| {
+        runtime
+            .inspect()
+            .components
+            .iter()
+            .find(|c| c.key == key)
+            .and_then(|c| c.details.box_model.border_box)
+            .expect("label laid out")[2]
+    };
+
+    let mut normal = Runtime::with_fonts(normal_source);
+    let mut swapped = Runtime::with_fonts(swapped_source);
+    normal.set_viewport(Viewport::new(400.0, 120.0, 1.0)?)?;
+    swapped.set_viewport(Viewport::new(400.0, 120.0, 1.0)?)?;
+    normal.mount_tree(Element::new(
+        "row",
+        Row::new([Element::new("sample", Label::new("iiiii"))]),
+    ))?;
+    let root = swapped.mount_tree(Element::new(
+        "column",
+        Column::new([
+            Element::new(
+                "row",
+                Row::new([Element::new("sample", Label::new("iiiii"))]),
+            ),
+            Element::new(
+                "detached_view",
+                View::new(Element::new(
+                    "detached_row",
+                    Row::new([Element::new("detached_sample", Label::new("iiiii"))]),
+                )),
+            ),
+        ]),
+    ))?;
+    let _ = draw(&mut normal);
+    let _ = draw(&mut swapped);
+    let normal_width = width_of(&normal, "sample");
+    let swapped_width = width_of(&swapped, "sample");
+    assert!(swapped_width > normal_width);
+
+    // Identities stay isolated between the two runtimes.
+    let from_normal = normal.fonts().default_font(FontRole::Body)?;
+    assert_eq!(
+        swapped.fonts().set_default(FontRole::Body, from_normal),
+        Err(RuntimeError::Font(FontError::ForeignFont))
+    );
+
+    // Multiple windows in one runtime share its configured FontSource and
+    // invalidate together when a role default changes.
+    let view = swapped.children(&root)?[1].clone();
+    let prepared = swapped.prepare_detach(&view, NativeWindowOptions::new("Detached")?)?;
+    let detached = swapped.commit_detach(prepared)?;
+    swapped.select_window(&detached)?;
+    swapped.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
+    let _ = draw(&mut swapped);
+    let detached_before = width_of(&swapped, "detached_sample");
+    assert_eq!(detached_before, swapped_width);
+
+    let sans = swapped.fonts().default_font(FontRole::Monospace)?;
+    swapped.fonts().set_default(FontRole::Body, sans)?;
+    let primary = swapped.primary_window();
+    swapped.select_window(&primary)?;
+    swapped.flush_windows(Duration::ZERO)?;
+    let primary_after = width_of(&swapped, "sample");
+    swapped.select_window(&detached)?;
+    let detached_after = width_of(&swapped, "detached_sample");
+    assert_eq!(primary_after, normal_width);
+    assert_eq!(detached_after, normal_width);
+    Ok(())
+}

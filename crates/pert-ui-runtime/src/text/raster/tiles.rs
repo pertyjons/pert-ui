@@ -264,11 +264,7 @@ fn cache_identity_and_phase_independent_admission() {
     use skrifa::MetadataProvider;
     let mut raster = GlyphRasterizer::new();
     let mut cache = Outlines(LruCache::new(8, 1024 * 1024));
-    for face in [
-        crate::text::fonts::BundledFont::Body,
-        crate::text::fonts::BundledFont::Monospace,
-    ] {
-        let bytes = face.bytes();
+    for bytes in [pert_ui_noto::SANS, pert_ui_noto::SANS_MONO] {
         let data = Blob::new(Arc::new(bytes));
         let glyph = skrifa::FontRef::from_index(bytes, 0)
             .unwrap()
@@ -350,7 +346,7 @@ fn cropped_counter_keeps_winding_across_all_phases() {
 
 #[test]
 fn hinted_curves_have_no_tile_seams() {
-    let bytes = crate::text::fonts::BundledFont::Body.bytes();
+    let bytes = pert_ui_noto::SANS;
     let data = super::Blob::new(std::sync::Arc::new(bytes));
     let mut raster = super::GlyphRasterizer::new();
     use skrifa::MetadataProvider;

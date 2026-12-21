@@ -4797,10 +4797,32 @@ impl Runtime {
         Ok(())
     }
 
-    /// Creates an empty runtime with no scheduled work, workers or timers.
+    /// Creates an empty runtime with the default [`FontSource`](crate::FontSource)
+    /// and no scheduled work, workers or timers.
     #[must_use]
     pub fn new() -> Self {
-        let text = Rc::new(crate::text::TextCache::default());
+        Self::with_fonts(crate::FontSource::default())
+    }
+
+    /// Creates an empty runtime configured with `fonts` for its entire lifetime,
+    /// with no scheduled work, workers or timers.
+    ///
+    /// Changing the font source later requires a new runtime; within one runtime,
+    /// register additional fonts and override semantic roles through
+    /// [`Self::fonts`].
+    ///
+    /// ```
+    /// # use pert_ui_runtime as pert_ui;
+    /// use pert_ui::{FontRole, FontSource, Runtime, RuntimeError, TextError};
+    /// let ui = Runtime::with_fonts(FontSource::none());
+    /// assert_eq!(
+    ///     ui.fonts().default_font(FontRole::Body),
+    ///     Err(RuntimeError::Text(TextError::NoFont)),
+    /// );
+    /// ```
+    #[must_use]
+    pub fn with_fonts(fonts: crate::FontSource) -> Self {
+        let text = Rc::new(crate::text::TextCache::new(fonts));
         let shared = Rc::new(Shared {
             failure: RefCell::new(None),
             tasks: RefCell::new(std::collections::VecDeque::new()),

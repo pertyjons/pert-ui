@@ -7,6 +7,17 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Added `FontSource` (`FontSource::fixed`, `FontSource::none`, `Default`),
+  `Runtime::with_fonts`, `App::fonts` and `TextError::NoFont` for configuring a
+  runtime's font source before initialization and handling unavailable text
+  roles cleanly. `App::run` and `App::headless` require both `FontRole::Body`
+  and `FontRole::Monospace` after the initializer returns, shutting down the
+  runtime before dropping state on failure. Icon-only `RichText`,
+  `Painter::icon` and explicit-font spans work without default text roles.
+  **Breaking:** `FontManager::default_font_binding` now returns
+  `Result<ReadSignal<Option<FontId>>, RuntimeError>` (replace `binding.get()?`
+  comparisons against `FontId` with `Option<FontId>`).
+
 - Added the standalone `pert-ui-noto` asset crate exporting `SANS` and
   `SANS_MONO` (unmodified Noto Sans and Noto Sans Mono variable font bytes
   with their SIL OFL 1.1 notices). `pert-ui-runtime` now depends on

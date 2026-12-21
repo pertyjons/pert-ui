@@ -629,6 +629,14 @@ impl<T: PartialEq> Signal<T> {
         self.inner.shared.writable()?;
         self.publish(value)
     }
+    pub(crate) fn check_writable(&self) -> Result<(), RuntimeError> {
+        let _guard = self
+            .inner
+            .value
+            .try_borrow_mut()
+            .map_err(|_| RuntimeError::BorrowConflict)?;
+        Ok(())
+    }
     pub(crate) fn publish(&self, value: T) -> Result<bool, RuntimeError> {
         let mut current = self
             .inner

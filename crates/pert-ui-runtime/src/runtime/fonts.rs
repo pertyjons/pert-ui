@@ -1,6 +1,6 @@
 //! UI-local font mutation and layout/paint dependency notifications.
 use super::*;
-use crate::{FontData, FontId, FontRole, Icon, IconGlyph};
+use crate::{FontData, FontId, FontRole, Icon, IconGlyph, TextError};
 
 #[derive(Default)]
 pub(super) struct FontSubscribers(pub BTreeMap<u64, Weak<Node>>);
@@ -54,18 +54,20 @@ impl std::fmt::Debug for FontManager {
     }
 }
 impl FontManager {
-    /// The most custom fonts one runtime admits: 256. Bundled fonts do not count;
-    /// registrations are never removed, so the budget lasts until shutdown.
+    /// The most custom fonts one runtime admits: 256. Initial source fonts and
+    /// the built-in icon font do not count; registrations are never removed, so
+    /// the budget lasts until shutdown.
     pub const MAX_CUSTOM_FONTS: usize = 256;
-    /// The most font bytes one runtime holds: 64 MiB, including the bundled
-    /// fonts. Registrations are never removed, so the budget lasts until
-    /// shutdown.
+    /// The most font bytes one runtime holds: 64 MiB, including initial source
+    /// fonts and the built-in icon font. Registrations are never removed, so
+    /// the budget lasts until shutdown.
     pub const MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
     /// Registers a single-face TTF/OTF under a unique internal name. Variable fonts
     /// use default axes. Does not change defaults or schedule a frame.
     /// At most [`Self::MAX_CUSTOM_FONTS`] custom registrations of at most
     /// [`FontData::MAX_BYTES`] each are admitted, within the
-    /// [`Self::MAX_TOTAL_BYTES`] total that includes the bundled fonts.
+    /// [`Self::MAX_TOTAL_BYTES`] total that includes initial source fonts and
+    /// the built-in icon font.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down, and
@@ -86,20 +88,27 @@ impl FontManager {
     /// Returns the currently resolved font for a semantic role without subscribing.
     ///
     /// # Errors
-    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down.
+    /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down,
+    /// and [`RuntimeError::Text`] with [`TextError::NoFont`] when no font is
+    /// available for `role`.
     pub fn default_font(&self, role: FontRole) -> Result<FontId, RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.readable()?;
-        shared
-            .text
-            .with_service(|s| Ok(s.registry.default_id(role)))
+        shared.text.with_service(|s| {
+            s.registry
+                .default_id(role)
+                .ok_or_else(|| TextError::NoFont.into())
+        })
     }
     /// Returns a read-only binding that follows the resolved default font for
     /// `role`, including [`FontRole::Heading`] inheriting changes to
     /// [`FontRole::Body`] while unoverridden.
     ///
-    /// Reading the binding inside a component's update or deriving from it with
-    /// [`ReadSignal::map`] subscribes to changes made through
+    /// Yields `None` when `role` currently has no available font (for example
+    /// under [`FontSource::none`](crate::FontSource::none) before defaults are
+    /// assigned, or after [`Self::reset_default`] restores an unavailable source
+    /// default). Reading the binding inside a component's update or deriving
+    /// from it with [`ReadSignal::map`] subscribes to changes made through
     /// [`Self::set_default`] and [`Self::reset_default`] without rebuilding
     /// unrelated views.
     ///
@@ -108,13 +117,16 @@ impl FontManager {
     /// use pert_ui::{FontRole, Runtime};
     /// let ui = Runtime::new();
     /// let body = ui.fonts().default_font_binding(FontRole::Body)?;
-    /// assert_eq!(body.get()?, ui.fonts().default_font(FontRole::Body)?);
+    /// assert_eq!(body.get()?, Some(ui.fonts().default_font(FontRole::Body)?));
     /// # Ok::<(), pert_ui::RuntimeError>(())
     /// ```
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down.
-    pub fn default_font_binding(&self, role: FontRole) -> Result<ReadSignal<FontId>, RuntimeError> {
+    pub fn default_font_binding(
+        &self,
+        role: FontRole,
+    ) -> Result<ReadSignal<Option<FontId>>, RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.readable()?;
         let current = shared
@@ -138,7 +150,7 @@ impl FontManager {
     pub fn set_default(&self, role: FontRole, font: FontId) -> Result<(), RuntimeError> {
         self.change_default(role, Some(font))
     }
-    /// Restores bundled Body/Monospace or Heading's inheritance from Body.
+    /// Restores the source's Body/Monospace default or Heading's inheritance from Body.
     ///
     /// # Errors
     /// Returns [`RuntimeError::Closed`] after the runtime is dropped or shut down, and
@@ -150,19 +162,22 @@ impl FontManager {
     fn change_default(&self, role: FontRole, font: Option<FontId>) -> Result<(), RuntimeError> {
         let shared = self.shared.upgrade().ok_or(RuntimeError::Closed)?;
         shared.writable()?;
-        let changed = shared
+        for candidate in crate::text::FONT_ROLES {
+            shared
+                .settings_signals
+                .default_font(candidate)
+                .check_writable()?;
+        }
+        let (changed, resolved) = shared
             .text
             .with_service(|s| Ok(s.registry.set_default(role, font.as_ref())?))?;
         shared.font_subscribers.borrow_mut().notify(changed);
-        for affected in crate::text::FONT_ROLES {
+        for (affected, value) in crate::text::FONT_ROLES.into_iter().zip(resolved) {
             if changed & affected.mask() != 0 {
-                let resolved = shared
-                    .text
-                    .with_service(|s| Ok(s.registry.default_id(affected)))?;
                 shared
                     .settings_signals
                     .default_font(affected)
-                    .publish_cloned(resolved)?;
+                    .publish_cloned(value)?;
             }
         }
         Ok(())
@@ -299,7 +314,11 @@ impl Runtime {
         }
     }
     pub(crate) fn default_font_id(&self, role: FontRole) -> Result<FontId, RuntimeError> {
-        self.text.with_service(|s| Ok(s.registry.default_id(role)))
+        self.text.with_service(|s| {
+            s.registry
+                .default_id(role)
+                .ok_or_else(|| TextError::NoFont.into())
+        })
     }
     pub(crate) fn track_fonts(&self, node: &Rc<Node>) {
         self.shared.font_subscribers.borrow_mut().track(node);

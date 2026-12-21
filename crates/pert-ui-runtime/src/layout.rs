@@ -1264,8 +1264,10 @@ impl MeasureContext<'_> {
     /// ```
     ///
     /// # Errors
-    /// Returns [`RuntimeError::Text`] when the bundled fonts cannot be loaded and
-    /// `BorrowConflict` when called while text is being prepared.
+    /// Returns [`RuntimeError::Text`] with [`TextError::NoFont`](crate::TextError::NoFont)
+    /// when no font is available for `style`'s role (or [`TextError::Font`](crate::TextError::Font)
+    /// when initial fonts cannot be read), and `BorrowConflict` when called
+    /// while text is being prepared.
     pub fn font(&self, style: crate::TextStyle) -> Result<crate::FontId, RuntimeError> {
         let role = style.font_role();
         self.runtime.track_fonts(self.node);
@@ -1290,9 +1292,10 @@ impl MeasureContext<'_> {
     /// Live `TextLayout` owners retain their own shared resources beyond eviction.
     ///
     /// # Errors
-    /// Returns [`RuntimeError::Text`] for invalid geometry (a non-finite or negative width,
-    /// a zero font size), an unreadable font or a result beyond a
-    /// [`TextLimit`](crate::TextLimit); [`RuntimeError::TextEdit`] with
+    /// Returns [`RuntimeError::Text`] with [`TextError::NoFont`](crate::TextError::NoFont)
+    /// when no font is available for `style`'s role, for invalid geometry (a
+    /// non-finite or negative width, a zero font size), an unreadable font or a
+    /// result beyond a [`TextLimit`](crate::TextLimit); [`RuntimeError::TextEdit`] with
     /// [`TextEditError::TooLarge`](crate::TextEditError::TooLarge) for text longer than
     /// [`TextEditError::MAX_TEXT_BYTES`](crate::TextEditError::MAX_TEXT_BYTES); and
     /// `BorrowConflict` when text is prepared reentrantly.
@@ -1416,11 +1419,13 @@ impl MeasureContext<'_> {
     /// [`RichText::MAX_SEGMENTS`](crate::RichText::MAX_SEGMENTS) inline segments.
     ///
     /// # Errors
-    /// The errors of [`Self::text`], plus [`RuntimeError::Font`] with
-    /// [`FontError::ForeignFont`](crate::FontError::ForeignFont) for an exact font or
-    /// custom icon glyph of another runtime, and [`RuntimeError::Text`] with
-    /// [`TextLimit::Segments`](crate::TextLimit::Segments) for more than
-    /// [`RichText::MAX_SEGMENTS`](crate::RichText::MAX_SEGMENTS) inline segments.
+    /// The errors of [`Self::text`] (note that icon-only rich text and spans
+    /// carrying an explicit [`FontId`](crate::FontId) do not require default text
+    /// roles, whereas empty rich text still checks `style`'s role), plus
+    /// [`RuntimeError::Font`] with [`FontError::ForeignFont`](crate::FontError::ForeignFont)
+    /// for an exact font or custom icon glyph of another runtime, and
+    /// [`RuntimeError::Text`] with [`TextLimit::Segments`](crate::TextLimit::Segments)
+    /// for more than [`RichText::MAX_SEGMENTS`](crate::RichText::MAX_SEGMENTS) inline segments.
     pub fn rich_text(
         &self,
         text: &crate::RichText,

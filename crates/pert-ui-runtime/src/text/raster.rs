@@ -405,7 +405,7 @@ mod tests {
     use skrifa::MetadataProvider;
 
     fn bundled_body() -> (Blob<u8>, u16) {
-        let bytes = crate::text::fonts::BundledFont::Body.bytes();
+        let bytes = pert_ui_noto::SANS;
         let font = skrifa::FontRef::from_index(bytes, 0).expect("bundled Noto Sans must parse");
         let gid = font
             .charmap()
@@ -457,11 +457,7 @@ mod tests {
         render(&mut rasterizer, &data, 14.0, &[], gid);
         // Fill the font cache with other data while the scaler stays in use.
         let others: Vec<_> = (0..MAX_CACHED_FONTS)
-            .map(|_| {
-                Blob::new(std::sync::Arc::new(
-                    crate::text::fonts::BundledFont::Monospace.bytes(),
-                ))
-            })
+            .map(|_| Blob::new(std::sync::Arc::new(pert_ui_noto::SANS_MONO)))
             .collect();
         for other in &others {
             render(&mut rasterizer, &data, 14.0, &[], gid);
@@ -549,7 +545,7 @@ mod tests {
 
     #[test]
     fn postscript_outlines_take_the_fallback_hinting() {
-        let bytes = crate::text::fonts::BundledFont::Icons.bytes();
+        let bytes = crate::text::fonts::MATERIAL_ICONS;
         let (shared, _) = Blob::new(std::sync::Arc::new(bytes)).into_raw_parts();
         let font = Font::new(shared, 0).expect("bundled icons must open");
         let source = font.outline_glyphs().source().expect("icons have outlines");

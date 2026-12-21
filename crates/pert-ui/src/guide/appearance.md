@@ -394,6 +394,14 @@ icons to Material Icons Outlined. The text fonts retain their SIL OFL 1.1 licens
 (shipped with `pert-ui-runtime`). Distributing applications must retain applicable
 font notices. No installation, network request or system font discovery is needed.
 
+A runtime's [`FontSource`] is chosen once when it starts via
+[`Runtime::with_fonts`] or `App::fonts` (defaulting to bundled Noto Sans and
+Noto Sans Mono). [`FontSource::fixed`] validates explicit body and monospace
+fonts up front with system discovery disabled, while [`FontSource::none`] starts
+with only the built-in icon font so an application can register and assign its
+own fonts during initialization (both [`FontRole::Body`] and
+[`FontRole::Monospace`] must be available after an `App` initializer returns).
+
 A runtime owns registrations. [`FontData::from_static`] borrows embedded bytes;
 [`FontData::from_owned`] takes bytes loaded by the application. Single-face TTF/OTF
 outline fonts are supported, including variable fonts at default axes. Collections,
@@ -401,7 +409,8 @@ web fonts and color-only glyphs are unsupported. Registration validates before
 changing defaults and returns stable UI-local [`FontId`]s. Equal internal font names
 do not overwrite earlier registrations. Up to [`FontManager::MAX_CUSTOM_FONTS`]
 custom registrations of at most [`FontData::MAX_BYTES`] each are admitted, within
-the [`FontManager::MAX_TOTAL_BYTES`] total including bundled fonts.
+the [`FontManager::MAX_TOTAL_BYTES`] total including initial source fonts and
+the built-in icon font.
 
 This complete example registers a separate copy of the bundled monospace font;
 an application can substitute its own [`FontData`] without changing the other calls:

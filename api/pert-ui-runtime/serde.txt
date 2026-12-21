@@ -5122,6 +5122,7 @@ pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Re
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
+pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
 pub fn pert_ui_runtime::Runtime::request_capture(&self, pert_ui_runtime::CaptureRequest) -> pert_ui_runtime::Pending<core::result::Result<pert_ui_runtime::Capture, pert_ui_runtime::CaptureError>>
@@ -9345,6 +9346,7 @@ pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Re
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
+pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
 pub fn pert_ui_runtime::Runtime::request_capture(&self, pert_ui_runtime::CaptureRequest) -> pert_ui_runtime::Pending<core::result::Result<pert_ui_runtime::Capture, pert_ui_runtime::CaptureError>>
@@ -14642,6 +14644,7 @@ impl core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::TextEditError
 #[non_exhaustive] pub enum pert_ui_runtime::TextError
 pub pert_ui_runtime::TextError::Font
 pub pert_ui_runtime::TextError::Geometry
+pub pert_ui_runtime::TextError::NoFont
 pub pert_ui_runtime::TextError::TooLarge(pert_ui_runtime::TextLimit)
 impl pert_ui_runtime::TextError
 pub const pert_ui_runtime::TextError::MAX_FONT_PIXELS: u32
@@ -16468,7 +16471,7 @@ impl pert_ui_runtime::FontManager
 pub const pert_ui_runtime::FontManager::MAX_CUSTOM_FONTS: usize
 pub const pert_ui_runtime::FontManager::MAX_TOTAL_BYTES: usize
 pub fn pert_ui_runtime::FontManager::default_font(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::FontManager::default_font_binding(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::ReadSignal<pert_ui_runtime::FontId>, pert_ui_runtime::RuntimeError>
+pub fn pert_ui_runtime::FontManager::default_font_binding(&self, pert_ui_runtime::FontRole) -> core::result::Result<pert_ui_runtime::ReadSignal<core::option::Option<pert_ui_runtime::FontId>>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::icon_glyph(&self, pert_ui_runtime::FontId, char) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::material_icon(&self, &str) -> core::result::Result<pert_ui_runtime::IconGlyph, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::FontManager::register(&self, pert_ui_runtime::FontData) -> core::result::Result<pert_ui_runtime::FontId, pert_ui_runtime::RuntimeError>
@@ -16485,6 +16488,23 @@ impl core::marker::Unpin for pert_ui_runtime::FontManager
 impl core::marker::UnsafeUnpin for pert_ui_runtime::FontManager
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontManager
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontManager
+pub struct pert_ui_runtime::FontSource(_)
+impl pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::fixed(pert_ui_runtime::FontData, pert_ui_runtime::FontData) -> core::result::Result<Self, pert_ui_runtime::FontError>
+pub fn pert_ui_runtime::FontSource::none() -> Self
+impl core::clone::Clone for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::clone(&self) -> Self
+impl core::default::Default for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::default() -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::FontSource
+impl core::marker::Send for pert_ui_runtime::FontSource
+impl core::marker::Sync for pert_ui_runtime::FontSource
+impl core::marker::Unpin for pert_ui_runtime::FontSource
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontSource
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontSource
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontSource
 pub struct pert_ui_runtime::HeldInputId(_, _)
 impl core::clone::Clone for pert_ui_runtime::HeldInputId
 pub fn pert_ui_runtime::HeldInputId::clone(&self) -> Self
@@ -17765,6 +17785,7 @@ pub fn pert_ui_runtime::Runtime::text_input(&mut self, &str) -> core::result::Re
 pub fn pert_ui_runtime::Runtime::try_event<R, E: core::fmt::Display>(&mut self, &pert_ui_runtime::WidgetId, impl core::ops::function::FnOnce(&mut pert_ui_runtime::EventContext) -> core::result::Result<R, E>) -> core::result::Result<core::result::Result<R, E>, pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::unmount(&mut self, &pert_ui_runtime::WidgetId) -> core::result::Result<(), pert_ui_runtime::RuntimeError>
 pub fn pert_ui_runtime::Runtime::validation_report(&self) -> pert_ui_runtime::ValidationReport
+pub fn pert_ui_runtime::Runtime::with_fonts(pert_ui_runtime::FontSource) -> Self
 impl pert_ui_runtime::Runtime
 pub const pert_ui_runtime::Runtime::MAX_PENDING_CAPTURES: usize
 pub fn pert_ui_runtime::Runtime::request_capture(&self, pert_ui_runtime::CaptureRequest) -> pert_ui_runtime::Pending<core::result::Result<pert_ui_runtime::Capture, pert_ui_runtime::CaptureError>>

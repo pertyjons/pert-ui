@@ -135,9 +135,10 @@ impl ApplicationHandler<UserEvent> for Driver {
 #[test]
 #[ignore = "requires a native desktop session and hardware GPU adapter"]
 fn animation_follows_the_monitor_presentation_rate() -> Result<(), AppError> {
-    let mut app = App::new("pert-ui pacing smoke", |_| Ok(()));
+    let app = App::new("pert-ui pacing smoke", |_| Ok(()));
     let updates = Rc::new(RefCell::new(Vec::new()));
-    app.host.runtime.mount_tree(Element::new(
+    let mut running = Running::from(app.start()?);
+    running.host.runtime.mount_tree(Element::new(
         "animated",
         Animated {
             updates: updates.clone(),
@@ -145,7 +146,7 @@ fn animation_follows_the_monitor_presentation_rate() -> Result<(), AppError> {
         },
     ))?;
     let event_loop = native_test_event_loop()?;
-    let runner = Runner::new(app.start()?.into(), &event_loop);
+    let runner = Runner::new(running, &event_loop);
     let mut driver = Driver {
         runner,
         updates,

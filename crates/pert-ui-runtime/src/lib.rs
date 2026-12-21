@@ -78,9 +78,9 @@ mod text_input;
 mod text_selection;
 pub use runtime::fonts::{FontManager, IconManager};
 pub use text::{
-    FittedText, FontData, FontError, FontId, FontRole, HighlightError, Icon, IconGlyph, IconSource,
-    ParagraphDirection, ParagraphLayout, RichText, TextColor, TextError, TextLayout, TextLimit,
-    TextOverflow, TextSpan, TextStyle,
+    FittedText, FontData, FontError, FontId, FontRole, FontSource, HighlightError, Icon, IconGlyph,
+    IconSource, ParagraphDirection, ParagraphLayout, RichText, TextColor, TextError, TextLayout,
+    TextLimit, TextOverflow, TextSpan, TextStyle,
 };
 pub use text_input::{
     Clipboard, ClipboardError, TextCommand, TextCommandOutcome, TextEditError, TextInputState,

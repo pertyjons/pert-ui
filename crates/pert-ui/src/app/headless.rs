@@ -99,7 +99,11 @@ impl<S: 'static> App<S> {
     /// 3. the initialization closure runs on the runtime at clock zero, and
     ///    the [application state](Self#application-state) it returns is kept
     ///    for [`HeadlessApp::state`] and the close policy;
-    /// 4. the primary window is selected again, since the closure may have
+    /// 4. both [`FontRole::Body`](crate::FontRole::Body) and
+    ///    [`FontRole::Monospace`](crate::FontRole::Monospace) are verified to
+    ///    be available (either from [`Self::fonts`] or assigned during
+    ///    initialization);
+    /// 5. the primary window is selected again, since the closure may have
     ///    selected a detached one, and every visible root is flushed with
     ///    [`HostIntegration::flush_windows`](crate::host::HostIntegration::flush_windows) at
     ///    [`Duration::ZERO`], so its content is
@@ -119,19 +123,18 @@ impl<S: 'static> App<S> {
     /// # Errors
     /// [`AppError::InvalidTitle`] for a title without a non-whitespace
     /// character, before anything runs. When setting the viewport, the
-    /// initialization closure or the first flush fails, the runtime is shut
-    /// down, as [`Self::run`] does for an initialization failure, and that
-    /// failure is returned, inside [`AppError::Shutdown`] when cleanup failed
-    /// too. A state the closure returned is dropped after that shutdown.
-    pub fn headless(mut self) -> Result<HeadlessApp<S>, AppError> {
-        if self.host.title.trim().is_empty() {
+    /// initialization closure, the post-initializer font availability check
+    /// ([`AppError::Runtime`] holding [`TextError::NoFont`](crate::TextError::NoFont))
+    /// or the first flush fails, the runtime is shut down, as [`Self::run`]
+    /// does for an initialization failure, and that failure is returned, inside
+    /// [`AppError::Shutdown`] when cleanup failed too. A state the closure
+    /// returned is dropped after that shutdown.
+    pub fn headless(self) -> Result<HeadlessApp<S>, AppError> {
+        if self.title.trim().is_empty() {
             return Err(AppError::InvalidTitle);
         }
-        let size = self.host.window.size;
-        if let Err(error) = viewport(&mut self.host.runtime, size) {
-            return crate::platform::finish_runtime(&mut self.host.runtime, Err(error));
-        }
-        let (host, bound) = self.start()?;
+        let size = self.window.size;
+        let (host, bound) = self.start_with(|runtime| viewport(runtime, size))?;
         // The application owns both before anything can panic, so unwinding
         // drops the runtime before the state, as a normal return does.
         let mut app = HeadlessApp { host, bound };

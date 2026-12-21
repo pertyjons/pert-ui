@@ -498,10 +498,10 @@ enum Typeface {
 /// Keeps the selectors equal to the default fonts, which other pages change too,
 /// by subscribing directly to [`pert_ui::FontManager::default_font_binding`].
 struct FollowFonts {
-    faces: Vec<(ReadSignal<FontId>, FontId, Signal<Typeface>)>,
+    faces: Vec<(ReadSignal<Option<FontId>>, FontId, Signal<Typeface>)>,
     sans: FontId,
     mono: FontId,
-    seen: Vec<FontId>,
+    seen: Vec<Option<FontId>>,
     notifier: Option<Notifier>,
     content: Option<Element>,
 }
@@ -511,7 +511,7 @@ impl Component for FollowFonts {
     }
     fn update(&mut self, cx: &mut UpdateContext) -> Result<(), RuntimeError> {
         let notifier = self.notifier.get_or_insert_with(|| cx.notifier());
-        let now: Vec<FontId> = self
+        let now: Vec<Option<FontId>> = self
             .faces
             .iter()
             .map(|(binding, ..)| cx.read_paint(binding))
@@ -526,9 +526,9 @@ impl Component for FollowFonts {
         for (binding, default, face) in &self.faces {
             let font = binding.get()?;
             let shows = |face| match face {
-                Typeface::Default => font == *default,
-                Typeface::Sans => font == self.sans,
-                Typeface::Mono => font == self.mono,
+                Typeface::Default => font.as_ref() == Some(default),
+                Typeface::Sans => font.as_ref() == Some(&self.sans),
+                Typeface::Mono => font.as_ref() == Some(&self.mono),
                 Typeface::Other => false,
             };
             // A font that has two names keeps the one chosen here.
