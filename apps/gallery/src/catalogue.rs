@@ -477,7 +477,7 @@ pub(crate) const CATEGORIES: &[Category] = &[
                 title: "Images",
                 purpose: "Show pictures and SVG drawings.",
                 components: "Image Svg",
-                help: "Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling.",
+                help: "Switch from Wide to Tall to see which edges Cover crops. Try Square to make all three images match.",
             },
             Entry {
                 page: Page::Shapes,

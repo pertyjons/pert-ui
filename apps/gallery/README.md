@@ -147,7 +147,7 @@ GALLERY_RECIPES=overwrite cargo test -p pert-ui-gallery recipes
 | Text, graphics & appearance › Typography & drawing | `text` | Choose a style and a color, then compare how a long text is cut. |
 | Text, graphics & appearance › Fonts & icons | `fonts` | Change the default font, inspect a truncated label and compare icons inside rich text. |
 | Text, graphics & appearance › Themes | `theme` | Compare semantic colors, panel edges and resize boundaries. |
-| Text, graphics & appearance › Images | `images` | Compare the same image fitted, cropped and stretched. Then compare nearest and linear sampling. |
+| Text, graphics & appearance › Images | `images` | Switch from Wide to Tall to see which edges Cover crops. Try Square to make all three images match. |
 | Text, graphics & appearance › Vector shapes | `shapes` | Compare the joins, caps and shadows, then zoom to inspect their edges. |
 | Text, graphics & appearance › Shadow editor | `shadow-editor` | Start from an effect, then move the sliders and change what casts the shadow. |
 | Text, graphics & appearance › Gradients | `gradients` | Move the sun and change the sky in Horizon, then compare linear, radial and sweep gradients below it. |

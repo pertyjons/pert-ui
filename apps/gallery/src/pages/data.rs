@@ -807,11 +807,17 @@ pub(crate) fn collections(ui: &Runtime) -> Result<Element, RuntimeError> {
     ]))
 }
 
-/// A translucent PNG, decoded once when the page is built and again on a worker
-/// thread on request: decoding never happens in `paint`.
+/// A translucent PNG decoded on demand by the background example.
 const BADGE: &[u8] = include_bytes!("../../assets/badge.png");
 const MARK: &[u8] = include_bytes!("../../assets/mark.svg");
 const DIAL: &[u8] = include_bytes!("../../assets/dial.svg");
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameShape {
+    Wide,
+    Square,
+    Tall,
+}
 
 pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
     // A captioned image in a fixed box, so the three fits can be compared.
@@ -830,7 +836,17 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
             .gap(MetricRole::ItemGap),
         )
     };
-    let box_size = Size::from([200, 120]);
+    let shape = ui.signal(FrameShape::Wide);
+    let shape_choice = SegmentedControl::new(
+        &shape,
+        [
+            Choice::new(FrameShape::Wide, "Wide"),
+            Choice::new(FrameShape::Square, "Square"),
+            Choice::new(FrameShape::Tall, "Tall"),
+        ],
+    )?
+    .key("frame-shape")
+    .with_label("Image frame shape");
     // A square test card with straight edges, built in code: four colored
     // quadrants, a light border and a ring, so that what each fit keeps, cuts
     // or stretches can be seen.
@@ -852,29 +868,31 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
         })
         .collect();
     let fits = match RasterImage::from_srgba8(64, 64, card) {
-        Ok(card) => Element::new(
-            "fits",
-            Wrap::new([
+        Ok(card) => Dynamic::new(shape, move |_, shape| {
+            let size = Size::from(match shape {
+                FrameShape::Wide => [200, 120],
+                FrameShape::Square => [160, 160],
+                FrameShape::Tall => [120, 200],
+            });
+            let sample = |key, title, fit| {
                 framed(
-                    "contain",
-                    "Contain: all of it, centered",
+                    key,
+                    title,
                     Image::new(card.clone())
-                        .size(box_size)
+                        .size(size)
+                        .fit(fit)
                         .description("A square test card with four quadrants and a ring"),
-                ),
-                framed(
-                    "cover",
-                    "Cover: fills the box, clipped",
-                    Image::new(card.clone()).size(box_size).fit(ImageFit::Cover),
-                ),
-                framed(
-                    "fill",
-                    "Fill: stretched",
-                    Image::new(card).size(box_size).fit(ImageFit::Fill),
-                ),
+                )
+            };
+            Wrap::new([
+                sample("contain", "Contain", ImageFit::Contain),
+                sample("cover", "Cover", ImageFit::Cover),
+                sample("fill", "Fill", ImageFit::Fill),
             ])
-            .gap(MetricRole::SectionGap),
-        ),
+            .gap(MetricRole::SectionGap)
+            .key("comparison")
+        })
+        .key("fits"),
         Err(error) => label("fits", format!("The test card is invalid: {error}")),
     };
     // Pixel art built in code, which needs no decoder feature at all.
@@ -914,13 +932,13 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
     // overtook is dropped instead of shown.
     let decoded = ui.signal(None::<RasterImage>);
     let decode_status = ui.signal("Not decoded yet.".to_owned());
-    let latest = Rc::new(std::cell::Cell::new(0_u32));
+    let latest = Rc::new(Cell::new(0_u64));
     // Every result counts here, a dropped one too.
-    let received = ui.signal(0_u32);
+    let received = ui.signal(0_u64);
     let received_text = received.map(|count| format!("Results received: {count}"))?;
     let (target, status) = (decoded.clone(), decode_status.clone());
-    let decode = Button::new("Decode on a worker", move |cx| {
-        latest.set(latest.get() + 1);
+    let decode = Button::new("Decode PNG", move |cx| {
+        latest.set(latest.get().checked_add(1).ok_or(RuntimeError::Exhausted)?);
         let (generation, current) = (latest.get(), latest.clone());
         let (target, status) = (target.clone(), status.clone());
         let received = received.clone();
@@ -955,36 +973,58 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
         ),
         Err(error) => label(key, format!("The mark did not parse: {error}")),
     };
-    let drawings = Element::new(
-        "drawings",
-        Row::new([
-            icon("mark-small", 16, ColorRole::OnSurface),
-            icon("mark-medium", 24, ColorRole::Primary),
-            icon("mark-large", 48, ColorRole::Success),
-            match Svg::new(DIAL) {
-                Ok(dial) => Element::new(
-                    "dial",
-                    dial.size(Size::from([48, 48]))
-                        .description("A dial showing a quarter past ten"),
-                ),
-                Err(error) => label("dial", format!("The dial did not parse: {error}")),
-            },
+    let dial = match Svg::new(DIAL) {
+        Ok(dial) => dial
+            .size(Size::from([144, 144]))
+            .description("A blue dial with white hands pointing to twelve and four")
+            .key("dial"),
+        Err(error) => label("dial", format!("The dial did not parse: {error}")),
+    };
+    let drawings = Wrap::new([
+        Column::new([dial, label("original-caption", "Original colors")])
+            .align(Align::Center)
+            .key("original"),
+        Column::new([
+            Row::new([
+                icon("mark-small", 16, ColorRole::OnSurface),
+                icon("mark-medium", 24, ColorRole::Primary),
+                icon("mark-large", 48, ColorRole::Success),
+            ])
+            .align(Align::Center)
+            .gap(MetricRole::SectionGap)
+            .key("marks"),
+            label("tint-caption", "Theme tints · 16, 24, 48 px"),
         ])
-        .gap(MetricRole::SectionGap),
-    );
+        .align(Align::Center)
+        .key("tinted"),
+    ])
+    .gap(MetricRole::SectionGap)
+    .key("drawings");
     let formats: Vec<_> = images::ImageFormat::enabled()
         .map(|format| format!("{format:?}"))
         .collect();
     Ok(page([
         section(
             "fits-section",
-            "One image in three fits",
+            "Compare image fitting",
             [
                 intro(
                     "fits-help",
-                    "The same square 64x64 test card in a wider 200x120 box: Contain keeps all of it, Cover crops the top and bottom, Fill stretches the ring into an ellipse.",
+                    "Watch the white border and ring. Contain keeps the whole card. Cover crops the edges. Fill stretches the card to the frame.",
                 ),
+                shape_choice,
                 fits,
+            ],
+        ),
+        section(
+            "svg-section",
+            "SVG colors and scale",
+            [
+                drawings,
+                intro(
+                    "svg-help",
+                    "Switch themes to change the waveform colors. The dial keeps its SVG colors at three times its original size. Convert SVG text to paths before importing.",
+                ),
             ],
         ),
         section(
@@ -994,30 +1034,31 @@ pub(crate) fn images(ui: &Runtime) -> Result<Element, AppError> {
         ),
         section(
             "worker-section",
-            "Decoded on a worker thread",
+            "Decode a PNG in the background",
             [
                 intro(
                     "worker-help",
-                    "The button decodes a PNG with soft, premultiplied edges with Runtime::spawn, which runs the work on a thread of its own and delivers the image on the UI thread, where it sets the binding this image follows. A result overtaken by a later press is dropped.",
+                    "Press twice to start two requests. Only the latest result updates the image.",
                 ),
-                Element::new("decode-on-worker", decode),
-                Element::new("worker-status", Label::new(decode_status.read_only())),
-                Element::new("worker-received", Label::new(received_text)),
-                Element::new(
-                    "worker-image",
-                    Image::bound(decoded.read_only()).size(Size::from([96, 64])),
-                ),
-            ],
-        ),
-        section(
-            "svg-section",
-            "SVG drawings",
-            [
-                intro(
-                    "svg-help",
-                    "The same monochrome mark at three sizes, each rasterized for the pixels it covers and tinted by a theme color, beside a drawing that keeps its own colors. Switch theme or density and the tint follows. SVG text is not supported: convert it to paths.",
-                ),
-                drawings,
+                Wrap::new([
+                    Container::new(
+                        Image::bound(decoded.read_only())
+                            .size(Size::from([96, 64]))
+                            .description("A translucent badge")
+                            .key("worker-image"),
+                    )
+                    .background_role(ColorRole::SurfaceContainer)
+                    .border_role(ColorRole::PanelBorder)
+                    .key("badge-frame"),
+                    Column::new([
+                        Element::new("decode-on-worker", decode),
+                        label("worker-status", decode_status.read_only()),
+                        label("worker-received", received_text),
+                    ])
+                    .key("decode-results"),
+                ])
+                .gap(MetricRole::SectionGap)
+                .key("worker"),
             ],
         ),
         section(

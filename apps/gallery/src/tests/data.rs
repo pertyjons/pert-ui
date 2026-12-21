@@ -412,11 +412,57 @@ fn the_images_page_shares_one_upload_per_image() {
 }
 
 #[test]
+fn the_images_page_refits_the_same_card_when_the_frame_changes() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(1280., 1050., 1.).unwrap())
+        .unwrap();
+    open(&mut ui, &root, "images");
+    let fits = find(&ui, &root, "fits");
+    let selector = find(&ui, &root, "frame-shape");
+    ui.focus(&selector).unwrap();
+    settle(&mut ui);
+    for (width, height) in [(200., 120.), (160., 160.), (120., 200.)] {
+        let scene = ui.paint().unwrap();
+        let mut source = None;
+        for key in ["contain", "cover", "fill"] {
+            let frame = find(&ui, &fits, key);
+            let image = find(&ui, &frame, "image");
+            let bounds = ui.bounds(&image).unwrap().unwrap();
+            assert_eq!((bounds.width(), bounds.height()), (width, height));
+            let (id, rect, clip) = scene
+                .commands()
+                .iter()
+                .find_map(|command| match command {
+                    DrawCommand::DrawImage {
+                        rect, image, clip, ..
+                    } if rect.center() == bounds.center() => Some((image, rect, clip)),
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(*source.get_or_insert(id), id);
+            let size = match key {
+                "contain" => [width.min(height); 2],
+                "cover" => {
+                    assert_eq!(*clip, Some(bounds));
+                    [width.max(height); 2]
+                }
+                _ => [width, height],
+            };
+            assert_eq!([rect.width(), rect.height()], size);
+        }
+        press(&mut ui, KeyCode::ArrowRight);
+    }
+}
+
+#[test]
 fn the_images_page_tints_its_svg_marks_and_keeps_the_dial_in_color() {
     let (mut ui, root) = mounted();
     ui.set_viewport(Viewport::new(1208.0, 1800.0, 1.0).unwrap())
         .unwrap();
     open(&mut ui, &root, "images");
+    let dial = find(&ui, &root, "dial");
+    let bounds = ui.bounds(&dial).unwrap().unwrap();
+    assert_eq!((bounds.width(), bounds.height()), (144., 144.));
     let scene = ui.paint().unwrap();
     let theme = ui.theme();
     let palette = theme.palette(theme.mode().unwrap()).unwrap();

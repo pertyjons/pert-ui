@@ -48,6 +48,7 @@ history (this file at commit f5fde76).
   file dialog example previews a multi-file selection. Shape & measurements
   shows live diagrams for the active density. Typeface & glyphs lets you
   search the bundled Material icons and preview a replacement for each role.
+  Images compares fitting across frame shapes and shows a larger SVG dial.
 
 - The diagram editor example adds `--properties` to demonstrate editing
   mixed selections while preserving locked shapes.
