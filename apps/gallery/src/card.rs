@@ -96,11 +96,12 @@ impl Component for Sheet {
 }
 
 /// Two elements beside each other, or the first above the second where both do
-/// not fit. The first keeps its width and the second takes the rest.
+/// not fit. The list keeps its width and the detail takes the rest.
 pub(crate) struct Beside {
     children: Vec<Element>,
     list: f32,
     detail: f32,
+    detail_first: bool,
 }
 impl Beside {
     /// The width of the list, and the least the detail gets beside it.
@@ -109,8 +110,19 @@ impl Beside {
             children: vec![list, detail],
             list: list_width,
             detail: least,
+            detail_first: false,
         }
     }
+
+    /// Put the detail before the list in both layout and keyboard order.
+    pub(crate) fn detail_first(mut self) -> Self {
+        if !self.detail_first {
+            self.children.swap(0, 1);
+        }
+        self.detail_first = true;
+        self
+    }
+
     fn placements(
         &self,
         cx: &MeasureContext<'_>,
@@ -129,10 +141,14 @@ impl Beside {
             ]);
         }
         let rest = width - self.list - gap;
-        let heights = [size(0, self.list)?.height(), size(1, rest)?.height()];
+        let (first, second) = if self.detail_first {
+            (rest, self.list)
+        } else {
+            (self.list, rest)
+        };
         Ok(vec![
-            Rect::new(0., 0., self.list, heights[0])?,
-            Rect::new(self.list + gap, 0., rest, heights[1])?,
+            Rect::new(0., 0., first, size(0, first)?.height())?,
+            Rect::new(first + gap, 0., second, size(1, second)?.height())?,
         ])
     }
 }

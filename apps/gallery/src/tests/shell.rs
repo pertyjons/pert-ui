@@ -266,9 +266,8 @@ fn a_narrow_window_shows_the_page_and_the_list_when_asked() {
     settle(&mut ui);
     assert!(!shown(&ui, "page-list") && shown(&ui, "gallery-tabs"));
     let toggle = gallery_command(&mut ui, "Show or hide the page list");
-    let context = ui.command_context(CommandSource::Programmatic);
-    ui.invoke_command(&toggle.id, context).unwrap();
-    settle(&mut ui);
+    let button = find(&ui, &root, "toggle-pages");
+    click(&mut ui, &button);
     assert!(shown(&ui, "page-list") && !shown(&ui, "gallery-tabs"));
     // Choosing a page shows it, and so does anything that reveals one.
     click_row(&mut ui, &root, "remember");

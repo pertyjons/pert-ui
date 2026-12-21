@@ -299,12 +299,12 @@ synthetic demonstration.
 
 ### Recommended order for slice 8
 
-The next change concerns the narrow gallery shell and Tool windows.
+The next change concerns the Start here lessons.
 Page keys work with `--page`.
 
 | Order | Pages | Current evidence and proposed check |
 |---|---|---|
-| 1 | Gallery shell, `tool-windows` | At 680 px the footer directs visitors to the left even though the [page list](../apps/gallery/src/shell.rs) is hidden below 720 px. Use a width-independent [status hint](../apps/gallery/src/gallery.rs). On Tool windows the switches push the workspace down to the bottom edge. Keep Search reachable in the first view alongside the instruction to open it. |
+| 1 | Gallery shell, `tool-windows` | Done. The [status hint](../apps/gallery/src/gallery.rs) points to the page-list button at either width. [Tool windows](../apps/gallery/src/pages/layout/tool_windows.rs) wraps its switches below the workspace when stacked. At 680 × 800, Search and its instructions are visible together. |
 | 2 | `welcome`, `compose`, `remember`, `build` | The [lessons](../apps/gallery/src/pages/start.rs) already pair code and result. Show which lines change on each Compose step, frame the result, and show what each Build part adds. Make the state guidance a scannable comparison. Check that the current step is apparent at both widths. |
 | 3 | `layout`, `splits`, `scroll`, `keyboard` | Similar tiles on a dotted background make free space and alignment difficult to distinguish. Mark gaps, spare space, split limits and clipped edges. The [key sample](../apps/gallery/src/samples.rs) prints debug values. Show held keys, repeats and releases visually and check focus loss. |
 | 4 | `properties`, `toolbar`, `matrix` | The [property grid](../apps/gallery/src/pages/properties.rs) stretches the color swatch across the editor column with no linked preview. Pair a compact inspector with a preview and stack them when narrow. The toolbar shows its overflow button at 680 px. Add a way to try it without resizing the window. In the [matrix](../apps/gallery/src/pages/matrix.rs), only the read-only MultiSelect starts with a selection. Compare the same data in each state. |

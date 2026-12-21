@@ -944,6 +944,28 @@ fn the_navigation_page_opens_a_nonmodal_palette_with_its_own_matcher() {
 }
 
 #[test]
+fn narrow_tool_windows_keeps_search_in_the_first_view() {
+    let (mut ui, root) = mounted();
+    ui.set_viewport(Viewport::new(680.0, 800.0, 1.0).unwrap())
+        .unwrap();
+    settle(&mut ui);
+    open(&mut ui, &root, "tool-windows");
+    let demo = page(&ui, &root, "tool-windows");
+    let stage = find(&ui, &demo, "tool-stage");
+    let stripe = find(&ui, &stage, "stripe-left");
+    // Click the second square icon without first revealing the stripe.
+    let bounds = ui.bounds(&stripe).unwrap().unwrap();
+    let x = bounds.x() + bounds.width() * 0.5;
+    let y = bounds.y() + bounds.width() * 1.5;
+    pointer_click(&mut ui, Point::new(x, y).unwrap());
+    assert!(shown_in(&ui, &stage, "search-body"));
+    let (x, y) = center_of(&ui, &find(&ui, &stage, "result-0"));
+    pointer_click(&mut ui, Point::new(x, y).unwrap());
+    assert_eq!(text(&ui, "editor-file"), ["src/layout.rs".to_owned()]);
+    assert!(ui.validation_report().issues.is_empty());
+}
+
+#[test]
 fn the_tool_windows_page_shows_a_workspace_its_switches_restrict() {
     let (mut ui, root) = mounted();
     open(&mut ui, &root, "tool-windows");

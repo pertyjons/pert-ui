@@ -116,7 +116,7 @@ impl Gallery {
     }
     pub(super) fn mount(self, ui: &mut Runtime) -> Result<WidgetId, AppError> {
         ui.set_profiling(true)?;
-        let status = ui.signal("Choose a page at the left and try its examples.".to_owned());
+        let status = ui.signal("Toggle the page list at the top left.".to_owned());
         // Detaching is not limited to tabs: any mounted view can move to its own
         // native window. The command needs the identity, which exists after mount.
         let detach_receipt = ui.signal(None::<PresentationReceipt>);

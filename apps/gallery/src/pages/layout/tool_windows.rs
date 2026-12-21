@@ -392,17 +392,13 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
         .controller(&controller)
         .on_change(move |_, change| writer.set(sentence(change)));
 
-    let options = Column::new(
-        [
-            switch("Show names", &names),
-            allowed.lock,
-            Label::new("The user may")
-                .style(TextStyle::Caption)
-                .key("options-title"),
-        ]
-        .into_iter()
-        .chain(allowed.switches),
-    )
+    let options = Column::new([
+        Wrap::new([switch("Show names", &names), allowed.lock]).key("display"),
+        Label::new("The user may")
+            .style(TextStyle::Caption)
+            .key("options-title"),
+        Wrap::new(allowed.switches).key("permissions"),
+    ])
     .key("options");
     let stage = Container::new(layout.key("frame"))
         .preferred_size(Size::from([0, 400]))
@@ -441,7 +437,9 @@ pub(crate) fn tool_windows(ui: &Runtime) -> Result<Element, RuntimeError> {
             "A workspace",
             [
                 intro("help", HELP),
-                Beside::new(options, 180.0, stage, 480.0).key("workspace"),
+                Beside::new(options, 150.0, stage, 480.0)
+                    .detail_first()
+                    .key("workspace"),
                 label("last-change", changes.read_only()),
             ],
         ),
