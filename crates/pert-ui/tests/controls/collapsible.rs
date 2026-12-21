@@ -8,7 +8,7 @@ use std::time::Duration;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui

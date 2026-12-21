@@ -49,7 +49,7 @@ struct Prepared {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Chip, Element, Icon, Runtime, Wrap};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let tags = ui.signal(vec!["red".to_owned(), "green".to_owned()]);
 /// let mut row: Vec<Element> = tags
 ///     .get()?

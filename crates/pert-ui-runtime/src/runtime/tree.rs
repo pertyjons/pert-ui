@@ -147,7 +147,7 @@ impl Runtime {
     /// impl Component for Document {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let mut active = ui.mount_tree(Element::new("document", Document("Draft")))?;
     /// active = ui.replace_root(&active, Element::new("document", Document("New")))?;
     /// assert_eq!(ui.key(&active)?, "document");
@@ -306,7 +306,7 @@ impl Runtime {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(Element::new("root", Node).children([
     ///     Element::new("left", Node).children([Element::new("apply", Node)]),
     ///     Element::new("right", Node).children([
@@ -404,7 +404,7 @@ impl Runtime {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(Element::new("root", Node).children([
     ///     Element::new("left", Node).children([
     ///         // Structural wrappers contribute no segment to the address.
@@ -633,7 +633,7 @@ impl Runtime {
     ///         }
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(Element::new("root", Node).children([
     ///     Element::new("save", Action("Save")),
     /// ]))?;
@@ -931,7 +931,7 @@ impl Runtime {
     /// impl Component for Node {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(Element::new("root", Node).children([
     ///     Element::new("strip", Node).children([Element::new("tools", Node)]),
     ///     Element::new("overflow", Node),
@@ -2746,7 +2746,7 @@ mod tests {
         // Requested children and removals apply inside a flush, before the
         // changed tree is arranged; each used to run a validation pass on the
         // previous arrangement's bounds.
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         resize(&mut ui, 400.0)?;
         let changed = ui.signal(false);
         let root = ui.mount_tree(Element::new(
@@ -2800,7 +2800,7 @@ mod tests {
     #[test]
     fn measurement_reads_outlive_an_evicted_entry_until_layout_is_invalidated()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         resize(&mut ui, 400.0)?;
         let root = ui.mount_tree(Element::new("probe", TwoReads))?;
         ui.flush(ui.now())?;
@@ -2879,7 +2879,7 @@ mod tests {
         descendant_first: bool,
         font: bool,
     ) -> Result<(Runtime, WidgetId, WidgetId), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         resize(&mut ui, 400.0)?;
         let reader = |paint: bool, children: Vec<Element>| Reader {
             font,
@@ -2920,7 +2920,7 @@ mod tests {
         assert_eq!(ancestor.0.dirty.get(), None);
         if font {
             let fonts = ui.fonts();
-            let mono = fonts.register(FontData::bundled(FontRole::Monospace))?;
+            let mono = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
             fonts.set_default(FontRole::Body, mono)?;
         } else {
             ui.theme().set_metrics(
@@ -3018,7 +3018,7 @@ mod tests {
     /// A view holding a strip around a label and a failing leaf, beside a
     /// failing leaf outside it.
     fn moving() -> Result<Moving, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         resize(&mut ui, 400.0)?;
         let (width, outside, inside) = (ui.signal(400.0_f32), ui.signal(false), ui.signal(false));
         let failing = |key: &str, fail: &Signal<bool>| {

@@ -6,7 +6,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
 fn ordinary_form_keeps_application_state_in_signals() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
     let name = ui.signal("Ada".to_owned());
     let subscribed = ui.signal(false);
@@ -47,7 +47,7 @@ fn ordinary_form_keeps_application_state_in_signals() -> TestResult {
 
 #[test]
 fn parameter_panel_keeps_the_host_alive_and_shares_one_value() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
@@ -83,7 +83,7 @@ fn parameter_panel_keeps_the_host_alive_and_shares_one_value() -> TestResult {
 
 #[test]
 fn dynamic_choices_keep_values_independent_of_labels_and_order() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
     let value = ui.signal("second");
     let options = ui.signal(vec![
@@ -135,7 +135,7 @@ impl Component for PaintedBadge {
 
 #[test]
 fn a_stateless_custom_component_still_implements_update() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
     ui.mount_tree(Element::new("badge", PaintedBadge))?;
     ui.flush(Duration::ZERO)?;

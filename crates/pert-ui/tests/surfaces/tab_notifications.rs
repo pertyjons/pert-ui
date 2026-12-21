@@ -60,7 +60,7 @@ fn click(ui: &mut Runtime, x: f32) {
 #[test]
 fn each_origin_is_reported_and_the_initial_selection_is_not() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tabs = mount(
         &mut ui,
         Tabs::new([tab("a"), tab("b"), tab("c")]).on_select(recording(&log)),
@@ -119,7 +119,7 @@ fn each_origin_is_reported_and_the_initial_selection_is_not() {
 #[test]
 fn detaching_and_redocking_the_selection_are_presentation_changes() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tabs = mount(
         &mut ui,
         Tabs::new([tab("a"), tab("b"), tab("c")]).on_select(recording(&log)),
@@ -153,7 +153,7 @@ fn detaching_and_redocking_the_selection_are_presentation_changes() {
 fn several_changes_in_one_flush_arrive_in_order_and_after_they_took_effect() {
     let log = Log::default();
     let observed = Rc::new(RefCell::new(Vec::new()));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let seen = observed.clone();
     let record = recording(&log);
     let mut record = record;
@@ -193,7 +193,7 @@ fn several_changes_in_one_flush_arrive_in_order_and_after_they_took_effect() {
 
 #[test]
 fn a_callback_may_write_bindings_that_the_same_flush_settles() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let page = ui.signal(String::from("none"));
     let write = page.clone();
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
@@ -253,7 +253,7 @@ impl Component for WriteOnDelivery {
 
 #[test]
 fn a_callback_write_reaches_derived_bindings_in_the_same_flush() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let page = ui.signal(String::from("none"));
     let shown = page.map(|key| format!("Page {key}")).unwrap();
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
@@ -292,7 +292,7 @@ fn a_callback_write_reaches_derived_bindings_in_the_same_flush() {
 #[test]
 fn a_failing_callback_keeps_the_change_delivers_the_rest_and_fails_the_flush() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let mut record = recording(&log);
     let tabs = mount(
         &mut ui,
@@ -327,7 +327,7 @@ fn a_failing_callback_keeps_the_change_delivers_the_rest_and_fails_the_flush() {
 #[test]
 fn a_strip_removed_before_delivery_reports_nothing() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tabs = mount(
         &mut ui,
         Tabs::new([tab("a"), tab("b")]).on_select(recording(&log)),
@@ -342,7 +342,7 @@ fn a_strip_removed_before_delivery_reports_nothing() {
 #[test]
 fn a_hidden_strip_still_reports_and_restoring_before_the_first_update_does_not() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let outer = Tabs::new([
         Tab::new(
             "first",
@@ -369,7 +369,7 @@ fn a_hidden_strip_still_reports_and_restoring_before_the_first_update_does_not()
 
     // A strip restored before its first update starts there silently.
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
         .unwrap();
     let _tabs = ui
@@ -387,7 +387,7 @@ fn a_hidden_strip_still_reports_and_restoring_before_the_first_update_does_not()
 fn describing_again_replaces_the_callback_and_without_one_discards_pending_changes() {
     let first = Log::default();
     let second = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -439,7 +439,7 @@ fn changes_of_two_strips_arrive_in_the_order_they_happened() {
             Ok(())
         })
     };
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let root = ui

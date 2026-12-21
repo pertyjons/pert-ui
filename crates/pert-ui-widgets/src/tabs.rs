@@ -288,7 +288,7 @@ struct Header {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(600.0, 300.0, 1.0)?)?;
 /// let tabs = ui.mount_tree(Tabs::new([
 ///     Tab::new("first", "First", Label::new("One").key("body")),
@@ -443,7 +443,7 @@ impl Tabs {
     /// fn tab(key: &str) -> Tab {
     ///     Tab::new(key, key, Element::new("body", Label::new(key)))
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     /// let tabs = ui.mount_tree(Element::new(
     ///     "tabs",
@@ -568,7 +568,7 @@ impl Tabs {
     ///     },
     /// );
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     /// let tabs = ui.mount_tree(Element::new("tabs", strip))?;
     /// ui.flush(Duration::ZERO)?;
@@ -648,7 +648,7 @@ impl Tabs {
     ///     log.borrow_mut().push((change.selected.clone(), change.origin));
     ///     Ok(())
     /// });
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     /// let tabs = ui.mount_tree(Element::new("tabs", strip))?;
     /// ui.flush(Duration::ZERO)?;

@@ -7,6 +7,25 @@ history (this file at commit f5fde76).
 
 ## Unreleased
 
+- Switched `App::new()` (including `.headless()`) and the default native
+  `pert-ui-gallery` session to use `pert_ui::system_fonts()`, moved
+  `pert-ui-noto` from `pert-ui-runtime`'s runtime dependencies to
+  `dev-dependencies` so default native applications no longer bundle Noto text
+  fonts (keeping `pert-ui-runtime` OS-service-free), and re-exported
+  `FontSource` and `FontData` in `pert_ui_runtime::prelude` (reaching
+  `pert_ui::prelude`, alongside `system_fonts` under `system-fonts`).
+  **Breaking:**
+  - `App::new()` / `App::headless()` now resolves operating-system fonts by
+    default (glyph metrics follow host fonts and fontless environments fail
+    with `TextError::NoFont`); for deterministic tests or fixed typography, add
+    `pert-ui-noto` and call
+    `App::new(..).fonts(FontSource::fixed(FontData::from_static(pert_ui_noto::SANS), FontData::from_static(pert_ui_noto::SANS_MONO))?)`.
+  - Removed `Runtime::new()`, `Default for Runtime`, `Default for FontSource`,
+    and `FontData::bundled` — construct runtimes explicitly with
+    `Runtime::with_fonts(FontSource::none())`,
+    `Runtime::with_fonts(pert_ui::system_fonts())`, or
+    `Runtime::with_fonts(FontSource::fixed(FontData::from_static(pert_ui_noto::SANS), FontData::from_static(pert_ui_noto::SANS_MONO))?)`.
+
 - Added opt-in operating-system font discovery through a new standalone
   `pert-ui-system-fonts` crate (`pert_ui_system_fonts::system_fonts()`,
   re-exported by `pert-ui` as `pert_ui::system_fonts()` under the new

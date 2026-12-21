@@ -313,7 +313,7 @@ fn more_button(shared: &Rc<Shared>, configured: Option<TextSource>) -> Element {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Button, Element, Icon, Runtime, ToolGroup, Toolbar};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let toolbar = Toolbar::new(&ui, [
 ///     ToolGroup::new("transport", [
 ///         Element::new("play", Button::icon(Icon::PlayArrow, "Play", |_| Ok(())).frameless()),
@@ -472,7 +472,7 @@ impl Toolbar {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Button, Element, Icon, Runtime, ToolGroup, Toolbar};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let toolbar = Toolbar::new(&ui, [ToolGroup::new("edit", [Element::new(
     ///     "undo",
     ///     Button::icon(Icon::Undo, "Ångra", |_| Ok(())).frameless(),

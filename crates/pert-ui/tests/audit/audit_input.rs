@@ -11,7 +11,7 @@ use std::{
 #[test]
 fn modal_blocked_capture_bindings_yield_to_dialog_keys() {
     for code in [KeyCode::Escape, KeyCode::Enter, KeyCode::Space] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
             .unwrap();
         let dialog = DialogController::new(&ui);
@@ -97,7 +97,7 @@ fn direct_and_queued_text_commands_refuse_an_editor_behind_a_modal() {
             Ok(InputOutcome::Handled)
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("Unchanged".to_owned());

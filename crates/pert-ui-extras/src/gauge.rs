@@ -64,7 +64,7 @@ impl Reading {
 /// ```
 /// use pert_ui::{live::*, parameter::*, prelude::*};
 /// use pert_ui_extras::Gauge;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (_output, input) = series_bridge(SeriesConfig::new(Capacity::new(8)?));
 /// let source = ui.series_source(input, Delivery::Polled);
 /// let scale = ParameterSpec::new("Temperature",0.,100.,20.)?;

@@ -6,7 +6,7 @@ use pert_ui::*;
 use support::{find, press};
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -592,7 +592,7 @@ fn menu_bar_keys_are_validated_at_every_level() {
 fn a_bar_given_no_space_keeps_its_titles_measurable() {
     // A host may mount before its first viewport; titles are clipped rather than
     // collapsed, so no title reports an empty hit area.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let bar = MenuBar::new(
         &ui,
         vec![
@@ -663,7 +663,7 @@ fn f10_reaches_a_bar_while_nothing_is_focused() {
 
 #[test]
 fn scrolling_a_long_menu_moves_its_open_submenu_with_its_row() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 220.0, 1.0).unwrap())
         .unwrap();
     let mut items = vec![
@@ -717,7 +717,7 @@ fn scrolling_a_long_menu_moves_its_open_submenu_with_its_row() {
 
 #[test]
 fn a_reveal_requested_while_a_submenu_is_open_places_it_from_the_new_offset() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 320.0, 1.0).unwrap())
         .unwrap();
     let enabled = ui.signal(true);
@@ -1224,7 +1224,7 @@ fn a_narrow_bar_moves_its_trailing_slot_after_the_titles_instead_of_over_them() 
     let edit = rect_of(&ui, &root, "title/edit");
     let back = rect_of(&ui, &root, "back");
     let narrow = edit[0] + edit[2] + back[2] / 2.0;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = mount_slotted(&mut ui, narrow);
     let edit = rect_of(&ui, &root, "title/edit");
     let back = rect_of(&ui, &root, "back");

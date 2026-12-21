@@ -20,7 +20,6 @@ serde = ["dep:serde", "pert-ui-core/serde", "pert-ui-scene/serde"]
 
 [dependencies]
 pert-ui-core.workspace = true
-pert-ui-noto.workspace = true
 pert-ui-scene.workspace = true
 thiserror.workspace = true
 serde = { workspace = true, optional = true }
@@ -28,6 +27,9 @@ parley.workspace = true
 skrifa.workspace = true
 swash.workspace = true
 unicode-segmentation.workspace = true
+
+[dev-dependencies]
+pert-ui-noto.workspace = true
 
 [lints]
 workspace = true

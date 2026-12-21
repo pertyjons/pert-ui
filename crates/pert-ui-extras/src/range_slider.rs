@@ -95,7 +95,7 @@ impl SliderRange {
     /// use pert_ui::{ParameterError, Runtime};
     /// use pert_ui_extras::SliderRange;
     /// use std::num::NonZeroU32;
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let step = NonZeroU32::new(5).unwrap();
     /// let range = ui.signal(SliderRange::stepped(0, 100, 20, 60, step)?.with_minimum_gap(10.)?);
     /// range.set(range.get()?.with_endpoints(30., 70.)?)?;
@@ -296,7 +296,7 @@ type RangeFormat = Box<dyn Fn(&SliderRange) -> String>;
 /// use pert_ui::{Element, Runtime};
 /// use pert_ui_extras::{RangeSlider, SliderRange};
 /// use std::num::NonZeroU32;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let price = ui.signal(SliderRange::stepped(0,100,20,60,NonZeroU32::MIN)?
 ///     .with_minimum_gap(5.)?);
 /// let filter = RangeSlider::new(&ui, price.clone(), "Price")?;
@@ -384,7 +384,7 @@ impl RangeSlider {
     /// fn duration(r: &SliderRange) -> String {
     ///     format!("{:.1} – {:.1} s", r.start(), r.end())
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let time = ui.signal(SliderRange::continuous(0., 10., 1.25, 4.)?);
     /// let label = time.map(duration)?;
     /// assert_eq!(label.get()?, "1.2 – 4.0 s");

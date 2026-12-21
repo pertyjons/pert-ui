@@ -48,7 +48,7 @@ pub(crate) enum Gesture {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{ListSelection, Runtime, SelectionMode};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let selection = ListSelection::new(&ui, SelectionMode::Multiple);
 /// selection.select(["a".to_owned(), "c".to_owned()])?;
 /// selection.set_active(Some("c".to_owned()))?;
@@ -167,7 +167,7 @@ impl ListSelection {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{ListSelection, Runtime, SelectionMode};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let selection = ListSelection::new(&ui, SelectionMode::Multiple);
     /// selection.select(["a".to_owned(), "c".to_owned()])?;
     /// selection.set_active(Some("c".to_owned()))?;

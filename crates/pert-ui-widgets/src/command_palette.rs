@@ -18,7 +18,7 @@ use std::{cell::RefCell, rc::Rc};
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{CommandMatcher, CommandScope, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// for name in ["Save", "Save As…", "Show Sidebar"] {
 ///     ui.register_command(name, CommandScope::Application, Vec::new(), |_, _| Ok(()))?;
 /// }
@@ -247,7 +247,7 @@ impl CommandPaletteController {
     ///     CommandSource, Element, KeyChord, Label, Runtime,
     /// };
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(pert_ui::Viewport::new(800.0, 600.0, 1.0)?)?;
     /// let palette = CommandPaletteController::new(&ui);
     /// let opener = palette.clone();
@@ -480,7 +480,7 @@ fn command_item(strings: &crate::UiStrings, index: usize, entry: &CommandEntry) 
 ///     KeyCode, Label, Runtime,
 /// };
 /// use std::{cell::Cell, rc::Rc, time::Duration};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let saved = Rc::new(Cell::new(false));
 /// let flag = saved.clone();
 /// ui.register_command("Save", CommandScope::Application, Vec::new(), move |_, _| {
@@ -610,7 +610,7 @@ impl CommandPalette {
     ///     CommandPalette, CommandPaletteController, Element, GeometryError, Label, Length,
     ///     Runtime,
     /// };
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let palette = || {
     ///     let content = Element::new("content", Label::new("Document"));
     ///     CommandPalette::new(CommandPaletteController::new(&ui), content)

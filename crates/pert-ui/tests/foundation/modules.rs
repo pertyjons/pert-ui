@@ -312,7 +312,7 @@ mod sufficiency {
         #[test]
         fn a_capture_region_a_key_record_and_a_shortcut_are_written()
         -> Result<(), Box<dyn std::error::Error>> {
-            let ui = Runtime::new();
+            let ui = crate::support::noto_runtime();
             let window = ui.primary_window();
             let target = CaptureTarget::region(&window, Rect::new(0.0, 0.0, 10.0, 10.0)?);
             let _request = CaptureRequest::new(target);
@@ -351,7 +351,7 @@ mod sufficiency {
 
         #[test]
         fn a_window_scope_is_written() -> Result<(), Box<dyn std::error::Error>> {
-            let mut ui = Runtime::new();
+            let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
             let window = ui.primary_window();
             let id: CommandId = ui.register_command(
                 "Close",
@@ -369,7 +369,7 @@ mod sufficiency {
 
         #[test]
         fn a_meter_takes_its_range() -> Result<(), Box<dyn std::error::Error>> {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             let (_endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(8)?));
             let source = ui.series_source(consumer, Delivery::Polled);
             let meter = LevelMeter::new(source, ParameterSpec::new("Level", 0.0, 1.0, 0.0)?);
@@ -383,7 +383,7 @@ mod sufficiency {
 
         #[test]
         fn a_slider_is_bound_to_a_parameter() -> Result<(), Box<dyn std::error::Error>> {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             let (gain, _host) = ui.parameter(
                 ParameterId::new(1, 1, "gain")?,
                 ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?,

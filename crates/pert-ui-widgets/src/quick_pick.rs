@@ -308,7 +308,7 @@ pub enum PickStatus {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{PickPending, Runtime};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let done = ui.signal(None::<bool>);
 /// let pending = PickPending::new(done.read_only(), |value| match value {
 ///     None => None,
@@ -882,7 +882,7 @@ impl Shared {
 /// use pert_ui::testing::*;
 /// use std::{cell::RefCell, rc::Rc};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
 /// let picker = QuickPickController::new(&ui);
 /// let chosen = Rc::new(RefCell::new(None));
@@ -912,7 +912,7 @@ impl Shared {
 ///     QuickPickController, Runtime,
 /// };
 /// use std::{cell::RefCell, rc::Rc, time::Duration};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(pert_ui::Viewport::new(800.0, 600.0, 1.0)?)?;
 /// let picker = QuickPickController::new(&ui);
 /// let chosen = Rc::new(RefCell::new(None));

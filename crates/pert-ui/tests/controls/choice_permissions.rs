@@ -40,7 +40,7 @@ fn dropdown(
 #[test]
 fn bound_dropdown_denial_cancels_open_list_press_and_recovers() -> TestResult {
     for inline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let value = ui.signal(1);
         let allowed = ui.signal(true);
@@ -105,7 +105,7 @@ fn bound_dropdown_denial_cancels_open_list_press_and_recovers() -> TestResult {
 #[test]
 fn dropdown_permissions_replace_unsubscribe_and_keep_fixed_denial() -> TestResult {
     for inline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let value = ui.signal(1);
         let old = ui.signal(true);
@@ -160,7 +160,7 @@ fn dropdown_permissions_replace_unsubscribe_and_keep_fixed_denial() -> TestResul
                 .all(|c| c.details.semantics.as_ref().unwrap().disabled)
         );
         press(&mut ui, KeyCode::Escape);
-        let foreign = Runtime::new();
+        let foreign = crate::support::noto_runtime();
         ui.reconcile_children(
             &root,
             vec![dropdown(
@@ -179,7 +179,7 @@ fn dropdown_permissions_replace_unsubscribe_and_keep_fixed_denial() -> TestResul
 #[test]
 fn application_permission_cannot_override_read_only_choice_parameters() -> TestResult {
     for kind in 0..5 {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let one = ChoiceId::new("one")?;
         let two = ChoiceId::new("two")?;
@@ -257,7 +257,7 @@ fn application_permission_cannot_override_read_only_choice_parameters() -> TestR
 fn dropdown_anchor_revocation_cancels_held_keys_and_fixed_redescription() -> TestResult {
     for inline in [false, true] {
         for fixed in [false, true] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
             let value = ui.signal(1);
             let allowed = ui.signal(true);
@@ -320,8 +320,8 @@ fn dropdown_anchor_revocation_cancels_held_keys_and_fixed_redescription() -> Tes
 #[test]
 fn multi_select_rejects_foreign_permission_but_fixed_denial_is_final() -> TestResult {
     for locked in [false, true] {
-        let mut ui = Runtime::new();
-        let foreign = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
+        let foreign = crate::support::noto_runtime();
         let value = ui.signal(vec![1]);
         let control = MultiSelect::new(&ui, value, [Choice::new(1, "One")])?;
         let control = if locked { control.disabled() } else { control };
@@ -346,7 +346,7 @@ fn multi_select_rejects_foreign_permission_but_fixed_denial_is_final() -> TestRe
 #[test]
 fn permission_source_replacement_preserves_dropdown_highlight() -> TestResult {
     for inline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let value = ui.signal(1);
         let old = ui.signal(true);

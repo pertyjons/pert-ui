@@ -416,12 +416,19 @@ generic runtime guarantee.
 
 ## Text, icons and images
 
-Bundled fonts and icon assets provide a usable default without system font
-discovery. Text shaping, layout and coverage preparation are retained and
-bounded. Font and text admission limits are reported as typed errors. Rich text
-can combine spans and icons; the same text service supports labels and editable
-fields. Consumers may register font and icon replacements through the public
-manager APIs. Asset attribution and licenses ship with the relevant packages.
+Native `App::new` defaults to operating-system font discovery through
+`pert_ui::system_fonts()` (implemented by `pert-ui-system-fonts`, with
+per-cluster drawable fallback and in-memory pinning), while `pert-ui-runtime`
+stays free of OS font-service dependencies and takes a `FontSource` explicitly
+(`FontSource::fixed`, `FontSource::fixed_families`, `FontSource::none` or
+`FontSource::with_discovery`). A minimal built-in icon subset covers standard
+`Icon` roles regardless of text font source. Text shaping, layout and coverage
+preparation are retained and bounded. Font and text admission limits are
+reported as typed errors. Rich text can combine spans and icons; the same text
+service supports labels and editable fields. Consumers may register font and
+icon replacements through the public manager APIs, or pin deterministic fixed
+fonts such as the optional `pert-ui-noto` crate. Asset attribution and licenses
+ship with the relevant packages.
 
 Literal tabs preserve the original string, font-dependent advance and Unicode
 analysis but emit no tab-only coverage in either text mode. A custom font's
@@ -452,8 +459,9 @@ Glyph rasterization drives `skrifa`'s `ScalerFont` directly with grayscale
 hinting (`RasterTarget::Normal`, linear metrics preserved, classic ClearType
 for the TrueType interpreter), snapping horizontal
 stems vertically while keeping Parley's linear horizontal advances, and routing
-unhinted TrueType fonts lacking `fpgm` and `cvt ` tables (such as the bundled
-Noto Sans and Noto Sans Mono variable fonts) to `skrifa`'s autohinter instead
+unhinted TrueType fonts lacking `fpgm` and `cvt ` tables (such as the optional
+`pert-ui-noto` Noto Sans and Noto Sans Mono variable fonts) to `skrifa`'s
+autohinter instead
 of a no-op bytecode interpreter; a font that needs its instructions for
 correct contours runs them, as `skrifa` decides. Each font is opened once from
 Parley's shared font data, without copying it, and keeps the autohinter's

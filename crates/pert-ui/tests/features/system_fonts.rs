@@ -173,8 +173,9 @@ fn empty_fontconfig_yields_no_font_cleanly_in_runtime_and_app() {
 
     #[cfg(feature = "native")]
     {
+        // `App::new` defaults to `pert_ui::system_fonts()`, so empty Fontconfig
+        // yields `TextError::NoFont` without passing `.fonts(...)`.
         let err = App::new("Empty Fontconfig", |_ui| Ok(()))
-            .fonts(pert_ui::system_fonts())
             .headless()
             .unwrap_err();
         assert!(

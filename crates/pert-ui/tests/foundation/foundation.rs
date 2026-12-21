@@ -24,7 +24,7 @@ impl ListItems for Rows {
 }
 #[test]
 fn replacing_a_source_updates_same_key_content_without_remounting() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Rows("Before")));
@@ -72,7 +72,7 @@ impl TreeItems for Outline {
 fn tree(
     expanded: bool,
 ) -> std::result::Result<(Runtime, TreeController), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let state = TreeController::new(
@@ -100,7 +100,7 @@ fn expanding_a_retained_tree_matches_initially_expanded_drawing() -> Result {
 
 #[test]
 fn derived_bindings_batch_filter_changes_and_keep_chains_current() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let count = ui.signal(0);
     assert!(count.read_only().same_source(&count.read_only()));
@@ -142,7 +142,7 @@ fn derived_bindings_batch_filter_changes_and_keep_chains_current() -> Result {
     count.set(7)?;
     other.set(20)?;
     assert_eq!(sum.get()?, 27);
-    let foreign = Runtime::new().signal(0);
+    let foreign = crate::support::noto_runtime().signal(0);
     assert!(matches!(
         ReadSignal::combine((&count, &foreign), |(a, b)| a + b),
         Err(RuntimeError::ForeignRuntime)
@@ -152,7 +152,7 @@ fn derived_bindings_batch_filter_changes_and_keep_chains_current() -> Result {
 
 #[test]
 fn button_properties_change_without_losing_identity_and_disable_cancels_press() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let count = ui.signal(0);
     let enabled = ui.signal(true);
@@ -187,7 +187,7 @@ fn button_properties_change_without_losing_identity_and_disable_cancels_press() 
 
 #[test]
 fn an_input_action_can_open_and_close_a_document_with_new_parameters() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let document = Rc::new(RefCell::new(None));
     let owner = document.clone();
@@ -249,7 +249,7 @@ fn an_input_action_can_open_and_close_a_document_with_new_parameters() -> Result
 
 #[test]
 fn deferred_operations_are_bounded_cancelled_and_never_replayed() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let task = ui.defer(|_| Err(RuntimeError::EmptyKey))?;
     let next = ui.defer(|_| Ok(()))?;
@@ -272,7 +272,7 @@ fn deferred_operations_are_bounded_cancelled_and_never_replayed() -> Result {
 
 #[test]
 fn bound_button_caption_keeps_adornments_and_tasks_cancel_with_owner() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let caption = ui.signal("Save".to_owned());
     let id = ui.mount_tree(Element::new(
@@ -281,7 +281,7 @@ fn bound_button_caption_keeps_adornments_and_tasks_cancel_with_owner() -> Result
     ))?;
     ui.flush(Duration::ZERO)?;
     let bound = ui.paint()?;
-    let mut reference = Runtime::new();
+    let mut reference = crate::support::noto_runtime();
     reference.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     reference.mount_tree(Element::new(
         "button",
@@ -321,7 +321,7 @@ fn bound_button_caption_keeps_adornments_and_tasks_cancel_with_owner() -> Result
 
 #[test]
 fn event_tasks_outlive_their_widget_but_not_shutdown() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let id = ui.mount_tree(Element::new("button", Button::new("Go", |_| Ok(()))))?;
     ui.flush(Duration::ZERO)?;
@@ -352,7 +352,7 @@ fn event_tasks_outlive_their_widget_but_not_shutdown() -> Result {
 
 #[test]
 fn derived_diamond_is_consistent_and_drop_releases_captured_state() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let input = ui.signal(1);
     let left = input.map(|v| v * 2)?;
     let right = input.map(|v| v * 3)?;
@@ -378,7 +378,7 @@ fn derived_diamond_is_consistent_and_drop_releases_captured_state() -> Result {
 
 #[test]
 fn unchanged_descriptions_retain_drawing_and_only_new_callback_is_applied() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let calls = Rc::new(Cell::new(0));
     let describe = |calls: Rc<Cell<usize>>, amount| {
@@ -435,7 +435,7 @@ fn inspection_does_not_evaluate_a_dirty_derived_callback() -> Result {
             details
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let input = ui.signal(1);
     let calls = Rc::new(Cell::new(0));
     let count = calls.clone();

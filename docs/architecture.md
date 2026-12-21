@@ -17,8 +17,8 @@ application data model, background processor or undo history. Unit-specific
 formatting can be composed over general parameter APIs; base controls do not
 encode application units.
 
-The default facade starts a native application with bundled typography and a
-coherent dark or light theme. Normal applications need no renderer selection,
+The default facade starts a native application with operating-system typography
+and a coherent dark or light theme. Normal applications need no renderer selection,
 repaint timer, executor, theme file or cache key. A custom host can use the
 runtime without native startup through the `host` module, whose
 `HostIntegration` trait holds the methods only a host calls. Accessibility adapters and plugin hosting are
@@ -31,7 +31,7 @@ still needs execution evidence.
 | Package | Responsibility |
 |---|---|
 | `pert-ui-core` | Validated values and identities, parameter specifications, edit transitions and bounded live-data primitives. |
-| `pert-ui-noto` | Standalone asset crate exporting the unmodified Noto Sans and Noto Sans Mono variable font bytes and SIL OFL 1.1 notices. It has no dependencies; `pert-ui-runtime` currently depends on it for its default text fonts. |
+| `pert-ui-noto` | Optional standalone asset crate exporting the unmodified Noto Sans and Noto Sans Mono variable font bytes and SIL OFL 1.1 notices. It has no dependencies; neither `pert-ui-runtime` nor `pert-ui` depends on it at runtime. |
 | `pert-ui-scene` | Backend-independent retained `DisplayList`, validated geometry, colors, analytic shapes, strokes, shadows, gradients, vector scenes, resources and `FrameImage` encoding. |
 | `pert-ui-runtime` | UI-local state, retained component lifecycle, layout, input, scheduling, text, `Painter`, inspection, capture and testing driver. It has no window, GPU or OS-service dependency, exposes an OS-free `host::FontDiscovery` contract, and bundles only a minimal built-in subset of icon glyphs for standard `Icon` roles. |
 | `pert-ui-system-fonts` | Optional operating-system font discovery adapter (`system_fonts()`) built on `pert-ui-runtime::host::FontDiscovery` and `fontique` (`fontconfig-dlopen` on Linux), with seek-based `.ttc`/`.otc` face extraction and in-memory pinning. Re-exported by `pert-ui` under the `system-fonts` feature (implied by `native`). |
@@ -59,7 +59,7 @@ pert-ui-owned types except the renderer crate's explicit interop boundary.
 The gallery consumes both the facade and extras and includes a custom widget to exercise public
 extension points.
 
-![The pert-ui packages: applications can add pert-ui-extras alongside the pert-ui facade, optional icon packs (pert-ui-material-icons, pert-ui-material-symbols) and the optional OS font discovery adapter (pert-ui-system-fonts) on top of pert-ui-runtime; the facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core and pert-ui-noto.](diagrams/packages.svg)
+![The pert-ui packages: applications can add pert-ui-extras alongside the pert-ui facade, optional icon packs (pert-ui-material-icons, pert-ui-material-symbols), the optional OS font discovery adapter (pert-ui-system-fonts) and the optional standalone font asset crate (pert-ui-noto); the facade depends on pert-ui-widgets, pert-ui-runtime and, through optional features, on pert-ui-system-fonts, pert-ui-wgpu and pert-ui-cpu; pert-ui-widgets depends on pert-ui-runtime; both renderers and the runtime depend on pert-ui-scene's DisplayList, and the runtime depends on pert-ui-core.](diagrams/packages.svg)
 
 The diagrams in this document are hand-written SVG in [diagrams/](diagrams/).
 Update them in the same change as the boundaries or flows they show.

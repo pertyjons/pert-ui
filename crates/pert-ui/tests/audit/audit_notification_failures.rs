@@ -226,7 +226,7 @@ struct Stage {
     log: Rc<RefCell<Vec<&'static str>>>,
 }
 fn stage() -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let a = State::new(&ui);
@@ -1382,7 +1382,7 @@ fn bubbling_fixture(parent: &Rc<State>, child: &Rc<State>) -> Element {
 
 #[test]
 fn headless_bubbling_failure_cleans_every_actual_keyboard_recipient() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let parent = State::new(&ui);
@@ -1406,7 +1406,7 @@ fn headless_bubbling_failure_cleans_every_actual_keyboard_recipient() {
 
 #[test]
 fn headless_escape_text_bubbling_failure_cleans_every_actual_editor_recipient() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let parent = State::new(&ui);
@@ -1453,7 +1453,7 @@ impl Component for CloseObserver {
 
 #[test]
 fn escape_hiding_traced_editors_before_update_failure_cancels_them_once() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let parent = State::new(&ui);

@@ -41,7 +41,7 @@ fn swedish() -> UiStrings {
 
 #[test]
 fn installing_a_table_relabels_built_in_components_without_polling() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(900.0, 700.0, 1.0).unwrap())
         .unwrap();
     let unit = ui.signal("none");
@@ -126,7 +126,7 @@ fn installing_a_table_relabels_built_in_components_without_polling() {
     assert_eq!(ui.ui_settings().strings().unwrap(), swedish());
 
     // An application's own text wins over the table.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let unit = ui.signal("none");
     ui.mount_tree(Element::new(
         "unit",
@@ -145,7 +145,7 @@ fn installing_a_table_relabels_built_in_components_without_polling() {
 
 #[test]
 fn length_refusals_and_menu_rows_follow_the_table() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let name = ui.signal(String::new());
@@ -170,7 +170,7 @@ fn length_refusals_and_menu_rows_follow_the_table() {
     assert_eq!(name.get().unwrap(), "");
 
     // A menu row bound to a label follows it while the menu is retained.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let label = ui.signal("Copy".to_owned());
@@ -248,7 +248,7 @@ fn replacements_are_validated_against_their_role() {
 
 #[test]
 fn a_locale_format_edits_numbers_with_its_separators() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(1234.5_f64);
@@ -290,7 +290,7 @@ fn a_locale_format_edits_numbers_with_its_separators() {
 
 #[test]
 fn an_open_picker_follows_a_new_table() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 500.0, 1.0).unwrap())
         .unwrap();
     let controller = QuickPickController::new(&ui);
@@ -329,7 +329,7 @@ fn an_open_picker_follows_a_new_table() {
 
 #[test]
 fn tool_windows_and_filters_follow_a_new_table() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let layout = ToolWindowLayout::new(Element::new("main", Label::new("Main")))
@@ -397,7 +397,7 @@ impl ListItems for Words {
 
 #[test]
 fn a_color_picker_swatch_without_a_name_follows_a_new_table() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 500.0, 1.0).unwrap())
         .unwrap();
     let color = ui.signal(Color::from_hex("#2090a0").unwrap());

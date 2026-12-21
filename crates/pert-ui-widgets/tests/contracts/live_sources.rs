@@ -80,7 +80,7 @@ fn settle(runtime: &mut Runtime, now: Duration) -> Result<usize, RuntimeError> {
 
 #[test]
 fn a_visible_subscriber_starts_drains_and_only_changes_update_it() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (mut endpoint, _source, reader, seen) = series(&runtime, 4, Delivery::Polled)?;
     let id = runtime.mount_tree(Element::new("meter", reader))?;
@@ -156,7 +156,7 @@ fn a_visible_subscriber_starts_drains_and_only_changes_update_it() -> TestResult
 
 #[test]
 fn a_quiet_resume_keeps_the_window_and_a_lossy_one_clears_it() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (mut endpoint, source, reader, seen) = series(&runtime, 8, Delivery::Polled)?;
     let id = runtime.mount_tree(Element::new("meter", reader))?;
@@ -200,7 +200,7 @@ fn a_quiet_resume_keeps_the_window_and_a_lossy_one_clears_it() -> TestResult {
 
 #[test]
 fn shutdown_closes_the_waker_permanently() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let delivered = Arc::new(AtomicUsize::new(0));
     let waker = runtime.live_waker();
     runtime.shutdown();
@@ -222,7 +222,7 @@ fn shutdown_closes_the_waker_permanently() -> TestResult {
 
 #[test]
 fn a_series_subscriber_sees_the_window_and_the_losses() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (mut endpoint, source, reader, seen) = series(&runtime, 2, Delivery::Polled)?;
     runtime.mount_tree(Element::new("trace", reader))?;
@@ -273,7 +273,7 @@ fn invalid_only_drains_report_changes_without_refreshing_the_retained_value() ->
             Ok(pert_ui_widgets::Size::new(20.0, 20.0)?)
         }
     }
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (mut endpoint, consumer) = series_bridge(SeriesConfig::new(Capacity::new(4)?));
     let source = runtime.series_source(consumer, Delivery::Polled);
@@ -316,7 +316,7 @@ fn invalid_only_drains_report_changes_without_refreshing_the_retained_value() ->
 
 #[test]
 fn dropping_the_endpoint_is_observed_once_and_ends_scheduling_work() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (mut endpoint, source, reader, seen) = series(&runtime, 4, Delivery::Polled)?;
     runtime.mount_tree(Element::new("meter", reader))?;
@@ -335,7 +335,7 @@ fn dropping_the_endpoint_is_observed_once_and_ends_scheduling_work() -> TestResu
 
 #[test]
 fn a_notified_source_drains_on_wakes_and_coalesces_them() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let delivered = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&delivered);
@@ -398,7 +398,7 @@ fn installing_delivery_reopens_a_waker_whose_delivery_failed() -> TestResult {
     // kept correct by closing the waker inside that lock; the gap the old code
     // left after unlocking was a few instructions wide, which no test can hit
     // reliably without a hook in the production path.
-    let runtime = Runtime::new();
+    let runtime = crate::noto_runtime();
     runtime.set_wake_delivery(|| false);
     let waker = runtime.live_waker();
     assert_eq!(waker.notify(), Err(WakeError::Closed));
@@ -422,7 +422,7 @@ fn installing_delivery_reopens_a_waker_whose_delivery_failed() -> TestResult {
 
 #[test]
 fn inspection_lists_sources_with_their_schedule() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (_meter_endpoint, _meter_source, meter_reader, _) = series(&runtime, 4, Delivery::Polled)?;
     let (_trace_endpoint, _trace_source, trace_reader, _) =
@@ -457,8 +457,8 @@ fn inspection_lists_sources_with_their_schedule() -> TestResult {
 
 #[test]
 fn a_source_of_another_runtime_is_rejected() -> TestResult {
-    let mut runtime = Runtime::new();
-    let other = Runtime::new();
+    let mut runtime = crate::noto_runtime();
+    let other = crate::noto_runtime();
     let (_endpoint, _source, reader, _) = series(&other, 4, Delivery::Polled)?;
     runtime.mount_tree(Element::new("meter", reader))?;
     assert_eq!(
@@ -471,7 +471,7 @@ fn a_source_of_another_runtime_is_rejected() -> TestResult {
 #[test]
 fn subscribers_in_two_native_roots_see_one_drain_for_one_time() -> TestResult {
     use pert_ui_widgets::{Column, NativeWindowOptions, Tab, Tabs, Viewport};
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let (mut endpoint, source, docked, docked_seen) = series(&runtime, 8, Delivery::Polled)?;
     let detached_seen: SeriesLog = Rc::new(RefCell::new(Vec::new()));
@@ -537,7 +537,7 @@ fn subscribers_in_two_native_roots_see_one_drain_for_one_time() -> TestResult {
 
 #[test]
 fn a_notified_source_observes_a_restart_and_a_drop_that_no_publish_follows() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     runtime.set_wake_delivery(|| true);
     let (mut endpoint, _source, reader, seen) = series(&runtime, 4, Delivery::Notified)?;
@@ -586,7 +586,7 @@ fn a_notified_source_observes_a_restart_and_a_drop_that_no_publish_follows() -> 
 
 #[test]
 fn same_time_hide_deadline_show_settles_and_restarts_at_display_rate() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (_endpoint, _source, reader, _seen) = series(&runtime, 8, Delivery::Polled)?;
     let id = runtime.mount_tree(Element::new("reader", reader))?;
@@ -608,7 +608,7 @@ fn same_time_hide_deadline_show_settles_and_restarts_at_display_rate() -> TestRe
 
 #[test]
 fn a_lossy_resume_can_advance_revision_again_at_the_same_time() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (mut endpoint, source, reader, _) = series(&runtime, 4, Delivery::Polled)?;
     let id = runtime.mount_tree(Element::new("reader", reader))?;
@@ -640,7 +640,7 @@ fn a_lossy_resume_can_advance_revision_again_at_the_same_time() -> TestResult {
 #[test]
 fn a_shared_source_uses_the_fastest_presented_window() -> TestResult {
     use pert_ui_widgets::{Element, NativeWindowOptions, PresentationRate, Viewport};
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let (_endpoint, source, reader, seen) = series(&ui, 8, Delivery::Polled)?;
     let primary_reader = ui.mount_tree(Element::new("primary-reader", reader))?;
@@ -673,7 +673,7 @@ fn a_shared_source_uses_the_fastest_presented_window() -> TestResult {
 #[test]
 fn live_publication_does_not_update_a_clipped_subscriber_of_an_active_source() -> TestResult {
     use pert_ui_widgets::{Length, Row, Viewport};
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(20.0, 20.0, 1.0)?)?;
     let (mut endpoint, source, visible, seen) = series(&ui, 8, Delivery::Polled)?;
     let clipped_seen = Rc::new(RefCell::new(Vec::new()));
@@ -719,7 +719,7 @@ fn live_publication_does_not_update_a_clipped_subscriber_of_an_active_source() -
 
 #[test]
 fn a_wake_at_the_instant_of_the_last_drain_still_drains() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     runtime.set_wake_delivery(|| true);
     let (mut endpoint, _source, reader, seen) = series(&runtime, 4, Delivery::Notified)?;
@@ -745,7 +745,7 @@ fn a_wake_at_the_instant_of_the_last_drain_still_drains() -> TestResult {
 
 #[test]
 fn a_delivery_callback_that_panicked_does_not_swallow_later_wakes() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let calls = Arc::new(AtomicUsize::new(0));
     let counter = Arc::clone(&calls);
     runtime.set_wake_delivery(move || {
@@ -769,7 +769,7 @@ fn a_delivery_callback_that_panicked_does_not_swallow_later_wakes() -> TestResul
 
 #[test]
 fn a_wake_flushed_while_the_window_is_read_is_served_later() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     runtime.set_wake_delivery(|| true);
     let (mut endpoint, source, reader, seen) = series(&runtime, 4, Delivery::Notified)?;

@@ -81,7 +81,7 @@ pub(crate) fn paint_checkerboard(painter: &mut Painter, rect: Rect) -> Result<()
 /// use pert_ui::{KeyAction, KeyCode};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
 /// let color = ui.signal(Color::from_hex("#2090a0cc")?);
 /// let opened = ui.signal(false);

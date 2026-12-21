@@ -37,7 +37,10 @@ stricter permission wins; locking during a drag restores the preceding preferenc
 ```rust
 use pert_ui::{Button, Element, Group, Label, RegionLayout, Runtime, Viewport};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
 ui.mount_tree(Element::new("workspace", RegionLayout::new()
     .top(Element::new("toolbar", Button::new("Save", |_| Ok(()))))
@@ -98,7 +101,10 @@ use pert_ui::{parameter::*, prelude::*};
 use pert_ui::testing::*;
 use pert_ui::Orientation;
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(200.0, 400.0, 1.0)?)?;
 let (gain, _host) = ui.parameter(
     ParameterId::new(1, 1, "gain")?,
@@ -136,7 +142,10 @@ still follow window proportions and locked extents retain their preferred size.
 ```rust
 use pert_ui::{Container, Element, Length, Runtime, SplitAxis, SplitPane, SplitSizing, Viewport};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
 let resize_enabled = ui.signal(true);
 ui.mount_tree(Element::new("editor-log", SplitPane::new(SplitAxis::TopBottom,
@@ -186,7 +195,10 @@ independent of identity, and can change during keyed reconciliation.
 ```rust
 use pert_ui::{Button, Element, Label, Runtime, RegionLayout, Tab, Tabs, Viewport};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 400.0, 1.0)?)?;
 let resize = ui.signal(true);
 ui.mount_tree(Element::new("workspace", RegionLayout::new()
@@ -225,7 +237,10 @@ impl PartialEq for Note {
         self.key == other.key && self.text.read_only().same_source(&other.text.read_only())
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(600.0, 300.0, 1.0)?)?;
 let notes = ui.signal(vec![Note { key: "first".to_owned(), text: ui.signal("Kept".to_owned()) }]);
 let root = ui.mount_tree(Dynamic::new(&notes, |_, notes| {
@@ -301,7 +316,10 @@ impl PartialEq for Note {
 }
 fn editor_key(note: &str) -> String { format!("note-editor-{note}") }
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(600.0, 300.0, 1.0)?)?;
 let note = |key: &str| Note { key: key.into(), text: ui.signal(format!("Text of {key}")) };
 let notes = ui.signal(vec![note("first"), note("second"), note("third")]);
@@ -432,7 +450,10 @@ provides the same local clipping boundary for an individual view and
 ```rust
 use pert_ui::{Runtime, Viewport, RegionLayout, Element, Button, Tabs, Tab, Label};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 ui.mount_tree(Element::new("app", RegionLayout::new().fixed()
     .top(Element::new("menu", Button::new("Save", |_| Ok(()))))
@@ -457,7 +478,10 @@ commit on release; Escape, focus loss or hiding cancels the tentative change.
 use pert_ui::{Element, FloatingWindow, Label, Point, Runtime, Size, Tabs, Tab,
               TextField, View, Viewport, WindowLayer, WindowStatus};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
 let editor = FloatingWindow::new(&ui, "editor", "Properties",
     Element::new("tabs", Tabs::new([
@@ -492,7 +516,10 @@ background; use [`Button::frameless`] or [`Menu::icon`] for matching custom acti
 use pert_ui::{Button, Element, FloatingWindow, Icon, Label, Point, Runtime, Size,
               Tooltip, WindowLayer, Viewport};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(700.0, 500.0, 1.0)?)?;
 let palette = FloatingWindow::new(&ui, "palette", "Tools",
     Element::new("save", Button::icon(Icon::Save, "Save", |_| Ok(()))))
@@ -520,7 +547,10 @@ Closing is terminal: use a new description and keyed reconciliation to reopen.
 use pert_ui::{Element, FloatingWindow, Label, Runtime, Viewport, WindowCloseAction,
               WindowLayer, WindowStatus};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(700.0, 500.0, 1.0)?)?;
 let confirmation_requested = ui.signal(false);
 let requested = confirmation_requested.clone();
@@ -582,7 +612,10 @@ Alt+1 opens a tool: the layout binds no shortcuts of its own.
 use pert_ui::{ChangeOrigin, Element, Icon, KeyAction, KeyCode, Label, Length, Runtime,
               ToolEdge, ToolWindow, ToolWindowController, ToolWindowLayout, Viewport};
 use std::{cell::RefCell, rc::Rc, time::Duration};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(900.0, 600.0, 1.0)?)?;
 let workspace = || {
     ToolWindowLayout::new(Element::new("editor", Label::new("Document")))
@@ -718,7 +751,10 @@ whereas [`View::visible_signal`] hides content and keeps it.
 use std::time::Duration;
 use pert_ui::prelude::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let tasks = ui.signal(vec!["Write the plan".to_owned()]);
 let details = ui.signal(false);
 let (add, toggle) = (tasks.clone(), details.clone());
@@ -802,7 +838,10 @@ choices. Keep the keys and values stable as the order changes.
 
 ```rust
 use pert_ui::prelude::*;
-let ui = Runtime::new();
+let ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let data = ui.signal(DataSource::new([(7, "Oak"), (2, "Ash"), (9, "Elm")]));
 let direction = ui.signal(SortDirection::Ascending);
 let ordered = ReadSignal::combine((&data, &direction), |(rows, direction)| {
@@ -1075,7 +1114,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::testing::*;
     use std::time::Duration;
 
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let TaskList { tasks, root, selection, filter, selected_shown } = build(&mut ui)?;
     ui.flush(Duration::ZERO)?;
@@ -1216,7 +1258,10 @@ impl ListItems for Files {
     }
 }
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 let selection = ListSelection::new(&ui, SelectionMode::Single);
 let opened = ui.signal(Vec::<String>::new());
@@ -1330,7 +1375,10 @@ let rows = DataSource::new([("render", 42_u64), ("upload", 100)]).table_rows(
         })
     },
 );
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let jobs = TableController::new(
     &ui,
@@ -1385,7 +1433,7 @@ user's time zone with [`FileBrowserController::set_time_format`]:
 use pert_ui::prelude::*;
 use std::time::SystemTime;
 
-let ui = Runtime::new();
+let ui = Runtime::with_fonts(FontSource::none());
 let browser = FileBrowserController::new(
     &ui,
     ListSelection::new(&ui, SelectionMode::Single),
@@ -1433,7 +1481,10 @@ use pert_ui::prelude::*;
 use pert_ui::Viewport;
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(900.0, 700.0, 1.0)?)?;
 // A real host lists on a worker and delivers through a Mailbox.
 let requests = Rc::new(RefCell::new(Vec::new()));
@@ -1496,7 +1547,7 @@ as a projects directory, are offered as [`FilePlace`]s through
 ```rust
 use pert_ui::prelude::*;
 
-let ui = Runtime::new();
+let ui = Runtime::with_fonts(FontSource::none());
 let memory = FileDialogMemory::decode("pert-ui-file-dialog-memory 2\nsort modified descending\n")?;
 let files = FileDialogController::new(&ui, ["/projects"], |_request| {})?.with_memory(&memory);
 files.places().set(vec![FilePlace::new("Projects", "/projects")?])?;
@@ -1522,7 +1573,10 @@ binds whether creating is allowed.
 use pert_ui::prelude::*;
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 
-let ui = Runtime::new();
+let ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 // A real host sends the request to a worker and delivers through a Mailbox.
 let asked = Rc::new(RefCell::new(Vec::new()));
 let queue = asked.clone();

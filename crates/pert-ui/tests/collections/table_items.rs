@@ -157,7 +157,7 @@ fn table(
 }
 
 fn ui(width: f32, height: f32) -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
         .unwrap();
     ui

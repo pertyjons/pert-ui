@@ -182,7 +182,7 @@ impl Component for Editor {
 
 #[test]
 fn string_editor_selects_across_lf_and_scrolls_tiles() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(240., 80., 2.)?)?;
     let text = Rc::new(RefCell::new(format!("a\nb\n{}", "line ".repeat(3000))));
     let id = ui.mount_tree(Element::new(

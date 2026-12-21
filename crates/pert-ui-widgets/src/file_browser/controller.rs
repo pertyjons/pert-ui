@@ -581,7 +581,7 @@ pub(super) struct Inner {
 /// };
 /// use std::{cell::RefCell, rc::Rc};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// // A real host sends requests to a worker; this one keeps them.
 /// let requests = Rc::new(RefCell::new(Vec::new()));
 /// let queue = requests.clone();
@@ -1337,7 +1337,7 @@ mod tests {
     type Requests = Rc<RefCell<Vec<DirectoryRequest>>>;
 
     fn mounted() -> (Runtime, FileBrowserController, Requests, WidgetId) {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         // The tree lists expanded folders, and so records them as wanted,
         // only while it has room to show them.
         ui.set_viewport(crate::Viewport::new(800.0, 600.0, 1.0).unwrap())

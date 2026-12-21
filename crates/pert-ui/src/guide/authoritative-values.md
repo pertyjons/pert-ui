@@ -54,7 +54,10 @@ struct Control;
 impl Component for Control {
     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
 }
-let mut runtime = Runtime::new();
+let mut runtime = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let (amount, host) = runtime.parameter(
     ParameterId::new(1, 1, "amount")?, ParameterSpec::new("Amount", 0.0, 10.0, 2.0)?,
 )?;
@@ -94,7 +97,10 @@ use std::{cell::RefCell, rc::Rc};
 use pert_ui::{parameter::*, prelude::*};
 use pert_ui::KeyAction;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let list = ChoiceId::new("list")?;
 let (view_mode, host) = ui.parameter(
     ParameterId::new(1, 7, "view-mode")?,
@@ -153,7 +159,10 @@ use pert_ui::testing::*;
 use pert_ui::Capacity;
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let (gain, host) = ui.parameter(
     ParameterId::new(1, 1, "gain")?,

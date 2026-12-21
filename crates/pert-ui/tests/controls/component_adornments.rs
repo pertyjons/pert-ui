@@ -57,7 +57,7 @@ fn describe(kind: Kind, text: &str, source: Option<ReadSignal<String>>, repeated
     }
 }
 fn runtime() -> Result<Runtime, RuntimeError> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 90.0, 1.0)?)?;
     Ok(ui)
 }
@@ -330,7 +330,7 @@ fn icon_buttons_adopt_slots_independently_of_icon_and_bound_name() -> TestResult
 #[test]
 fn corner_indicators_replace_per_corner_and_keep_focus_and_geometry() -> TestResult {
     for density in [Density::Compact, Density::Standard, Density::Comfortable] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(220., 120., 1.)?)?;
         ui.theme().set_density(density)?;
         let first = ui.signal(true);
@@ -374,7 +374,7 @@ fn corner_indicators_replace_per_corner_and_keep_focus_and_geometry() -> TestRes
 
 #[test]
 fn replacing_corner_bindings_only_invalidates_paint() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let a = ui.signal(true);
     let b = ui.signal(false);
     let empty = || Badged::new(Label::new("Status").key("label"));

@@ -46,7 +46,7 @@ use crate::{
 ///     AnySpec, AnyValue, BindingError, ParameterFamily, ParameterId, ParameterSpec, Runtime,
 ///     RuntimeError,
 /// };
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let spec = AnySpec::from(ParameterSpec::new("Gain", 0.0, 1.0, 0.5)?);
 /// let (_parameter, host) = ui.parameter_any(ParameterId::new(1, 1, "gain")?, spec)?;
 /// assert_eq!(
@@ -286,7 +286,7 @@ impl<T: ParameterValue> Inner<T> {
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{ParameterId, ParameterSpec, Runtime};
-/// let runtime = Runtime::new();
+/// let runtime = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (parameter, _host) = runtime
 ///     .parameter(ParameterId::new(1, 1, "gain").unwrap(), ParameterSpec::new("Gain", 0.0, 1.0, 0.5).unwrap())
 ///     .unwrap();
@@ -502,7 +502,7 @@ impl<T: ParameterValue> Parameter<T> {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (bypass, host) = ui.parameter(
 ///     ParameterId::new(1, 1, "bypass")?,
 ///     ParameterSpec::boolean("Bypass", false)?,
@@ -616,7 +616,7 @@ impl<T: ParameterValue> ParameterHost<T> {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{ParameterId, ParameterSpec, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.25)?;
     /// let (parameter, host) = ui.parameter(ParameterId::new(1, 1, "amount")?, spec.clone())?;
     /// let display = parameter.snapshot().map(move |snapshot| {
@@ -1018,7 +1018,7 @@ impl Runtime {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{ParameterId, ParameterSpec, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let (amount, host) = ui.parameter(
     ///     ParameterId::new(1, 1, "amount")?,
     ///     ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,
@@ -1078,7 +1078,7 @@ mod tests {
     fn refused_commit_phase_and_sequence_reservation_attempts_are_recorded_once()
     -> Result<(), Box<dyn std::error::Error>> {
         for remote in [false, true] {
-            let mut runtime = Runtime::new();
+            let mut runtime = crate::text::fonts::test_runtime();
             runtime.set_debug_mode(crate::DebugMode::Inspect);
             let spec = ParameterSpec::new("Commit", 0.0, 1.0, 0.25)?;
             let id = ParameterId::new(1, 1, "commit")?;
@@ -1136,7 +1136,7 @@ mod tests {
     #[test]
     fn begin_refusals_during_delivery_and_after_shutdown_are_recorded_once()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::text::fonts::test_runtime();
         runtime.set_debug_mode(crate::DebugMode::Inspect);
         let (parameter, _host) = runtime.parameter(
             ParameterId::new(1, 1, "phase")?,
@@ -1181,7 +1181,7 @@ mod tests {
     #[test]
     fn inspection_registry_reclaims_dead_entries_without_releasing_identities()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::text::fonts::test_runtime();
         let spec = ParameterSpec::new("Value", 0.0, 1.0, 0.0)?;
         let original = ParameterId::new(1, 1, "value")?;
         let (retained, owner) = runtime.parameter(original.clone(), spec.clone())?;

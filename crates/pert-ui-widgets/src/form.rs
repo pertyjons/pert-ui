@@ -32,7 +32,7 @@ use std::cell::Cell;
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, Field, Form, Runtime, ScrollArea, ScrollAxes, TextField};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let name = ui.signal(String::new());
 /// let city = ui.signal(String::new());
 /// ui.mount_tree(Element::new("viewport", ScrollArea::new(Element::new(

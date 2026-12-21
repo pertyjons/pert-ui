@@ -1037,7 +1037,7 @@ fn chosen<'a>(
 /// };
 /// use std::{cell::RefCell, path::PathBuf, rc::Rc};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(900.0, 700.0, 1.0)?)?;
 /// // A real host sends requests to a worker; this one keeps them.
 /// let requests = Rc::new(RefCell::new(Vec::new()));
@@ -2202,13 +2202,13 @@ impl FileDialogController {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ListingError, Runtime};
+    use crate::ListingError;
 
     /// The dialog offers no refresh of its own, so the browser is refreshed
     /// directly, as a host-side change of the folder would arrive.
     #[test]
     fn a_copied_names_origin_does_not_return_with_its_file() {
-        let ui = Runtime::new();
+        let ui = crate::noto_runtime();
         let requests: Rc<RefCell<Vec<DirectoryRequest>>> = Rc::default();
         let queue = requests.clone();
         let dialog =
@@ -2241,7 +2241,7 @@ mod tests {
     /// without changing it; that request is the user's, not the search's.
     #[test]
     fn a_request_the_user_made_for_the_sought_folder_ends_the_search() {
-        let ui = Runtime::new();
+        let ui = crate::noto_runtime();
         let requests: Rc<RefCell<Vec<DirectoryRequest>>> = Rc::default();
         let queue = requests.clone();
         let memory = FileDialogMemory::new();

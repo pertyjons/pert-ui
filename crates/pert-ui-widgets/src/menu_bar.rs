@@ -613,7 +613,7 @@ impl Component for MenuTitle {
 ///     MenuBar, MenuItem, Runtime, Viewport,
 /// };
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 /// let save = ui.register_command("Save", CommandScope::Application,
 ///     vec![KeyChord::primary('s')], |_, _| Ok(()))?;
@@ -662,7 +662,7 @@ impl Component for MenuTitle {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(600.0, 300.0, 1.0)?)?;
 /// let count = ui.signal(0_u32);
 /// let chosen = count.clone();
@@ -830,7 +830,7 @@ impl MenuBar {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Button, Element, FocusDirection, MenuBar, MenuItem, Runtime, Viewport};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     /// let bar = MenuBar::new(&ui, vec![
     ///     MenuItem::submenu("file", "File", vec![MenuItem::new("quit", "Quit", |_| Ok(()))]),

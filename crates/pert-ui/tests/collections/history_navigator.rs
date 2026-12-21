@@ -33,7 +33,7 @@ fn navigator(
 fn setup(
     build: impl FnOnce(HistoryNavigator<&'static str>) -> HistoryNavigator<&'static str>,
 ) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let history = NavigationHistory::new(&ui).unwrap();
@@ -237,7 +237,7 @@ fn the_offered_parts_follow_constants_and_bindings() {
             .unwrap()
             .width();
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let history = NavigationHistory::new(&ui).unwrap();
@@ -280,7 +280,7 @@ fn the_offered_parts_follow_constants_and_bindings() {
 
 #[test]
 fn side_buttons_over_wrapped_content_go_back_and_forward() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let history = NavigationHistory::new(&ui).unwrap();
@@ -339,7 +339,7 @@ fn side_buttons_over_wrapped_content_go_back_and_forward() {
 
 #[test]
 fn describing_the_control_again_replaces_the_callback_and_offers() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let history = NavigationHistory::new(&ui).unwrap();
@@ -446,7 +446,7 @@ fn callback_only_redescription_keeps_generated_parts_without_updates() {
 
 #[test]
 fn the_history_icons_have_glyphs_in_the_material_icons_pack() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts()).unwrap();
     for name in ["arrow_back", "arrow_forward", "history"] {
         assert!(icons.icon(name).is_ok(), "{name}");
@@ -455,7 +455,7 @@ fn the_history_icons_have_glyphs_in_the_material_icons_pack() {
 
 #[test]
 fn a_fixed_denial_is_never_undone_by_a_later_binding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let history = NavigationHistory::new(&ui).unwrap();
@@ -479,7 +479,7 @@ fn a_fixed_denial_is_never_undone_by_a_later_binding() {
     assert!(shown(&ui, "back"));
     assert!(!shown(&ui, "history"));
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let history = NavigationHistory::new(&ui).unwrap();
@@ -549,7 +549,7 @@ impl Component for SideLog {
 
 #[test]
 fn side_buttons_pair_each_release_with_a_press_the_control_handled() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let history = NavigationHistory::new(&ui).unwrap();
@@ -629,7 +629,7 @@ fn side_buttons_pair_each_release_with_a_press_the_control_handled() {
 
 #[test]
 fn history_buttons_follow_a_replacement_history_and_forget_a_held_press() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let first = NavigationHistory::new(&ui).unwrap();

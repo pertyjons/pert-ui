@@ -141,7 +141,7 @@ fn send(ui: &mut Runtime, x: f32, kind: PointerKind) {
 }
 #[test]
 fn body_holes_keep_children_and_foreground_independent_and_capture_unrestricted() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(120.0, 80.0, 1.5).unwrap())
         .unwrap();
     let lower = Rc::new(Seen::default());
@@ -190,7 +190,7 @@ fn body_holes_keep_children_and_foreground_independent_and_capture_unrestricted(
 }
 #[test]
 fn body_query_runs_read_only_and_modal_holes_do_not_expose_blocked_content() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(false);
@@ -245,7 +245,7 @@ fn body_query_runs_read_only_and_modal_holes_do_not_expose_blocked_content() {
 }
 #[test]
 fn drag_target_and_drag_wheel_resolve_through_body_holes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(120.0, 80.0, 1.0).unwrap())
         .unwrap();
     let lower = Rc::new(Seen::default());

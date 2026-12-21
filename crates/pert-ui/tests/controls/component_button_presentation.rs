@@ -19,7 +19,7 @@ fn bound_name_does_not_prevent_icon_or_presentation_replacement() -> TestResult 
         (None, Some(Icon::Settings)),
         (Some(Icon::Settings), None),
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(240.0, 80.0, 1.0)?)?;
         let name = ui.signal("Translated action".to_owned());
         let root = ui.mount_tree(Element::new(
@@ -37,7 +37,7 @@ fn bound_name_does_not_prevent_icon_or_presentation_replacement() -> TestResult 
             changed, original,
             "the new presentation must be drawn: {before:?} -> {after:?}"
         );
-        let mut reference = Runtime::new();
+        let mut reference = crate::support::noto_runtime();
         reference.set_viewport(Viewport::new(240.0, 80.0, 1.0)?)?;
         let reference_name = reference.signal(name.get()?);
         reference.mount_tree(Element::new(
@@ -78,7 +78,7 @@ fn bound_name_does_not_prevent_icon_or_presentation_replacement() -> TestResult 
 
 #[test]
 fn an_icon_only_button_is_a_control_height_square() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 80.0, 1.0)?)?;
     let root = ui.mount_tree(Element::new(
         "root",

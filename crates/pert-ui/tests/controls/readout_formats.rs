@@ -76,7 +76,7 @@ fn layout_work(ui: &Runtime) -> Vec<ProfileStats> {
 
 #[test]
 fn formatted_readouts_show_the_display_text_and_unit() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 300.0, 1.0)?)?;
     let (parameter, host) = gain(&mut ui)?;
     ui.mount_tree(Element::new(
@@ -129,7 +129,7 @@ fn formatted_readouts_show_the_display_text_and_unit() -> TestResult {
 
 #[test]
 fn the_width_hint_reserves_the_readout_and_values_keep_its_geometry() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 200.0, 1.0)?)?;
     let (parameter, host) = gain(&mut ui)?;
     let wide = NumberFormat::new(
@@ -183,7 +183,7 @@ fn the_width_hint_reserves_the_readout_and_values_keep_its_geometry() -> TestRes
 
 #[test]
 fn unchanged_cloned_formats_retain_layout_and_changed_ones_remeasure() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 300.0, 1.0)?)?;
     let (parameter, host) = gain(&mut ui)?;
     let format = decibels();
@@ -235,7 +235,7 @@ fn unchanged_cloned_formats_retain_layout_and_changed_ones_remeasure() -> TestRe
 
 #[test]
 fn application_text_uses_the_same_display_and_dynamic_unit_as_the_control() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (param, host) = gain(&mut ui)?;
     let format = NumberFormat::new(
         "999 ms",

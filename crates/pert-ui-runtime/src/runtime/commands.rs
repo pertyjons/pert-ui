@@ -49,7 +49,7 @@ impl KeyChord {
     /// let insert = KeyChord::new(CommandKey::Character('K'), control_alt);
     /// let remove = KeyChord::new(CommandKey::Named(KeyCode::Delete), alt);
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let runs = ui.signal(0);
     /// let counter = runs.clone();
     /// ui.register_command("Insert link", CommandScope::Application, vec![insert, remove],
@@ -185,8 +185,8 @@ impl KeyChord {
 /// Presents the chord in the running platform's convention: modifier names
 /// joined with `+`, then the key, such as `Ctrl+Shift+S`. macOS names Option and
 /// Cmd in its own order, as `Ctrl+Option+Shift+Cmd+S`. Letters are uppercase.
-/// The names are English words rather than symbols such as ⌘, because the
-/// bundled fonts do not carry those glyphs. The physical fallback is not shown.
+/// The names are English words rather than symbols such as ⌘, because not all
+/// system or fixed UI fonts carry those glyphs. The physical fallback is not shown.
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
@@ -602,7 +602,7 @@ impl Runtime {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{Runtime, CommandScope, CommandSource, KeyChord, CommandOutcome};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let playing = ui.signal(false);
     /// let state = playing.clone();
     /// let play = ui.register_command("Play", CommandScope::Application,
@@ -977,7 +977,7 @@ impl Runtime {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{CommandScope, CommandSource, KeyChord, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let save = ui.register_command("Save", CommandScope::Application,
     ///     vec![KeyChord::primary('s')], |_, _| Ok(()))?;
     /// let export = ui.register_command("Export", CommandScope::Application,

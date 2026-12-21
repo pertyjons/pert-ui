@@ -1574,7 +1574,7 @@ impl<T: Clone + Eq + Hash + 'static> Component for Trigger<T> {
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 /// let tags = ui.signal(vec!["mix"]);
 /// let chooser = MultiSelect::new(&ui, tags.clone(), [
@@ -1741,7 +1741,7 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, MultiSelect, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let tags = ui.signal(vec!["mix"]);
     /// let submitted = ui.signal(Vec::new());
     /// let options = [Choice::new("mix", "Mix"), Choice::new("send", "Send")];
@@ -1801,7 +1801,7 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, FilterMatcher, MultiSelect, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let effects = ui.signal(vec!["reverb"]);
     /// let options = [Choice::new("reverb", "Reverb"), Choice::new("delay", "Delay")];
     /// let matcher = FilterMatcher::fuzzy();
@@ -1862,7 +1862,7 @@ impl<T: Clone + Eq + Hash + 'static> MultiSelect<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, Element, MultiSelect, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let tags = ui.signal(vec!["a"]);
     /// let chooser = MultiSelect::new(&ui, tags, [Choice::new("a", "A"), Choice::new("b", "B")])?
     ///     .read_only();

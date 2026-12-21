@@ -37,7 +37,7 @@ fn watch<S: Clone + 'static>(
 
 #[test]
 fn task_receipt_binding_follows_delivery_and_status_survives_shutdown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let done = ui.defer(|_| Ok(()))?;
     let pending = ui.defer(|_| Ok(()))?;
     assert_eq!(done, done.clone());
@@ -58,7 +58,7 @@ fn task_receipt_binding_follows_delivery_and_status_survives_shutdown() -> TestR
 
 #[test]
 fn presentation_receipt_binding_follows_completion_and_status_survives_shutdown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let primary = ui.primary_window();
     let receipt = ui.request_close(&primary)?;
     let updates = watch(&mut ui, "watch", receipt.status_binding())?;
@@ -86,7 +86,7 @@ fn presentation_receipt_binding_follows_completion_and_status_survives_shutdown(
 
 #[test]
 fn toast_receipt_binding_follows_presentation_and_status_survives_shutdown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let queue = ToastController::new(&ui);
     ui.mount_tree(Element::new(
@@ -124,7 +124,7 @@ impl Component for Owner {
 
 #[test]
 fn authority_receipt_binding_follows_the_response_and_status_survives_shutdown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, host) = ui.remote_parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.25)?,
@@ -167,7 +167,7 @@ fn authority_receipt_binding_follows_the_response_and_status_survives_shutdown()
 /// the cancellation by hiding that only it reports.
 #[test]
 fn shown_task_receipt_status_follows_cancellation_and_survives_shutdown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let owner = ui.mount_tree(Element::new("owner", Owner))?;
     ui.flush(Duration::ZERO)?;
     let ran = ui.event(&owner, |cx| cx.defer_while_shown(|_| Ok(())))??;

@@ -116,7 +116,7 @@ impl Fx {
     }
 
     fn with_filler(options: Vec<Choice<String>>, commit: MultiSelectCommit, filler: usize) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(480.0, 560.0, 1.0).unwrap())
             .unwrap();
         let p = Parts {

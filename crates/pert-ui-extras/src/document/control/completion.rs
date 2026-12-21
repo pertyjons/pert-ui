@@ -169,7 +169,7 @@ impl Document {
     /// use pert_ui_extras::document::{
     ///     CompletionTrigger, Document, DocumentCompletion, TextDocument,
     /// };
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(320., 160., 1.)?)?;
     /// let text = ui.signal(TextDocument::new("")?);
     /// let editor = Document::edit(text.clone()).completion_provider(".", |doc, at, why| {
@@ -214,7 +214,7 @@ impl Document {
     /// use std::num::NonZeroU8;
     /// use pert_ui::{Element, KeyAction, KeyCode, Runtime, Viewport};
     /// use pert_ui_extras::document::{Document, TextDocument, word_completions};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
     /// let text = ui.signal(TextDocument::new("")?);
     /// let editor = Document::edit(text.clone())
@@ -269,7 +269,7 @@ impl Document {
 /// ```
 /// use pert_ui::{Element, KeyAction, KeyCode, Runtime, Viewport};
 /// use pert_ui_extras::document::{Document, TextDocument, word_completions};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(320., 160., 1.)?)?;
 /// let text = ui.signal(TextDocument::new("")?);
 /// let editor = Document::edit(text.clone()).completion_provider("", word_completions(|_, _, prefix| {

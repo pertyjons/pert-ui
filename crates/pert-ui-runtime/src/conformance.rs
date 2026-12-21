@@ -134,7 +134,7 @@ pub struct Redescribed {
 ///         Ok(())
 ///     }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let result = redescribe(
 ///     &mut ui,
 ///     Element::new("caption", Caption("Before".into())),
@@ -229,7 +229,7 @@ pub fn redescribe(
 ///         }
 ///     }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (before, after) = (ui.signal("Before".to_owned()), ui.signal("After".to_owned()));
 /// let caption = |text: &pert_ui::Signal<String>| {
 ///     Element::new("caption", Caption { source: text.read_only(), text: String::new() })
@@ -437,7 +437,7 @@ mod tests {
             }
         }
         let _ = take_test_log();
-        let mut ui = crate::Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_viewport(crate::Viewport::new(200.0, 100.0, 1.0).unwrap())
             .unwrap();
         let caption = || Element::new("caption", Caption);

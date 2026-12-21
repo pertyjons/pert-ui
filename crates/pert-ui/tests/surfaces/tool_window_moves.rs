@@ -10,7 +10,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui

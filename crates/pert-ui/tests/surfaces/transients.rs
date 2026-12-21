@@ -5,7 +5,7 @@ use pert_ui::*;
 use std::time::Duration;
 use support::{find, press};
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -701,7 +701,7 @@ fn toast_hidden_elapsed_expiry_preserves_pending_lifetime_and_receipts_survive_s
     assert_eq!(ui.next_deadline(), Some(Duration::from_secs(25)));
     drop(ui);
     assert_eq!(receipts[3].status(), ToastStatus::OwnerRemoved);
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let q = ToastController::new(&ui);
     let receipt = q.push(Toast::new("No host yet")).unwrap();
     drop(ui);
@@ -1225,7 +1225,7 @@ fn can_focus_answers_without_changing_state() {
     assert_eq!(ui.can_focus(&field), Ok(true));
     assert_eq!(ui.can_focus(&label), Ok(false));
     assert_eq!(
-        Runtime::new().can_focus(&field),
+        crate::support::noto_runtime().can_focus(&field),
         Err(RuntimeError::ForeignRuntime)
     );
 

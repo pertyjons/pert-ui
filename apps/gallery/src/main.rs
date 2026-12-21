@@ -45,7 +45,7 @@ Without a mode, opens the native component gallery. Modes:
                                    no GPU device is created; also combines
                                    with --interaction-check
   --fonts noto|system              select the font source for the native
-                                   gallery (default: noto; headless checks
+                                   gallery (default: system; headless checks
                                    and screenshots always use fixed Noto)
   --page KEY                       open the native gallery on a page, e.g. gradients
   --headless                       check the parameter, key and inspection
@@ -72,8 +72,8 @@ Without a mode, opens the native component gallery. Modes:
 /// Font source selected for the native gallery.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 enum FontChoice {
-    #[default]
     Noto,
+    #[default]
     System,
 }
 
@@ -121,7 +121,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
                     .filter(|v| !v.is_empty() && !v.starts_with("--"))
                     .ok_or("--page requires a page key")?,
                 false,
-                FontChoice::Noto,
+                FontChoice::default(),
             ),
             "--fonts" => {
                 if fonts.is_some() {
@@ -217,7 +217,7 @@ fn mode(arguments: impl IntoIterator<Item = OsString>) -> Result<Mode, String> {
             return Err("choose at most one mode".into());
         }
     }
-    let font_choice = fonts.unwrap_or(FontChoice::Noto);
+    let font_choice = fonts.unwrap_or_default();
     let selected = match (chosen.unwrap_or(Mode::Gallery(font_choice)), software) {
         (Mode::Gallery(_), false) => Mode::Gallery(font_choice),
         (Mode::Gallery(_), true) => Mode::SoftwareGallery(font_choice),
@@ -417,10 +417,10 @@ fn native_gallery(
     let gallery = gallery::Gallery::new()?;
     let producer = gallery.producer();
     let title = match (software, fonts) {
-        (false, FontChoice::Noto) => "pert-ui — Component gallery",
-        (false, FontChoice::System) => "pert-ui — Component gallery (system fonts)",
-        (true, FontChoice::Noto) => "pert-ui — Component gallery (CPU rendering)",
-        (true, FontChoice::System) => "pert-ui — Component gallery (CPU rendering, system fonts)",
+        (false, FontChoice::System) => "pert-ui — Component gallery",
+        (false, FontChoice::Noto) => "pert-ui — Component gallery (Noto fonts)",
+        (true, FontChoice::System) => "pert-ui — Component gallery (CPU rendering)",
+        (true, FontChoice::Noto) => "pert-ui — Component gallery (CPU rendering, Noto fonts)",
     };
     let font_source = match fonts {
         FontChoice::Noto => noto_fonts(),
@@ -521,14 +521,14 @@ mod cli {
 
     #[test]
     fn each_mode_parses_and_none_opens_the_gallery() {
-        assert_eq!(parse(&[]), Ok(Mode::Gallery(FontChoice::Noto)));
+        assert_eq!(parse(&[]), Ok(Mode::Gallery(FontChoice::System)));
         assert_eq!(
-            parse(&["--fonts", "system"]),
-            Ok(Mode::Gallery(FontChoice::System))
+            parse(&["--fonts", "noto"]),
+            Ok(Mode::Gallery(FontChoice::Noto))
         );
         assert_eq!(
-            parse(&["--cpu", "--fonts", "system"]),
-            Ok(Mode::SoftwareGallery(FontChoice::System))
+            parse(&["--cpu", "--fonts", "noto"]),
+            Ok(Mode::SoftwareGallery(FontChoice::Noto))
         );
         assert_eq!(
             parse(&["--page", "fonts-and-icons", "--fonts", "system"]),
@@ -582,7 +582,7 @@ mod cli {
     fn cpu_selects_software_rendering_for_the_native_windows() {
         assert_eq!(
             parse(&["--cpu"]),
-            Ok(Mode::SoftwareGallery(FontChoice::Noto))
+            Ok(Mode::SoftwareGallery(FontChoice::System))
         );
         assert_eq!(
             parse(&["--interaction-check", "--cpu"]),

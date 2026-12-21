@@ -38,7 +38,7 @@ impl Component for MetricProbe {
 }
 #[test]
 fn inactive_presets_noops_and_color_modes_preserve_independent_overrides() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let theme = ui.theme();
     let custom = ThemeMetrics::for_density(Density::Compact)
         .with_metric(MetricRole::ItemGap, 7.into())
@@ -62,7 +62,7 @@ fn inactive_presets_noops_and_color_modes_preserve_independent_overrides() {
 }
 #[test]
 fn metric_changes_invalidate_only_layout_or_paint_readers_and_defer_hidden_work() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 100.0, 1.0).unwrap())
         .unwrap();
     let mut probes = Vec::new();
@@ -116,7 +116,7 @@ fn metric_changes_invalidate_only_layout_or_paint_readers_and_defer_hidden_work(
 }
 #[test]
 fn live_group_padding_fixed_overrides_and_text_sizes_are_independent() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 300.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -193,7 +193,7 @@ fn the_overlay_scrollbar_follows_density_like_every_other_control_extent() {
             })
             .expect("an overflowing scroll area paints its thumb")
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     // Forty thousand pixels of content make the proportional thumb shorter than

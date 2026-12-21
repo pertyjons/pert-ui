@@ -246,7 +246,7 @@ pub enum TextCommand {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let name = ui.signal(String::from("Draft"));
     /// let label = ui.mount_tree(Element::new(
     ///     "name",
@@ -346,7 +346,7 @@ pub enum TextCommand {
     ///         }
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let count = ui.signal(7_i64);
     /// let field = ui.mount_tree(Element::new(
     ///     "count",

@@ -43,7 +43,7 @@ use std::rc::Rc;
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, Icon, InlineToggle, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let muted = ui.signal(false);
 /// let toggle = ui.mount_tree(Element::new("mute",
 ///     InlineToggle::new(muted.clone(), "Mute").icon(Icon::VolumeOff)))?;
@@ -123,7 +123,7 @@ impl InlineToggle {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Dynamic, Element, Icon, InlineToggle, Label, Runtime, ToolWindow,
     ///     ToolWindowController, ToolWindowLayout, Viewport, testing::Driver};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     /// let tools = ToolWindowController::new();
     /// let open = tools.expanded_binding(&ui, "files")?;
@@ -734,7 +734,7 @@ enum ReadoutSource {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, InlineReadout, NumberFormat, NumberInputError, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let position = ui.signal(String::from("001:01:000"));
 /// let load = ui.signal(0.42_f64);
 /// let percent = NumberFormat::new("100",
@@ -812,7 +812,7 @@ impl InlineReadout {
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::InspectValue;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let position = ui.signal(String::from("001:01:000"));
     /// ui.mount_tree(Row::new([
     ///     InlineReadout::new("Ready").label("State").key("state"),

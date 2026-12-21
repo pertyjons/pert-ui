@@ -31,7 +31,7 @@
 //!     }
 //! }
 //!
-//! let mut ui = Runtime::new();
+//! let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 //! ui.set_viewport(Viewport::from_physical(PhysicalExtent::new(640, 400), 2.0)?)?;
 //! ui.mount_tree(Element::new("title", Panel))?;
 //!
@@ -357,7 +357,7 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     /// impl Component for View {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let view = ui.mount_tree(Element::new("editor", View))?;
     /// let original = ui.window_of(&view)?;
     /// let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
@@ -502,7 +502,7 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     ///         self.cancelled = true;
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let field = ui.mount_tree(Element::new("field", Field { cancelled: false }))?;
     /// ui.focus(&field)?;
     /// ui.cancel_input()?;
@@ -609,7 +609,7 @@ pub trait HostIntegration: sealed::HostIntegrationSeal {
     ///         Err(RuntimeError::Exhausted)
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     /// let source = ui.mount_tree(Element::new("source", Source))?;
     /// ui.flush(ui.now())?;

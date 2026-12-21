@@ -17,7 +17,7 @@ struct Dot {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let dirty = ui.signal(true);
 /// let save = Button::new("Save changes", |_| Ok(())).key("save");
 /// let control = Badged::new(save)

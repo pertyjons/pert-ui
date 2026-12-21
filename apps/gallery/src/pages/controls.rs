@@ -559,7 +559,7 @@ pub(crate) fn typography(ui: &Runtime) -> Result<Element, AppError> {
         crate::pages::bench::text_label(ui)?,
         section(
             "typography",
-            "Bundled typography",
+            "Typography",
             [
                 intro(
                     "ladder-help",

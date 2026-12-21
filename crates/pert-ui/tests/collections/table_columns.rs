@@ -47,7 +47,7 @@ fn with_prefix(
     extra: &[&str],
     frozen: usize,
 ) -> Result<Fixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 200.0, 1.0)?)?;
     let column =
         |key: &str| TableColumn::new(key, key.to_uppercase()).width(Length::new(WIDTH).unwrap());
@@ -225,7 +225,7 @@ fn the_line_marks_the_boundary_and_escape_leaves_the_order() -> TestResult {
 
 #[test]
 fn a_release_outside_the_table_moves_nothing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let state = TableController::new(
         &ui,
@@ -318,7 +318,7 @@ fn alt_with_left_or_right_moves_the_active_cells_column() -> TestResult {
 
 #[test]
 fn columns_are_not_movable_unless_asked() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let state = TableController::new(
         &ui,
@@ -539,7 +539,7 @@ fn finite_extreme_flex_weights_keep_layout_valid() -> TestResult {
         vec![f32::MAX, f32::MAX],
         vec![f32::MIN_POSITIVE, f32::MAX],
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
         let columns = weights
             .iter()
@@ -581,7 +581,7 @@ fn finite_extreme_flex_weights_keep_layout_valid() -> TestResult {
 #[test]
 fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
     for widths in [vec![f32::MAX, f32::MAX], vec![f32::MAX, 10.0, f32::MAX]] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
         let columns = widths
             .iter()
@@ -668,7 +668,7 @@ fn finite_extreme_fixed_widths_keep_layout_valid() -> TestResult {
 }
 
 fn capability_fixture(columns: &[(&str, bool)]) -> Result<Fixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(columns.len() as f32 * WIDTH, 200.0, 1.0)?)?;
     let state = TableController::new(
         &ui,
@@ -909,7 +909,7 @@ fn saved_positions_must_be_the_listed_columns_numbered_from_zero() -> TestResult
 #[test]
 fn direct_restore_after_shutdown_rejects_without_changing_columns() -> TestResult {
     for order in [["a", "b"], ["b", "a"]] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let state = TableController::new(
             &ui,
             ListSelection::new(&ui, SelectionMode::Single),
@@ -955,7 +955,7 @@ fn direct_restore_during_update_preserves_columns_and_capture() -> TestResult {
         }
     }
     for order in [["a", "b"], ["b", "a"]] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let state = TableController::new(
             &ui,
             ListSelection::new(&ui, SelectionMode::Single),
@@ -1007,7 +1007,7 @@ fn publication_failure_restores_existing_user_sized_columns() -> TestResult {
         }
     }
 
-    let ui = Rc::new(RefCell::new(Runtime::new()));
+    let ui = Rc::new(RefCell::new(crate::support::noto_runtime()));
     let armed = Rc::new(std::cell::Cell::new(false));
     let state = {
         let runtime = ui.borrow();

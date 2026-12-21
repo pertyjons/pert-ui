@@ -240,7 +240,7 @@ impl Popover {
     /// use pert_ui::{
     ///     Element, KeyAction, KeyCode, Label, Popover, Runtime, SurfaceDismissal, Viewport,
     /// };
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let open = ui.signal(false);
     /// let reason = ui.signal(None);
@@ -738,7 +738,7 @@ pub(crate) fn arrange_help(cx: &mut ArrangeContext<'_>, size: Size) -> Result<()
 ///         self.help.arrange(cx, 0)
 ///     }
 /// }
-/// # let mut ui = pert_ui::Runtime::new();
+/// # let mut ui = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
 /// # ui.mount_tree(Element::new("strip", Strip::default()))?;
 /// # Ok::<(), RuntimeError>(())
 /// ```

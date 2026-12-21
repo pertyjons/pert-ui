@@ -62,8 +62,19 @@ the [native evidence](docs/verification.md#native-evidence) record.
   application, double-click and F2 editing with commit and cancel, Tab
   through a scoped table, IME into a cell editor) and record the results.
   IME composition into a cell editor has no native evidence on any platform:
-  the maintainer deferred it on Linux on 2026-11-05 together with script
-  coverage beyond the bundled fonts (`plans/follow-ups.md`).
+  the maintainer deferred it on Linux on 2026-11-05 (see `plans/follow-ups.md`,
+  "Script coverage and Linux IME composition hand check").
+
+- [ ] **NATIVE-06** 2026-12-21 `crates/pert-ui-system-fonts`, `docs/verification.md` —
+  Verification and review (F4/F5 cross-platform checkpoint): Linux Fedora 45
+  verified `pert_ui::system_fonts()`, dynamic `libfontconfig.so.1` absence,
+  32 MiB `.ttc` extraction, Vulkan GPU/CPU parity, and external minimal release
+  binary size, but Windows 11 25H2 (DirectWrite startup, mixed-script fallback,
+  `msyh.ttc` sizing, and upstream `fontique 0.14.0` `backend/dwrite.rs:54`
+  init-unwrap disposition) and macOS Tahoe 26 (CoreText startup, `Menlo`
+  preference, `PingFang.ttc` sizing) have no execution evidence yet. Run the
+  system-fonts tests and native gallery (`pert-ui-gallery`) on both platforms
+  and record results in `docs/verification.md`.
 
 - [ ] 2026-12-09 `crates/pert-ui-wgpu/src/cpu_parity.rs` — Verification and
   review: Phase 2 (sweep gradients, gradient masks/vectors, alpha strip) and

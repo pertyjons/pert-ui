@@ -12,7 +12,7 @@ type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
 const PANEL_MINIMUM: f32 = 64.0;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -653,7 +653,7 @@ fn a_docked_panel_beside_an_overlay_is_no_pair() -> TestResult {
 
 #[test]
 fn an_edge_too_short_for_two_minimums_is_shared_equally() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 110.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let root = ui.mount_tree(Element::new("frame", layout().controller(&controller)))?;

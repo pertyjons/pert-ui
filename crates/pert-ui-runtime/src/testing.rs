@@ -204,7 +204,7 @@
 //!     driver.semantics(&driver.find(root, path)?)
 //! }
 //!
-//! let mut ui = Runtime::new();
+//! let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 //! ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 //! let name = ui.signal(String::from("Draft"));
 //! let saves = ui.signal(0);
@@ -337,7 +337,7 @@ pub use crate::{
 /// #     }
 /// # }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// let text = ui.signal(String::new());
 /// let field = ui.mount_tree(Element::new("field", Field(text.clone())))?;
@@ -474,7 +474,7 @@ impl<'a> Driver<'a> {
     /// use pert_ui::testing::Driver;
     /// use std::time::Duration;
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let mut driver = Driver::new(&mut ui);
     /// driver.advance(Duration::from_secs(1))?;
     /// assert_eq!(driver.runtime().now(), Duration::from_secs(1));
@@ -510,7 +510,7 @@ impl<'a> Driver<'a> {
     /// use pert_ui::testing::Driver;
     /// use std::time::Duration;
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let result = ui.signal(None::<u32>);
     /// let target = result.clone();
     /// let _task = ui.spawn(|| 6 * 7, move |answer| target.set(Some(answer)))?;
@@ -647,7 +647,7 @@ impl<'a> Driver<'a> {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let busy = ui.signal(true);
     /// ui.mount_tree(Element::new("busy", Pulse(busy.read_only())))?;
@@ -722,7 +722,7 @@ impl<'a> Driver<'a> {
     /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// # }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(
     ///     Element::new("form", Node)
     ///         .children([Element::new("r1", Node).children([Element::new("name", Node)])]),
@@ -823,7 +823,7 @@ impl<'a> Driver<'a> {
     /// # impl Component for Node {
     /// #     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// # }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(
     ///     Element::new("panel", Node).children([Element::new("button", Node).expose_part("action")]),
     /// )?;
@@ -916,7 +916,7 @@ impl<'a> Driver<'a> {
     /// #     }
     /// # }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let tasks = ui.signal(vec!["write".to_owned(), "ship".to_owned()]);
     /// let list = ui.mount_tree(Element::new("tasks", TaskList(tasks.read_only())))?;
@@ -1067,7 +1067,7 @@ impl<'a> Driver<'a> {
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::*;
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let mut driver = Driver::new(&mut ui);
     /// let outcome = driver.pointer(Point::new(5.0, 5.0)?, PointerKind::Move)?;
@@ -1261,7 +1261,7 @@ impl<'a> Driver<'a> {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
     /// let clicked = Rc::new(RefCell::new(Vec::new()));
     /// let bar = ui.mount_tree(Element::new("header", HeaderBar { clicked: clicked.clone() }))?;
@@ -1367,7 +1367,7 @@ impl<'a> Driver<'a> {
     /// #     }
     /// # }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let text = ui.signal(String::from("Example"));
     /// let field = ui.mount_tree(Element::new("field", Field::new(text.clone())))?;
@@ -1456,7 +1456,7 @@ impl<'a> Driver<'a> {
     /// #     }
     /// # }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let tag = ui.signal(String::new());
     /// let field = ui.mount_tree(Element::new("tag", DraftField::new(tag.clone())))?;
@@ -1516,7 +1516,7 @@ impl<'a> Driver<'a> {
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::Driver;
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let saves = ui.signal(0);
     /// let counter = saves.clone();
     /// ui.register_command("Save", CommandScope::Application, vec![KeyChord::primary('s')],
@@ -1630,7 +1630,7 @@ impl<'a> Driver<'a> {
     /// #     }
     /// # }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let tag = ui.signal(String::new());
     /// let field = ui.mount_tree(Element::new("tag", DraftField::new(tag.clone())))?;
@@ -1770,7 +1770,7 @@ fn along(from: Point, to: Point, fraction: f32) -> Result<Point, RuntimeError> {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// let at = ui.signal(10.0);
 /// ui.mount_tree(Element::new("handle", Handle { at: at.clone(), start: None }))?;
@@ -1968,7 +1968,7 @@ impl Drop for PointerDrag<'_> {
 ///     assert!(report.is_idle());
 ///     Ok(())
 /// }
-/// # let mut ui = pert_ui::Runtime::new();
+/// # let mut ui = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
 /// # check(&mut Driver::new(&mut ui))?;
 /// # Ok::<(), TestError>(())
 /// ```
@@ -2207,7 +2207,7 @@ pub enum TestError {
     ///     Ok(())
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("title", Title))?;
     /// frame(&mut ui)?;

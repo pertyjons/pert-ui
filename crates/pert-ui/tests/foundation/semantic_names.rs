@@ -26,7 +26,7 @@ fn options() -> [Choice<u8>; 2] {
 
 #[test]
 fn an_element_label_names_a_component_without_a_name() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let query = ui.signal(String::new());
     ui.mount_tree(Element::new(
         "root",
@@ -47,7 +47,7 @@ fn an_element_label_names_a_component_without_a_name() -> TestResult {
 
 #[test]
 fn a_composites_label_names_the_part_that_represents_it() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let mode = ui.signal(0_u8);
     ui.mount_tree(Element::new(
         "root",
@@ -72,7 +72,7 @@ fn a_composites_label_names_the_part_that_represents_it() -> TestResult {
 
 #[test]
 fn structural_selects_pass_fixed_and_changing_labels_to_their_anchors() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let mode = ui.signal(0_u8);
     let label = ui.signal("File type".to_owned());
     ui.mount_tree(
@@ -109,7 +109,7 @@ fn structural_selects_pass_fixed_and_changing_labels_to_their_anchors() -> TestR
 
 #[test]
 fn a_field_names_a_composites_part_through_its_structure() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let mode = ui.signal(0_u8);
     ui.mount_tree(Element::new(
         "root",
@@ -143,7 +143,7 @@ fn a_field_names_a_composites_part_through_its_structure() -> TestResult {
 
 #[test]
 fn a_named_composite_that_reports_semantics_keeps_its_parts_own() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let checked = ui.signal(false);
     // The checkbox reports its own name, so the field's label does not replace
     // it, and a composite with semantics of its own passes nothing further.

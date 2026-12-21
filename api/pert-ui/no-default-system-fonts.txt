@@ -76,6 +76,7 @@ pub mod pert_ui::parameter
 pub use pert_ui::parameter::<<pert_ui_widgets::parameter::*>>
 pub mod pert_ui::prelude
 pub use pert_ui::prelude::<<pert_ui_widgets::prelude::*>>
+pub use pert_ui::prelude::system_fonts
 pub mod pert_ui::testing
 pub use pert_ui::testing::AddressChild
 pub use pert_ui::testing::Capture

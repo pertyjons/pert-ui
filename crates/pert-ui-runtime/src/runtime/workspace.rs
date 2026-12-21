@@ -58,7 +58,7 @@ impl Runtime {
     ///         ))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("main", Split { ratio: 0.4 }))?;
     /// let workspace = ui.capture_workspace()?;
     /// assert_eq!(workspace.len(), 1);

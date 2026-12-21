@@ -181,7 +181,7 @@ impl DragFace for TrackFace {
 /// ```
 /// use pert_ui::{Element, ParameterId, ParameterSpec, Runtime, Viewport};
 /// use pert_ui_extras::{Fader, FaderOrigin};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(60.0, 160.0, 1.0)?)?;
 /// let (amount, _host) = ui.parameter(ParameterId::new(1, 1, "amount")?,
 ///     ParameterSpec::new("Amount", -1.0, 2.0, 1.0)?)?;

@@ -122,7 +122,7 @@ impl From<CpuRenderError> for CaptureRenderError {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(4.0, 2.0, 1.0)?)?;
 /// ui.mount_tree(Element::new("swatch", Swatch))?;
 /// ui.flush(Duration::ZERO)?;
@@ -185,7 +185,7 @@ impl CpuRenderer {
     /// # mod pert_ui { pub use pert_ui_widgets::*; pub mod cpu { pub use pert_ui_cpu::CpuRenderer; } }
     /// use pert_ui::cpu::CpuRenderer;
     /// use pert_ui::{Runtime, Viewport};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(4.0, 4.0, 1.0)?)?;
     /// let frame = CpuRenderer::new().render_opaque(&ui.paint()?)?;
     /// assert!(frame.pixels().chunks(4).all(|pixel| pixel[3] == 255));
@@ -1375,7 +1375,7 @@ mod tests {
             }
         }
         let render = |blur: f32, as_shape: bool, cpu: &mut CpuRenderer| {
-            let mut ui = Runtime::new();
+            let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
             ui.set_viewport(Viewport::new(100.0, 100.0, 1.0).unwrap())
                 .unwrap();
             ui.mount_tree(Element::new("c", ShadowCard { blur, as_shape }))
@@ -1410,7 +1410,7 @@ mod tests {
         let after = render(8.0, false, &mut cpu)?;
         assert_eq!(after.width(), 100);
         // Offset shadow shifts peak downward.
-        let mut ui = Runtime::new();
+        let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
         ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
         struct Offset;
         impl Component for Offset {
@@ -1485,7 +1485,7 @@ mod tests {
             ),
         ] {
             let build = |with_shadow: bool| -> Result<DisplayList, Box<dyn std::error::Error>> {
-                let mut ui = Runtime::new();
+                let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
                 ui.set_viewport(Viewport::new(1280.0, 800.0, 2.0)?)?;
                 ui.theme().set_mode(ThemeMode::Light)?;
                 ui.mount_tree(Element::new(

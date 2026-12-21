@@ -10,7 +10,7 @@ use support::{frame, settle};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 240.0, 1.0)?)?;
     Ok(ui)
 }
@@ -162,7 +162,7 @@ fn menu_bar_titles_follow_bound_labels() -> TestResult {
 #[test]
 fn a_binding_from_another_runtime_fails_the_update() -> TestResult {
     let mut ui = runtime()?;
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     let foreign = other.signal("Elsewhere".to_owned());
     ui.mount_tree(Element::new("label", Label::new(foreign.read_only())))?;
     assert_eq!(

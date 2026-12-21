@@ -55,7 +55,10 @@ use std::time::Duration;
 use pert_ui::prelude::*;
 use pert_ui::{KeyAction, KeyCode};
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let name = ui.signal(String::from("Ada"));
 let greeting = name.read_only().map(|name| format!("Hello, {name}"))?;
 let form = Column::new([
@@ -131,7 +134,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::testing::*;
     use std::time::Duration;
 
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     let (status, button) = build(&mut ui)?;
     ui.flush(Duration::ZERO)?;
     ui.focus(&button)?;
@@ -210,7 +216,10 @@ fn build(ui: &mut Runtime) -> Result<(Model, WidgetId), RuntimeError> {
     ]).key("root"))?;
     Ok((model, root))
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let (model, root) = build(&mut ui)?;
 let mut driver = Driver::new(&mut ui);
@@ -384,7 +393,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::testing::*;
     use std::time::Duration;
 
-    let mut app = app().headless()?;
+    let fonts = FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?;
+    let mut app = app().fonts(fonts).headless()?;
     let main = app.main_window();
     let (ui, settings) = app.runtime_and_state_mut();
     let mut driver = Driver::new(ui);

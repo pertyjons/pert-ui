@@ -241,7 +241,7 @@ fn escape_ends_a_drag_then_collapses_then_bubbles() {
 }
 
 fn popover(native: bool) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let open = ui.signal(false);
@@ -519,7 +519,7 @@ fn a_replacement_ends_a_drag_and_empty_text_gives_up_focus() {
 
 #[test]
 fn role_and_rich_sources_show_and_copy_their_plain_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let copied = Memory::default();
@@ -697,8 +697,8 @@ fn text_that_cannot_be_prepared_is_refused_and_recovers() {
 
 #[test]
 fn a_binding_from_another_runtime_fails_the_update() {
-    let mut ui = Runtime::new();
-    let other = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
+    let other = crate::support::noto_runtime();
     let foreign = other.signal("elsewhere".to_owned());
     ui.mount_tree(SelectableText::new(foreign.read_only()).key("text"))
         .unwrap();
@@ -951,7 +951,7 @@ fn a_width_change_keeps_the_selection_and_selected_glyphs_take_their_color() {
 
 #[test]
 fn an_explicit_selection_is_rejected_off_a_caret_stop_and_kept_in_either_order() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let label = ui
         .mount_tree(Element::new("label", Label::new("")))
         .unwrap();

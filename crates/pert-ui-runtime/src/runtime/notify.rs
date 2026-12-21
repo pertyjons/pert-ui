@@ -233,7 +233,7 @@ impl SelectionChange {
 /// }
 ///
 /// let log = Rc::new(RefCell::new(Vec::new()));
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.mount_tree(Element::new("reporter", Reporter { log: log.clone(), notifier: None }))?;
 /// ui.flush(Duration::ZERO)?;
 /// assert_eq!(*log.borrow(), ["delivered"]);

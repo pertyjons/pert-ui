@@ -59,7 +59,7 @@ fn shown(ui: &Runtime) -> InspectValue {
 
 #[test]
 fn the_clear_button_empties_the_text_as_one_undoable_edit() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("hello".to_owned());
     let (_, field, _) = mount(&mut ui, TextField::new(value.clone()).clearable(true));
     assert_eq!(shown(&ui), InspectValue::Bool(true));
@@ -79,7 +79,7 @@ fn the_clear_button_empties_the_text_as_one_undoable_edit() {
 
 #[test]
 fn the_clear_button_is_offered_only_to_an_editable_field_with_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("text".to_owned());
     let (root, field, _) = mount(
         &mut ui,
@@ -119,7 +119,7 @@ fn the_clear_button_is_offered_only_to_an_editable_field_with_text() {
 
 #[test]
 fn clearing_a_draft_keeps_it_until_it_is_saved_and_works_when_concealed() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("draft".to_owned());
     let (_, field, _) = mount(
         &mut ui,
@@ -138,7 +138,7 @@ fn clearing_a_draft_keeps_it_until_it_is_saved_and_works_when_concealed() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(value.get().unwrap(), "");
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal("hunter2".to_owned());
     let (_, field, _) = mount(
         &mut ui,
@@ -155,7 +155,7 @@ fn clearing_a_draft_keeps_it_until_it_is_saved_and_works_when_concealed() {
 
 #[test]
 fn a_leading_icon_and_a_suffix_narrow_the_text_and_stay_out_of_the_value() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("x".repeat(200));
     let (root, field, _) = mount(&mut ui, TextField::new(value.clone()));
     key(&mut ui, KeyCode::End);
@@ -204,7 +204,7 @@ fn a_leading_icon_and_a_suffix_narrow_the_text_and_stay_out_of_the_value() {
 
 #[test]
 fn the_modified_state_is_reported_once_per_change_and_counted_by_the_form() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let form = FormFields::new(&ui);
     let handle = form.field("name").unwrap();
     let value = ui.signal(String::new());
@@ -266,7 +266,7 @@ fn the_modified_state_is_reported_once_per_change_and_counted_by_the_form() {
 
 #[test]
 fn the_unsaved_description_follows_the_installed_string_table() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::new());
     mount(&mut ui, TextField::new(value).normalize(Ok));
     ui.text_input("draft").unwrap();
@@ -288,7 +288,7 @@ fn the_unsaved_description_follows_the_installed_string_table() {
 
 #[test]
 fn the_second_slice_options_apply_on_redescription() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("abc".to_owned());
@@ -310,7 +310,7 @@ fn the_second_slice_options_apply_on_redescription() {
         panic!("{error}: {error:?}");
     }
     // Withdrawing them again applies too.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("abc".to_owned());
     let result = check_redescription(
         &mut ui,
@@ -331,7 +331,7 @@ fn the_second_slice_options_apply_on_redescription() {
 
 #[test]
 fn a_replaced_modified_callback_receives_later_changes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::new());
     let first = Rc::new(RefCell::new(Vec::new()));
     let second = Rc::new(RefCell::new(Vec::new()));
@@ -377,7 +377,7 @@ fn selection(ui: &Runtime) -> InspectValue {
 
 #[test]
 fn the_clear_button_ends_a_click_series() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("hello world".to_owned());
     let (_, field, _) = mount(&mut ui, TextField::new(value.clone()).clearable(true));
     let [x, y, _, h] = ui.bounds(&field).unwrap().unwrap().values();

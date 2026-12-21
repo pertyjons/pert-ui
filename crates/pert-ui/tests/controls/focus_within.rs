@@ -154,7 +154,7 @@ impl Tree {
     ///       │         └─ y
     ///       └─ z
     fn new() -> Result<Self, Error> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
         let log: Log = Rc::default();
         let root = ui.mount_tree(Probe::element(
@@ -279,7 +279,7 @@ fn hiding_and_removal_cancel_without_telling_ancestors() -> TestResult {
 
 #[test]
 fn an_ancestor_error_does_not_veto_the_transfer_or_stop_other_notifications() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let failing = |name, children| {
@@ -375,7 +375,7 @@ impl Component for FailingReveal {
 
 #[test]
 fn a_reveal_error_queues_the_callback_error_it_is_returned_before() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let root = ui.mount_tree(Probe::element(
@@ -440,7 +440,7 @@ fn probe(name: &'static str, enter: Enter, log: &Log, children: Vec<Element>) ->
 
 #[test]
 fn taking_focus_back_from_a_child_that_became_unfocusable_tells_no_ancestor() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let root = ui.mount_tree(Probe::element(
@@ -504,7 +504,7 @@ fn moving_the_focused_subtree_into_its_own_window_tells_every_ancestor() -> Test
 
 #[test]
 fn a_focus_policy_error_keeps_the_view_from_moving() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let root = ui.mount_tree(Probe::element(
@@ -557,7 +557,7 @@ fn cancelling_input_in_place_keeps_what_ancestors_were_told() -> TestResult {
 
 #[test]
 fn a_press_is_delivered_although_its_focus_transfer_failed_twice() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let failing = |name, error, children| {
@@ -622,7 +622,7 @@ fn a_press_is_delivered_although_its_focus_transfer_failed_twice() -> TestResult
 
 #[test]
 fn an_ancestor_moved_into_its_own_window_is_not_told_from_the_old_one() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let open = Rc::new(Cell::new(false));
@@ -695,7 +695,7 @@ fn an_ancestor_moved_into_its_own_window_is_not_told_from_the_old_one() -> TestR
 #[test]
 fn a_component_that_stops_being_focusable_hands_focus_to_its_nearest_focusable_ancestor()
 -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let root = ui.mount_tree(Probe::element(
@@ -723,7 +723,7 @@ fn a_component_that_stops_being_focusable_hands_focus_to_its_nearest_focusable_a
 
 #[test]
 fn hiding_the_focused_component_hands_focus_to_its_nearest_focusable_ancestor() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let log: Log = Rc::default();
     let root = ui.mount_tree(Probe::element(

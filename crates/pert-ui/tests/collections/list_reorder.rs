@@ -93,7 +93,7 @@ fn keys(names: &[&str]) -> Vec<String> {
 
 /// Lists side by side, each 100 wide, in a window `height` tall.
 fn stage(contents: &[&[&str]], height: f32, mode: SelectionMode) -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0 * contents.len() as f32, height, 1.0).unwrap())
         .unwrap();
     let model = Rc::new(RefCell::new(Model {
@@ -516,7 +516,7 @@ fn a_drag_resting_near_an_edge_scrolls_an_overflowing_list_and_then_stops() {
 
 #[test]
 fn a_list_that_is_not_reorderable_neither_starts_nor_accepts_a_drag() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 300.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(Rows(keys(&["a", "b"]))));
@@ -555,7 +555,7 @@ fn a_reorderable_list_offers_the_move_action_and_a_plain_one_does_not() {
     let stage = stage(&[&["a", "b"]], 300.0, SelectionMode::Single);
     assert!(actions(&stage.ui, &stage.lists[0]).contains(&SemanticAction::Move));
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 300.0, 1.0).unwrap())
         .unwrap();
     let plain = VirtualList::new(
@@ -586,7 +586,7 @@ impl ListItems for UnkeyedRows {
 
 #[test]
 fn a_dragged_row_preview_is_keyed_like_the_mounted_row() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 200.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(UnkeyedRows(keys(&["a", "b"]))));
@@ -626,7 +626,7 @@ impl ListItems for Fields {
 
 #[test]
 fn alt_with_an_arrow_in_a_row_field_moves_the_row() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 300.0, 1.0).unwrap())
         .unwrap();
     let rows: Vec<_> = ["a", "b", "c"]

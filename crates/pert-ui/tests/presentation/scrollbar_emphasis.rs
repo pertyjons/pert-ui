@@ -49,7 +49,7 @@ fn the_built_in_palettes_make_the_thumb_translucent_and_more_opaque_on_hover() {
 
 #[test]
 fn a_scroll_area_thumb_is_emphasized_over_its_bar_and_while_dragged() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -107,7 +107,7 @@ fn a_scroll_area_thumb_is_emphasized_over_its_bar_and_while_dragged() {
 
 #[test]
 fn a_tables_vertical_thumb_stops_short_of_the_corner_its_bars_share() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(150.0, 150.0, 1.0).unwrap())
         .unwrap();
     let state = TableController::new(
@@ -174,7 +174,7 @@ impl ListItems for Rows {
 
 #[test]
 fn a_list_thumb_is_emphasized_over_its_bar() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let rows = ui.signal(ListSource::new(Rows(50)));
@@ -202,7 +202,7 @@ impl TableItems for Numbers {
 
 #[test]
 fn a_table_thumb_is_emphasized_over_its_bar() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     // Narrower than its columns, so the table scrolls horizontally, and too
     // short for its rows, so its body list scrolls vertically.
     ui.set_viewport(Viewport::new(150.0, 150.0, 1.0).unwrap())
@@ -234,7 +234,7 @@ fn a_table_thumb_is_emphasized_over_its_bar() {
 
 #[test]
 fn a_text_area_thumb_is_emphasized_over_its_bar() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal(
@@ -295,7 +295,7 @@ fn escape_rechecks_the_hover(ui: &mut Runtime, away: Point) {
 
 #[test]
 fn escape_rechecks_a_scroll_area_thumb_hover() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -313,7 +313,7 @@ fn escape_rechecks_a_scroll_area_thumb_hover() {
 
 #[test]
 fn escape_rechecks_a_list_thumb_hover() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let rows = ui.signal(ListSource::new(Rows(50)));
@@ -328,7 +328,7 @@ fn escape_rechecks_a_list_thumb_hover() {
 
 #[test]
 fn escape_rechecks_a_table_thumb_hover() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     // Narrower than its columns, so the table scrolls horizontally; tall
     // enough for its rows, so its body shows no bar of its own.
     ui.set_viewport(Viewport::new(150.0, 200.0, 1.0).unwrap())
@@ -372,7 +372,7 @@ impl TableItems for Rows4 {
 
 #[test]
 fn escape_rechecks_a_text_area_thumb_hover() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal(

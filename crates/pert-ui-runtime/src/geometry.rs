@@ -53,7 +53,7 @@ impl Painter {
     ///         p.fill_path(&builder.build()?, FillRule::EvenOdd, p.color(ColorRole::Primary))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(32.0, 32.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("badge", Badge))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -154,7 +154,7 @@ impl Painter {
     /// let points = (0..64)
     ///     .map(|i| Point::new(i as f32 * 2.0, 16.0 + 12.0 * (i as f32 * 0.3).sin()))
     ///     .collect::<Result<Vec<_>, _>>()?;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(128.0, 32.0, 2.0)?)?;
     /// ui.mount_tree(Element::new("trace", Trace(points)))?;
     /// ui.flush(std::time::Duration::ZERO)?;

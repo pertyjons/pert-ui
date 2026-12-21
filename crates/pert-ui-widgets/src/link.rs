@@ -52,7 +52,7 @@ pub enum LinkUnderline {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, Link, LinkUnderline, Runtime, SemanticRole};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let opened = ui.signal(false);
 /// let target = opened.clone();
 /// ui.mount_tree(Element::new(

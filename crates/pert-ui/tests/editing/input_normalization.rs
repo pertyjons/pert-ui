@@ -65,7 +65,7 @@ fn tenths(value: f64) -> Result<f64, InputRejection> {
 
 #[test]
 fn a_normalizing_text_field_holds_a_draft_until_enter_or_focus_loss() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tag = ui.signal(String::from("old"));
     let submitted = Rc::new(RefCell::new(Vec::new()));
     let log = submitted.clone();
@@ -104,7 +104,7 @@ fn a_normalizing_text_field_holds_a_draft_until_enter_or_focus_loss() {
 
 #[test]
 fn a_refused_text_draft_is_kept_marked_and_never_written_or_submitted() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::from("Lead"));
     let submitted = Rc::new(RefCell::new(0));
     let count = submitted.clone();
@@ -148,7 +148,7 @@ fn a_refused_text_draft_is_kept_marked_and_never_written_or_submitted() {
 
 #[test]
 fn a_normalized_result_that_is_not_bound_text_is_refused() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::from("a"));
     mount(
         &mut ui,
@@ -164,7 +164,7 @@ fn a_normalized_result_that_is_not_bound_text_is_refused() {
 
 #[test]
 fn an_external_write_wins_over_a_text_draft_and_is_never_normalized() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tag = ui.signal(String::from("old"));
     let (_, other) = mount(&mut ui, TextField::new(tag.clone()).normalize(trim_lower));
     replace(&mut ui, "Draft");
@@ -186,7 +186,7 @@ fn an_external_write_wins_over_a_text_draft_and_is_never_normalized() {
 
 #[test]
 fn undo_acts_on_the_draft_and_a_save_clears_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let calls = Rc::new(RefCell::new(Vec::new()));
     let log = calls.clone();
     let tag = ui.signal(String::new());
@@ -215,7 +215,7 @@ fn undo_acts_on_the_draft_and_a_save_clears_it() {
 
 #[test]
 fn escape_and_hiding_discard_a_text_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tag = ui.signal(String::from("kept"));
     let (field, _) = mount(&mut ui, TextField::new(tag.clone()).normalize(trim_lower));
     replace(&mut ui, "Draft");
@@ -240,7 +240,7 @@ fn escape_and_hiding_discard_a_text_draft() {
 
 #[test]
 fn ime_preedit_is_never_passed_to_the_normalizer() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let calls = Rc::new(RefCell::new(Vec::new()));
     let log = calls.clone();
     let tag = ui.signal(String::new());
@@ -268,7 +268,7 @@ fn ime_preedit_is_never_passed_to_the_normalizer() {
 
 #[test]
 fn a_text_area_saves_on_focus_loss_and_enter_inserts_a_line_break() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let notes = ui.signal(String::new());
     let (_, other) = mount(
         &mut ui,
@@ -291,7 +291,7 @@ fn a_text_area_saves_on_focus_loss_and_enter_inserts_a_line_break() {
 
 #[test]
 fn a_text_field_without_a_normalizer_still_writes_every_edit() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tag = ui.signal(String::new());
     mount(&mut ui, TextField::new(tag.clone()));
     ui.text_input("Live").unwrap();
@@ -301,7 +301,7 @@ fn a_text_field_without_a_normalizer_still_writes_every_edit() {
 
 #[test]
 fn inline_text_normalizes_changed_drafts_and_keeps_refused_ones_open() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let calls = Rc::new(RefCell::new(0));
     let count = calls.clone();
     let name = ui.signal(String::from("Lead"));
@@ -346,7 +346,7 @@ fn inline_text_normalizes_changed_drafts_and_keeps_refused_ones_open() {
 
 #[test]
 fn numbers_parse_then_normalize_then_check_the_range() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let gain = ui.signal(1.0_f64);
     let (field, _) = mount(
         &mut ui,
@@ -380,7 +380,7 @@ fn numbers_parse_then_normalize_then_check_the_range() {
 
 #[test]
 fn a_number_rejection_or_non_finite_result_writes_nothing() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(4_i64);
     mount(
         &mut ui,
@@ -404,7 +404,7 @@ fn a_number_rejection_or_non_finite_result_writes_nothing() {
     );
     assert!(invalid(&ui));
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.0_f64);
     mount(
         &mut ui,
@@ -420,7 +420,7 @@ fn a_number_rejection_or_non_finite_result_writes_nothing() {
 
 #[test]
 fn the_bound_number_is_never_normalized() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let gain = ui.signal(1.234_f64);
     let (field, other) = mount(
         &mut ui,
@@ -447,7 +447,7 @@ fn the_bound_number_is_never_normalized() {
 
 #[test]
 fn draft_steps_are_normalized_on_save_and_saving_steps_as_they_save() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.0_f64);
     mount(
         &mut ui,
@@ -470,7 +470,7 @@ fn draft_steps_are_normalized_on_save_and_saving_steps_as_they_save() {
 
     // Stepping from the draft's own value never sticks on a coarse
     // normalizer: 3 + 1 is 4, not the step from the normalized 2.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0_i64);
     mount(
         &mut ui,
@@ -486,7 +486,7 @@ fn draft_steps_are_normalized_on_save_and_saving_steps_as_they_save() {
     assert_eq!(value.get().unwrap(), 4);
 
     // An inline row's resting arrow saves at once, normalized.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.0_f64);
     mount(
         &mut ui,
@@ -500,7 +500,7 @@ fn draft_steps_are_normalized_on_save_and_saving_steps_as_they_save() {
     assert_eq!(value.get().unwrap(), 0.3);
 
     // A step smaller than the rounding normalizes back and does nothing.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.0_f64);
     mount(
         &mut ui,
@@ -517,7 +517,7 @@ fn draft_steps_are_normalized_on_save_and_saving_steps_as_they_save() {
 
 #[test]
 fn a_refused_step_changes_nothing() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(3_i64);
     mount(
         &mut ui,
@@ -541,7 +541,7 @@ fn a_refused_step_changes_nothing() {
 
 #[test]
 fn a_refused_step_button_keeps_a_typed_draft_unsaved() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1_i64);
     let (id, _) = mount(
         &mut ui,
@@ -570,7 +570,7 @@ fn a_refused_step_button_keeps_a_typed_draft_unsaved() {
 
 #[test]
 fn an_application_write_before_the_next_update_wins_over_a_save() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tag = ui.signal(String::from("old"));
     let (_, other) = mount(&mut ui, TextField::new(tag.clone()).normalize(trim_lower));
     replace(&mut ui, "Draft");
@@ -583,7 +583,7 @@ fn an_application_write_before_the_next_update_wins_over_a_save() {
         Some(InspectValue::Text("App".into()))
     );
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::from("Lead"));
     let (_, other) = mount(&mut ui, InlineText::new(name.clone()).normalize(not_empty));
     key(&mut ui, KeyCode::F2);
@@ -598,7 +598,7 @@ fn an_application_write_before_the_next_update_wins_over_a_save() {
 
 #[test]
 fn an_inline_text_refusal_ends_with_any_edit_of_the_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::from("Lead"));
     mount(&mut ui, InlineText::new(name.clone()).normalize(not_empty));
     key(&mut ui, KeyCode::F2);
@@ -619,7 +619,7 @@ fn an_inline_text_refusal_ends_with_any_edit_of_the_draft() {
 
 #[test]
 fn a_parameter_bound_number_refuses_a_normalizer() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (count, _host) = ui
         .parameter(
             ParameterId::new(1, 1, "count").unwrap(),
@@ -658,7 +658,7 @@ fn enter(ui: &mut Runtime) {
 
 #[test]
 fn a_text_field_reports_each_refused_save_and_the_end_of_a_refusal_once() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let name = ui.signal(String::new());
     mount(
@@ -701,7 +701,7 @@ fn a_text_field_reports_each_refused_save_and_the_end_of_a_refusal_once() {
 
 #[test]
 fn the_end_of_a_refusal_discarded_by_the_application_is_reported_at_the_next_save() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let name = ui.signal(String::new());
     let (_, other) = mount(
@@ -722,7 +722,7 @@ fn the_end_of_a_refusal_discarded_by_the_application_is_reported_at_the_next_sav
 
 #[test]
 fn numbers_report_refusals_on_save_and_not_while_typing() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let value = ui.signal(4_i64);
     mount(
@@ -765,7 +765,7 @@ fn numbers_report_refusals_on_save_and_not_while_typing() {
 
 #[test]
 fn numbers_report_their_own_refusals_with_the_installed_strings() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let value = ui.signal(5.0_f64);
     mount(
@@ -801,7 +801,7 @@ fn numbers_report_their_own_refusals_with_the_installed_strings() {
     );
 
     // An integer parameter's lattice, and a replaced table's wording.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.ui_settings()
         .set_strings(
             UiStrings::english()
@@ -844,7 +844,7 @@ fn numbers_report_their_own_refusals_with_the_installed_strings() {
 
 #[test]
 fn inline_text_reports_refusals_and_their_end_at_escape() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let name = ui.signal(String::from("Lead"));
     mount(
@@ -866,7 +866,7 @@ fn inline_text_reports_refusals_and_their_end_at_escape() {
 
 #[test]
 fn a_refused_immediate_step_is_reported() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let value = ui.signal(2_i64);
     let refuse_three = |n: i64| {
@@ -898,7 +898,7 @@ fn a_refused_immediate_step_is_reported() {
     assert_eq!(value.get().unwrap(), 2);
     assert_eq!(*reports.borrow(), [Some("Not three".into())]);
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let value = ui.signal(2_i64);
     mount(
@@ -924,7 +924,7 @@ fn an_immediate_step_normalized_out_of_range_is_reported() {
     let too_far = |_: i64| Ok(100);
     let expected = || vec![Some("Enter a number from 0 to 10".to_owned())];
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let value = ui.signal(2_i64);
     let (id, _) = mount(
@@ -951,7 +951,7 @@ fn an_immediate_step_normalized_out_of_range_is_reported() {
     assert_eq!(value.get().unwrap(), 2, "the step was not taken");
     assert_eq!(*reports.borrow(), expected(), "stepper press");
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let value = ui.signal(2_i64);
     mount(
@@ -971,7 +971,7 @@ fn an_immediate_step_normalized_out_of_range_is_reported() {
 
 #[test]
 fn a_failing_callback_leaves_the_field_consistent_and_retries_the_end() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let calls = Rc::new(RefCell::new(Vec::new()));
     let log = calls.clone();
     let fail_next_end = Rc::new(RefCell::new(true));
@@ -1020,7 +1020,7 @@ fn a_failing_callback_leaves_the_field_consistent_and_retries_the_end() {
 
 #[test]
 fn escape_ends_a_refusal_an_application_write_discarded_and_still_bubbles() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let name = ui.signal(String::new());
     mount(
@@ -1040,7 +1040,7 @@ fn escape_ends_a_refusal_an_application_write_discarded_and_still_bubbles() {
 
 #[test]
 fn inline_text_ends_a_refusal_after_an_application_write_on_focus_loss() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (reports, report) = recorder();
     let name = ui.signal(String::from("Lead"));
     let (_, other) = mount(
@@ -1065,7 +1065,7 @@ fn inline_text_ends_a_refusal_after_an_application_write_on_focus_loss() {
 fn disabled_text_editors_do_not_save_on_immediate_focus_loss() {
     for multiline in [false, true] {
         for normalize in [false, true] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
                 .unwrap();
             let value = ui.signal("old".to_owned());
@@ -1118,7 +1118,7 @@ fn disabled_text_editors_do_not_save_on_immediate_focus_loss() {
 #[test]
 fn the_identity_normalizer_saves_finished_edits_without_changing_them() {
     for multiline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let value = ui.signal("Name".to_owned());
         let saves = Rc::new(RefCell::new(Vec::new()));
         let saved = saves.clone();
@@ -1161,7 +1161,7 @@ fn the_identity_normalizer_saves_finished_edits_without_changing_them() {
 #[test]
 fn range_requests_widen_only_on_an_explicit_typed_save() -> Result<(), Box<dyn std::error::Error>> {
     for inline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (p, host) = ui.parameter(
             ParameterId::new(1, 1, "amount")?,
             ParameterSpec::new("Amount", 20., 20000., 100.)?,
@@ -1233,7 +1233,7 @@ fn range_requests_widen_only_on_an_explicit_typed_save() -> Result<(), Box<dyn s
 #[test]
 fn range_requests_respect_the_integer_lattice_and_external_changes()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     assert_eq!(
         InlineInteger::new(ui.signal(3))
             .on_range_request(|_, _| Ok(()))
@@ -1277,7 +1277,7 @@ fn range_requests_respect_the_integer_lattice_and_external_changes()
 #[test]
 fn range_requests_keep_an_off_step_draft_for_correction_after_expansion()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (p, host) = ui.parameter(
         ParameterId::new(1, 1, "count")?,
         ParameterSpec::stepped("Count", 0, 10, 5)?,
@@ -1303,7 +1303,7 @@ fn range_requests_keep_an_off_step_draft_for_correction_after_expansion()
 #[test]
 fn range_requests_use_parameter_precision_for_decimal_bounds()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (p, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 20., 100., 50.)?,

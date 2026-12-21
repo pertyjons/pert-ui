@@ -4,7 +4,7 @@ use pert_ui::*;
 
 #[test]
 fn input_callbacks_layout_and_parameters_are_attributed_and_pause_is_idle() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 100.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("Initial".to_owned());
@@ -166,7 +166,7 @@ fn a_button_event_is_attributed_to_the_components_that_were_given_it() {
                 },
             )
         };
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 100.0, 1.0).unwrap())
             .unwrap();
         let panes = vec![pane("hit", vec![]), pane("other", vec![])];
@@ -208,8 +208,8 @@ fn a_button_event_is_attributed_to_the_components_that_were_given_it() {
 }
 #[test]
 fn rejected_foreign_ids_are_never_attributed_to_same_numbered_local_components() {
-    let mut local = Runtime::new();
-    let mut foreign = Runtime::new();
+    let mut local = crate::support::noto_runtime();
+    let mut foreign = crate::support::noto_runtime();
     local
         .mount_tree(Element::new("local", Label::new("Local")))
         .unwrap();
@@ -225,7 +225,7 @@ fn rejected_foreign_ids_are_never_attributed_to_same_numbered_local_components()
 }
 #[test]
 fn event_controls_can_clear_and_pause_the_current_scope() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let id = ui
         .mount_tree(Element::new("label", Label::new("Content")))
         .unwrap();

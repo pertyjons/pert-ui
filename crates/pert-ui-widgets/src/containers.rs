@@ -251,7 +251,7 @@ impl Container {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{ColorRole, Container, Element, Label, Runtime, Viewport};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let selected = ui.signal(false);
     /// let role = selected.map(|on| if *on { ColorRole::PrimaryContainer } else { ColorRole::Surface })?;
@@ -335,7 +335,7 @@ impl Container {
     /// ```
     /// use pert_ui_widgets::{Container, Element, Label, Opacity, Runtime};
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
     /// let alpha = ui.signal(Opacity::new(0.75)?);
     /// ui.mount_tree(Element::new(
     ///     "card",
@@ -1398,7 +1398,7 @@ impl Track {
 /// };
 /// use std::num::NonZeroU16;
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(800.0, 200.0, 1.0)?)?;
 /// let four = NonZeroU16::new(4).ok_or("nonzero")?;
 /// let two = NonZeroU16::new(2).ok_or("nonzero")?;
@@ -1507,7 +1507,7 @@ impl From<MetricRole> for ColumnMinimum {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, Grid, Label, Length, Runtime, Track, Viewport};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(320.0, 160.0, 1.0)?)?;
 /// let grid = ui.mount_tree(Element::new("fields", Grid::new(
 ///     [Track::fixed(Length::from(120)), Track::fixed(Length::from(120))],
@@ -1614,7 +1614,7 @@ impl Grid {
     /// use pert_ui::{Grid, IntoElement, Label, Length, Runtime, Viewport};
     /// use std::num::NonZeroU16;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let three = NonZeroU16::new(3).ok_or("nonzero")?;
     /// let two = NonZeroU16::new(2).ok_or("nonzero")?;
@@ -1678,7 +1678,7 @@ impl Grid {
     /// use pert_ui::{Grid, IntoElement, Label, Length, Runtime, Viewport};
     /// use std::num::NonZeroU16;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let two = NonZeroU16::new(2).ok_or("nonzero")?;
     /// // Columns that touch, with rows 4 pixels apart.

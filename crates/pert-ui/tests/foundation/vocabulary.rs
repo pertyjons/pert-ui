@@ -12,7 +12,7 @@ mod layout {
 
     #[test]
     fn containers_are_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let limits = SizeLimits::new(Size::new(10.0, 10.0)?, Constraints::new(None, Some(40.0))?)?;
         let boxed = Container::new(Label::new("Boxed").key("label"))
             .background(Color::SURFACE)
@@ -48,7 +48,7 @@ mod text {
     #[test]
     fn text_and_editors_are_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>>
     {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let rich = RichText::new()
             .span(TextSpan::new("a").color_role(ColorRole::Primary))
             .tinted_icon(Icon::Settings, TextColor::Inherit);
@@ -111,7 +111,7 @@ mod choice {
 
     #[test]
     fn choice_controls_are_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let picked = ui.signal(vec!["a"]);
         let multi = MultiSelect::new(&ui, picked, [Choice::new("a", "A"), Choice::new("b", "B")])?
             .commit(MultiSelectCommit::OnClose);
@@ -131,7 +131,7 @@ mod disclosure {
     #[test]
     fn disclosure_and_tabs_are_configured_from_the_prelude()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let accordion = Accordion::new([Section::new(
             "general",
             "General",
@@ -161,7 +161,7 @@ mod forms {
 
     #[test]
     fn forms_are_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let fields = FormFields::new(&ui);
         let name: FieldHandle = fields.field("name")?;
         name.set(FieldStatus::error("Required"))?;
@@ -192,7 +192,7 @@ mod surfaces {
 
     #[test]
     fn surfaces_are_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let dialog = DialogController::new(&ui);
         let status: ReadSignal<DialogStatus> = dialog.status();
         let menu = ContextMenu::new(
@@ -319,7 +319,7 @@ mod collections {
 
     #[test]
     fn collections_are_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let source = ui.signal(ListSource::new(Rows));
         let selection = ListSelection::new(&ui, SelectionMode::Multiple);
         let filter = ListFilter::new(&ui, source)?.selection(selection.clone());
@@ -415,7 +415,7 @@ mod files {
 
     #[test]
     fn a_file_browser_is_served_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let requests: Rc<RefCell<Vec<DirectoryRequest>>> = Rc::default();
         let log = Rc::clone(&requests);
         let controller = FileBrowserController::new(
@@ -451,7 +451,7 @@ mod navigation {
 
     #[test]
     fn navigation_is_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let history: NavigationHistory<String> = NavigationHistory::new(&ui)?;
         history.visit("home".to_owned(), "Home")?;
         let snapshot: Rc<HistorySnapshot<String>> = history.state().get()?;
@@ -497,7 +497,7 @@ mod media {
     #[test]
     fn media_and_progress_are_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>>
     {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let pixels = RasterImage::from_srgba8(1, 1, vec![255, 0, 0, 255])?;
         let image = Image::new(pixels)
             .fit(ImageFit::Contain)
@@ -552,7 +552,7 @@ mod zoom {
 
     #[test]
     fn zoomable_content_is_configured_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let zoom = ZoomController::new(&ui);
         zoom.set(ViewTransform::new(
             ViewScale::new(2.0)?,
@@ -577,7 +577,7 @@ mod commands {
     #[test]
     fn a_shortcut_and_a_rename_are_written_from_the_prelude()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let chord = KeyChord::new(CommandKey::Named(KeyCode::Delete), Modifiers::PRIMARY);
         ui.register_command("Delete", CommandScope::Application, vec![chord], |_, _| {
             Ok(())
@@ -596,7 +596,7 @@ mod theme {
 
     #[test]
     fn a_theme_switch_writes_the_mode_from_the_prelude() -> Result<(), Box<dyn std::error::Error>> {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         ui.theme().set_mode(ThemeMode::Light)?;
         ui.theme().set_mode(ThemeMode::Dark)?;
         assert_eq!(ui.theme().mode()?, ThemeMode::Dark);

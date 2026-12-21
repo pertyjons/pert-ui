@@ -32,7 +32,7 @@ impl Component for Faulty {
 
 #[test]
 fn a_failure_is_named_where_it_arose_and_cleared_by_the_next_success() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let (measure, paint) = (Rc::new(Cell::new(true)), Rc::new(Cell::new(false)));
     let root = ui.mount_tree(
@@ -85,7 +85,7 @@ impl Component for Switch {
 
 #[test]
 fn flushing_every_window_names_its_own_failure() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let (a, b) = (Rc::new(Cell::new(true)), Rc::new(Cell::new(false)));
     let root = ui.mount_tree(
@@ -127,7 +127,7 @@ impl Component for Forgetful {
 
 #[test]
 fn a_child_left_unplaced_is_the_containers_arrangement_failure() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     ui.mount_tree(
         Element::new("forgetful", Forgetful).children([Label::new("child").key("child")]),
@@ -195,7 +195,7 @@ fn reconciliation(ui: &Runtime) -> Result<(Vec<String>, Vec<String>, String), St
 
 #[test]
 fn a_duplicated_key_from_each_names_the_owner_and_the_key() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let items = ui.signal(vec!["a".to_owned()]);
     let root = ui.mount_tree(
@@ -234,7 +234,7 @@ fn a_duplicated_key_from_each_names_the_owner_and_the_key() -> TestResult {
 #[test]
 fn a_changed_type_under_a_kept_key_names_the_element_at_any_depth() -> TestResult {
     for nested in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
         let label = ui.signal(true);
         ui.mount_tree(
@@ -268,7 +268,7 @@ fn a_changed_type_under_a_kept_key_names_the_element_at_any_depth() -> TestResul
 
 #[test]
 fn a_failing_description_check_and_an_empty_key_name_their_element() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let shown = ui.signal(false);
     ui.mount_tree(Show::new(&shown, |_| Undescribable.key("odd")).key("show"))?;
@@ -284,7 +284,7 @@ fn a_failing_description_check_and_an_empty_key_name_their_element() -> TestResu
         (&["show".to_owned()][..], &["odd".to_owned()][..])
     );
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let empty = ui.signal(false);
     ui.mount_tree(Element::new(
@@ -305,7 +305,7 @@ fn a_failing_description_check_and_an_empty_key_name_their_element() -> TestResu
 
 #[test]
 fn a_new_child_failing_its_update_is_named_as_that_update() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let shown = ui.signal(false);
     let failing = Rc::new(Cell::new(true));
@@ -326,7 +326,7 @@ fn a_new_child_failing_its_update_is_named_as_that_update() -> TestResult {
 fn a_rejected_preparation_rolls_back_new_siblings() -> TestResult {
     // The list requests its own rows, so a description that gives it
     // children is refused after the new sibling before it was mounted.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let rows = ui.signal(ListSource::new(OneRow));
     let given = ui.signal(false);
@@ -364,7 +364,7 @@ fn a_rejected_preparation_rolls_back_new_siblings() -> TestResult {
 
 #[test]
 fn successive_owners_are_each_named_and_a_removed_owners_request_is_dropped() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let (first, second) = (ui.signal(false), ui.signal(false));
     let described = |flag: &Signal<bool>, key: &'static str| {
@@ -416,7 +416,7 @@ fn successive_owners_are_each_named_and_a_removed_owners_request_is_dropped() ->
 
 #[test]
 fn a_direct_reconciliation_records_no_site_and_keeps_an_earlier_one() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let root = ui.mount_tree(Column::new([Label::new("a").key("a")]).key("root"))?;
     ui.flush(Duration::ZERO)?;
@@ -441,7 +441,7 @@ fn a_direct_reconciliation_records_no_site_and_keeps_an_earlier_one() -> TestRes
 
 #[test]
 fn a_key_taken_by_a_moved_child_names_the_colliding_description() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let collide = ui.signal(false);
     let root = ui.mount_tree(Element::new(
@@ -487,7 +487,7 @@ impl Component for Keeper {
 
 #[test]
 fn retained_constructor_children_are_discarded_before_validation() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let twice = ui.signal(false);
     ui.mount_tree(
@@ -510,7 +510,7 @@ fn retained_constructor_children_are_discarded_before_validation() -> TestResult
 
 #[test]
 fn a_request_after_a_rejected_one_waits_for_the_next_flush() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let (first, second) = (ui.signal(false), ui.signal(false));
     let described = |flag: &Signal<bool>, key: &'static str| {
@@ -545,7 +545,7 @@ fn a_request_after_a_rejected_one_waits_for_the_next_flush() -> TestResult {
 
 #[test]
 fn an_earlier_site_of_the_same_flush_stays_authoritative() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let failing = Rc::new(Cell::new(false));
     let dup = ui.signal(false);
@@ -586,7 +586,7 @@ fn an_earlier_site_of_the_same_flush_stays_authoritative() -> TestResult {
 
 #[test]
 fn a_call_refused_at_entry_keeps_the_earlier_site() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let failing = Rc::new(Cell::new(true));
     ui.mount_tree(Switch(failing).key("switch"))?;

@@ -4,7 +4,7 @@ use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
 fn runtime() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 40.0, 1.0).unwrap())
         .unwrap();
     ui

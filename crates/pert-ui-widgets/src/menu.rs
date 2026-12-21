@@ -20,7 +20,7 @@ use std::time::Duration;
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Menu, MenuItem, Runtime, SubmenuOpening};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let menu = Menu::new(&ui, "File", vec![
 ///     MenuItem::submenu("recent", "Recent", vec![
 ///         MenuItem::new("first", "first.txt", |_| Ok(())),
@@ -266,7 +266,7 @@ impl LeafAction {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Column, Element, KeyChord, Menu, MenuItem, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let grid = ui.signal(true);
 /// let zoom = ui.signal(100u32);
 /// let menu = Menu::new(&ui, "View", vec![
@@ -455,7 +455,7 @@ impl MenuItem {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Column, CommandScope, Element, KeyChord, Menu, MenuItem, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let save = ui.register_command("Save", CommandScope::Application,
     ///     vec![KeyChord::primary('s')], |_, _| Ok(()))?;
     /// let last = std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -513,7 +513,7 @@ impl MenuItem {
     ///     Column, Element, KeyAction, KeyCode, Menu, MenuItem, Runtime, Viewport,
     /// };
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// let playing = ui.signal(false);
     /// let forwarded = ui.signal(None);
@@ -597,7 +597,7 @@ impl MenuItem {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Column, Element, Menu, MenuItem, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// // A selection held by the application, not by the menu.
     /// let fast = ui.signal(true);
     /// let slow = ui.signal(false);
@@ -808,7 +808,7 @@ type Opener = Rc<dyn Fn(&EventContext) -> Result<(), RuntimeError>>;
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 /// let count = ui.signal(0_u32);
 /// let chosen = count.clone();
@@ -905,7 +905,7 @@ impl Menu {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.mount_tree(Element::new("actions", Actions::default()))?;
     /// ui.flush(std::time::Duration::ZERO)?;
     /// assert!(ui.inspect().components.iter().any(|item| item.key == "menu"));
@@ -1419,7 +1419,7 @@ impl Component for MenuBranch {
 ///     PointerKind, Runtime, Viewport, testing::Driver,
 /// };
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
 /// let copied = ui.signal(false);
 /// let copy = copied.clone();
@@ -1456,7 +1456,7 @@ impl Component for MenuBranch {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 /// let count = ui.signal(0_u32);
 /// let chosen = count.clone();
@@ -1569,7 +1569,7 @@ impl ContextMenuController {
     ///     Runtime, Viewport,
     /// };
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let copied = ui.signal(false);
     /// let copy = copied.clone();

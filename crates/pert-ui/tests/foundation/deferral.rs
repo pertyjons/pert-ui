@@ -51,7 +51,7 @@ fn logging(
 /// `Succeeded`. Mutation: `EventContext::defer` records `Owner::Shown`.
 #[test]
 fn defer_runs_after_its_widget_or_its_window_is_hidden() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let ran = Rc::new(Cell::new(false));
     let flag = ran.clone();
@@ -68,7 +68,7 @@ fn defer_runs_after_its_widget_or_its_window_is_hidden() -> TestResult {
 
     // A minimized window hides every root; `flush_windows` then delivers the
     // queue once itself.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let task = ui.event(&a, |cx| cx.defer(|_| Ok(())))??;
     ui.set_window_visible(false)?;
@@ -85,14 +85,14 @@ fn defer_runs_after_its_widget_or_its_window_is_hidden() -> TestResult {
 /// case fails.
 #[test]
 fn defer_while_shown_is_cancelled_when_its_widget_or_window_is_hidden() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let hidden = ui.event(&a, |cx| cx.defer_while_shown(|_| Ok(())))??;
     ui.set_visible(&a, false)?;
     ui.flush(Duration::ZERO)?;
     assert_eq!(hidden.status(), TaskStatus::Cancelled, "set_visible");
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let minimized = ui.event(&a, |cx| cx.defer_while_shown(|_| Ok(())))??;
     ui.set_window_visible(false)?;
@@ -103,7 +103,7 @@ fn defer_while_shown_is_cancelled_when_its_widget_or_window_is_hidden() -> TestR
         "set_window_visible"
     );
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let removed = ui.event(&a, |cx| cx.defer_while_shown(|_| Ok(())))??;
     ui.unmount(&a)?;
@@ -137,7 +137,7 @@ impl Component for QueuesOnCancel {
 /// `shutting_down` check, so each is `Ok` with a receipt left `Pending`.
 #[test]
 fn queuing_during_shutdown_is_refused() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let attempts = Attempts::default();
     ui.mount_tree(Element::new("cleanup", QueuesOnCancel(attempts.clone())))?;
     ui.flush(Duration::ZERO)?;
@@ -156,7 +156,7 @@ fn queuing_during_shutdown_is_refused() -> TestResult {
 /// reordering them.
 #[test]
 fn the_three_calls_run_in_enqueue_order() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, b) = buttons(&mut ui)?;
     let log = Log::default();
     let first = ui.event(&a, |cx| cx.defer(logging(&log, "defer")))??;
@@ -184,7 +184,7 @@ fn the_three_calls_run_in_enqueue_order() -> TestResult {
 /// its place until the next delivery frees it.
 #[test]
 fn capacity_is_shared_by_the_three_calls() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let mut receipts = Vec::new();
     for index in 0..Runtime::MAX_TASKS {
@@ -227,7 +227,7 @@ fn capacity_is_shared_by_the_three_calls() -> TestResult {
 /// one queued inside it waits for the next flush.
 #[test]
 fn a_nested_flush_keeps_the_order_of_every_form() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let log = Log::default();
     let inner = Rc::new(RefCell::new(None));
@@ -261,7 +261,7 @@ fn a_nested_flush_keeps_the_order_of_every_form() -> TestResult {
 /// is not replayed; the operations behind it run at the next flush.
 #[test]
 fn a_failing_operation_fails_the_flush_and_is_not_replayed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let attempts = Rc::new(Cell::new(0));
     let counted = attempts.clone();
@@ -290,7 +290,7 @@ fn a_failing_operation_fails_the_flush_and_is_not_replayed() -> TestResult {
 /// no event reaches a component afterwards.
 #[test]
 fn shutdown_cancels_every_form() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let receipts = [
         Receipt::from(ui.event(&a, |cx| cx.defer(|_| panic!("shutdown must cancel")))??),
@@ -318,7 +318,7 @@ fn shutdown_cancels_every_form() -> TestResult {
 #[test]
 fn an_operation_that_shuts_down_records_its_own_result() -> TestResult {
     for fail in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (a, _) = buttons(&mut ui)?;
         let refused = Rc::new(RefCell::new(None));
         let slot = refused.clone();
@@ -359,7 +359,7 @@ fn an_operation_that_shuts_down_records_its_own_result() -> TestResult {
 /// is caught, and the operation behind it stays queued until the next flush.
 #[test]
 fn a_panicking_operation_reads_cancelled_and_the_next_waits() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, _) = buttons(&mut ui)?;
     let panicking = ui.event(&a, |cx| cx.defer(|_| panic!("the operation panics")))??;
     let log = Log::default();

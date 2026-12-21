@@ -423,7 +423,7 @@ impl ScrollArea {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Runtime, Element, ScrollArea, Length, Label, Column, Viewport};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.,80.,1.)?)?;
     /// let y = ui.signal(Length::ZERO);
     /// let rows = Column::new((0..30).map(|i| Element::new(i.to_string(), Label::new("Row"))));
@@ -483,7 +483,7 @@ impl ScrollArea {
     /// use pert_ui::{KeyAction, Viewport};
     /// use std::{cell::RefCell, rc::Rc, time::Duration};
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let log = Rc::new(RefCell::new(Vec::new()));
     /// let seen = log.clone();
@@ -533,7 +533,7 @@ impl ScrollArea {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Label, Element, ScrollArea, Runtime, Length};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let y = ui.signal(Length::ZERO);
     /// let headers = ScrollArea::new(Element::new("headers", Label::new("Names")))
     ///     .vertical_position(y.clone()).show_scrollbars(false);

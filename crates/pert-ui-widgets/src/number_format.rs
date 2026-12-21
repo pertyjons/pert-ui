@@ -24,7 +24,7 @@ type Parse<T> = Rc<dyn Fn(&str) -> Result<T, NumberInputError>>;
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, InlineDecimal, NumberFormat, NumberInputError, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let seconds = ui.signal(0.125_f64);
 /// let milliseconds = NumberFormat::new("9999.0 ms",
 ///     |v: f64| format!("{:.1}", v * 1000.0),
@@ -129,7 +129,7 @@ impl<T> NumberFormat<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, InlineDecimal, NumberFormat, NumberInputError, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let seconds = ui.signal(0.25_f64);
     /// let format = NumberFormat::new("9999 ms",
     ///     |v: f64| if v < 1.0 { format!("{:.0}", v * 1000.0) } else { format!("{v:.2}") },
@@ -165,7 +165,7 @@ impl<T: Copy> NumberFormat<T> {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::NumberLocale;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let time = ui.signal(1.234_f64);
     /// let seconds = NumberFormat::localized_decimal(NumberLocale::default(), Some(2), "99.99 s")
     ///     .unit(|_| "s".into());

@@ -95,7 +95,7 @@ fn overlapping(runtime: &mut Runtime) -> Result<(WidgetId, Rects), Box<dyn std::
 
 #[test]
 fn off_draws_nothing_and_release_builds_draw_nothing_in_any_mode() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     overlapping(&mut runtime)?;
     assert_eq!(runtime.debug_overlay(), DebugOverlay::Off);
     assert!(runtime.paint()?.commands().is_empty());
@@ -111,7 +111,7 @@ fn off_draws_nothing_and_release_builds_draw_nothing_in_any_mode() -> TestResult
 #[cfg(debug_assertions)]
 #[test]
 fn issues_outline_each_marker_inside_its_bounds_two_physical_pixels_wide() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let (root, placed) = overlapping(&mut runtime)?;
     runtime.set_debug_overlay(DebugOverlay::Issues);
     let scene = runtime.paint()?;
@@ -137,7 +137,7 @@ fn issues_outline_each_marker_inside_its_bounds_two_physical_pixels_wide() -> Te
 #[cfg(debug_assertions)]
 #[test]
 fn the_overlay_never_schedules_frames_or_changes_what_inspection_reports() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     overlapping(&mut runtime)?;
     runtime.paint()?;
     assert!(!runtime.needs_paint());
@@ -178,7 +178,7 @@ fn the_overlay_never_schedules_frames_or_changes_what_inspection_reports() -> Te
 #[cfg(debug_assertions)]
 #[test]
 fn outlines_stop_at_the_cap_and_the_badge_counts_the_rest() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     // Tall enough that every marker keeps a drawable rectangle under layout's
     // clipping, so the outlines reach the cap.
     runtime.set_viewport(Viewport::new(200.0, 700.0, 1.0)?)?;
@@ -229,7 +229,7 @@ fn outlines_stop_at_the_cap_and_the_badge_counts_the_rest() -> TestResult {
 #[cfg(debug_assertions)]
 #[test]
 fn boxes_outline_border_and_content_boxes_without_markers() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let padded = Observed::default();
     padded.0.borrow_mut().box_model.padding = Some([2.0, 4.0, 2.0, 4.0]);
@@ -264,7 +264,7 @@ fn boxes_outline_border_and_content_boxes_without_markers() -> TestResult {
 #[cfg(debug_assertions)]
 #[test]
 fn boxes_stop_at_their_cap() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
     let extra = 3;
     let mut children = Vec::new();
@@ -320,7 +320,7 @@ fn containment_checks_report_escaping_children_and_collapsed_parents() -> TestRe
     }
     let codes =
         |size: Size, clips: bool| -> Result<Vec<ValidationCode>, Box<dyn std::error::Error>> {
-            let mut runtime = Runtime::new();
+            let mut runtime = crate::noto_runtime();
             runtime.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
             runtime.mount_tree(Element::new(
                 "root",

@@ -2,7 +2,7 @@
 use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 fn runtime() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -26,7 +26,9 @@ fn failed_first_and_second_flush_release_owned_roots() {
     for fail_first in [true, false] {
         let mut ui = runtime();
         let local = ui.signal("Local".to_owned()).read_only();
-        let foreign = Runtime::new().signal("Foreign".to_owned()).read_only();
+        let foreign = crate::support::noto_runtime()
+            .signal("Foreign".to_owned())
+            .read_only();
         let (before, after) = if fail_first {
             (label(&foreign), label(&local))
         } else {
@@ -105,7 +107,9 @@ fn differing_reports_and_reference_failures_release_both_owned_roots() {
         Err(RedescriptionError::Runtime(RuntimeError::EmptyKey))
     ));
     succeeds_again(&mut ui);
-    let foreign = Runtime::new().signal("Foreign".to_owned()).read_only();
+    let foreign = crate::support::noto_runtime()
+        .signal("Foreign".to_owned())
+        .read_only();
     assert!(matches!(
         check_redescription(&mut ui, item(), item(), label(&foreign)),
         Err(RedescriptionError::Runtime(RuntimeError::ForeignRuntime))

@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn native_key_path_inserts_plain_and_altgr_text_but_not_control_or_super_chords()
     -> Result<(), crate::AppError> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 100.0, 1.0)?)?;
         let value = ui.signal(String::new());
         let field = ui.mount_tree(crate::Element::new("field", TextField::new(value.clone())))?;

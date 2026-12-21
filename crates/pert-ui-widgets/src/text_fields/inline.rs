@@ -871,7 +871,7 @@ mod tests {
     /// grows with density, instead of a fixed four pixels.
     #[test]
     fn the_editor_area_reserves_the_suffix_and_the_density_gap() {
-        let ui = Runtime::new();
+        let ui = crate::noto_runtime();
         let mut field = InlineField::<f64>::new(true);
         field.suffix = "ms".into();
         field.slot.set(Some(rect(10.0, 0.0, 100.0, 20.0).unwrap()));
@@ -893,7 +893,7 @@ mod tests {
 
     #[test]
     fn caption_value_and_unit_share_a_painted_baseline() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(crate::Viewport::new(400.0, 80.0, 1.0).unwrap())
             .unwrap();
         let value = ui.signal("42".to_owned());

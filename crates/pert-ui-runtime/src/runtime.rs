@@ -254,7 +254,7 @@ impl std::fmt::Debug for WidgetId {
 ///     ui.set_viewport(Viewport::new(width, 200.0, 1.0)?)?;
 ///     Ok(())
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// assert_eq!(
 ///     configure(&mut ui, -10.0),
 ///     Err(RuntimeError::Geometry(GeometryError::Negative))
@@ -481,7 +481,7 @@ pub enum RuntimeError {
     /// component type.
     #[error("retained child `{0}` changed its component type")]
     ChildTypeChanged(String),
-    /// Bundled-font text preparation failed.
+    /// Text preparation or font resolution failed.
     #[error(transparent)]
     Text(#[from] crate::TextError),
     /// Font registration, identity or icon mapping failed.
@@ -1421,7 +1421,7 @@ pub trait Component: std::any::Any {
     ///     }
     ///     fn accepts_hidden_redock(&self, _: &WidgetId) -> bool { true }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let owner = ui.mount_tree(Element::new("host", PanelHost)
     ///     .children([Element::new("panel", Panel)]))?;
     /// let panel = ui.children(&owner)?[0].clone();
@@ -1506,7 +1506,7 @@ pub trait Component: std::any::Any {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let root = ui.mount_tree(Element::new("layers", Layers(vec![
     ///     Element::new("tool", Pane),
@@ -1572,7 +1572,7 @@ pub trait Component: std::any::Any {
     ///     fn take_children(&mut self) -> Vec<Element> { std::mem::take(&mut self.1) }
     ///     fn child_transform(&self) -> ViewTransform { self.0 }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let view = ViewTransform::new(ViewScale::new(2.0)?, Point::new(10.0, 0.0)?);
     /// let content = vec![Element::new("leaf", Leaf)];
@@ -1838,7 +1838,7 @@ pub trait Component: std::any::Any {
     ///         Ok(InputOutcome::Handled)
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let item = vec![Element::new("item", Item)];
     /// let board = ui.mount_tree(Element::new("board", Board { item, at: (0.0, 0.0), drag: None }))?;
@@ -2104,7 +2104,7 @@ pub trait Component: std::any::Any {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let row = ui.mount_tree(Element::new("row", Strip(vec![
     ///     Element::new("content", Fixed(Size::from([40, 60]))),
@@ -2175,7 +2175,7 @@ pub trait Component: std::any::Any {
     ///     fn retain_initial_children(&self) -> bool { true }
     ///     fn take_children(&mut self) -> Vec<Element> { std::mem::take(&mut self.0) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(Element::new("root", Part).children([
     ///     Element::new("owner", OwnedParts(vec![
     ///         Element::new("part", Part),
@@ -2332,12 +2332,12 @@ pub trait Component: std::any::Any {
     ///         Ok(Invalidation::Paint)
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("picker", ModePicker { mode: "wide".into() }))?;
     /// assert_eq!(ui.capture_workspace()?.len(), 1);
     ///
     /// // A mode the document cannot hold fails the capture and names the picker.
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("picker", ModePicker { mode: "a\tb".into() }))?;
     /// let Err(WorkspaceError::Participant { path, .. }) = ui.capture_workspace() else {
     ///     panic!("the capture should fail");
@@ -2454,7 +2454,7 @@ pub trait Component: std::any::Any {
     ///         Ok(Invalidation::Layout)
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let parent = ui.mount_tree(Element::new("picker", Selection("old".into())))?;
     /// ui.reconcile_children(&parent, vec![Element::new("new", Item)])?;
     /// // Capture and restore use the reconciled child without a flush.
@@ -2558,7 +2558,7 @@ pub trait Component: std::any::Any {
     ///         Ok(Some(Rc::new(Rows { items, owner: self.owner.clone() })))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let source = ui.signal(vec!["alpha".to_owned(), "beta".to_owned()]);
     /// let catalog = Catalog { items: source.read_only(), owner: ui.signal(()) };
     /// let rows = catalog.try_content_rows()?.expect("the catalog offers its rows");
@@ -2634,7 +2634,7 @@ pub trait Component: std::any::Any {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut runtime = Runtime::new();
+    /// let mut runtime = Runtime::with_fonts(pert_ui::FontSource::none());
     /// runtime.mount_tree(Element::new("hollow", Hollow))?;
     /// # Ok::<(), RuntimeError>(())
     /// ```
@@ -2670,7 +2670,7 @@ pub trait Component: std::any::Any {
     ///         Ok(InputOutcome::Handled)
     ///     }
     /// }
-    /// let mut runtime = Runtime::new();
+    /// let mut runtime = Runtime::with_fonts(pert_ui::FontSource::none());
     /// runtime.mount_tree(Element::new("overlay", Overlay))?;
     /// # Ok::<(), RuntimeError>(())
     /// ```
@@ -3145,7 +3145,7 @@ impl UpdateContext {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("counter", Counter::default()))?;
     /// ui.flush(std::time::Duration::ZERO)?;
     /// let snapshot = ui.inspect();
@@ -3310,7 +3310,7 @@ impl UpdateContext {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let tick = ui.signal(0_u32);
     /// let id = ui.mount_tree(Element::new("rows", Retrying { attempts: 0, tick: tick.read_only() }))?;
     /// assert!(ui.flush(ui.now()).is_err(), "the duplicate keys are rejected");
@@ -3644,7 +3644,7 @@ impl EventContext {
     ///     }
     /// }
     /// let doubles = Rc::new(Cell::new(0));
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("area", Clicks { last: None, doubles: doubles.clone() }))?;
     /// let press = |ui: &mut Runtime| -> Result<(), RuntimeError> {
@@ -4091,7 +4091,7 @@ impl EventContext {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let steps = ui.signal(0);
     /// let stepper = ui.mount_tree(Element::new("stepper", HeldStep(steps.clone())))?;
     /// ui.focus(&stepper)?;
@@ -4232,7 +4232,7 @@ pub struct FlushReport {
 ///
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
-/// let runtime = pert_ui::Runtime::new();
+/// let runtime = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
 /// std::thread::spawn(move || drop(runtime)); // UI ownership cannot cross threads.
 /// ```
 ///
@@ -4245,7 +4245,7 @@ pub struct FlushReport {
 ///
 /// **Applications.** What an application's own code calls.
 ///
-/// - Content and state: [`new`](Self::new), [`signal`](Self::signal),
+/// - Content and state: [`with_fonts`](Self::with_fonts), [`signal`](Self::signal),
 ///   [`mount_tree`](Self::mount_tree), [`unmount`](Self::unmount),
 ///   [`reconcile_children`](Self::reconcile_children),
 ///   [`reparent`](Self::reparent), [`set_visible`](Self::set_visible),
@@ -4395,12 +4395,6 @@ impl std::fmt::Debug for Runtime {
         f.debug_struct("Runtime")
             .field("primary_window", &self.primary_window)
             .finish_non_exhaustive()
-    }
-}
-
-impl Default for Runtime {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -4809,13 +4803,6 @@ impl Runtime {
         Ok(())
     }
 
-    /// Creates an empty runtime with the default [`FontSource`](crate::FontSource)
-    /// and no scheduled work, workers or timers.
-    #[must_use]
-    pub fn new() -> Self {
-        Self::with_fonts(crate::FontSource::default())
-    }
-
     /// Creates an empty runtime configured with `fonts` for its entire lifetime,
     /// with no scheduled work, workers or timers.
     ///
@@ -4954,7 +4941,7 @@ impl Runtime {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{Capacity, Delivery, Runtime, SeriesConfig, Timestamp, series_bridge};
     ///
-    /// let runtime = Runtime::new();
+    /// let runtime = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let config = SeriesConfig::new(Capacity::new(256)?);
     /// let (mut endpoint, consumer) = series_bridge::<f32>(config);
     /// let source = runtime.series_source(consumer, Delivery::Polled);
@@ -5031,7 +5018,7 @@ impl Runtime {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let signed_in = ui.signal(false);
     /// let root = ui.mount_tree(Element::new("account", Account(signed_in.read_only())))?;
     /// let (answers, replies) = std::sync::mpsc::channel();
@@ -5248,7 +5235,7 @@ impl Runtime {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let root = ui.mount_tree(Element::new("form", Static).children([
     ///     Element::new("name", Field),
@@ -5788,7 +5775,7 @@ impl Runtime {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let held = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
     /// ui.set_clipboard(Memory(held.clone()))?;
     /// let copy = ui.register_command("Copy line", CommandScope::Application, vec![],
@@ -7378,7 +7365,7 @@ mod active_source_tests {
     }
     #[test]
     fn ordinary_flushes_do_not_scan_dormant_source_registry() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         let sources: Vec<_> = (0..1000)
             .map(|_| {
                 let source = Rc::new(Source {
@@ -7426,7 +7413,7 @@ mod clipboard_tests {
     #[test]
     fn runtime_clipboard_text_is_refused_inside_every_phase_and_from_the_service()
     -> Result<(), RuntimeError> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_clipboard(Memory)?;
         // Application code holds the runtime only between flushes, so these
         // phases are set directly, as a reentrant path would find them.

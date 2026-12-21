@@ -51,7 +51,7 @@ fn band(ui: &Runtime) -> f32 {
 
 #[test]
 fn inline_toggle_is_square_toggles_by_key_and_pointer_and_names_itself() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let muted = ui.signal(false);
     let id = mount(
         &mut ui,
@@ -106,7 +106,7 @@ fn inline_toggle_is_square_toggles_by_key_and_pointer_and_names_itself() {
 
 #[test]
 fn disabled_inline_toggle_shows_state_without_input() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let armed = ui.signal(true);
     let id = mount(
         &mut ui,
@@ -132,7 +132,7 @@ fn disabled_inline_toggle_shows_state_without_input() {
 #[test]
 fn inline_text_escape_ends_editing_even_when_rejection_clear_fails() {
     use std::{cell::Cell, rc::Rc};
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("Original".to_owned());
     let fail = Rc::new(Cell::new(true));
     let fail_callback = fail.clone();
@@ -169,7 +169,7 @@ fn inline_text_escape_ends_editing_even_when_rejection_clear_fails() {
 
 #[test]
 fn inline_choice_uses_square_icon_segments_keys_pointer_and_hover_help() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tool = ui.signal("select");
     let id = mount(
         &mut ui,
@@ -219,7 +219,7 @@ fn inline_choice_uses_square_icon_segments_keys_pointer_and_hover_help() {
 
 #[test]
 fn inline_select_keeps_width_across_values_and_commits_only_from_the_list() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let snap = ui.signal("1/4");
     let select = InlineSelect::new(
         &ui,
@@ -262,7 +262,7 @@ fn inline_select_keeps_width_across_values_and_commits_only_from_the_list() {
 
 #[test]
 fn inline_text_edits_as_a_draft_and_yields_to_external_writes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::from("Lead"));
     let id = mount(
         &mut ui,
@@ -338,7 +338,7 @@ fn inline_text_edits_as_a_draft_and_yields_to_external_writes() {
 
 #[test]
 fn hidden_inline_text_discards_its_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::from("Lead"));
     let id = mount(&mut ui, InlineText::new(name.clone()));
     ui.focus(&id).unwrap();
@@ -355,7 +355,7 @@ fn hidden_inline_text_discards_its_draft() {
 
 #[test]
 fn inline_text_refuses_an_unacceptable_binding_without_failing_the_runtime() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::from("Lead"));
     let id = mount(&mut ui, InlineText::new(name.clone()));
     ui.focus(&id).unwrap();
@@ -446,7 +446,7 @@ fn read_only_text_mode_claims_typed_keys_like_a_read_only_text_field() {
         .unwrap();
         dispatch
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let position = ui.signal(String::from("001:01:000"));
     let text = ui.signal(String::from("read only"));
     ui.set_viewport(Viewport::new(600.0, 300.0, 1.0).unwrap())
@@ -503,7 +503,7 @@ fn metric(ui: &Runtime, role: MetricRole) -> f32 {
 
 #[test]
 fn step_buttons_save_one_step_per_press_and_every_held_repeat() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(10_i64);
     let id = mount(
         &mut ui,
@@ -568,7 +568,7 @@ fn step_buttons_save_one_step_per_press_and_every_held_repeat() {
 
 #[test]
 fn a_step_button_pressed_in_text_mode_saves_the_draft_and_steps_from_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(10_i64);
     let id = mount(
         &mut ui,
@@ -608,7 +608,7 @@ fn a_step_button_pressed_in_text_mode_saves_the_draft_and_steps_from_it() {
     );
 
     // A parameter row commits the draft and the step as one edit on release.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (voices, _host) = ui
         .parameter(
             ParameterId::new(1, 1, "voices").unwrap(),
@@ -637,7 +637,7 @@ fn a_step_button_pressed_in_text_mode_saves_the_draft_and_steps_from_it() {
 
 #[test]
 fn inline_readout_reserves_width_and_allows_read_only_text_mode() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let position = ui.signal(String::from("001:01:000"));
     let id = mount(
         &mut ui,
@@ -699,7 +699,7 @@ fn inline_readout_reserves_width_and_allows_read_only_text_mode() {
         property(&ui, "field", "text_editing"),
         InspectValue::Bool(false)
     );
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let load = ui.signal(0.42_f64);
     let percent = NumberFormat::new(
         "100",
@@ -737,7 +737,7 @@ fn a_failing_clipboard_leaves_an_inline_editors_secondary_press_alone() {
             Err(ClipboardError::Failed("boom".into()))
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("Name".to_owned());
     let field = mount(&mut ui, InlineText::new(value));
     ui.set_clipboard(Failing).unwrap();
@@ -764,7 +764,7 @@ fn a_failing_clipboard_leaves_an_inline_editors_secondary_press_alone() {
 
 #[test]
 fn inline_text_edits_on_a_double_click_near_the_first_press_only() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0).unwrap())
         .unwrap();
     let name = ui.signal("Track".to_owned());
@@ -800,7 +800,7 @@ fn inline_text_edits_on_a_double_click_near_the_first_press_only() {
 
 #[test]
 fn inline_text_forgets_a_first_press_when_focus_leaves() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0).unwrap())
         .unwrap();
     let name = ui.signal("Track".to_owned());
@@ -861,7 +861,7 @@ fn wait(ui: &mut Runtime, millis: u64) {
 
 #[test]
 fn a_press_straight_onto_another_segment_shows_no_help_afterwards() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (_, [first, second, _]) = segments(&mut ui);
     support::pointer_at(&mut ui, first, PointerKind::Move);
     wait(&mut ui, 600);
@@ -874,7 +874,7 @@ fn a_press_straight_onto_another_segment_shows_no_help_afterwards() {
 
 #[test]
 fn moving_between_segments_with_the_same_label_starts_help_again() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (_, [_, second, third]) = segments(&mut ui);
     click(&mut ui, second);
     wait(&mut ui, 600);
@@ -889,7 +889,7 @@ fn moving_between_segments_with_the_same_label_starts_help_again() {
 
 #[test]
 fn a_clicked_toggle_shows_help_again_after_focus_left_and_returned() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let on = ui.signal(false);
     ui.set_viewport(Viewport::new(600.0, 300.0, 1.0).unwrap())
         .unwrap();

@@ -470,7 +470,7 @@ mod tests {
         AppError,
     > {
         use crate::{Column, Element, Label, View};
-        let mut runtime = crate::Runtime::new();
+        let mut runtime = crate::noto_runtime();
         let root = runtime.mount_tree(Element::new(
             "root",
             Column::new([

@@ -39,7 +39,7 @@ fn request(endpoint: &Endpoint) {
     endpoint.borrow().as_ref().unwrap().request();
 }
 fn two_windows() -> (Runtime, WidgetId, NativeWindowId, Endpoint, Endpoint, Log) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let a = Endpoint::default();
@@ -119,7 +119,7 @@ fn hidden_window_delivery_is_suspended_without_blocking_visible_requests() {
 }
 #[test]
 fn tool_changes_deliver_one_change_per_global_request() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let a = ToolWindowController::new();
@@ -158,7 +158,7 @@ fn tool_changes_deliver_one_change_per_global_request() {
 
 #[test]
 fn sibling_changes_and_callback_errors_preserve_each_tool_delivery_slot() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let a = ToolWindowController::new();

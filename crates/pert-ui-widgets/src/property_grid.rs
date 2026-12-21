@@ -24,7 +24,7 @@ use std::{
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let name = ui.signal(String::from("Channel 1"));
 /// let row = Property::new("name", "Name", Element::new("input", TextField::new(name)))
 ///     .help("Shown in the mixer");
@@ -70,7 +70,7 @@ impl Property {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::prelude::*;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let editor = TextField::new(ui.signal(String::from("Ch 1"))).key("input");
     /// let row = Property::new("name", "Name", editor)
     ///     .status(FieldStatus::warning("Shortened in the mixer"));
@@ -94,7 +94,7 @@ impl Property {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::prelude::*;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let (name, checked) = (ui.signal(String::from("Ch 1")), ui.signal(FieldStatus::Normal));
     /// let editor = || TextField::new(name.clone()).key("input");
     /// let grid = |row: Property| PropertyGrid::new([row]).key("grid");
@@ -262,7 +262,7 @@ enum Session {
 /// use pert_ui::prelude::*;
 /// use pert_ui::{InspectValue, Viewport};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(480.0, 320.0, 1.0)?)?;
 /// let name = ui.signal(String::from("Channel 1"));
 /// let enabled = ui.signal(true);

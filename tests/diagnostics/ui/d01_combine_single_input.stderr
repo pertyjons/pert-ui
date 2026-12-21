@@ -1,7 +1,7 @@
 error[E0277]: `(&Signal<u32>,)` is not a tuple of 2 to 12 bindings
- --> ui/d01_combine_single_input.rs:6:33
+ --> ui/d01_combine_single_input.rs:7:33
   |
-6 |     let _ = ReadSignal::combine((&count,), |(n,)| *n);
+7 |     let _ = ReadSignal::combine((&count,), |(n,)| *n);
   |             ------------------- ^^^^^^^^^ expected a tuple of signals or read bindings, such as `(&a, &b)`
   |             |
   |             required by a bound introduced by this call

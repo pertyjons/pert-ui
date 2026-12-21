@@ -59,7 +59,10 @@ impl Component for Accent {
         Ok(())
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let theme = ui.theme();
 // Color::from_linear takes linear channels, not sRGB bytes.
 let light = Palette::light()
@@ -113,7 +116,7 @@ modes, since the manager stores them separately.
 ```rust
 use pert_ui::{Color, ColorRole, OpaqueColor, Palette, Runtime, ThemeMode};
 
-let ui = Runtime::new();
+let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 let theme = ui.theme();
 let brand = OpaqueColor::try_from(Color::from_linear(0.05, 0.45, 0.30, 1.0)?)?;
 for mode in [ThemeMode::Dark, ThemeMode::Light] {
@@ -189,7 +192,10 @@ sizes. Local fixed lengths ignore density; theme role overrides remain live.
 
 ```rust
 use pert_ui::{Density, prelude::*};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let theme = ui.theme();
 theme.set_density(Density::Compact)?;
 let metrics = theme.metrics(Density::Compact)?
@@ -232,7 +238,10 @@ any zoom keyboard shortcuts.
 
 ```rust
 use pert_ui::{UiZoom, Viewport, prelude::*};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(800.0, 600.0, 1.5)?)?; // native size/DPI, before zoom
 let settings = ui.ui_settings();
 settings.set_zoom(UiZoom::new(1.25)?)?;
@@ -275,7 +284,10 @@ changes.
 use pert_ui::prelude::*;
 let outline = Shadow::new(Length::new(0.0)?).with_spread(1.5)?;
 let glow = Shadow::new(Length::new(8.0)?).with_spread(1.0)?;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.mount_tree(Element::new("titles", Column::new([
     Element::new("outlined", Label::new("Outlined")
         .style(TextStyle::Heading)
@@ -299,7 +311,10 @@ and caret geometry.
 
 ```rust
 use pert_ui::{TextRenderingMode, Viewport, prelude::*};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(480.0, 120.0, 1.0)?)?;
 ui.mount_tree(Element::new("sample", Label::new("Compare text rendering")))?;
 let settings = ui.ui_settings();
@@ -341,7 +356,10 @@ impl Component for CustomPanel {
         Ok(())
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 ui.mount_tree(Element::new("custom", CustomPanel))?;
 ui.flush(std::time::Duration::ZERO)?;
@@ -368,16 +386,19 @@ text that design tools and users write, and [`Color::to_srgb8`],
 
 # Monospaced values
 
-[`TextStyle::Monospace`] uses bundled Noto Sans Mono at a default 14 logical pixels, with the
-same 1.4 line spacing as body text. Ordinary labels still use Noto Sans. No font
-installation or runtime download is required. Use this preset for aligned values,
-table cells or code; it is a typography choice, not a table widget. A label wraps
-at its allocated width, so use separate grid cells for structured tables.
+[`TextStyle::Monospace`] uses the runtime's [`FontRole::Monospace`] font at a
+default 14 logical pixels, with the same 1.4 line spacing as body text. Ordinary
+labels use [`FontRole::Body`]. Use this preset for aligned values, table cells
+or code; it is a typography choice, not a table widget. A label wraps at its
+allocated width, so use separate grid cells for structured tables.
 
 ```rust
 use pert_ui::{Element, Label, Runtime, TextStyle, Viewport};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(320.0, 100.0, 1.0)?)?;
 ui.mount_tree(Element::new("value", Label::new("0012   -1.50")
     .style(TextStyle::Monospace)))?;
@@ -388,20 +409,26 @@ let _scene = ui.paint()?;
 
 # Fonts, rich labels and icons
 
-Body/heading text defaults to bundled Noto Sans, monospace to Noto Sans Mono, and
-icons to Material Icons Outlined. The text fonts retain their SIL OFL 1.1 licenses
-(shipped with `pert-ui-noto`); the icon font and codepoint catalog retain Apache 2.0
-(shipped with `pert-ui-runtime`). Distributing applications must retain applicable
-font notices. No installation, network request or system font discovery is needed.
+Native `App::new` defaults to operating-system font discovery through
+`pert_ui::system_fonts()` (resolving [`FontRole::Body`] and
+[`FontRole::Monospace`] lazily from installed desktop fonts with per-cluster
+fallback for additional scripts). Built-in icons always use the minimal
+built-in Material Icons Outlined subset shipped with `pert-ui-runtime` (Apache
+2.0). Optional fixed fonts (such as `pert-ui-noto`, SIL OFL 1.1) and optional
+full icon packs (`pert-ui-material-icons`, `pert-ui-material-symbols`) are
+separate crates that applications opt into directly; distributing applications
+must retain applicable font notices.
 
 A runtime's [`FontSource`] is chosen once when it starts via
-[`Runtime::with_fonts`] or `App::fonts` (defaulting to bundled Noto Sans and
-Noto Sans Mono). [`FontSource::fixed`] and [`FontSource::fixed_families`]
-validate explicit body and monospace fonts or multi-face families up front with
-system discovery disabled, while [`FontSource::none`] starts with only the
-built-in icon font so an application can register and assign its own fonts
-during initialization (both [`FontRole::Body`] and [`FontRole::Monospace`] must
-be available after an `App` initializer returns).
+[`Runtime::with_fonts`] or `App::fonts` (where `App::new` defaults to
+`pert_ui::system_fonts()`, while [`Runtime::with_fonts`] takes the source
+explicitly so `pert-ui-runtime` stays OS-service-free). [`FontSource::fixed`]
+and [`FontSource::fixed_families`] validate explicit body and monospace fonts
+or multi-face families up front with system discovery disabled, while
+[`FontSource::none`] starts with only the built-in icon font so an application
+can register and assign its own fonts during initialization (both
+[`FontRole::Body`] and [`FontRole::Monospace`] must be available after an `App`
+initializer returns).
 
 A runtime owns registrations. [`FontData::from_static`] borrows embedded bytes;
 [`FontData::from_owned`] takes bytes loaded by the application. Single-face TTF/OTF
@@ -540,7 +567,7 @@ inspection name; compose [`Tooltip`] to show that name on hover/focus:
 ```rust
 use pert_ui::{Button, Element, Icon, Runtime, Tooltip};
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 ui.mount_tree(Element::new("close", Tooltip::new(
     Element::new("button", Button::icon(Icon::Close, "Close panel", |_| Ok(()))),
     "Close panel",
@@ -561,7 +588,7 @@ replaces all role overrides; omitted roles use the built-in subset for standard
 use pert_ui::{Icon, Runtime};
 use pert_ui_material_icons::MaterialIcons;
 
-let ui = Runtime::new();
+let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 let pack = MaterialIcons::register(&ui.fonts())?;
 let alternate = pack.icon("expand_circle_down")?;
 ui.icons().set(Icon::ChevronDown, alternate)?;
@@ -606,7 +633,10 @@ impl Component for Caption {
         Ok(())
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(240.0, 80.0, 1.0)?)?;
 ui.mount_tree(Element::new("caption", Caption {
     content: RichText::from("Details").leading_icon(Icon::Info),

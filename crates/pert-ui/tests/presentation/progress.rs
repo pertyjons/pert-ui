@@ -8,7 +8,7 @@ const FRAME: Duration = Duration::from_nanos(16_666_667);
 
 /// A bar in a column, bound to a status signal of the same runtime.
 fn setup(initial: ProgressStatus) -> (Runtime, Signal<ProgressStatus>, WidgetId) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let status = ui.signal(initial);
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
@@ -162,7 +162,7 @@ fn counts_map_to_a_fraction_and_semantics_report_it() {
     assert_eq!(ProgressStatus::of(1, 0), ProgressStatus::Indeterminate);
     assert_eq!(ProgressStatus::default(), ProgressStatus::Idle);
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let status = ui.signal(ProgressStatus::of(1, 4));
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
@@ -203,7 +203,7 @@ fn counts_map_to_a_fraction_and_semantics_report_it() {
 const STEP: Duration = Duration::from_millis(100);
 
 fn spinner(busy: bool) -> (Runtime, Signal<bool>, WidgetId) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let signal = ui.signal(busy);
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
@@ -358,7 +358,7 @@ fn reduced_motion_makes_a_busy_spinner_a_still_even_ring() {
 
 #[test]
 fn only_components_that_read_the_motion_preference_are_invalidated() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -434,7 +434,7 @@ fn a_fill_is_set_apart_from_its_track_on_every_neutral_background() {
                 ProgressStatus::Failed(Some(half)),
                 ProgressStatus::Cancelled(Some(half)),
             ] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::support::noto_runtime();
                 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
                     .unwrap();
                 ui.theme().set_mode(mode).unwrap();
@@ -688,7 +688,7 @@ fn an_ended_task_fills_the_track_to_the_fraction_it_reached() {
 
 #[test]
 fn a_described_indeterminate_bar_animates_until_described_otherwise() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -716,7 +716,7 @@ fn a_described_indeterminate_bar_animates_until_described_otherwise() {
 
 #[test]
 fn a_described_busy_spinner_steps_and_a_resting_one_schedules_nothing() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let root = ui

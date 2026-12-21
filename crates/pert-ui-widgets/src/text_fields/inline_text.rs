@@ -60,7 +60,7 @@ use crate::support::{centered, rect};
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, InlineText, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let name = ui.signal(String::from("Draft"));
 /// let field = ui.mount_tree(Element::new("name",
 ///     InlineText::new(name.clone()).placeholder("Untitled")))?;
@@ -186,7 +186,7 @@ impl InlineText {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{InlineText, IntoElement, KeyAction, KeyCode, Runtime, TextCommand};
     /// use std::{cell::RefCell, rc::Rc, time::Duration};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let saved = Rc::new(RefCell::new(Vec::new()));
     /// let describe = |saved: &Rc<RefCell<Vec<String>>>| {
     ///     let saved = saved.clone();
@@ -319,7 +319,7 @@ impl InlineText {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, InlineText, InputRejection, KeyAction, KeyCode, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let name = ui.signal(String::from("Draft"));
     /// let field = ui.mount_tree(Element::new("name", InlineText::new(name.clone())
     ///     .normalize(|text| {
@@ -346,7 +346,7 @@ impl InlineText {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, InlineText, InputRejection, KeyAction, KeyCode, Runtime};
     /// use std::{cell::RefCell, rc::Rc};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let names = Rc::new(RefCell::new(vec![String::from("Bass"), String::from("Drums")]));
     /// let (taken, store) = (names.clone(), names.clone());
     /// let field = ui.mount_tree(Element::new("name", InlineText::controlled("Bass", move |_, text| {
@@ -434,7 +434,7 @@ impl InlineText {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     /// let name = ui.signal(String::from("Mix"));
     /// let rows = ui.signal(ListSource::new(Names(name.clone())));
@@ -517,7 +517,7 @@ impl InlineText {
     /// use pert_ui::prelude::*;
     /// use pert_ui::TextCommandOutcome;
     /// use std::{cell::RefCell, rc::Rc, time::Duration};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let name = ui.signal(String::from("Bass"));
     /// let reports = Rc::new(RefCell::new(Vec::new()));
     /// let seen = reports.clone();

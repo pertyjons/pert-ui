@@ -160,7 +160,17 @@ through the existing text service; no new application API is required.
       led to fixing `crates/pert-ui/tests/features/system_fonts.rs` using
       `#[ignore]` on subprocess helpers (now self-re-executed via env var so
       `pert-ui-native-checks --list` includes only real native checks).
-  - **Still unverified before F5:** Windows 11 25H2 (DirectWrite, `msyh.ttc`
+  - **F5 external minimal release binary check (2026-12-21, Linux x86_64):**
+    An external crate depending only on `pert-ui` (default `desktop` feature)
+    running `App::new("Minimal", ...)` built cleanly (`--release`), ran
+    `--headless` via `pert_ui::system_fonts()`, carried zero `pert-ui-noto`,
+    `pert-ui-material-icons` or `pert-ui-material-symbols` edges in
+    `cargo tree --edges normal`, and measured **17,107,472 bytes** stripped.
+    Direct byte inspection confirmed `NotoSans.ttf`, `NotoSansMono.ttf`,
+    `MaterialIconsOutlined-Regular.otf` and
+    `MaterialSymbolsOutlined-Regular.ttf` are all absent from the binary, while
+    only the 6,080-byte `MaterialIconsOutlined-Builtin.otf` subset is present.
+  - **Still unverified on other platforms:** Windows 11 25H2 (DirectWrite, `msyh.ttc`
     sizing, upstream `backend/dwrite.rs:54` disposition) and macOS Tahoe 26
     (CoreText, `Menlo` preference, `PingFang.ttc` sizing) have **no execution
     evidence**.

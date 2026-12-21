@@ -193,7 +193,7 @@ mod widget {
 #[test]
 fn a_custom_component_is_written_from_component_and_driven_from_testing()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 50.0, 1.0)?)?;
     let presses = Rc::new(Cell::new(0));
     let color = ui.signal(Color::ACCENT);

@@ -19,7 +19,7 @@ fn scene(
     scale: f64,
     draw: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
 ) -> Result<DisplayList, DrawError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(64.0, 64.0, scale)?)?;
     ui.mount_tree(Element::new("draw", Draw(draw)))?;
     ui.flush(Duration::ZERO)?;
@@ -379,7 +379,7 @@ fn builders_and_styles_reject_invalid_input() {
 #[test]
 fn oversized_rasters_are_rejected_and_the_clip_bounds_the_work() -> TestResult {
     let huge = || Path::polygon(square(0.0, 0.0, 5000.0, true));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(5000.0, 5000.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "large",
@@ -583,7 +583,7 @@ fn joins_follow_the_exact_tangents_not_the_flattened_segments() -> TestResult {
 #[test]
 fn empty_nested_clips_omit_vector_commands_and_resources_before_rasterization() -> TestResult {
     for visible in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(64.0, 64.0, 1.25)?)?;
         ui.mount_tree(Element::new(
             "draw",
@@ -629,7 +629,7 @@ fn empty_nested_clips_omit_vector_commands_and_resources_before_rasterization() 
 fn huge_uncropped_strokes_render_all_visible_rows_without_index_overflow() -> TestResult {
     let lowered =
         |height: f32| -> Result<Result<DisplayList, DrawError>, Box<dyn std::error::Error>> {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(10.0, height, 1.0)?)?;
             ui.mount_tree(Element::new(
                 "draw",

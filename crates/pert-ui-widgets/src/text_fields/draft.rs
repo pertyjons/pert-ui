@@ -475,7 +475,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 100.0, 1.0)?)?;
     /// let draft = DraftEditorController::new();
     /// let owner = ui.mount_tree(Element::new("owner", Owner {
@@ -721,7 +721,7 @@ impl<P: Copy + PartialEq + 'static> DraftEditorController<P> {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 100.0, 1.0)?)?;
 /// let value = ui.signal("120".to_owned());
 /// let draft = DraftEditorController::new();

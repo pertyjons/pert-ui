@@ -7,7 +7,7 @@ fn mount(
     width: f32,
     height: f32,
 ) -> (Runtime, WidgetId, ToolWindowController, Signal<bool>) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
         .unwrap();
     let controller = ToolWindowController::new();
@@ -335,7 +335,7 @@ fn a_drag_resting_near_an_edge_scrolls_the_stripe() {
 #[test]
 fn pressing_an_end_button_preserves_the_outer_scroll_offset()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640., 480., 1.25)?)?;
     let ctrl = ToolWindowController::new();
     let mut layout = ToolWindowLayout::new(Element::new("main", Label::new("main")))

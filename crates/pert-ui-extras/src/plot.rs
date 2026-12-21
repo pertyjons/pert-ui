@@ -16,7 +16,7 @@
 //! let list = rows.list_rows(|r| r.id.to_string(), |r| Label::new(r.value.to_string()));
 //! let id = PlotSeriesId::new();
 //! let line = PlotSeries::line_from(id, &rows, |r| (r.time, r.value))?;
-//! let ui = Runtime::new();
+//! let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 //! let data = ui.signal(PlotData::new([line])?);
 //! assert_eq!(list.key(1).as_deref(), Some("2"));
 //! assert_eq!(data.get()?.series()[0].runs()[0][1], (2., 4.));

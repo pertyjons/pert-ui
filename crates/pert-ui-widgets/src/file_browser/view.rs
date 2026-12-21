@@ -144,7 +144,7 @@ impl FileBrowser {
     /// ```
     /// use pert_ui_widgets::{FileBrowser, FileBrowserController, Length, ListSelection,
     ///     Runtime, SelectionMode, SplitSizing};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui_widgets::FontSource::none());
     /// let files = FileBrowserController::new(&ui,
     ///     ListSelection::new(&ui, SelectionMode::Single), ["/"], |_| {})?;
     /// let _browser = FileBrowser::new(&files, 24.0)?

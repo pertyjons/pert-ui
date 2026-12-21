@@ -89,7 +89,7 @@ mod tests {
     }
     #[test]
     fn motion_bursts_are_bounded_and_release_receives_the_last_position() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
             .unwrap();
         let events = Rc::new(RefCell::new(Vec::new()));
@@ -145,7 +145,7 @@ mod tests {
     }
     #[test]
     fn queued_and_stationary_motion_follow_zoom_and_native_scale_changes() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.5).unwrap())
             .unwrap();
         let events = Rc::new(RefCell::new(Vec::new()));
@@ -186,7 +186,7 @@ mod tests {
     }
     #[test]
     fn split_release_uses_latest_motion_and_context_loss_cancels() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 120.0, 1.0).unwrap())
             .unwrap();
         let split = ui

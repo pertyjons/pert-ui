@@ -11,7 +11,7 @@ use pert_ui::*;
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn ui() -> TestResult<Runtime> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     Ok(ui)
 }
@@ -475,7 +475,7 @@ fn drop_operation_sets_are_lists_of_operations() -> TestResult {
 #[test]
 fn the_unbounded_collection_code_round_trips() -> TestResult {
     // Added with inspection schema 14.
-    assert!(Runtime::new().inspect().schema_version >= 14);
+    assert!(crate::support::noto_runtime().inspect().schema_version >= 14);
     // Only the runtime builds a report, so a tool reads it as JSON like this.
     let report: ValidationReport = serde_json::from_str(
         r#"{
@@ -583,7 +583,7 @@ fn queries_and_their_results_round_trip() -> TestResult {
 
 #[test]
 fn typed_capture_targets_serialize_as_their_variants() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let primary = ui.primary_window();
     let window = CaptureTarget::window(&primary);
     assert_eq!(window, CaptureTarget::Window(primary.id()));
@@ -682,7 +682,7 @@ fn capture_types_round_trip() -> TestResult {
 #[test]
 fn a_warning_description_round_trips_and_is_a_required_field() -> TestResult {
     // Added with inspection schema 15.
-    assert!(Runtime::new().inspect().schema_version >= 15);
+    assert!(crate::support::noto_runtime().inspect().schema_version >= 15);
     let warned = Semantics::new(SemanticRole::Field)
         .description("Looks unusual")
         .warning(true);
@@ -784,7 +784,7 @@ fn snapshots_and_query_results_carry_item_bounds_and_decode_only_schema_26() -> 
     assert_eq!(items(&round_trip(&query)?.components), expected);
 
     // Empty envelopes decode at 26, and no other revision does.
-    let empty = serde_json::to_string(&Runtime::new().inspect())?;
+    let empty = serde_json::to_string(&crate::support::noto_runtime().inspect())?;
     assert_eq!(
         serde_json::from_str::<InspectionSnapshot>(&empty)?.schema_version,
         26

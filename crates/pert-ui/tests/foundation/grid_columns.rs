@@ -40,7 +40,7 @@ fn n(value: u16) -> NonZeroU16 {
 }
 
 fn mount(width: f32, root: Element) -> (Runtime, WidgetId) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 400.0, 1.0).unwrap())
         .unwrap();
     let root = ui.mount_tree(root).unwrap();
@@ -651,7 +651,7 @@ fn a_wider_span_still_raises_a_theme_floor() {
 
 #[test]
 fn closing_the_only_control_section_keeps_the_card_width() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 400.0, 1.0).unwrap())
         .unwrap();
     let open = ui.signal(true);
@@ -782,7 +782,7 @@ fn a_cell_minimum_that_overflows_fails_layout() {
         (2, ColumnMinimum::fixed(huge), vec![block("a", 10.0)]),
         (2, ColumnMinimum::fixed(huge), Vec::new()),
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
             .unwrap();
         let theme = ui.theme();

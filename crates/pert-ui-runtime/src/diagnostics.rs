@@ -569,7 +569,7 @@ impl SemanticItem {
     /// #         cx.place(0, Rect::new(0.0, 24.0, 200.0, 30.0)?)
     /// #     }
     /// # }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     /// let root = ui.mount_tree(Element::new(
     ///     "page",

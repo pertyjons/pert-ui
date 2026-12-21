@@ -7,7 +7,7 @@ use std::{cell::Cell, rc::Rc};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -637,7 +637,7 @@ fn the_reveal_queue_is_bounded_and_shutdown_cancels_it() -> TestResult {
 #[test]
 fn a_request_for_another_runtime_is_refused() {
     let mut ui = ui();
-    let mut other = Runtime::new();
+    let mut other = crate::support::noto_runtime();
     let foreign = other
         .mount_tree(Element::new("x", Label::new("x")))
         .unwrap();
@@ -731,7 +731,7 @@ fn a_hidden_list_serves_its_request_when_shown() -> TestResult {
 fn a_list_removed_before_mounting_the_row_cancels_its_receipt() -> TestResult {
     // Without a window extent the list has no viewport: it serves the
     // request but mounts nothing.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let controller = ListController::new(&ui);
     let items = ui.signal(ListSource::new(Rows(10_000)));
     let list = ui.mount_tree(Element::new(

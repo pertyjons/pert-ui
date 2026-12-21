@@ -33,7 +33,7 @@ use crate::{ReadSignal, RichText, RuntimeError, Signal, StringRole, UpdateContex
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{Runtime, StringRole, TextSource};
 ///
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let title = ui.signal(String::from("Mixer"));
 /// let bound = TextSource::from(title.read_only());
 /// assert!(bound.is_bound());
@@ -239,11 +239,10 @@ impl From<&ReadSignal<RichText>> for TextSource {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Runtime;
 
     #[test]
     fn only_library_defaults_show_text_before_the_first_read() {
-        let ui = Runtime::new();
+        let ui = crate::text::fonts::test_runtime();
         let table = ui.signal("Close".to_owned());
         let role = StringRole::WindowClose;
         let library = TextSource::library(role, "Close".into());

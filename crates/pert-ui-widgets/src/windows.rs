@@ -335,7 +335,7 @@ impl FloatingWindow {
     ///
     /// ```
     /// use pert_ui_widgets::{Color, Element, FloatingWindow, Gradient, Label, Point, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui_widgets::FontSource::none());
     /// let ramp = Gradient::linear(Point::default(), Point::new(40., 0.)?,
     ///     [(0., Color::ACCENT), (1., Color::SURFACE)])?;
     /// let window = FloatingWindow::new(&ui, "output", "Output",
@@ -412,7 +412,7 @@ impl FloatingWindow {
     /// };
     /// use std::{cell::RefCell, rc::Rc, time::Duration};
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let reports = Rc::new(RefCell::new(Vec::new()));
     /// let log = reports.clone();
     /// let window = FloatingWindow::new(&ui, "mixer", "Mixer", Element::new("body", Label::new("Kanaler")))
@@ -503,7 +503,7 @@ impl FloatingWindow {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, FloatingWindow, Label, Runtime, WindowLayer};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let window = FloatingWindow::new(&ui, "mixer", "Mixer", Element::new("body", Label::new("Kanaler")))
     ///     .minimizable(true)
     ///     .minimize_label("Minimera eller återställ")

@@ -1,6 +1,6 @@
 # pert-ui-noto
 
-Bundled Noto Sans and Noto Sans Mono variable font bytes for pert-ui. This
+Optional Noto Sans and Noto Sans Mono variable font bytes for pert-ui. This
 standalone asset crate has no runtime or library dependencies and embeds each
 unmodified TrueType font file once in static read-only storage.
 

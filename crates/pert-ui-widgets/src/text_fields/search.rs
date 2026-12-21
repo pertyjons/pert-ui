@@ -80,7 +80,7 @@ pub enum SearchKey {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, KeyAction, KeyCode, Runtime, SearchField, SearchKey};
 /// use std::{cell::RefCell, rc::Rc};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let query = ui.signal(String::new());
 /// let keys = Rc::new(RefCell::new(Vec::new()));
 /// let seen = keys.clone();
@@ -228,7 +228,7 @@ impl SearchField {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, Runtime, SearchField, StringRole, UiStrings};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let query = ui.signal(String::new());
     /// ui.mount_tree(Element::new(
     ///     "find",

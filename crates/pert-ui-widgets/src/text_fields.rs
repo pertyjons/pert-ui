@@ -207,7 +207,7 @@ type RefusalReport =
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, KeyAction, KeyCode, Runtime, TextField};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let tag = ui.signal(String::new());
 /// let field = ui.mount_tree(Element::new("tag",
 ///     TextField::new(tag.clone()).normalize(|text| Ok(text.trim().to_lowercase()))))?;
@@ -222,7 +222,7 @@ type RefusalReport =
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, Runtime, TextField};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let name = ui.signal(String::from("Example"));
 /// let field = ui.mount_tree(Element::new("name", TextField::new(name.clone())))?;
 /// ui.focus(&field)?;
@@ -249,7 +249,8 @@ description_debug!(TextField);
 
 /// A multiline local text editor with monospace typography by default.
 ///
-/// Uses bundled Noto Sans Mono, a 320-pixel preferred width and six visible lines.
+/// Uses [`TextStyle::Monospace`] (`FontRole::Monospace`), a 320-pixel preferred
+/// width and six visible lines.
 /// Soft wraps to its allocation and scrolls internally to reveal the caret;
 /// wheel scrolls the text. Enter inserts LF, Tab traverses focus. Pasted CRLF,
 /// CR, NEL, vertical tab, form feed and the Unicode line and paragraph
@@ -261,8 +262,8 @@ description_debug!(TextField);
 ///
 /// A tab stays U+0009 in the binding, clipboard, inspection and undo history,
 /// and the caret moves over it as one grapheme. It is shown as blank space as
-/// wide as the font's shaped advance for it, one character cell with the
-/// bundled monospace font, not as an aligned tab stop, so tabs do not line up
+/// wide as the font's shaped advance for it (one character cell in fixed-width
+/// monospace fonts such as Noto Sans Mono), not as an aligned tab stop, so tabs do not line up
 /// columns of unequal text. A tab that a registered font ligates with
 /// printable text keeps that glyph, as [`TextLayout`](crate::TextLayout)
 /// describes.
@@ -337,7 +338,7 @@ description_debug!(TextField);
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, Runtime, TextArea};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let notes = ui.signal(String::from("First line\nSecond line"));
 /// ui.mount_tree(Element::new("notes", TextArea::new(notes)))?;
 /// # Ok::<(), pert_ui::RuntimeError>(())
@@ -496,7 +497,7 @@ macro_rules! editor_api {
             ///     Element, Field, FieldStatus, FormFields, InputRejection, KeyAction, KeyCode,
             ///     Runtime, TextField,
             /// };
-            /// let mut ui = Runtime::new();
+            /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
             /// let form = FormFields::new(&ui);
             /// let handle = form.field("name")?;
             /// let status = handle.clone();
@@ -686,7 +687,7 @@ macro_rules! editor_api {
             /// # use pert_ui_widgets as pert_ui;
             /// use pert_ui::prelude::*;
             /// use pert_ui::KeyAction;
-            /// let mut ui = Runtime::new();
+            /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
             /// let form = FormFields::new(&ui);
             /// let handle = form.field("name")?;
             /// let name = ui.signal(String::new());
@@ -745,7 +746,7 @@ macro_rules! editor_api {
             /// # use pert_ui_widgets as pert_ui;
             #[doc = concat!(" use pert_ui::{IntoElement, Runtime, TextEditError, ", stringify!($name), "};")]
             /// use std::time::Duration;
-            /// let mut ui = Runtime::new();
+            /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
             /// let body = ui.signal(String::new());
             /// let problem = ui.signal(None::<TextEditError>);
             /// let report = problem.clone();
@@ -1028,7 +1029,7 @@ impl TextField {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, Runtime, TextField};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let password = ui.signal(String::new());
     /// let field = ui.mount_tree(Element::new("password",
     ///     TextField::new(password.clone()).concealed(true).revealable(true)))?;
@@ -1072,7 +1073,7 @@ impl TextField {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, Runtime, TextField};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let query = ui.signal("draft".to_owned());
     /// ui.mount_tree(Element::new("name", TextField::new(query.clone()).clearable(true)))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -4141,7 +4142,7 @@ mod tests {
     /// distinct constants today; this keeps that true.
     #[test]
     fn field_menu_is_always_constructible() {
-        let ui = Runtime::new();
+        let ui = crate::noto_runtime();
         let value = ui.signal(String::new());
         assert!(FieldMenu::new(&value).is_ok());
         let mut keys: Vec<_> = FieldMenu::ACTIONS.iter().map(|(_, key, _)| *key).collect();

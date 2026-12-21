@@ -44,7 +44,7 @@ fn stage(
     mode: SelectionMode,
     reorderable: bool,
 ) -> Result<Stage, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let names: Vec<_> = KEYS
         .iter()

@@ -33,7 +33,7 @@ fn scene_keeps_parent_body_child_and_foreground_order() -> TestResult {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(20.0, 20.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "parent",
@@ -81,7 +81,7 @@ impl Component for Rectangle {
 
 #[test]
 fn paint_settles_mapped_values_before_checking_for_pending_updates() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100., 40., 1.)?)?;
     let value = ui.signal(0);
     let paints = Rc::new(Cell::new(0));
@@ -109,7 +109,7 @@ fn paint_settles_mapped_values_before_checking_for_pending_updates() -> TestResu
 
 #[test]
 fn unchanged_components_keep_drawing_across_other_updates_and_exposure() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(960.0, 640.0, 1.5)?)?;
     let value = ui.signal(0);
     let other = ui.signal(0);
@@ -151,7 +151,7 @@ fn unchanged_components_keep_drawing_across_other_updates_and_exposure() -> Test
 
 #[test]
 fn failed_paint_is_retryable_and_restores_write_phase() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     // A real viewport, so the retried drawing lands in the scene: the default
     // zero-sized one clips every component away and composes nothing.
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
@@ -248,7 +248,7 @@ impl Component for MeasuredText {
 #[test]
 fn text_prepared_in_measure_paints_its_coverage_in_every_mode() -> TestResult {
     for mode in [TextRenderingMode::LineMask, TextRenderingMode::PhaseLine] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.ui_settings().set_text_rendering(mode)?;
         ui.set_viewport(Viewport::new(300.0, 300.0, 1.5)?)?;
         ui.mount_tree(Element::new(
@@ -335,7 +335,7 @@ fn shape_clips_elide_soundly_and_layers_restore_on_panic() -> TestResult {
                inner: Rect,
                inset: Length|
      -> Result<DisplayList, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
         let elem = if inset.get() > 0.0 {
             struct Parent(Shape, Length, Option<Element>);
@@ -434,7 +434,7 @@ fn shape_clips_elide_soundly_and_layers_restore_on_panic() -> TestResult {
         }
     }
     let ran = Rc::new(Cell::new(false));
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new("t", TransparentGroup(ran.clone())))?;
     ui.flush(ui.now())?;
@@ -469,7 +469,7 @@ fn shape_clips_elide_soundly_and_layers_restore_on_panic() -> TestResult {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new("recover", PanicRecover))?;
     ui.flush(ui.now())?;
@@ -521,7 +521,7 @@ fn container_opacity_signal_merging_non_drawing_wrappers_and_view_scaling() -> T
         }
     }
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "wrapper",
@@ -543,7 +543,7 @@ fn container_opacity_signal_merging_non_drawing_wrappers_and_view_scaling() -> T
 
     // Container opacity + clip_shape without outer fill merges into ONE PushLayer.
     // Reactive opacity_signal invalidates paint only without repainting the child.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let child_paints = Rc::new(Cell::new(0));
     let op = ui.signal(Opacity::new(0.6)?);
@@ -583,7 +583,7 @@ fn container_opacity_signal_merging_non_drawing_wrappers_and_view_scaling() -> T
     ));
 
     // ViewTransform scales LayerClip rect and corner radii.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let zoom = ZoomController::new(&ui);
     zoom.set(ViewTransform::new(
@@ -634,7 +634,7 @@ fn promoted_overlay_escapes_ancestor_layer_and_transparent_skips_subtree() -> Te
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 160.0, 1.0)?)?;
     let open = ui.signal(true);
     ui.mount_tree(Element::new(
@@ -690,7 +690,7 @@ fn promoted_overlay_escapes_ancestor_layer_and_transparent_skips_subtree() -> Te
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
     let paints = Rc::new(Cell::new(0));
     ui.mount_tree(Element::new(
@@ -722,7 +722,7 @@ fn container_clip_shape_matches_border_and_non_presented_opacity_schedules_paint
     // 1. Container::clip_shape with border_role uses the same custom silhouette
     // for background fill, border stroke, and inset child clip.
     let custom = Shape::cut_top_right(Length::from(12));
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(80.0, 80.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "card",
@@ -791,7 +791,7 @@ fn container_clip_shape_matches_border_and_non_presented_opacity_schedules_paint
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
     let alpha = ui.signal(Opacity::new(0.5)?);
     ui.mount_tree(Element::new(
@@ -852,7 +852,7 @@ fn bordered_container_and_group_clip_children_to_rounded_corners() -> TestResult
     }
 
     // Bordered Container automatically clips children to rounded corners inset by BorderWidth.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(80.0, 80.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "card",
@@ -875,7 +875,7 @@ fn bordered_container_and_group_clip_children_to_rounded_corners() -> TestResult
     );
 
     // Passing `clip_shape(Shape::RECTANGLE)` selects a square frame and rectangular child clip.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(80.0, 80.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "card",
@@ -898,7 +898,7 @@ fn bordered_container_and_group_clip_children_to_rounded_corners() -> TestResult
     // Group has `clips_children() == false` so neither framed nor frameless Group
     // opens a child clip layer.
     for frameless in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(80.0, 80.0, 1.0)?)?;
         let mut group = Group::new(Element::new("body", FullFill)).padding(Length::from(0));
         if frameless {
@@ -932,7 +932,7 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
     }
 
     // 1. Resizable FloatingWindow keeps body clear of corners (header + grip) so clip elides.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 240.0, 1.0)?)?;
     let resizable_win = FloatingWindow::new(
         &ui,
@@ -955,7 +955,7 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
     );
 
     // 2. Non-resizable FloatingWindow has content reaching bottom corners and emits PushLayer.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 240.0, 1.0)?)?;
     let fixed_win = FloatingWindow::new(
         &ui,
@@ -984,7 +984,7 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
     // 3. Hovered title overlay rounds TopLeft only when title-bar actions exist,
     // and both top corners when there are no actions.
     for (closable, expect_top_right_round) in [(true, false), (false, true)] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 240.0, 1.0)?)?;
         let win = FloatingWindow::new(
             &ui,
@@ -1035,7 +1035,7 @@ fn floating_window_and_tool_window_clip_children_and_round_title_hover() -> Test
     }
 
     // 4. Floating ToolWindow clips full-bleed child content to rounded corners inset by border.
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let layout = ToolWindowLayout::new(Element::new("editor", Label::new("Main")))
@@ -1127,7 +1127,7 @@ fn drag_preview_defaults_to_translucent_group_and_accepts_opacity_override() -> 
         (Some(Opacity::TRANSPARENT), None, Some(0.0), false),
     ];
     for (override_op, expected_layer, expected_inspect, expect_fill) in cases {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
         ui.mount_tree(Element::new(
             "src",
@@ -1191,7 +1191,7 @@ fn a_shape_under_a_view_transform_is_composed_at_its_displayed_size()
             )
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let zoom = ZoomController::new(&ui);
     let paints = std::rc::Rc::new(std::cell::Cell::new(0));

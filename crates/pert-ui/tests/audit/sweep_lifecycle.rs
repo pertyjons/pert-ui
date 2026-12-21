@@ -4,7 +4,7 @@ use pert_ui::*;
 use std::time::Duration;
 
 fn runtime() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -236,7 +236,7 @@ fn a_replaced_toast_queue_forgets_the_hovered_control() {
 
 #[test]
 fn a_narrow_floating_window_ends_its_title_in_an_ellipsis() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let title = "A very long window title that cannot fit a narrow frame";
@@ -321,7 +321,7 @@ fn a_modified_escape_leaves_shown_help_to_its_command() {
 #[test]
 fn a_narrow_tool_window_header_fits_its_title_beside_its_controls() {
     let panel = |width: f32, title: &str| {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(width, 300.0, 1.0).unwrap())
             .unwrap();
         let controller = ToolWindowController::new();

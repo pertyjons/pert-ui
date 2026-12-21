@@ -25,7 +25,7 @@ impl Component for Bounce {
 
 #[test]
 fn focus_feedback_is_bounded_diagnosed_and_repairable() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let active = Rc::new(Cell::new(true));
     let updates = Rc::new(Cell::new(0));
     let a = ui.mount_tree(Element::new(
@@ -80,7 +80,7 @@ fn focus_feedback_is_bounded_diagnosed_and_repairable() -> Result<(), RuntimeErr
 
 #[test]
 fn wave_limit_does_not_limit_number_of_independent_components() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let updates = Rc::new(Cell::new(0));
     let active = Rc::new(Cell::new(false));
     for index in 0..1000 {
@@ -99,7 +99,7 @@ fn wave_limit_does_not_limit_number_of_independent_components() -> Result<(), Ru
 
 #[test]
 fn host_error_cleanup_preserves_numeric_draft_without_saving() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 100.0, 1.0).unwrap())?;
     let value = ui.signal(1_i64);
     let id = ui.mount_tree(Element::new("number", IntegerInput::new(value.clone())))?;
@@ -137,7 +137,7 @@ impl Component for Revealer {
 }
 #[test]
 fn nested_focus_reveal_flushes_share_the_outer_budget() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())?;
     let active = Rc::new(Cell::new(false));
     let updates = Rc::new(Cell::new(0));
@@ -209,7 +209,7 @@ impl Component for HeldParent {
 fn recovery_and_window_focus_loss_cancel_bubbling_keyboard_recipients() -> Result<(), RuntimeError>
 {
     for focus_loss in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let held = Rc::new(Cell::new(false));
         let resets = Rc::new(Cell::new(0));
         let root = ui.mount_tree(

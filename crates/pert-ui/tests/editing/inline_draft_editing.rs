@@ -59,7 +59,7 @@ fn mount(ui: &mut Runtime, control: Element) -> Result<(WidgetId, WidgetId, Rc<C
 #[test]
 fn a_typing_row_answers_its_keys_before_capture_commands() -> TestResult {
     // An integer row: Enter saves, and neither Enter nor the arrows run the command.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(8_i64);
     let (_, _, hits) = mount(
         &mut ui,
@@ -73,7 +73,7 @@ fn a_typing_row_answers_its_keys_before_capture_commands() -> TestResult {
     assert_eq!(hits.get(), 0, "the row took Enter and Up");
 
     // A label: Escape restores, and does not run the command.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal("Lead".to_owned());
     let (_, _, hits) = mount(
         &mut ui,
@@ -91,7 +91,7 @@ fn a_typing_row_answers_its_keys_before_capture_commands() -> TestResult {
     assert_eq!(hits.get(), 0, "the label took Enter and Escape");
 
     // A readout: Escape leaves text mode without running the command.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("001:01:000".to_owned());
     let (_, _, hits) = mount(
         &mut ui,
@@ -107,7 +107,7 @@ fn a_typing_row_answers_its_keys_before_capture_commands() -> TestResult {
 
 #[test]
 fn a_press_on_a_typing_rows_caption_keeps_its_text_mode() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 60.0, 1.0)?)?;
     let value = ui.signal(8_i64);
     let rows: Vec<Element> = std::iter::once(Element::new(
@@ -144,7 +144,7 @@ fn a_press_on_a_typing_rows_caption_keeps_its_text_mode() -> TestResult {
 
 #[test]
 fn the_wheel_does_not_step_through_a_composition() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 200.0, 1.0)?)?;
     let value = ui.signal(8_i64);
     let root = ui.mount_tree(Element::new(
@@ -186,7 +186,7 @@ fn the_wheel_does_not_step_through_a_composition() -> TestResult {
 #[test]
 fn a_slider_records_cancelled_when_text_mode_ends_unsaved() -> TestResult {
     for end in ["escape", "focus loss"] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(600.0, 200.0, 1.0)?)?;
         let (parameter, _host) = ui.parameter(
             ParameterId::new(1, 1, "amount")?,
@@ -223,7 +223,7 @@ fn a_slider_records_cancelled_when_text_mode_ends_unsaved() -> TestResult {
 
 #[test]
 fn describing_a_typing_numeric_row_again_keeps_its_draft() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 200.0, 1.0)?)?;
     let value = ui.signal(8_i64);
     let row = || {
@@ -258,7 +258,7 @@ fn describing_a_typing_numeric_row_again_keeps_its_draft() -> TestResult {
 
 #[test]
 fn a_press_on_other_content_still_moves_focus_as_before() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 60.0, 1.0)?)?;
     let text = ui.signal("draft".to_owned());
     let rows: Vec<Element> = [
@@ -290,7 +290,7 @@ fn a_press_on_other_content_still_moves_focus_as_before() -> TestResult {
 
 #[test]
 fn a_typing_slider_answers_its_keys_and_ignores_the_wheel_while_composing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, _host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 100.0, 10.0)?,

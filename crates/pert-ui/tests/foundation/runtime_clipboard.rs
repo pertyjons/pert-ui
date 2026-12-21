@@ -18,7 +18,7 @@ impl Clipboard for Memory {
 
 #[test]
 fn a_command_copies_without_moving_focus() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let memory = Memory::default();
     ui.set_clipboard(memory.clone()).unwrap();
     let name = ui.signal("draft".to_owned());
@@ -51,7 +51,7 @@ fn a_command_copies_without_moving_focus() {
 
 #[test]
 fn without_a_service_or_after_shutdown_the_clipboard_is_refused() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     assert!(matches!(
         ui.set_clipboard_text("x"),
         Err(RuntimeError::Clipboard(ClipboardError::Unavailable))
@@ -78,7 +78,7 @@ impl Clipboard for Busy {
 
 #[test]
 fn a_failing_service_reports_its_own_error() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_clipboard(Busy).unwrap();
     assert!(matches!(
         ui.clipboard_text(),

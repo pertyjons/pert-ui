@@ -41,7 +41,7 @@ fn windows(ui: &mut Runtime) -> Result<Vec<(NativeWindowId, WidgetId)>, RuntimeE
 }
 #[test]
 fn three_unfocused_windows_route_application_once_and_window_locally() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     let opened = ui.signal(0);
     let written = opened.clone();
@@ -88,7 +88,7 @@ fn three_unfocused_windows_route_application_once_and_window_locally() -> Result
 }
 #[test]
 fn layout_identity_disabled_reservation_rebinding_and_conflicts() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     ui.select_window(&roots[1].0)?;
     let count = ui.signal(0);
@@ -131,7 +131,7 @@ fn layout_identity_disabled_reservation_rebinding_and_conflicts() -> Result<(), 
 #[test]
 fn empty_text_undo_reserves_layout_chord_and_custom_text_phase_runs_once()
 -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())?;
     let text = ui.signal("Empty history".to_owned());
     let field = ui.mount_tree(Element::new("text", TextField::new(text)))?;
@@ -149,7 +149,7 @@ fn empty_text_undo_reserves_layout_chord_and_custom_text_phase_runs_once()
 #[test]
 fn orphan_repeats_never_reestablish_pressed_state_or_trigger_new_command()
 -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.register_command(
         "Preview",
         CommandScope::Application,
@@ -168,7 +168,7 @@ fn orphan_repeats_never_reestablish_pressed_state_or_trigger_new_command()
 }
 #[test]
 fn removed_command_consumes_its_remaining_repeats_and_release() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let id = ui.register_command(
         "Once",
         CommandScope::Application,
@@ -196,7 +196,7 @@ fn removed_command_consumes_its_remaining_repeats_and_release() -> Result<(), Ru
 }
 #[test]
 fn captured_menu_target_is_not_retargeted_after_movement_or_hiding() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     ui.select_window(&roots[1].0)?;
     let id = ui.register_command("Menu", CommandScope::Application, vec![], |_, _| Ok(()))?;
@@ -213,7 +213,7 @@ fn captured_menu_target_is_not_retargeted_after_movement_or_hiding() -> Result<(
         ui.invoke_command(&id, context),
         Err(RuntimeError::StaleCommandTarget)
     );
-    let mut other = Runtime::new();
+    let mut other = crate::support::noto_runtime();
     let other_id =
         other.register_command("Other", CommandScope::Application, vec![], |_, _| Ok(()))?;
     assert_eq!(
@@ -225,7 +225,7 @@ fn captured_menu_target_is_not_retargeted_after_movement_or_hiding() -> Result<(
 #[test]
 fn held_input_has_one_terminal_outcome_and_never_leaks_after_focus_loss() -> Result<(), RuntimeError>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     ui.select_window(&roots[1].0)?;
     let events = Rc::new(RefCell::new(Vec::new()));
@@ -266,7 +266,7 @@ fn held_input_has_one_terminal_outcome_and_never_leaks_after_focus_loss() -> Res
 }
 #[test]
 fn held_release_removes_ownership_before_failing_callback() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let owner = ui.mount_tree(Element::new("view", Label::new("Owner")))?;
     let cancellations = ui.signal(0);
     let written = cancellations.clone();
@@ -298,7 +298,7 @@ fn held_release_removes_ownership_before_failing_callback() -> Result<(), Runtim
 #[test]
 fn application_modal_blocks_other_roots_and_preserves_its_editor_input() -> Result<(), RuntimeError>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())?;
     let state = DialogController::new(&ui);
     let text = ui.signal("Dialog draft".to_owned());
@@ -368,7 +368,7 @@ fn application_modal_blocks_other_roots_and_preserves_its_editor_input() -> Resu
 #[test]
 fn view_pointer_selects_target_without_focus_or_registered_view_bindings()
 -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())?;
     let root = ui.mount_tree(Element::new(
         "rows",
@@ -395,7 +395,7 @@ fn view_pointer_selects_target_without_focus_or_registered_view_bindings()
 }
 #[test]
 fn queued_button_uses_same_disabled_and_modal_admission_path() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let owner = ui.mount_tree(Element::new("owner", Label::new("Owner")))?;
     let id = ui.register_command("Disabled", CommandScope::Application, vec![], |_, _| {
         panic!("disabled button invoked")
@@ -417,7 +417,7 @@ fn queued_button_uses_same_disabled_and_modal_admission_path() -> Result<(), Run
 #[test]
 fn queued_commands_schedule_work_and_revalidate_modals_between_actions() -> Result<(), RuntimeError>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())?;
     let state = DialogController::new(&ui);
     let owner = ui.mount_tree(Element::new(
@@ -461,7 +461,7 @@ fn queued_commands_schedule_work_and_revalidate_modals_between_actions() -> Resu
 }
 #[test]
 fn held_modal_admission_and_initial_callback_failure_cancel_once() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())?;
     let state = DialogController::new(&ui);
     ui.mount_tree(Element::new(
@@ -517,7 +517,7 @@ fn held_modal_admission_and_initial_callback_failure_cancel_once() -> Result<(),
 #[test]
 fn command_info_and_invocation_use_same_window_and_sanitized_optional_focus()
 -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     ui.select_window(&roots[1].0)?;
     let child = ui.children(&roots[1].1)?[0].clone();
@@ -551,7 +551,7 @@ fn command_info_and_invocation_use_same_window_and_sanitized_optional_focus()
 
 #[test]
 fn queued_command_finishes_when_every_native_root_is_hidden() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let owner = ui.mount_tree(Element::new("owner", Label::new("Owner")))?;
     let id = ui.register_command(
         "Hidden action",
@@ -576,7 +576,7 @@ fn queued_command_finishes_when_every_native_root_is_hidden() -> Result<(), Runt
 #[test]
 fn minimizing_the_owner_window_keeps_an_application_modal_prompt_blocking()
 -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())?;
     let state = DialogController::new(&ui);
     ui.mount_tree(Element::new(
@@ -652,7 +652,7 @@ impl Component for Timed {
 #[test]
 fn escape_through_the_native_path_ends_the_focused_components_context() -> Result<(), RuntimeError>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())?;
     let timed = ui.mount_tree(Element::new("timed", Timed))?;
     ui.flush(ui.now())?;
@@ -672,7 +672,7 @@ fn escape_through_the_native_path_ends_the_focused_components_context() -> Resul
 
 #[test]
 fn os_repeats_run_a_command_only_after_it_opts_in() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(0);
     let written = count.clone();
     let id = ui.register_command(
@@ -711,7 +711,7 @@ fn os_repeats_run_a_command_only_after_it_opts_in() -> Result<(), RuntimeError> 
 
 #[test]
 fn a_command_needs_a_nonblank_name() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     for name in ["", "   "] {
         assert_eq!(
             ui.register_command(name, CommandScope::Application, vec![], |_, _| Ok(())),
@@ -723,7 +723,7 @@ fn a_command_needs_a_nonblank_name() {
 #[test]
 fn the_command_queue_refuses_beyond_its_capacity_and_receipts_are_identities()
 -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let owner = ui.mount_tree(Element::new("owner", Label::new("Owner")))?;
     let id = ui.register_command("Queued", CommandScope::Application, vec![], |_, _| Ok(()))?;
     let receipts = ui.try_event(&owner, |cx| {
@@ -756,7 +756,7 @@ fn the_command_queue_refuses_beyond_its_capacity_and_receipts_are_identities()
 #[test]
 fn a_batch_finishes_every_receipt_when_an_action_shuts_the_runtime_down() -> Result<(), RuntimeError>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let owner = ui.mount_tree(Element::new("owner", Label::new("Owner")))?;
     let quit = ui.register_command("Quit", CommandScope::Application, vec![], |ui, _| {
         ui.shutdown();
@@ -788,7 +788,7 @@ fn a_batch_finishes_every_receipt_when_an_action_shuts_the_runtime_down() -> Res
 
 #[test]
 fn shutdown_cancels_queued_invocations_observably() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let owner = ui.mount_tree(Element::new("owner", Label::new("Owner")))?;
     let id = ui.register_command("Never", CommandScope::Application, vec![], |_, _| {
         panic!("ran after shutdown")
@@ -810,7 +810,7 @@ fn listed(rows: &[CommandEntry]) -> Vec<(&str, Result<bool, RuntimeError>)> {
 
 #[test]
 fn listing_follows_scope_eligibility_and_sorts_by_name() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     let app_b = ui.register_command("Beta", CommandScope::Application, vec![], |_, _| Ok(()))?;
     ui.register_command("Alpha", CommandScope::Capture, vec![], |_, _| Ok(()))?;
@@ -862,7 +862,7 @@ fn listing_follows_scope_eligibility_and_sorts_by_name() -> Result<(), RuntimeEr
 #[test]
 fn listing_reports_current_shortcuts_and_enabled_state_like_command_info()
 -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let save = ui.register_command(
         "Save",
         CommandScope::Application,
@@ -893,7 +893,7 @@ fn listing_reports_current_shortcuts_and_enabled_state_like_command_info()
 
 #[test]
 fn listing_shows_modal_blocked_commands_as_disabled() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())?;
     let state = DialogController::new(&ui);
     ui.mount_tree(Element::new(
@@ -931,7 +931,7 @@ fn listing_shows_modal_blocked_commands_as_disabled() -> Result<(), RuntimeError
 #[test]
 fn listing_runs_predicates_read_only_and_restores_the_selected_window() -> Result<(), RuntimeError>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     let probe = ui.signal(0);
     let written = probe.clone();
@@ -966,7 +966,7 @@ fn listing_runs_predicates_read_only_and_restores_the_selected_window() -> Resul
 
 #[test]
 fn listing_discards_stale_optional_focus_like_command_info() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let roots = windows(&mut ui)?;
     ui.select_window(&roots[1].0)?;
     let child = ui.children(&roots[1].1)?[0].clone();
@@ -984,7 +984,7 @@ fn listing_discards_stale_optional_focus_like_command_info() -> Result<(), Runti
 
 #[test]
 fn listing_rejects_a_stale_context_and_rows_invoke_with_revalidation() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui.mount_tree(Element::new(
         "view",
         View::new(Element::new("body", Label::new("Editor"))),

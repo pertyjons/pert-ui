@@ -62,7 +62,7 @@ fn stage_built(
     viewport: Viewport,
     build: impl FnOnce(&Runtime, FileDialogController) -> FileDialogController,
 ) -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(viewport).unwrap();
     let requests = Rc::new(RefCell::new(Vec::new()));
     let queue = requests.clone();
@@ -324,7 +324,7 @@ fn removing_the_owner_dismisses_an_open_session_even_before_layout() -> TestResu
 
 #[test]
 fn a_session_without_an_owner_waits_and_can_be_cancelled() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let requests = Rc::new(RefCell::new(Vec::new()));
     let queue = requests.clone();
     let dialog = FileDialogController::new(&ui, ["/r"], move |request: DirectoryRequest| {
@@ -843,7 +843,7 @@ fn requests_and_filters_are_validated_when_built() {
 
 #[test]
 fn roots_and_sizes_are_validated() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let none: [&str; 0] = [];
     assert!(matches!(
         FileDialogController::new(&ui, none, |_| {}),
@@ -869,7 +869,7 @@ fn roots_and_sizes_are_validated() {
 #[test]
 fn a_window_smaller_than_the_content_scrolls_it_at_full_size() {
     for view_modal in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 300.0, 1.0).unwrap())
             .unwrap();
         let requests = Rc::new(RefCell::new(Vec::new()));
@@ -933,7 +933,7 @@ fn hiding_the_owner_dismisses_the_session() -> TestResult {
 
 #[test]
 fn a_modal_conflict_ends_the_session_as_failed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let dialog = FileDialogController::new(&ui, ["/r"], |_| {})?;
     let other = DialogController::new(&ui);
@@ -970,7 +970,7 @@ fn a_modal_conflict_ends_the_session_as_failed() -> TestResult {
 
 #[test]
 fn describing_the_dialog_again_keeps_the_session_and_reconciles_the_anchor() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let requests = Rc::new(RefCell::new(Vec::new()));
     let queue = requests.clone();
@@ -1002,7 +1002,7 @@ fn describing_the_dialog_again_keeps_the_session_and_reconciles_the_anchor() -> 
 
 #[test]
 fn another_controller_under_the_same_key_dismisses_the_session_and_takes_over() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let first = FileDialogController::new(&ui, ["/first"], |_| {})?;
     let second = FileDialogController::new(&ui, ["/second"], |_| {})?;
@@ -1150,7 +1150,7 @@ fn the_browsers_split_is_workspace_state_and_a_session_is_not() -> TestResult {
 /// from `Dialog`, an idle `FileBrowser` and its public listing signals.
 #[test]
 fn a_picker_can_be_composed_by_hand_from_the_public_parts() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let requests = Rc::new(RefCell::new(Vec::new()));
     let queue = requests.clone();
@@ -1369,7 +1369,7 @@ fn the_dialog_is_named_by_the_sessions_title() {
 
 #[test]
 fn on_outcome_hands_each_ended_session_to_the_application_once() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let dialog = FileDialogController::new(&ui, ["/r"], |_| {})?;
     let seen: Rc<RefCell<Vec<FileDialogOutcome>>> = Rc::default();
@@ -1460,7 +1460,7 @@ fn logging(
 
 #[test]
 fn the_application_taking_the_outcome_first_leaves_the_callback_unrun() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let dialog = FileDialogController::new(&ui, ["/r"], |_| {})?;
     let (_root, seen) = logging(&mut ui, &[("a", &dialog)]);
@@ -1476,7 +1476,7 @@ fn the_application_taking_the_outcome_first_leaves_the_callback_unrun() -> TestR
 
 #[test]
 fn callbacks_run_in_the_order_the_sessions_ended() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let first = FileDialogController::new(&ui, ["/r"], |_| {})?;
     let second = FileDialogController::new(&ui, ["/r"], |_| {})?;
@@ -1496,7 +1496,7 @@ fn callbacks_run_in_the_order_the_sessions_ended() -> TestResult {
 
 #[test]
 fn a_hidden_dialog_still_reports_its_dismissed_session() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let dialog = FileDialogController::new(&ui, ["/r"], |_| {})?;
     let (root, seen) = logging(&mut ui, &[("a", &dialog)]);
@@ -1518,7 +1518,7 @@ fn a_hidden_dialog_still_reports_its_dismissed_session() -> TestResult {
 
 #[test]
 fn a_second_dialog_on_the_controller_never_reports_the_owners_session() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 800.0, 1.0)?)?;
     let dialog = FileDialogController::new(&ui, ["/r"], |_| {})?;
     let (root, seen) = logging(&mut ui, &[("kept", &dialog), ("other", &dialog)]);

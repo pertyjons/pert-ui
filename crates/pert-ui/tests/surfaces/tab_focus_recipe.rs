@@ -171,7 +171,7 @@ fn host_click(ui: &mut Runtime, [x, y, width, height]: [f32; 4]) -> TestResult {
 
 #[test]
 fn closing_the_focused_selected_editor_moves_typing_to_the_next_editor() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let fixture = Fixture::mount(&mut ui, &["a", "b", "c"])?;
     let (editor_b, editor_c) = (fixture.editor(&ui, "b")?, fixture.editor(&ui, "c")?);
     ui.focus(&fixture.editor(&ui, "a")?)?;
@@ -208,7 +208,7 @@ fn closing_the_focused_selected_editor_moves_typing_to_the_next_editor() -> Test
 
 #[test]
 fn an_already_focused_strip_also_moves_to_the_next_editor() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let fixture = Fixture::mount(&mut ui, &["a", "b", "c"])?;
     ui.focus(&fixture.tabs)?;
     fixture.close("a")?;
@@ -223,7 +223,7 @@ fn an_already_focused_strip_also_moves_to_the_next_editor() -> TestResult {
 
 #[test]
 fn focus_in_another_region_is_never_taken() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let fixture = Fixture::mount(&mut ui, &["a", "b", "c"])?;
     ui.focus(&fixture.sidebar)?;
     fixture.close("a")?;
@@ -242,7 +242,7 @@ fn focus_in_another_region_is_never_taken() -> TestResult {
 #[test]
 fn focus_moved_elsewhere_before_the_queued_work_is_kept() -> TestResult {
     for click in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let fixture = Fixture::mount(&mut ui, &["a", "b", "c"])?;
         ui.focus(&fixture.editor(&ui, "a")?)?;
         fixture.close("a")?;
@@ -277,7 +277,7 @@ fn focus_moved_elsewhere_before_the_queued_work_is_kept() -> TestResult {
 
 #[test]
 fn a_selection_changed_before_the_queued_work_is_kept() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let fixture = Fixture::mount(&mut ui, &["a", "b", "c"])?;
     ui.focus(&fixture.editor(&ui, "a")?)?;
     fixture.close("a")?;
@@ -303,7 +303,7 @@ fn a_selection_changed_before_the_queued_work_is_kept() -> TestResult {
 
 #[test]
 fn a_selected_tab_without_the_editor_leaves_focus_on_the_strip() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let fixture = Fixture::mount(&mut ui, &["a", "preview", "c"])?;
     ui.focus(&fixture.editor(&ui, "a")?)?;
     fixture.close("a")?;

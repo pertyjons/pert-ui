@@ -13,7 +13,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log<T> = Rc<RefCell<Vec<(T, ChangeOrigin)>>>;
 
 fn runtime(width: f32, height: f32) -> Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.0)?)?;
     Ok(ui)
 }

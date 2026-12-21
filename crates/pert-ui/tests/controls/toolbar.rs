@@ -96,7 +96,7 @@ fn mount(ui: &mut Runtime, width: f32, policy: ToolbarOverflow) -> (WidgetId, Si
 
 #[test]
 fn wide_toolbar_shows_everything_and_aligns_after_the_spacer() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, _) = mount(&mut ui, 900.0, ToolbarOverflow::Collapse);
     assert_eq!(
         property(&ui, "toolbar", "collapsed"),
@@ -133,7 +133,7 @@ fn wide_toolbar_shows_everything_and_aligns_after_the_spacer() {
 
 #[test]
 fn narrow_toolbar_collapses_first_marked_then_trailing_groups_never_essential() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, count) = mount(&mut ui, 360.0, ToolbarOverflow::Collapse);
     // collapse_first goes first, then trailing non-essential groups, never the
     // essential transport group; the report lists them in strip order.
@@ -206,7 +206,7 @@ fn narrow_toolbar_collapses_first_marked_then_trailing_groups_never_essential() 
 
 #[test]
 fn growing_the_window_restores_groups_and_closes_an_open_surface() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, _) = mount(&mut ui, 360.0, ToolbarOverflow::Collapse);
     let session = find(&ui, &root, "session").unwrap();
     let more = find(&ui, &root, "more").unwrap();
@@ -271,7 +271,7 @@ fn growing_the_window_restores_groups_and_closes_an_open_surface() {
 
 #[test]
 fn wrap_policy_adds_lines_instead_of_hiding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, _) = mount(&mut ui, 360.0, ToolbarOverflow::Wrap);
     assert_eq!(
         property(&ui, "toolbar", "collapsed"),
@@ -301,7 +301,7 @@ fn wrap_policy_adds_lines_instead_of_hiding() {
 
 #[test]
 fn invalid_groups_are_rejected_at_construction() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     assert!(Toolbar::new(&ui, [ToolGroup::new("empty", Vec::<Element>::new())]).is_err());
     assert!(Toolbar::new(&ui, [ToolGroup::new("more", [button("a", Icon::Add)])]).is_err());
     assert!(Toolbar::new(&ui, [ToolGroup::separator(" ")]).is_err());
@@ -309,7 +309,7 @@ fn invalid_groups_are_rejected_at_construction() {
 
 #[test]
 fn contextual_groups_take_no_space_and_never_overflow() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let options = ui.signal(false);
     ui.set_viewport(Viewport::new(220.0, 400.0, 1.0).unwrap())
         .unwrap();
@@ -453,7 +453,7 @@ fn left(ui: &Runtime, root: &WidgetId, key: &str) -> f32 {
 
 #[test]
 fn a_redescribed_toolbar_takes_added_removed_and_reordered_groups() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, count) = mount(&mut ui, 900.0, ToolbarOverflow::Collapse);
     let undo = find(&ui, &root, "undo").unwrap();
     ui.focus(&undo).unwrap();
@@ -516,7 +516,7 @@ fn a_redescribed_toolbar_takes_added_removed_and_reordered_groups() {
 
 #[test]
 fn a_redescribed_narrow_toolbar_keeps_its_open_overflow_surface() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, count) = mount(&mut ui, 360.0, ToolbarOverflow::Collapse);
     let more = find(&ui, &root, "more").unwrap();
     let button = find(&ui, &more, "button").unwrap();
@@ -580,7 +580,7 @@ fn a_redescribed_narrow_toolbar_keeps_its_open_overflow_surface() {
 
 #[test]
 fn a_localized_placeholder_and_overflow_label_follow_the_description() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 200.0, 1.0).unwrap())
         .unwrap();
     let snap = ui.signal("unknown");
@@ -680,7 +680,7 @@ fn overflow_keys(ui: &Runtime, root: &WidgetId) -> Vec<String> {
 
 #[test]
 fn a_collapsed_group_keeps_its_draft_when_the_toolbar_is_described_again() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(160.0, 400.0, 1.0).unwrap())
         .unwrap();
     let name = ui.signal(String::from("Lead"));
@@ -782,7 +782,7 @@ fn a_collapsed_group_keeps_its_draft_when_the_toolbar_is_described_again() {
 
 #[test]
 fn toolbar_overflow_has_the_shared_panel_border_after_its_content() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, _) = mount(&mut ui, 360.0, ToolbarOverflow::Collapse);
     let more = find(&ui, &root, "more").unwrap();
     let button = find(&ui, &more, "button").unwrap();
@@ -831,7 +831,7 @@ fn toolbar_overflow_has_the_shared_panel_border_after_its_content() {
 
 #[test]
 fn toolbar_overflow_reports_its_painted_frame_and_resets_inherited_cursor() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(360.0, 400.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -937,7 +937,7 @@ fn help_text(ui: &mut Runtime) -> InspectValue {
 
 #[test]
 fn command_icon_buttons_follow_the_command_and_show_its_shortcut_as_help() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let runs = ui.signal(0_i64);

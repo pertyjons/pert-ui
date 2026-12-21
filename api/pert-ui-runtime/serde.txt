@@ -5116,7 +5116,6 @@ pub struct pert_ui_runtime::host::FontData(_)
 impl pert_ui_runtime::FontData
 pub const pert_ui_runtime::FontData::MAX_BYTES: usize
 pub fn pert_ui_runtime::FontData::as_bytes(&self) -> &[u8]
-pub fn pert_ui_runtime::FontData::bundled(pert_ui_runtime::FontRole) -> Self
 pub fn pert_ui_runtime::FontData::from_owned(alloc::vec::Vec<u8>) -> Self
 pub fn pert_ui_runtime::FontData::from_static(&'static [u8]) -> Self
 impl core::clone::Clone for pert_ui_runtime::FontData
@@ -5164,8 +5163,6 @@ pub fn pert_ui_runtime::FontSource::none() -> Self
 pub fn pert_ui_runtime::FontSource::with_discovery<F>(F) -> Self where F: core::ops::function::Fn() -> core::result::Result<alloc::boxed::Box<dyn pert_ui_runtime::FontDiscovery>, pert_ui_runtime::FontDiscoveryError> + core::marker::Send + core::marker::Sync + 'static
 impl core::clone::Clone for pert_ui_runtime::FontSource
 pub fn pert_ui_runtime::FontSource::clone(&self) -> Self
-impl core::default::Default for pert_ui_runtime::FontSource
-pub fn pert_ui_runtime::FontSource::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::FontSource
 pub fn pert_ui_runtime::FontSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for pert_ui_runtime::FontSource
@@ -5478,7 +5475,6 @@ pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, 
 pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
 pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::new() -> Self
 pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
@@ -5595,8 +5591,6 @@ pub fn pert_ui_runtime::Runtime::theme(&self) -> pert_ui_runtime::ThemeManager
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
 pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::display_list::Viewport
-impl core::default::Default for pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for pert_ui_runtime::Runtime
@@ -9493,6 +9487,48 @@ impl core::marker::Unpin for pert_ui_runtime::EventContext
 impl core::marker::UnsafeUnpin for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::EventContext
 impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::EventContext
+pub struct pert_ui_runtime::prelude::FontData(_)
+impl pert_ui_runtime::FontData
+pub const pert_ui_runtime::FontData::MAX_BYTES: usize
+pub fn pert_ui_runtime::FontData::as_bytes(&self) -> &[u8]
+pub fn pert_ui_runtime::FontData::from_owned(alloc::vec::Vec<u8>) -> Self
+pub fn pert_ui_runtime::FontData::from_static(&'static [u8]) -> Self
+impl core::clone::Clone for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::clone(&self) -> Self
+impl core::convert::From<&'static [u8]> for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::from(&'static [u8]) -> Self
+impl core::convert::From<alloc::vec::Vec<u8>> for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::from(alloc::vec::Vec<u8>) -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontData
+pub fn pert_ui_runtime::FontData::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::FontData
+impl core::marker::Send for pert_ui_runtime::FontData
+impl core::marker::Sync for pert_ui_runtime::FontData
+impl core::marker::Unpin for pert_ui_runtime::FontData
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontData
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontData
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontData
+pub struct pert_ui_runtime::prelude::FontSource(_)
+impl pert_ui_runtime::FontSource
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FACES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FACE_BYTES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_FAMILIES: usize
+pub const pert_ui_runtime::FontSource::MAX_DISCOVERED_TOTAL_BYTES: usize
+pub fn pert_ui_runtime::FontSource::fixed(pert_ui_runtime::FontData, pert_ui_runtime::FontData) -> core::result::Result<Self, pert_ui_runtime::FontError>
+pub fn pert_ui_runtime::FontSource::fixed_families(impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>, impl core::iter::traits::collect::IntoIterator<Item = pert_ui_runtime::FontData>) -> core::result::Result<Self, pert_ui_runtime::FontError>
+pub fn pert_ui_runtime::FontSource::none() -> Self
+pub fn pert_ui_runtime::FontSource::with_discovery<F>(F) -> Self where F: core::ops::function::Fn() -> core::result::Result<alloc::boxed::Box<dyn pert_ui_runtime::FontDiscovery>, pert_ui_runtime::FontDiscoveryError> + core::marker::Send + core::marker::Sync + 'static
+impl core::clone::Clone for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::clone(&self) -> Self
+impl core::fmt::Debug for pert_ui_runtime::FontSource
+pub fn pert_ui_runtime::FontSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for pert_ui_runtime::FontSource
+impl core::marker::Send for pert_ui_runtime::FontSource
+impl core::marker::Sync for pert_ui_runtime::FontSource
+impl core::marker::Unpin for pert_ui_runtime::FontSource
+impl core::marker::UnsafeUnpin for pert_ui_runtime::FontSource
+impl !core::panic::unwind_safe::RefUnwindSafe for pert_ui_runtime::FontSource
+impl !core::panic::unwind_safe::UnwindSafe for pert_ui_runtime::FontSource
 pub struct pert_ui_runtime::prelude::FontWeight(_)
 impl pert_ui_runtime::FontWeight
 pub const pert_ui_runtime::FontWeight::BLACK: Self
@@ -9779,7 +9815,6 @@ pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, 
 pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
 pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::new() -> Self
 pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
@@ -9896,8 +9931,6 @@ pub fn pert_ui_runtime::Runtime::theme(&self) -> pert_ui_runtime::ThemeManager
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
 pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::display_list::Viewport
-impl core::default::Default for pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for pert_ui_runtime::Runtime
@@ -17035,7 +17068,6 @@ pub struct pert_ui_runtime::FontData(_)
 impl pert_ui_runtime::FontData
 pub const pert_ui_runtime::FontData::MAX_BYTES: usize
 pub fn pert_ui_runtime::FontData::as_bytes(&self) -> &[u8]
-pub fn pert_ui_runtime::FontData::bundled(pert_ui_runtime::FontRole) -> Self
 pub fn pert_ui_runtime::FontData::from_owned(alloc::vec::Vec<u8>) -> Self
 pub fn pert_ui_runtime::FontData::from_static(&'static [u8]) -> Self
 impl core::clone::Clone for pert_ui_runtime::FontData
@@ -17144,8 +17176,6 @@ pub fn pert_ui_runtime::FontSource::none() -> Self
 pub fn pert_ui_runtime::FontSource::with_discovery<F>(F) -> Self where F: core::ops::function::Fn() -> core::result::Result<alloc::boxed::Box<dyn pert_ui_runtime::FontDiscovery>, pert_ui_runtime::FontDiscoveryError> + core::marker::Send + core::marker::Sync + 'static
 impl core::clone::Clone for pert_ui_runtime::FontSource
 pub fn pert_ui_runtime::FontSource::clone(&self) -> Self
-impl core::default::Default for pert_ui_runtime::FontSource
-pub fn pert_ui_runtime::FontSource::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::FontSource
 pub fn pert_ui_runtime::FontSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::marker::Freeze for pert_ui_runtime::FontSource
@@ -18462,7 +18492,6 @@ pub fn pert_ui_runtime::Runtime::key_input(&mut self, pert_ui_runtime::KeyCode, 
 pub fn pert_ui_runtime::Runtime::keyboard(&self) -> &pert_ui_runtime::KeyboardState
 pub fn pert_ui_runtime::Runtime::live_waker(&self) -> pert_ui_runtime::LiveWaker
 pub fn pert_ui_runtime::Runtime::mailbox<T: core::marker::Send + 'static>(&self, pert_ui_core::live::Capacity, impl core::ops::function::FnMut(&mut pert_ui_runtime::Runtime, T) -> core::result::Result<(), pert_ui_runtime::RuntimeError> + 'static) -> core::result::Result<pert_ui_runtime::Mailbox<T>, pert_ui_runtime::RuntimeError>
-pub fn pert_ui_runtime::Runtime::new() -> Self
 pub fn pert_ui_runtime::Runtime::next_deadline(&self) -> core::option::Option<core::time::Duration>
 pub fn pert_ui_runtime::Runtime::now(&self) -> core::time::Duration
 pub fn pert_ui_runtime::Runtime::profile(&self) -> pert_ui_runtime::ProfileSnapshot
@@ -18579,8 +18608,6 @@ pub fn pert_ui_runtime::Runtime::theme(&self) -> pert_ui_runtime::ThemeManager
 impl pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::ui_settings(&self) -> pert_ui_runtime::UiSettings
 pub fn pert_ui_runtime::Runtime::viewport(&self) -> pert_ui_scene::display_list::Viewport
-impl core::default::Default for pert_ui_runtime::Runtime
-pub fn pert_ui_runtime::Runtime::default() -> Self
 impl core::fmt::Debug for pert_ui_runtime::Runtime
 pub fn pert_ui_runtime::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for pert_ui_runtime::Runtime

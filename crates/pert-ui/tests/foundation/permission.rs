@@ -4,7 +4,7 @@ use pert_ui::*;
 use support::find;
 
 fn runtime(width: f32) -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 80.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -61,7 +61,7 @@ fn pane() -> SplitPane {
 
 #[test]
 fn permission_values_compose_with_the_stricter_winning() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let a = ui.signal(true);
     let b = ui.signal(true);
     assert_eq!(Permission::allowed().fixed(), Some(true));

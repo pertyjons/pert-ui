@@ -74,7 +74,7 @@ fn parameter(
 
 #[test]
 fn a_rebound_slider_edits_the_new_parameter() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (p1, _h1) = parameter(&mut ui, 1)?;
     let (p2, _h2) = parameter(&mut ui, 2)?;
     let (root, slider) = mount(&mut ui, Element::new("slider", Slider::new(p1.clone())))?;
@@ -97,7 +97,7 @@ fn a_rebound_slider_edits_the_new_parameter() -> TestResult {
 
 #[test]
 fn rebinding_a_slider_mid_drag_ends_the_old_gesture() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (p1, h1) = parameter(&mut ui, 1)?;
     let (p2, h2) = parameter(&mut ui, 2)?;
     let (log1, _m1) = outcomes(&h1)?;
@@ -145,7 +145,7 @@ fn rebinding_a_slider_mid_drag_ends_the_old_gesture() -> TestResult {
 
 #[test]
 fn a_rebuilt_checkbox_takes_its_new_signal_label_and_enabled_state() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let first = ui.signal(false);
     let second = ui.signal(false);
     let (root, checkbox) = mount(
@@ -182,7 +182,7 @@ fn a_rebuilt_checkbox_takes_its_new_signal_label_and_enabled_state() -> TestResu
 
 #[test]
 fn a_pending_toggle_activation_does_not_retarget_to_a_new_signal() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let first = ui.signal(false);
     let second = ui.signal(false);
     let (root, toggle) = mount(
@@ -213,7 +213,7 @@ fn a_pending_toggle_activation_does_not_retarget_to_a_new_signal() -> TestResult
 
 #[test]
 fn rebuilt_choice_controls_gain_a_third_choice() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let mode = ui.signal("a");
     let two = || [Choice::new("a", "A"), Choice::new("b", "B")];
     let three = || {
@@ -241,7 +241,7 @@ fn rebuilt_choice_controls_gain_a_third_choice() -> TestResult {
     key(&mut ui, KeyCode::End);
     assert_eq!(mode.get()?, "c");
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let mode = ui.signal("a");
     let picker = Select::new(&ui, mode.clone(), two())?;
     let (root, select) = mount(&mut ui, Element::new("picker", picker))?;
@@ -270,7 +270,7 @@ fn rebuilt_choice_controls_gain_a_third_choice() -> TestResult {
 
 #[test]
 fn a_rebound_progress_bar_follows_the_new_status() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let failed = ui.signal(ProgressStatus::Failed(None));
     let done = ui.signal(ProgressStatus::Succeeded);
     let (root, bar) = mount(
@@ -292,7 +292,7 @@ fn a_rebound_progress_bar_follows_the_new_status() -> TestResult {
 
 #[test]
 fn a_rebound_spinner_follows_the_new_busy_signal() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let idle = ui.signal(false);
     let busy = ui.signal(true);
     let (root, spinner) = mount(
@@ -317,7 +317,7 @@ fn a_rebound_spinner_follows_the_new_busy_signal() -> TestResult {
 
 #[test]
 fn a_redescribed_readout_adopts_its_reader_and_keeps_text_mode() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let first = ui.signal("001:01:000".to_owned());
     let second = ui.signal("001:01:000".to_owned());
@@ -413,7 +413,7 @@ fn redescribe_display<T: Clone + PartialEq + 'static>(
     (property_name, shown): (&str, InspectValue),
     other: T,
 ) -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let old = match &before {
         Source::Bound(value) => Some(ui.signal(value.clone())),
@@ -510,7 +510,7 @@ fn a_spinner_adopts_every_change_of_source() -> TestResult {
 
 #[test]
 fn fixed_values_apply_when_the_description_is_adopted() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let name = ui.signal(String::new());
     let children = |status: ProgressStatus, busy: bool, field: FieldStatus| {
@@ -589,7 +589,7 @@ fn is_invalid_text(error: &RuntimeError) -> bool {
 
 #[test]
 fn fixed_readout_text_applies_when_the_description_is_adopted() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let describe = |text: TextSource| {
         vec![Element::new(
@@ -667,7 +667,7 @@ fn pair(text: &str, unit: &str) -> (InspectValue, InspectValue) {
 
 #[test]
 fn a_fixed_readout_refuses_a_unit_that_cannot_be_shown_and_recovers() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let describe =
         |text: &str, unit: &str| vec![Element::new("readout", InlineReadout::new(text).unit(unit))];
@@ -711,7 +711,7 @@ fn a_fixed_readout_refuses_a_unit_that_cannot_be_shown_and_recovers() -> TestRes
 
 #[test]
 fn a_readout_mounted_with_a_unit_that_cannot_be_shown_recovers() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let describe =
         |text: &str, unit: &str| vec![Element::new("readout", InlineReadout::new(text).unit(unit))];
@@ -736,7 +736,7 @@ fn a_later_unit_builder_leaves_nothing_of_an_earlier_unit() -> TestResult {
         InlineReadout::new("old").unit("ms").unit("\u{7}"),
         InlineReadout::new("old").unit("\u{7}"),
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
         ui.mount_tree(Element::new(
             "root",
@@ -754,7 +754,7 @@ fn a_later_unit_builder_leaves_nothing_of_an_earlier_unit() -> TestResult {
 
 #[test]
 fn a_readout_follows_rich_bindings_and_string_roles() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let first = ui.signal(RichText::from("a"));
     let second = ui.signal(RichText::from("b"));
@@ -810,7 +810,7 @@ fn readout_in_text_mode(ui: &mut Runtime, readout: InlineReadout) -> Result<Widg
 
 #[test]
 fn a_refused_bound_text_keeps_the_last_valid_presentation() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal(String::from("ok"));
     readout_in_text_mode(&mut ui, InlineReadout::new(text.read_only()))?;
     text.set("bad\u{7}".into())?;
@@ -834,7 +834,7 @@ fn a_refused_bound_text_keeps_the_last_valid_presentation() -> TestResult {
 
 #[test]
 fn a_refused_formatted_text_keeps_the_last_valid_presentation() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.0_f64);
     // A display that returns a control character for a negative value.
     let format = NumberFormat::new(
@@ -870,7 +870,7 @@ fn a_refused_formatted_text_keeps_the_last_valid_presentation() -> TestResult {
 
 #[test]
 fn every_binding_the_readout_took_before_still_converts() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let text = ui.signal(String::from("bound"));
     let read = text.read_only();

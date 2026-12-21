@@ -284,7 +284,7 @@ struct Stage {
 }
 impl Stage {
     fn new(kind: SurfaceKind, content: Content) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
             .unwrap();
         let (page, p) = compose(&ui, kind, content);
@@ -733,7 +733,7 @@ fn a_detached_window_keeps_focus_inside_its_surface() {
     let observed: Vec<_> = kinds
         .into_iter()
         .map(|kind| {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
                 .unwrap();
             ui.mount_tree(Element::new("main", Label::new("Main")))
@@ -790,7 +790,7 @@ struct Chooser {
 }
 impl Chooser {
     fn new(commit: MultiSelectCommit) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(480.0, 560.0, 1.0).unwrap())
             .unwrap();
         let value = ui.signal(Vec::new());

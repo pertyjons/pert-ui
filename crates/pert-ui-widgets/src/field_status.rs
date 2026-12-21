@@ -190,7 +190,7 @@ impl FormInner {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Column, Element, Field, FieldStatus, FormFields, Runtime, TextField};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let form = FormFields::new(&ui);
 /// let name = ui.signal(String::new());
 /// let name_status = form.field("name")?;
@@ -355,7 +355,7 @@ impl FormFields {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::{Driver, Viewport};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let form = FormFields::new(&ui);
     /// let copies = ui.signal(7_i64);
@@ -667,7 +667,7 @@ impl Field {
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::{InspectValue, SemanticRole};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let name = TextField::new(ui.signal(String::new())).key("name");
     /// let field = Field::new(name).label("Name").status(FieldStatus::error("Required"));
     /// ui.mount_tree(field.key("field"))?;
@@ -697,7 +697,7 @@ impl Field {
     /// use pert_ui::prelude::*;
     /// use pert_ui::testing::InspectValue;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let field = |status: Field| status.label("Name").key("field");
     /// let (name, checked) = (ui.signal(String::new()), ui.signal(FieldStatus::Normal));
     /// let input = || TextField::new(name.clone()).key("name");

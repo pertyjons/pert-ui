@@ -353,7 +353,7 @@ impl<T: ParameterValue> RemoteState<T> {
 /// impl Component for Owner {
 ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (parameter, host) = ui.remote_parameter(
 ///     ParameterId::new(1, 1, "amount")?,
 ///     ParameterSpec::new("Amount", 0.0, 1.0, 0.25)?,

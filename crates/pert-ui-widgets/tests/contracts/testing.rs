@@ -24,7 +24,7 @@ fn is_failure(error: &TestError, message: &str) -> bool {
 
 /// A runtime with a viewport, so mounted trees are laid out.
 fn runtime() -> Result<Runtime, RuntimeError> {
-    let ui = Runtime::new();
+    let ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     Ok(ui)
 }
@@ -216,7 +216,7 @@ fn settle_ticks_one_frame_and_advance_is_one_deadline_jump() -> TestResult {
 
 #[test]
 fn an_advance_past_the_clock_limit_is_refused_before_it_flushes() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.flush(Duration::MAX)?;
     let mut driver = Driver::new(&mut ui);
     assert_eq!(
@@ -1714,7 +1714,7 @@ mod address_children {
     /// the walk keeps only the rows whose bounds meet the list's.
     #[test]
     fn a_scrolled_virtual_list_lists_its_retained_rows_and_a_revealed_one() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
         let keys: Vec<String> = (0..100).map(|index| format!("row-{index}")).collect();
         let items = ui.signal(ListSource::new(Keys {

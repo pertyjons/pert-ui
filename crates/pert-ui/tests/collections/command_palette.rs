@@ -32,7 +32,7 @@ struct Setup {
 /// An application with a focused button beside a palette whose controller
 /// the returned setup opens.
 fn setup(build: impl FnOnce(CommandPalette) -> CommandPalette) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let palette = CommandPaletteController::new(&ui);
@@ -105,7 +105,7 @@ impl Setup {
 
 #[test]
 fn ranking_is_pure_deterministic_and_replaceable() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     for name in ["Toggle Sidebar", "Insert Text", "Save", "Save All", "Close"] {
         ui.register_command(name, CommandScope::Application, Vec::new(), |_, _| Ok(()))
             .unwrap();
@@ -310,7 +310,7 @@ fn stale_contexts_and_failing_actions_are_shown_not_skipped() {
 
 #[test]
 fn a_destination_command_reveals_outside_the_closed_modal_palette() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let palette = CommandPaletteController::new(&ui);
@@ -485,7 +485,7 @@ fn hiding_or_removing_the_palette_ends_its_session() {
 
 #[test]
 fn a_second_palette_with_the_same_controller_stays_closed() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let _ = counted(&mut ui, "Alpha");

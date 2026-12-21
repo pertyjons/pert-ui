@@ -1,12 +1,15 @@
 //! Dynamic resources and external acceptance through the public facade.
 use pert_ui::parameter::*;
 use pert_ui::prelude::*;
-use pert_ui::{Capacity, KeyAction, TaskStatus, Viewport};
+use pert_ui::{Capacity, FontData, FontSource, KeyAction, TaskStatus, Viewport};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 type Document = (WidgetId, Parameter<f32>, Rc<RemoteHost<f32>>);
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let open = ui.signal(false);
     let caption = open.map(|open| if *open { "Opened" } else { "Open document" }.to_owned())?;

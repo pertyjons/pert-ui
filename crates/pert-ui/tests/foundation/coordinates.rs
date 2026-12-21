@@ -64,7 +64,7 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::new(x, y, w, h).unwrap()
 }
 fn scene(viewport: Viewport, probe: Probe) -> DisplayList {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(viewport).unwrap();
     ui.mount_tree(Element::new("probe", probe)).unwrap();
     ui.flush(Duration::ZERO).unwrap();
@@ -95,7 +95,7 @@ fn masks(scene: &DisplayList) -> Vec<([f32; 4], Option<[f32; 4]>)> {
 
 #[test]
 fn zoom_divides_logical_space_and_leaves_the_physical_extent_alone() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.5).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -133,7 +133,7 @@ fn a_native_viewport_keeps_the_exact_physical_extent_through_zoom() {
     assert_eq!(native.width(), (1001.0_f64 / 1.5) as f32);
     assert_eq!(native.height(), (601.0_f64 / 1.5) as f32);
     assert_eq!((extent.width(), extent.height()), (1001, 601));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(native).unwrap();
     ui.mount_tree(Element::new(
         "probe",
@@ -244,7 +244,7 @@ fn nested_local_clips_intersect_and_an_empty_intersection_has_zero_area() {
             })
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new("nested", Nested)).unwrap();
@@ -267,7 +267,7 @@ fn nested_local_clips_intersect_and_an_empty_intersection_has_zero_area() {
 fn composition_translates_local_coordinates_into_window_coordinates() {
     // Two probes in a column: the second one's local origin is not the window's,
     // so its recorded geometry must arrive offset by its allocated position.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -379,7 +379,7 @@ impl Component for Reporter {
 #[test]
 fn pointer_positions_arrive_in_effective_logical_window_coordinates() {
     let seen = std::rc::Rc::new(std::cell::Cell::new(None));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 2.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new("reporter", Reporter(seen.clone())))
@@ -428,7 +428,7 @@ fn command_order_is_preserved_so_later_drawing_covers_earlier_drawing() {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(50.0, 50.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new("stack", Stack)).unwrap();
@@ -462,7 +462,7 @@ fn a_shape_is_recorded_in_logical_units_and_prepared_at_the_effective_scale() {
         }
     }
     let prepared = |scale: f64| {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(50.0, 50.0, scale).unwrap())
             .unwrap();
         ui.mount_tree(Element::new("rounded", Rounded)).unwrap();
@@ -506,7 +506,7 @@ fn a_shape_is_recorded_in_logical_units_and_prepared_at_the_effective_scale() {
 fn to_local_is_the_conversion_the_contract_describes() {
     let seen = std::rc::Rc::new(std::cell::Cell::new(None));
     let probe = Reporter(seen.clone());
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     // A second child, so the reporter is allocated at a nonzero origin.
@@ -569,7 +569,7 @@ fn rect_primitives_agree_with_the_validated_constructor_and_tile_a_surface() {
 #[test]
 fn a_local_hit_test_is_to_local_followed_by_contains() {
     let seen = std::rc::Rc::new(std::cell::Cell::new(None));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -603,7 +603,7 @@ fn a_local_hit_test_is_to_local_followed_by_contains() {
 
 #[test]
 fn a_viewport_converts_physical_host_input_using_its_effective_scale() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 2.0).unwrap())
         .unwrap();
     // A host divides by the viewport it reads back, never by the native scale it

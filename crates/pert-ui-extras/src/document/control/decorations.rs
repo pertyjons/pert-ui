@@ -146,7 +146,7 @@ impl Document {
     /// ```
     /// use pert_ui::{ColorRole, Element, Runtime, Viewport};
     /// use pert_ui_extras::document::{Document, DocumentDecoration::*, DocumentDecorations, TextDocument};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300., 100., 1.)?)?;
     /// let doc = TextDocument::new(r#"{"å": ?}"#)?;
     /// let marks = ui.signal(None);
@@ -176,7 +176,7 @@ impl Document {
     /// ```
     /// use pert_ui::{ColorRole, Element, Runtime};
     /// use pert_ui_extras::document::{Document, DocumentDecoration, DocumentDecorations, TextDocument};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let doc = TextDocument::new("Updated")?;
     /// let marks = DocumentDecorations::new(&doc, [
     ///     DocumentDecoration::LineBackground(0, ColorRole::SurfaceContainer),
@@ -381,7 +381,7 @@ mod tests {
 
     #[test]
     fn horizontal_rule_guards_short_fragments_against_wrong_axis_snapping() {
-        let mut ui = Runtime::new();
+        let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
         ui.set_viewport(Viewport::new(64.0, 32.0, 1.0).unwrap())
             .unwrap();
         ui.mount_tree(Element::new("rule", NarrowRule)).unwrap();

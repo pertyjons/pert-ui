@@ -160,7 +160,7 @@ impl<T> HistorySnapshot<T> {
 /// fn tab(key: &str) -> Tab {
 ///     Tab::new(key, key, Element::new("body", Label::new(key)))
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let history = NavigationHistory::new(&ui)?;
 /// history.visit("mix".to_owned(), "Mix")?;
 /// let recorder = history.clone();

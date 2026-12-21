@@ -168,7 +168,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(align: DraftAlign, script: Option<Script>) -> Result<Self, Error> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
         let value = ui.signal(120.0);
         let draft = DraftEditorController::new();
@@ -531,7 +531,7 @@ fn describing_the_editor_again_keeps_the_session_and_a_new_controller_ends_it() 
 
 #[test]
 fn a_second_mounted_editor_on_one_controller_fails_its_update() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let draft = DraftEditorController::<()>::new();
     ui.mount_tree(Element::new(
@@ -548,7 +548,7 @@ fn a_second_mounted_editor_on_one_controller_fails_its_update() -> TestResult {
 #[test]
 fn a_controller_serves_the_runtime_its_editor_mounted_in() -> TestResult {
     let draft = DraftEditorController::<f64>::new();
-    let mut first = Runtime::new();
+    let mut first = crate::support::noto_runtime();
     first.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     first.mount_tree(Element::new("editor", DraftEditor::new(draft.clone())))?;
     frame(&mut first);
@@ -785,7 +785,7 @@ fn pointer(ui: &mut Runtime, point: Point, kind: PointerKind) -> Result<(), Runt
 
 #[test]
 fn a_busy_editor_takes_the_controller_over_once_the_first_unmounts() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let draft = DraftEditorController::<()>::new();
     let root = ui.mount_tree(Element::new(
@@ -1117,7 +1117,7 @@ impl Component for Passive {
 
 #[test]
 fn the_editor_shows_and_hides_itself_for_an_owner_that_never_invalidates() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let draft = DraftEditorController::new();
     let owner = ui.mount_tree(Element::new(
@@ -1175,7 +1175,7 @@ impl Component for Gate {
 
 #[test]
 fn hiding_the_row_keeps_the_session_and_runs_no_focus_loss_callback() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let shown = ui.signal(true);
     let draft = DraftEditorController::new();
@@ -1246,7 +1246,7 @@ impl Component for Outer {
 
 #[test]
 fn committing_and_cancelling_tell_an_outer_container_nothing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let value = ui.signal(120.0);
     let draft = DraftEditorController::new();
@@ -1332,7 +1332,7 @@ impl Component for Visible {
 
 #[test]
 fn an_ended_editor_that_stays_visible_hands_focus_back_to_its_owner() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let draft = DraftEditorController::new();
     let root = ui.mount_tree(Element::new(
@@ -1449,7 +1449,7 @@ impl Component for Probe {
 /// release the move goes to the captured editor.
 #[test]
 fn set_read_only_releases_the_drags_pointer_capture() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let value = ui.signal(120.0);
     let draft = DraftEditorController::new();

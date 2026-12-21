@@ -10,7 +10,7 @@ use std::{cell::RefCell, error::Error, rc::Rc, time::Duration};
 type TestResult = Result<(), Box<dyn Error>>;
 
 fn ui() -> Result<Runtime, Box<dyn Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     Ok(ui)
 }

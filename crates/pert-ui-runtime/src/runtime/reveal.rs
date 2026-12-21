@@ -367,7 +367,7 @@ impl EventContext {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "home".into() }).children([
     ///     Element::new("home", Field),
@@ -481,7 +481,7 @@ impl Runtime {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "general".into() }).children([
     ///     Element::new("general", Page),
@@ -547,7 +547,7 @@ impl Runtime {
     ///     fn focusable(&self) -> bool { true }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "home".into() }).children([
     ///     Element::new("home", Control),
@@ -610,7 +610,7 @@ impl Runtime {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// let pages = ui.mount_tree(Element::new("pages", Switcher { active: "general".into() }).children([
     ///     Element::new("general", Page),

@@ -29,7 +29,7 @@ fn arc(
     width: f32,
     scale: f64,
 ) -> Result<DisplayList, DrawError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(64.0, 64.0, scale)?).unwrap();
     ui.mount_tree(Element::new(
         "arc",

@@ -4,7 +4,7 @@ use pert_ui::*;
 use std::time::Duration;
 
 fn label_details(text: &str, overflow: TextOverflow, width: f32) -> ComponentDetails {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 100.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -93,7 +93,7 @@ fn values_shown_as_zero_have_no_minus_sign() {
     assert_eq!(locale.format_decimal(-0.001, Some(1)), "0,0");
     assert_eq!(locale.format_decimal(-0.0, None), "0");
     assert_eq!(locale.format_decimal(-0.5, Some(1)), "-0,5");
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(-0.04_f64);
     ui.mount_tree(Element::new(
         "field",
@@ -112,7 +112,7 @@ fn values_shown_as_zero_have_no_minus_sign() {
 
 #[test]
 fn inline_toggle_glyphs_keep_whole_clusters() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let on = ui.signal(false);
     ui.mount_tree(Element::new(
         "row",

@@ -56,6 +56,7 @@ fn the_close_policy_sees_a_draft_admission_saved() -> TestResult {
             *record.borrow_mut() = Some(form.first_text.get()?);
             Ok(NativeCloseAction::Close)
         })
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     draft(&mut app, "Unsaved notes")?;
     let main = app.main_window();
@@ -96,6 +97,7 @@ fn a_parameter_draft_is_cancelled_not_committed() -> TestResult {
         record.set(gain.gain.snapshot().get()?.base);
         Ok(NativeCloseAction::Close)
     })
+    .fonts(crate::support::noto_fonts())
     .headless()?;
     let shown = |app: &HeadlessApp<Gain>| {
         app.runtime()
@@ -186,6 +188,7 @@ fn closing_the_main_window_releases_every_windows_draft() -> TestResult {
                 .push((windows.main_text.get()?, windows.detached_text.get()?));
             Ok(NativeCloseAction::Close)
         })
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     draft_both(&mut app)?;
     let main = app.main_window();
@@ -204,6 +207,7 @@ fn closing_the_main_window_releases_every_windows_draft() -> TestResult {
 fn closing_a_detached_window_releases_only_its_own_draft() -> TestResult {
     let mut app = App::new("Close", |ui| Ok(windows(ui)?))
         .on_close(|_, _, _| Ok(NativeCloseAction::Close))
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     draft_both(&mut app)?;
     let detached = app.state().detached.clone();
@@ -224,6 +228,7 @@ fn closing_a_detached_window_releases_only_its_own_draft() -> TestResult {
 fn keep_open_focuses_the_released_editor_again() -> TestResult {
     let mut app = App::new("Close", |ui| Ok(form(ui)?))
         .on_close(|_, _, _| Ok(NativeCloseAction::KeepOpen))
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     draft(&mut app, "Kept open")?;
     let main = app.main_window();
@@ -244,6 +249,7 @@ fn keep_open_leaves_a_component_the_policy_focused() -> TestResult {
             ui.focus(&form.second)?;
             Ok(NativeCloseAction::KeepOpen)
         })
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     draft(&mut app, "Moved")?;
     let main = app.main_window();
@@ -260,6 +266,7 @@ fn keep_open_leaves_focus_cleared_for_a_hidden_editor() -> TestResult {
             ui.set_visible(&form.first, false)?;
             Ok(NativeCloseAction::KeepOpen)
         })
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     draft(&mut app, "Hidden")?;
     let main = app.main_window();
@@ -282,6 +289,7 @@ fn a_deferred_decision_restores_nothing() -> TestResult {
             *keep.borrow_mut() = Some(signal.clone());
             Ok(NativeCloseAction::Defer(signal.read_only()))
         })
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     draft(&mut app, "Deferred")?;
     let main = app.main_window();
@@ -306,12 +314,13 @@ fn a_deferred_decision_restores_nothing() -> TestResult {
 
 #[test]
 fn a_defer_signal_of_another_runtime_is_refused_at_once() -> TestResult {
-    let other = Rc::new(RefCell::new(Runtime::new()));
+    let other = Rc::new(RefCell::new(crate::support::noto_runtime()));
     let mut app = App::new("Close", |ui| Ok(form(ui)?))
         .on_close(move |_, _, _| {
             let foreign = other.borrow().signal(None);
             Ok(NativeCloseAction::Defer(foreign.read_only()))
         })
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     let main = app.main_window();
     assert!(matches!(
@@ -350,6 +359,7 @@ fn a_failed_focus_loss_aborts_admission_before_the_policy() -> TestResult {
         count.set(count.get() + 1);
         Ok(NativeCloseAction::Close)
     })
+    .fonts(crate::support::noto_fonts())
     .headless()?;
     let (ui, failing) = app.runtime_and_state_mut();
     ui.focus(failing)?;
@@ -371,8 +381,9 @@ fn a_failed_focus_loss_aborts_admission_before_the_policy() -> TestResult {
 fn admission_refuses_a_window_that_is_not_open() -> TestResult {
     let mut app = App::new("Close", |ui| Ok(windows(ui)?))
         .on_close(|_, _, _| Ok(NativeCloseAction::Close))
+        .fonts(crate::support::noto_fonts())
         .headless()?;
-    let foreign = Runtime::new().primary_window();
+    let foreign = crate::support::noto_runtime().primary_window();
     assert!(matches!(
         app.admit_close(&foreign),
         Err(AppError::Runtime(RuntimeError::ForeignRuntime))
@@ -394,6 +405,7 @@ fn headless_lays_the_content_out_at_the_configured_size_in_the_main_window() -> 
     let app = App::new("Sized", |ui| Ok(windows(ui)?))
         .size(Size::from([500, 300]))?
         .min_size(Size::from([600, 400]))?
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     let main = app.main_window();
     assert_eq!(main, app.runtime().primary_window());
@@ -420,7 +432,9 @@ fn headless_lays_the_content_out_at_the_configured_size_in_the_main_window() -> 
 #[test]
 fn headless_refuses_a_blank_title_and_returns_an_initialization_failure() {
     assert!(matches!(
-        App::new(" ", |_| Ok(())).headless(),
+        App::new(" ", |_| Ok(()))
+            .fonts(crate::support::noto_fonts())
+            .headless(),
         Err(AppError::InvalidTitle)
     ));
     // No callback runs without the state a failing initializer never
@@ -430,6 +444,7 @@ fn headless_refuses_a_blank_title_and_returns_an_initialization_failure() {
     })
     .on_close(|_, _, _| panic!("on_close ran without state"))
     .on_error(|_, _, _| panic!("on_error ran without state"))
+    .fonts(crate::support::noto_fonts())
     .headless();
     assert!(
         matches!(&failed, Err(AppError::Runtime(RuntimeError::Application(inner))) if inner.to_string() == "initialization failed"),
@@ -456,6 +471,7 @@ fn a_failed_start_and_the_shutdown_report_cleanup_failures() -> TestResult {
         queue_failure(ui)?;
         Err(ApplicationError::from("initialization failed").into())
     })
+    .fonts(crate::support::noto_fonts())
     .headless();
     let Err(AppError::Shutdown(shutdown)) = failed else {
         return Err(format!("the cleanup failure is reported: {failed:?}").into());
@@ -466,7 +482,9 @@ fn a_failed_start_and_the_shutdown_report_cleanup_failures() -> TestResult {
     assert_eq!(shutdown.errors().len(), 1);
 
     // The first flush propagates the queued error, which fails the start.
-    let failed = App::new("First flush", |ui| Ok(queue_failure(ui)?)).headless();
+    let failed = App::new("First flush", |ui| Ok(queue_failure(ui)?))
+        .fonts(crate::support::noto_fonts())
+        .headless();
     assert!(
         matches!(&failed, Err(error) if is_focus_failure(error)),
         "{failed:?}"
@@ -477,6 +495,7 @@ fn a_failed_start_and_the_shutdown_report_cleanup_failures() -> TestResult {
         ui.mount_tree(Element::new("failing", FailingFocusLoss))?;
         Ok(())
     })
+    .fonts(crate::support::noto_fonts())
     .headless()?;
     app.runtime_mut().focus_next(FocusDirection::Forward)?;
     assert!(app.runtime().focused().is_some());
@@ -519,6 +538,7 @@ fn a_hidden_detached_window_is_not_flushed_by_its_admission() -> TestResult {
         count.set(count.get() + 1);
         Ok(NativeCloseAction::Close)
     })
+    .fonts(crate::support::noto_fonts())
     .headless()?;
     let (ui, hidden) = app.runtime_and_state_mut();
     ui.select_window(&hidden.detached)?;
@@ -570,6 +590,7 @@ fn keep_open_leaves_focus_cleared_for_an_editor_the_policy_disabled() -> TestRes
         form.enabled.set(false)?;
         Ok(NativeCloseAction::KeepOpen)
     })
+    .fonts(crate::support::noto_fonts())
     .headless()?;
     let (ui, form) = app.runtime_and_state_mut();
     Driver::new(ui).replace_text(&form.field, "Saved first")?;
@@ -616,6 +637,7 @@ fn a_detached_windows_failed_focus_loss_aborts_closing_the_main_window() -> Test
         count.set(count.get() + 1);
         Ok(NativeCloseAction::Close)
     })
+    .fonts(crate::support::noto_fonts())
     .headless()?;
     let (ui, built) = app.runtime_and_state_mut();
     ui.select_window(&built.detached)?;
@@ -714,7 +736,9 @@ fn text_property(ui: &Runtime, id: &WidgetId, name: &str) -> Option<String> {
 /// Mutation checked: test 1's (the draft discarded on revocation).
 #[test]
 fn the_close_policy_sees_a_disabled_fields_kept_draft() -> TestResult {
-    let mut app = unsaved_app().headless()?;
+    let mut app = unsaved_app()
+        .fonts(crate::support::noto_fonts())
+        .headless()?;
     let field = app
         .runtime()
         .find(&app.state().root, &["count"])?
@@ -741,7 +765,9 @@ fn the_close_policy_sees_a_disabled_fields_kept_draft() -> TestResult {
 /// assertion: `KeepOpen`. Mutation checked: test 2's.
 #[test]
 fn the_close_policy_sees_an_unfocused_refused_draft_after_revocation() -> TestResult {
-    let mut app = unsaved_app().headless()?;
+    let mut app = unsaved_app()
+        .fonts(crate::support::noto_fonts())
+        .headless()?;
     let field = app
         .runtime()
         .find(&app.state().root, &["count"])?
@@ -777,7 +803,9 @@ fn the_close_policy_sees_an_unfocused_refused_draft_after_revocation() -> TestRe
 #[test]
 fn the_close_policy_sees_focused_refused_drafts() -> TestResult {
     // An integer field with an invalid draft.
-    let mut app = unsaved_app().headless()?;
+    let mut app = unsaved_app()
+        .fonts(crate::support::noto_fonts())
+        .headless()?;
     let field = app
         .runtime()
         .find(&app.state().root, &["count"])?
@@ -792,7 +820,9 @@ fn the_close_policy_sees_focused_refused_drafts() -> TestResult {
     app.shutdown()?;
 
     // An editable label whose normalizer refuses the draft.
-    let mut app = unsaved_app().headless()?;
+    let mut app = unsaved_app()
+        .fonts(crate::support::noto_fonts())
+        .headless()?;
     let label = app
         .runtime()
         .find(&app.state().root, &["name"])?
@@ -893,6 +923,7 @@ fn a_table_cell_saved_by_admission_leaves_nothing_unsaved() -> TestResult {
                     NativeCloseAction::Close
                 })
             })
+            .fonts(crate::support::noto_fonts())
             .headless()?;
         let (ui, page) = app.runtime_and_state_mut();
         ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
@@ -1034,6 +1065,7 @@ fn admission_applies_the_focus_loss_rule_of_focused_in_place_editors() -> TestRe
                 *record.borrow_mut() = Some(check(page).map_err(|error| error.to_string()));
                 Ok(NativeCloseAction::Close)
             })
+            .fonts(crate::support::noto_fonts())
             .headless()?;
         let (ui, page) = app.runtime_and_state_mut();
         let id = ui.find(&page.root, &[key])?.ok_or("the editor")?;
@@ -1053,6 +1085,7 @@ fn admission_applies_the_focus_loss_rule_of_focused_in_place_editors() -> TestRe
     // A read-only search field discards its pending query.
     let mut app = App::new("Close", |ui| Ok(page(ui)?))
         .on_close(|_, _, _| Ok(NativeCloseAction::Close))
+        .fonts(crate::support::noto_fonts())
         .headless()?;
     let (ui, page) = app.runtime_and_state_mut();
     let search = ui.find(&page.root, &["search"])?.ok_or("search")?;
@@ -1141,6 +1174,7 @@ fn admission_completes_a_table_cells_session() -> TestResult {
     for refused in [false, true] {
         let mut app = App::new("Close", |ui| Ok(names(ui)?))
             .on_close(|_, _, _| Ok(NativeCloseAction::KeepOpen))
+            .fonts(crate::support::noto_fonts())
             .headless()?;
         let (ui, page) = app.runtime_and_state_mut();
         ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
@@ -1212,6 +1246,7 @@ fn a_close_policy_reads_and_changes_the_state_the_initializer_returned() -> Test
             NativeCloseAction::KeepOpen
         })
     })
+    .fonts(crate::support::noto_fonts())
     .headless()?;
     let main = app.main_window();
     let (ui, notes) = app.runtime_and_state_mut();
@@ -1337,7 +1372,9 @@ fn observed_with(start: Start) -> (App<Observed>, Record, Record) {
 #[test]
 fn the_state_is_dropped_after_the_runtime_has_shut_down() -> TestResult {
     let (app, state, captured) = observed(false);
-    app.headless()?.shutdown()?;
+    app.fonts(crate::support::noto_fonts())
+        .headless()?
+        .shutdown()?;
     assert_eq!(
         (state.get(), captured.get()),
         (Some(true), Some(true)),
@@ -1345,7 +1382,7 @@ fn the_state_is_dropped_after_the_runtime_has_shut_down() -> TestResult {
     );
 
     let (app, state, captured) = observed(false);
-    drop(app.headless()?);
+    drop(app.fonts(crate::support::noto_fonts()).headless()?);
     assert_eq!(
         (state.get(), captured.get()),
         (Some(true), Some(true)),
@@ -1353,7 +1390,10 @@ fn the_state_is_dropped_after_the_runtime_has_shut_down() -> TestResult {
     );
 
     let (app, state, captured) = observed(true);
-    assert!(app.headless().is_err(), "the first flush fails");
+    assert!(
+        app.fonts(crate::support::noto_fonts()).headless().is_err(),
+        "the first flush fails"
+    );
     assert_eq!(
         (state.get(), captured.get()),
         (Some(true), Some(true)),
@@ -1376,7 +1416,9 @@ fn the_state_is_dropped_after_the_runtime_has_shut_down() -> TestResult {
 #[test]
 fn the_state_is_dropped_after_the_runtime_when_a_start_panics() {
     let (app, state, captured) = observed_with(Start::PanicFlush);
-    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.headless()));
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        app.fonts(crate::support::noto_fonts()).headless()
+    }));
     assert!(panicked.is_err(), "the first flush panics");
     assert_eq!(
         (state.get(), captured.get()),
@@ -1385,7 +1427,9 @@ fn the_state_is_dropped_after_the_runtime_when_a_start_panics() {
     );
 
     let (app, state, captured) = observed_with(Start::PanicInit);
-    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.headless()));
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        app.fonts(crate::support::noto_fonts()).headless()
+    }));
     assert!(panicked.is_err(), "the initializer panics");
     assert_eq!(
         (state.get(), captured.get()),

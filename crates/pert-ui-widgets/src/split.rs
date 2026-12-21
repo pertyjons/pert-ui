@@ -302,7 +302,7 @@ impl SplitPane {
     /// use pert_ui::{KeyAction, Viewport};
     /// use std::{cell::RefCell, rc::Rc, time::Duration};
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     /// let log = Rc::new(RefCell::new(Vec::new()));
     /// let seen = log.clone();

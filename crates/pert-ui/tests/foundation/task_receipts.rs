@@ -17,7 +17,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
 fn defer_and_spawn_receipts_may_be_dropped_after_the_question_mark() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 80.0, 1.0)?)?;
     let deferred = Rc::new(Cell::new(false));
     let counted = ui.signal(None::<usize>);

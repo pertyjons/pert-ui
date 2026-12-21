@@ -72,7 +72,7 @@ fn content_splits_reject_extraneous_extent_without_changing_state() -> TestResul
 }
 #[test]
 fn window_extents_reject_negative_underflow_transactionally() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let window = FloatingWindow::new(&ui, "window", "Window", label("body"));
     ui.mount_tree(Element::new("layer", WindowLayer::new([window])))?;

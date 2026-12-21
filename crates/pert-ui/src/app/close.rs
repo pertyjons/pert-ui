@@ -191,7 +191,7 @@ mod tests {
     }
     /// A drafting field holding "draft" with focus, and an update pending.
     fn form() -> Result<Form, RuntimeError> {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::noto_runtime();
         runtime.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
         let text = runtime.signal(String::new());
         let tick = runtime.signal(0_u32);

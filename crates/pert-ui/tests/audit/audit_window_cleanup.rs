@@ -44,7 +44,7 @@ fn detached(ui: &mut Runtime, root: &WidgetId) -> NativeWindowId {
 }
 #[test]
 fn retired_focus_failures_follow_the_surviving_windows_queue_once() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let old = failure("retired focus");
@@ -71,7 +71,7 @@ fn retired_focus_failures_follow_the_surviving_windows_queue_once() {
 }
 #[test]
 fn retired_focus_failures_remain_available_at_shutdown_before_flush() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let error = failure("retired focus");
@@ -172,7 +172,7 @@ fn surface_with_outcome(
 }
 #[test]
 fn root_surface_removal_schedules_each_terminal_failure_without_retry() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let a = failure("first removal");
@@ -192,7 +192,7 @@ fn root_surface_removal_schedules_each_terminal_failure_without_retry() {
 }
 #[test]
 fn retiring_surface_keeps_terminal_fifo_and_earlier_surface_cause() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let terminal = failure("owner removed");
@@ -217,7 +217,7 @@ fn retiring_surface_keeps_terminal_fifo_and_earlier_surface_cause() {
 #[test]
 fn shutdown_retains_prior_surface_cause_and_new_terminal_failure_once() {
     for detached_window in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
             .unwrap();
         let terminal = failure("owner removed");
@@ -247,7 +247,7 @@ fn shutdown_retains_prior_surface_cause_and_new_terminal_failure_once() {
 #[test]
 fn root_removal_keeps_an_older_surface_error_due_for_both_terminal_outcomes() {
     for terminal_fails in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
             .unwrap();
         let prior = failure("earlier dismissal");
@@ -275,7 +275,7 @@ fn root_removal_keeps_an_older_surface_error_due_for_both_terminal_outcomes() {
 
 #[test]
 fn redock_retries_the_surviving_owner_and_forwards_its_earlier_error() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let prior = failure("earlier focus loss");

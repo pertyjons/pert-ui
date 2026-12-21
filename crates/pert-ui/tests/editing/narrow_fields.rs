@@ -14,7 +14,7 @@ fn the_input_caret_is_reported_at_every_narrow_width() -> TestResult {
     let mut reported = 0;
     for density in [Density::Compact, Density::Standard, Density::Comfortable] {
         for step in 0..400 {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.theme().set_density(density)?;
             let padding = {
                 let theme = ui.theme();

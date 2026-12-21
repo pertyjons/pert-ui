@@ -28,8 +28,9 @@ pub(crate) fn adorned_content<'a>(
 /// A retained text label with automatic width wrapping and default body typography.
 /// Its text is a [`TextSource`]: fixed plain or rich content, or a binding the
 /// label follows. Shaping/rasterization occurs only for changed
-/// content, allocation, scale or style. Font roles default to bundled Noto Sans
-/// and Noto Sans Mono; `Runtime::fonts` can override them. Rich labels add spans
+/// content, allocation, scale or style. Font roles come from the runtime's
+/// [`FontSource`] (operating-system fonts by default under `App::new`, or an
+/// explicit fixed source); `Runtime::fonts` can override them. Rich labels add spans
 /// and shared font icons without creating extra focus targets.
 ///
 /// [`Self::overflow`] keeps the label on one line and replaces what does not
@@ -102,7 +103,7 @@ impl Label {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Icon, Label, RichText, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let fixed = Label::new("Gain");
     /// let rich = Label::new(RichText::from("Gain").leading_icon(Icon::Info));
     /// let status = ui.signal(String::from("Idle"));
@@ -216,7 +217,7 @@ impl Label {
     /// use pert_ui::{Element, Label, Runtime, TextOverflow, Viewport, Wrap};
     /// use std::time::Duration;
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(90.0, 60.0, 1.0)?)?;
     /// ui.mount_tree(Element::new(
     ///     "row",
@@ -656,7 +657,7 @@ type ActivateFn = Box<dyn FnMut(&mut EventContext) -> Result<(), RuntimeError>>;
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Button, Element, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let saved = ui.signal(0);
 /// let count = saved.clone();
 /// let button = ui.mount_tree(Element::new(
@@ -782,7 +783,7 @@ impl Button {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Button, Icon, RichText, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let caption = ui.signal(String::from("Save"));
     /// let save = Button::new(caption.read_only(), |_| Ok(())).leading_icon(Icon::Check);
     /// let rich = Button::new(RichText::from("Undo").trailing_icon(Icon::Undo), |_| Ok(()));
@@ -861,7 +862,7 @@ impl Button {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Button, CommandScope, Element, KeyChord, KeyCode, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let play = ui.register_command("Play", CommandScope::Application,
     ///     vec![KeyChord::named(KeyCode::Space)], |_, _| Ok(()))?;
     /// let button = Button::command(&ui, &play, |_, receipt| {
@@ -903,7 +904,7 @@ impl Button {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Button, CommandScope, Element, Icon, KeyChord, Runtime, Tooltip};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let undo = ui.register_command("Undo", CommandScope::Application,
     ///     vec![KeyChord::primary('z')], |_, _| Ok(()))?;
     /// let can_undo = ui.signal(false);

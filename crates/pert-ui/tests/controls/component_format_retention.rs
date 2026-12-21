@@ -6,7 +6,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
 fn cloned_formats_preserve_layout_for_each_numeric_presentation() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let integer = ui.signal(2_i64);
     let decimal = ui.signal(0.5_f64);
@@ -80,7 +80,7 @@ fn cloned_formats_preserve_layout_for_each_numeric_presentation() -> TestResult 
 
 #[test]
 fn changed_units_and_removing_a_format_update_the_presented_value() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 100.0, 1.0)?)?;
     let value = ui.signal(0.5_f64);
     let format = NumberFormat::new(

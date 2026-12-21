@@ -107,7 +107,7 @@ struct Arranged {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::Viewport;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 /// let zoom = ZoomController::new(&ui);
 /// let at = |x, y| Point::new(x, y);
@@ -294,7 +294,7 @@ struct Pan {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::Viewport;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 /// let at = |x, y| Point::new(x, y);
 /// let canvas = ZoomView::new([

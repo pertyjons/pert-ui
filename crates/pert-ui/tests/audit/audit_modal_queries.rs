@@ -62,7 +62,7 @@ fn stage(kind: SurfaceKind) -> Stage {
     stage_with_visibility(kind, true)
 }
 fn stage_with_visibility(kind: SurfaceKind, shown: bool) -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let kind = Rc::new(Cell::new(kind));

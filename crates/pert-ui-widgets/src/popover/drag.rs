@@ -84,7 +84,7 @@ enum State {
 ///     fn cancel_input(&mut self, cx: &mut EventContext) { self.end(cx); }
 ///     fn input_reset(&mut self) { self.dragging = false; self.tip.reset(); }
 /// }
-/// let mut ui = pert_ui::Runtime::new();
+/// let mut ui = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
 /// let pad = Pad { tip: DragTooltip::new(&ui), dragging: false };
 /// ui.mount_tree(Element::new("pad", pad))?;
 /// # Ok::<(), RuntimeError>(())

@@ -54,7 +54,7 @@ use crate::choice_controls::rounded;
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, IntegerInput, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let count = ui.signal(0_i64);
 /// let field = ui.mount_tree(Element::new("count",
 ///     IntegerInput::new(count.clone()).range(0, 100)?.step(5)?))?;
@@ -132,7 +132,7 @@ use crate::choice_controls::rounded;
 /// use pert_ui::testing::*;
 /// use pert_ui::{InspectValue, SemanticRole};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// let count = ui.signal(3_i64);
 /// let field = ui.mount_tree(Element::new("count",
@@ -178,7 +178,7 @@ use crate::choice_controls::rounded;
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{DecimalInput, Element, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let gain = ui.signal(0.0_f64);
 /// let field = ui.mount_tree(Element::new("gain", DecimalInput::new(gain.clone())
 ///     .range(-12.0, 12.0)?
@@ -242,7 +242,7 @@ description_debug!(IntegerInput);
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::testing::Driver;
 /// use pert_ui::{DecimalInput, Element, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let amount = ui.signal(1.234567_f64);
 /// let field = ui.mount_tree(Element::new("amount",
 ///     DecimalInput::new(amount.clone()).range(-10.0, 10.0)?.decimal_places(2)?))?;
@@ -305,7 +305,7 @@ description_debug!(DecimalInput);
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, InlineInteger, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let count = ui.signal(8_i64);
 /// let field = ui.mount_tree(Element::new("count",
 ///     InlineInteger::new(count.clone()).range(0, 100)?.label("Vol").unit("%")))?;
@@ -334,7 +334,7 @@ description_debug!(InlineInteger);
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, InlineDecimal, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let seconds = ui.signal(0.25_f64);
 /// let field = ui.mount_tree(Element::new("attack",
 ///     InlineDecimal::new(seconds.clone()).range(0.0, 2.0)?.step(0.05)?
@@ -2979,7 +2979,7 @@ macro_rules! field_api {
             /// use pert_ui::prelude::*;
             /// use pert_ui::KeyAction;
             /// use std::time::Duration;
-            /// let mut ui = Runtime::new();
+            /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
             /// let form = FormFields::new(&ui);
             /// let handle = form.field("count")?;
             #[doc = concat!(" let value = ui.signal(7 as ", stringify!($ty), ");")]
@@ -3069,7 +3069,7 @@ macro_rules! inline_api {
             /// use pert_ui::prelude::*;
             /// use pert_ui::KeyAction;
             /// use std::{cell::RefCell, rc::Rc, time::Duration};
-            /// let mut ui = Runtime::new();
+            /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
             #[doc = concat!(" let value = ui.signal(8 as ", stringify!($ty), ");")]
             /// let reports = Rc::new(RefCell::new(Vec::new()));
             /// let seen = reports.clone();
@@ -3147,7 +3147,7 @@ impl IntegerInput {
     /// use pert_ui::{
     ///     Element, IntegerInput, KeyAction, KeyCode, ParameterId, ParameterSpec, Runtime,
     /// };
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let (count, host) = ui.parameter(
     ///     ParameterId::new(1, 1, "count")?,
     ///     ParameterSpec::stepped("Count", 0, 100, 12)?,
@@ -3196,7 +3196,7 @@ impl DecimalInput {
     /// use pert_ui::{
     ///     DecimalInput, Element, KeyAction, KeyCode, ParameterId, ParameterSpec, Runtime,
     /// };
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let (gain, _host) = ui.parameter(
     ///     ParameterId::new(1, 1, "gain")?,
     ///     ParameterSpec::new("Gain", 0.0, 1.0, 0.1)?,
@@ -3225,7 +3225,7 @@ impl InlineDecimal {
     /// use pert_ui::{Element, InlineDecimal, ParameterId, ParameterSpec, Runtime};
     /// use pert_ui::testing::Driver;
     /// use pert_ui::KeyCode;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let (amount, host) = ui.parameter(ParameterId::new(1, 1, "amount")?,
     ///     ParameterSpec::new("Amount", 20., 100., 50.)?)?;
     /// let wider = ParameterSpec::new("Amount", 10., 100., 50.)?;

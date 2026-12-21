@@ -130,7 +130,7 @@ fn selected(keys: &[&str]) -> Rc<BTreeSet<String>> {
 
 #[test]
 fn click_then_arrows_and_enter_continue_from_the_opened_row() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let shown = ui.signal(true);
     let fixture = mount(&mut ui, &shown)?;
     let list = list(&ui, &fixture.root)?;
@@ -165,7 +165,7 @@ fn click_then_arrows_and_enter_continue_from_the_opened_row() -> TestResult {
 
 #[test]
 fn rows_holding_a_remounted_list_request_nothing_until_published_again() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let shown = ui.signal(true);
     let fixture = mount(&mut ui, &shown)?;
     let first = list(&ui, &fixture.root)?;
@@ -212,7 +212,7 @@ fn rows_holding_a_remounted_list_request_nothing_until_published_again() -> Test
 
 #[test]
 fn rows_holding_the_list_id_keep_neither_the_list_nor_themselves_alive() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let shown = ui.signal(true);
     let fixture = mount(&mut ui, &shown)?;
     let list = list(&ui, &fixture.root)?;

@@ -93,7 +93,7 @@ impl<T> Choice<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, InlineSelect, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let subdivision = ui.signal(4);
     /// let control = InlineSelect::new(&ui, subdivision, [
     ///     Choice::new(4, "Quarter").with_description("Snap to quarter notes."),
@@ -203,7 +203,7 @@ impl<T> Choice<T> {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Choice, ChoiceGroup, Runtime, Select};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let source = ui.signal("none");
 /// let options = [Choice::new("none", "None")]
 ///     .into_iter()
@@ -742,7 +742,7 @@ macro_rules! boolean_widget {
             "```\n",
             "# use pert_ui_widgets as pert_ui;\n",
             "use pert_ui::{", stringify!($name), ", Element, KeyAction, KeyCode, Runtime};\n",
-            "let mut ui = Runtime::new();\n",
+            "let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);\n",
             "let enabled = ui.signal(false);\n",
             "let control = ui.mount_tree(Element::new(\"enabled\", ",
             stringify!($name), "::new(enabled.clone(), \"Enabled\")))?;\n",
@@ -797,7 +797,7 @@ macro_rules! boolean_widget {
                 "use std::time::Duration;\n",
                 "let checked = |ui: &Runtime, key: &str| ui.inspect().components.into_iter()\n",
                 "    .find(|c| c.key == key).and_then(|c| c.details.properties.get(\"checked\").cloned());\n",
-                "let mut ui = Runtime::new();\n",
+                "let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);\n",
                 "// Refused: the callback changes nothing, so the box stays unchecked.\n",
                 "let refused = ui.mount_tree(",
                 stringify!($name), "::controlled(false, \"Locked\", |_, _| Ok(())).key(\"locked\"))?;\n",
@@ -1024,7 +1024,7 @@ boolean_widget!(
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Choice, Element, KeyAction, KeyCode, RadioGroup, Runtime};
 /// use std::{cell::Cell, rc::Rc};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let size = ui.signal("m");
 /// let changes = Rc::new(Cell::new(0));
 /// let counted = changes.clone();
@@ -1151,7 +1151,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, Element, RadioGroup, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let value = ui.signal(1);
     /// let choices = ui.signal(vec![Choice::new(1, "One")]);
     /// ui.mount_tree(Element::new("choice", RadioGroup::bound(value, choices.read_only())))?;
@@ -1955,7 +1955,7 @@ impl<T: Clone + Eq + 'static> RadioGroup<T> {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Choice, Element, KeyAction, KeyCode, Runtime, SegmentedControl};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let mode = ui.signal("dark");
 /// let group = ui.mount_tree(Element::new("mode", SegmentedControl::new(
 ///     mode.clone(), [Choice::new("dark", "Dark"), Choice::new("light", "Light")],
@@ -2121,7 +2121,7 @@ impl<T: Clone + Eq + 'static> Component for SegmentedControl<T> {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Choice, Element, Icon, InlineChoice, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let tool = ui.signal("select");
 /// let group = ui.mount_tree(Element::new("tools", InlineChoice::new(
 ///     tool.clone(),

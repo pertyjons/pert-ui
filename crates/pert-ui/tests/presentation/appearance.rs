@@ -9,7 +9,7 @@ fn draw(ui: &mut Runtime) -> DisplayList {
 }
 #[test]
 fn groups_have_resting_borders_and_focus_within_repaints_only_ancestors() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -65,7 +65,7 @@ fn groups_have_resting_borders_and_focus_within_repaints_only_ancestors() {
 }
 #[test]
 fn locking_retains_geometry_but_removes_grip_and_resize_cursor() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(308.0, 100.0, 1.0).unwrap())
         .unwrap();
     let permission = ui.signal(true);
@@ -144,7 +144,7 @@ impl Component for Shapes {
 }
 #[test]
 fn shapes_cut_only_the_top_right_and_strokes_have_empty_centers() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 50.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new("shapes", Shapes)).unwrap();
@@ -201,7 +201,7 @@ impl Component for TopRounded {
 }
 #[test]
 fn rounded_top_shapes_round_upper_corners_and_keep_lower_corners_square() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 50.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new("shapes", TopRounded)).unwrap();
@@ -218,7 +218,7 @@ fn rounded_top_shapes_round_upper_corners_and_keep_lower_corners_square() {
 
 #[test]
 fn separator_limits_preserve_spacing_in_constrained_parents() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 20.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -245,7 +245,7 @@ fn separator_limits_preserve_spacing_in_constrained_parents() {
 }
 #[test]
 fn stationary_pointer_tracks_subregions_after_metric_changes_and_drag_cancels() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(408.0, 100.0, 1.0).unwrap())
         .unwrap();
     let split = ui
@@ -374,7 +374,7 @@ impl Component for LargePanel {
 #[test]
 fn large_and_clipped_panels_are_two_commands_without_coverage_images() {
     for size in [[6016.0, 3384.0], [100.0, 80.0]] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(size[0], size[1], 1.25).unwrap())
             .unwrap();
         ui.mount_tree(Element::new("large", LargePanel)).unwrap();
@@ -423,7 +423,7 @@ impl Component for Triangles {
 #[test]
 fn public_triangles_preserve_winding_coverage_and_clips() {
     for scale in [1.0, 1.25, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(60.0, 30.0, scale).unwrap())
             .unwrap();
         ui.mount_tree(Element::new("triangles", Triangles)).unwrap();
@@ -450,7 +450,7 @@ fn public_triangles_preserve_winding_coverage_and_clips() {
 
 #[test]
 fn slider_thumbs_and_split_grips_are_slim_and_rounded_and_tabs_join_the_baseline() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0).unwrap())
         .unwrap();
     let (parameter, _host) = ui
@@ -584,7 +584,7 @@ fn split_grips_extend_equally_in_physical_pixels_beyond_both_line_edges() {
     for axis in [SplitAxis::LeftRight, SplitAxis::TopBottom] {
         for scale in [0.75, 1.0, 1.25, 1.5, 2.0] {
             for width in [300.0, 301.0] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::support::noto_runtime();
                 ui.set_viewport(Viewport::new(width, 101.0, scale).unwrap())
                     .unwrap();
                 ui.mount_tree(Element::new(

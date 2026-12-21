@@ -450,7 +450,7 @@ impl Component for Spacer {
 /// impl Component for Item {
 ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let root = ui.mount_tree(
 ///     Panel.key("content").children([
 ///         Item("Settings").key("title"),
@@ -539,7 +539,7 @@ impl Element {
     ///         }
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("search", SearchBox).with_label("Find pages"))?;
     /// let named = ui
     ///     .inspect()
@@ -620,7 +620,7 @@ impl Element {
     /// impl Component for Readout {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let view = ui.mount_tree(
     ///     Element::new("readout", Readout).with_detachable(false),
     /// )?;
@@ -675,7 +675,7 @@ impl Element {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("root", Group).children([
     ///     Element::new("shown", Text("Mixer settings")),
     ///     Element::new("sample", Text("Mixer sample text")).with_searchable(false),
@@ -762,7 +762,7 @@ impl Element {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// let root = ui.mount_tree(Stack.key("editor").children([
     ///     Fixed(400.0, 24.0).key("title"),
@@ -818,7 +818,7 @@ impl Element {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(120.0, 40.0, 1.0)?)?;
     /// let root = ui.mount_tree(Strip.key("status").children([
     ///     Fixed(192.0, 16.0).key("bar").with_grow(1),
@@ -895,7 +895,7 @@ impl Element {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     /// let two = NonZeroU16::new(2).ok_or("nonzero")?;
     /// let root = ui.mount_tree(EqualGrid { columns: 4, cell: 48.0 }.key("card").children([
@@ -941,7 +941,7 @@ impl Element {
     /// }
     /// let gap = Element::spacer("gap");
     /// assert_eq!(gap.grow(), 1);
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let bar = ui.mount_tree(StatusBar.key("status").children([
     ///     Readout("Saved").key("message"),
     ///     gap,
@@ -1034,7 +1034,7 @@ impl Element {
     ///         Ok(Some(ViewState::new("panel")?))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let header = Element::new("header", Panel).workspace_collision_slot()
     ///     .children([Element::new("details", Panel)]);
     /// ui.mount_tree(Element::new("tool", Panel)
@@ -1080,7 +1080,7 @@ impl Element {
     /// impl Component for Action {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let root = ui.mount_tree(Panel.key("panel").children([
     ///     Action.key("button").expose_part("action"),
     /// ]))?;
@@ -1255,7 +1255,7 @@ impl MeasureContext<'_> {
     ///     }
     ///     fn paint(&self, _: &mut Painter) -> Result<(), DrawError> { Ok(()) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
     /// let rows = Rows { rows: vec!["One".into(), "Two".into()], ..Rows::default() };
     /// ui.mount_tree(Element::new("rows", rows))?;
@@ -1671,7 +1671,7 @@ impl ArrangeContext<'_> {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("band", Band(Some(Element::new("text", Fits)))))?;
     /// ui.flush(ui.now())?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -1770,7 +1770,7 @@ impl ArrangeContext<'_> {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Element::new("rows", Rows(vec![Fits.key("a")])))?;
     /// ui.flush(ui.now())?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
@@ -1885,7 +1885,7 @@ impl ArrangeContext<'_> {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// let help = Element::new("help", Tip);
     /// let owner = Element::new("halves", Halves(Some(help)));

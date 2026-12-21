@@ -192,7 +192,7 @@ pub trait ListItems {
     ///         Some(SemanticItem::new(self.key(index)?).action(SemanticAction::Activate))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     /// let items = ui.signal(ListSource::new(Fruit));
     /// let list = ui.mount_tree(
@@ -366,7 +366,7 @@ struct ScrollState {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
 /// let controller = ListController::new(&ui);
 /// let items = ui.signal(ListSource::new(Rows));
@@ -457,7 +457,7 @@ impl ListController {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{ColorRole, DataSource, Element, Label, ListController, Runtime, Viewport, VirtualList};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(240., 80., 1.)?)?;
     /// let rows = DataSource::new([1, 2]).list_rows(
     ///     |id| id.to_string(), |id| Label::new(id.to_string()));
@@ -525,7 +525,7 @@ impl ListController {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{DataSource, Element, Label, ListController, Runtime, Viewport, VirtualList};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(240., 80., 1.)?)?;
     /// let rows = |count| DataSource::new((0..count).collect::<Vec<usize>>())
     ///     .list_rows(|id| id.to_string(), |id| Label::new(id.to_string()));
@@ -711,7 +711,7 @@ impl ListController {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(pert_ui::Viewport::new(300.0, 200.0, 1.0)?)?;
 /// let items = ui.signal(ListSource::new(Numbers(100_000)));
 /// let list = ui.mount_tree(Element::new(
@@ -1335,7 +1335,7 @@ impl VirtualList {
     ///         Some(SemanticItem::new(self.key(index)?).action(SemanticAction::Activate))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     /// let chosen = Rc::new(Cell::new(0));
     /// let items = ui.signal(ListSource::new(Colors(chosen.clone())));
@@ -1435,7 +1435,7 @@ impl VirtualList {
     ///         Some(Label::new(self.key(index)?).into())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     /// let items = ui.signal(ListSource::new(Fruit));
     /// let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -1563,7 +1563,7 @@ impl VirtualList {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{DataSource, Element, Label, Runtime, VirtualList};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let rows = DataSource::new([(7, "Oak"), (2, "Ash")])
     ///     .list_rows(|row| row.0.to_string(), |row| Label::new(row.1));
     /// let last = ui.signal(String::new());
@@ -1713,7 +1713,7 @@ impl VirtualList {
     ///         Some(Label::new(self.key(index)?).into())
     ///     }
     /// }
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let items = ui.signal(ListSource::new(Groups));
     /// // Every drop goes into the group under the pointer, never between.
     /// let list = VirtualList::new(items.read_only(), 24.0)?
@@ -3731,7 +3731,7 @@ mod tests {
 
     #[test]
     fn an_owner_that_adopts_the_callbacks_still_follows_the_item_report() {
-        let ui = crate::Runtime::new();
+        let ui = crate::noto_runtime();
         let items = ui.signal(ListSource::new(Empty));
         let list = |role: Option<SemanticRole>| {
             let list = VirtualList::new(items.read_only(), 10.0)

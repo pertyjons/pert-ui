@@ -9,7 +9,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -670,7 +670,7 @@ fn an_edge_s_mode_holds_whichever_way_round_it_is_described() -> TestResult {
 fn center_minimum_protects_nested_editors_and_recovers_preferred_extents() -> TestResult {
     // Wishlist #1: two 141 px bottom tools beside nested Tabs + stacked center
     // content at 640x480 @ 1.25x (logical 512x384), then growing back to 1280x820.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.25)?)?;
     let controller = ToolWindowController::new();
     let nested_center = Element::new(
@@ -768,7 +768,7 @@ fn center_minimum_protects_nested_editors_and_recovers_preferred_extents() -> Te
 
 #[test]
 fn opposing_edges_share_budget_without_starving_or_crushing_center() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let root = ui.mount_tree(Element::new(
@@ -878,7 +878,7 @@ fn dividers_do_not_consume_baseline_center_floor() -> TestResult {
     // At post-stripe width == 64 (baseline center floor), both opposing panels
     // and both dividers yield to 0 visible width so the center keeps 64 px
     // without triggering EmptyHitArea validation errors.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(64.0, 200.0, 1.0)?)?;
     let root = ui.mount_tree(Element::new(
         "frame",
@@ -925,7 +925,7 @@ fn hard_center_limits_and_redescription_govern_center_minimum() -> TestResult {
         }
     }
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let describe = |min_w: Option<f32>| {
         let mut layout = ToolWindowLayout::new(Element::new("main", MinBox(200.0, 80.0)))
@@ -955,7 +955,7 @@ fn hard_center_limits_and_redescription_govern_center_minimum() -> TestResult {
 
 #[test]
 fn declarative_group_split_sets_default_and_yields_to_chosen_split() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 500.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let describe = |share: Option<f32>, with_bottom: bool| {

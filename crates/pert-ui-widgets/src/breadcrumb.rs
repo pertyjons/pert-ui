@@ -128,7 +128,7 @@ impl BreadcrumbSegment {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Breadcrumb, BreadcrumbSegment, Element, Runtime};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let location = ui.signal("/home/projects".to_owned());
 /// let target = location.clone();
 /// let path = Breadcrumb::new(

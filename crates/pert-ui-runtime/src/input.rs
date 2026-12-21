@@ -431,7 +431,7 @@ impl KeyboardState {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{CommandKey, CommandKeyInput, KeyAction, KeyCode, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// // A synthetic opaque key for this example; real adapters own native codes.
     /// let physical = KeyCode::Native(42);
     /// let dispatch = ui.command_key_input(CommandKeyInput {
@@ -494,7 +494,7 @@ impl KeyboardState {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{KeyAction, KeyCode, Modifiers, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.key_input(KeyCode::ArrowDown, KeyAction::Press)?;
     /// ui.native_modifiers(Modifiers::PRIMARY)?;
     /// let repeat = ui.key_input(KeyCode::ArrowDown, KeyAction::Repeat)?;

@@ -114,10 +114,11 @@ pub use svg_images::component::Svg;
 ///   Asset-loading errors such as `svg_images::SvgError` stay in their
 ///   feature modules.
 /// - Services: [`NumberFormat`]'s localized constructors take a
-///   [`NumberLocale`], `App::fonts` and [`Runtime::with_fonts`] take a
-///   [`FontSource`], and [`TextSpan::font`], [`TextSpan::font_family`] and
+///   [`NumberLocale`], and [`TextSpan::font`], [`TextSpan::font_family`] and
 ///   [`TextSpan::font_role`] take a [`FontId`], a [`FontFamilyId`] and a
-///   [`FontRole`]; they are at the crate root.
+///   [`FontRole`]; they are at the crate root. [`FontSource`], [`FontData`]
+///   and (with the `system-fonts` feature) `system_fonts` are in the prelude
+///   alongside [`Runtime`] and `App`.
 /// - [`ProgressStatus::of`] builds progress from counts and
 ///   [`ProgressStatus::fraction`] carries a running task's fraction into
 ///   `Failed` or `Cancelled`; a fraction written as a number is a
@@ -137,7 +138,7 @@ pub use svg_images::component::Svg;
 /// | Windows inside a view, native windows, regions, splits and tool windows | `use pert_ui::windowing::*` ([`windowing`]) |
 /// | Inspection, capture, profiling and validation | `use pert_ui::inspection::*` ([`inspection`]) |
 /// | Data from other threads: live series, mailboxes, [`LevelMeter`] and [`Trace`] | `use pert_ui::live::*` ([`live`]) |
-/// | Theme, UI settings, fonts and icons, strings and locale, the workspace document, other errors, [`DescribeContext`], [`EachItem`], [`PhysicalExtent`] and [`VirtualAxis`] | by name from the crate root, such as `use pert_ui::{Palette, Workspace};` |
+/// | Theme, UI settings, font/icon managers and roles, strings and locale, the workspace document, other errors, [`DescribeContext`], [`EachItem`], [`PhysicalExtent`] and [`VirtualAxis`] | by name from the crate root, such as `use pert_ui::{Palette, Workspace};` |
 ///
 /// A name can be in the prelude and in a module, or in several modules: each
 /// re-exports the same crate-root item, so the globs combine without
@@ -149,6 +150,9 @@ pub mod prelude {
     #[cfg(feature = "svg")]
     #[doc(no_inline)]
     pub use crate::Svg;
+    #[cfg(feature = "system-fonts")]
+    #[doc(no_inline)]
+    pub use crate::system_fonts;
     #[cfg(all(feature = "native", any(feature = "gpu", feature = "desktop-cpu")))]
     #[doc(no_inline)]
     pub use crate::{
@@ -202,7 +206,7 @@ pub mod prelude {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.mount_tree(Element::new("marker", Marker))?;
 /// # Ok::<(), RuntimeError>(())
 /// ```
@@ -326,7 +330,10 @@ pub mod component {
 ///     driver.semantics(id)
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+/// )?);
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// let clicks = ui.signal(0);
 /// let counter = clicks.clone();
@@ -347,7 +354,7 @@ pub mod component {
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// ui.mount_tree(Element::new("name", TextField::new(ui.signal(String::new()))))?;
 /// let main = ui.primary_window();
@@ -460,7 +467,10 @@ pub mod testing {
 ///     Ok(ui.application_deadline())
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+/// )?);
 /// // 1. Wake delivery, before any work: a producer's wake sets the flag
 /// //    the loop waits on and reports that it was delivered.
 /// let woken = Arc::new(AtomicBool::new(false));
@@ -562,7 +572,7 @@ pub mod testing {
 /// use pert_ui::prelude::*;
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.flush_windows(Duration::ZERO)?; // `HostIntegration` is not in scope
 /// # Ok::<(), RuntimeError>(())
 /// ```
@@ -571,7 +581,7 @@ pub mod testing {
 /// use pert_ui::*;
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.flush_windows(Duration::ZERO)?; // `HostIntegration` is not in scope
 /// # Ok::<(), RuntimeError>(())
 /// ```
@@ -682,7 +692,7 @@ pub mod host {
 /// assert_eq!(amount.denormalize(position), 50.0);
 /// assert_eq!(amount.normalize(&f32::NAN), Err(ParameterError::NonFinite));
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// // The host owner must stay alive: dropping it removes the parameter.
 /// let (value, host) = ui.parameter(ParameterId::new(1, 42, "amount")?, amount)?;
 /// ui.mount_tree(Element::new("amount", Slider::new(value.clone())))?;
@@ -729,7 +739,7 @@ pub mod parameter {
 /// ```
 /// use pert_ui::{commands::*, prelude::*};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let deleted = ui.signal(0);
 /// let count = deleted.clone();
 /// let delete: CommandId = ui.register_command(
@@ -785,7 +795,10 @@ pub mod commands {
 /// use pert_ui::{prelude::*, windowing::*};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+/// )?);
 /// let split = SplitPane::new(
 ///     SplitAxis::LeftRight,
 ///     Element::new("navigation", Label::new("Navigation")),
@@ -836,7 +849,10 @@ pub mod windowing {
 /// use pert_ui::{inspection::*, prelude::*};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+///     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+/// )?);
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// ui.mount_tree(Element::new("title", Label::new("Profile")))?;
 /// ui.flush(Duration::ZERO)?;
@@ -888,7 +904,7 @@ pub mod inspection {
 /// use pert_ui::{live::*, prelude::*};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// // The endpoint is `Send`: a producer thread publishes through it with
 /// // bounded work and no allocation.
 /// let (mut endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(64)?));
@@ -902,4 +918,20 @@ pub mod inspection {
 pub mod live {
     #[doc(no_inline)]
     pub use pert_ui_widgets::live::*;
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn noto_fonts() -> FontSource {
+    FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )
+    .expect("bundled Noto fonts are valid")
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+pub(crate) fn noto_runtime() -> Runtime {
+    Runtime::with_fonts(noto_fonts())
 }

@@ -70,7 +70,7 @@ impl Runtime {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("pages", Switcher { active: "general".into() }).children([
     ///     Element::new("general", Action("Welcome")),

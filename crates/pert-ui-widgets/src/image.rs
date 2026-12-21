@@ -51,7 +51,7 @@ pub enum ImageFit {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{DrawCommand, Element, Image, ImageFit, RasterImage, Runtime, Viewport};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
 /// // A 4x2 opaque gray image. As the root it is allocated the whole 100x100
 /// // window, and Contain scales it uniformly and centers it there.

@@ -9,7 +9,7 @@ use pert_ui::*;
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn ui(scale: f64) -> TestResult<Runtime> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::from_physical(
         PhysicalExtent::new((200.0 * scale) as u32, (100.0 * scale) as u32),
         scale,
@@ -332,7 +332,7 @@ fn admission_is_bounded_and_refuses_frames_over_the_limit() -> TestResult {
     );
     // A window too large for one image is refused at admission, before any
     // host renders it.
-    let big = Runtime::new();
+    let big = crate::support::noto_runtime();
     big.set_viewport(Viewport::from_physical(
         PhysicalExtent::new(5000, 4000),
         1.0,

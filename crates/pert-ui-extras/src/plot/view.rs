@@ -73,7 +73,7 @@ impl Axes {
 /// let line = PlotSeries::line(PlotSeriesId::new(), [(1., 2.), (2., 7.), (3., 5.)])?
 ///     .label("Voltage").annotate(label)?;
 /// let chart = Plot::new(PlotAxis::linear(0., 4.)?, PlotAxis::linear(0., 10.)?, [line])?;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let _root = ui.mount_tree(chart.key("voltage"))?;
 /// # Ok::<(),Box<dyn std::error::Error>>(())
 /// ```

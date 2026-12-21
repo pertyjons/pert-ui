@@ -76,7 +76,7 @@ fn reported_with(
     limits: SizeLimits,
     widths: [f32; 3],
 ) -> Result<Vec<bool>, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(WIDE, 300.0, 1.0)?)?;
     let width = ui.signal(WIDE);
     ui.mount_tree(Element::new(

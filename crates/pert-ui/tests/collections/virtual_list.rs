@@ -48,7 +48,7 @@ struct Fixture {
 }
 
 fn fixture(count: usize, height: f32) -> Result<Fixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, height, 1.0)?)?;
     let items = ui.signal(rows(count));
     let controller = ListController::new(&ui);
@@ -248,7 +248,7 @@ fn rows_far_past_the_precision_of_f32_keep_distinct_slots() -> TestResult {
     // 20 million rows of 24 pixels are 480 million pixels, where neighbouring
     // `f32` values are 32 pixels apart.
     const COUNT: usize = 20_000_000;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 240.0, 1.0)?)?;
     let items = ui.signal(rows(COUNT));
     let controller = ListController::new(&ui);
@@ -334,7 +334,7 @@ fn keyboard_paging_scrolls_the_focused_list() -> TestResult {
 
 #[test]
 fn describing_the_list_again_keeps_its_mounted_rows_and_their_state() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(rows(1000));
     let describe = |items: &Signal<ListSource>| -> Result<Vec<Element>, GeometryError> {
@@ -391,7 +391,7 @@ impl ListItems for SharedKeyRows {
 
 #[test]
 fn the_list_keys_each_built_row_with_its_key() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 3.0 * ROW, 1.0)?)?;
     let items = ui.signal(ListSource::new(SharedKeyRows(10)));
     let list = ui.mount_tree(VirtualList::new(&items, ROW)?.key("list"))?;
@@ -410,7 +410,7 @@ fn the_list_keys_each_built_row_with_its_key() -> TestResult {
 
 #[test]
 fn a_kept_item_stays_mounted_out_of_range_until_released() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(rows(100));
     let kept = ui.signal(Some("row-0".to_owned()));
@@ -443,7 +443,7 @@ fn a_kept_item_stays_mounted_out_of_range_until_released() -> TestResult {
 
 #[test]
 fn typed_text_reaches_the_focused_list_but_not_from_its_items() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(rows(10));
     let typed = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
@@ -532,7 +532,7 @@ fn following_pauses_for_reading_and_resumes_by_navigation_or_request() -> TestRe
 
 #[test]
 fn an_empty_following_list_tracks_the_first_batch_and_viewport_size() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200., 120., 1.)?)?;
     let controller = ListController::new(&ui);
     let position = controller.scroll_position();
@@ -623,7 +623,7 @@ fn following_respects_minimal_reveals_and_forward_intent_after_clamping() -> Tes
 
 #[test]
 fn following_defers_the_initial_end_check_until_layout() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
     let controller = ListController::new(&ui);
     let list =
@@ -658,7 +658,7 @@ fn navigation_supersedes_a_reveal_interrupted_by_a_row_error() -> TestResult {
         }
     }
     for follow in [true, false] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
         let items = ui.signal(rows(100));
         let controller = ListController::new(&ui);

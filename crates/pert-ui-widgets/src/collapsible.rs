@@ -447,7 +447,7 @@ fn visible_index(cx: &MeasureContext<'_>, key: &str) -> Result<Option<usize>, Ru
 /// use pert_ui::prelude::*;
 /// use pert_ui::{KeyAction, Viewport};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(320.0, 240.0, 1.0)?)?;
 /// let section = ui.mount_tree(Element::new(
 ///     "details",
@@ -938,7 +938,7 @@ impl From<Section> for Element {
 /// use pert_ui::prelude::*;
 /// use pert_ui::{KeyAction, Viewport};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(320.0, 400.0, 1.0)?)?;
 /// let accordion = ui.mount_tree(Element::new(
 ///     "settings",
@@ -1080,7 +1080,7 @@ impl Accordion {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Accordion, Element, Label, Runtime, Section};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let open = ui.signal(Vec::<String>::new());
     /// let seen = open.clone();
     /// let accordion = Accordion::new([

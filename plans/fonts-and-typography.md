@@ -1,10 +1,10 @@
 # Plan: optional fonts, icon packs and typography
 
-Status: Active (2026-12-21; Phase 1 complete — F1, F2a, F2b and F3 implemented;
-Phase 2 typography slices T1, T2 and T3 and icon-pack slices I1 and I2
-implemented; remaining Phase 2 slices F4–F5 and optional T4 are not yet
-implemented and code blocks below for unimplemented slices are sketches, not
-available API).
+Status: Active (2026-12-21; Phase 1 slices F1, F2a, F2b, F3 and Phase 2 slices
+T1, T2, T3, I1, I2, F4 and F5 implemented and verified on Fedora 45 Linux;
+Windows 11 25H2 and macOS Tahoe 26 native system-font evaluation from F4 step 4
+remains deferred and tracked in `TODO.md` (`NATIVE-06`) and
+`docs/verification.md`; optional T4 remains demand-driven).
 
 ## Goal
 
@@ -501,7 +501,7 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
    tile-seam fix in `tiles.rs`, and neutral-luminance pixel agreement in
    `turned_label_shadow_follows_the_turned_text`).
 
-#### F4. Opt-in `pert_ui::system_fonts()` (after C1 architecture decision)
+#### F4. Opt-in `pert_ui::system_fonts()` (Implemented 2026-12-21; Linux checkpoint verified, Windows/macOS deferred)
 
 1. Implement the approved C1 boundary: add an OS-free `host::FontDiscovery`
    contract and `FontSource::with_discovery` in `pert-ui-runtime`, and add a
@@ -537,7 +537,7 @@ Phase 2 (Typography & system fonts can advance in parallel after F2b/F3)
      `backend/coretext.rs:181` and `backend/fontconfig.rs:678`.
    - Keep the deferred Linux IME composition check tracked separately.
 
-#### F5. System fonts as the default
+#### F5. System fonts as the default (Implemented 2026-12-21 on Linux; Windows/macOS execution deferred under `NATIVE-06`)
 
 1. Switch `App::new()` (including `.headless()`) to default to
    `pert_ui::system_fonts()`, remove `Runtime::new()`, `Default for Runtime`,

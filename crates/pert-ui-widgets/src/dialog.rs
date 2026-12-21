@@ -630,7 +630,7 @@ impl AlertDialog {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{AlertDialog, Button, DialogController, Element, Runtime};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let state = DialogController::new(&ui);
     /// let prompt = AlertDialog::new(
     ///     state.clone(),

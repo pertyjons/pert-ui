@@ -10,7 +10,7 @@ use support::{settle, widget};
 type Frames = Rc<RefCell<Vec<(WindowPlacement, ChangeOrigin)>>>;
 
 fn runtime() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui

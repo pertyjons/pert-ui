@@ -87,7 +87,7 @@ impl CaptureTarget {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{CaptureTarget, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let main = ui.primary_window();
     /// assert_eq!(CaptureTarget::window(&main), CaptureTarget::Window(main.id()));
     /// ```

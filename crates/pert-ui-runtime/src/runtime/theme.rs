@@ -1015,7 +1015,7 @@ impl Palette {
     /// use pert_ui::{Color, ColorRole, OpaqueColor, Palette, Runtime, ThemeMode};
     ///
     /// let brand = OpaqueColor::try_from(Color::from_linear(0.55, 0.05, 0.40, 1.0)?)?;
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let theme = ui.theme();
     /// for mode in [ThemeMode::Dark, ThemeMode::Light] {
     ///     theme.set_palette(mode, Palette::from_seeds(mode, brand, None))?;
@@ -1251,7 +1251,7 @@ impl State {
 ///
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
-/// let theme = pert_ui::Runtime::new().theme();
+/// let theme = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none()).theme();
 /// std::thread::spawn(move || drop(theme));
 /// ```
 #[derive(Clone)]
@@ -1651,7 +1651,7 @@ mod tests {
             }
         }
         let fail = Rc::new(std::cell::Cell::new(false));
-        let mut ui = crate::Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_viewport(crate::Viewport::new(80., 40., 1.).unwrap())
             .unwrap();
         ui.mount_tree(crate::Element::new("reader", Reader(fail.clone())))

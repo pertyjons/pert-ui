@@ -115,7 +115,7 @@ fn text_binding_multiline_defaults_enter_and_undo() {
 
 #[test]
 fn tall_single_line_field_centers_text_like_a_button() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -283,7 +283,7 @@ fn runtime_shutdown_releases_clipboard_even_when_ui_handles_survive() {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::new());
     let drops = Rc::new(std::cell::Cell::new(0));
     for _ in 0..2 {
@@ -440,7 +440,7 @@ fn blink_stops_on_focus_loss() {
 }
 #[test]
 fn readonly_copies_and_disabled_skips_automatic_focus() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("read only".to_owned());
@@ -586,7 +586,7 @@ impl Component for EscapeParent {
 #[test]
 fn escape_bubbles_only_after_text_selection_composition_and_drag_are_canceled() {
     for multi in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
             .unwrap();
         let escapes = Rc::new(std::cell::Cell::new(0));
@@ -634,7 +634,7 @@ fn escape_bubbles_only_after_text_selection_composition_and_drag_are_canceled() 
 
 #[test]
 fn numeric_escape_restores_draft_and_remains_consumed() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let escapes = Rc::new(std::cell::Cell::new(0));
@@ -749,7 +749,7 @@ fn single_line_fields_scroll_horizontally_without_a_scrollbar() {
 #[test]
 fn read_only_multiline_fields_scroll_while_disabled_ones_show_no_scrollbar() {
     for (disabled, expected) in [(false, 1), (true, 0)] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
             .unwrap();
         let value = ui.signal("line with words\n".repeat(40));
@@ -815,7 +815,7 @@ fn a_command_that_does_not_apply_is_unavailable_rather_than_an_error() {
     );
     assert_eq!(value.get().unwrap(), "keep");
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let read_only = ui.signal(String::from("locked"));
@@ -924,7 +924,7 @@ fn a_component_can_request_a_command_for_another_component() {
             true
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(String::from("räven"));
@@ -1009,7 +1009,7 @@ fn choosing_paste_after_from_the_menu_runs_the_same_command_as_the_contract() {
 
 #[test]
 fn a_read_only_field_can_copy_from_its_menu_but_not_paste() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(String::from("locked text"));
@@ -1210,7 +1210,7 @@ fn a_command_during_composition_replaces_it_and_starts_a_new_ime_session() {
 
 #[test]
 fn number_inputs_and_inline_text_answer_text_commands_like_their_chords() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let clipboard = MemoryClipboard::default();
@@ -1236,7 +1236,7 @@ fn number_inputs_and_inline_text_answer_text_commands_like_their_chords() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(count.get().unwrap(), 42);
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     ui.set_clipboard(clipboard.clone()).unwrap();
@@ -1263,7 +1263,7 @@ fn number_inputs_and_inline_text_answer_text_commands_like_their_chords() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(amount.get().unwrap(), 9);
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     ui.set_clipboard(clipboard.clone()).unwrap();
@@ -1290,7 +1290,7 @@ fn number_inputs_and_inline_text_answer_text_commands_like_their_chords() {
 
 #[test]
 fn a_saved_inline_text_session_leaves_no_undo_history_behind() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let name = ui.signal(String::from("Lead"));
@@ -1434,7 +1434,7 @@ fn a_single_line_field_leaves_modified_up_and_down_without_a_line_meaning_to_com
 /// A text area keyed `field` holding `lines` empty lines, at `width` and
 /// `scale`.
 fn area(lines: usize, width: f32, scale: f64) -> (Runtime, Signal<String>) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 160.0, scale).unwrap())
         .unwrap();
     let value = ui.signal("\n".repeat(lines));
@@ -1587,7 +1587,7 @@ fn a_written_value_past_a_preparation_limit_keeps_the_last_valid_text() {
 
 #[test]
 fn rtl_word_delete_follows_logical_order() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 80.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(String::from("שלום עולם"));

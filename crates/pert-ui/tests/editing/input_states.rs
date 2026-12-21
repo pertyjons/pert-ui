@@ -52,7 +52,7 @@ impl Clipboard for MemoryClipboard {
 
 #[test]
 fn concealed_text_never_leaves_the_field() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal(String::new());
     let field = mount(&mut ui, TextField::new(secret.clone()).concealed(true));
     let clipboard = MemoryClipboard::default();
@@ -127,7 +127,7 @@ fn concealed_text_never_leaves_the_field() {
 
 #[test]
 fn revealed_text_stays_uncopyable_and_undo_spans_a_reveal() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal("abc".to_owned());
     let field = mount(
         &mut ui,
@@ -167,7 +167,7 @@ fn revealed_text_stays_uncopyable_and_undo_spans_a_reveal() {
 
 #[test]
 fn concealed_text_paints_the_same_dots_and_caret_whatever_the_glyphs() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal("iiii".to_owned());
     mount(&mut ui, TextField::new(secret.clone()).concealed(true));
     let paint = |ui: &mut Runtime| {
@@ -182,7 +182,7 @@ fn concealed_text_paints_the_same_dots_and_caret_whatever_the_glyphs() {
     // Dots and the caret after them depend on the count, not the glyphs.
     assert_eq!(narrow, wide);
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let plain = ui.signal("iiii".to_owned());
     mount(&mut ui, TextField::new(plain.clone()));
     let narrow = paint(&mut ui);
@@ -193,7 +193,7 @@ fn concealed_text_paints_the_same_dots_and_caret_whatever_the_glyphs() {
 
 #[test]
 fn a_modal_taking_focus_conceals_revealed_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let secret = ui.signal("abc".to_owned());
@@ -234,7 +234,7 @@ fn a_modal_taking_focus_conceals_revealed_text() {
 
 #[test]
 fn a_refusal_message_never_exposes_concealed_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal(String::new());
     mount(
         &mut ui,
@@ -256,7 +256,7 @@ fn a_refusal_message_never_exposes_concealed_text() {
 
 #[test]
 fn enter_on_an_untouched_required_field_checks_its_minimum() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::new());
     let submitted = Rc::new(RefCell::new(0));
     let count = submitted.clone();
@@ -288,7 +288,7 @@ fn enter_on_an_untouched_required_field_checks_its_minimum() {
 
 #[test]
 fn concealed_editing_moves_over_graphemes_and_hides_word_boundaries() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal("ab cd".to_owned());
     mount(&mut ui, TextField::new(secret.clone()).concealed(true));
     // The caret starts at the end of the dots; one Left steps over one
@@ -320,7 +320,7 @@ fn concealed_editing_moves_over_graphemes_and_hides_word_boundaries() {
 
 #[test]
 fn a_double_click_selects_all_concealed_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal("two words".to_owned());
     mount(&mut ui, TextField::new(secret.clone()).concealed(true));
     click(&mut ui, 20.0, 15.0, 1000);
@@ -332,7 +332,7 @@ fn a_double_click_selects_all_concealed_text() {
 
 #[test]
 fn the_reveal_button_toggles_and_resets_on_focus_loss_hiding_and_redescription() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let secret = ui.signal("abc".to_owned());
@@ -413,7 +413,7 @@ fn the_reveal_button_toggles_and_resets_on_focus_loss_hiding_and_redescription()
 
 #[test]
 fn placeholder_is_never_the_value() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::new());
     mount(
         &mut ui,
@@ -434,7 +434,7 @@ fn placeholder_is_never_the_value() {
     frame(&mut ui);
     assert_eq!(name.get().unwrap(), "A");
     // A text area takes a placeholder too.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let notes = ui.signal(String::new());
     ui.mount_tree(Element::new(
         "notes",
@@ -450,7 +450,7 @@ fn placeholder_is_never_the_value() {
 
 #[test]
 fn required_counter_warns_only_for_a_nonempty_short_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::new());
     mount(
         &mut ui,
@@ -483,7 +483,7 @@ fn required_counter_warns_only_for_a_nonempty_short_draft() {
 
 #[test]
 fn length_limits_count_graphemes_at_save_and_spare_an_empty_optional_field() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::new());
     let reports = Rc::new(RefCell::new(Vec::new()));
     let seen = reports.clone();
@@ -536,7 +536,7 @@ fn length_limits_count_graphemes_at_save_and_spare_an_empty_optional_field() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(value.get().unwrap(), "");
     // A required one may not.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("abc".to_owned());
     mount(
         &mut ui,
@@ -556,7 +556,7 @@ fn length_limits_count_graphemes_at_save_and_spare_an_empty_optional_field() {
 
 #[test]
 fn application_writes_are_not_length_checked() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::new());
     mount(&mut ui, TextField::new(value.clone()).max_length(Some(2)));
     value.set("far too long".to_owned()).unwrap();
@@ -571,7 +571,7 @@ fn application_writes_are_not_length_checked() {
 
 #[test]
 fn new_options_apply_on_redescription() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("abcdef".to_owned());
@@ -602,7 +602,7 @@ fn new_options_apply_on_redescription() {
     if let Err(error) = result {
         panic!("{error}: {error:?}");
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let notes = ui.signal("x".to_owned());
     let result = check_redescription(
         &mut ui,
@@ -627,7 +627,7 @@ fn new_options_apply_on_redescription() {
 
 #[test]
 fn removing_concealment_in_a_new_description_shows_the_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("abc".to_owned());
     let result = redescribe(
         &mut ui,
@@ -644,7 +644,7 @@ fn removing_concealment_in_a_new_description_shows_the_text() {
 
 #[test]
 fn a_pending_status_shows_a_spinner_that_stops_when_hidden() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let form = FormFields::new(&ui);
@@ -701,7 +701,7 @@ fn a_pending_status_shows_a_spinner_that_stops_when_hidden() {
 #[test]
 fn a_press_on_the_reveal_button_breaks_a_click_series() {
     for reveal in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let secret = ui.signal("two words".to_owned());
         let field = mount(
             &mut ui,
@@ -771,7 +771,7 @@ fn the_counter_holds_every_count_when_digits_differ_in_width() {
             (false, Some(7), 1.0),
             (true, None, 1.0),
         ] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(320.0, 200.0, scale).unwrap())
                 .unwrap();
             let font = ui.fonts().register(data.clone()).unwrap();
@@ -809,7 +809,7 @@ fn a_count_typed_wider_than_any_repeated_digit_is_not_cut() {
     // A narrow 1 whose ink reaches far to the left makes 10000 wider than any
     // digit repeated five times. Typing repaints without arranging again.
     for multiline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
             .unwrap();
         let data = support::font::boxes(

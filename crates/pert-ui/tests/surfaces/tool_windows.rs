@@ -9,7 +9,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -1917,7 +1917,7 @@ fn expanded_binding_reflects_pre_flush_workspace_restore_and_root_replacement() 
 #[test]
 fn expanded_binding_checks_foreign_runtime_and_preserves_window_mode_and_late_bind() -> TestResult {
     let mut ui = ui();
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     let foreign_ctrl = ToolWindowController::new();
     let _foreign_sig = foreign_ctrl.expanded_binding(&other, "files")?;
     // Asking for a second binding on a different runtime fails immediately.

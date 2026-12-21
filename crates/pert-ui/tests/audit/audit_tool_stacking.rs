@@ -64,7 +64,7 @@ fn body(name: &'static str, hits: &Rc<RefCell<Vec<&'static str>>>, color: Color)
 }
 #[test]
 fn center_focus_and_pointer_raise_leave_floating_content_above_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let hits = Rc::new(RefCell::new(vec![]));
@@ -188,7 +188,7 @@ impl Component for Layers {
 }
 #[test]
 fn custom_stacking_priorities_keep_recency_and_logical_identity_independent() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(120.0, 80.0, 1.0).unwrap())
         .unwrap();
     let hits = Rc::new(RefCell::new(vec![]));
@@ -279,7 +279,7 @@ fn custom_stacking_priorities_keep_recency_and_logical_identity_independent() {
 }
 #[test]
 fn floating_frames_raise_among_peers_after_center_focus_and_mode_changes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let hits = Rc::new(RefCell::new(vec![]));

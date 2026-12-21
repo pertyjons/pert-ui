@@ -209,7 +209,7 @@ fn a_component_written_from_the_component_module_alone_runs_its_contracts()
 -> Result<(), Box<dyn std::error::Error>> {
     use std::{cell::RefCell, rc::Rc};
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let record = Rc::new(RefCell::new(widget::Record::default()));
     let root = ui.mount_tree(Element::new(
@@ -275,7 +275,7 @@ fn a_component_written_from_the_component_module_alone_runs_its_contracts()
 
 #[test]
 fn a_component_can_return_its_own_error_with_only_the_component_glob() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.mount_tree(Element::new("refused", widget::Refused))?;
     let error = ui
         .flush(ui.now())

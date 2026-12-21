@@ -273,7 +273,7 @@ fn name_field(
 fn enter_reports_saved_unchanged_and_refused() {
     for native in [false, true] {
         // Typing over the selected value, then Enter.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, saves, build) = name_field(&ui, "Cable");
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         assert_eq!(s.focused().as_deref(), Some("editor"), "native {native}");
@@ -284,7 +284,7 @@ fn enter_reports_saved_unchanged_and_refused() {
         assert_eq!(s.log(), [(EditorTrigger::Enter, EditorOutcome::Saved)]);
 
         // Enter on an unchanged draft writes nothing and calls no on_save.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (_, saves, build) = name_field(&ui, "Cable");
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.key(KeyCode::Enter, false, native);
@@ -292,7 +292,7 @@ fn enter_reports_saved_unchanged_and_refused() {
         assert_eq!(s.log(), [(EditorTrigger::Enter, EditorOutcome::Unchanged)]);
 
         // A refused draft keeps the edit open for a retry.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, _, build) = name_field(&ui, "Cable");
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text(" ");
@@ -315,7 +315,7 @@ fn enter_reports_saved_unchanged_and_refused() {
 #[test]
 fn escape_cancels_in_one_press_and_stays_with_the_editor() {
     for native in [false, true] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, saves, build) = name_field(&ui, "Cable");
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text("Laptop");
@@ -332,7 +332,7 @@ fn escape_cancels_in_one_press_and_stays_with_the_editor() {
 fn tab_confirms_and_keeps_focus_for_the_host_to_move() {
     for native in [false, true] {
         for reverse in [false, true] {
-            let ui = Runtime::new();
+            let ui = crate::support::noto_runtime();
             let (value, _, build) = name_field(&ui, "Cable");
             let mut s = Setup::new(ui, EditorStart::SelectAll, build);
             s.type_text("Paper");
@@ -355,14 +355,14 @@ fn tab_confirms_and_keeps_focus_for_the_host_to_move() {
 
 #[test]
 fn starts_select_place_the_caret_or_replace_with_typed_text() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (_, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::Typed("é".into()), build);
     assert_eq!(s.text(), InspectValue::Text("é".into()));
     s.type_text("t");
     assert_eq!(s.text(), InspectValue::Text("ét".into()));
 
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (_, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::CaretAtEnd, build);
     s.type_text("s");
@@ -371,7 +371,7 @@ fn starts_select_place_the_caret_or_replace_with_typed_text() {
 
 #[test]
 fn focus_leaving_reports_once_and_not_after_a_terminal_report() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.type_text("Monitor");
@@ -382,7 +382,7 @@ fn focus_leaving_reports_once_and_not_after_a_terminal_report() {
     assert_eq!(s.log(), [(EditorTrigger::FocusLeft, EditorOutcome::Saved)]);
 
     // After Enter ended the edit, leaving reports nothing more.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (_, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.key(KeyCode::Enter, false, false);
@@ -394,7 +394,7 @@ fn focus_leaving_reports_once_and_not_after_a_terminal_report() {
 
 #[test]
 fn a_failing_on_save_keeps_the_write_and_reports_at_the_next_flush() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal("Cable".to_owned());
     let bound = value.clone();
     let mut s = Setup::new(ui, EditorStart::SelectAll, move |session| {
@@ -437,7 +437,7 @@ fn quantity(
 fn number_fields_report_through_the_session() {
     for native in [false, true] {
         // Typed text replaces the value; Enter saves it.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = quantity(&ui, 27);
         let mut s = Setup::new(ui, EditorStart::Typed("1".into()), build);
         s.type_text("2");
@@ -446,7 +446,7 @@ fn number_fields_report_through_the_session() {
         assert_eq!(s.log(), [(EditorTrigger::Enter, EditorOutcome::Saved)]);
 
         // An out-of-range draft is refused and stays; Tab after fixing it saves.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = quantity(&ui, 27);
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text("5000");
@@ -470,7 +470,7 @@ fn number_fields_report_through_the_session() {
         );
 
         // Escape restores in one press and keeps the key.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = quantity(&ui, 27);
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text("9");
@@ -484,7 +484,7 @@ fn number_fields_report_through_the_session() {
 
 #[test]
 fn steps_edit_the_draft_while_a_session_is_open() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, build) = quantity(&ui, 27);
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.key(KeyCode::ArrowUp, false, false);
@@ -531,7 +531,7 @@ fn dropdown(value: &Signal<&'static str>, ui: Runtime) -> Setup {
 fn a_dropdown_reports_choices_cancellation_and_tab() {
     for native in [false, true] {
         // ArrowDown opens the list, ArrowDown moves, Enter chooses.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("hardware");
         let mut s = dropdown(&value, ui);
         s.key(KeyCode::ArrowDown, false, native);
@@ -541,7 +541,7 @@ fn a_dropdown_reports_choices_cancellation_and_tab() {
         assert_eq!(s.log(), [(EditorTrigger::Choice, EditorOutcome::Saved)]);
 
         // Choosing the current option is a completion too.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("hardware");
         let mut s = dropdown(&value, ui);
         s.key(KeyCode::ArrowDown, false, native);
@@ -549,7 +549,7 @@ fn a_dropdown_reports_choices_cancellation_and_tab() {
         assert_eq!(s.log(), [(EditorTrigger::Choice, EditorOutcome::Unchanged)]);
 
         // Escape in the open list closes it only; on the trigger it cancels.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("hardware");
         let mut s = dropdown(&value, ui);
         s.key(KeyCode::ArrowDown, false, native);
@@ -560,7 +560,7 @@ fn a_dropdown_reports_choices_cancellation_and_tab() {
         assert_eq!(*s.escapes.borrow(), 0);
 
         // Tab on the closed trigger confirms unchanged and keeps focus.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("hardware");
         let mut s = dropdown(&value, ui);
         s.key(KeyCode::Tab, true, native);
@@ -580,7 +580,7 @@ fn a_dropdown_reports_choices_cancellation_and_tab() {
 #[test]
 fn shown_help_takes_the_first_escape_before_the_editor() {
     for native in [false, true] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("Cable".to_owned());
         let bound = value.clone();
         let mut s = Setup::new(ui, EditorStart::SelectAll, move |session| {
@@ -642,7 +642,7 @@ impl Component for Custom {
 
 #[test]
 fn a_custom_editor_follows_the_protocol_through_the_public_api() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let started = Rc::new(RefCell::new(None));
     let seen = started.clone();
     let mut s = Setup::new(ui, EditorStart::Typed("x".into()), move |session| {
@@ -723,7 +723,7 @@ fn assert_drag_active(s: &mut Setup, dragged: &InspectValue) {
 #[test]
 fn a_selection_drag_keeps_enter_and_escape_from_the_session() {
     for native in [false, true] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, saves, build) = name_field(&ui, "Cable");
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text("Laptop");
@@ -750,7 +750,7 @@ fn a_selection_drag_keeps_enter_and_escape_from_the_session() {
         assert_eq!(s.log(), [(EditorTrigger::Enter, EditorOutcome::Saved)]);
 
         // Escape during a number field's drag ends the drag, not the draft.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = quantity(&ui, 27);
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text("9");
@@ -777,7 +777,7 @@ fn a_selection_drag_keeps_enter_and_escape_from_the_session() {
 
 #[test]
 fn a_new_edit_starts_in_an_editor_that_keeps_focus() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.restart(EditorStart::Typed("Z".into()));
@@ -786,7 +786,7 @@ fn a_new_edit_starts_in_an_editor_that_keeps_focus() {
     assert_eq!(value.get().unwrap(), "Z");
     assert_eq!(s.log(), [(EditorTrigger::Enter, EditorOutcome::Saved)]);
 
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (_, build) = quantity(&ui, 27);
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.restart(EditorStart::Typed("5".into()));
@@ -795,12 +795,12 @@ fn a_new_edit_starts_in_an_editor_that_keeps_focus() {
 
 #[test]
 fn typed_starts_may_be_empty_and_refuse_line_breaks() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (_, _, build) = name_field(&ui, "Cable");
     let s = Setup::new(ui, EditorStart::Typed(String::new()), build);
     assert_eq!(s.text(), InspectValue::Text(String::new()));
 
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::mount(ui, EditorStart::Typed("a\nb".into()), move |_, session| {
         build(session)
@@ -822,7 +822,7 @@ fn typed_starts_may_be_empty_and_refuse_line_breaks() {
 #[test]
 fn an_open_list_completes_only_the_edit_it_opened_in() {
     for native in [false, true] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("hardware");
         let mut s = dropdown(&value, ui);
         s.key(KeyCode::ArrowDown, false, native);
@@ -837,7 +837,7 @@ fn an_open_list_completes_only_the_edit_it_opened_in() {
 
 #[test]
 fn a_parameter_dropdown_ignores_the_session() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let id = |text| ChoiceId::new(text).unwrap();
     let spec = ParameterSpec::choices(
         "Waveform",
@@ -867,7 +867,7 @@ fn a_parameter_dropdown_ignores_the_session() {
 
 #[test]
 fn a_number_field_refused_since_mount_completes_unchanged() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, build) = quantity(&ui, 2000);
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.key(KeyCode::Enter, false, false);
@@ -1023,7 +1023,7 @@ struct ListSetup {
 }
 impl ListSetup {
     fn new(names: &[&str]) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
             .unwrap();
         let rows: Vec<_> = names
@@ -1185,7 +1185,7 @@ impl Setup {
 fn a_normalization_equivalent_draft_completes_unchanged() {
     for native in [false, true] {
         for code in [KeyCode::Enter, KeyCode::Tab] {
-            let ui = Runtime::new();
+            let ui = crate::support::noto_runtime();
             let (value, saves, build) = name_field(&ui, "Cable");
             let mut s = Setup::new(ui, EditorStart::SelectAll, build);
             s.type_text("  Cable ");
@@ -1210,7 +1210,7 @@ fn a_normalization_equivalent_draft_completes_unchanged() {
         }
     }
     // Focus leaving with an equivalent draft is unchanged too.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (_, saves, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.type_text("Cable  ");
@@ -1228,7 +1228,7 @@ fn a_normalization_equivalent_draft_completes_unchanged() {
 fn a_refused_tab_keeps_the_draft_and_focus_for_a_retry() {
     for native in [false, true] {
         for reverse in [false, true] {
-            let ui = Runtime::new();
+            let ui = crate::support::noto_runtime();
             let (value, saves, build) = name_field(&ui, "Cable");
             let mut s = Setup::new(ui, EditorStart::SelectAll, build);
             s.type_text("   ");
@@ -1268,7 +1268,7 @@ fn a_refused_tab_keeps_the_draft_and_focus_for_a_retry() {
 #[test]
 fn a_composition_keeps_enter_tab_and_escape_from_the_session() {
     for native in [false, true] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, saves, build) = name_field(&ui, "Cable");
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text("Lap");
@@ -1300,7 +1300,7 @@ fn a_composition_keeps_enter_tab_and_escape_from_the_session() {
 
 #[test]
 fn a_unicode_typed_start_replaces_an_active_composition() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.ui.text_preedit(&TextPreedit::new("かな", Some(0..6)).unwrap())
@@ -1340,7 +1340,7 @@ fn permitted_field(
 #[test]
 fn revoking_editing_refuses_a_dirty_draft_and_keeps_the_edit_open() {
     for native in [false, true] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("Cable".to_owned());
         let (editable, enabled) = (ui.signal(true), ui.signal(true));
         let mut s = Setup::new(
@@ -1380,7 +1380,7 @@ fn revoking_editing_refuses_a_dirty_draft_and_keeps_the_edit_open() {
 
         // A clean field made read-only completes unchanged, and Escape is
         // still the session's.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("Cable".to_owned());
         let (editable, enabled) = (ui.signal(true), ui.signal(true));
         let mut s = Setup::new(
@@ -1399,7 +1399,7 @@ fn revoking_editing_refuses_a_dirty_draft_and_keeps_the_edit_open() {
 
 #[test]
 fn disabling_the_editor_keeps_its_draft_unsaved() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal("Cable".to_owned());
     let (editable, enabled) = (ui.signal(true), ui.signal(true));
     let mut s = Setup::new(
@@ -1433,7 +1433,7 @@ fn disabling_the_editor_keeps_its_draft_unsaved() {
 #[test]
 fn window_focus_loss_and_hiding_report_focus_left_but_hiding_the_editor_does_not() {
     // The window losing focus saves the draft, leaving the composition out.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, saves, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.type_text("Monitor");
@@ -1449,7 +1449,7 @@ fn window_focus_loss_and_hiding_report_focus_left_but_hiding_the_editor_does_not
     assert_eq!(s.log(), [(EditorTrigger::FocusLeft, EditorOutcome::Saved)]);
 
     // Hiding the window clears focus the same way.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.type_text("Monitor");
@@ -1465,7 +1465,7 @@ fn window_focus_loss_and_hiding_report_focus_left_but_hiding_the_editor_does_not
     assert_eq!(s.log(), [(EditorTrigger::FocusLeft, EditorOutcome::Saved)]);
 
     // A refused draft is refused on the window's focus loss too.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, _, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.type_text(" ");
@@ -1479,7 +1479,7 @@ fn window_focus_loss_and_hiding_report_focus_left_but_hiding_the_editor_does_not
 
     // Hiding the editor's view discards the draft and reports nothing: the
     // host caused it.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (value, saves, build) = name_field(&ui, "Cable");
     let mut s = Setup::new(ui, EditorStart::SelectAll, build);
     s.type_text("Monitor");
@@ -1522,7 +1522,7 @@ fn a_click_in_the_open_list_completes_the_dropdown_edit() {
         (1, "software", EditorOutcome::Saved),
         (0, "hardware", EditorOutcome::Unchanged),
     ] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let value = ui.signal("hardware");
         let changes = Rc::new(RefCell::new(0));
         let (bound, counter) = (value.clone(), changes.clone());
@@ -1580,7 +1580,7 @@ fn price(
 fn decimal_fields_report_through_the_session() {
     for native in [false, true] {
         // A typed start, completed by Enter.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = price(&ui, 2.25);
         let mut s = Setup::new(ui, EditorStart::Typed("7".into()), build);
         assert_eq!(s.text(), InspectValue::Text("7".into()));
@@ -1590,7 +1590,7 @@ fn decimal_fields_report_through_the_session() {
         assert_eq!(s.log(), [(EditorTrigger::Enter, EditorOutcome::Saved)]);
 
         // A draft that parses to the value is unchanged.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = price(&ui, 2.25);
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.type_text("2.250");
@@ -1609,7 +1609,7 @@ fn decimal_fields_report_through_the_session() {
         );
 
         // Out of range is refused and kept; Escape then restores in one press.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = price(&ui, 2.25);
         let mut s = Setup::new(ui, EditorStart::CaretAtEnd, build);
         s.type_text("00");
@@ -1642,7 +1642,7 @@ fn decimal_fields_report_through_the_session() {
         );
 
         // A step changes the draft only.
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (value, build) = price(&ui, 2.25);
         let mut s = Setup::new(ui, EditorStart::SelectAll, build);
         s.key(KeyCode::ArrowUp, false, native);
@@ -1680,7 +1680,7 @@ impl Setup {
 /// returns what each step left: the editor's text, focus, the parameter's
 /// base and the outcomes its host saw, plus the session's reports.
 fn parameter_script(decimal: bool, native: bool, with_session: bool) -> (Vec<String>, Setup) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (voices, voices_host) = ui
         .parameter(
             ParameterId::new(1, 1, "voices").unwrap(),
@@ -1854,7 +1854,7 @@ fn plus_point(s: &Setup) -> Point {
 /// and `reset_draft` restored) reports `Unchanged` and keeps 27.
 #[test]
 fn disabling_a_session_number_field_keeps_the_edit_and_the_draft() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(27_i64);
     let enabled = ui.signal(true);
     let (bound, gate) = (value.clone(), enabled.clone());
@@ -1892,7 +1892,7 @@ fn disabling_a_session_number_field_keeps_the_edit_and_the_draft() {
 /// nothing and keeps 2.
 #[test]
 fn focus_loss_during_a_held_step_saves_a_session_fields_draft() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(2.0_f64);
     let bound = value.clone();
     let mut s = Setup::new(ui, EditorStart::SelectAll, move |session| {
@@ -1940,7 +1940,7 @@ fn focus_loss_during_a_held_step_saves_a_session_fields_draft() {
 /// shows 27.
 #[test]
 fn revoked_editability_during_a_held_step_keeps_the_stepped_draft() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(27_i64);
     let editable = ui.signal(true);
     let (bound, gate) = (value.clone(), editable.clone());
@@ -1995,7 +1995,7 @@ fn revoked_editability_during_a_held_step_keeps_the_stepped_draft() {
 #[test]
 fn a_disabled_session_fields_focus_loss_reports_nothing() {
     for number in [false, true] {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let text = ui.signal("Cable".to_owned());
         let count = ui.signal(27_i64);
         let current: Rc<RefCell<Option<EditorSession>>> = Rc::default();
@@ -2032,7 +2032,7 @@ fn a_disabled_session_fields_focus_loss_reports_nothing() {
 /// again, and the session's completion still reaches its host.
 #[test]
 fn a_failing_modified_report_does_not_lose_the_completion() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(27_i64);
     let calls = Rc::new(RefCell::new(Vec::new()));
     let (bound, counted) = (value.clone(), calls.clone());

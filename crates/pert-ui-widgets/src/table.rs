@@ -954,7 +954,7 @@ impl TableController {
     ///     fn key(&self, _: usize) -> Option<String> { None }
     ///     fn cell(&self, _: usize, _: &str) -> Option<Element> { None }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
     /// let state = TableController::new(
     ///     &ui,
@@ -1492,7 +1492,7 @@ enum HeaderGesture {
 ///         Some(Element::new("value", Label::new(value.to_string())))
 ///     }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
 /// let state = TableController::new(
 ///     &ui,
@@ -1658,7 +1658,7 @@ enum HeaderGesture {
 ///         Some(Element::new("name", Label::new(name)))
 ///     }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
 /// let names = Rc::new(vec![ui.signal("Cable".to_owned()), ui.signal("Mouse".to_owned())]);
 /// let state = TableController::new(
@@ -1788,7 +1788,7 @@ impl Table {
     ///         Some(Element::new("value", Label::new("Editable width")))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(320.0, 160.0, 1.0)?)?;
     /// let can_resize = ui.signal(true);
     /// let state = TableController::new(&ui,
@@ -1857,7 +1857,7 @@ impl Table {
     ///         Some(Element::new("done", Checkbox::controlled(false, "Done", |_, _| Ok(()))))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let controller = TableController::new(
     ///     &ui,
     ///     ListSelection::new(&ui, SelectionMode::Single),
@@ -3701,7 +3701,7 @@ mod tests {
 
     /// Three movable 200 px columns in a 300 px table.
     fn mounted() -> Result<(Runtime, TableController, WidgetId), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
         let controller = TableController::new(
             &ui,

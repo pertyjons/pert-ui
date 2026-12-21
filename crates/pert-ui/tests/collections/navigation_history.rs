@@ -18,7 +18,7 @@ fn current(history: &NavigationHistory<u32>) -> Option<u32> {
 
 #[test]
 fn an_empty_history_has_nowhere_to_go() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let history = NavigationHistory::<u32>::new(&ui).unwrap();
     assert_eq!(history.capacity().get(), 100);
     assert!(history.state().get().unwrap().entries().is_empty());
@@ -31,7 +31,7 @@ fn an_empty_history_has_nowhere_to_go() {
 
 #[test]
 fn visits_move_back_and_forward_like_a_browser() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let history = NavigationHistory::new(&ui).unwrap();
     assert!(history.visit(1, "one").unwrap());
     assert!(history.visit(2, "two").unwrap());
@@ -66,7 +66,7 @@ fn visits_move_back_and_forward_like_a_browser() {
 
 #[test]
 fn a_visit_drops_the_forward_stack_and_equal_visits_record_nothing() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let history = NavigationHistory::new(&ui).unwrap();
     for (value, label) in [(1, "one"), (2, "two"), (3, "three")] {
         history.visit(value, label).unwrap();
@@ -89,7 +89,7 @@ fn a_visit_drops_the_forward_stack_and_equal_visits_record_nothing() {
 
 #[test]
 fn entries_keep_their_identity_and_stale_identities_never_retarget() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let history = NavigationHistory::new(&ui).unwrap();
     history.visit(1, "one").unwrap();
     history.visit(2, "two").unwrap();
@@ -126,7 +126,7 @@ fn entries_keep_their_identity_and_stale_identities_never_retarget() {
 
 #[test]
 fn the_capacity_drops_the_oldest_entries() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let history = NavigationHistory::with_capacity(&ui, NonZeroUsize::new(3).unwrap()).unwrap();
     for value in 1..=5 {
         history.visit(value, value.to_string()).unwrap();
@@ -163,7 +163,7 @@ fn a_refused_write_leaves_the_history_unchanged() {
             Ok(())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let history = NavigationHistory::new(&ui).unwrap();
     history.visit(1, "one").unwrap();
     let seen = Rc::new(std::cell::RefCell::new(None));
@@ -196,7 +196,7 @@ fn tab(key: &str) -> Tab {
 
 #[test]
 fn recording_user_selections_skips_the_history_s_own_navigation() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let history = NavigationHistory::<String>::new(&ui).unwrap();
     history.visit("a".to_owned(), "a").unwrap();
     let recorder = history.clone();
@@ -249,7 +249,7 @@ fn recording_user_selections_skips_the_history_s_own_navigation() {
 
 #[test]
 fn bound_controls_follow_the_history_without_polling() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let history = NavigationHistory::<u32>::new(&ui).unwrap();
     let caption = history
         .state()

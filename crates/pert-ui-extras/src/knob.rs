@@ -208,7 +208,7 @@ impl DragFace for Dial {
 /// ```
 /// use pert_ui_extras::{ArcOrigin, Knob};
 /// use pert_ui::{Element, KeyAction, KeyCode, ParameterId, ParameterSpec, Runtime, Viewport};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
 /// let (balance, _host) = ui.parameter(
 ///     ParameterId::new(1, 1, "balance")?,
@@ -236,7 +236,7 @@ impl DragFace for Dial {
 /// ```
 /// use pert_ui_extras::Knob;
 /// use pert_ui::{Element, KeyAction, KeyCode, ParameterId, ParameterSpec, Runtime, Viewport};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(120.0, 120.0, 1.0)?)?;
 /// let (voices, _host) = ui.parameter(
 ///     ParameterId::new(1, 2, "voices")?,
@@ -294,7 +294,7 @@ impl<T: DragValue> Knob<T> {
     /// ```
     /// use pert_ui::{ParameterId, ParameterSpec, Runtime};
     /// use pert_ui_extras::Knob;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let spec = ParameterSpec::new("Speed", 0., 120., 60.)?;
     /// let (speed, host) = ui.parameter(ParameterId::new(1,1,"speed")?, spec.clone())?;
     /// let _knob = Knob::new(speed.clone())

@@ -77,7 +77,7 @@ impl TextSelection {
     /// impl Component for Host {
     ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let host = ui.mount_tree(Element::new("host", Host))?;
     /// // "e" with a combining acute accent is one grapheme of three bytes.
     /// let layout = ui.event(&host, |cx| cx.text("e\u{301}x", None, TextStyle::Body))??;

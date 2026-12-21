@@ -62,7 +62,7 @@ fn leaf(key: &str) -> Element {
     Element::new(key, Leaf::default())
 }
 fn runtime() -> Runtime {
-    let runtime = Runtime::new();
+    let runtime = crate::support::noto_runtime();
     runtime
         .set_viewport(Viewport::new(60.0, 30.0, 1.0).unwrap())
         .unwrap();
@@ -198,7 +198,7 @@ fn size_limits_constrain_is_the_clamp_a_container_applies_to_its_preference() {
     assert_eq!((capped.width(), capped.height()), (80.0, 1000.0));
     // A built-in container measures to exactly that, so a custom one reproduces
     // the standard behavior by calling the same public method.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(1000.0, 1000.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -1284,7 +1284,7 @@ impl Component for Counted {
 
 #[test]
 fn scrolling_moves_a_composite_component_without_arranging_it_again() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 150.0, 1.0).unwrap())
         .unwrap();
     let arranges = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -1395,7 +1395,7 @@ impl Component for Sized {
 
 #[test]
 fn a_failed_layout_pass_leaves_no_placement_to_reuse() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 150.0, 1.0).unwrap())
         .unwrap();
     let arranges = std::rc::Rc::new(std::cell::Cell::new(0));

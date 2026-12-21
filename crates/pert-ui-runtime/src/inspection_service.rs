@@ -1060,7 +1060,7 @@ pub(crate) fn answer(
 ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.mount_tree(Element::new("title", Title))?;
 /// let service = ui.inspection_service(Capacity::new(8)?)?;
 /// service.set_application(|| Default::default()); // optional, as `inspect_with` takes one

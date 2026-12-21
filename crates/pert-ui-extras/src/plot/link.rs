@@ -9,7 +9,7 @@ use pert_ui::{ApplicationError, ReadSignal, RuntimeError, Signal, StateOwner};
 /// ```
 /// use pert_ui::Runtime;
 /// use pert_ui_extras::plot::{PlotAxis, PlotLink};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let link = PlotLink::new(&ui, PlotAxis::log(1., 1000.)?);
 /// let other = link.clone();
 /// link.set_window(PlotAxis::log(10., 100.)?)?;

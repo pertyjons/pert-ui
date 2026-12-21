@@ -483,7 +483,7 @@ pub enum EntryColumn {
 /// };
 /// use std::time::{Duration, SystemTime};
 ///
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let browser = FileBrowserController::new(
 ///     &ui,
 ///     ListSelection::new(&ui, SelectionMode::Single),

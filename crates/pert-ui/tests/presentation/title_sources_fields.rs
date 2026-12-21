@@ -13,7 +13,7 @@ use support::frame;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 320.0, 1.0)?)?;
     Ok(ui)
 }
@@ -299,7 +299,7 @@ fn a_table_header_follows_a_bound_title_and_still_sorts() -> TestResult {
 
 #[test]
 fn table_columns_compare_their_title_source() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let title = ui.signal("Name".to_owned());
     assert_eq!(TableColumn::new("a", "Name"), TableColumn::new("a", "Name"));
     assert_ne!(

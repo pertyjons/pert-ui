@@ -38,7 +38,7 @@ fn semantic_name(ui: &Runtime, key: &str) -> Option<String> {
 }
 
 fn runtime() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -325,7 +325,7 @@ fn a_collection_filter_follows_its_name_and_placeholder_sources() {
 #[test]
 fn a_library_default_names_the_picker_before_the_first_update()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let strings = UiStrings::english().with_text(StringRole::PickerName, "Befehle")?;
     ui.ui_settings().set_strings(strings)?;
     let controller = QuickPickController::new(&ui);

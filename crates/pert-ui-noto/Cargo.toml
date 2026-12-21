@@ -1,6 +1,6 @@
 [package]
 name = "pert-ui-noto"
-description = "Bundled Noto Sans and Noto Sans Mono font assets for pert-ui"
+description = "Optional Noto Sans and Noto Sans Mono font assets for pert-ui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

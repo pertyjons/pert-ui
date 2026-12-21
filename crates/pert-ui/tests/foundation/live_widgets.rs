@@ -15,7 +15,7 @@ struct Rig {
 }
 impl Rig {
     fn new(capacity: usize, build: impl FnOnce(&Runtime, SeriesSource<f32>) -> Element) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
             .unwrap();
         let config = SeriesConfig::new(Capacity::new(capacity).unwrap());
@@ -354,11 +354,11 @@ fn the_trace_draws_one_span_per_column_and_breaks_at_gaps() {
 
 #[test]
 fn widgets_of_another_runtime_are_rejected_not_silently_empty() {
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     let config = SeriesConfig::new(Capacity::new(8).unwrap());
     let (_endpoint, consumer) = series_bridge::<f32>(config);
     let foreign = other.series_source(consumer, Delivery::Polled);
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new("trace", Trace::new(foreign, unit("Signal"))))

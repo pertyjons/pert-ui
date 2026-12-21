@@ -57,7 +57,7 @@ fn press(ui: &mut Runtime, keys: &[KeyCode]) {
 
 #[test]
 fn removing_the_selection_while_inserting_selects_its_following_neighbour_by_key() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tabs = strip(&mut ui, &["a", "b", "c", "d"]);
     select(&mut ui, "c");
     // `c` goes and `x` arrives first: `c`'s old position in the new order is
@@ -75,7 +75,7 @@ fn removing_the_selection_while_inserting_selects_its_following_neighbour_by_key
 
 #[test]
 fn keyboard_stepping_passes_a_detached_tab() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tabs = strip(&mut ui, &["a", "b", "c"]);
     let views = ui.children(&tabs).unwrap();
     let primary = ui.primary_window();
@@ -119,7 +119,7 @@ fn keyboard_stepping_passes_a_detached_tab() {
 
 #[test]
 fn selected_chooses_the_initial_tab_and_a_redescription_keeps_the_selection() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
         .unwrap();
     let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -164,7 +164,7 @@ fn selected_chooses_the_initial_tab_and_a_redescription_keeps_the_selection() {
     assert!(seen.borrow().is_empty());
     assert_eq!(ui.children(&tabs).unwrap().len(), 3);
     // The workspace records the initial selection before the first update.
-    let mut fresh = Runtime::new();
+    let mut fresh = crate::support::noto_runtime();
     fresh
         .set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
         .unwrap();
@@ -175,7 +175,7 @@ fn selected_chooses_the_initial_tab_and_a_redescription_keeps_the_selection() {
 
 #[test]
 fn an_unknown_initial_selection_is_rejected_or_falls_back_for_raw_children() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
         .unwrap();
     let described = Tabs::new([Tab::new(

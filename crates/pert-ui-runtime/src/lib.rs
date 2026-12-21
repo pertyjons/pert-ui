@@ -226,8 +226,8 @@ pub mod prelude {
     // Application-wide names.
     #[doc(no_inline)]
     pub use crate::{
-        ApplicationError, Element, EventContext, IntoElement, Permission, ReadSignal, Runtime,
-        RuntimeError, Signal, StateOwner, WidgetId,
+        ApplicationError, Element, EventContext, FontData, FontSource, IntoElement, Permission,
+        ReadSignal, Runtime, RuntimeError, Signal, StateOwner, WidgetId,
     };
     // Vocabulary: layout, paint and geometry.
     #[doc(no_inline)]
@@ -312,7 +312,7 @@ pub mod prelude {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(100.0, 50.0, 1.0)?)?;
 /// ui.mount_tree(Element::new("lamp", Lamp { on: false }))?;
 /// ui.flush(Duration::ZERO)?;
@@ -399,7 +399,7 @@ pub mod component {
 /// assert_eq!(amount.denormalize(position), 50.0);
 /// assert_eq!(amount.normalize(&f32::NAN), Err(ParameterError::NonFinite));
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// // The host owner must stay alive: dropping it removes the parameter.
 /// let (value, host) = ui.parameter(ParameterId::new(1, 42, "amount")?, amount)?;
 /// host.write_base(25.0)?;
@@ -430,7 +430,7 @@ pub mod parameter {
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{commands::*, prelude::*};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let deleted = ui.signal(0);
 /// let count = deleted.clone();
 /// let delete: CommandId = ui.register_command(
@@ -489,7 +489,7 @@ pub mod windowing {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 /// ui.mount_tree(Element::new("title", Title))?;
 /// ui.flush(Duration::ZERO)?;
@@ -532,7 +532,7 @@ pub mod inspection {
 /// use pert_ui::{live::*, prelude::*};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (mut endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(64)?));
 /// let _source = ui.series_source(consumer, Delivery::Polled);
 /// ui.flush(Duration::ZERO)?;

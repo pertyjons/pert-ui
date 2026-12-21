@@ -21,7 +21,7 @@ impl FontSmoke {
     pub(super) fn new(ui: &mut Runtime) -> Result<Self, AppError> {
         let font = ui
             .fonts()
-            .register(FontData::bundled(FontRole::Monospace))?;
+            .register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
         let glyph = ui.fonts().icon_glyph(font.clone(), 'V')?;
         let root = ui.mount_tree(Element::new(
             "font-smoke",

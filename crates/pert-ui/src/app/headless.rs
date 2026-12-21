@@ -42,7 +42,12 @@ use std::time::Duration;
 /// }
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let fonts = FontSource::fixed(
+/// #     FontData::from_static(pert_ui_noto::SANS),
+/// #     FontData::from_static(pert_ui_noto::SANS_MONO),
+/// # )?;
 /// let mut app: HeadlessApp<Notes> = App::new("Notes", |ui| Ok(build(ui)?))
+///     .fonts(fonts)
 ///     // Unsaved text keeps the window open.
 ///     .on_close(|_, notes, _| {
 ///         Ok(if notes.text.get()? == notes.saved.get()? {
@@ -185,7 +190,12 @@ impl<S: 'static> HeadlessApp<S> {
     ///     refused: u32,
     /// }
     /// # fn main() -> Result<(), pert_ui::AppError> {
+    /// # let fonts = pert_ui::FontSource::fixed(
+    /// #     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    /// #     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// # )?;
     /// let mut app = App::new("Counted", |_| Ok(Closes { refused: 0 }))
+    ///     .fonts(fonts)
     ///     .on_close(|_, closes, _| {
     ///         closes.refused += 1;
     ///         Ok(NativeCloseAction::KeepOpen)
@@ -210,7 +220,12 @@ impl<S: 'static> HeadlessApp<S> {
     ///     refused: u32,
     /// }
     /// # fn main() -> Result<(), pert_ui::AppError> {
+    /// # let fonts = pert_ui::FontSource::fixed(
+    /// #     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    /// #     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// # )?;
     /// let mut app = App::new("Counted", |_| Ok(Closes { refused: 0 }))
+    ///     .fonts(fonts)
     ///     .on_close(|_, closes, _| {
     ///         closes.refused += 1;
     ///         Ok(NativeCloseAction::KeepOpen)
@@ -240,11 +255,16 @@ impl<S: 'static> HeadlessApp<S> {
     ///     text: Signal<String>,
     /// }
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let fonts = pert_ui::FontSource::fixed(
+    /// #     pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    /// #     pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// # )?;
     /// let mut app = App::new("Notes", |ui| {
     ///     let text = ui.signal(String::new());
     ///     let field = ui.mount_tree(Element::new("note", TextField::new(text.clone())))?;
     ///     Ok(Notes { field, text })
     /// })
+    /// .fonts(fonts)
     /// .headless()?;
     /// let (ui, notes) = app.runtime_and_state_mut();
     /// Driver::new(ui).replace_text(&notes.field, "Call the bank")?;

@@ -9,6 +9,15 @@ use pert_ui::prelude::*;
 use pert_ui::testing::*;
 ```
 
+Native [`App::new`] defaults to operating-system fonts via `system_fonts()`,
+which depends on installed host fonts and fails with `TextError::NoFont` in
+fontless environments. [`Runtime::with_fonts`] takes a [`FontSource`]
+explicitly so tests stay reproducible everywhere: use `FontSource::none()` when
+a test never lays out text, or pin deterministic font bytes with
+`FontSource::fixed(...)` (and `App::fonts(...)` for [`HeadlessApp`]). The
+examples below add `pert-ui-noto = "0.3.183"` under `[dev-dependencies]` in
+`Cargo.toml` for deterministic Noto Sans and Noto Sans Mono bytes.
+
 [`testing`](crate::testing) holds [`Driver`](crate::testing::Driver), which
 clicks a component or an item a component draws itself, such as a table's
 column title, types, presses keys and chords, clears focus and settles after each
@@ -72,7 +81,10 @@ fn property(
     Ok(component.details.properties.get(name).cloned())
 }
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let name = ui.signal(String::from("Ada"));
 let age = ui.signal(36_i64);
@@ -172,7 +184,10 @@ use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let clicks = ui.signal(0);
 let counter = clicks.clone();
@@ -201,7 +216,10 @@ sends any other event, such as hover or the wheel, and settles.
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(240.0, 60.0, 1.0)?)?;
 let clicks = ui.signal(0_u32);
 let click = clicks.clone();
@@ -252,7 +270,10 @@ with [`Driver::click_at`](crate::testing::Driver::click_at):
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(200.0, 60.0, 1.0)?)?;
 let pressed = ui.signal(None);
 let button = |key: &'static str| {
@@ -313,7 +334,10 @@ and a parameter field holds its draft under the edit protocol.
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let tag = ui.signal(String::from("draft"));
 let field = ui.mount_tree(Element::new("tag",
@@ -344,7 +368,10 @@ child, and on the label reports
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let name = ui.signal(String::from("Draft"));
 let label = ui.mount_tree(Element::new("name", InlineText::new(name.clone())))?;
@@ -393,7 +420,10 @@ pressed.
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let undone = ui.signal(0);
 let counter = undone.clone();
 ui.register_command("Undo", CommandScope::Application, vec![KeyChord::primary('z')],
@@ -421,7 +451,10 @@ receive chords with nothing focused.
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let tag = ui.signal(String::new());
 let field = ui.mount_tree(Element::new("tag",
@@ -460,7 +493,10 @@ something counted in frames, such as a debounce, calls `settle` in a loop.
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let text = ui.signal(String::new());
 let length = text.map(|text| text.len())?;
@@ -491,7 +527,10 @@ order rather than list order:
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
 let tasks = ui.signal(vec!["write".to_owned(), "ship".to_owned()]);
 let root = ui.mount_tree(
@@ -521,7 +560,10 @@ are the container's:
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
 let tasks = ui.signal(vec!["write".to_owned(), "ship".to_owned()]);
 let root = ui.mount_tree(
@@ -563,7 +605,10 @@ impl ListItems for Numbers {
     }
 }
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let controller = ListController::new(&ui);
 let items = ui.signal(ListSource::new(Numbers));
@@ -598,7 +643,10 @@ let items = DataSource::new(["Cable", "Mouse", "Laptop"]).table_rows(
     |name, _| Some(Element::new("name", Label::new(*name))),
 );
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
 let state = TableController::new(
     &ui,
@@ -670,7 +718,10 @@ fn source(jobs: Rc<Vec<Job>>) -> TableSource {
         })
 }
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let jobs = Rc::new(vec![
     Job { name: "upload", status: ProgressStatus::of(100, 100) },
@@ -736,7 +787,10 @@ use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let total = ui.signal(None::<u64>);
 let target = total.clone();
 let _task = ui.spawn(|| (1..=100).sum::<u64>(), move |sum| target.set(Some(sum)))?;
@@ -778,7 +832,10 @@ use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let field = ui.mount_tree(Element::new("name", TextField::new(ui.signal(String::new()))))?;
 let mut driver = Driver::new(&mut ui);
@@ -840,7 +897,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
     }
 
-    let mut app = app().headless()?;
+    let fonts = FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?;
+    let mut app = app().fonts(fonts).headless()?;
     let (ui, notes) = app.runtime_and_state_mut();
     Driver::new(ui).replace_text(&notes.field, "Call the bank")?;
     assert_eq!(notes.text.get()?, ""); // still a draft
@@ -888,7 +949,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::prelude::*;
     use pert_ui::testing::*;
 
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     ui.mount_tree(Element::new("title", Label::new("Hello")))?;
     let mut driver = Driver::new(&mut ui);

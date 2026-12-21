@@ -856,7 +856,7 @@ pub(crate) fn fonts_and_icons(
     material_symbols: &pert_ui_material_symbols::MaterialSymbols,
 ) -> Result<Element, AppError> {
     let fonts = ui.fonts();
-    let alternate = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let alternate = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     let alternate_icon = material_icons.icon("expand_circle_down")?;
     let symbol_samples = [
         (

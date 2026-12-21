@@ -47,7 +47,7 @@ impl Retained {
 fn retain_after_lifecycle(
     case: RefusalCase,
 ) -> Result<(Retained, Vec<String>), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 240.0, 1.0)?)?;
     let visible = ui.signal(false);
     let dialog = DialogController::new(&ui);
@@ -183,7 +183,7 @@ fn refusal_text_is_historical_through_open_unmount_drop_and_return() -> Check {
 
 #[test]
 fn host_hidden_window_is_an_operational_reveal_error_and_can_be_retried() -> Check {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 240.0, 1.0)?)?;
     let fixture = ui.mount_tree(Element::new(
         "fixture",

@@ -706,7 +706,7 @@ pub enum UiStringError {
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{Runtime, StringRole, UiMessage, UiStrings};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let swedish = UiStrings::english()
 ///     .with_text(StringRole::TextCopy, "Kopiera")?
 ///     .with_text(StringRole::BackTo, "Tillbaka till {place}")?;

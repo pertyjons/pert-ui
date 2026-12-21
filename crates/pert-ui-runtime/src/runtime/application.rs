@@ -127,7 +127,7 @@ impl Runtime {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{Capacity, Runtime};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let saved = ui.signal(false);
     /// let done = saved.clone();
     /// let mailbox = ui.mailbox(Capacity::new(4)?, move |_, ok: bool| done.set(ok))?;
@@ -184,7 +184,7 @@ impl Runtime {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::Runtime;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let status = ui.signal("Reading".to_owned());
     /// let shown = status.clone();
     /// // Real work would read or write a file; the result carries its error.
@@ -301,7 +301,7 @@ impl Runtime {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::Runtime;
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let saves = ui.signal(0);
     /// let counter = saves.clone();
     /// let timer = ui.start_interval(Duration::from_secs(30), move |_| counter.update(|n| *n += 1))?;
@@ -577,7 +577,7 @@ impl Runtime {
     ///         Err(LayoutError::InvalidChild.into())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.mount_tree(Form.key("form").children([Broken.key("broken")]))?;
     /// assert!(ui.flush(std::time::Duration::ZERO).is_err());
     /// let site = ui.last_failure().ok_or("a component failed")?;

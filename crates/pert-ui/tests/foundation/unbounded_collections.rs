@@ -81,7 +81,7 @@ fn mount(
     height: f32,
     root: Element,
 ) -> Result<(Runtime, WidgetId), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.0)?)?;
     let id = ui.mount_tree(root)?;
     // Settle: the first layout gives the lists their viewports.
@@ -132,7 +132,7 @@ fn unbounded(ui: &Runtime) -> Vec<String> {
 
 #[test]
 fn a_grown_table_below_a_toolbar_fills_the_rest_and_mounts_a_screenful() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let table = {
         let controller = TableController::new(
@@ -481,7 +481,7 @@ fn grown_children_of_a_bounded_row_shrink_by_weight_down_to_their_minimums() -> 
 
 #[test]
 fn a_bounded_row_bounds_a_grown_horizontal_list() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Rows(200)));
     let list = VirtualList::new(items.read_only(), 24.0)?
@@ -508,7 +508,7 @@ fn a_bounded_row_bounds_a_grown_horizontal_list() -> TestResult {
 
 #[test]
 fn a_bounded_row_bounds_a_vertical_list_beside_other_children() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let list = list(&ui, 5000, 20.0)?;
     let root = ui.mount_tree(
@@ -530,7 +530,7 @@ fn a_bounded_row_bounds_a_vertical_list_beside_other_children() -> TestResult {
 
 #[test]
 fn a_short_list_in_a_scroll_area_shows_every_row_and_is_not_reported() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 300.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Rows(50)));
     ui.mount_tree(Element::new(
@@ -556,7 +556,7 @@ mod diagnostic {
     fn reported(
         build: impl FnOnce(&Runtime) -> Result<Element, Box<dyn std::error::Error>>,
     ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
         let root = build(&ui)?;
         ui.mount_tree(root)?;
@@ -665,7 +665,7 @@ mod diagnostic {
 
     #[test]
     fn a_horizontal_list_in_a_horizontal_scroll_area_is_reported() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
         let items = ui.signal(ListSource::new(Rows(100)));
         ui.mount_tree(Element::new(
@@ -720,7 +720,7 @@ mod diagnostic {
         // 100 five-pixel rows in a frame inside a 200-pixel clipping panel.
         // At 500 pixels the list was given its whole extent; at 495 it
         // scrolls itself, though overscan still mounts every row.
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
         let items = ui.signal(ListSource::new(Rows(100)));
         let frame = ui.signal(500.0f32);

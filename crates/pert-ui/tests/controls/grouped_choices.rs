@@ -50,7 +50,7 @@ fn sources() -> impl Iterator<Item = Choice<&'static str>> {
 
 #[test]
 fn a_grouped_dropdown_heads_each_group_and_names_the_group_when_closed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("none");
     let control = Select::new(&ui, value.clone(), sources())?;
     let select = mount(&mut ui, control)?;
@@ -132,7 +132,7 @@ fn a_grouped_dropdown_heads_each_group_and_names_the_group_when_closed() -> Test
 
 #[test]
 fn an_inline_dropdown_heads_groups_and_reserves_the_widest_grouped_name() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("none");
     let choices = ui.signal(sources().collect::<Vec<_>>());
     let control = InlineSelect::bound(&ui, value.clone(), choices.read_only()).label("From");
@@ -193,7 +193,7 @@ fn a_blank_group_label_is_no_group() -> TestResult {
         .next()
         .ok_or("one choice")?;
     assert_eq!(blank.group(), None);
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0);
     let choices = [Choice::new(0, "Zero")]
         .into_iter()
@@ -213,7 +213,7 @@ fn a_blank_group_label_is_no_group() -> TestResult {
 
 #[test]
 fn a_selection_below_many_headings_is_revealed_when_the_list_opens() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let modules = (1..=6).map(|module| {
         ChoiceGroup::new(
             format!("Module {module}"),
@@ -277,7 +277,7 @@ fn a_selection_below_many_headings_is_revealed_when_the_list_opens() -> TestResu
 
 #[test]
 fn paging_steps_by_the_rows_visible_between_headings() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let modules = (1..=6).map(|module| {
         ChoiceGroup::new(
             format!("Module {module}"),
@@ -351,7 +351,7 @@ fn paging_steps_by_the_rows_visible_between_headings() -> TestResult {
 
 #[test]
 fn a_choice_parameter_takes_its_groups_from_the_specification() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let option = |id: &str, label: &str| -> TestResult<ChoiceOption> {
         Ok(ChoiceOption::new(ChoiceId::new(id)?, label))
     };
@@ -452,7 +452,7 @@ fn open_long_list(ui: &mut Runtime, disabled: &[usize]) -> TestResult<(WidgetId,
 #[test]
 fn paging_counts_disabled_rows_and_lands_on_an_enabled_one() -> TestResult {
     // Disabled rows inside the page are stepped over, not counted twice.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (_, options, visible) = open_long_list(&mut ui, &[1, 2])?;
     assert!(visible > 3, "{visible} rows visible");
     let mut driver = Driver::new(&mut ui);
@@ -465,7 +465,7 @@ fn paging_counts_disabled_rows_and_lands_on_an_enabled_one() -> TestResult {
     assert_eq!(highlighted, Some(visible), "one page below the first row");
 
     // A disabled row at the end of the page gives way to the next one.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (_, options, again) = open_long_list(&mut ui, &[1, 2, visible])?;
     assert_eq!(again, visible);
     let mut driver = Driver::new(&mut ui);
@@ -483,7 +483,7 @@ fn paging_counts_disabled_rows_and_lands_on_an_enabled_one() -> TestResult {
 
 #[test]
 fn an_option_rectangle_leaves_out_the_scrollbar_lane() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     // A lane wider than half the list puts the middle of a full-width row
     // over the bar.
     let density = ui.theme().density()?;
@@ -522,7 +522,7 @@ fn an_option_rectangle_leaves_out_the_scrollbar_lane() -> TestResult {
 
 #[test]
 fn a_narrow_dropdown_with_a_wrapped_group_shows_one_chevron() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
     // The group's first line is too long for the anchor; its second line,
     // the label and the caption's own chevron are short.

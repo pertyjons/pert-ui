@@ -112,7 +112,7 @@ fn begin(ui: &mut Runtime, title: &WidgetId, typed: &str) -> TestResult {
 
 #[test]
 fn a_list_row_keeps_its_draft_across_record_changes_and_scrolling() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let store = ui.signal(tasks(30));
     let log: Log = Rc::default();
@@ -175,7 +175,7 @@ fn a_list_row_keeps_its_draft_across_record_changes_and_scrolling() -> TestResul
 
 #[test]
 fn a_filter_keeps_the_draft_of_a_row_it_keeps_and_ends_one_it_removes() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 300.0, 1.0)?)?;
     let store = ui.signal(tasks(5));
     let log: Log = Rc::default();
@@ -274,7 +274,7 @@ fn publish(
 
 #[test]
 fn a_table_cell_checkbox_keeps_its_press_and_shows_the_applied_value() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 120.0, 1.0)?)?;
     let store = ui.signal(tasks(30));
     let log: Log = Rc::default();

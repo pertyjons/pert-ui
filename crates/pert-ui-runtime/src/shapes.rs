@@ -33,7 +33,7 @@ impl Painter {
     ///             Length::new(2.0)?, p.color(ColorRole::Primary))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(40.0, 40.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("arc", ArcWidget))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -183,7 +183,7 @@ impl Painter {
     ///         p.draw_shape(Rect::new(10.0, 10.0, 200.0, 120.0)?, shape, style)
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(240.0, 160.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("card", Card))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -263,7 +263,7 @@ impl Painter {
     ///         p.fill_shape(bounds, shape, p.color(ColorRole::Surface))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(200.0, 140.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("card", ElevatedCard))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -364,7 +364,7 @@ impl Painter {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(60.0, 60.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("glow", Glowing))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -453,7 +453,7 @@ impl Painter {
     ///         p.stroke_path(&line, style, Color::WHITE)
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(100.0, 60.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("trace", Trace))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -510,7 +510,7 @@ impl Painter {
     ///         p.focus_ring(Rect::new(4.0, 4.0, 80.0, 24.0)?, Shape::rounded(Length::new(4.0)?))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(100.0, 40.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("focused", Focused))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -597,7 +597,7 @@ impl Painter {
     ///         p.control_frame(Rect::from_size(p.size()), state.button_paint_role(), state.is_focused())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(120.0, 60.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("pill", Pill))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -673,7 +673,7 @@ impl Painter {
     ///         p.field_frame(Rect::from_size(p.size()), ControlState::new().hovered(true))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(160.0, 60.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("box", InputBox))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -744,8 +744,8 @@ impl Painter {
 mod tests {
     use super::*;
     use crate::{
-        ColorRole, Component, Constraints, DrawCommand, MeasureContext, Palette, Runtime,
-        RuntimeError, Size, UpdateContext, Viewport,
+        ColorRole, Component, Constraints, DrawCommand, MeasureContext, Palette, RuntimeError,
+        Size, UpdateContext, Viewport,
     };
     use crate::{FrameMapping, Inner, PreparedShape, ShapeParameters};
     use std::time::Duration;
@@ -813,7 +813,7 @@ mod tests {
         // Scales where a logical inset of the outer band's width would snap
         // on its own: the ring's edges land on half pixels at several.
         for scale in [0.23, 0.69, 0.75, 0.99, 1.0, 1.25, 1.5, 1.75, 2.0, 3.0] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::text::fonts::test_runtime();
             let viewport = Viewport::new(120.0, 50.0, scale)?;
             ui.set_viewport(viewport)?;
             ui.mount_tree(crate::Element::new("ring", FocusRingScene))?;
@@ -864,7 +864,7 @@ mod tests {
 
     #[test]
     fn a_zero_focus_width_draws_no_ring_at_all() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_viewport(Viewport::new(120.0, 50.0, 1.0)?)?;
         let metrics = ui
             .theme()
@@ -905,7 +905,7 @@ mod tests {
     fn drawn(
         paint: impl Fn(&mut Painter) -> Result<(), DrawError> + 'static,
     ) -> Result<crate::DisplayList, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
         ui.mount_tree(crate::Element::new("scene", Drawn(Box::new(paint))))?;
         ui.flush(Duration::ZERO)?;
@@ -1228,7 +1228,7 @@ mod tests {
 
     #[test]
     fn foreground_drawing_records_shapes_too() -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
         ui.mount_tree(crate::Element::new(
             "tile",

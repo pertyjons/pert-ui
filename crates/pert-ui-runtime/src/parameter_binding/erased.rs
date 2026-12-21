@@ -170,7 +170,7 @@ impl AnyTerminalEvent {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let spec = AnySpec::Boolean(ParameterSpec::boolean("Bypass", false)?);
     /// let (bypass, host) = ui.parameter_any(ParameterId::new(1, 1, "bypass")?, spec)?;
     /// let undo = Rc::new(RefCell::new(Vec::new()));

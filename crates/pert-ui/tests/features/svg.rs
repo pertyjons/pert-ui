@@ -34,7 +34,7 @@ fn extreme_raster_dimensions_are_rejected_before_allocation() {
 }
 
 fn ui(width: f32, height: f32, scale: f64) -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, scale).unwrap())
         .unwrap();
     ui
@@ -591,7 +591,7 @@ mod svg_prelude_consumer {
     use pert_ui::prelude::*;
     #[test]
     fn svg_is_available_from_the_feature_enabled_prelude() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let art = Svg::new(super::CHECK)
             .unwrap()
             .size(Size::new(8.0, 8.0).unwrap());

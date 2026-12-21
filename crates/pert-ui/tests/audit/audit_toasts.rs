@@ -41,7 +41,7 @@ struct Stage {
     queue: ToastController,
 }
 fn fixture(count: usize) -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let queue = ToastController::new(&ui);

@@ -136,7 +136,7 @@ impl Fx {
         count: usize,
         list: impl FnOnce(ReadSignal<ListSource>) -> Result<VirtualList, Box<dyn std::error::Error>>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        Self::with_runtime(Runtime::new(), count, list)
+        Self::with_runtime(crate::support::noto_runtime(), count, list)
     }
     fn with_runtime(
         mut ui: Runtime,
@@ -268,7 +268,7 @@ fn a_default_list_reports_no_items_and_inspecting_one_that_does_schedules_nothin
 
 #[test]
 fn each_description_sets_replaces_or_removes_the_opt_in() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 3.0 * ROW, 1.0)?)?;
     let faults = Rc::new(Faults::default());
     let items = ui.signal(ListSource::new(Keys {
@@ -403,7 +403,7 @@ fn rejected_rows_keep_surviving_rectangles_and_the_list_retries_without_a_new_so
 {
     // Half a row down, every row stays and the fourth enters; its row is
     // built but rejected when the runtime admits it.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let controller = ListController::new(&ui);
     let count = controller.mounted_count();
     let mut fx = Fx::with_runtime(ui, 10, |items| {
@@ -600,7 +600,7 @@ fn estimated_horizontal_and_multi_lane_lists_report_their_slots() -> TestResult 
 
 #[test]
 fn a_row_kept_mounted_out_of_view_has_no_rectangle() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 3.0 * ROW, 1.0)?)?;
     let items = ui.signal(ListSource::new(Keys {
         keys: keys(0..30),
@@ -653,7 +653,7 @@ impl Component for Scaled {
 
 #[test]
 fn a_view_transform_scales_and_moves_the_items() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Keys {
         keys: keys(0..10),
@@ -743,7 +743,7 @@ impl Component for Chooser {
 
 #[test]
 fn an_external_composite_exposes_its_list_and_clicks_its_items() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 4.0 * ROW, 1.0)?)?;
     let chosen = Rc::new(Cell::new(None));
     let items = ui.signal(ListSource::new(Buttons(chosen.clone())));
@@ -776,7 +776,7 @@ fn an_external_composite_exposes_its_list_and_clicks_its_items() -> TestResult {
 
 #[test]
 fn an_unmounted_row_with_text_gives_an_item_hit_and_a_row_hit() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 3.0 * ROW, 1.0)?)?;
     let items = ui.signal(ListSource::new(Keys {
         keys: keys(0..50),
@@ -831,7 +831,7 @@ fn an_unmounted_row_with_text_gives_an_item_hit_and_a_row_hit() -> TestResult {
 
 #[test]
 fn mounted_count_tracks_pointer_capture_without_row_focus() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let controller = ListController::new(&ui);
     let count = controller.mounted_count();
     let mut fx = Fx::with_runtime(ui, 30, |items| {

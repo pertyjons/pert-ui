@@ -26,7 +26,7 @@ fn close(a: f32, b: f32) -> bool {
 
 #[test]
 fn visible_toasts_are_items_with_names_actions_order_and_bounds() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let queue = ToastController::new(&ui);
     let root = host(&mut ui, &queue)?;
     queue.push(Toast::new("Saved"))?;
@@ -101,7 +101,7 @@ fn visible_toasts_are_items_with_names_actions_order_and_bounds() -> TestResult 
 
 #[test]
 fn a_bound_message_change_shows_in_the_next_inspection() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let queue = ToastController::new(&ui);
     let root = host(&mut ui, &queue)?;
     let message = ui.signal(String::from("Uploading 10%"));
@@ -131,7 +131,7 @@ fn a_bound_message_change_shows_in_the_next_inspection() -> TestResult {
 
 #[test]
 fn an_expired_toast_leaves_the_items() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let queue = ToastController::new(&ui);
     let root = host(&mut ui, &queue)?;
     let first = queue.push(Toast::new("First"))?;
@@ -167,7 +167,7 @@ fn an_expired_toast_leaves_the_items() -> TestResult {
 
 #[test]
 fn the_stack_keys_activate_and_dismiss_the_selected_item() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let queue = ToastController::new(&ui);
     let root = host(&mut ui, &queue)?;
     let retries = Rc::new(Cell::new(0));

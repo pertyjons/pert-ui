@@ -69,7 +69,7 @@ struct List {
 }
 
 fn list(mode: SelectionMode) -> Result<List, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Words(vec!["apple", "pear", "plum"])));
     let selection = ListSelection::new(&ui, mode);
@@ -145,7 +145,7 @@ fn a_multiple_selection_reports_a_set_change_with_the_same_active_item() -> Test
 
 #[test]
 fn a_callback_may_write_and_its_error_does_not_undo_the_change() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Words(vec!["apple", "pear"])));
     let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -170,7 +170,7 @@ fn a_callback_may_write_and_its_error_does_not_undo_the_change() -> TestResult {
 
 #[test]
 fn collections_sharing_a_selection_report_a_user_choice_as_the_users() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Words(vec!["apple", "pear"])));
     let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -208,7 +208,7 @@ fn collections_sharing_a_selection_report_a_user_choice_as_the_users() -> TestRe
 
 #[test]
 fn a_hidden_list_reports_a_change_made_meanwhile_when_shown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Words(vec!["apple", "pear"])));
     let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -258,7 +258,7 @@ impl TreeItems for Outline {
 
 #[test]
 fn a_tree_reports_cross_keys_as_user_and_controller_writes_as_application() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 200.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let state = TreeController::new(&ui, selection.clone(), TreeSource::new(Outline))?;
@@ -304,7 +304,7 @@ impl TableItems for Numbers {
 
 #[test]
 fn a_table_reports_a_row_click_as_user() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let state = TableController::new(
@@ -328,7 +328,7 @@ fn a_table_reports_a_row_click_as_user() -> TestResult {
 
 #[test]
 fn a_filter_moving_the_active_row_off_a_hidden_one_reports_application() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 300.0, 1.0)?)?;
     let source = ui.signal(ListSource::new(Words(vec!["apple", "banana", "blueberry"])));
     let selection = ListSelection::new(&ui, SelectionMode::Single);

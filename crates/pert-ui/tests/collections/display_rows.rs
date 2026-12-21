@@ -56,7 +56,7 @@ fn publish(store: &Signal<Vec<Job>>, table: &TableController) -> Result<(), Runt
 
 #[test]
 fn table_rows_describe_their_bars_and_spinners_from_the_records() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 200.0, 1.0)?)?;
     let store = ui.signal(vec![
         Job {
@@ -143,7 +143,7 @@ impl ListItems for Tasks {
 
 #[test]
 fn a_list_row_mounted_by_a_scroll_shows_its_records_status() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.0)?)?;
     let records = ui.signal(
         (1..=30)

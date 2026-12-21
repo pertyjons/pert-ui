@@ -71,7 +71,10 @@ impl Component for Preferences {
         cx.place(0, Rect::from_size(size))
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 let value = ui.signal(0_u8);
 let preferences = Preferences { child: Some(
@@ -121,7 +124,10 @@ impl Component for Status {
     }
 }
 
-let mut runtime = Runtime::new();
+let mut runtime = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let text = runtime.signal(String::from("Ready"));
 let status = Status { text: text.read_only(), retained: String::new() };
 let id = runtime.mount_tree(Element::new("status", status))?;
@@ -205,7 +211,10 @@ impl Component for Follow {
         Ok(())
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let count = ui.signal(1);
 let log = Rc::new(RefCell::new(Vec::new()));
 ui.mount_tree(Element::new("follow", Follow {
@@ -421,7 +430,10 @@ impl Component for Level {
     }
 }
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
 let (value, limit) = (ui.signal(0.8_f32), ui.signal(1.0_f32));
 let reported = Rc::new(RefCell::new(Vec::new()));
@@ -645,7 +657,10 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 
 #[derive(Clone, PartialEq)]
 struct Item { name: String }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let items = Rc::new(RefCell::new(vec![Item { name: "First".into() }]));
 let field = ui.signal(String::new());

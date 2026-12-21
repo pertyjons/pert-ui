@@ -20,7 +20,7 @@ fn view(scale: f32, x: f32, y: f32) -> ViewTransform {
     ViewTransform::new(ViewScale::new(scale).unwrap(), point(x, y))
 }
 fn ui(width: f32, height: f32) -> Runtime {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.0).unwrap())
         .unwrap();
     ui.flush(ui.now()).unwrap();

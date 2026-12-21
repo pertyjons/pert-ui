@@ -584,6 +584,12 @@ impl<S: 'static> App<S> {
     /// A test starts the same application without a window with
     /// [`Self::headless`].
     ///
+    /// The runtime defaults to [`crate::system_fonts`] for operating-system
+    /// typography; call [`Self::fonts`] to select an explicit fixed source
+    /// (for example in deterministic headless tests or on hosts without
+    /// installed system fonts, where startup otherwise fails with
+    /// [`TextError::NoFont`](crate::TextError::NoFont)).
+    ///
     /// The closure's `Ok` value becomes the
     /// [application state](Self#application-state) the lifecycle callbacks
     /// receive. Values the application must keep for as long as it runs,
@@ -593,13 +599,18 @@ impl<S: 'static> App<S> {
     /// always fails or panics, names it: `App::<()>::new`.
     ///
     /// ```
-    /// use pert_ui::{App, AppError, ApplicationError, Element, Label};
+    /// use pert_ui::{App, AppError, ApplicationError, Element, FontData, FontSource, Label};
     /// # fn main() -> Result<(), AppError> {
+    /// let fonts = FontSource::fixed(
+    ///     FontData::from_static(pert_ui_noto::SANS),
+    ///     FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// )?;
     /// // An initializer that returns `Ok(())` has no state: `App` is `App<()>`.
     /// let app: App = App::new("Status", |ui| {
     ///     ui.mount_tree(Element::new("status", Label::new("Ready")))?;
     ///     Ok(())
-    /// });
+    /// })
+    /// .fonts(fonts);
     /// app.headless()?.shutdown()?;
     /// // One that never returns `Ok` names the state type.
     /// let failing = App::<()>::new("Failing", |_| Err(ApplicationError::from("no data").into()));
@@ -621,8 +632,12 @@ impl<S: 'static> App<S> {
     ///     ui.mount_tree(Label::new("Ready").key("status"))
     /// }
     ///
+    /// # let fonts = FontSource::fixed(
+    /// #     FontData::from_static(pert_ui_noto::SANS),
+    /// #     FontData::from_static(pert_ui_noto::SANS_MONO),
+    /// # )?;
     /// // Use this same definition with `.run()` to open its native window.
-    /// let definition = App::new("Status", |ui| Ok(build(ui)?));
+    /// let definition = App::new("Status", |ui| Ok(build(ui)?)).fonts(fonts);
     /// let mut app = definition.headless()?;
     /// let status = app.state().clone();
     /// let mut driver = Driver::new(app.runtime_mut());
@@ -638,7 +653,7 @@ impl<S: 'static> App<S> {
         Self {
             title: title.into(),
             window: MainWindow::default(),
-            fonts: crate::FontSource::default(),
+            fonts: crate::system_fonts(),
             software: false,
             initialize: Box::new(initialize),
             handlers: Handlers {
@@ -651,7 +666,8 @@ impl<S: 'static> App<S> {
 
     /// Selects the runtime's [`FontSource`](crate::FontSource) before the
     /// initializer runs. Calling this more than once replaces the earlier
-    /// selection (the last call wins).
+    /// selection (the last call wins). By default [`Self::new`] uses
+    /// [`crate::system_fonts`].
     ///
     /// Both [`FontRole::Body`](crate::FontRole::Body) and
     /// [`FontRole::Monospace`](crate::FontRole::Monospace) must be available
@@ -663,11 +679,11 @@ impl<S: 'static> App<S> {
     /// [`TextError::NoFont`](crate::TextError::NoFont).
     ///
     /// ```
-    /// use pert_ui::{App, AppError, Element, FontData, FontRole, FontSource, Label};
+    /// use pert_ui::{App, AppError, Element, FontData, FontSource, Label};
     /// # fn main() -> Result<(), AppError> {
     /// let fonts = FontSource::fixed(
-    ///     FontData::bundled(FontRole::Body),
-    ///     FontData::bundled(FontRole::Monospace),
+    ///     FontData::from_static(pert_ui_noto::SANS),
+    ///     FontData::from_static(pert_ui_noto::SANS_MONO),
     /// )?;
     /// let app = App::new("Fixed", |ui| {
     ///     ui.mount_tree(Element::new("label", Label::new("Ready")))?;
@@ -1301,7 +1317,7 @@ mod tests {
             signal: captured_signal,
             closed: captured.clone(),
         };
-        let app = app.on_error(move |_, _, _| {
+        let app = app.fonts(crate::noto_fonts()).on_error(move |_, _, _| {
             let _kept = &kept;
             ErrorAction::Exit
         });
@@ -1343,8 +1359,8 @@ mod tests {
     #[test]
     fn app_fonts_last_call_wins() -> Result<(), AppError> {
         let swapped = crate::FontSource::fixed(
-            crate::FontData::bundled(crate::FontRole::Monospace),
-            crate::FontData::bundled(crate::FontRole::Body),
+            crate::FontData::from_static(pert_ui_noto::SANS_MONO),
+            crate::FontData::from_static(pert_ui_noto::SANS),
         )?;
         let label_width = |runtime: &Runtime| {
             runtime
@@ -1369,18 +1385,19 @@ mod tests {
         let swapped_width = label_width(app.runtime());
         app.shutdown()?;
 
-        let default_app = App::new("fonts-default", |ui| {
+        let noto_app = App::new("fonts-noto", |ui| {
             ui.mount_tree(crate::Element::new(
                 "row",
                 crate::Row::new([crate::Element::new("label", crate::Label::new("iiiii"))]),
             ))?;
             Ok(())
         })
+        .fonts(crate::noto_fonts())
         .headless()?;
-        let default_width = label_width(default_app.runtime());
-        default_app.shutdown()?;
+        let noto_width = label_width(noto_app.runtime());
+        noto_app.shutdown()?;
         // Narrow 'i' glyphs are wider in monospace than in proportional sans.
-        assert!(swapped_width > default_width);
+        assert!(swapped_width > noto_width);
 
         // Conversely, a later empty source overrides an earlier fixed source.
         let missing = App::new("fonts-none", |_| Ok(()))
@@ -1438,7 +1455,7 @@ mod tests {
         let body_only = App::new("body-only", |ui| {
             let sans = ui
                 .fonts()
-                .register(crate::FontData::bundled(crate::FontRole::Body))?;
+                .register(crate::FontData::from_static(pert_ui_noto::SANS))?;
             ui.fonts().set_default(crate::FontRole::Body, sans)?;
             Ok(())
         })
@@ -1455,7 +1472,7 @@ mod tests {
         let mono_only = App::new("mono-only", |ui| {
             let mono = ui
                 .fonts()
-                .register(crate::FontData::bundled(crate::FontRole::Monospace))?;
+                .register(crate::FontData::from_static(pert_ui_noto::SANS_MONO))?;
             ui.fonts().set_default(crate::FontRole::Monospace, mono)?;
             Ok(())
         })
@@ -1472,10 +1489,10 @@ mod tests {
         let both = App::new("both-set", |ui| {
             let sans = ui
                 .fonts()
-                .register(crate::FontData::bundled(crate::FontRole::Body))?;
+                .register(crate::FontData::from_static(pert_ui_noto::SANS))?;
             let mono = ui
                 .fonts()
-                .register(crate::FontData::bundled(crate::FontRole::Monospace))?;
+                .register(crate::FontData::from_static(pert_ui_noto::SANS_MONO))?;
             ui.fonts().set_default(crate::FontRole::Body, sans)?;
             ui.fonts().set_default(crate::FontRole::Monospace, mono)?;
             ui.mount_tree(crate::Element::new("label", crate::Label::new("Ready")))?;

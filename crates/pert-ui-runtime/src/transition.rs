@@ -137,7 +137,7 @@ impl Transition {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Component, Element, Runtime, Signal};
+    use crate::{Component, Element, Signal};
     use std::{cell::Cell, rc::Rc};
 
     #[test]
@@ -150,7 +150,7 @@ mod tests {
                 Ok(())
             }
         }
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_viewport(crate::Viewport::new(100., 100., 1.)?)?;
         let target = ui.signal(0.);
         let value = Rc::new(Cell::new(0.));

@@ -33,7 +33,7 @@ impl Component for Mounted {
 #[test]
 fn kept_values_drop_at_shutdown_after_components_and_last_kept_first() -> TestResult {
     let log: Log = Rc::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.mount_tree(
         Mounted {
             _note: Noted("component", log.clone()),
@@ -67,7 +67,7 @@ fn flush_until(ui: &mut Runtime, mut done: impl FnMut() -> bool) -> Result<(), R
 
 #[test]
 fn background_results_are_delivered_on_the_ui_thread() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let total = ui.signal(0_u64);
     let shown = total.clone();
     ui.spawn(|| (1..=100_u64).sum::<u64>(), move |sum| shown.set(sum))?;
@@ -78,7 +78,7 @@ fn background_results_are_delivered_on_the_ui_thread() -> TestResult {
 
 #[test]
 fn a_cancelled_result_is_discarded_and_a_dropped_handle_is_not_a_cancellation() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let delivered = ui.signal(Vec::<u32>::new());
     let (a, b) = (delivered.clone(), delivered.clone());
     let (release, gate) = mpsc::channel::<()>();
@@ -101,7 +101,7 @@ fn a_cancelled_result_is_discarded_and_a_dropped_handle_is_not_a_cancellation() 
 
 #[test]
 fn a_panicking_work_reports_an_error_and_delivers_nothing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let delivered = ui.signal(false);
     let flag = delivered.clone();
     ui.spawn(
@@ -124,7 +124,7 @@ fn a_panicking_work_reports_an_error_and_delivers_nothing() -> TestResult {
 
 #[test]
 fn background_work_is_bounded_and_ends_with_shutdown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (release, gate) = mpsc::channel::<()>();
     let gate = std::sync::Arc::new(std::sync::Mutex::new(gate));
     let delivered = ui.signal(0);
@@ -155,7 +155,7 @@ fn background_work_is_bounded_and_ends_with_shutdown() -> TestResult {
 
 #[test]
 fn an_interval_ticks_on_time_without_catching_up() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let ticks = ui.signal(Vec::<Duration>::new());
     let log = ticks.clone();
     ui.start_interval(Duration::from_secs(10), move |ui| {
@@ -181,7 +181,7 @@ fn an_interval_ticks_on_time_without_catching_up() -> TestResult {
 
 #[test]
 fn a_failing_tick_keeps_its_timer_and_a_tick_can_cancel_it() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(0);
     let counter = count.clone();
     let failing = ui.start_interval(Duration::from_secs(1), move |_| {
@@ -220,7 +220,7 @@ fn a_failing_tick_keeps_its_timer_and_a_tick_can_cancel_it() -> TestResult {
 
 #[test]
 fn intervals_run_with_every_window_hidden_and_refuse_bad_requests() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(0);
     let counter = count.clone();
     ui.start_interval(Duration::from_secs(1), move |_| counter.update(|n| *n += 1))?;
@@ -256,7 +256,7 @@ fn intervals_run_with_every_window_hidden_and_refuse_bad_requests() -> TestResul
 
 #[test]
 fn a_timer_run_by_a_nested_flush_does_not_tick_twice() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let ticks = ui.signal(0);
     // The first timer flushes from its tick, which runs the second one.
     ui.start_interval(Duration::from_secs(1), |ui| ui.flush(ui.now()).map(|_| ()))?;
@@ -269,7 +269,7 @@ fn a_timer_run_by_a_nested_flush_does_not_tick_twice() -> TestResult {
 
 #[test]
 fn a_running_tick_still_counts_toward_the_timer_limit() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     for _ in 1..Runtime::MAX_INTERVALS {
         ui.start_interval(Duration::from_secs(60), |_| Ok(()))?;
     }
@@ -286,7 +286,7 @@ fn a_running_tick_still_counts_toward_the_timer_limit() -> TestResult {
 
 #[test]
 fn an_interval_error_names_no_component_from_an_earlier_failure() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     struct Broken;
     impl Component for Broken {
         fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> {
@@ -308,7 +308,7 @@ fn an_interval_error_names_no_component_from_an_earlier_failure() -> TestResult 
 
 #[test]
 fn an_interval_survives_focus_loss_and_cancelled_input_and_stops_at_shutdown() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let button = ui.mount_tree(Button::new("Focus", |_| Ok(())).key("button"))?;
     ui.flush(Duration::ZERO)?;
@@ -375,7 +375,7 @@ fn receipt_status(receipt: &KeptReceipt) -> Option<TaskStatus> {
 
 #[test]
 fn a_callback_spawn_starts_at_the_next_flush_and_delivers_its_result() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (button, words, receipt) = spawning_button(&mut ui)?;
     ui.focus(&button)?;
     ui.key_input(KeyCode::Space, KeyAction::Press)?;
@@ -390,7 +390,7 @@ fn a_callback_spawn_starts_at_the_next_flush_and_delivers_its_result() -> TestRe
 
 #[test]
 fn a_refused_callback_spawn_fails_its_receipt_and_the_flush() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (button, words, _) = spawning_button(&mut ui)?;
     let (release, gate) = mpsc::channel::<()>();
     let gate = std::sync::Arc::new(std::sync::Mutex::new(gate));
@@ -416,7 +416,7 @@ fn a_refused_callback_spawn_fails_its_receipt_and_the_flush() -> TestResult {
 
 #[test]
 fn a_callback_spawn_outlives_its_widget_and_its_window() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (button, words, _) = spawning_button(&mut ui)?;
     let shown = words.clone();
     let removed = ui.event(&button, |cx| {
@@ -465,7 +465,7 @@ fn a_callback_spawn_outlives_its_widget_and_its_window() -> TestResult {
 
 #[test]
 fn a_callback_spawn_is_cancelled_by_shutdown_before_the_flush() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (button, _, _) = spawning_button(&mut ui)?;
     let receipt = ui.event(&button, |cx| {
         cx.spawn(

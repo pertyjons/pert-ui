@@ -5,7 +5,7 @@ use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use support::find;
 fn ui(w: f32, h: f32) -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(w, h, 1.0).unwrap()).unwrap();
     ui
 }
@@ -843,7 +843,7 @@ fn horizontal_binding_reports_initial_and_revealed_positions_and_detaches() {
     ui.flush(ui.now()).unwrap();
     assert_eq!(bounds(&ui, &row)[0], -revealed);
     assert_eq!(event.take(), None);
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     ui.reconcile_children(&root, vec![area(Some(other.signal(Length::ZERO)))])
         .unwrap();
     assert!(matches!(

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Label, ListSelection, Runtime, SelectionMode, TreeController};
+use crate::{Label, ListSelection, SelectionMode, TreeController};
 use std::cell::Cell;
 
 #[test]
@@ -91,7 +91,7 @@ fn keys_and_hierarchy_are_validated_without_building_nodes() {
 
 #[test]
 fn tree_filter_reads_collapsed_children_declared_before_parents() {
-    let ui = Runtime::new();
+    let ui = crate::noto_runtime();
     let forest = DataSource::new([("a", Some("p")), ("b", Some("p")), ("p", None)])
         .search_text(|row| row.0.to_owned())
         .tree_rows(

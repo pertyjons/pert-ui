@@ -11,7 +11,7 @@ fn entry_key(ui: &Runtime, id: u64) -> Option<String> {
 
 #[test]
 fn inspection_ids_name_one_incarnation() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let shown = ui.signal(true);
     // Two descendants share a key; the id tells their entries apart.
     let root = ui.mount_tree(Element::new(
@@ -55,7 +55,7 @@ fn inspection_ids_name_one_incarnation() -> Result<(), Box<dyn std::error::Error
     assert_eq!(entry_key(&ui, new).as_deref(), Some("apply"));
 
     // An id of another runtime is refused.
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     assert_eq!(
         other.inspection_id(&again),
         Err(RuntimeError::ForeignRuntime)
@@ -76,7 +76,7 @@ impl Component for Panics {
 
 #[test]
 fn a_rolled_back_mount_does_not_reuse_inspection_ids() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let first = ui.mount_tree(Element::new("first", Label::new("1")))?;
     let first = ui.inspection_id(&first)?;
     let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

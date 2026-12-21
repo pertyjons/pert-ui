@@ -49,7 +49,7 @@ fn probe(value: &Signal<i32>, live: bool) -> (Probe, ProbeLog) {
 
 #[test]
 fn signal_changes_are_coalesced_and_only_reach_dependents() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let a = runtime.signal(1);
     let b = runtime.signal(2);
     let (one, seen_one) = probe(&a, false);
@@ -97,7 +97,7 @@ impl Component for Conditional {
 
 #[test]
 fn conditional_dependencies_are_recollected_and_unmount_releases_them() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let choose = runtime.signal(true);
     let a = runtime.signal(1);
     let b = runtime.signal(2);
@@ -127,7 +127,7 @@ fn conditional_dependencies_are_recollected_and_unmount_releases_them() -> TestR
 
 #[test]
 fn hidden_live_views_sleep_and_return_with_current_data() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let signal = runtime.signal(1);
     let (component, seen) = probe(&signal, true);
@@ -162,7 +162,7 @@ fn hidden_live_views_sleep_and_return_with_current_data() -> TestResult {
 
 #[test]
 fn shared_live_deadlines_skip_missed_frames_without_visiting_static_components() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let signal = runtime.signal(1);
     for i in 0..1_000 {
@@ -199,7 +199,7 @@ fn shared_live_deadlines_skip_missed_frames_without_visiting_static_components()
 
 #[test]
 fn keys_and_handles_never_retarget_after_remount_or_across_runtimes() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let signal = runtime.signal(1);
     let (component, _) = probe(&signal, false);
     let old = runtime.mount_tree(Element::new("same", component))?;
@@ -213,7 +213,7 @@ fn keys_and_handles_never_retarget_after_remount_or_across_runtimes() -> TestRes
     let new = runtime.mount_tree(Element::new("same", component))?;
     assert_ne!(old, new);
     assert_eq!(runtime.event(&old, |_| ()), Err(RuntimeError::Unmounted));
-    let foreign = Runtime::new();
+    let foreign = crate::noto_runtime();
     assert_eq!(
         foreign.invalidate(&new, Invalidation::Paint),
         Err(RuntimeError::ForeignRuntime)
@@ -235,7 +235,7 @@ impl Component for WritesDuringUpdate {
 }
 #[test]
 fn writes_are_rejected_during_update_and_handles_close_with_runtime() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let signal = runtime.signal(1);
     let observed = Rc::new(Cell::new(None));
     runtime.mount_tree(Element::new(
@@ -268,7 +268,7 @@ impl Component for FailsOnce {
 }
 #[test]
 fn component_errors_preserve_pending_work_and_restore_write_phase() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let signal = runtime.signal(1);
     runtime.mount_tree(Element::new("failing", FailsOnce { first: true }))?;
     let (component, _) = probe(&signal, false);
@@ -294,7 +294,7 @@ impl Component for ParameterProbe {
 }
 #[test]
 fn shared_parameter_controls_observe_preview_conflict_and_effective_independently() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let (parameter, host) = runtime.parameter(
         ParameterId::new(1, 1, "x")?,
         ParameterSpec::new("X", 0.0, 10.0, 2.0)?,
@@ -339,7 +339,7 @@ fn shared_parameter_controls_observe_preview_conflict_and_effective_independentl
 #[test]
 fn hiding_unmount_focus_loss_escape_and_guard_drop_cancel_gestures() -> TestResult {
     for cause in 0..6 {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::noto_runtime();
         let (parameter, _host) = runtime.parameter(
             ParameterId::new(1, 1, "x")?,
             ParameterSpec::new("X", 0.0, 10.0, 2.0)?,
@@ -383,7 +383,7 @@ fn hiding_unmount_focus_loss_escape_and_guard_drop_cancel_gestures() -> TestResu
 
 #[test]
 fn host_drop_marks_unavailable_and_recreation_requires_new_identity() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let id = ParameterId::new(1, 1, "x")?;
     let spec = ParameterSpec::new("X", 0.0, 1.0, 0.0)?;
     let (parameter, host) = runtime.parameter(id.clone(), spec.clone())?;
@@ -447,7 +447,7 @@ impl Component for InputProbe {
 
 #[test]
 fn keyboard_tracks_simultaneous_keys_repeat_modifiers_and_text_separately() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let log = Rc::new(RefCell::new(InputLog::default()));
     let id = runtime.mount_tree(Element::new("input", InputProbe(log.clone())))?;
     runtime.focus(&id)?;
@@ -497,7 +497,7 @@ fn keyboard_tracks_simultaneous_keys_repeat_modifiers_and_text_separately() -> T
 
 #[test]
 fn focus_transfer_and_hiding_reset_component_owned_key_actions() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let first = Rc::new(RefCell::new(InputLog::default()));
     let second = Rc::new(RefCell::new(InputLog::default()));
     let a = runtime.mount_tree(Element::new("a", InputProbe(first.clone())))?;
@@ -516,7 +516,7 @@ fn focus_transfer_and_hiding_reset_component_owned_key_actions() -> TestResult {
 
 #[test]
 fn gesture_drop_reclaims_receipts_and_commits_remain_committed() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let (parameter, _owner) = runtime.parameter(
         ParameterId::new(1, 1, "x")?,
         ParameterSpec::new("X", 0.0, 1.0, 0.0)?,
@@ -547,7 +547,7 @@ impl Component for PanicOnce {
 }
 #[test]
 fn unwinding_an_update_preserves_work_and_restores_phase() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let signal = runtime.signal(0);
     runtime.mount_tree(Element::new("panic", PanicOnce(true)))?;
     assert!(
@@ -575,7 +575,7 @@ impl Component for MultiRead {
 }
 #[test]
 fn shared_reads_keep_the_strongest_dependency_kind() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let signal = runtime.signal(0);
     let seen = Rc::new(Cell::new(None));
     let id = runtime.mount_tree(Element::new(
@@ -608,7 +608,7 @@ impl Component for BadMount {
 }
 #[test]
 fn failed_mount_does_not_reserve_its_key_and_focus_reset_repaints() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     assert!(
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(
             || runtime.mount_tree(Element::new("key", BadMount))
@@ -664,7 +664,7 @@ impl Component for Repeater {
 
 #[test]
 fn event_phase_timers_commit_held_repeats_and_stop_with_their_input_context() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let value = runtime.signal(0);
     let ticks = Rc::new(Cell::new(0));
     let id = runtime.mount_tree(Element::new(
@@ -755,7 +755,7 @@ fn timer_requests_reject_zero_delays_and_report_callback_failures() -> TestResul
             Err(RuntimeError::Unmounted)
         }
     }
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let id = runtime.mount_tree(Element::new("failing", Failing { armed: false }))?;
     runtime.flush(Duration::ZERO)?;
     runtime.focus(&id)?;
@@ -806,7 +806,7 @@ fn a_parent_update_does_not_walk_descendants_whose_visibility_is_unchanged() -> 
         }
     }
     let leaf = || Element::new("leaf", Counting(Rc::new(Cell::new(0))));
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let show = runtime.signal(false);
     let tick = runtime.signal(0_u32);
@@ -939,7 +939,7 @@ fn a_same_scale_resize_reaches_only_the_readers_of_the_window_extent() -> TestRe
         .iter()
         .map(|_| Rc::new(ExtentCounts::default()))
         .collect();
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     runtime.mount_tree(
         Element::new("rows", FixedRows).children(reads.iter().zip(&counts).enumerate().map(

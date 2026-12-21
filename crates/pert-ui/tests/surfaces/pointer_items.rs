@@ -6,7 +6,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 fn runtime(width: f32) -> TestResult<Runtime> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 300.0, 1.0)?)?;
     Ok(ui)
 }
@@ -253,7 +253,7 @@ fn select_options_use_pointer_bounds_and_commit_then_close() -> TestResult {
 
 #[test]
 fn a_scrolled_partly_visible_option_has_only_its_visible_click_rectangle() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 155.0, 1.0)?)?;
     let value = ui.signal(0_u8);
     let root = ui.mount_tree(
@@ -743,7 +743,7 @@ fn a_header_below_open_content_and_variable_width_choices_click_through() -> Tes
 
 #[test]
 fn a_scrolled_stripe_reports_the_buttons_it_shows() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 160.0, 1.0)?)?;
     let mut ui = ui;
     let mut layout = ToolWindowLayout::new(Label::new("main").key("main"))
@@ -798,7 +798,7 @@ fn a_scrolled_stripe_reports_the_buttons_it_shows() -> TestResult {
 
 #[test]
 fn a_partly_scrolled_stripe_clips_its_edge_button_and_clicks_its_visible_part() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 160.0, 1.0)?)?;
     let mut layout = ToolWindowLayout::new(Label::new("main").key("main"))
         .edge(ToolEdge::Left, EdgeMode::Stripe);
@@ -1249,7 +1249,7 @@ type Picked = (
 
 /// A picker presenting `items`, recording each chosen key.
 fn picker(items: Vec<PickItem>) -> TestResult<Picked> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = QuickPickController::new(&ui);
     let chosen = Rc::new(RefCell::new(Vec::new()));

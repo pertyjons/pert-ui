@@ -36,7 +36,7 @@ fn retitles(requests: &[PresentationRequest], window: &NativeWindowId) -> Vec<St
 #[test]
 fn a_detached_tab_retitles_its_window_when_its_title_changes()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let title = ui.signal("Mix".to_owned());
     let root = ui.mount_tree(Element::new(
         "tabs",
@@ -101,8 +101,8 @@ impl Component for Retitler {
 
 #[test]
 fn set_window_title_validates_and_coalesces() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
-    let elsewhere = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
+    let elsewhere = crate::support::noto_runtime();
     let results = Rc::new(RefCell::new(Vec::new()));
     ui.mount_tree(Element::new(
         "retitler",
@@ -140,14 +140,14 @@ fn set_window_title_validates_and_coalesces() -> Result<(), Box<dyn std::error::
 #[test]
 fn application_code_requests_a_window_title_with_the_same_rules()
 -> Result<(), Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let primary = ui.primary_window();
     assert_eq!(
         ui.request_window_title(&primary, "  ").err(),
         Some(RuntimeError::EmptyWindowTitle)
     );
     assert_eq!(
-        ui.request_window_title(&Runtime::new().primary_window(), "Other")
+        ui.request_window_title(&crate::support::noto_runtime().primary_window(), "Other")
             .err(),
         Some(RuntimeError::Unmounted)
     );
@@ -170,7 +170,7 @@ fn application_code_requests_a_window_title_with_the_same_rules()
 #[test]
 fn a_tab_detached_with_another_title_takes_its_tab_title() -> Result<(), Box<dyn std::error::Error>>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui.mount_tree(Element::new(
         "tabs",
         Tabs::new([
@@ -196,7 +196,7 @@ fn a_tab_detached_with_another_title_takes_its_tab_title() -> Result<(), Box<dyn
 
 #[test]
 fn a_retitle_the_host_dropped_is_asked_again() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let title = ui.signal("Mix".to_owned());
     let root = ui.mount_tree(Element::new(
         "tabs",
@@ -271,7 +271,7 @@ fn detached_tab(
 
 #[test]
 fn a_refused_retitle_waits_for_the_next_title_change() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let title = ui.signal("Mix".to_owned());
     let window = detached_tab(&mut ui, &title, "Mix")?;
     title.set("Mix *".to_owned())?;
@@ -298,7 +298,7 @@ fn a_refused_retitle_waits_for_the_next_title_change() -> Result<(), Box<dyn std
 #[test]
 fn a_retitle_refused_by_a_full_queue_is_asked_again_later() -> Result<(), Box<dyn std::error::Error>>
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let title = ui.signal("Mix".to_owned());
     let window = detached_tab(&mut ui, &title, "Mix")?;
     let primary = ui.primary_window();

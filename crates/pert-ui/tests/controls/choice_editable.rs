@@ -144,7 +144,7 @@ fn mounted(
 #[test]
 fn a_read_only_choice_control_is_a_tab_stop_that_refuses_edits() -> TestResult {
     for kind in 0..KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let values = Values::new(&ui);
         let element = control(&ui, kind, &values, false.into(), true.into())?;
         let (_, target) = mounted(&mut ui, element, kind)?;
@@ -170,7 +170,7 @@ fn a_read_only_choice_control_is_a_tab_stop_that_refuses_edits() -> TestResult {
 #[test]
 fn a_bound_editable_permission_is_followed_at_update() -> TestResult {
     for kind in 0..KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let values = Values::new(&ui);
         let allowed = ui.signal(true);
         let element = control(&ui, kind, &values, allowed.read_only().into(), true.into())?;
@@ -203,7 +203,7 @@ fn a_bound_editable_permission_is_followed_at_update() -> TestResult {
 #[test]
 fn redescription_replaces_the_editable_permission() -> TestResult {
     for kind in 0..KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let values = Values::new(&ui);
         let element = control(&ui, kind, &values, false.into(), true.into())?;
         let (root, target) = mounted(&mut ui, element, kind)?;
@@ -236,7 +236,7 @@ fn redescription_replaces_the_editable_permission() -> TestResult {
 #[test]
 fn a_denied_editable_permission_does_not_lift_disablement() -> TestResult {
     for kind in 0..KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let values = Values::new(&ui);
         let element = control(&ui, kind, &values, false.into(), false.into())?;
         let (_, target) = mounted(&mut ui, element, kind)?;
@@ -252,7 +252,7 @@ fn a_denied_editable_permission_does_not_lift_disablement() -> TestResult {
 fn revoking_editability_cancels_a_held_press_without_choosing() -> TestResult {
     // The boolean controls arm on press and act on release.
     for kind in 0..3 {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let values = Values::new(&ui);
         let allowed = ui.signal(true);
         let element = control(&ui, kind, &values, allowed.read_only().into(), true.into())?;
@@ -286,7 +286,7 @@ fn revoking_editability_cancels_a_held_press_without_choosing() -> TestResult {
 #[test]
 fn an_open_dropdown_refuses_choices_while_editing_is_denied() -> TestResult {
     for kind in 6..KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let values = Values::new(&ui);
         let allowed = ui.signal(true);
         let element = control(&ui, kind, &values, allowed.read_only().into(), true.into())?;
@@ -353,7 +353,7 @@ fn an_open_dropdown_refuses_choices_while_editing_is_denied() -> TestResult {
 #[test]
 fn an_open_dropdown_stays_open_when_its_parameter_becomes_read_only() -> TestResult {
     for inline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let one = ChoiceId::new("one")?;
         let spec = || {
             ParameterSpec::choices(
@@ -395,7 +395,7 @@ fn an_open_dropdown_stays_open_when_its_parameter_becomes_read_only() -> TestRes
 
 #[test]
 fn a_read_only_parameter_stays_read_only_under_an_allowing_permission() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (value, _host) = ui.parameter(
         ParameterId::new(1, 1, "flag")?,
         ParameterSpec::boolean("Flag", false)?.read_only(),
@@ -429,7 +429,7 @@ fn a_denial_under_a_held_press_releases_the_pointer() -> TestResult {
     });
     for (kind, fixed, rebound) in cases {
         let case = format!("kind {kind}, fixed {fixed}, rebound {rebound}");
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let values = Values::new(&ui);
         let others = Values::new(&ui);
@@ -490,7 +490,7 @@ fn a_denial_under_a_held_press_releases_the_pointer() -> TestResult {
 #[test]
 fn a_fixed_denial_applies_before_the_first_update() -> TestResult {
     for kind in 0..KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let values = Values::new(&ui);
         let element = control(&ui, kind, &values, false.into(), true.into())?;
@@ -510,7 +510,7 @@ fn a_fixed_denial_applies_before_the_first_update() -> TestResult {
 #[test]
 fn a_disabled_read_only_control_reports_no_read_only_part() -> TestResult {
     for kind in 0..KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let values = Values::new(&ui);
         let element = control(&ui, kind, &values, false.into(), false.into())?;

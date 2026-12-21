@@ -6,7 +6,7 @@ use support::{find, press};
 #[test]
 fn replaced_option_source_reaches_an_open_multi_select_list()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let value = ui.signal(Vec::<i32>::new());
     let old = ui.signal(vec![Choice::new(1, "Old")]);

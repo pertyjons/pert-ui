@@ -79,7 +79,7 @@ use crate::*;
 /// }
 ///
 /// let clicks = Rc::new(Cell::new(0));
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(160.0, 80.0, 1.0)?)?;
 /// ui.mount_tree(Element::new("btn", CustomButton { input: ActivationState::new(), clicks: clicks.clone() }))?;
 /// ui.flush(Duration::ZERO)?;

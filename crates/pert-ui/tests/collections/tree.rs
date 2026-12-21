@@ -48,7 +48,7 @@ struct Fixture {
     alive: Weak<()>,
 }
 fn fixture() -> Result<Fixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let asked = Rc::new(RefCell::new(Vec::new()));
     let alive = Rc::new(());
@@ -245,7 +245,7 @@ fn folders(entries: &[(&str, &[&str])]) -> Folders {
 
 #[test]
 fn collapsing_keeps_a_multiple_selection_and_moves_only_the_active_item() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Multiple);
     let source = folders(&[("", &["a/", "c"]), ("a/", &["x", "y"])]);
@@ -279,7 +279,7 @@ fn collapsing_keeps_a_multiple_selection_and_moves_only_the_active_item() -> Tes
 #[test]
 fn an_active_item_moved_into_a_collapsed_node_stays_active_and_selected() -> TestResult {
     for mode in [SelectionMode::Single, SelectionMode::Multiple] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
         let selection = ListSelection::new(&ui, mode);
         let before = folders(&[("", &["a/", "b/"]), ("a/", &["x", "y"]), ("b/", &[])]);
@@ -436,7 +436,7 @@ impl TreeItems for Big {
 
 #[test]
 fn the_controller_reveals_a_node_by_key_once_its_ancestors_are_expanded() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let state = TreeController::new(&ui, selection.clone(), TreeSource::new(Big))?;
@@ -497,7 +497,7 @@ impl Component for ConstructTreeInUpdate {
 }
 #[test]
 fn a_tree_controller_can_be_created_while_describing_children() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let constructed = Rc::new(RefCell::new(None));
     let root = ui.mount_tree(Element::new(
@@ -603,7 +603,7 @@ impl TreeItems for SharedKeyNodes {
 
 #[test]
 fn the_tree_keys_each_built_row_content_with_its_node() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let state = TreeController::new(&ui, selection, TreeSource::new(SharedKeyNodes))?;

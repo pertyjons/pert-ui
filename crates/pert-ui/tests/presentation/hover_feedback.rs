@@ -3,7 +3,7 @@ use crate::support;
 use pert_ui::*;
 
 fn runtime() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 160.0, 1.0).unwrap())
         .unwrap();
     ui

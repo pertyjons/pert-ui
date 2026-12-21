@@ -52,7 +52,7 @@ struct Setup {
 }
 
 fn setup(text: &str, build: impl FnOnce(SearchField) -> SearchField) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let query = ui.signal(text.to_owned());
@@ -203,7 +203,7 @@ fn escape_during_composition_cancels_only_the_composition() {
 
 #[test]
 fn inside_a_popup_the_first_escape_clears_and_the_second_closes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let open = ui.signal(true);
@@ -442,7 +442,7 @@ fn enter_focus_loss_and_clearing_write_a_pending_query_at_once() {
 
 #[test]
 fn the_submit_report_follows_the_written_query() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let query = ui.signal(String::new());
@@ -471,7 +471,7 @@ fn the_submit_report_follows_the_written_query() {
 
 #[test]
 fn an_application_write_or_hiding_discards_a_pending_query() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let query = ui.signal(String::new());
@@ -582,7 +582,7 @@ fn an_application_write_cancels_the_debounce_deadline() {
 #[test]
 fn disabled_redescription_discards_query_before_due_timer_or_focus_loss() {
     for focus_loss in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
             .unwrap();
         let query = ui.signal(String::new());
@@ -631,7 +631,7 @@ impl Clipboard for Memory {
 /// when the write is refused (as before) leaves `pending` true.
 #[test]
 fn focus_leaving_while_editing_is_denied_discards_a_pending_query() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let query = ui.signal(String::new());
@@ -701,7 +701,7 @@ impl Component for Paster {
 /// unfocused edits (as before) leaves the query empty and `pending` true.
 #[test]
 fn an_edit_without_focus_writes_the_query_at_once() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let memory = Memory::default();
@@ -769,7 +769,7 @@ fn an_edit_without_focus_writes_the_query_at_once() {
 /// update cached leaves the query unwritten.
 #[test]
 fn a_query_allowed_again_before_focus_leaves_is_written() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 160.0, 1.0).unwrap())
         .unwrap();
     let query = ui.signal(String::new());

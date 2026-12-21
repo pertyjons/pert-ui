@@ -35,7 +35,7 @@
 //! const CHECK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
 //!   <path d="M3 8 L7 12 L13 4" stroke="black" stroke-width="2" fill="none"/>
 //! </svg>"#;
-//! let mut ui = Runtime::new();
+//! let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 //! ui.set_viewport(Viewport::new(64.0, 64.0, 2.0)?)?;
 //! // A monochrome icon follows the theme, like every other drawn mark.
 //! ui.mount_tree(Element::new("check", Svg::tinted(CHECK, ColorRole::Primary)?))?;

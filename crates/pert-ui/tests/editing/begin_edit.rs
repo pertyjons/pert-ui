@@ -78,7 +78,7 @@ fn fixture(
 }
 
 fn named(text: &str) -> Result<Fixture, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let name = ui.signal(text.to_owned());
     fixture(InlineText::new(name.clone()), name, ui)
 }
@@ -157,7 +157,7 @@ impl ListItems for Names {
 
 #[test]
 fn a_queued_begin_edit_from_on_activate_opens_the_focused_rename_in_that_flush() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let names = vec![
         ui.signal("First".to_owned()),
@@ -236,7 +236,7 @@ fn a_requested_unmount_applies_before_queued_commands_repeat_their_updates() -> 
     // Removal applies in the pass that delivered the commands, so the
     // component leaves in the flush however its handler re-queues, and the
     // command it queued for itself is dropped with it.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let leave = ui.signal(false);
     let commands = Rc::new(Cell::new(0));
@@ -368,7 +368,7 @@ fn owner_with_focused_child(
 fn a_removal_without_commands_restores_focus_before_the_parent_updates() -> TestResult {
     // Removing the focused child restores focus to its owner before the
     // owner's next update, so the owner still finds focus within it.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (owner, _, leave) = owner_with_focused_child(&mut ui, Vec::new())?;
     leave.set(true)?;
     ui.flush(ui.now())?;
@@ -387,7 +387,7 @@ fn a_command_whose_work_the_removal_ends_keeps_removal_after_focus() -> TestResu
     // The command invalidates the departing child, and the removal ends
     // that work with the child: what is left is the removal's own, which
     // follows focus restoration as without the command.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (owner, child, leave) = owner_with_focused_child(&mut ui, Vec::new())?;
     leave.set(true)?;
     // `event` focuses its target, so the focused child queues it itself.
@@ -410,7 +410,7 @@ fn a_command_for_a_surviving_sibling_keeps_removal_after_focus() -> TestResult {
     // A command whose target survives the removal leaves its own update
     // pending; the owner, which the removal invalidated, still finds focus
     // restored to it at its update.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let stays = ui.signal(false);
     let (owner, child, leave) = owner_with_focused_child(
         &mut ui,
@@ -437,7 +437,7 @@ fn a_command_for_a_surviving_sibling_keeps_removal_after_focus() -> TestResult {
 fn a_queued_begin_edit_on_the_focused_label_moves_focus_into_its_editor() -> TestResult {
     // The focused label stops being focusable as the command begins the
     // edit; its focus still passes to the editor in the delivering flush.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let name = ui.signal("Draft".to_owned());
     let label = ui.mount_tree(Element::new("name", InlineText::new(name.clone())))?;
@@ -561,7 +561,7 @@ struct Retention {
 }
 impl Retention {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
         let plan = Rc::new(Plan::default());
         let inner_focusable = Rc::new(Cell::new(true));
@@ -844,7 +844,7 @@ fn begin_edit_is_unavailable_while_editing_disabled_or_refused() -> TestResult {
         Some(InspectValue::Text("Typed!".into()))
     );
 
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let name = ui.signal("Fixed".to_owned());
     let mut f = fixture(InlineText::new(name.clone()).disabled(), name, ui)?;
     assert_eq!(
@@ -893,7 +893,7 @@ fn value_point(ui: &Runtime, id: &WidgetId) -> Result<Point, Box<dyn std::error:
 
 #[test]
 fn begin_edit_enters_an_inline_number_rows_text_mode_at_rest() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(8_i64);
     let row = number_row(&mut ui, InlineInteger::new(count.clone()).range(0, 100)?)?;
     assert_eq!(
@@ -907,7 +907,7 @@ fn begin_edit_enters_an_inline_number_rows_text_mode_at_rest() -> TestResult {
     settle(&mut ui);
     assert_eq!(count.get()?, 42);
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let level = ui.signal(0.25_f64);
     let row = number_row(&mut ui, InlineDecimal::new(level.clone()).range(0.0, 1.0)?)?;
     assert_eq!(
@@ -920,7 +920,7 @@ fn begin_edit_enters_an_inline_number_rows_text_mode_at_rest() -> TestResult {
 
 #[test]
 fn begin_edit_waits_for_an_inline_number_rows_step_gesture_to_end() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(10_i64);
     let row = number_row(&mut ui, InlineInteger::new(count.clone()).range(0, 100)?)?;
     // A step drag.
@@ -943,7 +943,7 @@ fn begin_edit_waits_for_an_inline_number_rows_step_gesture_to_end() -> TestResul
 
     // A held step key: a parameter row's one session per held key, which
     // its release commits.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (voices, _host) = ui.parameter(
         ParameterId::new(1, 1, "voices")?,
         ParameterSpec::stepped("Voices", 0, 16, 4)?,
@@ -973,7 +973,7 @@ fn begin_edit_waits_for_an_inline_number_rows_step_gesture_to_end() -> TestResul
 
 #[test]
 fn begin_edit_is_unavailable_on_a_disabled_inline_number_row() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(8_i64);
     let row = number_row(&mut ui, InlineInteger::new(count.clone()).disabled())?;
     assert_eq!(
@@ -986,7 +986,7 @@ fn begin_edit_is_unavailable_on_a_disabled_inline_number_row() -> TestResult {
 
 #[test]
 fn begin_edit_enters_read_only_text_mode_without_edit_authority() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(8_i64);
     let row = number_row(&mut ui, InlineInteger::new(count.clone()).read_only())?;
     assert_eq!(
@@ -1000,7 +1000,7 @@ fn begin_edit_enters_read_only_text_mode_without_edit_authority() -> TestResult 
     settle(&mut ui);
     assert_eq!(count.get()?, 8, "a read-only row saves nothing");
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (voices, _host) = ui.parameter(
         ParameterId::new(1, 1, "voices")?,
         ParameterSpec::stepped("Voices", 0, 16, 4)?,
@@ -1031,7 +1031,7 @@ fn amount(
 
 #[test]
 fn begin_edit_enters_an_inline_sliders_text_mode_at_rest() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (amount, _host) = amount(&mut ui, ParameterSpec::new("Amount", 0.0, 100.0, 50.0)?)?;
     let row = number_row(&mut ui, InlineSlider::new(amount.clone()))?;
     assert_eq!(
@@ -1058,7 +1058,7 @@ fn begin_edit_enters_an_inline_sliders_text_mode_at_rest() -> TestResult {
 fn begin_edit_is_unavailable_where_an_inline_sliders_enter_does_nothing() -> TestResult {
     // Disabled, and a parameter that takes no edit: Enter and F2 do nothing.
     for case in ["disabled", "read-only"] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let spec = ParameterSpec::new("Amount", 0.0, 100.0, 50.0)?;
         let (row, _host) = if case == "disabled" {
             let (amount, host) = amount(&mut ui, spec)?;
@@ -1088,7 +1088,7 @@ fn begin_edit_is_unavailable_where_an_inline_sliders_enter_does_nothing() -> Tes
 #[test]
 fn begin_edit_waits_for_an_inline_sliders_gesture_to_end() -> TestResult {
     // A drag on the value.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (amount, _host) = amount(&mut ui, ParameterSpec::new("Amount", 0.0, 100.0, 50.0)?)?;
     let row = number_row(&mut ui, InlineSlider::new(amount.clone()))?;
     let start = value_point(&ui, &row)?;
@@ -1117,7 +1117,7 @@ fn begin_edit_waits_for_an_inline_sliders_gesture_to_end() -> TestResult {
     assert!(!text_editing(&ui));
 
     // A held step key: one edit per held key, which its release commits.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (amount, _host) = self::amount(&mut ui, ParameterSpec::new("Amount", 0.0, 100.0, 50.0)?)?;
     let row = number_row(&mut ui, InlineSlider::new(amount.clone()))?;
     ui.focus(&row)?;
@@ -1140,7 +1140,7 @@ fn begin_edit_waits_for_an_inline_sliders_gesture_to_end() -> TestResult {
 
 #[test]
 fn begin_edit_opens_an_inline_readouts_read_only_text_mode() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let load = ui.signal("42 %".to_owned());
     let row = number_row(&mut ui, InlineReadout::new(load.read_only()))?;
     assert_eq!(
@@ -1165,7 +1165,7 @@ fn begin_edit_opens_an_inline_readouts_read_only_text_mode() -> TestResult {
 #[test]
 fn a_slider_without_text_mode_is_no_editor() -> TestResult {
     // A compatibility check: a slider has no resting text mode to begin.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (amount, _host) = amount(&mut ui, ParameterSpec::new("Amount", 0.0, 100.0, 50.0)?)?;
     let slider = number_row(&mut ui, Slider::new(amount))?;
     assert_eq!(
@@ -1179,7 +1179,7 @@ fn a_slider_without_text_mode_is_no_editor() -> TestResult {
 fn editors_without_a_resting_state_have_nothing_to_begin() -> TestResult {
     // A compatibility check: these answers are the same without the command's
     // resting-state handling.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let text = ui.signal("Text".to_owned());
     let root = ui.mount_tree(Element::new(

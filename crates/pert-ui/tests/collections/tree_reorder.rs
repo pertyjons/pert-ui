@@ -87,7 +87,7 @@ struct Stage {
 /// `music/` (expanded, holding `a` and `b`), the empty folder `docs/` and the
 /// leaf `readme`, as rows 0 to 4.
 fn stage(reorderable: bool) -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 240.0, 1.0).unwrap())
         .unwrap();
     let model: Model = [

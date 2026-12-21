@@ -2252,7 +2252,7 @@ impl<T: Clone + Eq + 'static> Component for SelectAnchor<T> {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::prelude::*;
 /// use pert_ui::testing::*;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 /// let value = ui.signal(0_u8);
 /// let root = ui.mount_tree(Column::new([
@@ -2397,7 +2397,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, Select, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let chosen = ui.signal("a");
     /// let submitted = ui.signal("a");
     /// let control = Select::new(&ui, chosen, [Choice::new("a", "A"), Choice::new("b", "B")])?
@@ -2457,7 +2457,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, Element, Runtime, Select};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let value = ui.signal(1);
     /// let options = ui.signal(vec![Choice::new(1, "One")]);
     /// ui.mount_tree(Element::new("choice", Select::bound(&ui, value, options.read_only())))?;
@@ -2570,7 +2570,7 @@ impl<T: Clone + Eq + 'static> Select<T> {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Choice, Column, Element, Runtime, Select};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let unit = ui.signal("none");
     /// let select = Select::new(&ui, unit, [Choice::new("ms", "Millisekunder")])?
     ///     .placeholder("Välj…");
@@ -2699,7 +2699,7 @@ impl<T: Clone + Eq + 'static> Component for Select<T> {
 /// ```
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Choice, Element, FocusDirection, InlineSelect, KeyAction, KeyCode, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let snap = ui.signal("1/4");
 /// let select = InlineSelect::new(&ui, snap.clone(),
 ///     [Choice::new("1/4", "1/4"), Choice::new("1/8", "1/8")])?.label("Snap");
@@ -3024,7 +3024,7 @@ mod inline_typography_tests {
 
     #[test]
     fn inline_choice_has_a_smaller_caption_on_the_value_baseline() {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 80.0, 1.0).unwrap())
             .unwrap();
         let snap = ui.signal("1/16");
@@ -3119,7 +3119,7 @@ mod paint_failure_tests {
     #[test]
     fn a_failed_paint_keeps_the_anchors_previous_record() {
         for key in ["single", "multi"] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::noto_runtime();
             ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
                 .unwrap();
             let choices = || [Choice::new(0_u32, "Low"), Choice::new(1, "High")];

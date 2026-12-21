@@ -11,7 +11,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Log = Rc<RefCell<Vec<ToolWindowChange>>>;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -1012,7 +1012,7 @@ fn a_foreign_permission_build_error_preserves_its_type_and_existing_children() -
     flush(&mut ui);
     let frame = find(&ui, &root, "frame");
     let before = ui.children(&frame)?;
-    let foreign = Runtime::new().signal(true);
+    let foreign = crate::support::noto_runtime().signal(true);
     let local = ui.signal(true);
     assert_eq!(
         ui.reconcile_children(
@@ -1547,7 +1547,7 @@ fn default_floating_frames_cascade_and_keep_their_place() -> TestResult {
 
 #[test]
 fn a_cascade_stays_reachable_in_a_small_layout() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(240.0, 200.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let mut described =

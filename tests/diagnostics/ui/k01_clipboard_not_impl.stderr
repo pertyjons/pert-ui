@@ -1,10 +1,10 @@
 error[E0277]: `String` is not a clipboard service
- --> ui/k01_clipboard_not_impl.rs:4:87
+ --> ui/k01_clipboard_not_impl.rs:5:112
   |
-4 | fn main() -> Result<(), RuntimeError> { let mut ui = Runtime::new(); ui.set_clipboard(String::new())?; Ok(()) }
-  |                                                                         ------------- ^^^^^^^^^^^^^ `String` does not implement `Clipboard`
-  |                                                                         |
-  |                                                                         required by a bound introduced by this call
+5 | ...fonts(FontSource::none()); ui.set_clipboard(String::new())?; Ok(()) }
+  |                                  ------------- ^^^^^^^^^^^^^ `String` does not implement `Clipboard`
+  |                                  |
+  |                                  required by a bound introduced by this call
   |
   = help: the trait `pert_ui::Clipboard` is not implemented for `String`
   = note: implement `Clipboard` (`read_text`, `write_text`) on a type that owns its storage, such as a struct holding an `Rc<RefCell<String>>`

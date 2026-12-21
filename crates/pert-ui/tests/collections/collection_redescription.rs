@@ -86,7 +86,7 @@ struct Stage {
 
 impl Stage {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 240.0, 1.0)?)?;
         let root = ui.mount_tree(Element::new("root", Column::new([])))?;
         let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -250,7 +250,7 @@ fn a_redescription_replaces_removes_and_reinstalls_the_selection_callback() -> T
 fn a_callback_removed_and_reinstalled_before_delivery_discards_the_undelivered_change() -> TestResult
 {
     for table in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(600.0, 240.0, 1.0)?)?;
         let selection = ListSelection::new(&ui, SelectionMode::Single);
         let items = ui.signal(ListSource::new(Rows));
@@ -388,7 +388,7 @@ fn a_redescribed_table_replaces_and_removes_its_sort_callback() -> TestResult {
 
 #[test]
 fn a_redescribed_table_builds_later_edits_with_its_new_cell_editor() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 240.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let state = TableController::new(

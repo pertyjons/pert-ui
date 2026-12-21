@@ -549,7 +549,7 @@ impl Component for Displayed {
 
 #[test]
 fn a_capture_under_a_magnified_and_a_live_view_is_the_frame_cropped_to_the_shape() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.25)?)?;
     let zoom = ZoomController::new(&ui);
     let paints = Rc::new(Cell::new(0));
@@ -627,7 +627,7 @@ fn a_capture_under_a_magnified_and_a_live_view_is_the_frame_cropped_to_the_shape
         // Retained or not, the shape is evaluated at its displayed size,
         // curves included: the frame equals one that draws the tile there
         // directly, which a stretched image of the smaller tile would not.
-        let mut direct = Runtime::new();
+        let mut direct = crate::support::noto_runtime();
         direct.set_viewport(Viewport::new(400.0, 300.0, 1.25)?)?;
         direct.mount_tree(Element::new(
             "displayed",

@@ -144,7 +144,7 @@ struct SessionInner {
 /// #         Ok(())
 /// #     }
 /// # }
-/// # let mut ui = Runtime::new();
+/// # let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// # let seen = Rc::new(RefCell::new(Vec::new()));
 /// # ui.mount_tree(Element::new("host", Host(None, seen.clone())))?;
 /// # ui.flush(Duration::ZERO)?;

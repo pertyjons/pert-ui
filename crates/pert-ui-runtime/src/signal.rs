@@ -73,7 +73,7 @@ use crate::runtime::{Invalidation, Node, RuntimeError, Shared};
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.mount_tree(Element::new("panel", Panel::default()))?;
 /// ui.flush(std::time::Duration::ZERO)?;
 /// assert!(ui.inspect().components.iter().any(|item| item.key == "mode"));
@@ -102,7 +102,7 @@ pub trait StateOwner: sealed::StateOwnerSeal {
     /// fn initial_strings(owner: &impl StateOwner) -> Result<UiStrings, pert_ui::RuntimeError> {
     ///     owner.ui_settings().strings()
     /// }
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// assert_eq!(initial_strings(&ui)?, UiStrings::english());
     /// # Ok::<(), pert_ui::RuntimeError>(())
     /// ```
@@ -274,7 +274,7 @@ struct Inner<T> {
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::Runtime;
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let count = ui.signal(2);
 /// let caption = count.map(|n| format!("{n} items"))?;
 /// count.update(|n| *n += 1)?;
@@ -287,7 +287,7 @@ struct Inner<T> {
 ///
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
-/// let runtime = pert_ui::Runtime::new();
+/// let runtime = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
 /// let signal = runtime.signal(0);
 /// std::thread::spawn(move || drop(signal));
 /// ```
@@ -303,7 +303,7 @@ pub struct Signal<T> {
 ///
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
-/// let runtime = pert_ui::Runtime::new();
+/// let runtime = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
 /// let read = runtime.signal(0).read_only();
 /// read.set(1); // no write capability
 /// ```
@@ -456,7 +456,7 @@ impl<T> Signal<T> {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::Runtime;
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let color = ui.signal(0_u32);
     /// let open = color.sibling(false);
     /// open.set(true)?;
@@ -505,7 +505,7 @@ impl<T> Signal<T> {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::Runtime;
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let value = ui.signal(1);
     /// let before = value.revision();
     /// value.set(2)?;
@@ -919,7 +919,7 @@ impl<T: Clone + 'static> ReadSignal<T> {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::Runtime;
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let count = ui.signal(2);
     /// let caption = count.map(|n| format!("{n} items"))?;
     /// count.set(3)?;
@@ -972,7 +972,7 @@ impl<T: Clone + 'static> ReadSignal<T> {
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let count = ui.signal(2_u32);
 /// let label = ui.signal(String::from("items"));
 /// let doubled = count.map(|n| n * 2)?;
@@ -1045,7 +1045,7 @@ impl<'a, B: CombineInput> sealed::CombineInputSeal for &'a B {
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let [a, b, c, d, e, f, g, h, i, j, k, l] = std::array::from_fn(|n| ui.signal(n));
 /// let sum = ReadSignal::combine(
 ///     (&a, &b, &c, &d, &e, &f, &g, &h, &i, &j, &k, &l),
@@ -1062,7 +1062,7 @@ impl<'a, B: CombineInput> sealed::CombineInputSeal for &'a B {
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let a = ui.signal(1_u32);
 /// let sum = ReadSignal::combine(
 ///     (&a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a),
@@ -1077,7 +1077,7 @@ impl<'a, B: CombineInput> sealed::CombineInputSeal for &'a B {
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{ReadSignal, Runtime};
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let count = ui.signal(1_u32);
 /// let same = ReadSignal::combine((&count,), |(n,)| *n)?;
 /// # Ok::<(), pert_ui::RuntimeError>(())
@@ -1098,7 +1098,7 @@ impl<'a, B: CombineInput> sealed::CombineInputSeal for &'a B {
 ///     ReadSignal::combine(inputs, move |values| *values != applied)
 /// }
 ///
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let name = ui.signal(String::from("server"));
 /// let port = ui.signal(8080_u16);
 /// let dirty = changed((&name, &port), (String::from("server"), 8080))?;
@@ -1241,7 +1241,7 @@ impl<T: Clone + PartialEq + 'static> ReadSignal<T> {
     /// ```
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{ReadSignal, Runtime};
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let name = ui.signal(String::from("server"));
     /// let port = ui.signal(8080_u16);
     /// let secure = ui.signal(true);

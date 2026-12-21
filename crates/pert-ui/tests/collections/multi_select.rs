@@ -33,7 +33,7 @@ fn mount(
     chosen: &[&'static str],
     build: impl FnOnce(&Runtime, Signal<Vec<&'static str>>) -> MultiSelect<&'static str>,
 ) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 420.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(chosen.to_vec());
@@ -209,7 +209,7 @@ fn the_trigger_shows_chosen_values_as_chips_in_binding_order() {
 
 #[test]
 fn duplicate_option_values_are_rejected() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(Vec::<&str>::new());
     let result = MultiSelect::new(
         &ui,
@@ -437,7 +437,7 @@ fn on_close_lets_an_application_write_during_the_popup_win() {
 
 #[test]
 fn hiding_the_chooser_discards_an_open_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 420.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(vec!["date"]);
@@ -490,7 +490,7 @@ fn removing_the_focused_chip_moves_focus_to_the_next_then_the_trigger() {
 
 #[test]
 fn chips_and_rows_keep_their_identity_when_options_are_reordered() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 420.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(vec!["banana", "date"]);
@@ -543,7 +543,7 @@ impl std::hash::Hash for Colliding {
 
 #[test]
 fn colliding_values_keep_their_widgets_when_options_are_reordered() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 420.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(vec![Colliding("a"), Colliding("b")]);
@@ -640,7 +640,7 @@ fn a_custom_filter_decides_which_options_are_listed() {
 
 #[test]
 fn a_replaced_binding_never_receives_an_old_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 420.0, 1.0).unwrap())
         .unwrap();
     let first = ui.signal(vec!["apple"]);
@@ -1304,7 +1304,7 @@ fn a_failing_handler_keeps_the_write_closes_the_popup_and_is_not_replayed() {
 
 #[test]
 fn redescription_replaces_or_removes_the_handler_and_keeps_the_open_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 420.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(vec!["apple"]);

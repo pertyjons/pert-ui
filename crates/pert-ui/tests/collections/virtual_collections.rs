@@ -35,7 +35,7 @@ fn mounted(
     count: usize,
     size: (f32, f32),
 ) -> Result<(Runtime, WidgetId), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(size.0, size.1, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(count)));
     let id = ui.mount_tree(Element::new("list", list(items.read_only())?))?;
@@ -128,7 +128,7 @@ fn a_horizontal_list_scrolls_along_x_even_from_a_vertical_wheel() -> TestResult 
 
 #[test]
 fn navigation_crosses_items_that_are_not_mounted() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(100_000)));
     let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -185,7 +185,7 @@ fn navigation_crosses_items_that_are_not_mounted() -> TestResult {
 
 #[test]
 fn a_grid_moves_by_item_across_and_by_line_along() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(100)));
     let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -211,7 +211,7 @@ fn a_grid_moves_by_item_across_and_by_line_along() -> TestResult {
 
 #[test]
 fn multiple_selection_toggles_extends_and_moves_without_selecting() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(50)));
     let selection = ListSelection::new(&ui, SelectionMode::Multiple);
@@ -252,7 +252,7 @@ fn multiple_selection_toggles_extends_and_moves_without_selecting() -> TestResul
 
 #[test]
 fn a_single_selection_is_the_active_item_whichever_is_written() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     selection.select(["a".to_owned(), "b".to_owned()])?;
     assert_eq!(selection.active().get()?.as_deref(), Some("a"));
@@ -273,7 +273,7 @@ fn a_single_selection_is_the_active_item_whichever_is_written() -> TestResult {
 
 #[test]
 fn a_rejected_write_leaves_the_range_anchor_where_it_was() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(10)));
     let selection = ListSelection::new(&ui, SelectionMode::Multiple);
@@ -302,7 +302,7 @@ fn a_rejected_write_leaves_the_range_anchor_where_it_was() -> TestResult {
 
 #[test]
 fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let ring = Color::from_srgb8(255, 0, 255, 255);
     for mode in [ThemeMode::Dark, ThemeMode::Light] {
@@ -393,7 +393,7 @@ fn a_focused_list_shows_focus_on_a_selected_row_by_its_fill_alone() -> TestResul
 
 #[test]
 fn the_selection_is_application_state_that_the_list_draws_and_never_prunes() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(10)));
     let selection = ListSelection::new(&ui, SelectionMode::Multiple);
@@ -544,7 +544,7 @@ fn mounted_rows(ui: &Runtime, list: &WidgetId) -> Vec<(usize, Rect)> {
 
 #[test]
 fn estimated_rows_take_their_own_heights_and_stack_without_gaps() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Mixed(3_000)));
     let list = ui.mount_tree(Element::new(
@@ -579,7 +579,7 @@ fn estimated_rows_take_their_own_heights_and_stack_without_gaps() -> TestResult 
 
 #[test]
 fn rows_measured_above_the_viewport_do_not_move_what_is_on_screen() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Mixed(3_000)));
     let list = ui.mount_tree(Element::new(
@@ -614,7 +614,7 @@ fn rows_measured_above_the_viewport_do_not_move_what_is_on_screen() -> TestResul
 
 #[test]
 fn rows_given_a_theme_measurement_follow_the_density() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Labels(100)));
     let list = ui.mount_tree(Element::new(
@@ -660,7 +660,7 @@ fn rows_given_a_theme_measurement_follow_the_density() -> TestResult {
 
 #[test]
 fn a_density_change_keeps_the_top_row_and_a_pending_reveal() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     // Rows are created at the Standard height and laid out at Comfortable.
     ui.theme().set_density(Density::Comfortable)?;
@@ -702,7 +702,7 @@ fn a_density_change_keeps_the_top_row_and_a_pending_reveal() -> TestResult {
 #[test]
 fn a_density_change_reaims_a_pending_reveal_even_when_the_mounted_range_is_unchanged() -> TestResult
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     // The list starts with the Standard row height (32 px) before layout, then
     // lays out at Comfortable (40 px). With 10 rows and overscan 4, every row
@@ -733,7 +733,7 @@ fn a_density_change_reaims_a_pending_reveal_even_when_the_mounted_range_is_uncha
 
 #[test]
 fn following_estimated_lines_settles_against_the_last_measured_row() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
     let items = ui.signal(ListSource::new(Mixed(3000)));
     let controller = ListController::new(&ui);
@@ -758,7 +758,7 @@ fn following_estimated_lines_settles_against_the_last_measured_row() -> TestResu
 
 #[test]
 fn row_markers_follow_keys_and_only_paint_mounted_items() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300., 200., 1.)?)?;
     let items = ui.signal(ListSource::new(Labels(100_000)));
     let controller = ListController::new(&ui);
@@ -811,7 +811,7 @@ fn row_markers_follow_keys_and_only_paint_mounted_items() -> TestResult {
 
 #[test]
 fn horizontal_markers_move_with_the_key_and_resolve_the_current_theme() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300., 100., 1.)?)?;
     let rows = |order| {
         DataSource::new(order).list_rows(|id: &u32| id.to_string(), |id| Label::new(id.to_string()))

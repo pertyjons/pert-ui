@@ -59,7 +59,7 @@ use pert_ui::{Element, Row, Runtime};
 use pert_ui_extras::document::{Document, TextDocument};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     let text = ui.signal(TextDocument::new("Draft\nSecond paragraph")?);
     ui.mount_tree(Element::new("documents", Row::new([
         Element::new("edit", Document::edit(text.clone())),

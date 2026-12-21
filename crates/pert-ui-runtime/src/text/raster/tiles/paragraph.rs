@@ -101,7 +101,7 @@ impl Default for ParagraphCache {
 /// impl Component for Host {
 ///     fn update(&mut self, _: &mut UpdateContext) -> Result<(), RuntimeError> { Ok(()) }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let id = ui.mount_tree(Element::new("example", Host))?;
 /// let layout = ui.event(&id, |cx| cx.paragraph("abc", None,
 ///     TextStyle::Body, ParagraphDirection::Auto))??;

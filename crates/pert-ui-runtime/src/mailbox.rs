@@ -239,7 +239,7 @@ impl<T> Deliverable for Inbox<T> {
 /// ```
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{Capacity, Runtime};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let result = ui.signal(0_u64);
 /// let target = result.clone();
 /// let mailbox = ui.mailbox(Capacity::new(8)?, move |_ui, sum: u64| {

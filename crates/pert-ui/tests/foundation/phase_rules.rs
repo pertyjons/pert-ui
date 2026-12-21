@@ -5,7 +5,7 @@ use pert_ui::*;
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     ui

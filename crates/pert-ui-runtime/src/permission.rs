@@ -26,7 +26,7 @@ use crate::{ReadSignal, RuntimeError, UpdateContext};
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{Permission, Runtime};
 ///
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let editing = ui.signal(true);
 /// // The layout allows resizing only while editing; one item never resizes.
 /// let layout = Permission::from(editing.read_only());
@@ -186,7 +186,7 @@ impl Permission {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{Permission, Runtime};
     ///
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let (a, b) = (ui.signal(true), ui.signal(true));
     /// let both = Permission::from(a.read_only()).and(b.read_only());
     /// let enabled = both.signal()?.expect("bound conditions decide");

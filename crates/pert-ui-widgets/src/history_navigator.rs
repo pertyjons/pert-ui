@@ -79,7 +79,7 @@ impl<T: Clone + Eq + 'static> Shared<T> {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Element, HistoryNavigator, NavigationHistory, Runtime, Viewport, testing::Driver};
 /// use std::{cell::RefCell, rc::Rc, time::Duration};
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 /// let history = NavigationHistory::new(&ui)?;
 /// history.visit("colors", "Colors")?;
@@ -457,7 +457,7 @@ impl<T: Clone + Eq + 'static> Component for HistoryNavigator<T> {
 ///     Runtime, Viewport, testing::Driver,
 /// };
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
 /// let history = NavigationHistory::new(&ui)?;
 /// history.visit(1, "One")?;

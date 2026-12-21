@@ -33,7 +33,7 @@ fn layout(
     height: f32,
     root: Element,
 ) -> Result<(Runtime, WidgetId), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.0)?)?;
     let id = ui.mount_tree(root)?;
     ui.flush(Duration::ZERO)?;
@@ -219,7 +219,7 @@ fn a_new_description_changes_the_weights_and_choices() -> TestResult {
             .key("row"),
         ])
     };
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 50.0, 1.0)?)?;
     let root = ui.mount_tree(Column::new(describe(1, Justify::Start)?).key("root"))?;
     ui.flush(Duration::ZERO)?;
@@ -256,7 +256,7 @@ impl ListItems for Rows {
 
 #[test]
 fn a_growing_list_fills_the_rest_of_a_row() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let items = ui.signal(ListSource::new(Rows));
     let root = ui.mount_tree(
@@ -500,7 +500,7 @@ impl TableItems for Progress {
 
 #[test]
 fn a_growing_bar_beside_its_percentage_fits_a_narrow_cell() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let controller = TableController::new(
         &ui,
@@ -938,7 +938,7 @@ fn evicted(font: bool) -> Probed<u32> {
             Sized(width).key("sized").with_grow(1),
         ])
     };
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 40.0, 1.0)?)?;
     let root = ui.mount_tree(Row::new(describe(200.0)?).gap(no_gap()?).key("row"))?;
     ui.flush(Duration::ZERO)?;
@@ -966,7 +966,7 @@ fn an_evicted_measurement_keeps_its_font_dependency() -> TestResult {
     let (mut ui, _, unbounded) = evicted(true)?;
     let before = unbounded.get();
     let fonts = ui.fonts();
-    let mono = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let mono = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     fonts.set_default(FontRole::Body, mono)?;
     ui.flush(Duration::from_millis(10))?;
     assert_eq!(

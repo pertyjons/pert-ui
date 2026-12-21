@@ -393,7 +393,7 @@ mod scheduling_tests {
     #[test]
     fn acquisition_failures_then_loss_notice_get_one_device_recovery_and_fresh_window_budgets()
     -> Result<(), AppError> {
-        let root = Runtime::new().primary_window();
+        let root = crate::noto_runtime().primary_window();
         let mut device = DeviceRecovery::default();
         let mut exhausted = NativeState::new(root.clone());
         let mut other = NativeState::new(root);
@@ -432,7 +432,7 @@ mod scheduling_tests {
     /// focus, so the widget is focused again when the window shows.
     #[test]
     fn hiding_then_showing_a_window_restores_its_focused_widget() -> Result<(), AppError> {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::noto_runtime();
         runtime.set_viewport(crate::Viewport::new(320.0, 100.0, 1.0)?)?;
         let text = runtime.signal(String::new());
         let field =
@@ -467,7 +467,7 @@ mod scheduling_tests {
     /// window was being created, as application setup can, and the count of
     /// the timer's deliveries.
     fn timed_widget() -> Result<(Runtime, crate::WidgetId, Rc<Cell<u32>>), AppError> {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::noto_runtime();
         runtime.set_viewport(crate::Viewport::new(320.0, 100.0, 1.0)?)?;
         let fired = Rc::new(Cell::new(0));
         let timed = runtime.mount_tree(crate::Element::new("timed", Timed(fired.clone())))?;
@@ -511,7 +511,7 @@ mod scheduling_tests {
     /// has been on screen yet; only a blocked surface depends on that.
     #[test]
     fn reported_occlusion_hides_a_window_before_it_has_been_on_screen() {
-        let mut state = NativeState::new(Runtime::new().primary_window());
+        let mut state = NativeState::new(crate::noto_runtime().primary_window());
         state.size = PhysicalSize::new(320, 100);
         assert!(!state.content_hidden());
         state.occluded = true;
@@ -577,7 +577,7 @@ mod scheduling_tests {
     /// a redraw that may never come.
     #[test]
     fn withheld_redraw_flushes_for_a_waiting_capture_only() -> Result<(), AppError> {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::noto_runtime();
         runtime.set_capture_support(true);
         runtime.set_viewport(crate::Viewport::new(320.0, 100.0, 1.0)?)?;
         runtime.mount_tree(crate::Element::new("live", Live))?;
@@ -727,7 +727,7 @@ mod scheduling_tests {
     #[test]
     fn withheld_redraw_suspends_live_updates_until_compositor_resumes() -> Result<(), RuntimeError>
     {
-        let mut runtime = Runtime::new();
+        let mut runtime = crate::noto_runtime();
         runtime.set_viewport(crate::Viewport::new(320.0, 100.0, 1.0)?)?;
         runtime.mount_tree(crate::Element::new("live", Live))?;
         assert_eq!(prepare_updates(&mut runtime, Duration::ZERO, true)?, 1);

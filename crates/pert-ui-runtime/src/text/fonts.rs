@@ -2,8 +2,9 @@
 use super::discovery::{DiscoveryFactory, FontDiscovery, FontDiscoveryError};
 use std::{collections::HashSet, fmt, rc::Rc, sync::Arc};
 
-// Built-in standard icon roles subset; Noto text fonts come from `pert-ui-noto`,
-// and full icon packs live in `pert-ui-material-icons` / `pert-ui-material-symbols`.
+// Built-in standard icon roles subset; optional Noto text fonts live in the
+// separate `pert-ui-noto` crate, and optional full icon packs live in
+// `pert-ui-material-icons` and `pert-ui-material-symbols`.
 pub(crate) static MATERIAL_ICONS: &[u8] =
     include_bytes!("../../assets/MaterialIconsOutlined-Builtin.otf");
 
@@ -159,13 +160,15 @@ pub(crate) fn validate_family_faces(faces: &[FontData]) -> Result<(), FontError>
 ///
 /// The choice is fixed when the runtime starts: pass it to
 /// [`Runtime::with_fonts`](crate::Runtime::with_fonts) or `App::fonts`.
-/// [`FontSource::default`] currently supplies the bundled Noto Sans and Noto Sans
-/// Mono variable fonts from `pert-ui-noto`.
+/// Native `App::new` defaults to operating-system discovery (`pert_ui::system_fonts()`);
+/// [`Runtime::with_fonts`](crate::Runtime::with_fonts) takes the source explicitly
+/// so `pert-ui-runtime` stays free of operating-system font dependencies.
 ///
 /// Use [`Self::fixed`] or [`Self::fixed_families`] to supply explicit body and
-/// monospace fonts with system discovery disabled, or [`Self::none`] when the
-/// application registers its own fonts during initialization or renders only
-/// icons and explicit-font spans.
+/// monospace fonts with system discovery disabled (for example from the optional
+/// `pert-ui-noto` crate), [`Self::with_discovery`] for a lazy discovery backend,
+/// or [`Self::none`] when the application registers its own fonts during
+/// initialization or renders only icons and explicit-font spans.
 ///
 /// ```
 /// # use pert_ui_runtime as pert_ui;
@@ -335,14 +338,18 @@ impl FontSource {
     }
 }
 
-impl Default for FontSource {
-    /// The bundled Noto Sans and Noto Sans Mono variable fonts from `pert-ui-noto`.
-    fn default() -> Self {
-        Self(FontSourceKind::Fixed {
-            body: vec![FontData::from_static(pert_ui_noto::SANS)],
-            monospace: vec![FontData::from_static(pert_ui_noto::SANS_MONO)],
-        })
-    }
+#[cfg(test)]
+pub(crate) fn test_noto_fonts() -> FontSource {
+    FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )
+    .expect("bundled Noto fonts are valid")
+}
+
+#[cfg(test)]
+pub(crate) fn test_runtime() -> crate::Runtime {
+    crate::Runtime::with_fonts(test_noto_fonts())
 }
 
 /// Immutable font bytes. Static sources are borrowed; owned sources share their allocation.
@@ -368,15 +375,6 @@ impl FontData {
     /// registration or in [`FontSource::fixed`] / [`FontSource::fixed_families`].
     pub fn from_static(bytes: &'static [u8]) -> Self {
         Self(Arc::new(bytes))
-    }
-    /// Returns the library's original body/heading or monospace font bytes.
-    /// Useful for deriving an explicit registration independent of mutable defaults.
-    /// These unmodified fonts retain their bundled SIL OFL notices.
-    pub fn bundled(role: FontRole) -> Self {
-        Self::from_static(match role {
-            FontRole::Body | FontRole::Heading => pert_ui_noto::SANS,
-            FontRole::Monospace => pert_ui_noto::SANS_MONO,
-        })
     }
     /// Takes ownership of font bytes. Validation happens on registration or in
     /// [`FontSource::fixed`] / [`FontSource::fixed_families`].
@@ -513,11 +511,13 @@ impl From<FontId> for FontFamilyId {
 /// Default font family selection, separate from the size chosen by [`crate::TextStyle`].
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum FontRole {
-    /// Body and caption text; initially bundled Noto Sans.
+    /// Body and caption text; supplied by the runtime's [`FontSource`]
+    /// (operating-system discovery by default under `App::new`, or fixed fonts).
     Body,
     /// Heading text; inherits Body unless explicitly overridden.
     Heading,
-    /// Monospace text and captions; initially bundled Noto Sans Mono.
+    /// Monospace text and captions; supplied by the runtime's [`FontSource`]
+    /// (operating-system discovery by default under `App::new`, or fixed fonts).
     Monospace,
 }
 crate::tables::variant_list! {

@@ -53,7 +53,7 @@ struct Fixture {
 /// end group and `log` is on the bottom. `files`, `outline` and `log` start
 /// expanded.
 fn fixture() -> Fixture {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let controller = ToolWindowController::new();
@@ -314,7 +314,7 @@ fn a_restore_a_reveal_and_a_redescription_before_another_layout_pass_stay_consis
 
     // A redescription that removes an expanded tool window and an edge.
     for disturbance in [Disturbance::Viewport, Disturbance::Content] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
         let controller = ToolWindowController::new();
         let note = ui.signal(String::from("note"));
@@ -357,7 +357,7 @@ fn a_restore_a_reveal_and_a_redescription_before_another_layout_pass_stay_consis
 fn a_layout_recovers_from_a_failed_flush_once_its_state_is_valid_again() -> TestResult {
     // A tool window with an empty title cannot open its own native window:
     // the flush that asks for it fails, and the layout shows it docked.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     ui.mount_tree(Element::new(
@@ -395,7 +395,7 @@ fn a_layout_recovers_from_a_failed_flush_once_its_state_is_valid_again() -> Test
 #[test]
 fn a_redescription_that_revokes_a_permission_cancels_the_held_gesture() -> TestResult {
     // Resizing: the divider follows the redescribed permission.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let describe = |resizable: bool, floatable: bool| {
@@ -457,7 +457,7 @@ fn a_redescription_that_revokes_a_permission_cancels_the_held_gesture() -> TestR
 
 #[test]
 fn uncommitted_floating_and_split_drags_stay_out_of_workspace_capture() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let root = ui.mount_tree(Element::new(
@@ -525,7 +525,7 @@ fn uncommitted_floating_and_split_drags_stay_out_of_workspace_capture() -> TestR
 
 #[test]
 fn a_held_divider_cancels_when_a_replacement_panel_expands() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let root = ui.mount_tree(Element::new(
@@ -567,7 +567,7 @@ fn a_held_divider_cancels_when_a_replacement_panel_expands() -> TestResult {
 
 #[test]
 fn a_recreated_tool_window_rejects_a_stale_stripe_drag() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let describe = |with_a: bool| {
@@ -626,7 +626,7 @@ fn a_recreated_tool_window_rejects_a_stale_stripe_drag() -> TestResult {
 
 #[test]
 fn batched_replacement_and_controller_write_do_not_strand_preview() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let root = ui.mount_tree(Element::new(
@@ -670,7 +670,7 @@ fn batched_replacement_and_controller_write_do_not_strand_preview() -> TestResul
 
 #[test]
 fn armed_stripe_press_and_key_reject_recreated_tool_without_intervening_flush() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let describe = |with_a: bool| {
@@ -725,7 +725,7 @@ fn armed_stripe_press_and_key_reject_recreated_tool_without_intervening_flush() 
 
 #[test]
 fn split_divider_drag_cancels_when_pair_switches_layer() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let root = ui.mount_tree(Element::new(
@@ -766,7 +766,7 @@ fn split_divider_drag_cancels_when_pair_switches_layer() -> TestResult {
 
 #[test]
 fn a_no_op_reorder_keeps_the_persisted_global_order() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     ui.mount_tree(Element::new(
@@ -793,7 +793,7 @@ fn a_no_op_reorder_keeps_the_persisted_global_order() -> TestResult {
 
 #[test]
 fn revoking_toggle_permission_during_a_press_cancels_activation_even_if_restored() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let allow_toggle = ui.signal(true);
     let controller = ToolWindowController::new();
@@ -824,7 +824,7 @@ fn revoking_toggle_permission_during_a_press_cancels_activation_even_if_restored
 
 #[test]
 fn restore_notifications_report_the_restored_geometry() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let recorded = std::rc::Rc::new(std::cell::RefCell::new(Vec::<ToolWindowChange>::new()));
     let sink = recorded.clone();
@@ -874,7 +874,7 @@ fn restore_notifications_report_the_restored_geometry() -> TestResult {
 
 #[test]
 fn an_armed_stripe_press_survives_a_same_edge_redescription() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = ToolWindowController::new();
     let describe = |title: &str| {

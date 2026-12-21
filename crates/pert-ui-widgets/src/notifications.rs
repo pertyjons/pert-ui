@@ -458,7 +458,7 @@ impl ToastController {
 /// use pert_ui::testing::*;
 /// use std::{cell::Cell, rc::Rc};
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 /// let queue = ToastController::new(&ui);
 /// let root = ui.mount_tree(Element::new("host", ToastHost::new(
@@ -525,7 +525,7 @@ impl ToastHost {
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::{Element, Label, Runtime, Toast, ToastHost, ToastController};
     /// use std::time::Duration;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let queue = ToastController::new(&ui);
     /// let host = ToastHost::new(queue.clone(), Element::new("body", Label::new("Innehåll")))
     ///     .dismiss_label("Stäng");

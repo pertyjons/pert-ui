@@ -5,7 +5,7 @@ use pert_ui::*;
 use std::{cell::Cell, rc::Rc, time::Duration};
 use support::{settle, widget};
 fn runtime() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -1217,7 +1217,7 @@ fn title_hover_composites_over_the_header_and_local_override_suppresses_it()
     };
     // The action area stays outside the drag overlay.
     assert_eq!(pixel(&initial, 295, 24), pixel(&hovered, 295, 24));
-    let mut reference_ui = Runtime::new();
+    let mut reference_ui = crate::support::noto_runtime();
     reference_ui.set_viewport(Viewport::new(1., 1., 1.)?)?;
     struct Layers(Color, Color);
     impl Component for Layers {

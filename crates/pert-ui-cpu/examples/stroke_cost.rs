@@ -62,7 +62,7 @@ impl Component for Rings {
 }
 
 fn rings(scale: f64) -> Result<DisplayList, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
     ui.set_viewport(Viewport::new(WIDTH, HEIGHT, scale)?)?;
     ui.mount_tree(Element::new("rings", Rings))?;
     ui.flush(Duration::ZERO)?;
@@ -122,7 +122,7 @@ fn edges(frame: u64) -> Result<Vec<Vec<Point>>, RuntimeError> {
 }
 
 fn scene(lines: Vec<Vec<Point>>, scale: f64) -> Result<DisplayList, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
     ui.set_viewport(Viewport::new(WIDTH, HEIGHT, scale)?)?;
     ui.mount_tree(Element::new("plot", Plot(lines)))?;
     ui.flush(Duration::ZERO)?;

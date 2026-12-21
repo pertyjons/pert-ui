@@ -22,7 +22,7 @@ use super::*;
 ///     }
 ///     fn paint(&self, p: &mut Painter) -> Result<(), DrawError> { self.0.paint(p) }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(240., 100., 1.)?)?;
 /// let mut excerpt = DocumentLayout::new(TextDocument::new("one\ntwo")?);
 /// excerpt.select(1, 5)?;

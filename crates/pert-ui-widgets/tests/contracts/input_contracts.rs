@@ -118,7 +118,7 @@ fn leaf_of(ui: &Runtime, root: &WidgetId) -> Result<WidgetId, Box<dyn std::error
 
 #[test]
 fn text_command_rejects_a_hidden_target_before_the_editor_sees_it() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (root, _, leaf) = mount_pair(&mut ui)?;
     let target = leaf_of(&ui, &root)?;
     assert_eq!(
@@ -143,7 +143,7 @@ fn text_command_rejects_a_hidden_target_before_the_editor_sees_it() -> TestResul
 
 #[test]
 fn the_default_keyboard_event_lets_observed_keys_bubble() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (root, parent, leaf) = mount_pair(&mut ui)?;
     ui.focus(&leaf_of(&ui, &root)?)?;
     ui.key_input(KeyCode::Escape, KeyAction::Press)?;
@@ -156,7 +156,7 @@ fn the_default_keyboard_event_lets_observed_keys_bubble() -> TestResult {
 
 #[test]
 fn key_events_do_not_repaint_the_focus_chain_by_themselves() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (root, parent, leaf) = mount_pair(&mut ui)?;
     ui.focus(&leaf_of(&ui, &root)?)?;
     ui.flush(Duration::ZERO)?;
@@ -176,7 +176,7 @@ fn key_events_do_not_repaint_the_focus_chain_by_themselves() -> TestResult {
 
 #[test]
 fn an_orphan_repeat_never_establishes_a_press() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (root, parent, leaf) = mount_pair(&mut ui)?;
     ui.focus(&leaf_of(&ui, &root)?)?;
     let repeat = ui.key_input(KeyCode::KeyA, KeyAction::Repeat)?;
@@ -195,7 +195,7 @@ fn an_orphan_repeat_never_establishes_a_press() -> TestResult {
 
 #[test]
 fn modifiers_follow_the_pressed_set_until_the_host_reports_a_snapshot() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.key_input(KeyCode::primary(), KeyAction::Press)?;
     assert!(ui.keyboard().modifiers().primary());
     ui.native_modifiers(Modifiers::default())?;
@@ -206,7 +206,7 @@ fn modifiers_follow_the_pressed_set_until_the_host_reports_a_snapshot() -> TestR
 
 #[test]
 fn a_key_path_walk_resolves_under_a_root() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let root = ui.mount_tree(Element::new(
         "root",
         Column::new([Element::new(
@@ -226,7 +226,7 @@ fn a_key_path_walk_resolves_under_a_root() -> TestResult {
     ui.set_visible(&first, false)?;
     assert_eq!(key_path(&ui, &root, &["group", "first"])?, Some(first));
 
-    let other = Runtime::new();
+    let other = crate::noto_runtime();
     assert_eq!(
         key_path(&other, &root, &["group"]),
         Err(RuntimeError::ForeignRuntime)
@@ -238,7 +238,7 @@ fn a_key_path_walk_resolves_under_a_root() -> TestResult {
 
 #[test]
 fn find_descendant_skips_built_in_parts_and_refuses_ambiguity() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     // A group puts its content below parts it keys itself, which a key path
     // would have to name.
     let root = ui.mount_tree(Element::new(
@@ -288,7 +288,7 @@ fn find_descendant_skips_built_in_parts_and_refuses_ambiguity() -> TestResult {
     ui.set_visible(&form, false)?;
     assert_eq!(ui.find_descendant(&left, "apply")?, Some(apply));
 
-    let other = Runtime::new();
+    let other = crate::noto_runtime();
     assert_eq!(
         other.find_descendant(&root, "form"),
         Err(RuntimeError::ForeignRuntime)
@@ -303,7 +303,7 @@ fn find_descendant_skips_built_in_parts_and_refuses_ambiguity() -> TestResult {
 
 #[test]
 fn find_address_names_addressable_segments_and_refuses_ambiguity() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let root = ui.mount_tree(Element::new(
         "root",
         Column::new([
@@ -382,7 +382,7 @@ fn find_address_names_addressable_segments_and_refuses_ambiguity() -> TestResult
     ui.set_visible(&form, false)?;
     assert_eq!(ui.find(&root, &["left", "form", "apply"])?, Some(apply));
 
-    let other = Runtime::new();
+    let other = crate::noto_runtime();
     assert_eq!(
         other.find(&root, &["left"]),
         Err(RuntimeError::ForeignRuntime)
@@ -409,7 +409,7 @@ impl Component for MotionReader {
 
 #[test]
 fn the_motion_subscription_ends_with_the_last_update_that_read_it() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let reads = Rc::new(Cell::new(true));
     let updates = Rc::new(Cell::new(0));
     let id = ui.mount_tree(Element::new(
@@ -458,7 +458,7 @@ impl Component for ModeReader {
 
 #[test]
 fn presentation_settings_are_observable_through_read_signals() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let theme = ui.theme();
     let settings = ui.ui_settings();
     let mode = theme.mode_binding()?;

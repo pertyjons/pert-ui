@@ -97,7 +97,7 @@ const MENU: [(TextCommand, &str, StringRole); 2] = [
 ///         Ok(())
 ///     }
 /// }
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let copied = Rc::new(RefCell::new(String::new()));
 /// ui.set_clipboard(Memory(copied.clone()))?;
 /// let message = ui.signal("connection closed after 3 retries".to_owned());

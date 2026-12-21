@@ -78,7 +78,7 @@ fn activate(ui: &mut Runtime, kind: Kind) -> Result<(), RuntimeError> {
 #[test]
 fn fixed_denial_survives_bound_permission_and_redescription_can_replace_it() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let value = ui.signal(false);
         let allowed = ui.signal(true);
@@ -120,7 +120,7 @@ fn fixed_denial_survives_bound_permission_and_redescription_can_replace_it() -> 
 #[test]
 fn revocation_cancels_armed_activation_and_a_new_press_recovers() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let value = ui.signal(false);
         let allowed = ui.signal(true);
@@ -179,9 +179,9 @@ fn revocation_cancels_armed_activation_and_a_new_press_recovers() -> TestResult 
 #[test]
 fn availability_rejects_a_foreign_runtime_binding() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
-        let foreign = Runtime::new();
+        let foreign = crate::support::noto_runtime();
         let allowed = foreign.signal(true);
         let value = ui.signal(false);
         ui.mount_tree(control(kind, value, allowed.read_only().into(), false))?;
@@ -196,7 +196,7 @@ fn availability_rejects_a_foreign_runtime_binding() -> TestResult {
 #[test]
 fn replacement_unsubscribes_old_permissions_and_hidden_controls_refresh_on_reveal() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let value = ui.signal(false);
         let old = ui.signal(true);
@@ -234,7 +234,7 @@ fn replacement_unsubscribes_old_permissions_and_hidden_controls_refresh_on_revea
 #[test]
 fn application_permission_cannot_override_parameter_read_only() -> TestResult {
     for kind in [Kind::Checkbox, Kind::Toggle, Kind::InlineToggle] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let (value, host) = ui.parameter(
             ParameterId::new(1, 1, "value")?,
@@ -275,7 +275,7 @@ fn application_permission_cannot_override_parameter_read_only() -> TestResult {
 #[test]
 fn fixed_disabled_descriptions_are_inert_before_the_first_flush() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let value = ui.signal(false);
         ui.mount_tree(control(kind, value, Permission::allowed(), true))?;
         let entry = ui
@@ -296,7 +296,7 @@ fn fixed_disabled_descriptions_are_inert_before_the_first_flush() -> TestResult 
 #[test]
 fn redescribed_fixed_denials_skip_controls_without_an_explicit_flush() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let value = ui.signal(false);
         let root = ui.mount_tree(Element::new(
@@ -324,7 +324,7 @@ fn redescribed_fixed_denials_skip_controls_without_an_explicit_flush() -> TestRe
 #[test]
 fn pointer_revocation_cancels_a_proven_hit_for_every_control() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let value = ui.signal(false);
         let allowed = ui.signal(true);
@@ -364,7 +364,7 @@ fn pointer_revocation_cancels_a_proven_hit_for_every_control() -> TestResult {
 #[test]
 fn fixed_redescription_cancels_a_held_press_even_if_reenabled_before_flush() -> TestResult {
     for &kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let value = ui.signal(false);
         let root = ui.mount_tree(Element::new(

@@ -132,7 +132,7 @@ struct Fixture {
 }
 impl Fixture {
     fn new(options: Options) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(480.0, 160.0, 1.0).unwrap())
             .unwrap();
         let items = make_items(&ui, options.rows);
@@ -856,7 +856,7 @@ fn a_later_description_does_not_change_the_mounted_tab_policy() {
 
 #[test]
 fn unmounting_drops_the_editor_and_a_later_table_brings_its_own() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480.0, 160.0, 1.0).unwrap())
         .unwrap();
     let items = make_items(&ui, 3);
@@ -1250,7 +1250,7 @@ struct Tracked {
 }
 impl Tracked {
     fn new(ends: Ends) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(480.0, 200.0, 1.0).unwrap())
             .unwrap();
         let items = make_items(&ui, 3);

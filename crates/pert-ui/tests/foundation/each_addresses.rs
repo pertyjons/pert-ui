@@ -13,7 +13,7 @@ use std::time::Duration;
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     Ok(ui)
 }
@@ -438,7 +438,7 @@ mod items {
     /// string instead of the item's key (`find` returns `None`).
     #[test]
     fn a_bare_component_is_addressed_by_the_item_key() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let tasks = ui.signal(vec!["ship".to_owned()]);
         let each = ui.mount_tree(
             Each::new(&tasks, Clone::clone, |_, task| Label::new(task.as_str())).key("tasks"),
@@ -454,7 +454,7 @@ mod items {
     /// does not resolve.
     #[test]
     fn elements_of_two_component_types_are_addressed_by_item_key() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let entries = ui.signal(vec!["Notes".to_owned(), "+".to_owned()]);
         let each = ui.mount_tree(
             Each::new(&entries, Clone::clone, |_, entry| -> Element {
@@ -477,7 +477,7 @@ mod items {
     /// flush and keeps the previous items, and a valid list recovers.
     #[test]
     fn a_duplicate_key_among_bare_components_keeps_the_previous_items() -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let items = ui.signal(vec!["a".to_owned()]);
         let each = ui.mount_tree(
             Each::new(&items, Clone::clone, |_, item| Label::new(item.as_str())).key("each"),

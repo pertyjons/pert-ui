@@ -296,7 +296,7 @@ pub mod component {
 /// assert_eq!(amount.denormalize(position), 50.0);
 /// assert_eq!(amount.normalize(&f32::NAN), Err(ParameterError::NonFinite));
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (value, host) = ui.parameter(ParameterId::new(1, 42, "amount")?, amount)?;
 /// ui.mount_tree(Element::new("amount", Slider::new(value.clone())))?;
 /// ui.flush(Duration::ZERO)?;
@@ -330,7 +330,7 @@ pub mod commands {
 /// use pert_ui::{prelude::*, windowing::*};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let split = SplitPane::new(
 ///     SplitAxis::LeftRight,
 ///     Element::new("navigation", Label::new("Navigation")),
@@ -361,7 +361,7 @@ pub mod windowing {
 /// use pert_ui::{live::*, prelude::*};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let (mut endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(64)?));
 /// let source = ui.series_source(consumer, Delivery::Polled);
 /// let scale = ParameterSpec::new("Level", 0.0, 1.0, 0.0)?;
@@ -375,4 +375,15 @@ pub mod live {
     pub use crate::{LevelMeter, Trace};
     #[doc(no_inline)]
     pub use pert_ui_runtime::live::*;
+}
+
+#[cfg(test)]
+pub(crate) fn noto_runtime() -> pert_ui_runtime::Runtime {
+    pert_ui_runtime::Runtime::with_fonts(
+        pert_ui_runtime::FontSource::fixed(
+            pert_ui_runtime::FontData::from_static(pert_ui_noto::SANS),
+            pert_ui_runtime::FontData::from_static(pert_ui_noto::SANS_MONO),
+        )
+        .expect("bundled Noto fonts are valid"),
+    )
 }

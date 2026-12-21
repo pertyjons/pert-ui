@@ -44,7 +44,7 @@ pub enum TaskStatus {
 /// # use pert_ui_runtime as pert_ui;
 /// use pert_ui::{Runtime, TaskStatus};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let saved = ui.signal(false);
 /// let writer = saved.clone();
 /// let receipt = ui.defer(move |_ui| writer.set(true))?;
@@ -299,7 +299,7 @@ impl EventContext {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let opened = ui.signal(None::<String>);
     /// let receipt = Rc::new(RefCell::new(None));
     /// let id = ui.mount_tree(Element::new(
@@ -388,7 +388,7 @@ impl EventContext {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let receipt = Rc::new(RefCell::new(None));
     /// let id = ui.mount_tree(Element::new("refreshing", Refreshing(receipt.clone())))?;
     /// ui.focus(&id)?;
@@ -488,7 +488,7 @@ impl EventContext {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let status = ui.signal("Ready".to_owned());
     /// let button = ui.mount_tree(Element::new("count", CountAction(status.clone())))?;
     /// ui.flush(Duration::ZERO)?;

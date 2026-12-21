@@ -11,7 +11,7 @@ use support::{find, frame, press, settle, widget};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn runtime(width: f32) -> Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 240.0, 1.0)?)?;
     Ok(ui)
 }

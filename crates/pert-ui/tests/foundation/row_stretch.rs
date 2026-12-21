@@ -30,7 +30,7 @@ fn mount(
     height: f32,
     root: Element,
 ) -> Result<(Runtime, WidgetId), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, height, 1.0)?)?;
     let id = ui.mount_tree(root)?;
     ui.flush(ui.now())?;
@@ -212,7 +212,7 @@ fn a_new_description_switches_between_centering_and_stretching() -> TestResult {
                 .with_grow(1),
         ])
     };
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 400.0, 1.0)?)?;
     let root = ui.mount_tree(
         Column::new(describe(Align::Center)?)
@@ -232,7 +232,7 @@ fn a_new_description_switches_between_centering_and_stretching() -> TestResult {
 
 #[test]
 fn a_stretched_vertical_slider_and_meter_use_the_whole_height() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 400.0, 1.0)?)?;
     let (gain, _host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
@@ -333,7 +333,7 @@ fn under_unbounded_height_a_stretched_row_takes_its_tallest_child() -> TestResul
 #[test]
 fn a_short_stretched_vertical_slider_clips_its_readout_inside_itself() -> TestResult {
     for height in [200.0, 40.0, 12.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(200.0, height + 100.0, 1.0)?)?;
         let (gain, _host) = ui.parameter(
             ParameterId::new(1, 1, "gain")?,

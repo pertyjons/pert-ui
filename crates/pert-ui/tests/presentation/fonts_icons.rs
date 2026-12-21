@@ -103,8 +103,8 @@ fn registration_is_local_atomic_and_does_not_schedule_unused_fonts() -> Result {
         "data at the limit passes the size check and is then parsed"
     );
     assert_eq!(fonts.default_font(FontRole::Body)?, body);
-    let one = fonts.register(FontData::bundled(FontRole::Monospace))?;
-    let two = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let one = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
+    let two = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     assert_ne!(one, two);
     assert!(!ui.needs_paint());
     let other = crate::support::noto_runtime().fonts();
@@ -144,7 +144,7 @@ fn defaults_invalidate_only_role_readers_and_heading_inherits_body() -> Result {
     let mut ui = ui();
     let fonts = ui.fonts();
     let original = fonts.default_font(FontRole::Body)?;
-    let mono = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let mono = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     let mono_family = FontFamilyId::from(mono.clone());
     let (body, bp, bm) = probe("iiii WWWW".into(), false);
     let (explicit, ep, em) = probe(
@@ -697,8 +697,8 @@ fn role_changes_and_resets_with_live_default_font_bindings_under_none_source() -
         );
     }
 
-    let sans = fonts.register(FontData::bundled(FontRole::Body))?;
-    let mono = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let sans = fonts.register(FontData::from_static(pert_ui_noto::SANS))?;
+    let mono = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     let sans_family = FontFamilyId::from(sans.clone());
     let mono_family = FontFamilyId::from(mono.clone());
 
@@ -790,12 +790,12 @@ fn icon_only_content_and_painter_icon_draw_without_text_roles() -> Result {
 #[test]
 fn two_runtimes_with_different_font_sources_and_multiple_windows() -> Result {
     let normal_source = FontSource::fixed(
-        FontData::bundled(FontRole::Body),
-        FontData::bundled(FontRole::Monospace),
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
     )?;
     let swapped_source = FontSource::fixed(
-        FontData::bundled(FontRole::Monospace),
-        FontData::bundled(FontRole::Body),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+        FontData::from_static(pert_ui_noto::SANS),
     )?;
 
     let width_of = |runtime: &Runtime, key: &str| {
@@ -986,7 +986,7 @@ fn multi_face_family_works_with_ellipsized_labels_text_fields_and_fixed_families
     let narrow_bold = boxes_styled(|_| 400, |_| 0, 700, 5, false);
     let wide_regular = boxes_styled(|_| 950, |_| 0, 400, 5, false);
     let wide_bold = boxes_styled(|_| 1000, |_| 0, 700, 5, false);
-    let mono = FontData::bundled(FontRole::Monospace);
+    let mono = FontData::from_static(pert_ui_noto::SANS_MONO);
 
     let source = FontSource::fixed_families([narrow_regular, narrow_bold], [mono])?;
     let mut runtime = Runtime::with_fonts(source);

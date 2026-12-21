@@ -94,7 +94,7 @@ fn leaf(cx: &ArrangeContext<'_>) -> Result<(), RuntimeError> {
 ///     Timestamp, Viewport, series_bridge,
 /// };
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(320.0, 80.0, 1.0)?)?;
 /// let (mut endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(64)?));
 /// let source = ui.series_source(consumer, Delivery::Polled);
@@ -448,7 +448,7 @@ impl Component for LevelMeter {
 ///     Viewport, series_bridge,
 /// };
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
 /// let (mut endpoint, consumer) = series_bridge::<f32>(SeriesConfig::new(Capacity::new(256)?));
 /// let source = ui.series_source(consumer, Delivery::Polled);

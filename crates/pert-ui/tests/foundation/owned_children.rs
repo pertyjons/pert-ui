@@ -34,7 +34,7 @@ impl Component for Refused {
 
 #[test]
 fn compatible_owned_descriptions_preserve_bindings_and_metadata_before_first_update() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let binding = ui.signal("original".to_owned());
@@ -95,7 +95,7 @@ fn compatible_owned_descriptions_preserve_bindings_and_metadata_before_first_upd
 
 #[test]
 fn new_owned_components_receive_initial_children_and_new_keys_replace_ownership() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui
         .mount_tree(Element::new("root", Column::new([])))
         .unwrap();
@@ -138,7 +138,7 @@ fn new_owned_components_receive_initial_children_and_new_keys_replace_ownership(
 
 #[test]
 fn initial_owned_children_and_ordinary_descriptions_still_require_admission() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     assert_eq!(
         ui.mount_tree(Element::new(
             "bad",
@@ -177,7 +177,7 @@ fn initial_owned_children_and_ordinary_descriptions_still_require_admission() {
 
 #[test]
 fn nested_owned_parts_mount_under_hidden_parents_and_survive_recursive_redescription() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui
         .mount_tree(Element::new("root", Column::new([])))
         .unwrap();

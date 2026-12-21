@@ -250,7 +250,7 @@ fn mixing_interpolates_premultiplied_channels() {
 }
 
 fn swatch_ui(swatch: ColorSwatch) -> (Runtime, WidgetId) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let root = ui
@@ -432,7 +432,7 @@ fn a_disabled_activatable_swatch_neither_focuses_nor_activates() {
 
 #[test]
 fn a_bound_swatch_repaints_with_its_binding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0).unwrap())
         .unwrap();
     let first = Color::from_hex("#ff0000").unwrap();

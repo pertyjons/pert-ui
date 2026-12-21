@@ -217,7 +217,7 @@ fn click(ui: &mut Runtime, root: &WidgetId, key: &str) {
 /// (both drafts remain).
 #[test]
 fn revert_discards_what_its_equal_write_keeps() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let case = Case::new(&ui);
     let root = case.mount(&mut ui, Vec::new());
     case.drafts(&mut ui, &root);
@@ -248,7 +248,7 @@ fn revert_discards_what_its_equal_write_keeps() {
     assert_eq!(status(&case.number_field), FieldStatus::Normal);
 
     // A changed value: the write ends the draft before the request arrives.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let case = Case::new(&ui);
     let root = case.mount(&mut ui, Vec::new());
     let number = widget(&ui, &root, "number");
@@ -289,7 +289,7 @@ fn revert_discards_what_its_equal_write_keeps() {
 /// cells and leaving visibility to delivery (5).
 #[test]
 fn discard_reaches_every_shown_field_whatever_the_marks_say() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let case = Case::new(&ui);
     let unchanged = ui.signal(3_i64);
     let (unreported, unreported_enabled) = (ui.signal("Kept".to_owned()), ui.signal(true));
@@ -364,7 +364,7 @@ fn discard_reaches_every_shown_field_whatever_the_marks_say() {
 /// registration order (B's draft is gone after the failing flush).
 #[test]
 fn a_failing_target_leaves_the_later_requests_queued() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
         .unwrap();
     let form = FormFields::new(&ui);
@@ -516,7 +516,7 @@ impl ListItems for Titles {
 fn a_discarded_session_returns_focus_as_escape_does() {
     for in_row in [false, true] {
         let context = format!("in a row: {in_row}");
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 400.0, 1.0).unwrap())
             .unwrap();
         let form = FormFields::new(&ui);
@@ -611,7 +611,7 @@ fn a_discarded_session_returns_focus_as_escape_does() {
 /// runtime (the unshown form returns `Ok(0)`).
 #[test]
 fn a_caller_of_another_runtime_queues_nothing() {
-    let mut a = Runtime::new();
+    let mut a = crate::support::noto_runtime();
     a.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let (shown_form, unshown_form) = (FormFields::new(&a), FormFields::new(&a));
@@ -631,7 +631,7 @@ fn a_caller_of_another_runtime_queues_nothing() {
     press(&mut a, KeyCode::Enter);
     assert!(invalid(&a, &number_id));
 
-    let mut b = Runtime::new();
+    let mut b = crate::support::noto_runtime();
     let go = b.signal(false);
     let (discarder, results) = FormDiscarder::new(vec![shown_form, unshown_form], &go);
     b.mount_tree(discarder.key("discarder")).unwrap();
@@ -661,7 +661,7 @@ fn a_caller_of_another_runtime_queues_nothing() {
 /// queued; the next flush discards B's.
 #[test]
 fn a_modal_blocked_target_spends_its_request() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 600.0, 1.0).unwrap())
         .unwrap();
     let form = FormFields::new(&ui);
@@ -736,7 +736,7 @@ fn a_modal_blocked_target_spends_its_request() {
 fn a_changed_write_ending_a_refused_number_draft_leaves_no_error() {
     for decimal in [false, true] {
         let context = if decimal { "decimal" } else { "integer" };
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
             .unwrap();
         let rejections: Rc<RefCell<Vec<bool>>> = Rc::default();

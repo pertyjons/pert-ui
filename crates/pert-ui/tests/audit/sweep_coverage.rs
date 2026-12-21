@@ -5,7 +5,7 @@ use pert_ui::*;
 /// Checks that describing `old` again as `new` presents like a fresh `new`.
 #[track_caller]
 fn conforms(build: impl Fn(&Runtime, bool) -> Element) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let (old, new, fresh) = (build(&ui, false), build(&ui, true), build(&ui, true));
@@ -66,7 +66,7 @@ fn actions_and_choices_present_a_new_description_like_a_fresh_mount() {
 
 #[test]
 fn numeric_and_draft_controls_present_a_new_description_like_a_fresh_mount() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let mut parameter = |id: u128, base: f32| {
@@ -144,7 +144,7 @@ impl TreeItems for Pair {
 #[test]
 fn a_tree_controller_reports_closed_after_shutdown() {
     // COLL-03 documents `Closed` for construction once the runtime shut down.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let live = TreeController::new(
         &ui,
         ListSelection::new(&ui, SelectionMode::Single),
@@ -186,7 +186,7 @@ fn a_shutdown_during_the_check_returns_the_original_cause() {
     // for a closed runtime, a phase or a retired identity, and the first two
     // cannot arise while a helper holds `&mut Runtime` outside a phase, so the
     // `Cleanup` variant has no public trigger today.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.defer(|ui| {
         ui.shutdown();
         Err(ApplicationError::from("task failed").into())
@@ -216,7 +216,7 @@ fn a_rejected_slider_commit_shows_its_error() {
     // source-reviewed only. A host write during a held key makes the
     // release's commit rejected.
     for inline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
             .unwrap();
         let (parameter, host) = ui

@@ -64,7 +64,7 @@ fn waveforms() -> Result<ParameterSpec<ChoiceId>, ParameterError> {
 
 #[test]
 fn toggle_activation_is_one_commit_and_follows_the_parameter_name() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (bypass, host) = ui.parameter(
         ParameterId::new(1, 1, "bypass")?,
         ParameterSpec::boolean("Bypass", false)?,
@@ -98,7 +98,7 @@ fn toggle_activation_is_one_commit_and_follows_the_parameter_name() -> TestResul
 
 #[test]
 fn a_revision_change_during_activation_cancels_instead_of_retargeting() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (mute, host) = ui.parameter(
         ParameterId::new(1, 1, "mute")?,
         ParameterSpec::boolean("Mute", false)?,
@@ -121,7 +121,7 @@ fn a_revision_change_during_activation_cancels_instead_of_retargeting() -> TestR
 
 #[test]
 fn a_read_only_parameter_is_shown_and_an_unreachable_one_disables_the_control() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (solo, host) = ui.parameter(
         ParameterId::new(1, 1, "solo")?,
         ParameterSpec::boolean("Solo", false)?.read_only(),
@@ -159,7 +159,7 @@ fn a_read_only_parameter_is_shown_and_an_unreachable_one_disables_the_control() 
 
 #[test]
 fn segmented_choices_come_from_the_spec_and_keep_identity_through_reorder() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (waveform, host) = ui.parameter(ParameterId::new(1, 1, "waveform")?, waveforms()?)?;
     let (log, _monitor) = outcomes(&host)?;
     let group = mount(&mut ui, SegmentedControl::for_parameter(waveform.clone()))?;
@@ -206,7 +206,7 @@ fn segmented_choices_come_from_the_spec_and_keep_identity_through_reorder() -> T
 
 #[test]
 fn radio_and_inline_choice_share_one_parameter() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (waveform, host) = ui.parameter(ParameterId::new(1, 1, "waveform")?, waveforms()?)?;
     let (log, _monitor) = outcomes(&host)?;
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0)?)?;
@@ -241,7 +241,7 @@ fn radio_and_inline_choice_share_one_parameter() -> TestResult {
 
 #[test]
 fn select_commits_once_and_refuses_a_choice_overtaken_by_a_revision() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (waveform, host) = ui.parameter(ParameterId::new(1, 1, "waveform")?, waveforms()?)?;
     let (log, _monitor) = outcomes(&host)?;
     let calls = Rc::new(RefCell::new(Vec::new()));
@@ -278,7 +278,7 @@ fn select_commits_once_and_refuses_a_choice_overtaken_by_a_revision() -> TestRes
 
 #[test]
 fn integer_drafts_validate_exactly_and_cancel_on_focus_loss() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (voices, host) = ui.parameter(
         ParameterId::new(1, 1, "voices")?,
         ParameterSpec::stepped("Voices", 0, 16, 4)?
@@ -339,7 +339,7 @@ fn integer_drafts_validate_exactly_and_cancel_on_focus_loss() -> TestResult {
 
 #[test]
 fn inline_integer_gestures_own_one_session_until_release() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (octave, host) = ui.parameter(
         ParameterId::new(1, 1, "octave")?,
         ParameterSpec::stepped("Octave", -3, 3, 0)?,
@@ -393,7 +393,7 @@ fn inline_integer_gestures_own_one_session_until_release() -> TestResult {
 
 #[test]
 fn cancelled_inline_held_key_does_not_block_the_next_gesture() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (value, host) = ui.parameter(
         ParameterId::new(1, 1, "count")?,
         ParameterSpec::stepped("Count", -10, 10, 0)?,
@@ -438,7 +438,7 @@ fn cancelled_inline_held_key_does_not_block_the_next_gesture() -> TestResult {
 
 #[test]
 fn parameter_stepper_escape_releases_the_session_and_draft() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (value, host) = ui.parameter(
         ParameterId::new(1, 1, "count")?,
         ParameterSpec::stepped("Count", 0, 10, 0)?,
@@ -488,7 +488,7 @@ fn parameter_stepper_escape_releases_the_session_and_draft() -> TestResult {
 
 #[test]
 fn wide_lattices_step_exactly_and_never_leave_a_session_open() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     // A step above i64::MAX cannot be expressed as an i64 increment.
     let (value, host) = ui.parameter(
         ParameterId::new(1, 1, "wide")?,
@@ -507,7 +507,7 @@ fn wide_lattices_step_exactly_and_never_leave_a_session_open() -> TestResult {
 
 #[test]
 fn a_read_only_continuous_control_takes_focus_and_refuses_edits() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?.read_only(),
@@ -532,7 +532,7 @@ fn a_read_only_continuous_control_takes_focus_and_refuses_edits() -> TestResult 
 
 #[test]
 fn an_inline_slider_drops_a_press_when_its_parameter_becomes_read_only() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?,
@@ -563,7 +563,7 @@ fn an_inline_slider_drops_a_press_when_its_parameter_becomes_read_only() -> Test
 
 #[test]
 fn continuous_controls_are_disabled_while_delivery_is_faulted() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.0)?,
@@ -584,7 +584,7 @@ fn remote_pending_control<T: ParameterValue, C: Component + 'static>(
     actions: &[KeyCode],
     presented: impl Fn(&Semantics, &T),
 ) -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_debug_mode(DebugMode::Inspect);
     let (parameter, host) = ui.remote_parameter(ParameterId::new(1, 1, "remote")?, spec)?;
     let original = parameter.snapshot().get()?.base;
@@ -757,7 +757,7 @@ fn remote_choice_callbacks_report_submission_once_without_claiming_acceptance() 
     fn check<C: Component + 'static>(
         make: impl FnOnce(Parameter<ChoiceId>, Rc<RefCell<Vec<ChoiceId>>>) -> C,
     ) -> TestResult {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (parameter, host) =
             ui.remote_parameter(ParameterId::new(1, 1, "callback")?, waveforms()?)?;
         let calls = Rc::new(RefCell::new(Vec::new()));
@@ -811,7 +811,7 @@ fn remote_choice_callbacks_report_submission_once_without_claiming_acceptance() 
 
 #[test]
 fn remote_integer_save_callback_reports_proposal_then_follows_canonical_response() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, host) = ui.remote_parameter(
         ParameterId::new(1, 1, "integer-save")?,
         ParameterSpec::stepped("Save", 0, 10, 4)?,
@@ -845,7 +845,7 @@ fn remote_integer_save_callback_reports_proposal_then_follows_canonical_response
 }
 #[test]
 fn a_failing_choice_callback_cannot_undo_a_retained_remote_submission() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, host) =
         ui.remote_parameter(ParameterId::new(1, 1, "failing-choice")?, waveforms()?)?;
     let error = RuntimeError::from(ApplicationError::from("settings callback failed"));
@@ -876,7 +876,7 @@ fn a_failing_choice_callback_cannot_undo_a_retained_remote_submission() -> TestR
 #[test]
 fn inline_integer_pointer_previews_survive_frames_and_release_local_or_remote() -> TestResult {
     for remote in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
         let spec = ParameterSpec::stepped("Count", 0, 100, 4)?;
         let id = ParameterId::new(1, 1, "count")?;
@@ -957,7 +957,7 @@ fn inline_integer_pointer_previews_survive_frames_and_release_local_or_remote() 
 
 #[test]
 fn remote_select_disables_pending_anchor_and_an_open_list_without_admission() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_debug_mode(DebugMode::Inspect);
     let (parameter, host) =
         ui.remote_parameter(ParameterId::new(1, 1, "waveform")?, waveforms()?)?;
@@ -1017,7 +1017,7 @@ fn remote_select_disables_pending_anchor_and_an_open_list_without_admission() ->
 
 #[test]
 fn parameter_selects_are_named_after_the_specification() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (waveform, host) = ui.parameter(ParameterId::new(1, 1, "waveform")?, waveforms()?)?;
     let control = Select::for_parameter(&ui, waveform.clone());
     mount(&mut ui, control)?;
@@ -1041,12 +1041,12 @@ fn parameter_selects_are_named_after_the_specification() -> TestResult {
         Some("Oscillator shape")
     );
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (waveform, _host) = ui.parameter(ParameterId::new(1, 1, "waveform")?, waveforms()?)?;
     let control = InlineSelect::for_parameter(&ui, waveform.clone());
     mount(&mut ui, control)?;
     assert_eq!(semantics(&ui, "select")?.name.as_deref(), Some("Waveform"));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (waveform, _host) = ui.parameter(ParameterId::new(1, 1, "waveform")?, waveforms()?)?;
     let control = InlineSelect::for_parameter(&ui, waveform).label("Wave");
     mount(&mut ui, control)?;
@@ -1064,7 +1064,7 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
             .and_then(|c| c.details.properties.get(name).cloned())
     };
     // RadioGroup reports enabled and read_only inspection properties.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (waveform, host) = ui.parameter(
         ParameterId::new(1, 1, "waveform")?,
         waveforms()?.read_only(),
@@ -1091,7 +1091,7 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
 
     // Read-only Slider and DragControl report enabled/read_only and ignore primary press
     // (still taking focus through the runtime's press-to-focus rule).
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (gain, _host) = ui.parameter(
         ParameterId::new(1, 2, "gain")?,
         ParameterSpec::new("Gain", 0.0, 1.0, 0.25)?.read_only(),
@@ -1119,7 +1119,7 @@ fn read_only_radio_and_numeric_controls_report_properties_and_ignore_primary_pre
 
 #[test]
 fn numeric_monitor_denial_cancels_only_its_own_gesture() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480., 200., 1.)?)?;
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
@@ -1181,7 +1181,7 @@ fn numeric_monitor_denial_cancels_only_its_own_gesture() -> TestResult {
 
 #[test]
 fn numeric_monitor_revocation_discards_inline_composition_and_hover() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (gain, _host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
         ParameterSpec::new("Gain", 0., 1., 0.5)?,
@@ -1230,7 +1230,7 @@ fn numeric_monitor_revocation_discards_inline_composition_and_hover() -> TestRes
 
 #[test]
 fn numeric_monitor_revocation_releases_drag_and_disabled_wins() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480., 200., 1.)?)?;
     let (gain, _host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
@@ -1278,7 +1278,7 @@ fn numeric_monitor_revocation_releases_drag_and_disabled_wins() -> TestResult {
 
 #[test]
 fn numeric_monitor_fixed_denial_closes_draft_and_unavailable_wins() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(480., 200., 1.)?)?;
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
@@ -1324,7 +1324,7 @@ fn numeric_monitor_fixed_denial_closes_draft_and_unavailable_wins() -> TestResul
 
 #[test]
 fn numeric_monitor_cannot_override_disconnected_authority() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (gain, host) = ui.remote_parameter(
         ParameterId::new(1, 1, "gain")?,
         ParameterSpec::new("Gain", 0., 1., 0.5)?,

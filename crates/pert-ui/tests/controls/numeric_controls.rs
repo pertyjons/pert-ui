@@ -3,7 +3,7 @@ use crate::support;
 use pert_ui::testing::HostIntegration;
 use pert_ui::*;
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -235,7 +235,7 @@ fn pointer_conflict_retains_terminal_reason_and_fine_drag_uses_held_modifiers() 
 #[test]
 fn constrained_slider_geometry_matches_visible_track_endpoints() {
     for orientation in [Orientation::Horizontal, Orientation::Vertical] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (w, h) = if orientation == Orientation::Horizontal {
             (10.0, 8.0)
         } else {
@@ -286,7 +286,7 @@ fn readout_rects(scene: &DisplayList) -> Vec<(Rect, Option<Rect>)> {
 #[test]
 fn readouts_reserve_signed_rounded_endpoints_across_values_and_scales() {
     for scale in [1.0, 1.25, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(900.0, 500.0, scale).unwrap())
             .unwrap();
         let (parameter, host) = ui
@@ -695,7 +695,7 @@ fn horizontal_slider_drags_left_right_and_shift_reduces_that_motion() {
 
 #[test]
 fn slider_fill_follows_logarithmic_normalized_values_without_layout_or_idle_work() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_profiling(true).unwrap();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.25).unwrap())
         .unwrap();

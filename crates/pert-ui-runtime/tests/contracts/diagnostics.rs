@@ -28,7 +28,7 @@ impl Component for Inspectable {
 fn snapshot_is_owned_read_only_and_includes_explicit_host_state() -> TestResult {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<InspectionSnapshot>();
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let value = runtime.signal(3);
     let id = runtime.mount_tree(Element::new(
         "inspectable",
@@ -86,7 +86,7 @@ fn snapshot_is_owned_read_only_and_includes_explicit_host_state() -> TestResult 
 
 #[test]
 fn history_records_success_failure_cancellation_and_specific_keys() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_debug_mode(DebugMode::Inspect);
     let value = runtime.signal(0);
     let id = runtime.mount_tree(Element::new("widget", Inspectable { value }))?;
@@ -142,7 +142,7 @@ fn history_records_success_failure_cancellation_and_specific_keys() -> TestResul
 
 #[test]
 fn a_generic_event_is_dispatched_and_a_long_failure_message_is_truncated() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_debug_mode(DebugMode::Inspect);
     let value = runtime.signal(0);
     let id = runtime.mount_tree(Element::new("widget", Inspectable { value }))?;
@@ -175,7 +175,7 @@ fn a_generic_event_is_dispatched_and_a_long_failure_message_is_truncated() -> Te
 
 #[test]
 fn history_is_bounded_clearable_and_never_schedules_work() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_debug_mode(DebugMode::Inspect);
     for _ in 0..300 {
         runtime.clear_focus();
@@ -200,7 +200,7 @@ fn history_is_bounded_clearable_and_never_schedules_work() -> TestResult {
 
 #[test]
 fn inspection_panic_restores_normal_write_phase() -> TestResult {
-    let runtime = Runtime::new();
+    let runtime = crate::noto_runtime();
     let value = runtime.signal(1);
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         runtime.inspect_with(|| panic!("provider panic"))
@@ -214,7 +214,7 @@ fn inspection_panic_restores_normal_write_phase() -> TestResult {
 fn automatic_cleanup_does_not_log_cancellation_for_terminal_edits() -> TestResult {
     for terminal in ["commit", "cancel", "conflict", "remove", "reject"] {
         for cleanup in ["drop", "focus", "hide", "unmount"] {
-            let mut runtime = Runtime::new();
+            let mut runtime = crate::noto_runtime();
             runtime.set_debug_mode(DebugMode::Inspect);
             let value = runtime.signal(0);
             let widget = runtime.mount_tree(Element::new("control", Inspectable { value }))?;
@@ -268,7 +268,7 @@ fn automatic_cleanup_does_not_log_cancellation_for_terminal_edits() -> TestResul
 
 #[test]
 fn unfinished_cleanup_logs_one_cancel_and_reclaims_receipts() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_debug_mode(DebugMode::Inspect);
     let value = runtime.signal(0);
     let widget = runtime.mount_tree(Element::new("control", Inspectable { value }))?;

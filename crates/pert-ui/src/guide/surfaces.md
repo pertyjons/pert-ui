@@ -37,7 +37,7 @@ native OS dialogs.
 
 ```rust
 use pert_ui::prelude::*;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::none());
 let selection = ui.signal("one");
 let status = ui.signal("Ready".to_owned());
 let action_status = status.clone();
@@ -187,7 +187,10 @@ impl Component for HoverHelp {
     }
 }
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
 let anchor = Element::new("save", Button::new("Save", |_| Ok(())));
 let owner = Element::new("owner", HoverHelp::new(anchor, "Saves the document"));
@@ -232,7 +235,10 @@ context menu. A [`Popover`] reports why the framework closed it through
 use pert_ui::{Viewport, prelude::*};
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 let selected = ui.signal(false);
 let write = selected.clone();
@@ -317,7 +323,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::testing::*;
     use std::time::Duration;
 
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     let saved = build(&mut ui)?;
     ui.flush(Duration::ZERO)?;
@@ -349,7 +358,10 @@ a retained [`ThemeManager`], has no signal for the row to write: build the row w
 use pert_ui::{Density, KeyAction, Viewport, prelude::*};
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 let theme = ui.theme();
 let density = theme.density_binding()?;
@@ -418,7 +430,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::testing::*;
     use std::time::Duration;
 
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     let (confirmation, root) = build(&mut ui)?;
     ui.flush(Duration::ZERO)?;
@@ -474,7 +489,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::testing::*;
     use std::time::Duration;
 
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(FontSource::fixed(
+        FontData::from_static(pert_ui_noto::SANS),
+        FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
     build(&mut ui)?;
     ui.flush(Duration::ZERO)?;
@@ -500,7 +518,10 @@ failed actions close once and report both `ActionFailed` and the runtime error.
 use pert_ui::{Viewport, prelude::*};
 use std::time::Duration;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 let banner_visible = ui.signal(true);
 let hide_banner = banner_visible.clone();

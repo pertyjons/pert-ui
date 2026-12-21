@@ -104,7 +104,7 @@ pub enum ControlBoxKind {
 ///     }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(320.0, 200.0, 1.0)?)?;
 /// let root = ui.mount_tree(Element::new("tag", Tag("Draft".into())))?;
 /// ui.flush(std::time::Duration::ZERO)?;

@@ -61,7 +61,7 @@ struct Stage {
 impl Stage {
     /// Mounts `child` in a column keyed `"root"` and settles it.
     fn new(child: Element) -> Result<Self, Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let root = ui.mount_tree(Column::new([child]).key("root"))?;
         ui.flush(Duration::ZERO)?;
@@ -212,7 +212,7 @@ fn repeated_refused_activations_propose_the_same_value() -> TestResult {
 #[test]
 fn an_applied_proposal_shows_after_one_flush() -> TestResult {
     for kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let model = ui.signal(false);
         let store = model.clone();
@@ -426,7 +426,7 @@ fn switching_between_new_and_controlled_cancels_an_armed_press() -> TestResult {
 #[test]
 fn a_bound_control_keeps_its_press_across_a_signal_write() -> TestResult {
     for kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
         let value = ui.signal(false);
         let root = ui.mount_tree(Column::new([bound(kind, &value)]).key("root"))?;
@@ -447,7 +447,7 @@ fn a_bound_control_keeps_its_press_across_a_signal_write() -> TestResult {
 /// Compatibility: a parameter-bound control still edits through its host.
 #[test]
 fn a_parameter_control_still_commits_through_its_host() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let (parameter, _host) = ui.parameter(
         ParameterId::new(1, 1, "bypass")?,
@@ -814,7 +814,7 @@ fn begin_edit_and_row_mode_work_as_with_new() -> TestResult {
 /// Compatibility: a bound label still writes its signal on save.
 #[test]
 fn a_bound_label_still_writes_its_signal() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("Old".to_owned());
     let root = ui.mount_tree(Column::new([InlineText::new(&value).key("name")]).key("root"))?;

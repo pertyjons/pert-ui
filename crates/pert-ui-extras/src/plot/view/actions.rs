@@ -28,7 +28,7 @@ impl Plot {
     /// ```
     /// use pert_ui::{Runtime,prelude::*};
     /// use pert_ui_extras::plot::{Plot, PlotAxis, PlotEvent, PlotSeries, PlotSeriesId};
-    /// let mut ui=Runtime::new();
+    /// let mut ui=Runtime::with_fonts(pert_ui::FontSource::none());
     /// let axis=PlotAxis::linear(0.,10.)?;
     /// let line=PlotSeries::line(PlotSeriesId::new(),[(2.,7.)])?;
     /// let selected=ui.signal(None::<f64>);

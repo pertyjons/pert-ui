@@ -58,7 +58,7 @@ fn tab(key: &str) -> Element {
 }
 
 fn stage(names: &[&str], width: f32, detachable: bool) -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 300.0, 1.0).unwrap())
         .unwrap();
     let model = Rc::new(RefCell::new(Model {
@@ -343,7 +343,7 @@ fn a_drag_over_an_overflow_arrow_scrolls_the_titles_and_then_stops() {
 
 #[test]
 fn another_strips_tab_is_not_taken() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 300.0, 1.0).unwrap())
         .unwrap();
     let edits = Rc::new(RefCell::new(Vec::new()));

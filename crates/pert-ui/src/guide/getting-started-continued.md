@@ -68,7 +68,10 @@ whole example; dropping it removes the parameter.
 ```
 use pert_ui::{parameter::*, prelude::*};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let (amount, host) = ui.parameter(
     ParameterId::new(1, 1, "amount")?,
     ParameterSpec::new("Amount", 0.0, 100.0, 25.0)?,
@@ -99,7 +102,7 @@ not application data, focus, active gestures or detached native windows.
 ```
 use pert_ui::{prelude::*, windowing::*};
 use pert_ui::Workspace;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::none());
 ui.mount_tree(Element::new("workspace", SplitPane::new(
     SplitAxis::LeftRight,
     Element::new("navigation", Label::new("Navigation")),
@@ -148,7 +151,10 @@ impl Component for Indicator {
         Ok(())
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let active = ui.signal(false);
 ui.mount_tree(Element::new("indicator", Indicator {
     source: active.read_only(), active: false,

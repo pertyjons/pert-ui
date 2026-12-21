@@ -366,7 +366,7 @@ enum Part {
 /// use pert_ui::{Color, ColorPicker, Column, Element, KeyAction, KeyCode, Runtime, Viewport};
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
 /// let color = ui.signal(Color::from_hex("#ff0000")?);
 /// let root = ui.mount_tree(Element::new(
@@ -529,7 +529,7 @@ impl ColorPicker {
     /// use pert_ui::{Color, ColorPicker, Element, KeyAction, KeyCode, Runtime, Viewport};
     /// use std::{cell::RefCell, rc::Rc, time::Duration};
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
     /// let color = ui.signal(Color::from_hex("#2090a0")?);
     /// let undo: Rc<RefCell<Vec<Color>>> = Rc::default();
@@ -578,7 +578,7 @@ impl ColorPicker {
     /// use pert_ui::{Color, ColorPicker, Column, Element, KeyAction, KeyCode, Runtime, Viewport};
     /// use std::time::Duration;
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(400.0, 500.0, 1.0)?)?;
     /// let color = ui.signal(Color::from_hex("#2090a0")?);
     /// let picker = ColorPicker::new(color).name("Track color").into_popover();

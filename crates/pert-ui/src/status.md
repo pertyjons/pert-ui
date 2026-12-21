@@ -26,6 +26,7 @@ scope.
 | `images` | no | The `images` module without any decoder; every format feature implies it. |
 | `svg` | no | The `svg_images` module: SVG icons and graphics rasterized with resvg. SVG text is not rendered. |
 | `cpu` | no | The `cpu` module: rendering scenes and serving capture requests on the CPU, with no window, GPU or window-system dependencies. |
+| `system-fonts` | via `desktop` / `desktop-cpu` | `pert_ui::system_fonts()`: lazy operating-system font discovery through `pert-ui-system-fonts` (implied by `native`; omitted from `--no-default-features` and bare `cpu`). |
 | `serde` | no | `Serialize`/`Deserialize` for [inspection snapshots][serde-snapshot], [profiles][serde-profile], [validation reports][serde-validation] and [workspace documents][serde-workspace], and everything they carry; the page of each such type says that it needs this feature. |
 
 Drawing images needs no feature: `RasterImage::from_srgba8` accepts pixels an
@@ -35,8 +36,9 @@ application decoded or generated itself.
 
 Requires Rust 1.100.0 or later, edition 2024. Licensed under either the MIT
 license or the Apache License 2.0, at your option; both texts are included in
-this package. The bundled fonts keep their own licenses: SIL OFL 1.1 for Noto
-Sans and Noto Sans Mono (shipped with the `pert-ui-noto` package) and Apache 2.0
-for the minimal built-in Material Icons subset (shipped with the
-`pert-ui-runtime` package; optional full icon packs are provided by
-`pert-ui-material-icons` and `pert-ui-material-symbols`).
+this package. Built-in standard `Icon` roles use a minimal Material Icons
+Outlined subset under Apache 2.0 (shipped with `pert-ui-runtime`). Native
+`App::new` defaults to operating-system fonts via `pert-ui-system-fonts`;
+optional checked-in text fonts (`pert-ui-noto`, SIL OFL 1.1) and full icon
+packs (`pert-ui-material-icons`, `pert-ui-material-symbols`) are separate
+packages.

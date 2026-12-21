@@ -625,7 +625,7 @@ impl<T: LiveItem> Drainable for SeriesInner<T> {
 ///
 /// ```compile_fail
 /// # use pert_ui_runtime as pert_ui;
-/// let runtime = pert_ui::Runtime::new();
+/// let runtime = pert_ui::Runtime::with_fonts(pert_ui::FontSource::none());
 /// let config = pert_ui::SeriesConfig::new(
 ///     pert_ui::Capacity::new(8).unwrap(),
 /// );
@@ -737,7 +737,7 @@ mod tests {
 
     #[test]
     fn loss_only_accounting_does_not_refresh_a_retained_value() {
-        let ui = crate::Runtime::new();
+        let ui = crate::text::fonts::test_runtime();
         let state = State::new(&ui.shared, Delivery::Polled);
         let first = Duration::from_secs(1);
         state.finish(first, true, true);

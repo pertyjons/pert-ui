@@ -36,7 +36,7 @@ fn triangle(scene: &DisplayList, color: Color) -> Rect {
 #[test]
 fn floating_window_and_tool_panel_share_the_inset_triangle()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let window = FloatingWindow::new(
         &ui,
@@ -50,7 +50,7 @@ fn floating_window_and_tool_panel_share_the_inset_triangle()
     let color = ui.theme().palette(ThemeMode::Dark)?.color(ColorRole::Muted);
     let window_triangle = triangle(&ui.paint()?, color);
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let layout = ToolWindowLayout::new(Element::new("center", Label::new("Center")))
         .edge(ToolEdge::Left, EdgeMode::Stripe)

@@ -11,7 +11,7 @@ use std::{cell::Cell, rc::Rc};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 fn runtime() -> Result<Runtime, Box<dyn std::error::Error>> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 600.0, 1.0)?)?;
     Ok(ui)
 }
@@ -161,7 +161,7 @@ fn a_fixed_denial_is_not_lifted_and_redescription_replaces_the_permission() -> T
 
 #[test]
 fn a_foreign_permission_fails_the_update() -> TestResult {
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     let foreign = other.signal(true);
     for build in [
         |p: Parameter<f32>, f: ReadSignal<bool>| Element::new("c", Slider::new(p).enabled(f)),

@@ -96,7 +96,7 @@ impl Component for Area {
 #[test]
 fn press_event_counts_presses_on_the_runtime_clock_and_ignores_the_rest() {
     let seen = Rc::new(RefCell::new(Vec::new()));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(

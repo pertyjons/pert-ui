@@ -39,7 +39,7 @@ fn click(ui: &mut Runtime, id: &WidgetId) {
 }
 #[test]
 fn inline_integer_click_text_precision_keys_wheel_and_idle() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(8_i64);
     let id = mount(
         &mut ui,
@@ -91,7 +91,7 @@ fn inline_integer_click_text_precision_keys_wheel_and_idle() {
 }
 #[test]
 fn integer_drag_threshold_exact_large_values_and_cancellation() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let original = i64::MAX - 10;
     let value = ui.signal(original);
     let id = mount(&mut ui, InlineInteger::new(value.clone()));
@@ -130,7 +130,7 @@ fn revoked_numeric_input_discards_drag_before_reenabling_integer_and_decimal() {
         .flat_map(|decimal| [(decimal, false), (decimal, true)])
         .flat_map(|(decimal, flush)| [(decimal, flush, false), (decimal, flush, true)])
     {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(600.0, 200.0, 1.0).unwrap())
             .unwrap();
         let integer = ui.signal(5_i64);
@@ -196,7 +196,7 @@ fn revoked_numeric_input_discards_drag_before_reenabling_integer_and_decimal() {
 }
 #[test]
 fn decimal_custom_format_converts_units_preserves_unchanged_precision_and_width() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.00123456789_f64);
     let format = NumberFormat::new(
         "9999.00 ms",
@@ -234,7 +234,7 @@ fn decimal_custom_format_converts_units_preserves_unchanged_precision_and_width(
 }
 #[test]
 fn external_signal_update_wins_over_drag_and_text_before_next_frame() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(5_i64);
     let id = mount(&mut ui, InlineInteger::new(value.clone()));
     click(&mut ui, &id);
@@ -255,7 +255,7 @@ fn external_signal_update_wins_over_drag_and_text_before_next_frame() {
 }
 #[test]
 fn slider_typed_values_use_parameter_session_and_cancel_on_focus_loss() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, host) = ui
         .parameter(
             ParameterId::new(1, 1, "amount").unwrap(),
@@ -296,7 +296,7 @@ fn slider_typed_values_use_parameter_session_and_cancel_on_focus_loss() {
 }
 #[test]
 fn slider_custom_parser_rejects_nonfinite_and_out_of_range() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, _host) = ui
         .parameter(
             ParameterId::new(1, 1, "amount").unwrap(),
@@ -335,7 +335,7 @@ fn slider_custom_parser_rejects_nonfinite_and_out_of_range() {
 }
 #[test]
 fn slider_value_scrub_commits_once_and_external_changes_do_not_replay() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, host) = ui
         .parameter(
             ParameterId::new(1, 1, "amount").unwrap(),
@@ -363,7 +363,7 @@ fn slider_value_scrub_commits_once_and_external_changes_do_not_replay() {
 }
 #[test]
 fn hidden_inline_editors_cancel_and_stop_caret_work() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(5_i64);
     let id = mount(&mut ui, InlineInteger::new(value.clone()));
     click(&mut ui, &id);
@@ -397,7 +397,7 @@ fn read_only_inline_value_allows_selection_copy_and_preserves_explicit_style() {
         }
     }
     let copied = Rc::new(RefCell::new(String::new()));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_clipboard(ClipboardText(copied.clone())).unwrap();
     let value = ui.signal(123_i64);
     let id = mount(
@@ -442,7 +442,7 @@ fn read_only_inline_value_allows_selection_copy_and_preserves_explicit_style() {
 }
 #[test]
 fn inline_slider_retains_layout_and_remeasures_changed_default_format_bounds() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_profiling(true).unwrap();
     let (parameter, host) = ui
         .parameter(
@@ -475,7 +475,7 @@ fn inline_slider_retains_layout_and_remeasures_changed_default_format_bounds() {
 }
 #[test]
 fn inline_ime_draft_undo_and_caret_stay_inside_the_value_area() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(12_i64);
     let id = mount(
         &mut ui,
@@ -505,7 +505,7 @@ fn inline_ime_draft_undo_and_caret_stay_inside_the_value_area() {
 }
 #[test]
 fn invalid_custom_display_is_rejected_before_saving() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1_i64);
     let format = NumberFormat::new(
         "999",
@@ -530,7 +530,7 @@ fn invalid_custom_display_is_rejected_before_saving() {
 
 #[test]
 fn slider_text_steps_are_drafts_and_bad_format_cannot_commit() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, _host) = ui
         .parameter(
             ParameterId::new(1, 1, "value").unwrap(),
@@ -566,7 +566,7 @@ fn slider_text_steps_are_drafts_and_bad_format_cannot_commit() {
 
 #[test]
 fn dynamic_unit_overrides_literal_suffix_and_uses_explicit_editing_units() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.25_f64);
     let format = NumberFormat::new(
         "9999 ms",
@@ -607,7 +607,7 @@ fn dynamic_unit_overrides_literal_suffix_and_uses_explicit_editing_units() {
 
 #[test]
 fn inline_height_and_secondary_caption_follow_theme_caption_metrics() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(8_i64);
     let id = mount(&mut ui, InlineInteger::new(value).label("Vol").unit("%"));
     assert_eq!(
@@ -649,7 +649,7 @@ fn inline_height_and_secondary_caption_follow_theme_caption_metrics() {
 
 #[test]
 fn inline_slider_pointer_endpoints_match_the_painted_track() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (parameter, _host) = ui
         .parameter(
             ParameterId::new(1, 1, "value").unwrap(),
@@ -710,7 +710,7 @@ fn inline_rows_in_text_mode_route_plain_keys_and_text_commands_to_the_draft() {
         .unwrap();
         dispatch
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 200.0, 1.0).unwrap())
         .unwrap();
     let (parameter, _host) = ui
@@ -790,7 +790,7 @@ fn inline_rows_in_text_mode_route_plain_keys_and_text_commands_to_the_draft() {
 
 #[test]
 fn restyling_an_open_slider_preserves_its_draft_selection_and_session() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.0).unwrap())
         .unwrap();
     let (parameter, _host) = ui

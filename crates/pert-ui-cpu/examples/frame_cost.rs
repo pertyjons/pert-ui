@@ -65,7 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (2560, 1440),
         (3840, 2160),
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
         ui.set_viewport(Viewport::from_physical(
             PhysicalExtent::new(width, height),
             1.0,

@@ -25,7 +25,7 @@ fn assert_clean(ui: &Runtime, ids: &[&WidgetId]) {
 
 #[test]
 fn scopes_forward_internal_structure_and_stop_at_application_children_and_parts() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui.mount_tree(
         Column::new([
             Container::new(leaf("button", "literal/a"))
@@ -63,7 +63,7 @@ fn scopes_forward_internal_structure_and_stop_at_application_children_and_parts(
 
 #[test]
 fn duplicates_are_enumerated_but_never_silently_selected() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root =
         ui.mount_tree(Column::new([leaf("first", "same"), leaf("second", "same")]).key("root"))?;
     assert_eq!(Driver::new(&mut ui).exposed_parts(&root)?.len(), 2);
@@ -79,7 +79,7 @@ fn duplicates_are_enumerated_but_never_silently_selected() -> TestResult {
 
 #[test]
 fn names_validate_before_adoption_and_owner_errors_take_priority() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     assert_eq!(
         ui.mount_tree(leaf("invalid", " \t")).err(),
         Some(RuntimeError::EmptyExposedPartName)
@@ -90,7 +90,7 @@ fn names_validate_before_adoption_and_owner_errors_take_priority() -> TestResult
         ui.find_exposed_part(&root, " "),
         Err(RuntimeError::EmptyExposedPartName)
     );
-    let mut other = Runtime::new();
+    let mut other = crate::support::noto_runtime();
     let foreign = other.mount_tree(Label::new("Other").key("root"))?;
     assert_eq!(
         ui.find_exposed_part(&foreign, " "),
@@ -112,7 +112,7 @@ fn names_validate_before_adoption_and_owner_errors_take_priority() -> TestResult
 #[test]
 fn names_replace_and_remove_without_remounting_or_scheduling_layout() -> TestResult {
     use pert_ui::testing::HostIntegration;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui.mount_tree(Column::new([leaf("child", "first")]).key("root"))?;
     let child = ui.find_exposed_part(&root, "first")?.ok_or("no part")?;
     let mut driver = Driver::new(&mut ui);
@@ -141,7 +141,7 @@ fn names_replace_and_remove_without_remounting_or_scheduling_layout() -> TestRes
 
 #[test]
 fn select_part_metadata_keeps_field_naming_and_application_addresses() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0_u8);
     let root = ui.mount_tree(
         Field::new(
@@ -176,7 +176,7 @@ fn select_part_metadata_keeps_field_naming_and_application_addresses() -> TestRe
 #[test]
 fn built_in_internal_composition_does_not_leak_clipboard_parts() -> TestResult {
     use pert_ui::{PickChoice, PickItem, QuickPick, QuickPickController};
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let query = ui.signal(String::new());
     let search = ui.mount_tree(SearchField::new(query).key("plain"))?;
     assert_eq!(
@@ -224,7 +224,7 @@ fn built_in_internal_composition_does_not_leak_clipboard_parts() -> TestResult {
 fn a_part_in_another_window_can_be_found_but_input_requires_that_window() -> TestResult {
     use pert_ui::testing::HostIntegration;
     use pert_ui::windowing::*;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let tabs = ui.mount_tree(
         Tabs::new([Tab::new(
             "view",
@@ -260,7 +260,7 @@ fn exposed_menu_names_do_not_collide_with_application_keys_or_workspace_paths() 
     fn tabs(key: &str) -> Element {
         Tabs::new([Tab::new("one", "One", Label::new("Body").key("body"))]).key(key)
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let context = ContextMenu::new(
         &ui,
         tabs("items"),
@@ -310,7 +310,7 @@ fn exposed_menu_names_do_not_collide_with_application_keys_or_workspace_paths() 
 
 #[test]
 fn multi_select_search_bounds_its_clipboard_scope() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let values = ui.signal(vec![0_u8]);
     let root = ui.mount_tree(
         Column::new([
@@ -344,7 +344,7 @@ fn multi_select_search_bounds_its_clipboard_scope() -> TestResult {
 
 #[test]
 fn workspace_parts_and_slots_forward_names_without_becoming_exposed_scopes() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui.mount_tree(
         Column::new([
             Container::new(leaf("first", "first-action"))
@@ -386,7 +386,7 @@ fn workspace_parts_and_slots_forward_names_without_becoming_exposed_scopes() -> 
 fn clipboard_list_is_nested_and_the_palette_forwards_the_existing_surface_scope() -> TestResult {
     use pert_ui::CommandSource;
     use pert_ui::commands::{CommandPalette, CommandPaletteController};
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let controller = CommandPaletteController::new(&ui);
     let palette = ui.mount_tree(
         CommandPalette::new(controller.clone(), Label::new("Content").key("content"))

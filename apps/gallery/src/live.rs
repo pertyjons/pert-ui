@@ -1135,7 +1135,7 @@ mod tests {
     #[test]
     fn trace_keeps_isolated_readings_without_joining_across_gaps()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         let (workload, _producer) = Workload::new(&ui, false)?;
         ui.set_viewport(Viewport::new(120., 60., 1.)?)?;
         let mut trace = LiveVisual::new(
@@ -1509,7 +1509,7 @@ mod tests {
 
     #[test]
     fn the_producer_stops_at_a_closed_endpoint_on_its_thread_and_when_driven() {
-        let ui = Runtime::new();
+        let ui = crate::noto_runtime();
         let thread = ProducerHandle::default();
         let (workload, producer) = Workload::with_thread(&ui, true, thread.clone()).unwrap();
         let (driven_workload, mut driven) = Workload::new(&ui, false).unwrap();

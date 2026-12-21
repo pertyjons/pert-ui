@@ -21,7 +21,7 @@ struct Setup {
 /// An application with a focused button beside a picker that records every
 /// chosen key and answers with the replaceable `answer`.
 fn setup(build: impl FnOnce(QuickPick) -> QuickPick) -> Setup {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let picker = QuickPickController::new(&ui);
@@ -332,7 +332,7 @@ fn describing_the_picker_again_replaces_its_choose_callback() {
 
 #[test]
 fn a_callback_error_leaves_the_picker_open() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let picker = QuickPickController::new(&ui);
@@ -657,7 +657,7 @@ fn latest_picker_description_can_reset_pending_configuration_to_defaults() {
 
 #[test]
 fn picker_mount_adopts_an_already_open_controller_and_keeps_role_localization_live() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let picker = QuickPickController::new(&ui);
@@ -742,7 +742,7 @@ fn reopening_modal_picker_as_nonmodal_updates_dismissal_and_restores_original_op
 }
 #[test]
 fn reopening_nonmodal_picker_as_modal_runs_conflict_admission() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let picker = QuickPickController::new(&ui);

@@ -47,7 +47,7 @@ impl From<ReadSignal<TextDocument>> for DocumentSource {
 /// ```
 /// use pert_ui::{Element,Runtime,Viewport};
 /// use pert_ui_extras::document::{Document,TextDocument};
-/// let mut ui=Runtime::new();
+/// let mut ui=Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(400.,200.,1.)?)?;
 /// let doc=ui.signal(TextDocument::new("")?);
 /// let id=ui.mount_tree(Element::new("editor",Document::edit(doc.clone())))?;
@@ -73,7 +73,7 @@ impl Document {
     /// ```
     /// use pert_ui::{Element, Runtime, Viewport};
     /// use pert_ui_extras::document::{Document, TextDocument};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300., 100., 1.)?)?;
     /// let caret = ui.signal(0);
     /// let output = caret.clone();
@@ -129,7 +129,7 @@ impl Document {
     /// ```
     /// use pert_ui::{Element, Runtime};
     /// use pert_ui_extras::document::{Document, TextDocument};
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let doc = TextDocument::new("one\ntwo")?;
     /// ui.mount_tree(Element::new("read", Document::view(doc)))?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())

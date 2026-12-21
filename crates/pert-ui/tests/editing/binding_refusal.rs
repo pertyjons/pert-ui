@@ -27,7 +27,7 @@ fn field(ui: &mut Runtime, value: &Signal<String>, log: &Log) -> Result<WidgetId
 
 #[test]
 fn each_refusal_and_its_end_are_reported_once() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("ok".to_owned());
     let log: Log = Rc::default();
@@ -59,7 +59,7 @@ fn each_refusal_and_its_end_are_reported_once() -> TestResult {
 
 #[test]
 fn refused_typing_and_a_normalizer_rejection_are_not_binding_refusals() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal(String::new());
     let log: Log = Rc::default();
@@ -76,7 +76,7 @@ fn refused_typing_and_a_normalizer_rejection_are_not_binding_refusals() -> TestR
 
 #[test]
 fn a_failing_report_keeps_the_refusal_and_a_new_description_can_stop_reports() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("ok".to_owned());
     let describe = |report: bool| {
@@ -102,7 +102,7 @@ fn a_failing_report_keeps_the_refusal_and_a_new_description_can_stop_reports() -
 
 #[test]
 fn a_refusal_and_a_discarded_draft_are_reported_in_order() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("saved".to_owned());
     let log = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -139,7 +139,7 @@ fn a_refusal_and_a_discarded_draft_are_reported_in_order() -> TestResult {
 
 #[test]
 fn a_callback_installed_on_a_refusing_field_reports_the_refusal() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("x".repeat(TextEditError::MAX_TEXT_BYTES + 1));
     let log: Log = Rc::default();
@@ -165,7 +165,7 @@ fn a_callback_installed_on_a_refusing_field_reports_the_refusal() -> TestResult 
 
 #[test]
 fn a_second_value_refused_for_the_same_reason_reports_nothing_new() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("ok".to_owned());
     let log: Log = Rc::default();
@@ -181,7 +181,7 @@ fn a_second_value_refused_for_the_same_reason_reports_nothing_new() -> TestResul
 
 #[test]
 fn a_replaced_callback_receives_the_later_reports() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("ok".to_owned());
     let (first, second): (Log, Log) = (Rc::default(), Rc::default());
@@ -211,7 +211,7 @@ fn a_replaced_callback_receives_the_later_reports() -> TestResult {
 
 #[test]
 fn a_failed_report_is_not_replayed_by_a_later_flush() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     let value = ui.signal("ok".to_owned());
     let calls = Rc::new(std::cell::Cell::new(0));

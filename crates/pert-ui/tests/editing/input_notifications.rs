@@ -53,7 +53,7 @@ impl Component for Reporter {
 
 #[test]
 fn every_input_entry_point_delivers_the_notifications_it_causes() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let delivered = Rc::new(Cell::new(0));
     let id = ui.mount_tree(Element::new(
@@ -144,7 +144,7 @@ impl Component for FailingReporter {
 
 #[test]
 fn a_failing_notification_fails_the_input_and_cancels_it() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let cancelled = Rc::new(Cell::new(0));
     let id = ui.mount_tree(Element::new(
@@ -229,7 +229,7 @@ impl Component for Dragger {
 
 #[test]
 fn a_failing_notification_during_a_drag_ends_the_drag() -> Result<(), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let fail = Rc::new(Cell::new(false));
     ui.mount_tree(Element::new("dragger", Dragger { fail: fail.clone() }))?;

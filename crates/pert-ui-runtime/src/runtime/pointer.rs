@@ -353,7 +353,7 @@ impl Runtime {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
     /// let clicks = ui.signal(0);
     /// let button = ui.mount_tree(Element::new("add", ClickTarget(clicks.clone())))?;

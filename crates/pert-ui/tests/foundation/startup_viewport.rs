@@ -77,7 +77,7 @@ impl Component for InvalidColor {
 
 #[test]
 fn content_flushed_before_the_first_viewport_reports_no_geometry_issue() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui.mount_tree(grid(&ui))?;
     ui.flush(Duration::ZERO)?;
     assert_eq!(codes(&ui), []);
@@ -98,7 +98,7 @@ fn a_viewport_without_area_withholds_geometry_issues_until_its_layout() -> TestR
         Viewport::new(0.0, 300.0, 1.0)?,
         Viewport::new(400.0, 0.0, 1.0)?,
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
         let text = ui.signal(String::new());
         let root = ui.mount_tree(Element::new(
@@ -141,7 +141,7 @@ fn a_viewport_without_area_withholds_geometry_issues_until_its_layout() -> TestR
 
 #[test]
 fn an_empty_pane_in_a_floating_window_is_still_reported() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let window = FloatingWindow::new(&ui, "panel", "Panel", collapsed_pane(&ui)?)
         .initial_size(Size::from([400, 280]))?;
@@ -156,7 +156,7 @@ fn an_empty_pane_in_a_floating_window_is_still_reported() -> TestResult {
 
 #[test]
 fn rules_that_do_not_depend_on_geometry_apply_without_a_viewport() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.mount_tree(Element::new("invalid", InvalidColor))?;
     ui.flush(Duration::ZERO)?;
     assert_eq!(codes(&ui), [ValidationCode::InvalidColor]);
@@ -165,7 +165,7 @@ fn rules_that_do_not_depend_on_geometry_apply_without_a_viewport() -> TestResult
 
 #[test]
 fn each_native_window_is_validated_by_its_own_viewport() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let primary = ui.primary_window();
     ui.mount_tree(collapsed_pane(&ui)?)?;
@@ -207,7 +207,7 @@ fn each_native_window_is_validated_by_its_own_viewport() -> TestResult {
 fn an_in_view_window_keeps_its_minimum_size_so_its_content_has_area() -> TestResult {
     // Asked for no height, the window keeps its minimum, so an interactive
     // child keeps a hit area and nothing is reported.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let field = Element::new("field", TextField::new(ui.signal(String::new())));
     let window =
@@ -229,7 +229,7 @@ fn minimized_window_content_is_not_validated_until_restored() -> TestResult {
     // Minimizing collapses an in-view window to its title bar and hides its
     // content, which is then not validated; restoring it reports the empty
     // pane again.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let window = FloatingWindow::new(&ui, "panel", "Panel", collapsed_pane(&ui)?)
         .initial_size(Size::from([400, 280]))?;

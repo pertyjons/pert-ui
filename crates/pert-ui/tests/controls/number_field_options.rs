@@ -50,7 +50,7 @@ fn buttons(ui: &Runtime, id: &WidgetId) -> (Point, Point) {
 
 #[test]
 fn an_ordinary_field_steps_by_its_buttons_and_held_repeats() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(10_i64);
     let (id, _) = mount(
         &mut ui,
@@ -107,7 +107,7 @@ fn an_ordinary_field_steps_by_its_buttons_and_held_repeats() {
 
 #[test]
 fn a_held_button_ends_on_focus_loss_and_keeps_its_steps() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(0_i64);
     let (id, other) = mount(&mut ui, IntegerInput::new(count.clone()).stepper(true));
     let (_, plus) = buttons(&ui, &id);
@@ -128,7 +128,7 @@ fn a_held_button_ends_on_focus_loss_and_keeps_its_steps() {
 
 #[test]
 fn the_step_buttons_leave_the_text_area_and_do_not_type() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.5_f64);
     let (id, _) = mount(
         &mut ui,
@@ -150,7 +150,7 @@ fn the_step_buttons_leave_the_text_area_and_do_not_type() {
 
 #[test]
 fn a_read_only_field_shows_but_ignores_its_buttons() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(5_i64);
     let (id, _) = mount(
         &mut ui,
@@ -163,7 +163,7 @@ fn a_read_only_field_shows_but_ignores_its_buttons() {
 
 #[test]
 fn an_ordinary_field_rests_on_its_display_text_and_edits_the_number() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let seconds = ui.signal(0.25_f64);
     let milliseconds = NumberFormat::new(
         "9999.0",
@@ -223,7 +223,7 @@ fn an_ordinary_field_rests_on_its_display_text_and_edits_the_number() {
 
 #[test]
 fn a_field_without_a_format_or_unit_always_shows_its_editing_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(3_i64);
     mount(&mut ui, IntegerInput::new(count));
     assert_eq!(property(&ui, "shows_display"), InspectValue::Bool(false));

@@ -7,7 +7,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 #[test]
 fn set_changed_reports_a_change_and_set_does_not() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(1);
     assert!(!value.set_changed(1)?);
     assert!(value.set_changed(2)?);
@@ -21,7 +21,7 @@ fn set_changed_reports_a_change_and_set_does_not() -> TestResult {
 
 #[test]
 fn update_writes_the_changed_copy_and_an_unchanged_copy_notifies_nobody() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let items = ui.signal(vec![1, 2]);
     let revision = items.revision();
     items.update(|items| items.retain(|item| *item > 5))?;
@@ -54,7 +54,7 @@ impl Component for Writer {
 
 #[test]
 fn update_in_a_forbidden_phase_never_runs_its_closure() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let target = ui.signal(0);
     let (ran, outcome) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(None)));
@@ -75,7 +75,7 @@ fn update_in_a_forbidden_phase_never_runs_its_closure() -> TestResult {
 
 #[test]
 fn a_write_inside_update_takes_effect_and_the_changed_copy_replaces_it() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(0);
     let inner = value.clone();
     let revision = value.revision();
@@ -98,7 +98,7 @@ fn a_write_inside_update_takes_effect_and_the_changed_copy_replaces_it() -> Test
 
 #[test]
 fn a_panicking_update_makes_no_write_of_its_own() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let value = ui.signal(1);
     let revision = value.revision();
     let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

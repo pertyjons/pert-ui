@@ -25,7 +25,10 @@ Native repeats remain repeats after window focus loss.
 ```rust
 use pert_ui::{Button, Column, Element, FocusDirection, Label, Runtime, Viewport};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
 let status = ui.signal("Ready".to_owned());
 let action = status.clone();
@@ -58,7 +61,10 @@ not replace its central icon.
 ```rust
 use pert_ui::{Button, Element, Icon, Runtime};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let caption = ui.signal("Save".to_owned());
 ui.mount_tree(Element::new("save",
     Button::new(caption.read_only(), |_| Ok(())).leading_icon(Icon::Save)))?;
@@ -71,17 +77,20 @@ ui.flush(Duration::ZERO)?; // the Save icon remains
 For multiple icons, compose a `RichText` and pass it as the text. Repeated
 slot builders do not accumulate icons.
 
-Parley shapes the bundled OFL-licensed Noto Sans font and Swash prepares coverage
-on the UI thread. No system font discovery, color emoji or complete script coverage
-is promised; unsupported characters use the font's missing-glyph mark, except literal tabs
-whose shaped advance is non-printing (with the registered-font mixed-atom
-exception described below). Body,
-heading and caption presets default to 14/18/12 logical pixels, overridable
-through theme metrics. Font assets and attribution
-ship in the runtime package. Text admission limits and bounded cache behavior are
-documented on [`TextError`] and [`MeasureContext::text`]; live owners retain resources
-independently of service cache eviction. TextField/TextArea and the numeric inputs
-provide editing/IME over the same text service.
+Parley shapes fonts from the runtime's [`FontSource`] and Swash prepares coverage
+on the UI thread. Native `App::new` defaults to operating-system font discovery
+(`system_fonts()`) with per-cluster drawable fallback; fixed sources such as the
+optional `pert-ui-noto` crate disable system discovery for deterministic
+typography. Unsupported characters without a drawable fallback use the font's
+missing-glyph mark, except literal tabs whose shaped advance is non-printing
+(with the registered-font mixed-atom exception described below). Body, heading
+and caption presets default to 14/18/12 logical pixels, overridable through
+theme metrics. Built-in icons ship in the runtime package; optional text font
+and icon-pack crates ship their own assets and attribution. Text admission
+limits and bounded cache behavior are documented on [`TextError`] and
+[`MeasureContext::text`]; live owners retain resources independently of service
+cache eviction. TextField/TextArea and the numeric inputs provide editing/IME
+over the same text service.
 
 # Boolean and discrete controls
 
@@ -106,7 +115,10 @@ glyph is its visible decoration.
 ```rust
 use pert_ui::{Checkbox, Column, Element, Icon, ParameterId, ParameterSpec, Runtime, Toggle};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let (bypass, host) = ui.parameter(
     ParameterId::new(1, 1, "bypass")?,
     ParameterSpec::boolean("Bypass", false)?,
@@ -145,7 +157,10 @@ replaced before update do not individually reset input.
 ```rust
 use pert_ui::{Choice, Column, Element, Runtime, Select};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let selected = ui.signal("one");
 let editable = ui.signal(true);
 let select = Select::new(&ui, selected, [Choice::new("one", "One")])?
@@ -190,7 +205,10 @@ foreign bindings fail update, and correcting the source permits recovery.
 ```rust
 use pert_ui::{Choice, Element, RadioGroup, Runtime};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let selected = ui.signal("one");
 let options = ui.signal(vec![Choice::new("one", "First")]);
 ui.mount_tree(Element::new("options", RadioGroup::bound(selected.clone(), options.read_only())))?;
@@ -212,7 +230,10 @@ editability remains an additional restriction.
 use pert_ui::prelude::*;
 use pert_ui::testing::*;
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(320.0, 100.0, 1.0)?)?;
 let editable = ui.signal(true);
 let selected = ui.signal(false);
@@ -242,7 +263,7 @@ does in its rows.
 
 ```rust
 use pert_ui::prelude::*;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::none());
 let enabled = ui.signal(true);
 let quality = ui.signal("balanced");
 ui.mount_tree(Element::new("settings", Column::new([
@@ -275,8 +296,8 @@ Sliders have slim thumbs with the button theme's corner radius and optional
 vertical track.
 `decimal_places` defaults to 2. Slider and DragControl right-align the value and unit
 together in a slot wide enough for the longer formatted endpoint, including
-a sign and rounding carry. At a fixed precision, the bundled monospace font
-keeps the decimal point and unit aligned as values change. With a proportional
+a sign and rounding carry. At a fixed precision, a monospace font keeps the
+decimal point and unit aligned as values change. With a proportional
 font, digit widths can vary while the slot's right edge and track length stay
 fixed. An application-supplied [`NumberFormat`] reserves the width of its hint
 and supplies the display text and optional unit. Formatting preserves the
@@ -305,7 +326,10 @@ runnable examples for dials, faders and normalized reference marks.
 
 ```rust
 use pert_ui::{parameter::*, prelude::*};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let (amount, host) = ui.parameter(
     ParameterId::new(1, 1, "amount")?,
     ParameterSpec::new("Amount", -1.0, 1.0, 0.0)?,
@@ -344,7 +368,10 @@ impl Component for Readout {
         text.paint(p, Point::ZERO, p.color(ColorRole::OnSurface))
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(300.0, 100.0, 1.0)?)?;
 let value = ui.signal("0.00".to_owned());
 ui.mount_tree(Element::new("readout", Readout {
@@ -363,8 +390,8 @@ ui.paint()?;
 
 # Text fields
 
-[`TextField`] edits one line using body typography. [`TextArea`] defaults to bundled
-monospace and supports line breaks, soft wrapping and scrolling. Both update local
+[`TextField`] edits one line using body typography. [`TextArea`] defaults to
+[`TextStyle::Monospace`] and supports line breaks, soft wrapping and scrolling. Both update local
 text bindings immediately, with selection, clipboard shortcuts and bounded undo.
 Double-click selects a word; triple-click selects all text. Enter submits a
 single-line field through its optional callback; it inserts LF in multiline.
@@ -452,7 +479,7 @@ not scroll itself.
 
 ```
 use pert_ui::{Column, IntoElement, Label, Runtime, SelectableText};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 let details = ui.signal("timeout after 30 s (retry 2 of 3)".to_owned());
 ui.mount_tree(
     Column::new([
@@ -486,7 +513,10 @@ states these rules for every built-in editor.
 
 ```rust
 use pert_ui::{Column, DecimalInput, Element, IntegerInput, KeyAction, KeyCode, Runtime};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let count = ui.signal(12_i64);
 let amount = ui.signal(1.234567_f64);
 let root = ui.mount_tree(Element::new("numbers", Column::new([
@@ -518,7 +548,10 @@ read-only, disabled, invalid and composing fields are not changed by wheel steps
 ```rust
 use pert_ui::{Element, IntegerInput, KeyAction, KeyCode, Point, PointerEvent,
             PointerKind, Runtime, Viewport};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(240.0, 80.0, 1.0)?)?;
 let value = ui.signal(10_i64);
 let field = ui.mount_tree(Element::new("count", IntegerInput::new(value.clone()).step(2)?))?;
@@ -560,7 +593,7 @@ External updates and reselecting the same value do not invoke the callback.
 
 ```rust
 use pert_ui::{Choice, Element, Runtime, SegmentedControl, ThemeMode};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 let theme = ui.theme();
 let mode = ui.signal(theme.mode()?);
 ui.mount_tree(Element::new("appearance", SegmentedControl::new(mode, [
@@ -586,7 +619,7 @@ parameter ownership.
 ```rust
 use pert_ui::{Column, Element, InlineDecimal, InlineInteger, InlineSlider,
     ParameterId, ParameterSpec, Runtime, TextStyle};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 let count = ui.signal(8_i64);
 let decimal = ui.signal(0.9_f64);
 let (amount, _host) = ui.parameter(ParameterId::new(1, 1, "amount")?,
@@ -612,7 +645,7 @@ unit in labels or tooltips. A literal unit on a control applies only there.
 
 ```rust
 use pert_ui::{Element, InlineDecimal, NumberFormat, NumberInputError, Runtime};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 let seconds = ui.signal(0.0009_f64);
 let milliseconds = NumberFormat::new("9999.00 ms",
     |v: f64| format!("{:.2}", v * 1000.0),
@@ -684,7 +717,7 @@ only its name's first letter. [`Icon`] covers transport roles such as
 ```rust
 use pert_ui::{Button, Choice, Element, Icon, InlineChoice, InlineReadout, InlineSelect,
     InlineText, InlineToggle, Runtime, ToolGroup, Toolbar};
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 let looping = ui.signal(false);
 let snap = ui.signal("1/16");
 let tool = ui.signal("select");

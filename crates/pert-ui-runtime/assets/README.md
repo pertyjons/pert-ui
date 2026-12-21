@@ -1,28 +1,21 @@
-# Bundled fonts
+# Built-in assets
 
-`NotoSans.ttf`, `NotoSansMono.ttf` and their SIL Open Font License 1.1 notices
-live in the `pert-ui-noto` package (`crates/pert-ui-noto/assets/`), which
-`pert-ui-runtime` depends on for its default text fonts.
-`TextStyle::Monospace` selects Noto Sans Mono's regular weight and normal width
-at 14 logical pixels for aligned values, table cells and code. Other presets
-use Noto Sans.
+`pert-ui-runtime` bundles **no text fonts** — only the minimal built-in icon
+subset described below. Native `App::new` defaults to operating-system fonts
+via `pert-ui-system-fonts`, while `Runtime::with_fonts(...)` takes an explicit
+`FontSource` (`FontSource::fixed`, `FontSource::fixed_families`,
+`FontSource::none` or `FontSource::with_discovery`). Optional checked-in Noto
+Sans and Noto Sans Mono variable fonts and their SIL Open Font License 1.1
+notices live in the standalone `pert-ui-noto` package
+(`crates/pert-ui-noto/assets/`).
 
-The bytes are included in the library packages; builds do not download fonts or
-depend on installed system fonts. The initial text path uses the font's regular
-weight and width. Missing characters render the font's missing-glyph mark, except literal tabs
-which keep their shaped advance without tab-only ink. This is not an aligned
-tab-stop model. A registered font may ligate tab and printable text into one
-inseparable atom; that glyph retains its ink. Canonical bytes and Unicode
-analysis are unchanged. This
-bundled-font baseline does not claim complete script coverage or color emoji.
-
-Zero-area glyph rasters add no placement or bounds after normal cache lookup
-and admission. A bundled-font space has no default coverage; a fractional
-vertical phase can still produce a transparent positive-area raster and blank
-phase mask. No alpha scan is performed, and positive-area custom-font space ink
-remains eligible. Empty-edge removal can change origin/extent and fractional
-mask sampling. Icon reference metrics and centering remain unchanged; an
-inline-icon text frame need not remain pixel-identical when its mask narrows.
+Literal tabs keep their shaped advance without tab-only ink (not an aligned
+tab-stop model); a font that ligates tab and printable text into one
+inseparable atom retains that glyph's ink. Zero-area glyph rasters add no
+placement or bounds after normal cache lookup and admission. Empty-edge removal
+can change origin/extent and fractional mask sampling. Icon reference metrics
+and centering remain unchanged; an inline-icon text frame need not remain
+pixel-identical when its mask narrows.
 
 ## Built-in icon subset (Material Icons Outlined)
 

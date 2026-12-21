@@ -283,7 +283,7 @@ fn a_synchronous_host_translates_descriptors_and_records_undo_once() -> TestResu
         Some(AdapterError::Lossy)
     );
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let store = Rc::new(RefCell::new(LocalStore::default()));
     let mut panel = BTreeMap::new();
     for descriptor in &descriptors {
@@ -371,7 +371,7 @@ impl EngineQueue {
 
 #[test]
 fn a_full_downstream_queue_is_retained_retried_and_never_duplicated() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let (steps, host) = ui.parameter(
         ParameterId::new(2, 1, "steps")?,

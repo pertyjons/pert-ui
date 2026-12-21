@@ -35,7 +35,7 @@ type Log<T> = Rc<RefCell<Vec<T>>>;
 
 #[test]
 fn events_follow_publication_in_order_with_correlation_data() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,
@@ -105,7 +105,7 @@ fn events_follow_publication_in_order_with_correlation_data() -> TestResult {
 
 #[test]
 fn registration_is_explicit_and_never_replaces_an_observer() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (flag, host) = ui.parameter(
         ParameterId::new(1, 1, "flag")?,
         ParameterSpec::boolean("Flag", false)?,
@@ -159,7 +159,7 @@ fn registration_is_explicit_and_never_replaces_an_observer() -> TestResult {
 
 #[test]
 fn sinks_cannot_write_during_delivery() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (count, host) = ui.parameter(
         ParameterId::new(1, 1, "count")?,
         ParameterSpec::stepped("Count", 0, 10, 0)?,
@@ -189,7 +189,7 @@ fn sinks_cannot_write_during_delivery() -> TestResult {
 
 #[test]
 fn terminal_failure_is_retained_blocks_edits_and_recovers_explicitly() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
@@ -278,7 +278,7 @@ fn terminal_failure_is_retained_blocks_edits_and_recovers_explicitly() -> TestRe
 
 #[test]
 fn preview_failure_ends_the_edit_and_attempts_its_terminal_once() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
@@ -334,7 +334,7 @@ fn preview_failure_ends_the_edit_and_attempts_its_terminal_once() -> TestResult 
 
 #[test]
 fn lifecycle_cancellation_is_notified_at_the_next_safe_point() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
@@ -376,7 +376,7 @@ fn lifecycle_cancellation_is_notified_at_the_next_safe_point() -> TestResult {
 
 #[test]
 fn removal_keeps_sinks_for_recovery_and_retirement_requires_it() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
@@ -404,7 +404,7 @@ fn removal_keeps_sinks_for_recovery_and_retirement_requires_it() -> TestResult {
 
 #[test]
 fn host_drop_delivers_then_releases_and_shutdown_notifies_before_closing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
@@ -458,7 +458,7 @@ fn host_drop_delivers_then_releases_and_shutdown_notifies_before_closing() -> Te
 
 #[test]
 fn an_undeliverable_release_is_stored_as_closed_instead_of_dropped() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (first, first_host) = ui.parameter(
         ParameterId::new(1, 1, "first")?,
         ParameterSpec::boolean("First", false)?,
@@ -500,7 +500,7 @@ fn an_undeliverable_release_is_stored_as_closed_instead_of_dropped() -> TestResu
 
 #[test]
 fn a_sink_may_drop_its_own_owner() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (flag, host) = ui.parameter(
         ParameterId::new(1, 1, "flag")?,
         ParameterSpec::boolean("Flag", false)?,
@@ -528,7 +528,7 @@ fn a_sink_may_drop_its_own_owner() -> TestResult {
 
 #[test]
 fn erased_handles_check_the_family_before_any_mutation() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let low = ChoiceId::new("low")?;
     let high = ChoiceId::new("high")?;
     let spec = ParameterSpec::choices(
@@ -592,7 +592,7 @@ fn erased_handles_check_the_family_before_any_mutation() -> TestResult {
 
 #[test]
 fn a_delivered_deferred_notification_leaves_nothing_due() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (amount, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.0)?,
@@ -631,7 +631,7 @@ fn a_delivered_deferred_notification_leaves_nothing_due() -> TestResult {
 
 #[test]
 fn every_erased_write_of_another_family_changes_nothing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let id = ParameterId::new(1, 1, "amount")?;
     let spec = ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?;
     let (parameter, host) = ui.parameter_any(id.clone(), AnySpec::from(spec))?;
@@ -668,7 +668,7 @@ fn every_erased_write_of_another_family_changes_nothing() -> TestResult {
 
 #[test]
 fn an_erased_terminal_event_exposes_its_baseline_and_outcome() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (parameter, host) = ui.parameter_any(
         ParameterId::new(1, 1, "steps")?,
         AnySpec::from(ParameterSpec::stepped("Steps", 0, 8, 2)?),
@@ -712,7 +712,7 @@ fn an_erased_terminal_event_exposes_its_baseline_and_outcome() -> TestResult {
 type Remote = (Runtime, Parameter<f32>, RemoteHost<f32>, WidgetId);
 
 fn remote() -> Result<Remote, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (parameter, host) = ui.remote_parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.25)?,
@@ -840,7 +840,7 @@ fn an_idle_disconnect_reports_disconnected_and_makes_the_binding_unavailable() -
 
 #[test]
 fn binding_handles_format_their_identity() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let (parameter, host) = ui.parameter(
         ParameterId::new(1, 1, "amount")?,
         ParameterSpec::new("Amount", 0.0, 1.0, 0.5)?,

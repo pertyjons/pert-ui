@@ -29,7 +29,7 @@ fn file(path: &str) -> DirectoryEntry {
 }
 
 fn stage(mode: SelectionMode) -> Stage {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let requests = Rc::new(RefCell::new(Vec::new()));
@@ -576,7 +576,7 @@ fn unreadable_entries_are_listed_with_their_error() {
 #[test]
 fn a_response_for_another_controller_or_a_root_given_twice_is_refused() {
     let mut stage = stage(SelectionMode::Single);
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let other_requests = Rc::new(RefCell::new(Vec::new()));
     let queue = other_requests.clone();
     let _other = FileBrowserController::new(
@@ -769,7 +769,7 @@ impl Component for DeliverInUpdate {
 
 #[test]
 fn a_delivery_that_fails_keeps_its_request_pending_for_a_retry() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let requests = Rc::new(RefCell::new(Vec::new()));
@@ -1323,7 +1323,7 @@ fn refused_navigation_neither_queues_nor_dispatches_a_request() {
 
 #[test]
 fn redescribed_browser_parts_keep_the_mounted_controller() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let requests = Rc::new(RefCell::new(Vec::new()));
@@ -1434,7 +1434,7 @@ fn another_folder_response_updates_the_tree_without_rebuilding_current_entries()
 
 #[test]
 fn hidden_browser_initializes_from_its_retained_controller_and_current_strings() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let requests = Rc::new(RefCell::new(Vec::new()));
@@ -1746,7 +1746,7 @@ fn whitespace_failed_entry_names_remain_visible_after_localization() {
 
 #[test]
 fn folder_filter_permissions_preserve_a_fixed_denial() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let allowed = ui.signal(true);
     let controller = FileBrowserController::new(
@@ -1778,7 +1778,7 @@ fn folder_filter_permissions_preserve_a_fixed_denial() -> Result<(), Box<dyn std
 #[test]
 fn a_redescription_replaces_and_removes_the_folder_filter_offer()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = FileBrowserController::new(
         &ui,
@@ -1955,7 +1955,7 @@ fn idle() -> (
     FileBrowserController,
     Rc<RefCell<Vec<DirectoryRequest>>>,
 ) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let requests = Rc::new(RefCell::new(Vec::new()));
@@ -2076,7 +2076,7 @@ fn the_entry_predicate_hides_entries_and_a_replacement_filters_again() {
 fn browser_sizing_changes_preserve_user_and_restored_splits_until_rule_changes()
 -> Result<(), Box<dyn std::error::Error>> {
     for filter in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(800., 500., 1.)?)?;
         let controller = FileBrowserController::new(
             &ui,

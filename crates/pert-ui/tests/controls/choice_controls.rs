@@ -7,7 +7,7 @@ fn send(ui: &mut Runtime, y: f32, kind: PointerKind) {
         .unwrap();
 }
 fn setup() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui

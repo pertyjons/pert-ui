@@ -85,7 +85,7 @@ fn choose_then_deliver(ui: &mut Runtime, code: KeyCode, probe: &Probe) -> TestRe
 /// Mutation: `EventContext::defer` records `Owner::Shown`.
 #[test]
 fn select_work_runs_after_its_list_closed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui)?;
     let value = ui.signal("a");
     let probe = Probe::default();
@@ -119,7 +119,7 @@ fn select_work_runs_after_its_list_closed() -> TestResult {
 /// assertion and mutation as `select_work_runs_after_its_list_closed`.
 #[test]
 fn quick_pick_work_runs_after_the_picker_closed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui)?;
     let picker = QuickPickController::new(&ui);
     let probe = Probe::default();
@@ -148,7 +148,7 @@ fn quick_pick_work_runs_after_the_picker_closed() -> TestResult {
 /// mutation as `select_work_runs_after_its_list_closed`.
 #[test]
 fn menu_row_work_runs_after_the_menu_closed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui)?;
     let grid = ui.signal(false);
     let probe = Probe::default();
@@ -183,7 +183,7 @@ fn menu_row_work_runs_after_the_menu_closed() -> TestResult {
 /// `select_work_runs_after_its_list_closed`.
 #[test]
 fn dialog_save_work_runs_after_the_dialog_closed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui)?;
     let dialog = DialogController::new(&ui);
     let probe = Probe::default();
@@ -272,7 +272,7 @@ fn close_before_the_flush(
     policy: DetachedClosePolicy,
     shown_only: bool,
 ) -> TestResult<(Receipt, Option<NativeWindowId>, NativeWindowId, Runtime)> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let flushing = other_window(&mut ui)?;
     let (view, child) = view(&mut ui)?;
     let window = detach(&mut ui, &view, policy)?;
@@ -338,7 +338,7 @@ fn defer_while_shown_follows_its_widget_through_a_closing_window() -> TestResult
 #[test]
 fn defer_falls_back_to_its_origin_window() -> TestResult {
     for retain in [true, false] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (view, child) = view(&mut ui)?;
         let window = detach(&mut ui, &view, DetachedClosePolicy::Redock)?;
         ui.flush(Duration::ZERO)?;
@@ -371,7 +371,7 @@ fn defer_falls_back_to_its_origin_window() -> TestResult {
 /// `Succeeded`) and routing to the origin window (fails on the window).
 #[test]
 fn defer_follows_its_widget_into_a_new_window_even_when_hidden() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (view, child) = view(&mut ui)?;
     let seen = Seen::default();
     let receipt = ui.event(&child, |cx| cx.defer(record(&seen)))??;
@@ -392,7 +392,7 @@ fn defer_follows_its_widget_into_a_new_window_even_when_hidden() -> TestResult {
 #[test]
 fn deferred_work_follows_its_widget_into_a_new_window() -> TestResult {
     for shown_only in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (view, child) = view(&mut ui)?;
         let seen = Seen::default();
         let receipt = ui.event(&child, |cx| {
@@ -416,7 +416,7 @@ fn deferred_work_follows_its_widget_into_a_new_window() -> TestResult {
 /// with whichever window the delivering flush has selected.
 #[test]
 fn runtime_defer_runs_in_the_flushing_window() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (view, _) = view(&mut ui)?;
     let window = detach(&mut ui, &view, DetachedClosePolicy::Redock)?;
     ui.flush(Duration::ZERO)?;

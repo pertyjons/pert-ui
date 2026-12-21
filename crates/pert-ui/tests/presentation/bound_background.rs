@@ -32,7 +32,7 @@ fn frame(ui: &mut Runtime, at: u64) -> TestResult {
 
 #[test]
 fn a_bound_role_repaints_without_layout() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let role = ui.signal(ColorRole::Surface);
     let surface = role_color(&ui, ColorRole::Surface)?;
@@ -57,7 +57,7 @@ fn a_bound_role_repaints_without_layout() -> TestResult {
 
 #[test]
 fn builders_replace_each_other_and_release_the_old_binding() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let role = ui.signal(ColorRole::Surface);
     let error = role_color(&ui, ColorRole::Error)?;
@@ -108,9 +108,9 @@ fn builders_replace_each_other_and_release_the_old_binding() -> TestResult {
 
 #[test]
 fn a_binding_of_another_runtime_fails_the_update() -> TestResult {
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     let foreign = other.signal(ColorRole::Surface);
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     ui.mount_tree(strip(
         Container::new(Element::new("name", Label::new("Strip"))).background_role_signal(foreign),
@@ -124,7 +124,7 @@ fn a_binding_of_another_runtime_fails_the_update() -> TestResult {
 
 #[test]
 fn the_pause_icon_draws_and_can_be_replaced() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     ui.mount_tree(Element::new(
         "pause",
@@ -144,7 +144,7 @@ fn the_pause_icon_draws_and_can_be_replaced() -> TestResult {
 #[test]
 fn navigation_roles_draw_and_accept_overrides() -> TestResult {
     for role in [Icon::First, Icon::Previous, Icon::Next, Icon::Last] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(200., 100., 1.)?)?;
         ui.mount_tree(Element::new("step", Button::icon(role, "Step", |_| Ok(()))))?;
         frame(&mut ui, 0)?;

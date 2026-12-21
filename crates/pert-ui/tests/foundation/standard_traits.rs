@@ -21,7 +21,7 @@ fn hashed<T: Clone + Eq + Hash>(same: &T, other: &T) -> usize {
 
 #[test]
 fn identities_keys_and_tokens_key_hash_sets() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let save = ui.register_command(
         "Save",
         CommandScope::Capture,
@@ -40,8 +40,8 @@ fn identities_keys_and_tokens_key_hash_sets() -> TestResult {
     let body = fonts.default_font(FontRole::Body)?;
     let mono = fonts.default_font(FontRole::Monospace)?;
     assert_eq!(hashed(&body, &mono), 2);
-    let face_a = fonts.register(FontData::bundled(FontRole::Body))?;
-    let face_b = fonts.register(FontData::bundled(FontRole::Monospace))?;
+    let face_a = fonts.register(FontData::from_static(pert_ui_noto::SANS))?;
+    let face_b = fonts.register(FontData::from_static(pert_ui_noto::SANS_MONO))?;
     assert_eq!(hashed(&face_a, &face_b), 2);
 
     let tracker = RequestTracker::new();
@@ -161,7 +161,7 @@ fn choice_identities_and_font_bytes_convert_through_std_traits() -> TestResult {
     assert!(ContentQuery::new(ChoiceId::new("pass")?).is_ok());
 
     static NOT_A_FONT: [u8; 30] = [0; 30];
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let fonts = ui.fonts();
     for data in [FontData::from(vec![0; 30]), FontData::from(&NOT_A_FONT[..])] {
         assert_eq!(
@@ -174,7 +174,7 @@ fn choice_identities_and_font_bytes_convert_through_std_traits() -> TestResult {
 
 #[test]
 fn keyed_descriptions_convert_into_elements() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let content = || Element::new("body", Label::new("Body"));
     let tabs: Vec<Element> = [
         Tab::new("mix", "Mix", content()),
@@ -248,7 +248,7 @@ fn application_state_derives_debug_without_debug_values() -> TestResult {
         runtime: Runtime,
     }
 
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let form = FormFields::new(&ui);
     let settings = Settings {
         selection: ListSelection::new(&ui, SelectionMode::Single),
@@ -374,7 +374,7 @@ fn descriptions_implement_debug() {
 
 #[test]
 fn described_trees_format_as_keys_without_bound_values() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let rows = ui.signal(vec![Unformattable]);
     let tree = Column::new([
         Label::new("Title").key("title"),

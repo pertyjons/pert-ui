@@ -105,7 +105,7 @@ macro_rules! described_component {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Button, Dynamic, IntoElement, Label, Runtime};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let signed_in = ui.signal(false);
 /// let root = ui.mount_tree(
 ///     Dynamic::new(&signed_in, |_, signed_in| {
@@ -132,7 +132,7 @@ macro_rules! described_component {
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Dynamic, IntoElement, Label, ReadSignal, Runtime};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let (name, unread) = (ui.signal("Ada".to_owned()), ui.signal(2));
 /// let header =
 ///     ReadSignal::combine((&name, &unread), |(name, unread)| (name.clone(), *unread))?;
@@ -188,7 +188,7 @@ described_component!(Dynamic<T>);
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{IntoElement, Label, Runtime, Show};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let details = ui.signal(false);
 /// let root = ui.mount_tree(
 ///     Show::new(&details, |_| Label::new("Advanced settings").key("advanced"))
@@ -254,7 +254,7 @@ type BuildItem<T> = Rc<dyn Fn(&DescribeContext<'_>, &T) -> Element>;
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Each, IntoElement, Label, Runtime};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let tasks = ui.signal(vec!["write".to_owned(), "ship".to_owned()]);
 /// let root = ui.mount_tree(
 ///     Each::new(&tasks, |task| task.clone(), |_, task| Label::new(task.as_str())).key("tasks"),
@@ -273,7 +273,7 @@ type BuildItem<T> = Rc<dyn Fn(&DescribeContext<'_>, &T) -> Element>;
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Button, Each, Element, IntoElement, Label, Runtime};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let entries = ui.signal(vec!["Notes".to_owned(), "+".to_owned()]);
 /// let root = ui.mount_tree(
 ///     Each::new(&entries, Clone::clone, |_, entry| -> Element {
@@ -300,7 +300,7 @@ type BuildItem<T> = Rc<dyn Fn(&DescribeContext<'_>, &T) -> Element>;
 /// # use pert_ui_widgets as pert_ui;
 /// use pert_ui::{Each, IntoElement, Label, Runtime, Wrap};
 /// use std::time::Duration;
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// let tags = ui.signal(vec!["red".to_owned(), "green".to_owned()]);
 /// let root = ui.mount_tree(
 ///     Each::new(&tags, |tag| tag.clone(), |_, tag| Label::new(tag.as_str()))
@@ -348,7 +348,7 @@ impl<T: Clone + 'static> Each<T> {
     /// ```
     /// # use pert_ui_widgets as pert_ui;
     /// use pert_ui::prelude::*;
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// let tasks = ui.signal(vec!["write".to_owned()]);
     /// let list = ui.mount_tree(
     ///     Each::new(&tasks, Clone::clone, |_, task| Label::new(task.as_str())).key("tasks"),

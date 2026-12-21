@@ -66,7 +66,7 @@ impl Component for Place {
 
 #[test]
 fn automatic_inspection_is_debug_only_and_idle_does_not_poll() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     let component = Observed::default();
     component.details.borrow_mut().box_model.padding = Some([-1.0; 4]);
     runtime.mount_tree(Element::new("control", component.clone()))?;
@@ -91,7 +91,7 @@ fn automatic_inspection_is_debug_only_and_idle_does_not_poll() -> TestResult {
 #[cfg(debug_assertions)]
 #[test]
 fn overlap_and_shortcut_markers_follow_fixes_visibility_and_scope() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     // Geometry is validated only in a window whose viewport has area.
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let first = Observed::default();
@@ -163,7 +163,7 @@ fn overlap_and_shortcut_markers_follow_fixes_visibility_and_scope() -> TestResul
 #[cfg(debug_assertions)]
 #[test]
 fn a_refused_duplicate_root_is_marked_until_the_root_unmounts() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let a = runtime.mount_tree(Element::new("a", Observed::default()))?;
     runtime.flush(Duration::ZERO)?;
@@ -184,7 +184,7 @@ fn a_refused_duplicate_root_is_marked_until_the_root_unmounts() -> TestResult {
 #[cfg(debug_assertions)]
 #[test]
 fn clipping_is_valid_but_zero_sized_interactive_boxes_are_errors() -> TestResult {
-    let mut runtime = Runtime::new();
+    let mut runtime = crate::noto_runtime();
     runtime.set_viewport(Viewport::new(100.0, 100.0, 1.0)?)?;
     let component = Observed::default();
     {
@@ -349,7 +349,7 @@ type Mounted = (Runtime, Signal<bool>, Signal<f32>);
 
 #[cfg(debug_assertions)]
 fn mounted_strip(child: Element, fixed: bool) -> Result<Mounted, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let hint = ui.signal(fixed);
     let width = ui.signal(WIDE);
@@ -436,7 +436,7 @@ fn a_measurement_that_changes_alone_revalidates() -> TestResult {
 #[test]
 fn a_measurement_queued_before_a_move_is_recorded_only_in_the_window_that_lays_it_out() -> TestResult
 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let (outside, inside) = (ui.signal(false), ui.signal(false));
     let hint = ui.signal(true);
@@ -515,7 +515,7 @@ impl Component for Tallest {
 #[cfg(debug_assertions)]
 #[test]
 fn the_largest_measured_height_at_a_view_scale_of_two_is_still_reported() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let zoom = ZoomController::new(&ui);
     zoom.set(ViewTransform::new(ViewScale::new(2.0)?, Point::ZERO))?;
@@ -544,7 +544,7 @@ fn the_largest_measured_height_at_a_view_scale_of_two_is_still_reported() -> Tes
 #[test]
 fn a_move_requested_during_a_flush_is_validated_once_the_flush_settles()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let button = |key: &str| Element::new(key, Button::new(key, |_| Ok(())));
     let toolbar = Toolbar::new(
         &ui,

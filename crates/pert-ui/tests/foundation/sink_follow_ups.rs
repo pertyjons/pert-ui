@@ -19,7 +19,7 @@ struct App {
 }
 
 fn app(capacity: usize) -> Result<App, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
@@ -96,7 +96,7 @@ fn a_sink_refreshes_a_readout_through_a_mailbox() -> TestResult {
 
 #[test]
 fn a_sink_cannot_write_while_it_runs() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
@@ -124,7 +124,7 @@ fn a_sink_cannot_write_while_it_runs() -> TestResult {
 
 #[test]
 fn a_failing_refresh_is_reported_by_its_flush_without_faulting_the_parameter() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,
@@ -204,7 +204,7 @@ fn a_preview_sink_refreshes_the_same_way() -> TestResult {
 
 #[test]
 fn a_host_write_during_a_gesture_ends_it_before_returning() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let (gain, host) = ui.parameter(
         ParameterId::new(1, 1, "gain")?,

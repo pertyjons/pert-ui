@@ -53,7 +53,7 @@ fn toggle(ui: &Runtime) -> (Element, Box<dyn Fn() -> u32>) {
 /// steps after which the probe changed. Each activation completes in its own
 /// step, so a double activation cannot cancel out.
 fn activations(build: Build, steps: &[Step]) -> u32 {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let (control, probe) = build(&ui);
@@ -288,7 +288,7 @@ fn escape_reaches_commands_unless_a_focused_control_cancels_something() -> Resul
         Ok(())
     }
     for (name, make, arm, logical) in ESCAPE_CASES {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
         let hits = Rc::new(Cell::new(0));
         let counter = hits.clone();

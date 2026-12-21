@@ -330,7 +330,7 @@ impl Stage {
         source: impl FnOnce(Source) -> Source,
         content: impl FnOnce(&Rc<Journal>) -> Vec<Element>,
     ) -> Self {
-        Self::with_runtime(Runtime::new(), source, content)
+        Self::with_runtime(crate::support::noto_runtime(), source, content)
     }
     fn with_runtime(
         mut ui: Runtime,
@@ -736,7 +736,7 @@ fn a_payload_of_an_unknown_type_finds_no_target() {
         }
     }
     let journal = Rc::new(Journal::default());
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -1093,7 +1093,7 @@ fn a_request_made_outside_pointer_input_is_adopted_by_the_next_flush() {
 #[test]
 fn a_session_in_a_detached_window_ends_before_that_window_is_retired() {
     let journal = Rc::new(Journal::default());
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let owner = ui
@@ -1457,7 +1457,7 @@ fn bounds_of(ui: &Runtime, key: &str) -> [f32; 4] {
 #[test]
 fn a_modal_surface_in_another_window_does_not_cancel_the_session() {
     let journal = Rc::new(Journal::default());
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, view, dialog) = two_views(&mut ui, &journal);
     let prepared = ui
         .prepare_detach(&view, NativeWindowOptions::new("Modal").unwrap())
@@ -1515,7 +1515,7 @@ fn a_modal_surface_in_another_window_does_not_cancel_the_session() {
 #[test]
 fn redocking_the_window_a_session_lives_in_ends_the_session_first() {
     let journal = Rc::new(Journal::default());
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (root, _, _) = two_views(&mut ui, &journal);
     ui.focus(&root).unwrap();
     for key in [KeyCode::Home, KeyCode::ArrowRight] {
@@ -1759,7 +1759,7 @@ fn a_cancelled_session_is_recorded_as_cancelled() {
 #[test]
 fn workspace_restore_is_refused_while_something_is_being_dragged() {
     let journal = Rc::new(Journal::default());
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -2064,7 +2064,7 @@ fn shutdown_keeps_errors_queued_before_closing_and_notifies_observers() {
 
 #[test]
 fn a_drag_with_a_preview_inside_a_dialog_keeps_modal_blocking_and_opener_focus() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let dialog = DialogController::new(&ui);
@@ -2172,7 +2172,7 @@ fn a_drag_with_a_preview_inside_a_dialog_keeps_modal_blocking_and_opener_focus()
 }
 
 fn restricted_drag(answer: Answer) -> (Stage, Signal<bool>) {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let locked = ui.signal(false);
     let allowed = locked.map(|value| !*value).unwrap();
     let mut stage = Stage::with_runtime(

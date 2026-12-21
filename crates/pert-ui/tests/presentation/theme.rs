@@ -201,8 +201,8 @@ fn background_is_owned_scene_data_and_changes_without_components() -> Result {
 
 #[test]
 fn runtime_isolation_shutdown_and_validation() -> Result {
-    let mut first = Runtime::new();
-    let mut second = Runtime::new();
+    let mut first = crate::support::noto_runtime();
+    let mut second = crate::support::noto_runtime();
     let theme = first.theme();
     theme.set_mode(ThemeMode::Light)?;
     assert_ne!(first.paint()?.background(), second.paint()?.background());
@@ -771,7 +771,7 @@ fn followers_track_source_overrides_until_overridden_themselves() -> Result {
         assert_eq!(defaults.with_default_color(Primary), defaults);
     }
     // A light-based palette keeps light defaults in the dark slot.
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let theme = ui.theme();
     theme.set_palette(
         ThemeMode::Dark,
@@ -1318,7 +1318,7 @@ fn container_paint_sources_replace_one_another_and_panel_group_is_opt_in() -> Re
 
 #[test]
 fn metrics_observer_tracks_active_profile_only() -> Result {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let theme = ui.theme();
     let snapshot = theme.metrics_binding()?;
     let before = snapshot.get()?;
@@ -1336,7 +1336,7 @@ fn metrics_observer_tracks_active_profile_only() -> Result {
 
 #[test]
 fn palette_editor_observes_active_values_across_mode_changes() -> Result {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let theme = ui.theme();
     let observed = theme.palette_binding()?;
     theme.set_color(ThemeMode::Light, ColorRole::Surface, Color::ACCENT)?;

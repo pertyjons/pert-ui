@@ -25,7 +25,7 @@ impl Drop for Tracked {
 
 #[test]
 fn values_from_a_worker_reach_the_handler_in_order_and_mark_the_runtime_due() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let received = Rc::new(RefCell::new(Vec::new()));
     let sink = received.clone();
     let mailbox = ui
@@ -54,7 +54,7 @@ fn values_from_a_worker_reach_the_handler_in_order_and_mark_the_runtime_due() {
 
 #[test]
 fn the_handler_writes_signals_that_the_same_flush_shows() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let result = ui.signal(String::new());
     let target = result.clone();
     let mailbox = ui
@@ -67,7 +67,7 @@ fn the_handler_writes_signals_that_the_same_flush_shows() {
 
 #[test]
 fn a_full_mailbox_returns_the_value_and_accepts_again_after_delivery() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let mailbox = ui.mailbox(capacity(2), |_, _: u8| Ok(())).unwrap();
     let sender = mailbox.sender();
     sender.send(1).unwrap();
@@ -81,7 +81,7 @@ fn a_full_mailbox_returns_the_value_and_accepts_again_after_delivery() {
 
 #[test]
 fn closing_dropping_or_shutting_down_refuses_sends_and_drops_undelivered_values() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let dropped = Arc::new(AtomicUsize::new(0));
 
     let closed = ui.mailbox(capacity(4), |_, _: Tracked| Ok(())).unwrap();
@@ -116,7 +116,7 @@ fn closing_dropping_or_shutting_down_refuses_sends_and_drops_undelivered_values(
 
 #[test]
 fn values_sent_while_a_flush_delivers_wait_for_the_next_flush() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let received = Rc::new(RefCell::new(Vec::new()));
     let sink = received.clone();
     let echo = Rc::new(RefCell::new(None));
@@ -147,7 +147,7 @@ fn values_sent_while_a_flush_delivers_wait_for_the_next_flush() {
 
 #[test]
 fn a_handler_error_fails_the_flush_and_keeps_the_rest_queued() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let received = Rc::new(RefCell::new(Vec::new()));
     let sink = received.clone();
     let mailbox = ui
@@ -176,7 +176,7 @@ fn a_handler_error_fails_the_flush_and_keeps_the_rest_queued() {
 #[test]
 fn sends_between_mailboxes_wait_for_the_next_flush_in_either_registration_order() {
     for sender_first in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         let target = Rc::new(RefCell::new(None::<pert_ui_widgets::UiSender<u32>>));
         let forwarding = target.clone();
         let received = Rc::new(RefCell::new(Vec::new()));
@@ -218,7 +218,7 @@ fn sends_between_mailboxes_wait_for_the_next_flush_in_either_registration_order(
 
 #[test]
 fn dropping_a_later_mailbox_from_a_handler_closes_its_captured_front() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let later = Rc::new(RefCell::new(None::<pert_ui_widgets::Mailbox<u32>>));
     let removing = later.clone();
     let a = ui
@@ -247,7 +247,7 @@ fn dropping_a_later_mailbox_from_a_handler_closes_its_captured_front() {
 
 #[test]
 fn an_accepted_send_wakes_the_host_and_a_refused_one_does_not() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let wakes = Arc::new(AtomicUsize::new(0));
     let counter = wakes.clone();
     ui.set_wake_delivery(move || {
@@ -270,7 +270,7 @@ fn an_accepted_send_wakes_the_host_and_a_refused_one_does_not() {
 fn concurrent_workers_lose_nothing_they_were_told_was_accepted() {
     const WORKERS: u32 = 4;
     const EACH: u32 = 2_000;
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let received = Rc::new(RefCell::new(Vec::new()));
     let sink = received.clone();
     let mailbox = ui
@@ -322,7 +322,7 @@ fn concurrent_workers_lose_nothing_they_were_told_was_accepted() {
 
 /// A runtime with one mounted root, so hiding it hides every root.
 fn with_root() -> Runtime {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.mount_tree(Element::new("root", Label::new("Document")))
         .unwrap();
     ui.flush_windows(Duration::ZERO).unwrap();
@@ -494,7 +494,7 @@ fn two_windows() -> (
     pert_ui_widgets::NativeWindowId,
 ) {
     use pert_ui_widgets::{NativeWindowOptions, Tab, Tabs, Viewport};
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let root = ui

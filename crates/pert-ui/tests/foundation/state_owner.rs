@@ -76,7 +76,7 @@ impl Component for Describer {
 
 #[test]
 fn a_custom_component_builds_the_built_ins_from_update() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new("describer", Describer::default()))
@@ -93,7 +93,7 @@ fn a_custom_component_builds_the_built_ins_from_update() {
 
 #[test]
 fn an_event_handler_builds_built_ins_from_its_context() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let built = Rc::new(Cell::new(false));
@@ -121,13 +121,13 @@ fn an_event_handler_builds_built_ins_from_its_context() {
 
 #[test]
 fn the_runtime_and_references_to_it_still_construct() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let by_ref: &Runtime = &ui;
     let nested = &by_ref;
     let _ = Select::new(&ui, ui.signal(1_u8), [Choice::new(1_u8, "One")]).unwrap();
     let _ = Select::new(by_ref, ui.signal(1_u8), [Choice::new(1_u8, "One")]).unwrap();
     let _ = Select::new(nested, ui.signal(1_u8), [Choice::new(1_u8, "One")]).unwrap();
-    let mut owned = Runtime::new();
+    let mut owned = crate::support::noto_runtime();
     let exclusive: &mut Runtime = &mut owned;
     let _ = Select::new(
         exclusive,

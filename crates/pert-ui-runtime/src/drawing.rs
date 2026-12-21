@@ -158,7 +158,7 @@ impl Painter {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui=Runtime::new();
+    /// let mut ui=Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(80.,24.,1.)?)?;
     /// let raised=ThemePaint::linear(ThemePoint::fraction(0.,0.)?,ThemePoint::fraction(0.,1.)?,
     ///     [(0.,ThemeSource::base_tone(0.08)?),(1.,ThemeSource::BASE)])?;
@@ -420,7 +420,7 @@ impl Painter {
     ///         Ok(())
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
     /// let pixels = [0, 0, 0, 255, 255, 255, 255, 255].repeat(2);
     /// ui.mount_tree(Element::new("swatch", Swatch(RasterImage::from_srgba8(2, 2, pixels)?)))?;
@@ -539,7 +539,7 @@ impl Painter {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
     /// ui.set_viewport(Viewport::new(80.0, 40.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("banner", ClippedBanner))?;
     /// ui.flush(Duration::ZERO)?;
@@ -611,7 +611,7 @@ impl Painter {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
     /// ui.set_viewport(Viewport::new(64.0, 64.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("group", OverlapGroup))?;
     /// ui.flush(Duration::ZERO)?;
@@ -703,7 +703,7 @@ impl Painter {
     ///     }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
     /// ui.set_viewport(Viewport::new(100.0, 60.0, 1.0)?)?;
     /// ui.mount_tree(Element::new(
     ///     "frame",

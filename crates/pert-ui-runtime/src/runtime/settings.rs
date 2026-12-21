@@ -178,7 +178,7 @@ impl UiSettings {
     /// # use pert_ui_runtime as pert_ui;
     /// use pert_ui::{Runtime, TextRenderingMode};
     /// # fn main() -> Result<(), pert_ui::RuntimeError> {
-    /// let ui = Runtime::new();
+    /// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
     /// let settings = ui.ui_settings();
     /// assert_eq!(settings.text_rendering()?, TextRenderingMode::PhaseLine);
     /// assert!(settings.set_text_rendering(TextRenderingMode::LineMask)?);

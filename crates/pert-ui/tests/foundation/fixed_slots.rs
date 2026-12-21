@@ -52,7 +52,7 @@ impl ListItems for Rows {
 #[cfg(debug_assertions)]
 #[test]
 fn a_fixed_extent_list_reports_each_row_taller_than_its_row_height() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let rows = ui.signal(ListSource::new(Rows(vec![true, false, true])));
     ui.mount_tree(Element::new(
@@ -86,7 +86,7 @@ fn a_fixed_extent_list_reports_each_row_taller_than_its_row_height() -> TestResu
 #[cfg(debug_assertions)]
 #[test]
 fn an_estimated_list_sizes_its_rows_and_reports_nothing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let rows = ui.signal(ListSource::new(Rows(vec![true, false, true])));
     ui.mount_tree(Element::new(
@@ -121,7 +121,7 @@ impl TreeItems for Actions {
 #[cfg(debug_assertions)]
 #[test]
 fn a_tree_reports_a_row_taller_than_its_row_height() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let tree = TreeController::new(&ui, selection, TreeSource::new(Actions))?;
@@ -189,7 +189,7 @@ struct BandFixture {
 }
 
 fn band() -> Result<BandFixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let fixed = ui.signal(true);
     let revision = ui.signal(0_u32);
@@ -273,7 +273,7 @@ fn reports(ui: &Runtime, code: ValidationCode) -> bool {
 #[cfg(debug_assertions)]
 #[test]
 fn a_horizontal_list_reports_an_item_wider_than_its_extent() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 60.0, 1.0)?)?;
     // A button is wider than 20 px; a 200 px extent fits it.
     for (extent, reported) in [(20.0, true), (200.0, false)] {
@@ -299,7 +299,7 @@ fn a_horizontal_list_reports_an_item_wider_than_its_extent() -> TestResult {
 #[test]
 fn a_fixed_slot_compares_in_window_pixels_at_any_scale() -> TestResult {
     for scale in [1.0, 1.5, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 200.0, scale)?)?;
         // A 36 px row fits a padded label at every scale, a 24 px row never
         // fits a button.
@@ -365,7 +365,7 @@ impl Component for Tall {
 #[cfg(debug_assertions)]
 #[test]
 fn zooming_keeps_a_slot_in_the_scale_its_child_is_shown_at() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let zoom = ui.signal(1.0_f32);
     let fixed = ui.signal(true);
@@ -422,7 +422,7 @@ impl Component for Fallible {
 
 #[test]
 fn a_failing_slot_measurement_fails_the_layout_and_adopts_nothing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let fixed = ui.signal(true);
     let revision = ui.signal(0_u32);

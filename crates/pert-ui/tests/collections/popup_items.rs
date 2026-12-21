@@ -26,7 +26,7 @@ fn chooser(
     options: Vec<Choice<&'static str>>,
     build: impl FnOnce(MultiSelect<&'static str>) -> MultiSelect<&'static str>,
 ) -> TestResult<Chooser> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 420.0, 1.0)?)?;
     let value = ui.signal(Vec::new());
     let control = build(MultiSelect::new(&ui, value.clone(), options)?);
@@ -274,7 +274,7 @@ fn content_search_finds_filtered_offscreen_and_duplicate_options_as_distinct_hit
             Choice::new(101, "Twin".to_owned()),
         ])
         .collect::<Vec<_>>();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 420.0, 1.0)?)?;
     let value = ui.signal(Vec::new());
     let root = ui.mount_tree(
@@ -334,7 +334,7 @@ struct Picker {
 }
 
 fn picker(build: impl FnOnce(QuickPick) -> QuickPick) -> TestResult<Picker> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = QuickPickController::new(&ui);
     let answer = Rc::new(RefCell::new(PickChoice::Done));
@@ -513,7 +513,7 @@ fn a_message_keeps_the_result_list() -> TestResult {
 
 #[test]
 fn a_translated_list_name_updates_the_same_list() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let controller = QuickPickController::new(&ui);
     let name = ui.signal("Places".to_owned());
@@ -669,7 +669,7 @@ fn the_command_palette_forwards_its_result_list_for_clicks() -> TestResult {
     use pert_ui::commands::{CommandPalette, CommandPaletteController};
     use pert_ui::{CommandScope, CommandSource};
     use std::cell::Cell;
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let ran = Rc::new(Cell::new(0));
     for name in ["Open", "Save"] {

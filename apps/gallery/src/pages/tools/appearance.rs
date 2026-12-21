@@ -867,7 +867,7 @@ mod tests {
 
     #[test]
     fn material_names_are_unique_and_resolve_in_the_icon_pack() {
-        let ui = Runtime::new();
+        let ui = crate::noto_runtime();
         let material_icons = pert_ui_material_icons::MaterialIcons::register(&ui.fonts()).unwrap();
         let mut keys = std::collections::BTreeSet::new();
         for name in material_names() {

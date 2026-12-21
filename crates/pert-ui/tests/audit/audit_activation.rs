@@ -24,7 +24,7 @@ fn modified_activation_yields_and_armed_release_survives_modifier_changes() {
                     ..Modifiers::default()
                 },
             ] {
-                let mut ui = Runtime::new();
+                let mut ui = crate::support::noto_runtime();
                 ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
                     .unwrap();
                 let activations = Rc::new(Cell::new(0));
@@ -160,7 +160,7 @@ fn modified_activation_yields_and_armed_release_survives_modifier_changes() {
 #[test]
 fn toast_modified_input_preserves_pointer_ownership_and_escape_cancels() {
     for pointer in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(120.0, 300.0, 1.0).unwrap())
             .unwrap();
         let queue = ToastController::new(&ui);

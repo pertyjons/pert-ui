@@ -1,7 +1,7 @@
 error[E0277]: `u32` is not a signal or read binding
- --> ui/d02_combine_not_a_binding.rs:6:42
+ --> ui/d02_combine_not_a_binding.rs:7:42
   |
-6 |     let _ = ReadSignal::combine((&count, 3_u32), |(n, m)| n + m);
+7 |     let _ = ReadSignal::combine((&count, 3_u32), |(n, m)| n + m);
   |             -------------------          ^^^^^ not an input `ReadSignal::combine` can observe
   |             |
   |             required by a bound introduced by this call

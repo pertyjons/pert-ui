@@ -300,7 +300,7 @@ fn stage_with(
     policy: HiddenActive,
     mode: SelectionMode,
 ) -> Result<Stage, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 400.0, 1.0)?)?;
     let query = ui.signal(String::new());
     let selection = ListSelection::new(&ui, mode);

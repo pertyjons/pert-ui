@@ -34,7 +34,10 @@ again:
 use pert_ui::prelude::*;
 use pert_ui::testing::Driver;
 
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(FontSource::fixed(
+    FontData::from_static(pert_ui_noto::SANS),
+    FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 let saved = ui.signal(false);
 let mark = saved.clone();
 // Ctrl+S, or Cmd+S on macOS.
@@ -123,7 +126,10 @@ use pert_ui::{
     Capacity, Column, Detail, Element, InspectionQuery, Label, Runtime, Selector, WaitError,
 };
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.mount_tree(Element::new(
     "main",
     Column::new([Element::new("title", Label::new("Mixer"))]),
@@ -179,7 +185,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::cpu::CpuRenderer;
     use pert_ui::{CaptureRequest, CaptureTarget, Element, Label, Runtime, Viewport, WaitError};
     use std::time::Duration;
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     ui.mount_tree(Element::new("title", Label::new("Hello")))?;
     ui.flush(Duration::ZERO)?;
@@ -232,7 +241,10 @@ tool that reads several revisions compares `schema_version` before decoding.
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use pert_ui::{Element, InspectionSnapshot, Label, Runtime, Viewport};
     use std::time::Duration;
-    let mut ui = Runtime::new();
+    let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+        pert_ui::FontData::from_static(pert_ui_noto::SANS),
+        pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+    )?);
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     ui.mount_tree(Element::new("title", Label::new("Hello")))?;
     ui.flush(Duration::ZERO)?;
@@ -267,7 +279,10 @@ convert with `?`; with the `native` feature, [`AppError`] accepts both.
 ```rust
 use pert_ui::{Runtime, Element, Label, Viewport, ProfileOperation};
 use std::time::Duration;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(
+    pert_ui::FontData::from_static(pert_ui_noto::SANS),
+    pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO),
+)?);
 ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 ui.set_profiling(true)?;
 ui.mount_tree(Element::new("content", Label::new("Profile this view")))?;

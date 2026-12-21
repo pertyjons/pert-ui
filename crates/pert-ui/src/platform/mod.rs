@@ -1347,7 +1347,7 @@ mod tests {
         RuntimeError,
         std::rc::Rc<std::cell::Cell<usize>>,
     ) {
-        let mut runtime = crate::Runtime::new();
+        let mut runtime = crate::noto_runtime();
         let cause = RuntimeError::from(crate::ApplicationError::from("terminal callback failed"));
         let callbacks = std::rc::Rc::new(std::cell::Cell::new(0));
         runtime
@@ -1383,9 +1383,9 @@ mod tests {
     }
     #[test]
     fn clean_shutdown_preserves_success_and_existing_typed_failure() {
-        let mut runtime = crate::Runtime::new();
+        let mut runtime = crate::noto_runtime();
         assert!(finish_runtime(&mut runtime, Ok(())).is_ok());
-        let mut runtime = crate::Runtime::new();
+        let mut runtime = crate::noto_runtime();
         let prior = RuntimeError::from(crate::ApplicationError::from("initialization failed"));
         assert!(
             matches!(finish_runtime::<()>(&mut runtime, Err(prior.clone().into())), Err(AppError::Runtime(error)) if error == prior)
@@ -1471,7 +1471,7 @@ mod tests {
     }
     #[test]
     fn shutdown_keeps_multiple_owned_causes_in_runtime_report_order() {
-        let mut runtime = crate::Runtime::new();
+        let mut runtime = crate::noto_runtime();
         runtime
             .set_viewport(crate::Viewport::new(100.0, 100.0, 1.0).unwrap())
             .unwrap();

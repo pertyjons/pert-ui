@@ -49,7 +49,7 @@ fn observe<T: Clone + 'static>(
 
 #[test]
 fn five_inputs_evaluate_once_per_batch_and_an_equal_result_updates_no_component() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let prefix = ui.signal("img".to_owned());
     let format = ui.signal(1_u8);
     let quality = ui.signal(80_u8);
@@ -103,7 +103,7 @@ fn five_inputs_evaluate_once_per_batch_and_an_equal_result_updates_no_component(
 
 #[test]
 fn inputs_and_the_function_are_retained_and_released_with_the_last_result() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let a = ui.signal(1_u32);
     let b = ui.signal(3_u32);
     let input_token = Rc::new(());
@@ -146,8 +146,8 @@ fn inputs_and_the_function_are_retained_and_released_with_the_last_result() -> R
 
 #[test]
 fn a_binding_of_another_runtime_is_refused_before_anything_runs() -> Result {
-    let ui = Runtime::new();
-    let other = Runtime::new();
+    let ui = crate::support::noto_runtime();
+    let other = crate::support::noto_runtime();
     let (a, b) = (ui.signal(1_u32), ui.signal(2_u32));
     let foreign = other.signal(3_u32);
     let (calls, count) = counter();
@@ -183,7 +183,7 @@ fn a_binding_of_another_runtime_is_refused_before_anything_runs() -> Result {
 
 #[test]
 fn a_write_inside_the_function_is_refused_at_every_evaluation() -> Result {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let (a, b) = (ui.signal(1_u32), ui.signal(2_u32));
     let writer = a.clone();
     let (calls, count) = counter();
@@ -239,7 +239,7 @@ impl Component for Deriver {
 
 #[test]
 fn an_update_may_combine_and_a_paint_may_not() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(200.0, 100.0, 1.0)?)?;
     let outcomes = Outcomes::default();
     ui.mount_tree(Element::new(
@@ -277,10 +277,10 @@ fn an_update_may_combine_and_a_paint_may_not() -> Result {
 
 #[test]
 fn a_foreign_runtime_is_reported_before_a_closed_one() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, b) = (ui.signal(1_u32), ui.signal(2_u32));
     ui.shutdown();
-    let open = Runtime::new();
+    let open = crate::support::noto_runtime();
     let foreign = open.signal(3_u32);
     assert!(matches!(
         ReadSignal::combine((&a, &foreign), |(a, f)| a + f),
@@ -295,7 +295,7 @@ fn a_foreign_runtime_is_reported_before_a_closed_one() -> Result {
 
 #[test]
 fn an_equal_result_stops_components_but_not_a_derived_binding() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (a, b) = (ui.signal(1_u32), ui.signal(2_u32));
     let flag = ReadSignal::combine((&a, &b), |(a, b)| a + b > 10)?;
     let (mapped_calls, count) = counter();
@@ -325,7 +325,7 @@ fn an_equal_result_stops_components_but_not_a_derived_binding() -> Result {
 
 #[test]
 fn every_input_form_and_a_repeated_input_are_followed() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = ui.signal(2_u32);
     let read = ui.signal(10_u32).read_only();
     let base = ui.signal(100_u32);
@@ -358,7 +358,7 @@ mod prelude_only {
 
     #[test]
     fn the_prelude_alone_combines() -> Result<(), RuntimeError> {
-        let ui = Runtime::new();
+        let ui = crate::support::noto_runtime();
         let (a, b) = (ui.signal(1_u32), ui.signal(2_u32));
         let sum = ReadSignal::combine((&a, &b), |(a, b)| a + b)?;
         b.set(5)?;
@@ -369,7 +369,7 @@ mod prelude_only {
 
 #[test]
 fn unchanged_derived_input_does_not_update_its_reader() -> Result {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1);
     let positive = value.map(|x| *x > 0)?;
     let updates = observe(&mut ui, &positive)?;

@@ -36,7 +36,7 @@ struct Fixture {
     sorts: Rc<RefCell<Vec<TableSort>>>,
 }
 fn fixture(count: u32) -> Result<Fixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let state = TableController::new(
         &ui,
@@ -164,7 +164,7 @@ fn captured_widths(workspace: &Workspace) -> Vec<(String, f64)> {
 
 #[test]
 fn a_sized_column_whose_key_cannot_be_stored_fails_capture_by_path() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let long = "c".repeat(Workspace::MAX_STRING_BYTES + 1);
     let state = TableController::new(
@@ -245,7 +245,7 @@ fn only_widths_the_user_sized_are_captured() -> TestResult {
 
 #[test]
 fn restoring_returns_a_dragged_flexible_column_to_its_share() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let state = TableController::new(
         &ui,
@@ -292,7 +292,7 @@ fn restoring_returns_a_dragged_flexible_column_to_its_share() -> TestResult {
 
 #[test]
 fn a_missing_cell_is_drawn_empty_rather_than_failing_the_row() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     // `Numbers` has no content for the "notes" column.
     let state = TableController::new(
@@ -427,7 +427,7 @@ fn a_sortable_header_reports_and_the_application_sorts() -> TestResult {
 
 #[test]
 fn a_narrow_sorted_header_clips_its_title_before_the_indicator() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(70.0, 100.0, 1.0)?)?;
     let state = TableController::new(
         &ui,
@@ -676,7 +676,7 @@ fn rows_use_the_shared_selection_and_the_table_describes_its_columns() -> TestRe
 
 #[test]
 fn columns_are_validated() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let state = |columns: Vec<TableColumn>| {
         TableController::new(
             &ui,
@@ -744,7 +744,7 @@ fn wide_options(
             Some(Element::new("text", Label::new(format!("{column}{index}"))))
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0)?)?;
     let columns = ["a", "b", "c", "d", "e"].map(|key| {
         TableColumn::new(key, key.to_uppercase())

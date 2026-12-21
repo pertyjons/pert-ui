@@ -92,7 +92,7 @@ mod tests {
     use crate::*;
     use std::time::Duration;
     fn setup() -> (Runtime, NativeIme, Signal<String>) {
-        let mut ui = Runtime::new();
+        let mut ui = crate::noto_runtime();
         ui.set_viewport(Viewport::new(320.0, 100.0, 1.0).unwrap())
             .unwrap();
         let value = ui.signal("original".to_owned());

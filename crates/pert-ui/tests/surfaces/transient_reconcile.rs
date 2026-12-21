@@ -11,7 +11,7 @@ type Error = Box<dyn std::error::Error>;
 type TestResult = Result<(), Error>;
 
 fn ui() -> Result<Runtime, Error> {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     Ok(ui)
 }

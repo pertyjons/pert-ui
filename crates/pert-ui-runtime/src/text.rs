@@ -6,7 +6,7 @@ mod discovery;
 mod discovery_tests;
 mod fallback;
 mod fit;
-mod fonts;
+pub(crate) mod fonts;
 mod format;
 mod icons;
 mod prepared;
@@ -71,7 +71,7 @@ fn effective_scale(scale: f64, sizes: impl IntoIterator<Item = f32>) -> f64 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum TextError {
-    /// A bundled font or a font used during rasterization could not be read.
+    /// A configured or discovered font used during rasterization could not be read.
     #[error("font could not be read")]
     Font,
     /// No font is available for the requested text role.
@@ -160,25 +160,28 @@ pub enum TextStyle {
     Heading,
     /// CaptionSize theme role, default 12 logical pixels.
     Caption,
-    /// MonospaceSize theme role, default 14 logical pixels (Noto Sans Mono with
-    /// the bundled default source, or the discovered monospace family under
-    /// [`FontSource::with_discovery`]), for aligned values, tables and code.
+    /// MonospaceSize theme role, default 14 logical pixels, using
+    /// [`FontRole::Monospace`] from the runtime's [`FontSource`] (discovered
+    /// monospace family by default under `App::new`, or an explicit fixed font
+    /// such as `pert-ui-noto`), for aligned values, tables and code.
     /// `FontRole::Monospace` can override the source default; fixed and empty
-    /// sources perform no system discovery. With the bundled font,
-    /// supported ordinary letters, digits and spaces have equal advances; combining
-    /// marks and complex scripts are shaped normally, not forced into character cells.
-    /// A literal tab draws no ink and, with the bundled font, is one cell wide;
-    /// there are no aligned tab stops, so tabs do not line up columns of unequal
-    /// text. A registered font that ligates a tab with printable text keeps
-    /// that glyph, as [`TextLayout`] describes.
+    /// sources perform no system discovery. With a monospace font, supported
+    /// ordinary letters, digits and spaces have equal advances; combining marks
+    /// and complex scripts are shaped normally, not forced into character cells.
+    /// A literal tab draws no ink and uses the font's shaped advance for it
+    /// (one cell wide in Noto Sans Mono); there are no aligned tab stops, so
+    /// tabs do not line up columns of unequal text. A registered font that
+    /// ligates a tab with printable text keeps that glyph, as [`TextLayout`]
+    /// describes.
     Monospace,
     /// Small body text for dense panels, using MicroSize (10 logical pixels by default).
     Micro,
     /// Small numeric text using the monospace font role and MicroSize.
     MonospaceMicro,
-    /// Secondary monospaced text: bundled Noto Sans Mono at CaptionSize
+    /// Secondary monospaced text: [`FontRole::Monospace`] at CaptionSize
     /// (12 logical pixels by default). Digits, signs, decimal points and spaces
-    /// have equal advances; ordinary shaping and bounded coverage still apply.
+    /// have equal advances in monospace fonts; ordinary shaping and bounded
+    /// coverage still apply.
     MonospaceCaption,
 }
 impl TextStyle {
@@ -244,9 +247,9 @@ impl TextStyle {
 /// [`Self::size`] is the layout box joined with the raster bounds of the drawn
 /// glyphs and any underline or strikethrough decoration rectangles, and the
 /// painted origin is its top-left corner. An undecorated glyph whose raster
-/// has no area, such as a space in the bundled fonts or an empty glyph of a
-/// registered font, draws nothing and adds no bounds, like an undecorated
-/// hidden tab; undecorated text of such glyphs alone draws nothing at all.
+/// has no area, such as an empty space glyph or another blank outline, draws
+/// nothing and adds no bounds, like an undecorated hidden tab; undecorated text
+/// of such glyphs alone draws nothing at all.
 /// Inside a decorated span, non-hanging spaces and hidden tabs still draw
 /// their underline or strikethrough line and contribute those decoration
 /// bounds. The bounds are whole raster rectangles, not an exact union of
@@ -312,7 +315,7 @@ impl TextLayout {
     /// Logical extent of the painted text: the layout box joined with the drawn
     /// glyphs' raster bounds and any underline or strikethrough decoration
     /// rectangles, overhangs included, rounded out to whole physical pixels.
-    /// An undecorated raster without area, such as a bundled-font space, and an
+    /// An undecorated raster without area, such as an empty space glyph, and an
     /// undecorated hidden tab add nothing, while decorated non-hanging spaces
     /// and tabs contribute their decoration bounds, as the
     /// [type documentation](Self) describes. Whitespace hanging past the end of
@@ -563,7 +566,7 @@ impl TextLayout {
     ///         title.paint(p, at, p.color(ColorRole::OnSurface))
     ///     }
     /// }
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(120.0, 50.0, 1.0)?)?;
     /// ui.mount_tree(Element::new("title", Title))?;
     /// ui.flush(std::time::Duration::ZERO)?;
@@ -978,11 +981,6 @@ enum TextCacheState {
 pub(crate) struct TextCache {
     state: RefCell<TextCacheState>,
     owner: Rc<()>,
-}
-impl Default for TextCache {
-    fn default() -> Self {
-        Self::new(FontSource::default())
-    }
 }
 impl TextCache {
     pub(crate) fn new(source: FontSource) -> Self {
@@ -3372,8 +3370,6 @@ mod rich_tests {
             (FontRole::Heading, pert_ui_noto::SANS),
             (FontRole::Monospace, pert_ui_noto::SANS_MONO),
         ] {
-            let data = FontData::bundled(role);
-            assert_eq!(data.bytes().as_ptr(), expected.as_ptr());
             let family = service.registry.peek_default_family_index(role).unwrap();
             let face = service.registry.families[family].faces[0];
             assert_eq!(
@@ -3447,7 +3443,10 @@ mod rich_tests {
     fn inline_icon_ink_aligns_with_neighboring_text_at_each_scale_and_font() {
         for scale in [1.0, 1.25, 2.0] {
             let mut service = TextService::new().unwrap();
-            for role in [FontRole::Body, FontRole::Monospace] {
+            for (role, bytes) in [
+                (FontRole::Body, pert_ui_noto::SANS),
+                (FontRole::Monospace, pert_ui_noto::SANS_MONO),
+            ] {
                 let family = service
                     .registry
                     .default_family_id(&mut service.fonts, role)
@@ -3455,7 +3454,7 @@ mod rich_tests {
                     .unwrap();
                 let face = service
                     .registry
-                    .register(&mut service.fonts, FontData::bundled(role))
+                    .register(&mut service.fonts, FontData::from_static(bytes))
                     .unwrap();
                 let custom = service.registry.glyph(&face, 'A').unwrap();
                 for icon in [
@@ -3571,11 +3570,17 @@ mod rich_tests {
         }
         let first = service
             .registry
-            .register(&mut service.fonts, FontData::bundled(FontRole::Body))
+            .register(
+                &mut service.fonts,
+                FontData::from_static(pert_ui_noto::SANS),
+            )
             .unwrap();
         let second = service
             .registry
-            .register(&mut service.fonts, FontData::bundled(FontRole::Body))
+            .register(
+                &mut service.fonts,
+                FontData::from_static(pert_ui_noto::SANS),
+            )
             .unwrap();
         let a = rich(
             &mut service,
@@ -3639,7 +3644,10 @@ mod rich_tests {
         );
         let body_face = service
             .registry
-            .register(&mut service.fonts, FontData::bundled(FontRole::Body))
+            .register(
+                &mut service.fonts,
+                FontData::from_static(pert_ui_noto::SANS),
+            )
             .unwrap();
         let custom = service.registry.glyph(&body_face, 'A').unwrap();
         service

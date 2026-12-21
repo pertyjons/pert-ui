@@ -37,7 +37,7 @@ fn bound(kind: Kind, ui: &Runtime, options: ReadSignal<Vec<Choice<u8>>>) -> Elem
 #[test]
 fn dynamic_construction_defers_validation_and_recovers_from_duplicate_lists() -> TestResult {
     for kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 300.0, 1.0)?)?;
         let options = ui.signal(vec![Choice::new(1, "One"), Choice::new(1, "Duplicate")]);
         let id = ui.mount_tree(bound(kind, &ui, options.read_only()))?;
@@ -87,10 +87,10 @@ fn dynamic_construction_defers_validation_and_recovers_from_duplicate_lists() ->
 }
 #[test]
 fn dynamic_constructors_report_foreign_sources_during_update() -> TestResult {
-    let foreign = Runtime::new();
+    let foreign = crate::support::noto_runtime();
     let options = foreign.signal(vec![Choice::new(1, "One")]);
     for kind in KINDS {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.mount_tree(bound(kind, &ui, options.read_only()))?;
         assert_eq!(
             ui.flush(Duration::ZERO),
@@ -106,7 +106,7 @@ fn same_key_can_switch_parameter_dynamic_and_fixed_choice_sources() -> TestResul
         .into_iter()
         .filter(|kind| !matches!(kind, Kind::MultiSelect))
     {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 300.0, 1.0)?)?;
         let one = ChoiceId::new("one")?;
         let (parameter, _host) = ui.parameter(
@@ -200,7 +200,7 @@ fn a_rebinding_with_an_invalid_list_keeps_the_last_valid_presentation() -> TestR
         Kind::Select,
         Kind::InlineSelect,
     ] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(500.0, 300.0, 1.0)?)?;
         let describe =
             |ui: &Runtime, value: Signal<u8>, options: ReadSignal<Vec<Choice<u8>>>| match kind {
@@ -260,7 +260,7 @@ fn a_rebinding_with_an_invalid_list_keeps_the_last_valid_presentation() -> TestR
 
 #[test]
 fn an_open_list_keeps_its_highlight_through_an_invalid_source() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(500.0, 400.0, 1.0)?)?;
     let value = ui.signal(1_u8);
     let choices = |count: u8| (1..=count).map(|n| Choice::new(n, format!("Option {n}")));

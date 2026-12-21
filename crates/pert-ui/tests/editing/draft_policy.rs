@@ -112,7 +112,7 @@ fn a_disabled_number_field_keeps_its_draft() {
     }
     for kind in [Kind::Integer, Kind::Decimal] {
         for fixed in [false, true] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             let enabled = ui.signal(true);
             let integer = ui.signal(7_i64);
             let decimal = ui.signal(7.0_f64);
@@ -178,7 +178,7 @@ fn a_disabled_number_field_keeps_its_draft() {
 /// `cancel_input`'s unfocused branch makes it show 7.
 #[test]
 fn an_unfocused_kept_number_draft_survives_revocation_and_hiding_discards_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     let enabled = ui.signal(true);
     let (_, field) = mount(
@@ -230,7 +230,7 @@ fn child_editor(ui: &Runtime, row: &WidgetId) -> WidgetId {
 #[test]
 fn an_open_inline_text_mode_follows_editability() {
     for parameter in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let editable = ui.signal(true);
         let value = ui.signal(8_i64);
         let (count, host) = ui
@@ -339,7 +339,7 @@ impl Component for Owner {
 #[test]
 fn discard_draft_discards_without_writing() {
     // A disabled number field.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     let enabled = ui.signal(true);
     let (modified, report) = reports();
@@ -366,7 +366,7 @@ fn discard_draft_discards_without_writing() {
     );
 
     // A read-only text field in draft mode.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal("Bass".to_owned());
     let editable = ui.signal(true);
     let (modified, report) = reports();
@@ -391,7 +391,7 @@ fn discard_draft_discards_without_writing() {
     assert_eq!(*modified.borrow(), [true, false]);
 
     // A focused search field with a pending query.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let query = ui.signal(String::new());
     let (_, field) = mount(
         &mut ui,
@@ -424,7 +424,7 @@ fn discard_draft_discards_without_writing() {
     );
 
     // An editor without a draft.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let plain = ui.signal("plain".to_owned());
     let (_, field) = mount(&mut ui, TextField::new(plain).key("field"));
     assert_eq!(
@@ -442,7 +442,7 @@ fn discard_draft_discards_without_writing() {
 fn discard_draft_is_answered_by_the_owning_control() {
     // InlineText, unfocused with a refused session and then focused.
     for focused in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let name = ui.signal("Bass".to_owned());
         let (modified, report) = reports();
         let (_, label) = mount(
@@ -487,7 +487,7 @@ fn discard_draft_is_answered_by_the_owning_control() {
 
     // An inline number row, unfocused with a refused draft and then focused.
     for focused in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let value = ui.signal(8_i64);
         let (modified, report) = reports();
         let (_, row) = mount(
@@ -525,7 +525,7 @@ fn discard_draft_is_answered_by_the_owning_control() {
     }
 
     // Aimed at the focused DraftEditor of an inline row: nothing changes.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(8_i64);
     let (_, row) = mount(&mut ui, InlineInteger::new(value.clone()).key("field"));
     ui.focus(&row).unwrap();
@@ -546,7 +546,7 @@ fn discard_draft_is_answered_by_the_owning_control() {
 
     // A custom owner that does not answer: forwarded to its focused editor,
     // which answers `Unavailable`; the session stays.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let draft = DraftEditorController::new();
     let (_, owner) = mount(
         &mut ui,
@@ -579,7 +579,7 @@ fn discard_draft_is_answered_by_the_owning_control() {
 #[test]
 fn on_modified_reports_the_added_types_drafts() {
     // IntegerInput, bound to a signal.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let memory = Memory::default();
     ui.set_clipboard(memory.clone()).unwrap();
     let value = ui.signal(7_i64);
@@ -620,7 +620,7 @@ fn on_modified_reports_the_added_types_drafts() {
     );
 
     // IntegerInput bound to a parameter.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (count, host) = ui
         .parameter(
             ParameterId::new(1, 1, "count").unwrap(),
@@ -670,7 +670,7 @@ fn on_modified_reports_the_added_types_drafts() {
 
     // InlineText, bound and controlled.
     for controlled in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let name = ui.signal("Bass".to_owned());
         let enabled = ui.signal(true);
         let modified = Reports::default();
@@ -743,7 +743,7 @@ fn on_modified_reports_the_added_types_drafts() {
     }
 
     // InlineDecimal: text mode reports, a drag at rest does not.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let seconds = ui.signal(0.5_f64);
     let (modified, report) = reports();
     let (_, row) = mount(
@@ -785,7 +785,7 @@ fn on_modified_reports_the_added_types_drafts() {
 
     // A failing callback: the delivering call returns the error once, a
     // later flush calls nothing, and the session completion still arrives.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     let calls = Rc::new(RefCell::new(0_u32));
     let counted = calls.clone();
@@ -1009,7 +1009,7 @@ struct Subject {
 }
 
 fn subject(row: EditorRow) -> Subject {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let editable = ui.signal(true);
@@ -1497,7 +1497,7 @@ struct ParameterCase {
 }
 impl ParameterCase {
     fn new(kind: ParameterField, remote: bool) -> Self {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
             .unwrap();
         let outcomes = Rc::new(RefCell::new(Vec::new()));
@@ -1743,7 +1743,7 @@ fn parameter_number_fields_distinguish_their_save_outcomes() {
 /// the edit at confirmation instead leaves no text mode open with an edit.
 #[test]
 fn an_inline_slider_begins_its_edit_with_text_mode_and_commits_on_enter() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let (gain, host) = ui
@@ -1834,7 +1834,7 @@ fn an_inline_slider_begins_its_edit_with_text_mode_and_commits_on_enter() {
 /// active, where Escape ends only the composition.
 #[test]
 fn some_inputs_initiate_no_save_attempt() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let notes = ui.signal(String::new());
     let (_, area) = mount(
         &mut ui,
@@ -1852,7 +1852,7 @@ fn some_inputs_initiate_no_save_attempt() {
     settle(&mut ui);
     assert_eq!(notes.get().unwrap(), "a\n", "focus loss saves");
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(7_i64);
@@ -1939,7 +1939,7 @@ fn discard_draft_during_a_selection_drag_releases_the_capture() {
         Search,
     }
     for kind in [Kind::Number, Kind::Inline, Kind::Search] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
             .unwrap();
         let number = ui.signal(7_i64);
@@ -2063,7 +2063,7 @@ impl Component for Discarder {
 #[test]
 fn discard_draft_in_a_row_leaves_focus_to_the_list() {
     for queued in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(240.0, 160.0, 1.0).unwrap())
             .unwrap();
         let name = ui.signal("Mix".to_owned());

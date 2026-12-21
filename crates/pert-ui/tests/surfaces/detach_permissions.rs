@@ -76,7 +76,7 @@ fn drag_out(
 
 #[test]
 fn a_revoked_tab_permission_refuses_every_detach_path_until_granted_again() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let allowed = ui.signal(true);
     let root = mount(
         &mut ui,
@@ -111,7 +111,7 @@ fn a_revoked_tab_permission_refuses_every_detach_path_until_granted_again() -> T
 
 #[test]
 fn revocation_during_a_drag_out_forbids_the_drop() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let allowed = ui.signal(true);
     mount(
         &mut ui,
@@ -131,7 +131,7 @@ fn revocation_during_a_drag_out_forbids_the_drop() -> TestResult {
 
 #[test]
 fn an_already_detached_view_keeps_its_window_and_redocks() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let allowed = ui.signal(true);
     let root = mount(
         &mut ui,
@@ -150,7 +150,7 @@ fn an_already_detached_view_keeps_its_window_and_redocks() -> TestResult {
 
 #[test]
 fn strip_and_tab_permissions_combine_and_redescription_replaces() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let strip_allowed = ui.signal(true);
     let tab_allowed = ui.signal(true);
     let root = mount(
@@ -182,7 +182,7 @@ fn strip_and_tab_permissions_combine_and_redescription_replaces() -> TestResult 
 
 #[test]
 fn a_redescribed_strip_takes_the_new_permissions() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 500.0, 1.0)?)?;
     let allowed = ui.signal(false);
     let column = ui.mount_tree(Element::new(
@@ -215,8 +215,8 @@ fn a_redescribed_strip_takes_the_new_permissions() -> TestResult {
 
 #[test]
 fn a_foreign_binding_fails_the_strip_update_and_the_request() -> TestResult {
-    let mut ui = Runtime::new();
-    let elsewhere = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
+    let elsewhere = crate::support::noto_runtime();
     let foreign = elsewhere.signal(true);
     ui.set_viewport(Viewport::new(800.0, 500.0, 1.0)?)?;
     let root = ui.mount_tree(Element::new(

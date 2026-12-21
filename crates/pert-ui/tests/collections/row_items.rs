@@ -33,7 +33,7 @@ impl ListItems for Mixed {
 }
 
 fn mount(rows: Vec<&'static str>) -> Result<(Runtime, Signal<ListSource>, WidgetId), RuntimeError> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let source = ui.signal(ListSource::new(Mixed(rows)));
     let list = ui.mount_tree(Element::new(
@@ -122,7 +122,7 @@ impl Component for Stack {
 
 #[test]
 fn an_external_collection_keys_rows_through_a_trait_object() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let items: Rc<dyn ListItems> = Rc::new(Mixed(vec!["alpha", "beta"]));
     let stack = ui.mount_tree(Element::new("stack", Stack(Some(items))))?;
@@ -154,7 +154,7 @@ impl TreeItems for Files {
 fn a_tree_built_through_a_trait_object_keys_its_rows() -> TestResult {
     let items: Box<dyn TreeItems> = Box::new(Files);
     assert!(items.build("docs").is_some());
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let tree = TreeController::new(&ui, selection, TreeSource::new(Files))?;
@@ -230,7 +230,7 @@ impl ListItems for Badges {
 
 #[test]
 fn a_component_row_is_reconciled_in_place_through_its_typed_function() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let mounts = Rc::new(std::cell::Cell::new(0));
     let source = ui.signal(ListSource::new(Badges {

@@ -39,7 +39,7 @@ fn field(ui: &Runtime, key: &str) -> Element {
 
 #[test]
 fn exact_fit_reflows_by_local_width_and_hidden_fields_leave_no_cells() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui, 1000.0, 500.0);
     let outer = ui
         .mount_tree(Element::new(
@@ -78,7 +78,7 @@ fn exact_fit_reflows_by_local_width_and_hidden_fields_leave_no_cells() {
 
 #[test]
 fn reflow_preserves_focus_numeric_draft_and_tab_order() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui, 800.0, 500.0);
     let value = ui.signal(7_i64);
     let form = ui
@@ -121,7 +121,7 @@ fn reflow_preserves_focus_numeric_draft_and_tab_order() {
 
 #[test]
 fn small_viewports_scroll_and_density_zoom_recompute_columns() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui, 560.0, 400.0);
     let scroll = ui
         .mount_tree(Element::new(
@@ -175,7 +175,7 @@ fn small_viewports_scroll_and_density_zoom_recompute_columns() {
 
 #[test]
 fn empty_and_unbounded_forms_have_defined_layout() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui, 800.0, 500.0);
     let root = ui
         .mount_tree(Element::new(
@@ -199,7 +199,7 @@ fn empty_and_unbounded_forms_have_defined_layout() {
 
 #[test]
 fn field_messages_wrap_without_overlapping_the_next_row() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     viewport(&ui, 520.0, 500.0);
     let status = ui.signal(FieldStatus::Normal);
     let form = ui

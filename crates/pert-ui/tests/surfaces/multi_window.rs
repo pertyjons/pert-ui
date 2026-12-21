@@ -37,7 +37,7 @@ fn tabs(ui: &mut Runtime, value: Signal<String>) -> TestResult<(WidgetId, Widget
 }
 #[test]
 fn detach_retains_identity_bindings_and_independent_visibility() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("Before".to_owned());
     let (owner, view) = tabs(&mut ui, text.clone())?;
     let children = ui.children(&view)?;
@@ -92,7 +92,7 @@ fn detach_retains_identity_bindings_and_independent_visibility() -> TestResult {
     assert_eq!(ui.select_window(&detached), Err(RuntimeError::Unmounted));
     // Another runtime's identities are foreign, whether mounted or retired,
     // even where the serials of two primary windows coincide.
-    let mut other = Runtime::new();
+    let mut other = crate::support::noto_runtime();
     assert_eq!(
         other.select_window(&primary),
         Err(RuntimeError::ForeignRuntime)
@@ -111,7 +111,7 @@ fn detach_retains_identity_bindings_and_independent_visibility() -> TestResult {
 }
 #[test]
 fn abandoned_preparation_and_stale_completion_do_not_move_or_resurrect() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal("State".to_owned());
     let (owner, view) = tabs(&mut ui, value)?;
     let primary = ui.primary_window();
@@ -128,7 +128,7 @@ fn abandoned_preparation_and_stale_completion_do_not_move_or_resurrect() -> Test
 }
 #[test]
 fn removing_owner_retires_detached_descendants_and_bindings() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("State".to_owned());
     let (owner, view) = tabs(&mut ui, text.clone())?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
@@ -146,7 +146,7 @@ fn removing_owner_retires_detached_descendants_and_bindings() -> TestResult {
 }
 #[test]
 fn event_tasks_run_in_their_widgets_window_and_restore_the_selection() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("State".to_owned());
     let (_owner, view) = tabs(&mut ui, text)?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
@@ -170,7 +170,7 @@ fn event_tasks_run_in_their_widgets_window_and_restore_the_selection() -> TestRe
 }
 #[test]
 fn window_deadlines_do_not_tick_other_roots() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let count = Rc::new(Cell::new(0));
     let view = ui.mount_tree(Element::new("live", Counter(count.clone())))?;
     ui.flush(ui.now())?;
@@ -192,7 +192,7 @@ fn window_deadlines_do_not_tick_other_roots() -> TestResult {
 }
 #[test]
 fn abandoned_native_requests_have_reactive_terminal_cancellation() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let view = ui.mount_tree(Element::new("view", Label::new("Hello")))?;
     let receipt = ui.request_detach(&view, NativeWindowOptions::new("Detached")?)?;
     assert_eq!(receipt.status(), PresentationStatus::Pending);
@@ -207,7 +207,7 @@ fn abandoned_native_requests_have_reactive_terminal_cancellation() -> TestResult
 
 #[test]
 fn target_identity_selects_correct_focus_and_inspection_window() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("State".to_owned());
     let (_, view) = tabs(&mut ui, text)?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
@@ -243,7 +243,7 @@ fn target_identity_selects_correct_focus_and_inspection_window() -> TestResult {
 
 #[test]
 fn tab_drag_release_requests_one_retained_view_and_escape_cancels() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 500.0, 1.0).unwrap())?;
     let tabs = ui.mount_tree(Element::new(
         "tabs",
@@ -307,7 +307,7 @@ fn tab_drag_release_requests_one_retained_view_and_escape_cancels() -> TestResul
 }
 #[test]
 fn tab_drag_out_is_a_public_drag_session_the_strip_forbids_over_itself() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 500.0, 1.0).unwrap())?;
     let tab = |key: &str| {
         Tab::new(
@@ -433,7 +433,7 @@ fn tab_drag_out_is_a_public_drag_session_the_strip_forbids_over_itself() -> Test
 
 #[test]
 fn tab_drag_out_tolerance_and_titles_follow_what_the_strip_can_answer() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 500.0, 1.0).unwrap())?;
     // Something above the strip, so the pointer can rest just above it on
     // content the strip does not contain.
@@ -520,7 +520,7 @@ fn tab_drag_out_tolerance_and_titles_follow_what_the_strip_can_answer() -> TestR
 }
 #[test]
 fn failed_close_redock_keeps_detached_window_and_remove_policy_cleans_owner() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("Retained".to_owned());
     let (owner, view) = tabs(&mut ui, text)?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
@@ -567,7 +567,7 @@ fn strip_masks(scene: &DisplayList, role: ColorRole) -> Vec<Rect> {
 
 #[test]
 fn detachable_titles_show_a_drag_marker_and_detached_titles_read_as_empty_slots() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 400.0, 1.0).unwrap())?;
     let strip = |detachable| {
         Element::new(
@@ -707,7 +707,7 @@ fn detail(ui: &Runtime, property: &str) -> Option<InspectValue> {
 
 #[test]
 fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 400.0, 1.0).unwrap())?;
     // An ordinary view can refuse its own window, whoever asks for it.
     let guarded =
@@ -802,7 +802,7 @@ fn a_forbidden_view_offers_no_gesture_and_rejects_every_detach_request() -> Test
 
 #[test]
 fn deferred_redock_during_flush_skips_the_retired_root() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(String::new());
     let (_, view) = tabs(&mut ui, value)?;
     let prepared = ui.prepare_detach(&view, NativeWindowOptions::new("Editor")?)?;
@@ -849,7 +849,7 @@ fn command_key(ui: &mut Runtime, action: KeyAction) -> Result<KeyDispatch, Runti
 
 #[test]
 fn moving_a_view_leaves_input_owned_elsewhere_in_its_window_alone() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (editor, sibling, field) = siblings(&mut ui)?;
     let events = Rc::new(std::cell::RefCell::new(Vec::new()));
     let cancellations = Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -911,7 +911,7 @@ impl Component for FailingFocusLoss {
 
 #[test]
 fn failed_movement_keeps_the_previously_selected_window() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
     let owner = ui.mount_tree(Element::new(
         "row",
@@ -959,7 +959,7 @@ fn failed_movement_keeps_the_previously_selected_window() -> TestResult {
 
 #[test]
 fn movement_rejects_detached_roots_and_the_main_window() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("State".to_owned());
     let (_, view) = tabs(&mut ui, text)?;
     let primary = ui.primary_window();
@@ -989,7 +989,7 @@ fn movement_rejects_detached_roots_and_the_main_window() -> TestResult {
 
 #[test]
 fn the_window_request_queue_refuses_beyond_its_capacity() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let view = ui.mount_tree(Element::new("view", Label::new("Hello")))?;
     let primary = ui.primary_window();
     let mut receipts = Vec::new();
@@ -1025,7 +1025,7 @@ fn the_window_request_queue_refuses_beyond_its_capacity() -> TestResult {
 
 #[test]
 fn presentation_receipts_are_equal_only_for_the_same_request() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let primary = ui.primary_window();
     let first = ui.request_close(&primary)?;
     let second = ui.request_close(&primary)?;
@@ -1043,7 +1043,7 @@ fn presentation_receipts_are_equal_only_for_the_same_request() -> TestResult {
 
 #[test]
 fn detach_rejects_current_zoom_overflow_before_moving_the_view() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal(String::new());
     let (_, view) = tabs(&mut ui, text)?;
     let primary = ui.primary_window();
@@ -1085,7 +1085,7 @@ impl Component for ZoomOnFocusLoss {
 #[test]
 fn detach_uses_the_zoom_after_focus_cleanup_callbacks() -> TestResult {
     for (zoom, width, succeeds) in [(2.0, 800.0, true), (0.75, f32::MAX, false)] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
         let view = ui.mount_tree(Element::new(
             "view",
@@ -1117,7 +1117,7 @@ fn detach_uses_the_zoom_after_focus_cleanup_callbacks() -> TestResult {
 }
 #[test]
 fn refused_focus_in_another_window_keeps_the_selected_window() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let text = ui.signal("Text".to_owned());
     let (_owner, view) = tabs(&mut ui, text)?;
     let primary = ui.primary_window();

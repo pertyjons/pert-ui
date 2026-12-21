@@ -58,7 +58,7 @@ fn follows_new_binding(
 
 #[test]
 fn a_text_field_follows_a_new_binding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal("old".to_owned()), ui.signal("new".to_owned()));
     let (_, id) = redescribe(
         &mut ui,
@@ -70,7 +70,7 @@ fn a_text_field_follows_a_new_binding() {
 
 #[test]
 fn a_text_area_follows_a_new_binding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal("old".to_owned()), ui.signal("new".to_owned()));
     let (_, id) = redescribe(
         &mut ui,
@@ -82,7 +82,7 @@ fn a_text_area_follows_a_new_binding() {
 
 #[test]
 fn a_search_field_follows_a_new_binding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal("old".to_owned()), ui.signal("new".to_owned()));
     let (_, id) = redescribe(
         &mut ui,
@@ -94,7 +94,7 @@ fn a_search_field_follows_a_new_binding() {
 
 #[test]
 fn an_inline_text_follows_a_new_binding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal("old".to_owned()), ui.signal("new".to_owned()));
     let (_, id) = redescribe(
         &mut ui,
@@ -118,7 +118,7 @@ fn an_inline_text_follows_a_new_binding() {
 
 #[test]
 fn number_inputs_follow_a_new_binding() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal(1_i64), ui.signal(5_i64));
     let (_, id) = redescribe(
         &mut ui,
@@ -133,7 +133,7 @@ fn number_inputs_follow_a_new_binding() {
     frame(&mut ui);
     assert_eq!((old.get().unwrap(), new.get().unwrap()), (1, 6));
 
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal(1.5), ui.signal(2.5));
     let _ = redescribe(
         &mut ui,
@@ -145,7 +145,7 @@ fn number_inputs_follow_a_new_binding() {
 
 #[test]
 fn the_same_binding_keeps_a_draft_and_a_new_one_drops_it_unsaved() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal("old".to_owned()), ui.signal("new".to_owned()));
     let normalized = |signal: &Signal<String>| {
         Element::new(
@@ -188,7 +188,7 @@ fn the_same_binding_keeps_a_draft_and_a_new_one_drops_it_unsaved() {
 
 #[test]
 fn a_re_description_replaces_callbacks_and_normalizer() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal(String::new());
     let saves = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let field = |tag: &'static str| {
@@ -226,7 +226,7 @@ fn a_re_description_replaces_callbacks_and_normalizer() {
 
 #[test]
 fn disabling_ends_an_inline_draft_unsaved() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal("Bass".to_owned());
     let (root, id) = redescribe(
         &mut ui,
@@ -256,7 +256,7 @@ fn disabling_ends_an_inline_draft_unsaved() {
 
 #[test]
 fn rebinding_a_parameter_input_cancels_its_gesture() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (first, host) = ui
         .parameter(
             ParameterId::new(1, 1, "first").unwrap(),
@@ -309,8 +309,8 @@ fn rebinding_a_parameter_input_cancels_its_gesture() {
 
 #[test]
 fn an_invalid_replacement_fails_updates_until_a_valid_description() {
-    let mut ui = Runtime::new();
-    let foreign = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
+    let foreign = crate::support::noto_runtime();
     let (old, stranger) = (ui.signal("old".to_owned()), foreign.signal("x".to_owned()));
     let (root, id) = redescribe(
         &mut ui,
@@ -349,7 +349,7 @@ fn an_invalid_replacement_fails_updates_until_a_valid_description() {
 
 #[test]
 fn rebinding_a_search_field_drops_its_pending_query() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (old, new) = (ui.signal(String::new()), ui.signal("new".to_owned()));
     let delay = std::time::Duration::from_millis(150);
     let (root, id) = redescribe(
@@ -385,7 +385,7 @@ fn rebinding_a_search_field_drops_its_pending_query() {
 
 #[test]
 fn a_new_debounce_delay_restarts_a_pending_query_deadline() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let query = ui.signal(String::new());
     let (long, short) = (
         std::time::Duration::from_secs(10),
@@ -420,7 +420,7 @@ fn a_new_debounce_delay_restarts_a_pending_query_deadline() {
 /// one kind of binding, panicking with both reports when they differ.
 #[track_caller]
 fn conforms<T: Clone + 'static>(first: T, second: T, describe: impl Fn(&Signal<T>) -> Element) {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 400.0, 1.0).unwrap())
         .unwrap();
     let (a, b) = (ui.signal(first), ui.signal(second));
@@ -473,7 +473,7 @@ fn built_ins_present_a_new_description_like_a_fresh_mount() {
         Element::new("c", Spinner::bound(s.read_only()))
     });
     // Options, not only bindings, follow the new description.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal("x".to_owned());
     let first = check_redescription(
         &mut ui,
@@ -497,7 +497,7 @@ fn built_ins_present_a_new_description_like_a_fresh_mount() {
 fn the_check_reports_a_component_that_keeps_its_first_binding() {
     // The color picker documents that it keeps its mounted binding; the
     // check sees the difference.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 600.0, 1.0).unwrap())
         .unwrap();
     let (a, b) = (ui.signal(Color::ACCENT), ui.signal(Color::WHITE));
@@ -520,9 +520,9 @@ fn the_check_reports_a_component_that_keeps_its_first_binding() {
 
 #[test]
 fn a_failing_reference_flush_still_unmounts_the_reference_tree() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let local = ui.signal("Local".to_owned());
-    let foreign = Runtime::new().signal("Foreign".to_owned());
+    let foreign = crate::support::noto_runtime().signal("Foreign".to_owned());
     let label = |text: &Signal<String>| Element::new("caption", Label::new(text.read_only()));
     // The reference copy binds a signal from another runtime, so its flush
     // fails after it has been mounted.
@@ -621,7 +621,7 @@ fn dependents_settle_in_the_reconciling_flush<T>(
 #[test]
 fn a_reconciled_number_input_settles_the_cancelled_snapshot_in_the_same_flush() {
     for deny in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (first, _first_host) = ui
             .parameter(
                 ParameterId::new(1, 1, "first").unwrap(),
@@ -665,7 +665,7 @@ fn a_reconciled_number_input_settles_the_cancelled_snapshot_in_the_same_flush() 
 #[test]
 fn a_reconciled_slider_settles_the_cancelled_snapshot_in_the_same_flush() {
     for deny in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let (first, _first_host) = ui
             .parameter(
                 ParameterId::new(1, 1, "first").unwrap(),

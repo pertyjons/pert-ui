@@ -58,7 +58,7 @@ fn widget(hit: &ContentHit) -> WidgetId {
 
 #[test]
 fn a_button_in_an_unselected_tab_is_found_and_the_jump_selects_the_tab() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let tabs = ui
@@ -102,7 +102,7 @@ fn a_button_in_an_unselected_tab_is_found_and_the_jump_selects_the_tab() {
 
 #[test]
 fn a_value_in_a_collapsed_section_is_found_and_the_jump_expands_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal("Reverb tail".to_owned());
@@ -159,7 +159,7 @@ fn table(ui: &mut Runtime, rows: usize) -> (TableController, WidgetId) {
 
 #[test]
 fn a_table_value_outside_the_mounted_rows_is_found_and_mounted_by_the_jump() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (_, _table) = table(&mut ui, 10_000);
     let hits = search(&ui, "row 4321");
     assert_eq!(hits.len(), 1, "{hits:?}");
@@ -190,7 +190,7 @@ fn a_table_value_outside_the_mounted_rows_is_found_and_mounted_by_the_jump() {
 
 #[test]
 fn concealed_values_and_excluded_subtrees_are_never_found() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let secret = ui.signal("hunter2".to_owned());
     let plain = ui.signal("hunter2".to_owned());
     ui.mount_tree(Element::new(
@@ -215,7 +215,7 @@ fn concealed_values_and_excluded_subtrees_are_never_found() {
 
 #[test]
 fn a_search_with_no_matches_is_bounded_per_step_and_resumable() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let labels: Vec<_> = (0..100)
         .map(|index| Element::new(format!("l{index}"), Label::new(format!("Item {index}"))))
         .collect();
@@ -247,7 +247,7 @@ fn a_search_with_no_matches_is_bounded_per_step_and_resumable() {
 
 #[test]
 fn the_result_limit_stops_a_step_and_the_next_one_continues() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let labels: Vec<_> = (0..7)
         .map(|index| Element::new(format!("l{index}"), Label::new(format!("Item {index}"))))
         .collect();
@@ -273,7 +273,7 @@ fn the_result_limit_stops_a_step_and_the_next_one_continues() {
 
 #[test]
 fn a_search_is_stale_after_the_tree_or_a_collection_changes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = ui
         .mount_tree(Element::new(
             "root",
@@ -295,7 +295,7 @@ fn a_search_is_stale_after_the_tree_or_a_collection_changes() {
     assert_eq!(search.step(&ui), Err(ContentSearchError::Stale));
 
     // Replacing a collection's rows while its rows are being searched.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (state, _) = table(&mut ui, 1_000);
     let mut search = ui.content_search(ContentQuery::new("absent").unwrap().budget(60).unwrap());
     let first = search.step(&ui).unwrap();
@@ -307,7 +307,7 @@ fn a_search_is_stale_after_the_tree_or_a_collection_changes() {
 
 #[test]
 fn hidden_content_can_be_left_out_and_a_foreign_search_is_refused() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -323,7 +323,7 @@ fn hidden_content_can_be_left_out_and_a_foreign_search_is_refused() {
     let hits = ui.content_search(query.clone()).step(&ui).unwrap().hits;
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].text, "Visible text");
-    let other = Runtime::new();
+    let other = crate::support::noto_runtime();
     assert_eq!(
         other.content_search(query).step(&ui),
         Err(ContentSearchError::ForeignRuntime)
@@ -332,7 +332,7 @@ fn hidden_content_can_be_left_out_and_a_foreign_search_is_refused() {
 
 #[test]
 fn a_jump_into_application_controlled_visibility_is_refused_with_its_reason() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let shown = ui.signal(false);
     ui.mount_tree(Element::new(
         "root",
@@ -363,7 +363,7 @@ fn a_jump_into_application_controlled_visibility_is_refused_with_its_reason() {
 
 #[test]
 fn content_behind_a_modal_dialog_is_not_found_while_it_is_open() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let state = DialogController::new(&ui);
@@ -419,7 +419,7 @@ impl TreeItems for Folders {
 
 #[test]
 fn tree_rows_are_searched_when_shown_and_not_inside_collapsed_nodes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let state = TreeController::new(
@@ -463,7 +463,7 @@ fn query_rules_reject_empty_text_and_zero_limits() {
 
 #[test]
 fn an_opt_out_made_while_a_search_runs_hides_the_queued_subtree() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let panel = |searchable: bool| {
         Element::new(
             "panel",
@@ -492,7 +492,7 @@ fn search_hits(ui: &Runtime, text: &str) -> Vec<ContentHit> {
 
 #[test]
 fn the_budget_counts_finding_the_roots_and_indexing_mounted_rows() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let (_, _table) = table(&mut ui, 50);
     let components = ui.inspect().components;
     let entries = components.len();
@@ -522,7 +522,7 @@ fn the_budget_counts_finding_the_roots_and_indexing_mounted_rows() {
 
 #[test]
 fn replacing_a_collection_the_search_has_finished_makes_it_stale() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let state = TableController::new(
@@ -575,7 +575,7 @@ impl ListItems for Words {
 
 #[test]
 fn replacing_the_source_of_a_list_never_shown_makes_the_search_stale() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let words: Vec<&'static str> = (0..200).map(|_| "filler").collect();
@@ -610,7 +610,7 @@ fn replacing_the_source_of_a_list_never_shown_makes_the_search_stale() {
 
 #[test]
 fn previously_shown_hidden_lists_search_the_current_source_without_presenting_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(Words(vec!["filler"; 200])));
@@ -661,7 +661,7 @@ fn previously_shown_hidden_lists_search_the_current_source_without_presenting_it
 
 #[test]
 fn a_mounted_only_search_stales_when_a_visited_hidden_list_changes_source() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(Words(vec!["filler"; 200])));
@@ -692,7 +692,7 @@ fn a_mounted_only_search_stales_when_a_visited_hidden_list_changes_source() {
 
 #[test]
 fn dirty_derived_list_source_read_errors_are_not_obsolete_widget_hits() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(Words(vec!["filler"])));
@@ -737,7 +737,7 @@ impl ListItems for InvalidRow {
 
 #[test]
 fn failed_row_build_does_not_mark_retained_children_as_current() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(Words(vec!["filler"])));
@@ -785,7 +785,7 @@ impl ListItems for RejectedSource {
 
 #[test]
 fn rejected_child_reconciliation_does_not_mark_retained_rows_as_current() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(Words(vec!["filler"])));
@@ -814,7 +814,7 @@ fn rejected_child_reconciliation_does_not_mark_retained_rows_as_current() {
 
 #[test]
 fn rows_of_a_collection_behind_a_modal_dialog_are_not_found() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let state = TableController::new(
@@ -854,7 +854,7 @@ fn rows_of_a_collection_behind_a_modal_dialog_are_not_found() {
 
 #[test]
 fn a_modal_in_another_window_blocks_its_content_whichever_window_is_selected() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
         .unwrap();
     let dialog = DialogController::new(&ui);
@@ -955,7 +955,7 @@ impl Component for Shelf {
 
 #[test]
 fn a_jump_to_a_row_mounted_later_keeps_its_completion_and_focuses_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let words: Vec<&'static str> = (0..100)
@@ -1016,7 +1016,7 @@ fn a_jump_to_a_row_mounted_later_keeps_its_completion_and_focuses_it() {
 
 #[test]
 fn a_hit_carries_the_components_other_text() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let name = ui.signal("Reverb tail".to_owned());
     ui.mount_tree(Element::new(
         "root",
@@ -1045,7 +1045,7 @@ fn a_hit_carries_the_components_other_text() {
 /// structural component through structure, so it does not name this one.
 #[test]
 fn a_field_names_an_ordinary_item_of_a_structural_each_in_content_search() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let entries = ui.signal(vec!["one".to_owned()]);
@@ -1143,7 +1143,7 @@ fn itemized(name: &'static str, items: &[&'static str], protected: bool) -> (Ite
 
 #[test]
 fn a_visible_toast_is_found_by_its_message() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(640.0, 480.0, 1.0).unwrap())
         .unwrap();
     let queue = ToastController::new(&ui);
@@ -1162,7 +1162,7 @@ fn a_visible_toast_is_found_by_its_message() {
 
 #[test]
 fn an_unselected_tab_title_is_found_as_an_item_of_the_tabs() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui.mount_tree(Element::new(
@@ -1192,7 +1192,7 @@ fn an_unselected_tab_title_is_found_as_an_item_of_the_tabs() {
 
 #[test]
 fn a_components_name_comes_before_its_items_and_protected_items_are_never_found() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let (open, _) = itemized(
@@ -1238,7 +1238,7 @@ fn search_texts(ui: &Runtime, text: &str) -> Vec<String> {
 
 #[test]
 fn item_scanning_continues_across_tiny_steps_without_duplicates_or_skips() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let (list, items) = itemized("Item list", &["item a", "skip", "item b", "item c"], false);
@@ -1290,7 +1290,7 @@ fn item_scanning_continues_across_tiny_steps_without_duplicates_or_skips() {
 
 #[test]
 fn jumping_to_an_item_hit_focuses_its_component() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let (list, _) = itemized("Commands", &["Save all"], false);
@@ -1304,7 +1304,7 @@ fn jumping_to_an_item_hit_focuses_its_component() {
 
 #[test]
 fn resuming_an_item_scan_does_not_inspect_its_component_again() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let (list, _) = itemized("Item list", &["item a", "item b", "item c"], false);
@@ -1328,7 +1328,7 @@ fn resuming_an_item_scan_does_not_inspect_its_component_again() {
 
 #[test]
 fn a_modal_opened_between_steps_blocks_the_rest_of_an_item_scan() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let (list, _) = itemized("Item list", &["item a", "item b"], false);
@@ -1372,7 +1372,7 @@ fn a_modal_opened_between_steps_blocks_the_rest_of_an_item_scan() {
 #[test]
 fn a_picker_is_searchable_unless_it_presents_search_results() {
     for searchable in [true, false] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(800.0, 600.0, 1.0).unwrap())
             .unwrap();
         let picker = QuickPickController::new(&ui);
@@ -1430,7 +1430,7 @@ impl ListItems for MatchRows {
 
 #[test]
 fn items_rows_and_children_keep_their_order_across_one_unit_steps() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.0).unwrap())
         .unwrap();
     let (owner, _) = itemized("match owner", &["match item"], false);
@@ -1487,7 +1487,7 @@ fn items_rows_and_children_keep_their_order_across_one_unit_steps() {
 
 #[test]
 fn a_new_search_sees_an_item_added_after_an_earlier_one() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let (list, items) = itemized("Item list", &["item a"], false);
@@ -1536,7 +1536,7 @@ impl Component for Combined {
 
 #[test]
 fn one_unit_steps_report_name_items_rows_and_siblings_in_order() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let source = ui.signal(ListSource::new(MatchRows(3)));
@@ -1599,7 +1599,7 @@ fn one_unit_steps_report_name_items_rows_and_siblings_in_order() {
 
 #[test]
 fn a_mounted_list_reports_its_unmounted_rows_before_its_mounted_children_with_targets() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.0).unwrap())
         .unwrap();
     let (owner, _) = itemized("match owner", &["match item"], false);
@@ -1735,7 +1735,7 @@ impl Component for ItemOwner {
 
 #[test]
 fn a_list_nested_in_an_item_reporter_continues_its_order_across_steps() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 120.0, 1.0).unwrap())
         .unwrap();
     let rows = ui.signal(ListSource::new(MatchRows(12)));
@@ -1849,7 +1849,7 @@ fn a_list_nested_in_an_item_reporter_continues_its_order_across_steps() {
 
 #[test]
 fn a_grouped_choice_is_found_by_its_group_as_the_dropdown_shows_it() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("lfo1");
@@ -1872,7 +1872,7 @@ fn a_grouped_choice_is_found_by_its_group_as_the_dropdown_shows_it() {
 
 #[test]
 fn an_unselected_grouped_choice_is_found_by_its_group() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal("lfo1");
@@ -1908,7 +1908,7 @@ fn record_adapters_search_unmounted_rows_without_building_them() {
     use std::{cell::Cell, rc::Rc};
 
     for as_table in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(320., 120., 1.).unwrap())
             .unwrap();
         let built = Rc::new(Cell::new(false));

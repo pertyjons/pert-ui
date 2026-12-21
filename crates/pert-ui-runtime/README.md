@@ -78,7 +78,7 @@ fn read_fills(scene: &DisplayList) -> Result<Vec<(Rect, Color)>, &'static str> {
         _ => Err("unsupported drawing command"),
     }).collect()
 }
-let mut runtime = Runtime::new();
+let mut runtime = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
 runtime.set_viewport(Viewport::new(100.0, 80.0, 1.5)?)?;
 runtime.mount_tree(Element::new("tile", Tile))?;
 runtime.flush(Duration::ZERO)?;
@@ -124,7 +124,7 @@ impl Component for Trace {
 let points = (0..32)
     .map(|i| Point::new(i as f32 * 4.0, 20.0 + 16.0 * (i as f32 / 5.0).sin()))
     .collect::<Result<Vec<_>, _>>()?;
-let mut runtime = Runtime::new();
+let mut runtime = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
 runtime.set_viewport(Viewport::new(128.0, 40.0, 1.0)?)?;
 runtime.mount_tree(Element::new("trace", Trace(points)))?;
 runtime.flush(std::time::Duration::ZERO)?;
@@ -167,7 +167,7 @@ impl Component for Checker {
 // A 2x2 checker built in code: opaque black and white.
 let pixels = [[0, 0, 0, 255], [255, 255, 255, 255], [255, 255, 255, 255], [0, 0, 0, 255]];
 let checker = RasterImage::from_srgba8(2, 2, pixels.concat())?;
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
 ui.set_viewport(Viewport::new(64.0, 32.0, 1.0)?)?;
 ui.mount_tree(Element::new("checker", Checker(checker)))?;
 ui.flush(Duration::ZERO)?;
@@ -234,7 +234,7 @@ impl Component for Fill {
         Ok(())
     }
 }
-let mut ui = Runtime::new();
+let mut ui = Runtime::with_fonts(pert_ui_runtime::FontSource::none());
 ui.set_viewport(Viewport::new(640.0, 480.0, 1.0)?)?;
 let root = ui.mount_tree(Element::new("view", Fill).children([
     Element::new("content", Content),

@@ -8,7 +8,7 @@ use support::{key, settle, widget};
 type Removed = Rc<RefCell<Vec<String>>>;
 
 fn ui() -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(600.0, 300.0, 1.0).unwrap())
         .unwrap();
     ui

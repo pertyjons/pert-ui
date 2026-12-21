@@ -108,7 +108,7 @@ fn drag(ui: &mut Runtime) -> Result<(), RuntimeError> {
 #[test]
 fn an_unguarded_drag_never_settles_and_the_report_names_it() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     mount(&mut ui, Board::new(false, &log));
     assert_eq!(drag(&mut ui).unwrap_err(), RuntimeError::UpdateLimit);
     assert!(
@@ -130,7 +130,7 @@ fn an_unguarded_drag_never_settles_and_the_report_names_it() {
 #[test]
 fn a_drag_that_compares_its_derived_offset_settles() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let root = mount(&mut ui, Board::new(true, &log));
     drag(&mut ui).unwrap();
     send(
@@ -153,7 +153,7 @@ fn a_drag_that_compares_its_derived_offset_settles() {
 #[test]
 fn only_the_runtime_repeat_is_a_refresh() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let board = mount(&mut ui, Board::new(true, &log));
     // Hover: a host move, then the same position again from the host.
     send(&mut ui, 10.0, 10.0, PointerKind::Move).unwrap();
@@ -219,7 +219,7 @@ impl Component for Shifting {
 #[test]
 fn a_capture_owner_moved_under_a_stationary_pointer_sees_its_new_local_position() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let offset = ui.signal(0.0_f32);
@@ -276,7 +276,7 @@ impl Component for Restless {
 }
 #[test]
 fn an_unrelated_loop_under_a_resting_pointer_keeps_the_generic_report() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let restless = ui.signal(false);
@@ -312,7 +312,7 @@ fn an_unrelated_loop_under_a_resting_pointer_keeps_the_generic_report() {
 #[test]
 fn evidence_belongs_to_the_flush_that_failed() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let board = Board::new(false, &log);
@@ -399,7 +399,7 @@ impl Component for Derived {
 }
 #[test]
 fn a_loop_through_a_derived_signal_is_named_too() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let moves = ui.signal(0_u32);
@@ -464,7 +464,7 @@ impl Component for Source {
 #[test]
 fn a_drag_session_receives_no_refresh_while_it_runs() {
     let log = Log::default();
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0).unwrap())
         .unwrap();
     let text = ui.signal("Short".to_owned());

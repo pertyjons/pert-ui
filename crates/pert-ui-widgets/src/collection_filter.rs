@@ -316,7 +316,7 @@ pub(crate) fn nearest(before: &dyn ListItems, after: &dyn ListItems, key: &str) 
 ///     fn text(&self, index: usize) -> Option<String> { NAMES.get(index).map(|n| n.to_string()) }
 /// }
 ///
-/// let ui = Runtime::new();
+/// let ui = Runtime::with_fonts(pert_ui::FontSource::none());
 /// let source = ui.signal(ListSource::new(Fruit));
 /// let filter = ListFilter::new(&ui, source.read_only())?;
 /// let _list = VirtualList::new(filter.items(), 20.0)?;
@@ -607,7 +607,7 @@ struct Parts {
 ///     fn text(&self, index: usize) -> Option<String> { NAMES.get(index).map(|n| n.to_string()) }
 /// }
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
 /// let source = ui.signal(ListSource::new(Fruit));
 /// let filter = ListFilter::new(&ui, source.read_only())?;
@@ -783,7 +783,7 @@ impl CollectionFilter {
     ///     fn text(&self, index: usize) -> Option<String> { NAMES.get(index).map(|n| n.to_string()) }
     /// }
     ///
-    /// let mut ui = Runtime::new();
+    /// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
     /// ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     /// let source = ui.signal(ListSource::new(Fruit));
     /// let selection = ListSelection::new(&ui, SelectionMode::Single);

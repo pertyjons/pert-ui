@@ -547,7 +547,7 @@ fn floating_frame(frame: Option<Rect>, size: Size, cascade: u32) -> Result<Rect,
 /// use pert_ui::Viewport;
 /// use std::time::Duration;
 ///
-/// let mut ui = Runtime::new();
+/// let mut ui = Runtime::with_fonts(pert_ui::FontSource::fixed(pert_ui::FontData::from_static(pert_ui_noto::SANS), pert_ui::FontData::from_static(pert_ui_noto::SANS_MONO))?);
 /// ui.set_viewport(Viewport::new(800.0, 600.0, 1.0)?)?;
 /// let controller = ToolWindowController::new();
 /// // The left edge holds a stripe because a tool window is described on it.

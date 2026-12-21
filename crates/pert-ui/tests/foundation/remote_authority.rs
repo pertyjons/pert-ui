@@ -3,7 +3,7 @@ use pert_ui::*;
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 type Fixture = (Runtime, Parameter<f32>, RemoteHost<f32>);
 fn fixture() -> std::result::Result<Fixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let (parameter, host) = ui.remote_parameter(
         ParameterId::new(1, 1, "amount")?,
@@ -391,7 +391,7 @@ fn early_parameter_admission_refusals_are_recorded_once_and_stay_opt_in_bounded(
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].kind, EventKind::EditBegin);
     assert!(matches!(events[0].status, EventStatus::Failed(_)));
-    let mut other = Runtime::new();
+    let mut other = crate::support::noto_runtime();
     let foreign_owner = other.mount_tree(Element::new("foreign", Owner))?;
     ui.clear_event_history();
     for _ in 0..InspectionSnapshot::MAX_EVENTS + 1 {

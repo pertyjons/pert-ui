@@ -1171,7 +1171,7 @@ mod tests {
         Rc<Cell<SurfaceKind>>,
         Rc<Cell<bool>>,
     ) {
-        let mut ui = Runtime::new();
+        let mut ui = crate::text::fonts::test_runtime();
         ui.set_viewport(Viewport::new(400.0, 300.0, 1.0).unwrap())
             .unwrap();
         let kind = Rc::new(Cell::new(kind));

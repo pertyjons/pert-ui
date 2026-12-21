@@ -35,7 +35,7 @@ fn list_fixture(
     mode: SelectionMode,
     offered: Permission,
 ) -> Result<ListFixture, Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let source = ui.signal(ListSource::new(Fruit));
     let selection = ListSelection::new(&ui, mode);
@@ -71,7 +71,7 @@ fn keys(source: &ListSource) -> Vec<String> {
 
 #[test]
 fn repeated_offered_permissions_cannot_lift_a_fixed_denial() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let allowed = ui.signal(true);
     let source = ui.signal(ListSource::new(Fruit));
@@ -191,7 +191,7 @@ fn a_filter_not_offered_hides_its_field_and_shows_every_row() -> TestResult {
         InspectValue::Bool(false)
     );
     // A bound permission offers it later, and the query then applies.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let offered = ui.signal(false);
     let source = ui.signal(ListSource::new(Fruit));
@@ -234,7 +234,7 @@ fn a_replaced_source_is_filtered_by_the_current_query() -> TestResult {
                 .map(|text| (*text).to_owned())
         }
     }
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let source = ui.signal(ListSource::new(Fruit));
     let filter = ListFilter::new(&ui, source.read_only())?;
@@ -257,7 +257,7 @@ fn a_replaced_source_is_filtered_by_the_current_query() -> TestResult {
 
 #[test]
 fn a_replaced_matcher_applies_and_matches_a_fresh_mount() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let source = ui.signal(ListSource::new(Fruit));
     let filter = ListFilter::new(&ui, source.read_only())?;
@@ -312,7 +312,7 @@ impl TableItems for Plants {
 
 #[test]
 fn a_table_filter_matches_any_cell_and_survives_a_new_source() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let table = TableController::new(
@@ -397,7 +397,7 @@ fn shown_rows(ui: &Runtime, _root: &WidgetId) -> Vec<String> {
 
 #[test]
 fn a_tree_filter_shows_matches_with_ancestors_through_a_temporary_layer() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let asked = Rc::new(RefCell::new(Vec::new()));
     let tree = TreeController::new(
@@ -451,7 +451,7 @@ fn a_tree_filter_shows_matches_with_ancestors_through_a_temporary_layer() -> Tes
 
 #[test]
 fn a_lazy_tree_is_filtered_only_over_what_it_listed() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let asked = Rc::new(RefCell::new(Vec::new()));
     let tree = TreeController::new(
@@ -498,7 +498,7 @@ fn library_tree(ui: &Runtime, mode: SelectionMode) -> Result<TreeController, Run
 
 #[test]
 fn a_query_change_never_moves_a_hidden_tree_selection() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let tree = library_tree(&ui, SelectionMode::Single)?;
     let query = ui.signal(String::new());
@@ -550,7 +550,7 @@ impl ListItems for Counted {
 
 #[test]
 fn hiding_the_active_row_finds_its_neighbor_in_linear_time() -> TestResult {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     let rows = 3000;
     let reads = Rc::new(std::cell::Cell::new(0));
     let source = ui.signal(ListSource::new(Counted {
@@ -586,7 +586,7 @@ impl TableItems for OnlyMoss {
 
 #[test]
 fn a_new_table_source_moves_the_active_row_and_updates_the_counts() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 300.0, 1.0)?)?;
     let selection = ListSelection::new(&ui, SelectionMode::Single);
     let table = TableController::new(
@@ -640,7 +640,7 @@ impl ListItems for Hundred {
 
 #[test]
 fn filtering_keeps_the_top_row_where_it_was_by_key() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 200.0, 1.0)?)?;
     let source = ui.signal(ListSource::new(Hundred));
     let selection = ListSelection::new(&ui, SelectionMode::Single);
@@ -679,7 +679,7 @@ fn described_filter(
 
 #[test]
 fn describing_the_filter_again_keeps_the_tree_layer() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let tree = library_tree(&ui, SelectionMode::Single)?;
     let query = ui.signal(String::new());
@@ -730,7 +730,7 @@ impl TreeItems for Other {
 
 #[test]
 fn a_refused_tree_write_changes_nothing() -> TestResult {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
     let tree = library_tree(&ui, SelectionMode::Single)?;
     tree.filter("bop", &FilterMatcher::substring())?;
@@ -766,7 +766,7 @@ fn a_refused_tree_write_changes_nothing() -> TestResult {
 fn the_direct_filter_slot_reserves_filter_field_but_allows_filter_as_collection_key() -> TestResult
 {
     for collection_key in ["filter", "filter-field"] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(300.0, 400.0, 1.0)?)?;
         let source = ui.signal(ListSource::new(Fruit));
         let filter = ListFilter::new(&ui, source.read_only())?;
@@ -819,7 +819,7 @@ fn the_direct_filter_slot_reserves_filter_field_but_allows_filter_as_collection_
 #[test]
 fn the_default_name_uses_the_installed_table_before_the_first_update()
 -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.ui_settings()
         .set_strings(UiStrings::english().with_text(StringRole::FilterName, "Filtern")?)?;
     let source = ui.signal(ListSource::new(Fruit));

@@ -38,7 +38,7 @@ fn mount(ui: &mut Runtime, field: impl Component + 'static) -> WidgetId {
 
 #[test]
 fn integer_saves_on_enter_tab_pointer_focus_and_window_focus_loss() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
@@ -78,7 +78,7 @@ fn integer_saves_on_enter_tab_pointer_focus_and_window_focus_loss() {
 
 #[test]
 fn escape_hide_and_removal_discard_drafts_and_release_subscriptions() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     let field = mount(&mut ui, IntegerInput::new(value.clone()));
     replace(&mut ui, "42");
@@ -104,7 +104,7 @@ fn escape_hide_and_removal_discard_drafts_and_release_subscriptions() {
 
 #[test]
 fn invalid_drafts_remain_visible_after_enter_and_blur_without_writes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     let field = mount(
         &mut ui,
@@ -138,7 +138,7 @@ fn invalid_drafts_remain_visible_after_enter_and_blur_without_writes() {
 
 #[test]
 fn all_integer_bits_survive_editing_and_steps_saturate_without_overflow() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0_i64);
     mount(
         &mut ui,
@@ -160,7 +160,7 @@ fn all_integer_bits_survive_editing_and_steps_saturate_without_overflow() {
 
 #[test]
 fn decimal_separators_exponents_and_finite_validation() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.0);
     mount(
         &mut ui,
@@ -190,7 +190,7 @@ fn decimal_separators_exponents_and_finite_validation() {
 
 #[test]
 fn precision_is_only_presentation_and_steps_edit_the_full_value() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.234567);
     let field = mount(
         &mut ui,
@@ -210,7 +210,7 @@ fn precision_is_only_presentation_and_steps_edit_the_full_value() {
     ui.clear_focus();
     assert!((value.get().unwrap() - 1.234568).abs() < 1e-12);
     // A rounded display outside a narrow allowed range is still a valid resting value.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.125);
     mount(
         &mut ui,
@@ -229,7 +229,7 @@ fn precision_is_only_presentation_and_steps_edit_the_full_value() {
 fn repeated_decimal_steps_stay_exact_decimals() {
     // Binary addition of 0.1 accumulates error: 56 steps down from zero gave
     // -5.600000000000001, which a field without a precision showed as typed.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.0);
     mount(
         &mut ui,
@@ -242,7 +242,7 @@ fn repeated_decimal_steps_stay_exact_decimals() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(value.get().unwrap(), -5.6);
     // Steps keep a value's own digits, and stepping back to zero is not -0.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(2.3456789);
     mount(
         &mut ui,
@@ -253,7 +253,7 @@ fn repeated_decimal_steps_stay_exact_decimals() {
     }
     key(&mut ui, KeyCode::Enter);
     assert_eq!(value.get().unwrap(), 0.1456789);
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(-0.3);
     mount(&mut ui, DecimalInput::new(value.clone()));
     for _ in 0..3 {
@@ -265,7 +265,7 @@ fn repeated_decimal_steps_stay_exact_decimals() {
 
 #[test]
 fn external_changes_win_even_before_a_flush_or_focus_loss() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     let field = mount(&mut ui, IntegerInput::new(value.clone()));
     replace(&mut ui, "42");
@@ -285,7 +285,7 @@ fn external_changes_win_even_before_a_flush_or_focus_loss() {
 
 #[test]
 fn ime_enter_does_not_save_preedit_and_escape_cancels_composition_before_draft() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     mount(&mut ui, IntegerInput::new(value.clone()));
     replace(&mut ui, "42");
@@ -312,7 +312,7 @@ fn ime_enter_does_not_save_preedit_and_escape_cancels_composition_before_draft()
 #[test]
 fn native_numeric_escape_preserves_the_draft_until_composition_is_cancelled() {
     for decimal in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let integer = ui.signal(7_i64);
         let fraction = ui.signal(7.0_f64);
         if decimal {
@@ -342,7 +342,7 @@ fn native_numeric_escape_preserves_the_draft_until_composition_is_cancelled() {
 
 #[test]
 fn readonly_disabled_foreign_and_invalid_external_values() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     let id = mount(&mut ui, IntegerInput::new(value.clone()).read_only());
     ui.text_input("42").unwrap();
@@ -355,14 +355,14 @@ fn readonly_disabled_foreign_and_invalid_external_values() {
     ui.text_input("42").unwrap();
     assert_eq!(value.get().unwrap(), 7);
     ui.unmount(&id).unwrap();
-    let foreign = Runtime::new();
+    let foreign = crate::support::noto_runtime();
     ui.mount_tree(Element::new(
         "foreign",
         IntegerInput::new(foreign.signal(0)),
     ))
     .unwrap();
     assert_eq!(ui.flush(ui.now()), Err(RuntimeError::ForeignRuntime));
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(0.0);
     mount(&mut ui, DecimalInput::new(value.clone()));
     value.set(f64::NAN).unwrap();
@@ -390,7 +390,7 @@ fn has_property(ui: &Runtime, name: &str) -> bool {
 #[test]
 fn a_refused_external_value_keeps_the_field_and_the_runtime_working() {
     for inline in [false, true] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let value = ui.signal(5_i64);
         let id = if inline {
             mount(
@@ -469,7 +469,7 @@ fn a_refused_external_value_keeps_the_field_and_the_runtime_working() {
         assert_eq!(value.get().unwrap(), 9, "inline: {inline}");
     }
     // A value refused from the first update leaves the field empty and locked.
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(f64::INFINITY);
     mount(&mut ui, InlineDecimal::new(value.clone()));
     key(&mut ui, KeyCode::F2);
@@ -482,7 +482,7 @@ fn a_refused_external_value_keeps_the_field_and_the_runtime_working() {
 
 #[test]
 fn builders_reject_bad_bounds_steps_and_precision() {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     assert!(IntegerInput::new(ui.signal(0)).range(2, 1).is_err());
     assert!(IntegerInput::new(ui.signal(0)).step(0).is_err());
     assert!(IntegerInput::new(ui.signal(0)).step(-1).is_err());
@@ -550,7 +550,7 @@ impl Component for FailingFocus {
 }
 #[test]
 fn public_focus_hook_errors_do_not_block_cleanup_and_window_errors_are_delivered() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(100.0, 100.0, 1.0).unwrap())
         .unwrap();
     let calls = Rc::new(Cell::new(0));
@@ -600,7 +600,7 @@ fn public_focus_hook_errors_do_not_block_cleanup_and_window_errors_are_delivered
 
 #[test]
 fn focus_error_still_delivers_the_click_and_preserves_new_capture() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let clicked = ui.signal(0);
@@ -636,7 +636,7 @@ fn focus_error_still_delivers_the_click_and_preserves_new_capture() {
 
 #[test]
 fn undo_is_local_to_the_draft_and_committing_resets_its_history() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(7_i64);
     mount(&mut ui, IntegerInput::new(value.clone()));
     replace(&mut ui, "42");
@@ -674,7 +674,7 @@ fn failed_clipboard_operations_preserve_the_entire_unsaved_draft() {
             (KeyCode::KeyV, false),
             (KeyCode::KeyV, true),
         ] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             let value = ui.signal(7_i64);
             mount(&mut ui, IntegerInput::new(value.clone()));
             replace(&mut ui, draft);
@@ -700,7 +700,7 @@ fn failed_clipboard_operations_preserve_the_entire_unsaved_draft() {
 
 #[test]
 fn pointer_focus_save_refreshes_shared_fields_before_caret_placement() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
         .unwrap();
     let value = ui.signal(7_i64);
@@ -734,7 +734,7 @@ fn wheel(ui: &mut Runtime, vertical: f32) -> InputOutcome {
 }
 #[test]
 fn focused_wheel_steps_integer_drafts_with_bounds_and_escape() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(5_i64);
     let field = mount(
         &mut ui,
@@ -763,7 +763,7 @@ fn focused_wheel_steps_integer_drafts_with_bounds_and_escape() {
 }
 #[test]
 fn stepping_obeys_display_precision_and_undo_preserves_invisible_numeric_changes() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.234567_f64);
     mount(
         &mut ui,
@@ -805,7 +805,7 @@ fn stepping_obeys_display_precision_and_undo_preserves_invisible_numeric_changes
 }
 #[test]
 fn wheel_respects_decimal_step_and_does_not_edit_invalid_readonly_disabled_or_composing_fields() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.234567_f64);
     let field = mount(
         &mut ui,
@@ -840,7 +840,7 @@ fn wheel_respects_decimal_step_and_does_not_edit_invalid_readonly_disabled_or_co
 
 #[test]
 fn shift_fines_keyboard_and_wheel_steps_without_rounding_numeric_drafts() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     let value = ui.signal(1.234567_f64);
     mount(
         &mut ui,
@@ -860,7 +860,7 @@ fn shift_fines_keyboard_and_wheel_steps_without_rounding_numeric_drafts() {
     assert!((value.get().unwrap() - 1.154567).abs() < 1e-12);
 
     for (step, fine) in [(1, 1), (3, 1), (25, 2), (100, 10)] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         let value = ui.signal(100_i64);
         mount(
             &mut ui,
@@ -878,7 +878,7 @@ fn shift_fines_keyboard_and_wheel_steps_without_rounding_numeric_drafts() {
 
 #[test]
 fn a_decimal_input_edits_a_continuous_parameter_at_its_resolution() {
-    let mut ui = Runtime::new();
+    let mut ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(400.0, 200.0, 1.0).unwrap())
         .unwrap();
     let (gain, host) = ui
@@ -991,7 +991,7 @@ fn escape(ui: &mut Runtime, native: bool) {
 fn escape_bubbles_from_a_clean_number_field_and_cancels_a_changed_draft() {
     for native in [false, true] {
         for decimal in [false, true] {
-            let mut ui = Runtime::new();
+            let mut ui = crate::support::noto_runtime();
             ui.set_viewport(Viewport::new(320.0, 200.0, 1.0).unwrap())
                 .unwrap();
             let escapes = Rc::new(Cell::new(0));

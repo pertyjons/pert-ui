@@ -34,7 +34,7 @@ fn size(ui: &Runtime, key: &str) -> [f32; 2] {
     [width, height]
 }
 fn runtime(width: f32) -> Runtime {
-    let ui = Runtime::new();
+    let ui = crate::support::noto_runtime();
     ui.set_viewport(Viewport::new(width, 200.0, 1.0).unwrap())
         .unwrap();
     ui
@@ -163,7 +163,7 @@ fn a_wrapped_label_refuses_oversized_text_and_recovers() {
 #[test]
 fn a_wrapped_label_beyond_the_raster_limit_is_refused_until_it_fits() {
     for scale in [1.0, 2.0] {
-        let mut ui = Runtime::new();
+        let mut ui = crate::support::noto_runtime();
         ui.set_viewport(Viewport::new(1000.0, 200.0, scale).unwrap())
             .unwrap();
         // Too many wrapped lines at a narrow width, well within the byte limit.

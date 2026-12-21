@@ -63,7 +63,7 @@ impl Component for CommandStatusLine {
 
 #[test]
 fn queued_failure_reaches_the_status_line() -> Result<(), Box<dyn std::error::Error>> {
-    let mut ui = Runtime::new();
+    let mut ui = crate::noto_runtime();
     let command = ui.register_command("Fail", CommandScope::Application, vec![], |_, _| {
         Err(RuntimeError::Exhausted)
     })?;

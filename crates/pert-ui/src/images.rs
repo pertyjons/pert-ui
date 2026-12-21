@@ -27,7 +27,7 @@
 //! ```
 //! use pert_ui::{Capacity, Element, Image, RasterImage, Runtime};
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut ui = Runtime::new();
+//! let mut ui = Runtime::with_fonts(pert_ui::FontSource::none());
 //! let picture = ui.signal(None::<RasterImage>);
 //! let target = picture.clone();
 //! // Keep the mailbox as long as results matter; dropping it closes it.
